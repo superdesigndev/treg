@@ -327,8 +327,9 @@ Before a generation task or a batch loop, agree on the expected total, then trac
 MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 
 - **For variable pricing**, `usd_range` shows a price span when available. On a routed row it
-  spans provider quotes, and billed misses can add to the total. Use `catalog_get` for the billing
-  unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
+  spans provider quotes, and billed misses can add to the total. When present, `price` (a sentence,
+  as `treg catalog` prints it) is the cost to plan with; `usd_per_call` stays the list quote. Use
+  `catalog_get` for the billing unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
   MCP calls to cap each call's reservation and a routed call's waterfall.
 - **Daily free.** Choose tools independently of `daily_free`. If your chosen tool is marked
   `daily_free` in `catalog search` or `catalog get`, append `:free` to its id (`treg call <id>:free`,

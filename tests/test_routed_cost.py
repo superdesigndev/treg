@@ -322,6 +322,16 @@ def test_the_spread_takes_the_longer_window_when_the_recent_one_is_thin():
     assert _spread(cost) == (2_000, 2_000, 30, 30), "the spread needed ten teams: the 30-day window"
 
 
+def test_a_cost_names_the_earliest_day_its_rows_reach_back_to():
+    at = _now()
+    recent = _spread_teams([(2_000, 2)] * 10, at, days_ago=1)
+    older = [stats.CostDay(ROUTED, _day(12, at), 11, 1, 0, 3_000)]
+    cost = stats.routed_costs(recent, now=at)[ROUTED]
+    assert (cost["first_day"], cost["distribution_window_start"]) == (_day(1, at), _day(7, at))
+    assert stats.routed_costs(recent + older, now=at)[ROUTED]["first_day"] == _day(12, at), \
+        "a day of calls with no hit still shows the rows reach back that far"
+
+
 @pytest.mark.parametrize(("wait_s", "settlement_on_file", "status", "evidence"), [
     (5, True, 200, True),       # waited for and settled: evidence
     (5, False, 200, None),      # answered, but the task has not settled: its hold is no charge yet

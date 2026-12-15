@@ -99,6 +99,7 @@ from .domain.catalog import store as catalog_store
 from .domain.catalog.routing import paths as routing_paths
 from .domain.catalog.routing.contracts import adapter_accepts, canonical_identity, invalid_identity
 from .routers.views import catalog as catalog_views
+from .routers.views import prices as price_arms
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import _norm_client, printable_ascii
 from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
@@ -689,6 +690,7 @@ class TeamSearchResult(SearchResult, total=False):
     usd_range: list[float] | None
     price_varies: bool | None
     daily_free: str | None       # a tool the team may try at no cost: its numbers, then the price
+    price: str | None            # in a price output experiment: the price as the CLI prints it
 
 
 class TeamSearchOut(SearchOut, total=False):
@@ -1747,7 +1749,8 @@ async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: i
     return search_app.Page(rows, int(answer["total"]), False, stats, {}, False), daily_free.Offers(offered)
 
 
-def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool, *, free: bool) -> None:
+def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool, *, free: bool,
+                     shown: price_arms.Prices = price_arms.CONTROL) -> None:
     """`daily_free` on each row the team may try at no cost (`daily_free.pools_of`), a routed one
     included, with its numbers where the access lookup brought them. Own keys keep priority in
     templates. When the lookup answered (`looked_up`), its offers decide, so a row the team's
@@ -1762,8 +1765,8 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         if not pools or (looked_up and row["endpoint_id"] not in offered.rows):
             continue
         offer = offered.rows.get(row["endpoint_id"]) or daily_free.terms(pools)
-        row["daily_free"] = catalog_views.daily_free(
-            offer, catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
+        row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(
+            ep["id"], catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider")))))
         marked = True
         if daily_free.used_up(offer):
             if free:
@@ -1774,6 +1777,39 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
             row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
     if marked:
         out["daily_free_note"] = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
+
+
+async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) -> dict:
+    """The routed costs a price arm shows, from the cache only, or `{}`."""
+    reader = _endpoint_observation_reader
+    if not endpoint_ids or reader is None or not price_arms.wants_routed_costs(arms):
+        return {}
+    try:
+        return await reader.routed_costs(endpoint_ids)
+    except Exception:
+        logging.getLogger("treg.mcp").warning("routed costs unavailable", exc_info=True)
+        return {}
+
+
+async def _search_prices(out: TeamSearchOut, arms: output_experiments.Arms) -> price_arms.Prices:
+    """The caller's price arms over this page (`routers.views.prices`)."""
+    cat = catalog_store.load()
+    routed = [row["endpoint_id"] for row in out.get("results") or ()
+              if row.get("kind") != "hub" and (cat.by_id.get(row.get("endpoint_id")) or {}).get("kind") == "routed"]
+    return price_arms.prices(arms, await _routed_costs(arms, routed))
+
+
+def _show_search_prices(out: TeamSearchOut, shown: price_arms.Prices) -> None:
+    """In a price arm, each row's `price` as the CLI prints it, beside its unchanged numbers."""
+    if not shown.active:
+        return
+    cat = catalog_store.load()
+    rows = out.get("results") or []
+    for i, row in enumerate(rows):
+        ep = None if row.get("kind") == "hub" else cat.by_id.get(row.get("endpoint_id"))
+        if ep is not None:
+            price = shown.row_price(ep["id"], catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
+            rows[i] = price_arms.with_price(row, price, after="usd_per_call")
 
 
 def _template_variant(row: dict) -> str | None:
@@ -1859,6 +1895,8 @@ async def _run_catalog_search(
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
                                             added_within_days=added_within_days, sort=sort, free=free,
                                             free_page=free_page, arms=arms)
+        listed = team and not result.get("error") and bool(result.get("results"))
+        shown = await _search_prices(result, arms) if listed else price_arms.CONTROL
         if team and free and not result.get("error") and offered.unsupported:
             result = _not_offered(result, offered.unsupported)
         elif team and not result.get("error") and result.get("results"):
@@ -1872,7 +1910,10 @@ async def _run_catalog_search(
                 if free:
                     result = _not_offered(result, offered.unsupported)
             else:
-                _mark_daily_free(result, offered, free_page is not None or access_status == "ok", free=free)
+                _mark_daily_free(result, offered, free_page is not None or access_status == "ok", free=free,
+                                 shown=shown)
+        if listed and not result.get("error"):
+            _show_search_prices(result, shown)
         out = result
         return out
     finally:
@@ -2015,7 +2056,8 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         "'work email', 'backlinks for a domain', 'tiktok comments', 'keyword search volume'; a "
         "provider or platform name lists what it offers. Returns each endpoint's id, provider, "
         "price quote, and whether treg can serve it without you owning an API key. When present, "
-        "usd_range shows the price span and price_varies signals variable pricing. Read `verdict`: "
+        "usd_range shows the price span and price_varies signals variable pricing; price, a "
+        "sentence, is the cost to plan with, and usd_per_call stays the list quote. Read `verdict`: "
         "strong = these do it; closest = nearest, check catalog_get; none = not in the catalog, file "
         "catalog_request. Use it when a task needs data or an API you have no key for. "
         f"Covers {_CATALOG_DOMAINS_SUMMARY}. "
@@ -2093,6 +2135,15 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
     return fields
 
 
+def _routed_line(ep: dict, on_page: set[str]) -> str:
+    """A routed row's line: how many children treg picks among, and how many of them the page left
+    out (the job's other vendors are `more_providers`)."""
+    children = ep.get("routed_children") or []
+    unseen = sum(child not in on_page for child in children)
+    return f"treg picks among {len(children)} providers" + (
+        f" — {unseen} of them not shown here; catalog_get('{ep['id']}') ranks them all" if unseen else " below")
+
+
 async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
     added_within_days: int | None = None, sort: str | None = None, free: bool = False,
@@ -2149,6 +2200,7 @@ async def _catalog_search_impl(
                     judge_ms=page.log.get("judge_ms"), judge_error=page.log.get("judge_error"),
                     baseline_empty=page.lexical_empty if page.log else None)
     results = []
+    on_page = {ep["id"] for ep, _ in ranked}
     for ep, score in ranked:
         obs = stats.get(ep["id"]) or {}
         cost = (ep.get("cost") if ep.get("kind") == "hub" else cat.cost_view(ep.get("cost"), ep.get("provider"))) or {}
@@ -2157,12 +2209,7 @@ async def _catalog_search_impl(
             **({"kind": "hub"} if ep.get("kind") == "hub" else {}),
             "name": ep.get("name") or (ep.get("summary") or "")[:70],
             "provider": ep.get("provider"),
-            # a generated routed row: treg picks among N children (own keys first, then cheapest
-            # per hit) and names the one that served — the children follow in this list
-            **({"routed": f"treg picks among {len(ep.get('routed_children') or [])} providers"
-                          + (f" — {hidden[ep['id']]} more than shown here; catalog_get('{ep['id']}') ranks them all"
-                             if ep["id"] in hidden else " below")}
-               if _steering and ep.get("kind") == "routed" else {}),
+            **({"routed": _routed_line(ep, on_page)} if _steering and ep.get("kind") == "routed" else {}),
             # a judged answer: the job this row does, and (on a job's first row) how many of its
             # vendors the page left out; no probability is shown
             **({"job": ep["capability"]} if page.judged and ep.get("capability") else {}),
@@ -2766,13 +2813,19 @@ async def _catalog_get_impl(
     offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
     if surface is not _TEAM_SURFACE:
         offer = None
+    shown = price_arms.CONTROL
+    if surface is _TEAM_SURFACE and isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
+        shown = price_arms.prices(arms, await _routed_costs(arms, [ep["id"]] if ep.get("kind") == "routed" else []))
     if isinstance(offer, dict):
         ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
-        out["daily_free"] = catalog_views.daily_free_terms(offer, catalog_views.cost_usd(ep.get("cost")))
+        out["daily_free"] = catalog_views.daily_free_terms(
+            offer, shown.row_price(ep["id"], catalog_views.cost_usd(ep.get("cost"))))
     if isinstance(ep, dict):
         # Same quote catalog_search already leads with, so an agent that inspects by id
         # does not fall back to the per-record `cost.usd` slice on a grouped credit.
         out["usd_per_call"] = cat.advertised_usd(ep.get("cost"))
+        if shown.active:
+            out["endpoint"] = ep = price_arms.with_price(ep, catalog_views.endpoint_price(out, shown), after="cost")
         if ep.get("overflow_price_usd") is not None:
             out["overflow_price_usd"] = ep["overflow_price_usd"]
             out["overflow_price_unit"] = ep.get("overflow_price_unit")

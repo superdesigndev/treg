@@ -28,9 +28,12 @@ Arms = Mapping[str, str]
 CONTROL: Arms = MappingProxyType({})   # in no factor: every view's control output
 
 # factor -> its arms, the control first. A view branches only on a factor named here; `aa` changes
-# nothing, so it measures the assignment and the pipeline themselves.
+# nothing, so it measures the assignment and the pipeline themselves. `routed_price` and
+# `price_units` are read by `routers.views.prices`.
 FACTORS: dict[str, tuple[str, ...]] = {
     "aa": ("a", "b"),
+    "routed_price": ("control", "typical_p90"),
+    "price_units": ("control", "per_1k"),
 }
 
 
