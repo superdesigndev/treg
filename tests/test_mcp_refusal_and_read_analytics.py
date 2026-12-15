@@ -220,6 +220,33 @@ async def test_call_preflight_refusals(monkeypatch, posthog_events, failure, raw
         assert raw_id not in json.dumps(p)
 
 
+@pytest.mark.parametrize(("failure", "endpoint", "arguments", "error", "guidance"), [
+    ("body_params_conflict", WRITE_ID, {"params": {}, "body": {}},
+     "give the request body as `body` OR `params`, not both", ["body={...}", "omit `params`"]),
+    ("body_params_conflict", "brightdata.instagram.user.profile", {"params": {}, "body": []},
+     "give the request body as `body` OR `params`, not both", ["query={...}", "body=[...]", "omit `params`"]),
+    ("query_params_conflict", READ_ID, {"params": {}, "query": {}},
+     "give the query string as `query` OR `params`, not both", ["merge", "params={...}", "omit `query`"]),
+    ("query_params_list", READ_ID, {"params": []},
+     "this endpoint takes query parameters, so `params` must be an object, not a list", ["object", "params={...}"]),
+    ("query_params_list", "openmart.businesses.lookup.openmart", {"params": []},
+     "this endpoint takes query parameters, so `params` must be an object, not a list", ["params={...}", "body=[...]"]),
+    ("multipart_conflict", WRITE_ID, {"form": {}, "body": {}},
+     "give a multipart request as `form`/`uploads`, not together with body or params",
+     ["form={...}", "uploads=[...]", "omit `body` and `params`"]),
+])
+async def test_slot_refusal_keeps_error_and_event(
+    clients, posthog_events, failure, endpoint, arguments, error, guidance,
+):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, **arguments}, token, path="/mcp/")
+    assert out["endpoint_id"] == endpoint and out["error"] == error
+    assert all(part in out["hint"].lower() for part in guidance)
+    captured, = await posthog_events(REFUSED)
+    _assert_refusal(captured["properties"], failure, "call", endpoint)
+
+
 async def test_hidden_platform_and_directory_write(clients, posthog_events):
     ep = next(row for row in store.load().endpoints if mcp._DIRECTORY_SURFACE.hides(row))
     token = clients.headers["X-Treg-Token"]
@@ -649,6 +676,8 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
             event.listen(engine, "before_cursor_execute", record_sql)
         try:
             for tool, args, bearer, reads in (
+                ("call", {"endpoint_id": WRITE_ID + ":free?tag=caller-value", "data": {}}, token, False),
+                ("call_media", {"endpoint_id": PRIVATE_ID, "query": {}}, token, False),
                 ("call", {"endpoint_id": "../private-caller-path"}, token, False),
                 ("call", {"endpoint_id": PRIVATE_ID}, "dead-token", None),
                 ("call_result", {}, token, True),
@@ -670,6 +699,9 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
             for engine in engines:
                 event.remove(engine, "before_cursor_execute", record_sql)
 
-    assert len(await posthog_events(REFUSED)) == 2
+    unknown, media, _, _ = await posthog_events(REFUSED)
+    _assert_refusal(unknown["properties"], "unknown_argument", "call", WRITE_ID)
+    assert unknown["properties"]["variant"] == "free" and "caller-value" not in json.dumps(unknown)
+    _assert_refusal(media["properties"], "unknown_argument", "call_media")
     for item in await posthog_events(RESULT):
         assert item["properties"]["$groups"] == {"team": team["slug"]}

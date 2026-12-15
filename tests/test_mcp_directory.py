@@ -361,6 +361,36 @@ async def test_v2_call_tools_enforce_catalog_method_class_before_calling_api():
     assert arbitrary["error"].startswith("unknown endpoint")
 
 
+@pytest.mark.parametrize(("tool", "endpoint"), [
+    ("catalog_call_read", "tikhub.tiktok.video.comments"),
+    ("catalog_call_write", "exa.web.search.deep"),
+    ("catalog_call_write", "fishaudio.voices.create"),
+])
+async def test_directory_unknown_argument_and_slot_conflicts_stay_frozen(tool, endpoint):
+    async with directory_session() as client:
+        unknown = await _call_tool(client, tool, {"endpoint_id": endpoint, "data": {}}, "opaque-test-token")
+        conflict_args = (
+            {"endpoint_id": "tikhub.tiktok.video.comments", "params": {}, "query": {}}
+            if tool == "catalog_call_read"
+            else {"endpoint_id": "exa.web.search.deep", "params": {}, "body": {}}
+        )
+        conflict = await _call_tool(client, tool, conflict_args, "opaque-test-token")
+    assert unknown["error"] == f"{tool} does not take 'data'; nothing was sent"
+    assert ("The request body goes in `body` (or `params` for a POST), "
+            "the query string in `query` (or `params` for a GET)") in unknown["hint"]
+    assert "hint" not in conflict
+
+
+async def test_team_unknown_argument_fallback_respects_explicit_method():
+    args = {"endpoint_id": "not.a.catalog.endpoint", "payload": {}}
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "call", args, "opaque-test-token", path="/mcp/")
+        own = await _call_tool(client, "call", dict(args, endpoint_id="edge/items", method="head"),
+                               "opaque-test-token", path="/mcp/")
+    assert "GET" in team["hint"] and "params={...}" in team["hint"] and "body={...}" in team["hint"]
+    assert "params={...}" in own["hint"] and "body={...}" not in own["hint"]
+
+
 async def test_v1_and_v2_access_tokens_are_not_interchangeable():
     v1_aud = mcp_oauth.mcp_resource_url("v1")
     v2_aud = mcp_oauth.mcp_resource_url("v2")
@@ -595,7 +625,10 @@ async def test_team_and_directory_catalog_call_errors_match_or_keep_the_document
         team_unknown = await _call_tool(client, "call", unknown, token, path="/mcp/")
         directory_unknown = await _call_tool(client, "catalog_call_read", unknown, token)
 
+    team_ambiguous_hint = team_ambiguous.pop("hint")
     assert team_ambiguous == directory_ambiguous
+    assert "params={...}" in team_ambiguous_hint and "omit `query`" in team_ambiguous_hint.lower()
+    assert "hint" not in directory_ambiguous
     assert "query string" in team_ambiguous["error"]
     assert team_unknown["error"] == directory_unknown["error"]
     assert team_unknown["did_you_mean"] == directory_unknown["did_you_mean"]

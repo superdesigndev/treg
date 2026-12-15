@@ -357,6 +357,24 @@ async def test_audio_catalog_template_returns_native_audio_with_structured_metad
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("argument", ["params", "query"])
+async def test_call_media_unknown_argument_points_only_to_body(clients, argument):
+    endpoint = "fishaudio.tts.s2-1-pro"
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {
+            "name": "call_media", "arguments": {"endpoint_id": endpoint, argument: {"text": "hello"}},
+        }, token)
+    result = response.json()["result"]
+    assert result["isError"] is True
+    out = result["structuredContent"]
+    assert json.loads(result["content"][0]["text"]) == out
+    assert out["endpoint_id"] == endpoint
+    assert out["error"] == f"call_media does not take '{argument}'; nothing was sent"
+    assert out["hint"].startswith("arguments are endpoint_id, body, headers, idempotency_key. ")
+    assert "`body`" in out["hint"] and "params" not in out["hint"] and "query" not in out["hint"]
+
+
 async def test_call_media_error_places_guidance_before_body(clients, monkeypatch):
     import httpx
 
@@ -1860,6 +1878,31 @@ async def test_call_inline_query_in_a_passthrough_path_is_not_dropped(clients):
     q = dict(seen["query_multi"])
     assert q.get("fields") == "id,name", "the inline query must reach the upstream"
     assert q.get("limit") == "5"
+
+
+@pytest.mark.parametrize(("endpoint", "argument", "slots"), [
+    ("tikhub.tiktok.video.comments:free?tag=private", "parameters", ["params={...}"]),
+    ("exa.web.search.deep%3Afree", "data", ["params={...}"]),
+    ("forager.people.enrich", "data", ["params={...}"]),
+    ("dataforseo.google.serp.organic", "json", ["params=[...]"]),
+    ("tikhub.x.douyin-web-fetch-query-user", "data", ['body="..."']),
+    ("openmart.businesses.lookup.openmart", "args", ["body=[...]"]),
+    ("brightdata.instagram.user.profile", "payload", ["query={...}", "body=[...]"]),
+    ("anyapi.x.user.profile", "payload", ["query={...}", "body={...}"]),
+    ("google-business-profile.review.reply", "data", ["query={...}", "body={...}"]),
+    ("crawl4ai.watch.update", "data", ["query={...}", "body={...}"]),
+    ("perplexity.web.research.cancel", "args", ["query={...}"]),
+    ("facebook.x.comment-reply", "data", ["query={...}"]),
+    ("fishaudio.voices.create", "data", ["form={...}", "uploads=[...]"]),
+])
+async def test_unknown_argument_names_the_catalog_input_slots(clients, endpoint, argument, slots):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "call", {"endpoint_id": endpoint, argument: {}}, token)
+    assert out["endpoint_id"] == endpoint
+    assert out["error"] == f"call does not take '{argument}'; nothing was sent"
+    assert [part for part in out["hint"].split("`") if "=" in part] == slots
+    assert "private" not in out["hint"]
 
 
 async def test_call_refuses_ambiguous_params_plus_explicit_slot(clients):

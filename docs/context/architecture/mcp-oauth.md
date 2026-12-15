@@ -466,7 +466,10 @@ cannot express:
 **Undeclared arguments are refused.** The SDK ignores keys a tool does not declare, and for `call`,
 `call_media`, `catalog_call_read` and `catalog_call_write` a dropped key is a wrong request (`data`
 instead of `body` sent an empty POST). `_UnknownCallArguments`, a `tools/call` middleware on both
-surfaces, refuses it before anything is sent and names the accepted arguments.
+surfaces, refuses it before anything is sent and lists the tool's accepted arguments. On team MCP,
+its `hint` uses the in-memory catalog to match the HTTP method and input shape (`call_media` always
+points to `body`), and slot conflicts in `_call_impl` add a `hint` naming which slot to keep and
+which argument to omit. V2 keeps its original static unknown-argument text and conflict payloads.
 
 **`idempotency_key`** is the caller's: the same key on a repeated call replays the stored response
 without reaching the provider or charging (`replayed: true`). Header values are ASCII, so a non-ASCII
