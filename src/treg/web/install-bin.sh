@@ -222,12 +222,10 @@ RUN=$BIN
 if ! mv -f "$DIR/.$EXE.new" "$BIN" 2>/dev/null; then
   [ "$OS" = windows ] && [ -e "$BIN" ] || cannot_write
   # Windows can neither replace nor rename a running treg.exe, such as the Python CLI's during
-  # its `treg update`: a detached waiter moves the new one in once that exits.
+  # its `treg update`: setup runs the staged copy, and a detached waiter started at the end moves
+  # it in once the old one exits.
   RUN="$DIR/.$EXE.new"
   DETAIL=${DETAIL:-deferred}
-  # shellcheck disable=SC2016 # expanded by the waiter's own sh
-  nohup sh -c 'i=0; while [ "$i" -lt 600 ]; do mv -f "$1" "$2" 2>/dev/null && exit 0; i=$((i+1)); sleep 1; done; rm -f "$1"' \
-    treg-swap "$RUN" "$BIN" >/dev/null 2>&1 &
 fi
 
 if [ "$RUN" != "$BIN" ] || [ "$(command -v treg 2>/dev/null || true)" = "$BIN" ]; then
@@ -287,4 +285,9 @@ else
     say "  echo 'export PATH=\"$entry:\$PATH\"' >> $(shown "$rc") && . $(shown "$rc")"
   fi
   say "Then: treg login"
+fi
+if [ "$RUN" != "$BIN" ]; then
+  # shellcheck disable=SC2016 # expanded by the waiter's own sh
+  nohup sh -c 'i=0; while [ "$i" -lt 600 ]; do mv -f "$1" "$2" 2>/dev/null && exit 0; i=$((i+1)); sleep 1; done; rm -f "$1"' \
+    treg-swap "$RUN" "$BIN" >/dev/null 2>&1 &
 fi
