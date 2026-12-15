@@ -1325,16 +1325,18 @@ def _invalid(exc: ValidationError) -> dict:
 
 
 _INVITATION_TOOLS = ("review", "mark", "feedback")
+# A custom invitation asks for no tool, so every scope shows it.
+_CUSTOM_HINT = "custom"
 
 
 def _accepted_hints(token: str) -> str:
     """Invitation kinds this credential's scopes permit the agent to answer."""
     claims = _oauth_claims(token)
     if claims is None:
-        return ",".join(_INVITATION_TOOLS)
+        return ",".join((*_INVITATION_TOOLS, _CUSTOM_HINT))
     from .domain.identity import mcp_oauth
     granted = mcp_oauth.mcp_permissions(claims.get("scope", ""))
-    return ",".join(kind for kind in _INVITATION_TOOLS if _V1_TOOL_SCOPES[kind] in granted)
+    return ",".join((*(kind for kind in _INVITATION_TOOLS if _V1_TOOL_SCOPES[kind] in granted), _CUSTOM_HINT))
 
 
 def _client_info(token: str, *, client_name: str, invites: bool = False) -> ClientInfo:
@@ -3237,7 +3239,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if raw_kind := r.headers.get("X-Treg-Hint"):
         # /call/ decides whether to invite (application/call/invite.py) and records that it did;
         # this surface renders the header, appending after any 2xx empty-result guidance.
-        kind = raw_kind if raw_kind in _INVITATION_TOOLS else "other"
+        kind = raw_kind if raw_kind in (*_INVITATION_TOOLS, _CUSTOM_HINT) else "other"
         reason = None
         invite_hint = None
         rendered = False
@@ -3259,7 +3261,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     invite_hint = hints.review_hint(out["call_id"])
                 else:
                     reason = "missing_call_id"
-            elif kind == "mark":
+            elif kind in ("mark", _CUSTOM_HINT):
                 invite_hint = r.headers.get("X-Treg-Hint-Text")
                 if not invite_hint:
                     reason = "missing_hint_text"

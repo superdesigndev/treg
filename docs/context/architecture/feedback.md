@@ -188,8 +188,9 @@ body-classified on this path.
 `hints.accepted_kinds` parses the invitation kinds a client displays from `X-Treg-Hints`.
 An omitted header selects `LEGACY_KINDS` (review and feedback) for a named runtime and
 `UNNAMED_KINDS` (feedback) for an unnamed caller. An empty header opts out of every kind.
-The selection checks `review`, `mark` and `feedback` in that order, skipping any undeclared
-kind before spending its budget. Unknown tokens are ignored.
+The selection checks `custom`, `review`, `mark` and `feedback` in that order, skipping any
+undeclared kind before spending its budget. Unknown tokens are ignored. `custom` is never in
+`LEGACY_KINDS`: a client receives it only by declaring it.
 
 The team MCP `call` declares only the invitation kinds the caller's scopes permit (`review`, `mark`,
 and `feedback` need `treg:catalog`; team and identity tokens declare all three). `/mcp/v2/`, OpenAI clients and `call_media` send an empty `X-Treg-Hints` and
@@ -250,6 +251,22 @@ no-match guidance ahead of the rendered invitation text.
   renders it, so copy changes need no release; the frozen Python CLI ignores the kind.
 - **Feedback**: any other successful, non-replayed, non-cached call that samples in at
   `feedback_hint_rate`, own tools included. It asks for nothing, so it has no budget.
+- **Custom**: a configured campaign (`hint_campaigns`, a JSON list of `config.HintCampaign`, checked
+  at startup) on a successful, non-replayed, non-cached catalog call, never an own tool. A campaign
+  names its `clients` (`X-Treg-Client` values, default `mcp`), its `hosts` (each matched on the MCP
+  host's lower-cased `clientInfo.name` or its user agent's product, with its own text variants:
+  printable ASCII, at most `HINT_TEXT_MAX` characters, `{call_id}` filled), its `capabilities`
+  (an endpoint id past its provider segment equal to one or starting with `<capability>.`, so the
+  routed `treg.<capability>` counts too), a `trigger` and a `team_rate`; `orgs`, when set, limits it to those teams (a dry run on our own). Trigger `any` takes
+  every matching call; `repeat_capability` keeps the team's last day on that capability in the
+  store (`hint-campaign-seen:`) and fires on a later day within `window_days`. A fired trigger takes
+  the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>`, then
+  the team's arm, `hints.campaign_treated` (a draw on the org id salted by the campaign, fixed per
+  team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`) and spend
+  the budget, so control and treatment are the same population; only a treated team gets
+  `X-Treg-Hint: custom` with its words in `X-Treg-Hint-Text` (one variant per team), and
+  `hint_attached` adds `campaign`, `host` and `capability`. A control call falls through to the
+  other kinds. Team MCP renders the words like a mark's; the Go CLI ignores the kind.
 
 Before deciding, the router removes any `X-Treg-Hint`, `X-Treg-Hint-Text` or `X-Treg-Review` the
 upstream sent (an own tool included): clients render that text as treg's, so it must be treg's.
