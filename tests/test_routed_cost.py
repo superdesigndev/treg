@@ -170,12 +170,13 @@ async def test_a_free_archive_answer_is_no_cost_evidence_and_a_charged_one_is(
 
 
 async def _parent_row(org_id: int, *, ago: timedelta, hit: bool | None, charged: int,
-                      endpoint_id: str = ROUTED, status: int = 200) -> None:
+                      endpoint_id: str = ROUTED, status: int = 200, n: int = 1) -> None:
     await seed_teams(org_id)
     async with session_maker() as db:
-        db.add(CallRecord(org_id=org_id, user_email="a@b.c", tool_name=endpoint_id, method="POST", path="/x",
-                          status_code=status, endpoint_id=endpoint_id, provider="treg", credential_tier="routed",
-                          cost_charged_micro=charged, route_cost_hit=hit, created_at=_now() - ago))
+        db.add_all(CallRecord(org_id=org_id, user_email="a@b.c", tool_name=endpoint_id, method="POST", path="/x",
+                              status_code=status, endpoint_id=endpoint_id, provider="treg",
+                              credential_tier="routed", cost_charged_micro=charged, route_cost_hit=hit,
+                              created_at=_now() - ago) for _ in range(n))
         await db.commit()
 
 
@@ -204,31 +205,34 @@ async def _reader_costs() -> stats.RoutedCostSnapshot:
     return await PostgresEndpointObservationReader(session_maker).routed_costs([ROUTED])
 
 
-async def test_the_reader_publishes_the_recent_window_then_the_longer_one_then_nothing(clients):
-    for org in (1, 2):
-        for _ in range(2):
-            await _parent_row(org, ago=timedelta(days=20), hit=True, charged=30_000)
-    await _fold()
-    assert await _reader_costs() == {}, "two teams: below the team floor in every window"
+HITS, TEAMS = stats.MIN_HIT_SAMPLES, stats.MIN_COST_TEAMS
 
-    await _parent_row(3, ago=timedelta(days=20), hit=True, charged=30_000)
-    await _parent_row(3, ago=timedelta(days=20), hit=False, charged=6_000)
+
+async def test_the_reader_publishes_the_recent_window_then_the_longer_one_then_nothing(clients):
+    assert (HITS, TEAMS) == (20, 5)
+    for org in range(1, TEAMS):
+        await _parent_row(org, ago=timedelta(days=20), hit=True, charged=30_000, n=5)
+    await _fold()
+    assert await _reader_costs() == {}, "twenty hits from four teams: below the team floor in every window"
+
+    await _parent_row(TEAMS, ago=timedelta(days=20), hit=True, charged=30_000)
+    await _parent_row(TEAMS, ago=timedelta(days=20), hit=False, charged=6_000)
     await _fold()
     cost = (await _reader_costs())[ROUTED]
     assert {k: cost[k] for k in ("cost_per_hit_micro", "hits", "calls", "window_days")} == {
-        "cost_per_hit_micro": 31_200, "hits": 5, "calls": 6, "window_days": 30}
+        "cost_per_hit_micro": 30_286, "hits": 21, "calls": 22, "window_days": 30}  # 636_000 / 21
     assert datetime.fromisoformat(cost["computed_at"].removesuffix("Z")) <= _now()
 
-    for org in (4, 5, 6, 4, 5):
-        await _parent_row(org, ago=timedelta(days=1), hit=True, charged=10_000)
+    for org in range(10, 10 + TEAMS):
+        await _parent_row(org, ago=timedelta(days=1), hit=True, charged=10_000, n=4)
     await _fold()
     cost = (await _reader_costs())[ROUTED]
-    assert (cost["cost_per_hit_micro"], cost["hits"], cost["window_days"]) == (10_000, 5, 7)
+    assert (cost["cost_per_hit_micro"], cost["hits"], cost["window_days"]) == (10_000, 20, 7)
 
 
 async def test_the_cached_reader_serves_routed_costs_without_waiting_on_the_database(clients):
-    for org in (1, 2, 3, 1, 2):
-        await _parent_row(org, ago=timedelta(days=1), hit=True, charged=8_000)
+    for org in range(1, TEAMS + 1):
+        await _parent_row(org, ago=timedelta(days=1), hit=True, charged=8_000, n=4)
     await _fold()
     reader = CachedEndpointObservationReader(PostgresEndpointObservationReader(session_maker))
     try:
@@ -244,18 +248,23 @@ def _day(days_ago: int, at: datetime) -> str:
     return (at - timedelta(days=days_ago)).strftime("%Y-%m-%d")
 
 
-def test_one_busy_team_never_publishes_a_cost():
+def _teams(n: int, hits: list[int], at: datetime, charged: int = 9_000) -> list[stats.CostDay]:
+    return [stats.CostDay(ROUTED, _day(1, at), org, h, h, charged * h) for org, h in zip(range(1, n + 1), hits)]
+
+
+def test_a_cost_needs_the_hit_floor_from_the_team_floor():
     at = _now()
-    one_team = [stats.CostDay(ROUTED, _day(1, at), 1, 500, 400, 4_000_000)]
-    assert stats.routed_costs(one_team, now=at) == {}
-    few_hits = [stats.CostDay(ROUTED, _day(1, at), org, 3, 1, 9_000) for org in (1, 2, 3, 4)]
-    assert stats.routed_costs(few_hits, now=at) == {}, "four hits: below the sample floor"
+    assert stats.routed_costs([stats.CostDay(ROUTED, _day(1, at), 1, 500, 400, 4_000_000)], now=at) == {}
+    assert stats.routed_costs(_teams(4, [5, 5, 5, 5], at), now=at) == {}, "twenty hits, four teams"
+    assert stats.routed_costs(_teams(5, [4, 4, 4, 4, 3], at), now=at) == {}, "five teams, nineteen hits"
+    cost = stats.routed_costs(_teams(5, [4, 4, 4, 4, 4], at), now=at)[ROUTED]
+    assert (cost["cost_per_hit_micro"], cost["hits"], cost["window_days"]) == (9_000, 20, 7)
 
 
 def test_the_cost_per_hit_rounds_to_the_nearest_micro_dollar():
     at = _now()
-    days = [stats.CostDay(ROUTED, _day(2, at), org, 2, 2, 10_001) for org in (1, 2, 3)]
-    assert stats.routed_costs(days, now=at)[ROUTED]["cost_per_hit_micro"] == 5_001  # 30_003 / 6 = 5_000.5
+    days = [stats.CostDay(ROUTED, _day(2, at), org, 4, 4, 20_002) for org in range(1, 6)]
+    assert stats.routed_costs(days, now=at)[ROUTED]["cost_per_hit_micro"] == 5_001  # 100_010 / 20 = 5_000.5
 
 
 @pytest.mark.parametrize(("wait_s", "settlement_on_file", "status", "evidence"), [

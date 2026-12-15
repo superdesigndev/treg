@@ -946,9 +946,10 @@ the CLI use that order while still sorting responses from older servers.
   teams of `TREG_CALL_EVENTS_EVAL_ORGS` and, under the lock `tag_rollup.replace_day` takes, teams
   deleted meanwhile. That table names teams only so the reader can count them:
   a value is published from the 7-day window, else the 30-day one, only with at least
-  `MIN_SAMPLES` hits from at least `MIN_COST_TEAMS` teams, and carries only sums (`hits`, `calls`,
+  `MIN_HIT_SAMPLES` hits from at least `MIN_COST_TEAMS` teams, and carries only sums (`hits`, `calls`,
   `window_days`, `computed_at`). Audit sheds rows under load, so it is a sample-based estimate,
-  never an account.
+  never an account. Follow-up, not built: a cap on any one team's share of a window, since the team
+  floor counts teams, not how evenly they call.
 - Merging days weights each day's latency sample by the calls it stands for (`Tally.merge`), or the
   window's p95 would be the quiet days'. `stats.Tally` is the one shape for a day, a window and the
   live aggregate; `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.

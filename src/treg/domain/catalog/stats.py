@@ -52,7 +52,7 @@ RoutedCost: TypeAlias = dict[str, int | str]
 RoutedCostSnapshot: TypeAlias = dict[str, RoutedCost]
 
 COST_WINDOWS = (7, 30)   # days: the recent window, then the longer one when it is too thin
-MIN_COST_TEAMS = 3       # distinct teams behind a published routed cost, so none is ever one team's
+MIN_COST_TEAMS = 5       # distinct teams behind a published routed cost, so none is ever one team's
 
 
 def decided(status_code: int, hit: bool | None, outcome: str | None,
@@ -274,7 +274,7 @@ def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> Rou
     """Per routed endpoint: what its logical calls were charged per hit, in integer micro-USD.
 
     Everything a call was charged counts once, its misses included, over the calls that hit. The
-    first window of `COST_WINDOWS` with at least `MIN_SAMPLES` hits from at least `MIN_COST_TEAMS`
+    first window of `COST_WINDOWS` with at least `MIN_HIT_SAMPLES` hits from at least `MIN_COST_TEAMS`
     teams decides; an endpoint no window satisfies is left out. Only sums leave here, never a team.
     `hits` and `calls` are the sample, `window_days` the window used and `computed_at` when.
 
@@ -290,7 +290,7 @@ def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> Rou
             first = window_days(at, days=window)
             inside = [d for d in rows if d.day >= first]
             hits = sum(d.hits for d in inside)
-            if hits < MIN_SAMPLES or len({d.org_id for d in inside}) < MIN_COST_TEAMS:
+            if hits < MIN_HIT_SAMPLES or len({d.org_id for d in inside}) < MIN_COST_TEAMS:
                 continue
             charged = sum(d.charged_micro for d in inside)
             out[ep_id] = {"cost_per_hit_micro": (charged + hits // 2) // hits, "hits": hits,
