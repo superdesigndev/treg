@@ -1282,13 +1282,15 @@ adapters:
     out: {people: "platform_profiles(results)", count: "len(platform_profiles(results))"}
     miss: "results == []"
     # The current role is the undated-end one, not the history's first item: Exa sometimes lists an
-    # ended role first.
-    row: {name: "coalesce(entities[0].properties.name, title)", title: "get(current_role(entities[0].properties.workHistory), 'title')",
+    # ended role first. An open-web result that is no one person's page (a creator list, an article)
+    # is a `page_url` row: its title is no name.
+    row: {name: "choose(person_page(entities, url), coalesce(entities[0].properties.name, title), null)", title: "get(current_role(entities[0].properties.workHistory), 'title')",
           company: "get(current_role(entities[0].properties.workHistory), 'company.name')",
           title_since: "get(current_role(entities[0].properties.workHistory), 'dates.from')",
           title_until: "get(current_role(entities[0].properties.workHistory), 'dates.to')",
           past_titles: "past_titles(entities[0].properties.workHistory)",
-          location: "entities[0].properties.location", profile_url: url, summary: "texts(highlights)"}
+          location: "entities[0].properties.location", profile_url: "choose(person_page(entities, url), url, null)",
+          page_url: "choose(person_page(entities, url), null, url)", summary: "texts(highlights)"}
   parallel.people.search:
     accepts: [[q]]
     in: {q: body.objective}
