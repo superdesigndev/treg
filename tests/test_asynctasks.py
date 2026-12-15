@@ -9,6 +9,7 @@ import json
 import re
 from datetime import timedelta
 
+import httpx
 import pytest
 from httpx import AsyncClient, ReadTimeout
 from sqlalchemy import event
@@ -87,14 +88,14 @@ def replicate_platform(monkeypatch):
     get_settings.cache_clear()
 
 
-async def _submit(clients: AsyncClient, monkeypatch, document: dict, *, response_headers=()):
+async def _submit(clients: AsyncClient, monkeypatch, document: dict, *, response_headers=(), headers=None):
     async def fake_relay(*args, **kwargs):
         response = _response(201, document)
         response.raw_headers += response_headers
         return response
 
     monkeypatch.setattr(call_service, "relay", fake_relay)
-    return await clients.post(f"/call/{EP}", json={"input": {
+    return await clients.post(f"/call/{EP}", headers=headers, json={"input": {
         "prompt": "A red kite over a beach.", "num_outputs": 1,
         "aspect_ratio": "1:1", "output_format": "webp",
     }})
@@ -871,6 +872,89 @@ async def test_apollo_platform_phone_validation_reserves_plan_ceiling_and_settle
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("status", ["not_attempted", "skipped"])
+async def test_apollo_phone_without_a_job_is_a_terminal_miss(
+    clients: AsyncClient, monkeypatch, status: str,
+):
+    """Apollo answers `not_attempted` or `skipped` beside a `request_id_str`, but creates no phone
+    lookup, so there is nothing to poll: the
+    submission is the terminal answer, a miss, with no phone credits and no task to follow.
+    Before, `--await` polled the id into a 403 `async_resource_not_owned`."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apollo")
+    get_settings.cache_clear()
+    relayed = []
+    try:
+        async def answered(*args, **kwargs):
+            relayed.append(args)
+            return _response(200, {
+                "person": {"id": "example-person-id"},
+                "phone_enrichment": {"status": status},
+                "request_id_str": "-1039995589705121900",
+            })
+
+        monkeypatch.setattr(call_service, "relay", answered)
+        sent = await clients.post(
+            "/call/apollo.people.phone.find?linkedin_url=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fexample"
+            "&reveal_phone_number=true&poll_only=true")
+        assert sent.status_code == 200, sent.text
+        assert sent.headers["X-Treg-Cost-Micro"] == "0"
+        call_id = sent.headers["X-Treg-Call-Id"]
+        await audit.drain()
+        async with session_maker() as db:
+            assert await db.get(AsyncTaskRecord, call_id) is None
+            assert await db.get(Hold, call_id) is None
+            record = (await db.execute(select(CallRecord).where(
+                CallRecord.call_ref == call_id))).scalar_one()
+            assert record.hit is False and record.cost_charged_micro == 0
+
+        view = (await clients.post(f"/tasks/{call_id}", content=sent.content)).json()
+        assert view["state"] == "succeeded" and view["error"] is None, view
+        assert view["status"] == status and view["result"] is None
+        assert view["task_id"] is None and view["resume"] is None
+        assert view["response"]["body"] == sent.text
+        unpollable = await clients.get(f"/tasks/{call_id}")
+        assert unpollable.status_code == 409, unpollable.text
+        assert unpollable.json()["detail"]["error"] == "task_not_pollable"
+        assert len(relayed) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("status", ["not_attempted", "skipped"])
+def test_cli_await_returns_apollo_answer_without_a_job(status: str):
+    """`treg call --await` (the Python CLI) prints Apollo's own answer and exits 0, polling
+    nothing."""
+    from treg import cli
+
+    descriptor = catalog_store.load().by_id["apollo.people.phone.find"]["async"]
+    submission = httpx.Response(200, json={"phone_enrichment": {"status": status},
+                                           "request_id_str": "1039995589705121900"})
+
+    def never(*args, **kwargs):
+        raise AssertionError("polled a lookup Apollo never started")
+
+    outcome = cli.await_async_task(descriptor, submission, never, None, 30)
+    assert outcome == {"code": 0, "response": submission, "status": status}
+
+
+def test_apollo_phone_terminal_answer_records_hit_or_miss():
+    """The row's `expect` reads the submission (`phone_enrichment.status`); the terminal poll
+    answer is judged by the adapter instead, so a found number is a hit and none is a miss."""
+    found = json.loads((catalog_store.CATALOG_DIR / catalog_store.EXAMPLES_DIRNAME
+                        / "apollo.people.phone.result.json").read_text())
+    empty = json.loads(json.dumps(found))
+    empty["webhook_result"]["people"][0]["phone_numbers"] = []
+    nobody = json.loads(json.dumps(found))
+    nobody["webhook_result"]["people"] = []
+    ep = "apollo.people.phone.find"
+    assert catalog_store.load().adapters[ep].verified
+    assert task_app.terminal_judgement(ep, "success", 200, json.dumps(found).encode())[0] is True
+    assert task_app.terminal_judgement(ep, "success", 200, json.dumps(empty).encode())[0] is False
+    assert task_app.terminal_judgement(ep, "success", 200, json.dumps(nobody).encode())[0] is False
+    assert task_app.terminal_judgement(ep, "failure", 200, b"{}")[0] is False
+
+
 async def test_firecrawl_crawl_poll_settles_reported_credits_once(clients: AsyncClient, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_FIRECRAWL", "PLATFORM-FIRECRAWL")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "firecrawl")
@@ -1363,11 +1447,12 @@ async def test_a_2xx_that_fails_the_expect_rule_releases_and_is_not_deferred(
     assert entries == {"reserve": -280000, "settle": 0}
 
 
-async def _due_submission(clients, monkeypatch, document: dict) -> str:
+async def _due_submission(clients, monkeypatch, document: dict, *, headers=None) -> str:
     response = await _submit(clients, monkeypatch, {
         "id": "prediction-worker",
         "urls": {"get": "https://api.replicate.com/v1/predictions/worker"},
-    })
+    }, headers=headers)
+    assert response.status_code == 201, response.text
     call_id = response.headers["X-Treg-Call-Id"]
     async with session_maker() as db:
         row = await db.get(AsyncTaskRecord, call_id)
@@ -1673,6 +1758,116 @@ async def test_activity_reports_task_state_and_artifact(
     assert one["call"]["cost_charged_micro"] == 3000 and one["charged_micro"] == 3000
 
 
+async def test_settled_async_result_reads_the_masked_terminal_answer(
+        clients, monkeypatch, replicate_platform):
+    from test_mcp import _call_tool, mcp_session
+    from test_tag_billing import _mint_agent, _org_id
+    import jsonschema
+    from treg.mcp import mcp as server
+
+    org = await _org_id(clients)
+    pin = await _mint_agent(clients, org, "reader", role="viewer", pinned_tags={"customer": "a"})
+    other_pin = await _mint_agent(clients, org, "other", role="viewer", pinned_tags={"customer": "b"})
+    outsider = (await verified_signup(clients, json={"email": "another-team@example.invalid"})).json()
+    source = {"status": "succeeded", "output": ["https://example.invalid/a?token=test-platform-token"],
+              "items": [{"name": "red", "description": "x" * 9000}, {"name": "blue"}]}
+    call_id = await _due_submission(clients, monkeypatch, source, headers={"X-Treg-Meta": "customer=a"})
+    await audit.drain()
+    async with session_maker() as db:
+        call = (await db.execute(select(CallRecord).where(CallRecord.call_ref == call_id))).scalar_one()
+        assert call.archive_key_hash is None and call.archive_content_hash is None
+        id_path = f"/calls/{call.id}/result"
+    path = f"/calls/{call_id}/result"
+    access = {"X-Treg-Token": pin}
+    pending = (await clients.get(path, headers=access)).json()
+    assert pending["stored"] is False and "still pending" in pending["note"]
+    assert (await task_app.settle_due()).settled == 1
+
+    response = await clients.get(path, headers=access)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status_code"] == 201 and result["response"]["status_code"] == 200
+    masked = json.dumps(source).replace("test-platform-token", "***")
+    assert result["stored"] and result["response"]["body_text"] == masked
+    assert result["response"]["size_bytes"] == len(masked.encode())
+    assert result["request"] is None and result["response"]["media_type"] == "application/json"
+    page = (await clients.get(id_path, headers=access, params={"offset": 5, "limit": 20})).json()
+    assert page["response"]["body_text"] == masked[5:25]
+    assert page["response"]["next_offset"] == 25 and page["response"]["total_chars"] == len(masked)
+    for headers in ({"X-Treg-Token": other_pin}, {"X-Treg-Token": outsider["token"]},
+                    {"X-Treg-End-User": "unknown", **access}):
+        assert (await clients.get(path, headers=headers)).status_code == 404
+
+    # Keep a visible call row while changing the task's scope to exercise the second authorization.
+    async with session_maker() as db:
+        task = await db.get(AsyncTaskRecord, call_id)
+        task.tags = {"customer": "b"}
+        await db.commit()
+    assert (await clients.get(path, headers=access)).json()["stored"] is False
+    async with session_maker() as db:
+        task = await db.get(AsyncTaskRecord, call_id)
+        task.tags = {"customer": "a"}
+        task.org_id = outsider["org_id"]
+        await db.commit()
+    assert (await clients.get(path, headers=access)).json()["stored"] is False
+    async with session_maker() as db:
+        task = await db.get(AsyncTaskRecord, call_id)
+        task.org_id = org
+        await db.commit()
+
+    schema = next(t.output_schema for t in await server.list_tools() if t.name == "call_result")
+    async with mcp_session(clients) as client:
+        raw = await _call_tool(client, "call_result", {"call_id": call_id, "max_chars": 8_000}, pin)
+        jsonschema.validate(raw, schema)
+        assert "items[].description" in {entry["path"] for entry in raw["outline"]["entries"]}
+        selection = {"call_id": call_id, "fields": ["items[].name", "output"], "max_items": 1}
+        first = await _call_tool(client, "call_result", {**selection, "max_chars": 20}, pin)
+        last = await _call_tool(client, "call_result", {**selection, "offset": first["page"]["next_offset"]}, pin)
+    assert first["result"]["stored"] is True and last["page"]["next_offset"] is None
+    projected = first["result"]["response"]["body_text"] + last["result"]["response"]["body_text"]
+    assert json.loads(projected) == {"output": ["https://example.invalid/a?token=***"],
+                                    "items": [{"name": "red"}]}
+    listed = (await clients.get("/calls", headers=access)).json()
+    matched = next(row for row in listed if row["call_ref"] == call_id)
+    assert matched["has_result"] is True
+
+
+async def test_settled_async_result_strips_reported_charge_without_audit_charge_and_notes_failures(
+        clients, monkeypatch, replicate_platform):
+    from treg.domain.catalog import reported_charge
+
+    monkeypatch.setenv("TREG_STRIP_REPORTED_CHARGE", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr(reported_charge, "path_of", lambda ep: "response.cost")
+    source = {"status": "succeeded", "output": ["https://example.invalid/a"], "cost": 0.003}
+    call_id = await _due_submission(clients, monkeypatch, source)
+    await audit.drain()
+    assert (await task_app.settle_due()).settled == 1
+    async with session_maker() as db:
+        call = (await db.execute(select(CallRecord).where(CallRecord.call_ref == call_id))).scalar_one()
+        call.cost_charged_micro = None
+        await db.commit()
+    try:
+        settled = (await clients.get(f"/calls/{call_id}/result")).json()
+        assert settled["stored"] is True
+        assert json.loads(settled["response"]["body_text"]) == {
+            "status": "succeeded", "output": ["https://example.invalid/a"],
+        }
+
+        for status, expected in (
+            (asynctasks.RELEASED, "async task failed"),
+            (asynctasks.TIMED_OUT, "async task timed out"),
+        ):
+            async with session_maker() as db:
+                task = await db.get(AsyncTaskRecord, call_id)
+                task.status = status
+                await db.commit()
+            reply = (await clients.get(f"/calls/{call_id}/result")).json()
+            assert reply["stored"] is False and expected in reply["note"]
+    finally:
+        get_settings.cache_clear()
+
+
 def test_artifact_reads_both_result_modes():
     by_path = {"result": {"path": "task.content.url", "ttl_note": "time-limited"}}
     found = asynctasks.artifact(by_path, {"task": {"content": {"url": "https://x.invalid/v.mp4"}}})
@@ -1889,13 +2084,15 @@ async def test_a_task_look_posts_a_body_poll_and_resumes_with_data():
     task = CallTask(call_id="c-1", org_id=1, endpoint_id="icypeas.people.email.find", task_id="s-9",
                     descriptor={"poll": {"endpoint": "icypeas.search.results.read",
                                          "param": {"in": "body", "name": "id"}}})
-    look = task_looks.poll_input(task, ((b"content-type", b"text/plain"),), None, "127.0.0.1")
+    from treg.application.call.types import CallOptions, ClientInfo, Origin
+    look = task_looks.poll_input(task, ((b"content-type", b"text/plain"),), None, Origin(), ClientInfo(),
+                                 CallOptions())
     assert look.method == "POST" and look.query_items == ()
     assert json.loads(await look.body.read()) == {"id": "s-9"}
     assert dict(look.raw_headers)[b"content-type"] == b"application/json"
     assert task_looks._resume(task) == """treg call icypeas.search.results.read --data '{"id": "s-9"}'"""
     task.descriptor = {"poll": {"endpoint": "vendor.status", "param": {"in": "pathParams", "name": "id"}}}
-    look = task_looks.poll_input(task, (), None, "127.0.0.1")
+    look = task_looks.poll_input(task, (), None, Origin(), ClientInfo(), CallOptions())
     assert look.method == "GET" and look.query_items == (("id", "s-9"),)
 
 

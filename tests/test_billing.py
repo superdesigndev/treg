@@ -1823,6 +1823,7 @@ async def test_inline_auto_charge_emits_one_topup_completed(c: AsyncClient, monk
     assert props["auto"] is True and props["amount_micro"] == 10_000_000
     assert props["balance_after_micro"] == 100 + 10_000_000
     assert props["$groups"] == {"team": props["org"]} and props["org"]
+    assert props["$set"] == {"email": "billing@superdesign.dev"}
 
 
 async def test_billing_state_says_when_the_monthly_cap_holds_the_next_charge(c: AsyncClient, monkeypatch):
@@ -2114,6 +2115,7 @@ async def test_topup_completed_fires_once_across_redelivery(c: AsyncClient, monk
     assert props["balance_after_micro"] == get_settings().promo_grant_micro + 15_000_000
     assert props["$groups"] == {"team": props["org"]}
     assert done[0]["distinct_id"] == "billing@superdesign.dev"
+    assert props["$set"] == {"email": "billing@superdesign.dev"}
     analytics._queue.clear()
 
 

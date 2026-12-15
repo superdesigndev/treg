@@ -29,7 +29,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of out-of-credit answers on one own key for one
    endpoint, treg answers that key's next calls there itself with a typed 402, before sending. The
    people opt-out refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`,
-   [suppression](docs/context/architecture/suppression.md)). Their exact conditions live in
+   [suppression](docs/context/architecture/suppression.md)); an answer on such a tool is checked
+   too (rule 4). Their exact conditions live in
    [proxy-model](docs/context/architecture/proxy-model.md). An operator's exact org/endpoint call
    allowance applies to every credential tier and counts admitted logical calls, not money
    ([org-endpoint-quota](docs/context/architecture/org-endpoint-quota.md)).
@@ -47,7 +48,7 @@ Everything else in this file is guidance; these are the contract, and they win o
    [proxy-model](docs/context/architecture/proxy-model.md), and a new case goes there and is named
    here.
    - To the request: the injected credential (on treg's shared key, one of treg's accounts for the
-     provider, fixed for anything that account created; with companions such as Meta's
+     provider, among those serving the endpoint and fixed for anything that account created; with companions such as Meta's
      `appsecret_proof` or a credential path segment); the transport headers listed in
      `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
@@ -60,21 +61,35 @@ Everything else in this file is guidance; these are the contract, and they win o
      that quotes a credential reaches the caller as received and, on treg's key, is archived as
      received (stored copies are masked when read); marking the row is the remedy. Also: platform
      tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's own
-     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State` and
-     `X-Treg-Routed-Tool` are removed; the reported-charge member is removed behind
+     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State`, `X-Treg-Routed-Tool`
+     and `X-Treg-Sponsored-Outcome` are removed; the reported-charge member is removed behind
      `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
      is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.
+   - On a `people_data` row, only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce`: an answer
+     naming someone on the people opt-out list is changed or withheld before a caller, replay or
+     archive sees it. A listed row in a list of people is removed, every other byte as sent, and
+     `X-Treg-Opted-Out-Rows` counts them. Any other case is withheld whole (451 `opted_out_answer`,
+     or a typed 502/503) and the hold is released. A job's direct result link (`result_links`)
+     becomes a note unless a known non-people row started it. A changed answer costs the normal
+     price; no total or paging key is rewritten. An own-key answer there is read whole up to 8 MiB.
+     Overflow answers, hub script output and async results are checked; a withheld child ends a
+     routed call, free; an uncharged job is released
+     ([suppression](docs/context/architecture/suppression.md)).
    - An answer treg must read for settlement or ownership evidence is read whole up to a bound; one
      past it fails uncharged, never a successful prefix.
    - Routed endpoints and overflow wrap a child's answer and say so; they never alter it. They are
      the only two cases where treg chooses a provider. Routing headers live in
      [catalog](docs/context/architecture/catalog.md).
-   - `/table/`, `/tasks/{call_id}` and the people opt-out check never change what `/call/` returns.
+   - `/table/` and `/tasks/{call_id}` never change what `/call/` returns; only enforce mode's
+     people opt-out check does, as above.
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
    There is no adjustment entry; an ops correction is a grant.
+6. Every new way into a call and every new team-level control fills its column or row of
+   `src/treg/application/call/controls.py`, a reason per cell, and `tests/test_call_controls.py`
+   passes.
 
 **Changing an invariant means editing this file in the same PR.** Routed endpoints once shipped
 while this file still said "no router", and agents built against a constitution that was wrong.
@@ -87,8 +102,10 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   `src/treg/*` sources in frontmatter; `docs/context/README.md` is the generated index and the
   start. Read the fragment before changing an area (the `tools-registry-context` skill in
   `.agents/skills/` loads it).
-- **Before pushing:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` maps changed
-  sources to fragments. Update them and commit the docs **in the same commit as the code**.
+- **Before pushing:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` lists the
+  fragments naming the sources you changed. Fix what your change made false, in the same commit.
+  Add a sentence only if the next person would otherwise change the code wrongly; code and tests
+  show the rest.
 - **Agent-facing files are the product's front door**, not documentation: `src/treg/web/llms.txt`
   and `src/treg/web/skill.md` (installed into every agent by `install.sh`). They, `README.md` and
   this file must agree on how treg works; a behavior change asks whether all four move.
@@ -130,7 +147,8 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   exceptions: only money writes `org.balance_micro`, the daily-spend counter (`spent_today_*`) and
   the auto-top-up fields; the call runtime may persist an OAuth token refresh into `secret`; audit
   writes `callrecord`, domains only read it (`application/evidence_retention.py` also updates it,
-  blanking the two evidence columns past retention).
+  blanking the two evidence columns past retention or on an erasure request, with the erased
+  call's archive pointers, params hash and the path part of its upstream URL).
 - **Named only-writers.** `domain/referrals.py` (the referral affiliate flag and its events),
   `application/showcase.py` (the `Showcase*` tables), `application/images.py` (the avatar keys),
   `application/lifecycle_email.py` (`LifecycleEmail` and the opt-out mark) and
@@ -151,9 +169,12 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 - **Signup credit.** Once per new verified user and once per inbox (aliases share one), enforced by
   a user-level atomic claim plus a `SignupPromoClaim` row committed with the grant. Team deletion
   never restores eligibility; an invitation code is not email proof.
-- **Policy extensions only restrict** (`src/treg/policy.py`): `signup_credit` may defer that grant
-  and `call_admission` may refuse a call treg's own money would pay for. A slow or failing
-  extension allows, and a call on the team's own credential is never asked. See
+- **Policy extensions restrict, except the sponsor points** (`src/treg/policy.py`): `signup_credit`
+  may defer that grant and `call_admission` may refuse a call treg's own money would pay for; a slow
+  or failing one allows, and a call on the team's own credential is never asked. The sponsor points
+  let a deployment's extension grant a sponsored call the deployment or a sponsor pays for, only on
+  endpoints it lists one by one in pools, which must pass treg's public scope rule or treg does not
+  start; they fail closed and get the same `CallAdmissionContext` (`funding="sponsored"`). See
   `docs/context/architecture/policy-extensions.md`.
 - **Money.** Everything is **integer micro-USD** - never floats, never cents. The Stripe SDK lives
   only in `infra/stripe.py`, orchestration in `application/billing.py`, and `reconcile.py` is
@@ -250,10 +271,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 - **A catalog data PR is a few rows and a PR body.** Cache admission, comparison declarations,
   adapters and contracts are rows in `src/treg/catalog/`; each declaration carries a one-line
   reason and nothing more. The evidence (traffic, byte sizes, change observations, bodies read)
-  goes in the PR body, never into a fragment or a comment. A fragment moves only when a mechanism
-  changes; `drift.sh` naming one is a prompt to check it, not an obligation to write. No dated
-  per-provider sections in `docs/context/architecture/catalog.md`: a provider's quirk lives on
-  its row, in the most specific note. A tool that takes or returns a person's data says
+  goes in the PR body, never into a fragment or a comment. No dated per-provider sections in
+  `docs/context/architecture/catalog.md`: a provider's quirk lives on its row, in the most
+  specific note. A tool that takes or returns a person's data says
   `people_data` (on the row, or on its capability). Write and review every summary and note against
   `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test

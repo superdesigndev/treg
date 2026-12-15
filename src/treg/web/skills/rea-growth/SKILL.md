@@ -37,7 +37,8 @@ install and sign in, then come back here.
 - Public evidence only. Create no accounts, fill no forms, contact no one.
 - Before an endpoint's first call: `catalog_get` it, quote its price, check it fits the cap. Every
   DataForSEO endpoint takes a JSON array body: [{…}].
-- Free first: `treg.web.search` and `treg.web.extract` with header `X-Treg-Route-Prefer: tinyfish`.
+- Web search and page reads: `treg.web.search` and `treg.web.extract` in their default order. They are
+  billed at the price `catalog_get` shows; `X-Treg-Route-Prefer: tinyfish` does not make them free.
   Blocked page → the route tries the next vendor; still blocked → list it as blocked, move on.
 - An endpoint fails → `catalog_search` the same job, try one alternative → else "unavailable".
 - Python does all math; every number shown comes from code output. Date every count.
@@ -52,7 +53,7 @@ feeds the "for your company" part of step 13. Ask for anything missing before th
 No target → `treg.web.search` {"q":"fastest growing <category> startups 2026"} → propose 3, let the
 user pick.
 
-## 1 · The site — ~$0.001 (page reads free)
+## 1 · The site — one map plus the listed page reads, each billed at its catalog price
 
 - `treg.web.map` {"url":"https://TARGET"} → every URL. Group by path family (use cases, templates,
   integrations, partners, pricing, docs, blog, changelog, compare/vs).

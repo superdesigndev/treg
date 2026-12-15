@@ -25,6 +25,18 @@ _NAMES = {"string": "a string", "integer": "a whole number", "number": "a number
           "boolean": "true or false", "array": "an array", "object": "a JSON object"}
 
 
+def body_fields(declared: object) -> tuple[dict, dict | None]:
+    """(field specs, the whole-body spec): a body declared field by field, as an object with
+    `properties`, or as one spec for the whole document."""
+    if not isinstance(declared, dict) or not declared:
+        return {}, None
+    if isinstance(declared.get("properties"), dict):
+        return declared["properties"], None
+    if all(isinstance(spec, dict) for spec in declared.values()):
+        return declared, None
+    return {}, declared
+
+
 def types_of(spec: Mapping | None) -> tuple[str, ...]:
     """The declared type words: one, or a union's list."""
     declared = (spec or {}).get("type")
@@ -37,6 +49,11 @@ def types_of(spec: Mapping | None) -> tuple[str, ...]:
 
 def takes_list(spec: Mapping | None) -> bool:
     return "array" in types_of(spec)
+
+
+def list_only(spec: Mapping | None) -> bool:
+    """A field that is always a list: one that also takes a single value reads `[x]` as `x`."""
+    return types_of(spec) == ("array",)
 
 
 def sent(value: object) -> bool:
@@ -205,7 +222,7 @@ def holds(kind: str, entry: object) -> bool:
 def declaration_errors(spec: object, at: str) -> list[str]:
     """Why a parameter declaration is outside the one vocabulary, nested properties and items
     included: a type word or a list of them, `items` on an array, range keys of its type, a
-    `format` on a string, and enum entries its type can hold."""
+    `format` on a string, `linkedin: true` on a string, and enum entries its type can hold."""
     if not isinstance(spec, Mapping):
         return [f"{at}: a parameter spec is a mapping"]
     errors: list[str] = []
@@ -238,6 +255,8 @@ def declaration_errors(spec: object, at: str) -> list[str]:
             errors.append(f"{at}: {low} is above {high}")
     if "format" in spec and (spec["format"] not in FORMATS or "string" not in kinds):
         errors.append(f"{at}: format is one of {', '.join(FORMATS)}, on a string")
+    if "linkedin" in spec and (spec["linkedin"] is not True or "string" not in kinds):
+        errors.append(f"{at}: linkedin is true, on a string")
     entries = spec.get("enum")
     if entries is not None:
         if not isinstance(entries, list) or not entries:

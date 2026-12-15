@@ -169,8 +169,7 @@ async def test_the_cli_search_holds_no_connection_while_the_judge_thinks(clients
     """Non-negotiable 3: a signed-in search resolves its caller (and the hub's reader) in sessions
     of its own, closed before the embedding and the judge are awaited."""
     from treg.infra import db as infra_db
-    _on(monkeypatch, search_experiment="v2", search_experiment_holdout_percent=0,
-        hub_enabled=True, hub_teams="some-team")   # a list: the reader is looked up
+    _on(monkeypatch, search_experiment="v2", hub_enabled=True, hub_teams="some-team")   # a list: the reader is looked up
     held = []
     judged = _fake_v2({"people.email.find": 0.92})
 
@@ -202,7 +201,7 @@ async def test_a_signed_out_cli_search_is_capped_per_address_not_in_one_shared_b
 async def test_a_failed_caller_lookup_searches_as_signed_out(clients, monkeypatch):
     """Who is asking is attribution, never a reason to fail the search."""
     from treg.domain.identity import access
-    _on(monkeypatch, search_experiment="v2", search_experiment_holdout_percent=0)   # the token deals no holdout
+    _on(monkeypatch, search_experiment="v2")
     monkeypatch.setattr(judge_infra, "judge", _fake_v2({"people.email.find": 0.92}))
 
     async def broken(*a, **kw):

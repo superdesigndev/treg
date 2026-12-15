@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import schema
+from . import params, schema
 from .schema import CONFIDENCES, COST_SOURCES, COST_UNITS  # noqa: F401 - re-exported vocabulary
 
 # The YAML data ships at the package root (`src/treg/catalog/`), not next to this module.
@@ -120,6 +120,7 @@ class Catalog:
     _find_index: object | None = field(default=None, init=False, repr=False, compare=False)
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
+    _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -141,6 +142,19 @@ class Catalog:
 
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
+
+    def platform_accounts(self) -> dict[str, frozenset[str]]:
+        """provider -> the treg accounts its rows name (`platform_account`). A provider listed here
+        issues one key per product: each of its rows is served by the one account it names, or by
+        the primary when it names none, and never by a pooled key."""
+        if self._platform_accounts is None:
+            named: dict[str, set[str]] = {}
+            # by_id, not endpoints: a retired or broken row still says its provider never pools.
+            for e in self.by_id.values():
+                if e.get("platform_account"):
+                    named.setdefault(e["provider"], set()).add(e["platform_account"])
+            object.__setattr__(self, "_platform_accounts", {k: frozenset(v) for k, v in named.items()})
+        return self._platform_accounts
 
     def compared(self) -> dict[tuple[str, str], frozenset[str]]:
         """The capabilities worth a comparison, (platform, capability) -> its providers: at least two
@@ -609,6 +623,9 @@ def _parse(directory: Path) -> Catalog:
                 ep["cost"] = {**ep["cost"], "table_default": quoted}
             if ep["id"] in by_id:
                 raise schema.CatalogSchemaError(f"{path.name}: duplicate endpoint id {ep['id']}")
+            if ":" in ep["id"]:
+                raise schema.CatalogSchemaError(
+                    f"{path.name}: endpoint id {ep['id']} contains ':', which starts a call variant")
             ep["people_data"] = raw.get("people_data")
             by_id[ep["id"]] = ep
             # Marked endpoints stay addressable by id so a caller holding yesterday's id gets the
@@ -672,8 +689,7 @@ def _parse(directory: Path) -> Catalog:
             continue
         row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view)
         if row is not None and row["id"] not in by_id:
-            row["people_data"] = None
-            _resolve_people_data(row, capability_people_data)
+            _resolve_routed_people_data(row, by_id, capability_people_data)
             by_id[row["id"]] = row
             endpoints.append(row)
     return cat
@@ -693,6 +709,13 @@ def _resolve_people_data(ep: dict, by_capability: dict[str, bool]) -> None:
         decided = by_capability.get(ep["capability"])
     ep["people_data_set"] = decided is not None
     ep["people_data"] = decided is True
+
+
+def _resolve_routed_people_data(row: dict, by_id: dict[str, dict], by_capability: dict[str, bool]) -> None:
+    row["people_data"] = None
+    _resolve_people_data(row, by_capability)
+    if not row["people_data"] and any(by_id[c]["people_data"] for c in row["routed_children"]):
+        row["people_data"] = row["people_data_set"] = True
 
 
 def _load_routing(directory: Path, by_id: dict[str, dict]):
@@ -858,6 +881,7 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "required_resource": str(raw.get("required_resource") or ""),
         "token_type": str(raw.get("token_type") or ""),
         "test_request": raw.get("test_request") or {},
+        **({"raw_response": raw["raw_response"]} if raw.get("raw_response") else {}),
         # The provider's OWN success rule ("HTTP 200 always; `code` 0 means it worked"); settle.py
         # reads it so a per_success endpoint with no routing adapter can still tell a vendor-side
         # failure from a hit.
@@ -866,6 +890,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # Opaque shared-account objects created/read by legacy async endpoint pairs. Resolution
         # enforces `requires`; the buffered successful response persists every `produces` path.
         "resource_ownership": raw.get("resource_ownership") or None,
+        # Where a job's status answer holds direct download links to its result file on the
+        # provider's own server, and the row that reads that result through treg.
+        "result_links": raw.get("result_links") or None,
         # User-visible long-lived objects created on a shared provider account.
         "managed_resource": raw.get("managed_resource") or None,
         # A metered 2xx too large to buffer (inline media): read to disk and settled from the
@@ -924,6 +951,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # A route that WORKS upstream but that treg's own plan cannot serve. Unlike `status` it
         # stays in discovery (a team's own key may serve it) but is never a platform offer.
         "platform_blocked": str(raw.get("platform_blocked") or "").strip(),
+        # The one treg account (a `TREG_PLATFORM_ACCOUNTS` label, or `primary`) that serves this
+        # row, for a provider whose keys each work on one product only. Absent on every other row.
+        **({"platform_account": str(raw["platform_account"]).strip()} if raw.get("platform_account") else {}),
         "superseded_by": str(raw.get("superseded_by") or "").strip(),
         "docs_url": raw.get("docs_url") or "",
         "example_file": _example_file(raw, directory),
@@ -1011,6 +1041,36 @@ def sibling_view(ep: dict, provider_display: str, cat: Catalog) -> dict:
     }
 
 
+_PARAM_SLOTS = ("queryParams", "pathParams", "body", "headers")
+
+
+def public_input(inp: dict | None) -> dict | None:
+    """A row's input as agents read it: each parameter spec without `linkedin`, which only the
+    people opt-out check reads."""
+    if not inp:
+        return None
+    return {where: _public_block(where, value) for where, value in inp.items()}
+
+
+def _public_block(where: str, value: object) -> object:
+    if where not in _PARAM_SLOTS or not isinstance(value, dict):
+        return value
+    if where == "body" and params.body_fields(value)[0] is not value:
+        return _public_spec(value)
+    return {name: _public_spec(spec) for name, spec in value.items()}
+
+
+def _public_spec(spec: object) -> object:
+    if not isinstance(spec, dict):
+        return spec
+    out = {key: value for key, value in spec.items() if key != "linkedin"}
+    if isinstance(props := spec.get("properties"), dict):
+        out["properties"] = {name: _public_spec(child) for name, child in props.items()}
+    if isinstance(spec.get("items"), dict):
+        out["items"] = _public_spec(spec["items"])
+    return out
+
+
 def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *,
                   detail: bool = False) -> dict:
     """The public JSON shape of one endpoint (the dashboard + CLI render this). `detail` is the
@@ -1053,7 +1113,7 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         "added": ep.get("added") or None,
         "docs_url": ep["docs_url"],
         "has_example": bool(ep["example_file"]),
-        "input": ep.get("input") or None,
+        "input": public_input(ep.get("input")),
         **({"strict_query": True} if ep.get("strict_query") else {}),
         **({"strict_body": True} if ep.get("strict_body") else {}),
         **({"body_allowlist": True} if ep.get("body_allowlist") else {}),
@@ -1806,16 +1866,24 @@ def added_keep(opts: AddedOptions) -> Callable[[dict], bool] | None:
     return lambda ep: bool(ep.get("added")) and str(ep["added"]) >= since
 
 
+def both(keep: Callable[[dict], bool] | None, only: Callable[[dict], bool] | None) -> Callable[[dict], bool] | None:
+    """A row filter keeping what each of the two keeps; either may be None, meaning every row."""
+    if keep is None or only is None:
+        return keep or only
+    return lambda ep: keep(ep) and only(ep)
+
+
 def newest_first(rows: list[tuple[dict, float]]) -> list[tuple[dict, float]]:
     """Newest `added` first; a stable sort, so one day's tools keep the order they came in."""
     return sorted(rows, key=lambda row: str(row[0].get("added") or ""), reverse=True)
 
 
-def added_rows(query: str, cat: Catalog, opts: AddedOptions) -> tuple[list[tuple[dict, float]], int]:
-    """Every row an active option set admits, best match first (newest first with no words or
-    with `newest`): the whole match set, not a band, because a newest-first page must see the
-    newest match wherever it ranked."""
-    keep = added_keep(opts)
+def added_rows(query: str, cat: Catalog, opts: AddedOptions,
+               only: Callable[[dict], bool] | None = None) -> tuple[list[tuple[dict, float]], int]:
+    """Every row an active option set admits (and `only`, when given, keeps), best match first
+    (newest first with no words or with `newest`): the whole match set, not a band, because a
+    newest-first page must see the newest match wherever it ranked."""
+    keep = both(added_keep(opts), only)
     if query.strip():
         rows, total = search(query, cat, len(cat.endpoints), keep=keep)
     else:
@@ -2022,8 +2090,8 @@ def call_template_parts(
     )
 
 
-def call_template(ep: dict) -> str:
-    """A paste-ready `treg call …` line for this endpoint.
+def call_template(ep: dict, variant: str = "") -> str:
+    """A paste-ready `treg call …` line for this endpoint, or for its call `variant` (`<id>:free`).
 
     Values come from `test_request` first — that request was actually run against the live API on the
     verification date, so the line is known-good rather than merely well-shaped.
@@ -2033,7 +2101,7 @@ def call_template(ep: dict) -> str:
     `--query` params the server substitutes — so the line is copy-paste-true for everyone.
     """
     template = call_template_parts(ep)
-    parts = ["treg call", ep["id"]]
+    parts = ["treg call", f"{ep['id']}:{variant}" if variant else ep["id"]]
     if template.method != "GET":
         parts += ["--method", template.method]
     if template.authorization_method:

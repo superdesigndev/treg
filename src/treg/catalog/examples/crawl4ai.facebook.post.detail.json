@@ -1,0 +1,87 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 7259,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "facebook-post",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "private",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://www.facebook.com/…"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 1499,
+        "requests": 1999,
+        "search": 3000
+      },
+      "units": 2
+    },
+    "version": 5
+  },
+  "request_id": "req_24cf337f6953a7fd",
+  "rows": [
+    {
+      "author_id": "100044561550831",
+      "author_name": "NASA - National Aeronautics and Space Administration",
+      "author_url": "https://www.facebook.com/NASA",
+      "comments": 196,
+      "created_at": "2026-10-09T20:54:33Z",
+      "media": [
+        {
+          "id": "1652244872937549",
+          "type": "photo",
+          "url": "https://scontent-sea5-2.xx.fbcdn.net/v/t39.99422-6/841844892_1454330573225436_3520855839134390984_n.png?stp=dst-jpg_tt6&cstp=mx2048x1911&ctp=s1080x2048&_nc_cat=107&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=127cfc&_nc_ohc=THzU3uX0OAoQ7kNvwHv31-H&_nc_oc=Adrdoo0JjKFTWC9Yb3dKtjBwlHB4pOgiRuu_FIRYGBDErOZnzAgS4UG07o7PhyXpv5E&_nc_zt=14&_nc_ht=scontent-sea5-2.xx&_nc_gid=oFeKJ6LMDHZfyjmTpsYBgg&_nc_ss=7b389&oh=00_AQUbMAKrPuDXsEK8Fyx3vlhrtbdxtIiQC-kdbRo808pzbA&oe=6B1FF1BB",
+          "video_url": null
+        }
+      ],
+      "page_id": "54971236771",
+      "post_id": "1652244896270880",
+      "posted_to": null,
+      "reactions": 8653,
+      "reactions_by_type": {
+        "Angry": 5,
+        "Care": 183,
+        "Haha": 22,
+        "Like": 5198,
+        "Love": 3118,
+        "Sad": 2,
+        "Wow": 125
+      },
+      "shares": 917,
+      "text": "Brewing up baby stars ⭐\n\nNASA's James Webb Space Telescope's unique view reveals many previously hidden stars in this nebula. By using Webb's highly sensitive infrared light vision to peer through the dust here, we can study mature stars (center) and baby stars (right, in the red cloud).",
+      "url": "https://www.facebook.com/NASA/posts/1652244896270880"
+    }
+  ],
+  "took_ms": 7261,
+  "tool": "facebook-post",
+  "usage": {
+    "credits": 1.35
+  }
+}

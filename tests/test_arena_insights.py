@@ -267,6 +267,13 @@ def test_explicit_unknown_body_error_is_not_a_coverage_miss():
     assert rules.body_failure({"error":"unrecognized failure"}) == "unresolved_body_error"
 
 
+@pytest.mark.parametrize("body", [{"work_email": "pat@acme.example"}, {"personal_email": "pat@gmail.com"}])
+def test_an_email_the_provider_takes_reshaped_is_an_email_lookup(body):
+    cat = store.load()
+    eid = "leadmagic.people.phone.find"
+    assert rules.input_label(cat.by_id[eid], cat.adapters[eid], {}, body) == "email"
+
+
 async def test_bounceban_finished_answers_count_and_verifying_is_unresolved(clients):
     """BounceBan's row is async only for the rare `verifying` answer (`terminal_on_submission`), so
     it stays on the leaderboard: a finished first answer is judged as usual, a `verifying` one is no

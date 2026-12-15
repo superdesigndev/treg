@@ -63,6 +63,11 @@ filter, output and row fields alike, uses one vocabulary (`catalog/params.py`):
 - **`format`** annotates a string: `url`, `email` or `date` (YYYY-MM-DD). It is never a type; a routed identity
   field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut;
   a routed filter of `format: date` that is not such a day is refused the same way.
+- **`linkedin: true`** marks a string parameter that takes a LinkedIn profile, as a URL or a bare
+  slug, so the people opt-out check reads a bare value there as a slug (`suppression.md`). A row
+  whose platform is not `linkedin` needs it on such a parameter even under a generic name
+  (`username`, `profile`), which the check reads as LinkedIn only on a LinkedIn tool. Agents
+  never see it: `endpoint_view` drops it from every parameter spec (`store.public_input`).
 - **Range keys match the type**: `min`/`max` bound a number or an integer, `minLength`/`maxLength` a
   string, `minItems`/`maxItems` an array.
 - **`enum`** names whole values: on an array it lists whole arrays; an enum of each item goes in
@@ -127,6 +132,10 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   catalog shows `per_call` or `per_success`.
 
 The byte-identical claim is checked by the catalog dump in [replay](replay.md).
+
+Both spellings accept the optional provider fact `raw_response: audio` on a row whose successful
+response is an audio stream. The loader omits the key when absent. [Team MCP](mcp-oauth.md)
+uses it to choose the call tool.
 
 v2 paths are one syntax (`response.tasks.0.status_code`, `body.limit`, `query.q`, `*`, `[k=v]`)
 and one predicate (`{path, op, value}`, a list for all, `{any: [...]}`), parsed and evaluated by
@@ -221,12 +230,20 @@ in at most one of the provider's two files. Per top-level key: a row's value win
 (`cache`, `expect`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
-`people_data: true | false` says a tool handles a real person's data. It is not a cost key, so
+`people_data: true | false` says a tool handles a real person's data. The label goes where people
+write their email, phone or LinkedIn on purpose (profiles, bios, contact and business fields,
+enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
+read any caller-given URL, contact lists), not where one would only appear by accident (lists or
+details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
+QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
 both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail
 the load). Every loaded row carries `people_data` (false when nobody decided) and
-`people_data_set` (whether anyone did). Neither key is served by any public view.
+`people_data_set` (whether anyone did). A routed `treg.*` row is `true` when its capability says
+so or when any child it can route to (`routed_children`) resolves `true`; a child's `true` also
+sets its `people_data_set`, and a capability's `false` never overrides it. Neither key is served
+by any public view.
 
 The validator reads each row's decision from the loaded catalog (`people_data_set` and the
 resolved `platform`, which falls back to the capability's prefix). It fails a row (retired ones
@@ -236,7 +253,38 @@ removed, contains `email`, `phone`, `mobile`, `linkedin`, `firstname`, `lastname
 fails a proposed `people.*` capability with no
 `proposed_people_data`, and a routed `treg.*` capability with no `capability_people_data` entry
 whenever any child that can serve it takes such an input, is on either platform or resolves
-`people_data_set`. A catalog that does not load fails the validator with these checks skipped.
+`people_data_set`.
+
+Two more checks keep a new people tool from slipping past the opt-out check. A row that does not
+resolve `people_data: true` fails when its example answer shows a person: a LinkedIn profile URL in
+any value, an object with a person's name (`full_name`, `person_name`, or `first_name` and
+`last_name`) beside a key naming an email, a phone, a mobile or LinkedIn, or a list of such named
+objects under a people key (`people`, `contacts`, `employees`, `founders`, ...). Reviewed rows that
+show a person but are not labelled sit in `ANSWER_PEOPLE_EXCEPTIONS`, each with its reason; an entry
+that no longer matches fails too. A parameter whose note says it takes a person's LinkedIn slug,
+public identifier, username or handle fails on a row that is not a LinkedIn tool unless the opt-out
+check reads it as one: `linkedin` in its name, `linkedin: true` on it or a member, or a routing
+adapter that fills it from a LinkedIn identity. A note that names a company, a post or another
+object and no person is not read so. `tests/test_suppression_catalog_coverage.py` then puts one
+made-up listed person in each identity input of every labelled row, and in its example answer, and
+fails when the request check or the answer prefilter misses them
+([suppression](suppression.md)).
+
+The rows that read an async people tool's job read the same person: the `async.poll.endpoint` and
+`async.result.fetch` rows of a row that resolves `people_data: true` must resolve it too, and a
+`people_data` row may not declare `spooled_response`, whose answer goes to disk and cannot be
+checked (`people_job_errors`).
+
+`result_links: {paths: [...], read_with: <id>}` is a provider fact on a `people_data` row (`RowBase`,
+both spellings) whose answer holds a job's direct download links to its result on the provider's
+own server, which a caller opens without treg. `paths` are dotted JSON paths (a list on the way is
+read item by item); `read_with`, optional, names the row that reads the same result through treg.
+In the opt-out's enforce mode each link becomes a note naming `read_with`, unless the job is known
+to come from a row that is not `people_data` ([suppression](suppression.md)). The validator
+requires each path to hold text in the row's example answer (`check_result_links`), and the row to
+be `people_data` with `read_with` a `people_data` row of the same provider (`result_link_errors`).
+
+A catalog that does not load fails the validator with these checks skipped.
 
 ## A row whose answers quote the credential
 

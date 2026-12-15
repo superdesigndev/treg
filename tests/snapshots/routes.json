@@ -625,6 +625,22 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "auth_github_device_start",
+    "path": "/auth/github/device/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_github_device_poll",
+    "path": "/auth/github/device/poll"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],
@@ -2382,22 +2398,6 @@
     "methods": [
       "POST"
     ],
-    "name": "create_public_token",
-    "path": "/orgs/{org_id}/public-token"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE"
-    ],
-    "name": "delete_public_token",
-    "path": "/orgs/{org_id}/public-token"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "POST"
-    ],
     "name": "create_agent",
     "path": "/orgs/{org_id}/agents"
   },
@@ -3819,6 +3819,14 @@
     "methods": [
       "POST"
     ],
+    "name": "suppression_add_request",
+    "path": "/admin/suppression/request"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
     "name": "suppression_check",
     "path": "/admin/suppression/check"
   },
@@ -3830,6 +3838,14 @@
     ],
     "name": "suppression_list",
     "path": "/admin/suppression"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "suppression_remove_request",
+    "path": "/admin/suppression/request/{request_id}"
   },
   {
     "kind": "APIRoute",
