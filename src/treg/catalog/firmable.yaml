@@ -2,27 +2,21 @@ provider: firmable
 source:
   docs: https://docs.firmable.com
   openapi: https://docs.firmable.com/api-reference/openapi.json
-  curated: '2026-12-15'
-limits: "15 requests a second per key on enrich, tech-intel, decisions and ai-adoption. Over the limit answers 429 with a retry-after header."
+  curated: 2026-12-16
+# Partner route: PARTNER_ID is the partner ID Firmable issues to Treg. Billed to Treg per call, invoiced monthly.
+limits: "15 requests a second per key on /company, /people, /tech-intel, /decisions and /ai-adoption; 50 a second per key on every other endpoint. Each endpoint and each key counts on its own. Over the limit answers 429 with a retry-after header."
 pricing_url: https://developer.firmable.ai/pricing
-
-# DRAFT: partner route. Every path below carries PARTNER_ID, a placeholder for the partner ID
-# Firmable issues to Treg. Prices are dollars at $0.25 a credit (Firmable partner pricing sheet).
-# Search and the nine endpoints due January 2027 are left out until they are live.
+defaults:
+  provenance: {source: docs, source_url: 'https://developer.firmable.ai/pricing', checked: '2026-12-16', confidence: documented}
 
 proposed_capabilities:
   companies.decision.list: "List the yes/no decision tools a provider offers about companies and people"
   companies.decision.detail: "Answer a yes/no question about one company or person, with a confidence"
   companies.ai_adoption.detail: "See how far a company has adopted AI: overall level, momentum and five areas"
-  people.mobile: "Get a person's profile only if they have a mobile number"
-  people.email: "Get a person's profile only if they have a work email"
-
-defaults:
-  provenance: {source: docs, source_url: 'https://developer.firmable.ai/pricing', checked: '2026-12-15', confidence: documented}
 
 endpoints:
   - id: firmable.companies.enrich
-    added: '2026-12-15'
+    added: '2026-12-16'
     domain: companies
     capability: companies.enrich
     platform: companies
@@ -30,7 +24,7 @@ endpoints:
     method: GET
     path: /partner/PARTNER_ID/companies/enrich
     name: "Company profile"
-    summary: "Get a company's profile from its domain, website, LinkedIn page, ABN or Firmable ID: description, size, revenue, industries, locations and registers"
+    summary: "Get a company's profile from its domain, website, LinkedIn page, ABN or Firmable ID: description, size, revenue, industries, locations, social links and registers"
     note: "Send one identifier. A company with no profile answers 404."
     input:
       queryParams:
@@ -38,18 +32,18 @@ endpoints:
         website: {type: string, required: false, note: "company website URL", example: "https://www.canva.com"}
         ln_slug: {type: string, required: false, note: "LinkedIn company slug", example: "canva"}
         ln_url: {type: string, required: false, note: "LinkedIn company URL", example: "https://www.linkedin.com/company/canva/"}
-        abn: {type: string, required: false, note: "Australian Business Number", example: "80158929784"}
+        abn: {type: string, required: false, note: "Australian Business Number; one ABN can belong to several companies", example: "80158929784"}
         id: {type: string, required: false, note: "Firmable company ID", example: "f000000687155"}
-        country: {type: string, required: false, note: "market: AU, NZ, SG, MY, ID, PH, HK, JP, VN, KR, TH, US or CA; default AU", example: "AU"}
-        required: {type: string, required: false, note: "contact data the company must have: mobile, email, either or both. If not met, nothing is returned or charged", example: "either"}
+        country: {type: string, required: false, note: "market for region-specific data: AU, NZ, SG, MY, ID, PH, HK, JP, VN, KR, TH, US or CA; default AU", example: "AU"}
     test_request:
       queryParams: {domain: "canva.com", country: "AU"}
-    price: {value: '0.25', currency: USD, unit: call, note: "charged once per profile; a miss is free"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "charged once per profile; a miss is free"}
+    provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no company profile for this identifier"}
-    docs_url: https://docs.firmable.com/api-reference/openapi.json
+    docs_url: https://docs.firmable.com/api-reference/endpoint/company-get.md
 
   - id: firmable.people.enrich
-    added: '2026-12-15'
+    added: '2026-12-16'
     domain: contacts
     capability: people.enrich
     platform: people
@@ -57,7 +51,7 @@ endpoints:
     method: GET
     path: /partner/PARTNER_ID/people/enrich
     name: "Person profile"
-    summary: "Get a person's profile from their LinkedIn page, Firmable ID or work email: name, headline, seniority and work history"
+    summary: "Get a person's profile from their LinkedIn page, Firmable ID or email: name, headline, seniority and work history"
     note: "Send one identifier. A person with no profile answers 404."
     input:
       queryParams:
@@ -65,60 +59,16 @@ endpoints:
         ln_slug: {type: string, required: false, note: "LinkedIn profile slug", example: "cliff-obrecht-79ba9920"}
         ln_url: {type: string, required: false, note: "full LinkedIn profile URL", example: "https://www.linkedin.com/in/cliff-obrecht-79ba9920/"}
         work_email: {type: string, required: false, note: "work email address", example: "support@firmable.ai"}
+        personal_email: {type: string, required: false, note: "personal email address", example: "support@firmable.ai"}
     test_request:
       queryParams: {id: "fp000002158223"}
-    price: {value: '0.25', currency: USD, unit: call, note: "charged once per profile; a miss is free"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "charged once per profile; a miss is free"}
+    provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no person profile for this identifier"}
-    docs_url: https://docs.firmable.com/api-reference/openapi.json
-
-  - id: firmable.people.mobile
-    added: '2026-12-15'
-    domain: contacts
-    capability: people.mobile
-    platform: people
-    scope: any_account
-    method: GET
-    path: /partner/PARTNER_ID/people/enrich?required=mobile
-    name: "Person profile with mobile"
-    summary: "Get a person's profile only if Firmable holds a mobile number for them, and return it"
-    note: "Same route as the person profile with required=mobile. If the person has no mobile number nothing is returned or charged."
-    input:
-      queryParams:
-        id: {type: string, required: false, note: "Firmable person ID", example: "fp000002158223"}
-        ln_slug: {type: string, required: false, note: "LinkedIn profile slug", example: "cliff-obrecht-79ba9920"}
-        ln_url: {type: string, required: false, note: "full LinkedIn profile URL", example: "https://www.linkedin.com/in/cliff-obrecht-79ba9920/"}
-        work_email: {type: string, required: false, note: "work email address", example: "support@firmable.ai"}
-    test_request:
-      queryParams: {id: "fp000002158223", required: "mobile"}
-    price: {value: '0.25', currency: USD, unit: call, note: "charged only when a mobile number is returned"}
-    miss: {status: [404], means: "no profile with a mobile number"}
-    docs_url: https://docs.firmable.com/api-reference/openapi.json
-
-  - id: firmable.people.email
-    added: '2026-12-15'
-    domain: contacts
-    capability: people.email
-    platform: people
-    scope: any_account
-    method: GET
-    path: /partner/PARTNER_ID/people/enrich?required=email
-    name: "Person profile with work email"
-    summary: "Get a person's profile only if Firmable holds a work email for them, and return it"
-    note: "Same route as the person profile with required=email. If the person has no work email nothing is returned or charged."
-    input:
-      queryParams:
-        id: {type: string, required: false, note: "Firmable person ID", example: "fp000002158223"}
-        ln_slug: {type: string, required: false, note: "LinkedIn profile slug", example: "cliff-obrecht-79ba9920"}
-        ln_url: {type: string, required: false, note: "full LinkedIn profile URL", example: "https://www.linkedin.com/in/cliff-obrecht-79ba9920/"}
-        work_email: {type: string, required: false, note: "work email address", example: "support@firmable.ai"}
-    test_request:
-      queryParams: {id: "fp000002158223", required: "email"}
-    price: {value: '0.10', currency: USD, unit: call, note: "charged only when a work email is returned"}
-    miss: {status: [404], means: "no profile with a work email"}
-    docs_url: https://docs.firmable.com/api-reference/openapi.json
+    docs_url: https://docs.firmable.com/api-reference/endpoint/people-get.md
 
   - id: firmable.companies.tech_stack
-    added: '2026-12-15'
+    added: '2026-12-16'
     domain: companies
     capability: companies.tech_stack
     platform: companies
@@ -139,12 +89,40 @@ endpoints:
         cursor: {type: string, required: false, note: "next_cursor from the previous page; leave out for the first page"}
     test_request:
       queryParams: {domain: "canva.com"}
-    price: {value: '2.00', currency: USD, unit: call, note: "full stack for one company, charged once per company"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "1 credit per technology found, capped at 5 credits per company and charged once per company; this is the cap"}
+    provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no company profile for this identifier"}
-    docs_url: https://docs.firmable.com/api-reference/openapi.json
+    docs_url: https://docs.firmable.com/api-reference/endpoint/tech-intel-get.md
+
+  - id: firmable.companies.tech_stack_evidence
+    added: '2026-12-16'
+    domain: companies
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /partner/PARTNER_ID/companies/tech-intel?withEvidence=true
+    name: "Company tech stack, with evidence"
+    summary: "Same as the tech stack, and each technology adds evidence detail"
+    note: "Same route with withEvidence=true. Pages hold up to 10 technologies."
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "company domain, no protocol or www", example: "canva.com"}
+        website: {type: string, required: false, note: "company website URL", example: "https://www.canva.com"}
+        ln_slug: {type: string, required: false, note: "LinkedIn company slug", example: "canva"}
+        ln_url: {type: string, required: false, note: "LinkedIn company URL", example: "https://www.linkedin.com/company/canva/"}
+        abn: {type: string, required: false, note: "Australian Business Number", example: "80158929784"}
+        id: {type: string, required: false, note: "Firmable company ID", example: "f000000687155"}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page; leave out for the first page"}
+    test_request:
+      queryParams: {domain: "canva.com"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "same technology credits as the tech stack, plus 1 credit per 5 evidence calls; the tech stack cap does not apply to the evidence add-on"}
+    provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
+    miss: {status: [404], means: "no company profile for this identifier"}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/tech-intel-get.md
 
   - id: firmable.companies.decision.list
-    added: '2026-12-15'
+    added: '2026-12-16'
     domain: companies
     capability: companies.decision.list
     platform: companies
@@ -157,11 +135,11 @@ endpoints:
     note: "Tools change without notice: read this list instead of hard-coding tool names."
     test_request:
       queryParams: {}
-    price: {value: '0', currency: USD, unit: call, note: "free"}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.firmable.com/api-reference/endpoint/decisions-list.md
 
   - id: firmable.companies.decision.detail
-    added: '2026-12-15'
+    added: '2026-12-16'
     domain: companies
     capability: companies.decision.detail
     platform: companies
@@ -172,17 +150,20 @@ endpoints:
     summary: "Answer a yes, no or unknown question about one company or person with a named decision tool, with a confidence"
     note: "Unknown means Firmable does not hold the fact, not no, and is free. Answers about people are advisory."
     input:
+      queryParams:
+        withReasoning: {type: boolean, required: false, note: "true adds the reason, source and date to the answer at twice the price", example: false}
       body:
         tool: {type: string, required: true, note: "decision tool name, from the list endpoint", example: "is_publicly_listed"}
         question: {type: object, required: true, note: "the subject (domain or company_id; person_id, linkedin_url or work_email) plus any inputs the tool needs", example: {domain: "canva.com"}}
     test_request:
       body: {tool: "is_publicly_listed", question: {domain: "canva.com"}}
-    price: {value: '0.0625', currency: USD, unit: call, note: "a quarter of a credit per answer; with withReasoning the price doubles"}
+    price: {value: '1', currency: credit, per: 25, unit: call, round: up, note: "1 credit per 25 yes or no answers, 2 with withReasoning; the answer states its charge in credits"}
+    settle: {reported: {path: response.credits, unit: credit}}
     miss: {when: {path: response.decision, op: equals, value: unknown}}
     docs_url: https://docs.firmable.com/api-reference/endpoint/decisions-make.md
 
   - id: firmable.companies.decision.reasoning
-    added: '2026-12-15'
+    added: '2026-12-16'
     domain: companies
     capability: companies.decision.detail
     platform: companies
@@ -198,12 +179,13 @@ endpoints:
         question: {type: object, required: true, note: "the subject (domain or company_id; person_id, linkedin_url or work_email) plus any inputs the tool needs", example: {domain: "canva.com"}}
     test_request:
       body: {tool: "is_publicly_listed", question: {domain: "canva.com"}}
-    price: {value: '0.125', currency: USD, unit: call, note: "half a credit per answer"}
+    price: {value: '2', currency: credit, per: 25, unit: call, round: up, note: "2 credits per 25 answers with reasoning"}
+    settle: {reported: {path: response.credits, unit: credit}}
     miss: {when: {path: response.decision, op: equals, value: unknown}}
     docs_url: https://docs.firmable.com/api-reference/endpoint/decisions-make.md
 
   - id: firmable.companies.ai_adoption.detail
-    added: '2026-12-15'
+    added: '2026-12-16'
     domain: companies
     capability: companies.ai_adoption.detail
     platform: companies
@@ -219,12 +201,12 @@ endpoints:
         company_id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
     test_request:
       body: {domain: "canva.com"}
-    price: {value: '0.25', currency: USD, unit: call, note: "one credit per company found; companies with no data are free"}
+    price: {value: '1', currency: credit, per: 5, unit: call, round: up, note: "1 credit per 5 companies found; companies with no data are free"}
     miss: {when: {path: response.company, op: empty}}
-    docs_url: https://docs.firmable.com/api-reference/openapi.json
+    docs_url: https://docs.firmable.com/api-reference/endpoint/ai-adoption-get.md
 
-  - id: firmable.companies.ai_adoption.evidence
-    added: '2026-12-15'
+  - id: firmable.companies.ai_adoption_evidence
+    added: '2026-12-16'
     domain: companies
     capability: companies.ai_adoption.detail
     platform: companies
@@ -233,14 +215,13 @@ endpoints:
     path: /partner/PARTNER_ID/ai-adoption?withEvidence=true
     name: "Company AI adoption, with evidence"
     summary: "Same as AI adoption, and each answer adds an evidence object"
-    note: "Same route with withEvidence=true."
+    note: "Same route with withEvidence=true. Companies with no data are free."
     input:
       body:
         domain: {type: string, required: false, note: "company domain; send this or company_id", example: "canva.com"}
         company_id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
     test_request:
       body: {domain: "canva.com"}
-    price: {value: '3.00', currency: USD, unit: call, note: "twelve credits per company with evidence"}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "3 credits per company with evidence; companies with no data are free"}
     miss: {when: {path: response.company, op: empty}}
-    docs_url: https://docs.firmable.com/api-reference/openapi.json
-
+    docs_url: https://docs.firmable.com/api-reference/endpoint/ai-adoption-get.md
