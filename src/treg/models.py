@@ -764,6 +764,11 @@ class CallRecord(SQLModel, table=True):
     # The end user the call named (`EndUser.id`, X-Treg-End-User). On an account provider it ran on
     # that end user's connection. A logical reference: the row outlives the end user. Appended last.
     end_user_id: int | None = Field(default=None)
+    # On a routed root's row only: whether the call hit, set when its `cost_charged_micro` is
+    # evidence of what the job costs (every attempt on treg's key or a keyless provider, none a
+    # free archive answer, every charge settled). NULL everywhere else. Folded into
+    # `RoutedCostDay`; never read by reliability, which keeps the status rule for routed rows.
+    route_cost_hit: bool | None = Field(default=None)
 
 
 class RunRecord(SQLModel, table=True):
@@ -2869,6 +2874,24 @@ class EndpointDayStat(SQLModel, table=True):
     # Legacy async buckets need a full recount before their mutable terminal evidence is read.
     terminal_reconciled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+
+
+class RoutedCostDay(SQLModel, table=True):
+    """What one team's routed calls of one routed endpoint were charged on one UTC day: the read
+    model behind `stats.routed_costs`. Folded from the `route_cost_hit` rows of `callrecord` by
+    `application.catalog_stats.refresh`, its only writer, in the same pass and transaction as
+    `EndpointDayStat`. It names teams so the reader can count them; nothing per team ever leaves
+    the reader. Team deletion clears it with the team.
+    """
+
+    __table_args__ = (Index("ix_routedcostday_day", "day"),)  # the window prune
+
+    endpoint_id: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from CallRecord.created_at
+    org_id: int = Field(primary_key=True)
+    calls: int = Field(default=0)
+    hits: int = Field(default=0)
+    charged_micro: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default=text("0")))
 
 
 class RankingsSnapshot(SQLModel, table=True):

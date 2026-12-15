@@ -48,6 +48,11 @@ LATENCY_SAMPLE = 400
 
 EndpointObservation: TypeAlias = dict[str, int | float | None]
 ObservationSnapshot: TypeAlias = dict[str, EndpointObservation]
+RoutedCost: TypeAlias = dict[str, int | str]
+RoutedCostSnapshot: TypeAlias = dict[str, RoutedCost]
+
+COST_WINDOWS = (7, 30)   # days: the recent window, then the longer one when it is too thin
+MIN_COST_TEAMS = 3       # distinct teams behind a published routed cost, so none is ever one team's
 
 
 def decided(status_code: int, hit: bool | None, outcome: str | None,
@@ -253,6 +258,48 @@ def merged(rows: Iterable[tuple[str, Tally]]) -> dict[str, Tally]:
     return out
 
 
+@dataclass(frozen=True)
+class CostDay:
+    """One team's routed calls of one routed endpoint on one UTC day (`RoutedCostDay`)."""
+
+    endpoint_id: str
+    day: str
+    org_id: int
+    calls: int
+    hits: int
+    charged_micro: int
+
+
+def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> RoutedCostSnapshot:
+    """Per routed endpoint: what its logical calls were charged per hit, in integer micro-USD.
+
+    Everything a call was charged counts once, its misses included, over the calls that hit. The
+    first window of `COST_WINDOWS` with at least `MIN_SAMPLES` hits from at least `MIN_COST_TEAMS`
+    teams decides; an endpoint no window satisfies is left out. Only sums leave here, never a team.
+    `hits` and `calls` are the sample, `window_days` the window used and `computed_at` when.
+
+    The rows are sampled evidence, not accounts: audit sheds rows under load, and only calls whose
+    every attempt was metered on treg's key count (`CallRecord.route_cost_hit`)."""
+    at = now or _now()
+    by_id: dict[str, list[CostDay]] = {}
+    for d in days:
+        by_id.setdefault(d.endpoint_id, []).append(d)
+    out: RoutedCostSnapshot = {}
+    for ep_id, rows in by_id.items():
+        for window in COST_WINDOWS:
+            first = window_days(at, days=window)
+            inside = [d for d in rows if d.day >= first]
+            hits = sum(d.hits for d in inside)
+            if hits < MIN_SAMPLES or len({d.org_id for d in inside}) < MIN_COST_TEAMS:
+                continue
+            charged = sum(d.charged_micro for d in inside)
+            out[ep_id] = {"cost_per_hit_micro": (charged + hits // 2) // hits, "hits": hits,
+                          "calls": sum(d.calls for d in inside), "window_days": window,
+                          "computed_at": at.isoformat(timespec="seconds") + "Z"}
+            break
+    return out
+
+
 class EndpointObservationReader(Protocol):
     """Narrow read port used by Catalog views.
 
@@ -269,6 +316,10 @@ class EndpointObservationReader(Protocol):
     def pending(self, endpoint_ids: Collection[str]) -> bool:
         """Whether an id `get_many` just left out is still being read (a cold cache), rather than
         unmeasured: a client may ask again shortly instead of showing "no data" for good."""
+        ...
+
+    async def routed_costs(self, endpoint_ids: Collection[str]) -> RoutedCostSnapshot:
+        """`routed_costs` for these routed endpoints; an id left out has no publishable value."""
         ...
 
 

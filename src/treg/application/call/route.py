@@ -1524,16 +1524,25 @@ async def _remember_pending_task(parent: CallContext, endpoint_id: str, descript
                     exc_info=True)
 
 
-async def _async_cost(parent: CallContext, child_ref: str, fallback: int = 0) -> int:
-    """Read the original async task's terminal money truth; BYOK has no task row and costs zero."""
+async def _async_cost(parent: CallContext, child_ref: str) -> int | None:
+    """Read the original async task's terminal money truth; None when it has not settled (BYOK has
+    no task row)."""
     org_id = parent.input.caller.org_id
     if org_id is None:
-        return fallback
+        return None
     views = await async_task_app.views_for(
         org_id, [child_ref], pinned_tags=getattr(parent.meta, "tags", None), answers=False)
-    view = views.get(child_ref) or {}
-    settled = view.get("settled_micro")
-    return int(settled) if settled is not None else fallback
+    settled = (views.get(child_ref) or {}).get("settled_micro")
+    return int(settled) if settled is not None else None
+
+
+def _note_cost_evidence(child: CallContext, status: int, charged: int, *, settled: bool = True) -> None:
+    """Whether this attempt leaves its routed root's charge as evidence of what the job costs
+    (`CallRecord.route_cost_hit`): not when it ran on the team's own key, was answered free from
+    the archive, or is still running or unsettled."""
+    if (child.credential_tier in ("tool", "credential") or (child.cached and not charged)
+            or status == 202 or not settled):
+        (child.routed_root or child).route_cost_unfit = True
 
 
 _WAITABLE_429 = ("burst", "quota", "unknown")
@@ -2155,6 +2164,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     await _remember_pending_task(parent, cand.endpoint["id"], descriptor,
                                                  waited.task_id, kickoff_raw)
                 _summarize(parent, served_by=cand.endpoint["id"], tried_count=len(tried))
+                _note_cost_evidence(child, 202, charged)
                 # No link: the caller got the submission's ticket, and the answer filed later
                 # under this ref is not what was delivered.
                 return _json(body_out, 202, {
@@ -2174,7 +2184,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error",
                                      response.status if response else None, 0, waited.detail[:120]))
                 break
-            charged = await _async_cost(parent, child.call_ref, 0 if cand.tier != "platform" else reserved)
+            settled = await _async_cost(parent, child.call_ref)
+            charged = settled if settled is not None else reserved if cand.tier == "platform" else 0
+            _note_cost_evidence(child, response.status, charged, settled=settled is not None or cand.tier != "platform")
+        else:
+            _note_cost_evidence(child, response.status, charged)
         spent += charged
         if async_outcome == "failure":
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss",
@@ -2819,6 +2833,7 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
             item.billable = False
         log.warning("check %s failed after %s", check.endpoint, parent.call_ref, exc_info=True)
         return _unchecked("checker_failed"), 0
+    _note_cost_evidence(child, response.status, int(_header(response, "X-Treg-Cost-Micro") or 0))
     try:
         doc = json.loads(raw)
     except ValueError:
@@ -2914,9 +2929,10 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
         if not isinstance(exc, CallFailure):
             log.warning("name lookup %s failed after %s", endpoint, parent.call_ref, exc_info=True)
         return None, 0
+    cost = 0 if response.status == 202 else int(_header(response, "X-Treg-Cost-Micro") or 0)
+    _note_cost_evidence(child, response.status, cost)
     if response.status == 202:
         return None, 0   # still running: its hold settles with its own task
-    cost = int(_header(response, "X-Treg-Cost-Micro") or 0)
     found = (doc.get("output") or {}) if 200 <= response.status < 300 and isinstance(doc, dict) else {}
     return _full_name(found), cost
 
@@ -3062,11 +3078,19 @@ def _audit_parent(parent: CallContext, ep: dict, status: int, charged: int, clie
                       # routed parent row without its pin would hide the caller's own call.
                       telemetry={"call_ref": parent.call_ref, "endpoint_id": ep["id"], "provider": "treg",
                                  "credential_tier": "routed", "cost_charged_micro": charged,
-                                 "duration_ms": duration_ms,
+                                 "duration_ms": duration_ms, "route_cost_hit": _cost_hit(parent, status),
                                  # Which child's answer the caller received; None for a miss/failure.
                                  "served_call_ref": parent.served_call_ref,
                                  "served_content_hash": parent.served_content_hash,
                                  **_tag_telemetry(parent.meta)})
+
+
+def _cost_hit(parent: CallContext, status: int) -> bool | None:
+    """`CallRecord.route_cost_hit`: the verdict of a routed root that answered, when its charge is
+    evidence (`_note_cost_evidence`); a nested routed call's charge is part of its root's."""
+    if parent.routed_root is not None or parent.route_cost_unfit or status != 200:
+        return None
+    return (parent.route_summary or {}).get("hit")
 
 
 def _json(value, status: int, headers: dict[str, str]) -> UpstreamResponse:

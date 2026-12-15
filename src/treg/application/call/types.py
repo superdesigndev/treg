@@ -494,6 +494,9 @@ class CallContext:
     routed_root: Any = None
     # The keyed routed root's in-flight mark, which every allowance charge under it keeps.
     allowance_mark: str | None = None
+    # On a routed root: some attempt under it ran on the team's own key, was answered free from
+    # the archive, or was not settled, so its charge is no evidence of what the job costs.
+    route_cost_unfit: bool = False
     quota_admissions: set[tuple[int, str]] = field(default_factory=set)
     quota_pending: tuple[tuple[int, str], ...] = ()
     # Scalar snapshots for root request logs; never resolve a target just for telemetry.

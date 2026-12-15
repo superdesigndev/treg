@@ -35,6 +35,7 @@ sources:
   - src/treg/mcp.py
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
+  - src/treg/alembic/versions/0154_routed_cost_day.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
   - src/treg/catalog/fx.yaml
@@ -931,6 +932,21 @@ the CLI use that order while still sorting responses from older servers.
   every applicable day is `terminal_reconciled` and no correction is older than `STALE_AFTER_S`;
   one untrustworthy day suppresses the endpoint's whole observation, because dropping the day would
   bias its rate. Async hit rates use terminal evidence only.
+- **Routed cost per hit** (`stats.routed_costs`, read through the port's `routed_costs`, cached
+  beside observations with the same lifetimes): what a routed endpoint's logical calls were charged,
+  misses included, over the calls that hit. Nothing renders it yet, and it never enters a price
+  field. The root routed row carries the whole charge (`cost_charged_micro`) and, only when that
+  charge is evidence, the verdict in `CallRecord.route_cost_hit`; reliability never reads that
+  column, so routed rows keep their status-rule numbers. It stays NULL when an attempt anywhere under
+  the call (checks, name lookups and upgrades included) ran on the team's own key, was answered free
+  from the archive, or was still pending or unsettled (`route._note_cost_evidence`). Sponsored
+  (daily free) parents write no row at all, and a nested routed call's charge counts in its root's.
+  The fold sums those rows per endpoint, UTC day and team into `RoutedCostDay`, skipping the eval
+  teams of `TREG_CALL_EVENTS_EVAL_ORGS`. That table names teams only so the reader can count them:
+  a value is published from the 7-day window, else the 30-day one, only with at least
+  `MIN_SAMPLES` hits from at least `MIN_COST_TEAMS` teams, and carries only sums (`hits`, `calls`,
+  `window_days`, `computed_at`). Audit sheds rows under load, so it is a sample-based estimate,
+  never an account.
 - Merging days weights each day's latency sample by the calls it stands for (`Tally.merge`), or the
   window's p95 would be the quiet days'. `stats.Tally` is the one shape for a day, a window and the
   live aggregate; `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.
