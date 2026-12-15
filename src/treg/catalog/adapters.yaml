@@ -1271,11 +1271,10 @@ adapters:
     # A title, place and company the caller sent beside `q` ride in the text too (`phrase` skips
     # what q already says, or what q was built from), so the search keeps the caller's role and place.
     # A list of titles reads "CTO or CIO" (`or_text`): a join skips a list.
-    in_expr: {body.query: "join(phrase(q, or_text(title), location, country_name(country), company_domain), csv(keywords))", body.numResults: limit,
-              body.contents.highlights.query: "join(phrase(q, or_text(title), location, country_name(country)), csv(keywords))",
-              body.category: "people_category(platform)", body.includeDomains: "platform_sites(platform)"}
-    # `platform` (creators who post there) searches that platform's own pages: the `people` category
-    # holds professional profiles, where a creator is found only as an employee of their niche.
+    in_expr: {body.query: "join(phrase(q, or_text(title), location, country_name(country), company_domain, platform_words(platform)), csv(keywords))", body.numResults: limit,
+              body.contents.highlights.query: "join(phrase(q, or_text(title), location, country_name(country), platform_words(platform)), csv(keywords))",
+              body.category: "people_category(platform)"}
+    # Creator lists and interviews live outside the platform, so name it in the query.
     const: {body.contents.highlights.maxCharacters: 1000}
     # The company and place reach the semantic search as words: rows elsewhere still come back.
     soft: [company_domain, location, country]

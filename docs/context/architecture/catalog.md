@@ -1019,6 +1019,12 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   child that ignores a sent filter; only the caller's own `X-Treg-Route-Prefer` does. On a
   `one_subject` contract (person finds, where every variant names the same person) expected cost per
   hit leads before specificity.
+- **Leading filters** (`leads`) give providers that express a sent filter priority over route rules
+  and specificity within the same credential tier and health status. Other providers stay eligible
+  as fallbacks. The caller's explicit `X-Treg-Route-Prefer` still wins within a tier. For example,
+  `people.search` with `platform` favors an open web search that names the platform.
+- **Closed filters** (`closed`) reject values outside their enum with 422 `invalid_identity`
+  regardless of the parameter check mode. A `strict` filter also drops providers that ignore it.
 - **An order for one kind of request is a published route rule, never a contract field.** A rule is
   reviewed, observed after it goes live and reverted without a deploy, and its orders do not sit in
   this public repo. `prefer_when` is retired; the validator refuses it.

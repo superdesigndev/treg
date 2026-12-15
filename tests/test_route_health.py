@@ -211,6 +211,8 @@ def test_only_the_callers_own_prefer_outranks_health():
     cands = [_cand("slow", health="slow", price=1), _cand("fine", price=2)]
     assert [c.endpoint["provider"] for c in rank(cands, prefer=["slow"])] == ["fine", "slow"]
     assert [c.endpoint["provider"] for c in rank(cands, prefer=["slow"], caller_prefer=True)] == ["slow", "fine"]
+    cands[1].ignored = ("platform",)
+    assert rank(cands, leading_filters={"platform"}) == [cands[1], cands[0]]
 
 
 async def test_a_failing_child_is_kept_when_it_is_the_only_one_within_the_ceiling(quick_trip):

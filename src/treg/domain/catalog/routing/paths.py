@@ -118,6 +118,16 @@ PLATFORM_SITES = {"instagram": ("instagram.com",), "tiktok": ("tiktok.com",), "y
                   "x": ("x.com", "twitter.com"), "twitch": ("twitch.tv",)}
 
 
+# How a page names a platform, for a search that reads the open web for its creators. A bare name,
+# so `phrase` leaves it out when q already says it ("Instagram fitness coaches").
+PLATFORM_WORDS = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube", "x": "Twitter", "twitch": "Twitch"}
+
+
+def platform_words(platform: Any) -> str | None:
+    """`platform_words('x')` → 'Twitter': the platform as a search text says it."""
+    return PLATFORM_WORDS.get(platform.strip().lower()) if isinstance(platform, str) else None
+
+
 def platform_sites(platform: Any) -> list[str] | None:
     """`platform_sites('x')` → ['x.com', 'twitter.com']: where a platform's creator profiles are."""
     sites = PLATFORM_SITES.get(platform.strip().lower()) if isinstance(platform, str) else None
@@ -1479,7 +1489,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_profiles": platform_profiles, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_words": platform_words, "platform_profiles": platform_profiles, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
