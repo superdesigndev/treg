@@ -47,8 +47,12 @@ def _plain(value: object) -> object:
 
 
 def dump(directory: Path | None = None) -> str:
+    from treg import bootstrap
     from treg.domain.catalog import store
 
+    # CI runs this script on the base checkout's code too, which may predate the seam.
+    if hasattr(bootstrap, "configure_table_price"):
+        bootstrap.configure_table_price()
     cat = store.load(directory=directory)
     doc = {f.name: getattr(cat, f.name) for f in dataclasses.fields(cat) if f.init}
     doc["endpoints"] = [ep["id"] for ep in cat.endpoints]

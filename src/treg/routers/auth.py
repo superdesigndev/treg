@@ -60,6 +60,7 @@ class EmailVerifyIn(BaseModel):
 
 
 _EMAIL_HTTP_ERRORS = {
+    "invalid_email": (400, "Use a plain email address, like name@example.com."),
     "demo_address": (400, "that's a demo address — pick a real email"),
     "machine_identity": (403, "this address cannot be used to sign in"),
     # Same words as machine_identity on purpose: the caller learns neither that a list exists nor
@@ -512,6 +513,67 @@ async def auth_cli_poll(response: Response, login_id: str = "") -> dict:
         raise _cli_http_error(exc) from exc
 
 
+class GitHubDeviceStartIn(BaseModel):
+    source: str | None = None  # the tool that started the sign-in (`last30days`), for attribution
+
+
+class GitHubDevicePollIn(BaseModel):
+    login_id: str
+
+
+_DEVICE_HTTP_ERRORS = {
+    "github_not_configured": (503, "GitHub login not configured"),
+    "rate_limited": (429, "too many sign-ins from this address — try again later"),
+    "callback_failed": (502, "GitHub did not answer — try again"),
+    "device_expired": (400, "this login has expired — run `treg login --github` again"),
+    "device_denied": (403, "the sign-in was cancelled on GitHub"),
+    "github_no_verified_email": (400, "no verified email on your GitHub account"),
+    "machine_identity": (403, "this address cannot be used to sign in"),
+    "blocked_domain": (403, "this address cannot be used to sign in"),
+    "suspended": (403, "this account has been suspended"),
+}
+
+
+def _device_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, auth_use_cases.CliPairingError):
+        return _cli_http_error(exc)
+    status_code, detail = _DEVICE_HTTP_ERRORS.get(exc.kind, (502, "sign-in failed — try again"))
+    return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/auth/github/device/start")
+async def auth_github_device_start(request: Request, response: Response,
+                                   body: GitHubDeviceStartIn | None = None) -> dict:
+    """`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with
+    no treg web page. Returns the code the person types at github.com/login/device and an opaque
+    login_id to poll with; the GitHub device code never leaves the server."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await auth_use_cases.start_github_device_login(
+            lambda: request.app.state.http, _client_ip(request), (body.source if body else "") or "")
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+
+
+@app.post("/auth/github/device/poll")
+async def auth_github_device_poll(request: Request, response: Response, body: GitHubDevicePollIn) -> dict:
+    """Pending until the person approves on GitHub, then the identity token and a session cookie,
+    exactly once. The cookie is what lets the CLI fetch an existing team's key, as after
+    /auth/email/verify; a bootstrap token alone cannot."""
+    response.headers["Cache-Control"] = "no-store"
+    if not _LOGIN_ID_RE.fullmatch(body.login_id or ""):
+        raise _device_http_error(auth_use_cases.SocialLoginError("device_expired"))
+    try:
+        result = await auth_use_cases.poll_github_device_login(lambda: request.app.state.http, body.login_id)
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+    session_cookie = result.pop("session_cookie", "")
+    if session_cookie:
+        response.set_cookie(sess.COOKIE, session_cookie, httponly=True, samesite="lax",
+                            secure=_is_https(request), max_age=sess.TTL_SECONDS)
+    return result
+
+
 # `treg login` mints the login_id with token_urlsafe(18) (24 chars); anything outside this shape is
 # not one of ours. It's echoed into the /login page's JS, so the whitelist is also the XSS guard.
 _LOGIN_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,128}")
@@ -819,7 +881,7 @@ async def auth_me(
         identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
-    out = {"email": identity.email, "is_superadmin": identity.is_superadmin, "onboarded": identity.onboarded,
+    out = {"email": identity.email, "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
            "uploads": images.enabled()}
     if (ich := _intercom_user_hash(identity.email)):
@@ -835,6 +897,7 @@ async def auth_logout(request: Request) -> JSONResponse:
     # request). Bind it to same-origin: reject a request whose Origin isn't treg's own.
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-origin logout rejected")
+    await auth_use_cases.end_session(request.cookies.get(sess.COOKIE, ""))
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(sess.COOKIE)
     return resp
@@ -1003,6 +1066,9 @@ def _consent_page(*, client_name: str, client_uri: str, user_email: str, teams: 
                   '<input type="hidden" name="org_id" value="0"/>')
     who = _h.escape(client_name or "An application")
     where = (f' <span class="who">({_h.escape(client_uri)})</span>' if client_uri else "")
+    back_to = urlsplit(str(hidden.get("redirect_uri") or "")).hostname or ""
+    destination = (f'<p class="who">Allowing sends you back to <b>{_h.escape(back_to)}</b></p>'
+                   if back_to else "")
     warn = ("" if not unverified else
             '<p class="fine"><b>This application registered itself.</b> treg has not reviewed it — '
             'only continue if you recognise it and started this yourself.</p>')
@@ -1013,6 +1079,7 @@ def _consent_page(*, client_name: str, client_uri: str, user_email: str, teams: 
         f"<h1>{who} wants to use treg</h1>{where}"
         f'<p class="who">Signed in as {_h.escape(user_email)}</p>'
         f'<ul class="grants">{grants}</ul>'
+        f"{destination}"
         f'<form method="post" action="/oauth/authorize">{fields}'
         f"{picker}"
         f'<div class="row">'

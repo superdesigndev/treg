@@ -64,7 +64,6 @@ export const pages = {
   resources: lazy(() => import('./pages/TeamResourcesPage.vue')),
   orgs: lazy(() => import('./pages/TeamPage.vue')),
   activity: lazy(() => import('./pages/ActivityPage.vue')),
-  admin: lazy(() => import('./pages/AdminPage.vue')),
   start: lazy(() => import('./pages/GettingStartedPage.vue')),
   referrals: lazy(() => import('./pages/ReferralsPage.vue')),
   hub: lazy(() => import('./pages/HubPage.vue')),
@@ -137,7 +136,7 @@ export function prefetchAfterBoot(vm: Dashboard) {
     const member = vm.authed && !vm.publicCatalog
     const views: View[] = member
       ? ['start', 'catalog', 'connections', 'tools', 'activity', 'orgs', 'platform', 'provider', 'detail', 'secrets',
-         'resources', 'referrals', 'hub', 'run', ...(vm.isAdmin ? ['admin' as const] : [])]
+         'resources', 'referrals', 'hub', 'run']
       : ['catalog', 'platform']
     const queue: Lazy[] = [...views.map(v => pages[v]), ...(member ? Object.values(dialogs) : [])]
     for (const component of queue) { await idle(); await prefetch(component) }

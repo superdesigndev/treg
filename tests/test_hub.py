@@ -1,9 +1,4 @@
-"""The tool hub, phase 1: the manifest validator, the table, the publish route, and where a hub
-id sits on the call road (behind an own tool and a catalog id, and behind TREG_HUB_ENABLED).
-
-Nothing runs yet. A published tool is stored `unchecked`; the call road answers 501 for it when
-the flag is on and 404 (exactly as today) when the flag is off.
-"""
+"""Hub manifest validation, publication checks and invocation of versioned tools."""
 
 from __future__ import annotations
 
@@ -16,6 +11,7 @@ from conftest import funded_user
 from treg.config import get_settings
 from treg.domain.hub import ManifestError, price_label, validate, validate_check
 from treg.domain.catalog import store as catalog_store
+from test_call_admission import admission  # noqa: F401 - fixture reuse
 from tests.test_marketplace_call import platform_on  # noqa: F401 — tier 4 on, so catalog steps resolve
 
 from treg.application.call import service as call_service
@@ -457,6 +453,31 @@ async def test_publish_runs_the_check_and_goes_live_on_pass(clients: AsyncClient
     assert r2.status_code == 200 and r2.json()["output"]["leads"] == {"domain": "figma.com"}
 
 
+async def test_the_check_runs_on_the_call_road_as_the_maker_from_the_maker_s_address(
+        clients: AsyncClient, hub_on, platform_on, monkeypatch):
+    """The check is a call the maker asked for by publishing: it runs as them, from the address of
+    their request, never as an in-process request whose headers would say who and where."""
+    from treg import mcp_calls
+
+    monkeypatch.setattr(get_settings(), "client_ip_header", "cf-connecting-ip")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data": {"domain": "figma.com"}}'))
+    seen = []
+    real = mcp_calls.call_as
+
+    async def call_as(request, caller, *, client, origin, app):
+        seen.append((caller.org.id, origin.ip, client.name))
+        return await real(request, caller, client=client, origin=origin, app=app)
+    monkeypatch.setattr(mcp_calls, "call_as", call_as)
+    await _own_supabase(clients)
+    m = _steps_manifest(steps=[{"name": "people", "call": EP, "input": {"aweme_id": "$input.domain"}}],
+                        output={"leads": "$people.data"})
+    r = await clients.post("/hub/tools", json={"manifest": m, "check": CHECK, "readme": "x"},
+                           headers={"CF-Connecting-IP": "203.0.113.7"})
+    assert r.status_code == 201 and r.json()["check"]["status"] == "passed", r.text
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    assert seen == [(org_id, "203.0.113.7", "hub-check")]
+
+
 async def test_publish_keeps_a_failed_version_with_the_reason(clients: AsyncClient, hub_on, platform_on, monkeypatch):
     monkeypatch.setattr(call_service, "relay", _fake_relay(500, b'{"error": "down"}'))
     await _own_supabase(clients)
@@ -770,13 +791,15 @@ async def test_health_is_failing_after_three_failed_runs_and_clears_on_a_pass(cl
     assert (await clients.get(f"/hub/tools/{tool_id}/health")).json()["health"] == "ok"
 
 
-async def test_the_scheduled_check_runs_as_the_maker_and_records_its_verdict(clients: AsyncClient, hub_on, platform_on, monkeypatch):
+async def test_the_scheduled_check_runs_as_the_maker_and_records_its_verdict(
+        clients: AsyncClient, hub_on, platform_on, monkeypatch, admission):
     from treg.application.hub.health import CHECK_EMAIL, check_as_maker
     from treg.api import app
     from treg.infra.db import session_maker
     from treg.models import HubRun, HubTool
     from sqlalchemy import select
     pub = await _live_tool_with_readme(clients, monkeypatch)
+    admission["asked"].clear()
     tool_id = pub["tool_id"]
     balance_before = (await clients.get(f"/orgs/{(await clients.get('/orgs')).json()[0]['org_id']}/balance")).json()["balance_micro"]
     async with session_maker() as s:
@@ -784,6 +807,7 @@ async def test_the_scheduled_check_runs_as_the_maker_and_records_its_verdict(cli
         v = await check_as_maker(s, row, app.state.http)
         await s.commit()
     assert v["status"] == "passed" and v["scheduled"] is True and v["run_id"]
+    assert [ctx.client_ip for ctx, _ in admission["asked"]] == [""]
     async with session_maker() as s:
         runs = (await s.execute(select(HubRun).where(HubRun.run_id == v["run_id"]))).scalars().all()
     assert len(runs) == 1 and runs[0].caller_email == CHECK_EMAIL and runs[0].price_micro == 0
@@ -1423,6 +1447,22 @@ async def _approved_with_capability(clients, monkeypatch, capability=None):
     tool_id = r.json()["tool_id"]
     await clients.patch(f"/hub/tools/{tool_id}", json={"listed": True})
     return tool_id
+
+
+async def test_routed_siblings_respect_discovery_for_catalog_and_hub_tools(clients, hub_on, platform_on, monkeypatch):
+    tool_id = await _approved_with_capability(clients, monkeypatch)
+    assert (await _decide(clients, monkeypatch, tool_id, "approve")).status_code == 200
+    route = f"treg.{CAP}"
+
+    for endpoint_id in (EP, tool_id):
+        on = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
+        assert on["siblings"][0]["id"] == route
+        assert "falls back automatically" in on["hints"][-1]
+        with monkeypatch.context() as disabled:
+            disabled.setattr(catalog_store, "routed_discovery_on", lambda: False)
+            off = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
+        assert [s["id"] for s in off["siblings"]] == [s["id"] for s in on["siblings"][1:]]
+        assert all(route not in hint for hint in off.get("hints", []))
 
 
 async def test_an_approved_capability_puts_the_tool_beside_the_providers(clients: AsyncClient, hub_on, platform_on, monkeypatch):

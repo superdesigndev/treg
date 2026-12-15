@@ -430,6 +430,7 @@ endpoints:
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.x.ad-leads
+  people_data: true
   added: '2026-07-28'
   tier: extended
   platform: meta-ads

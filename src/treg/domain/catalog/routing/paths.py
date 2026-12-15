@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import re
+from datetime import datetime
 from typing import Any
 from urllib.parse import unquote_plus
 
@@ -70,6 +71,13 @@ def split_last(name: Any) -> str | None:
     return parts[-1] if len(parts) > 1 else None
 
 
+def after(v: Any, sep: Any) -> str | None:
+    """`after('Business Services/Advertising', '/')` → 'Advertising'; None without the separator."""
+    if not isinstance(v, str) or not isinstance(sep, str) or not sep or sep not in v:
+        return None
+    return v.split(sep, 1)[1].strip() or None
+
+
 def one_place(v: Any) -> str | None:
     """`one_place('Dublin')` → 'Dublin'; None for a place in several parts ('London, United Kingdom',
     'Oregon, United States'), which a provider's single city field cannot hold without changing it."""
@@ -111,9 +119,11 @@ def people_text(full_name: Any, title: Any, company_domain: Any, location: Any, 
     stripe.com in Dublin, Ireland": who (the name, the title, both, or "people" when only the
     company is known), at the company, in the place, as a profile search reads a brief. The country
     follows the location unless the location already says it. A title listing several roles stays
-    as written. None when it names no person, role or company; a part not a string is left out."""
+    as written; a list of titles reads "CTO or CIO". None when it names no person, role or company; a part not a string is left out."""
     said = lambda v: v.strip() if isinstance(v, str) and v.strip() else None  # noqa: E731
-    name, role, domain = said(full_name), said(title), said(company_domain)
+    roles = [title] if isinstance(title, str) else title if isinstance(title, list) else []
+    role = " or ".join(r for r in map(said, roles) if r)
+    name, domain = said(full_name), said(company_domain)
     if not (name or role or domain):
         return None
     text = ", ".join(w for w in (name, role) if w) or "people"
@@ -143,6 +153,76 @@ def texts(v: Any) -> str | None:
 
 def has_type(items: Any, kind: Any) -> bool:
     return isinstance(items, list) and any(isinstance(i, dict) and i.get("type") == kind for i in items)
+
+
+def of_type(items: Any, kind: Any) -> dict | None:
+    """`of_type(socials, 'linkedin')` — the first object in a list whose `type` is `kind`."""
+    if not isinstance(items, list):
+        return None
+    return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
+
+
+def year(v: Any) -> int | None:
+    """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
+    year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
+    any other text (`2000 or 2001`) give None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        y = v
+    elif isinstance(v, str) and re.fullmatch(r"\d{4}", v.strip()):
+        y = int(v.strip())
+    elif isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v.strip()):
+        try:
+            y = datetime.fromisoformat(v.strip()).year
+        except ValueError:
+            return None
+    else:
+        return None
+    return y if 1000 <= y <= 9999 else None
+
+
+# LinkedIn's company size buckets, by their lower bound.
+_LINKEDIN_SIZES = {1: "1-10", 2: "2-10", 11: "11-50", 51: "51-200", 201: "201-500", 501: "501-1000",
+                   1001: "1001-5000", 5001: "5001-10000", 10001: "10001+"}
+
+
+def linkedin_size(v: Any) -> str | None:
+    """`linkedin_size(51)` → '51-200': a LinkedIn company size bucket from its lower bound, as some
+    providers send it. Any other number passes through as text; 0 and anything else give None."""
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+        return None
+    return _LINKEDIN_SIZES.get(v, str(v))
+
+
+_USD = re.compile(r"\$?\s*(\d+(?:\.\d+)?)\s*([KMB]?)", re.I)
+_USD_SCALE = {"": 1, "K": 10**3, "M": 10**6, "B": 10**9}
+
+
+def usd(v: Any) -> int | None:
+    """`usd('$2.7M')` → 2700000: whole US dollars from a number, digits (`'26400000'`) or a short
+    amount (`'130K'`, `'$9.4B'`). Zero, a negative and any other text give None: providers write 0
+    for an amount they do not know."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        n = v
+    elif isinstance(v, str) and (m := _USD.fullmatch(v.strip().replace(",", ""))):
+        n = float(m.group(1)) * _USD_SCALE[m.group(2).upper()]
+    else:
+        return None
+    return round(n) if n > 0 else None
+
+
+def finest(codes: Any) -> str | None:
+    """`finest(['52', '521', '521110'])` → '521110': the first code of a list, refined to the
+    longest later code in its own branch (one that starts with it); a code of another branch is
+    never taken for a finer one (`['54151', '513210']` → '54151')."""
+    found = [str(c) for c in codes if isinstance(c, (str, int)) and not isinstance(c, bool) and str(c)] \
+        if isinstance(codes, list) else []
+    if not found:
+        return None
+    return max((c for c in found if c.startswith(found[0])), key=len)
 
 
 def length(items: Any) -> int | None:
@@ -185,10 +265,16 @@ def seranking_source(country: Any) -> str:
 
 
 def lower(v: Any) -> Any:
+    """Lower case; a list is lowered item by item."""
+    if isinstance(v, list):
+        return [lower(x) for x in v]
     return v.lower() if isinstance(v, str) else v
 
 
 def upper(v: Any) -> Any:
+    """Upper case; a list is raised item by item."""
+    if isinstance(v, list):
+        return [upper(x) for x in v]
     return v.upper() if isinstance(v, str) else v
 
 
@@ -236,10 +322,11 @@ def linkedin_handle(v: Any) -> str | None:
     return m.group(1) if m else (v if "/" not in v else None)
 
 
-def linkedin_url(v: Any) -> str | None:
-    """A handle → the public profile URL; a URL passes through; a scheme-less URL
-    (`linkedin.com/in/x`, `www.linkedin.com/in/x`) gets `https://`. Anything else that is not
-    handle-shaped (no letter or digit, or a `/`, `?`, `#` or space in it: `N/A`, `-`) is None, never `/in/N/A`."""
+def linkedin_url(v: Any, page: str = "in") -> str | None:
+    """A handle → the public profile URL (`page` = `company` for a company page); a URL passes
+    through; a scheme-less URL (`linkedin.com/in/x`, `www.linkedin.com/in/x`) gets `https://`.
+    Anything else that is not handle-shaped (no letter or digit, or a `/`, `?`, `#` or space in
+    it: `N/A`, `-`) is None, never `/in/N/A`."""
     if not isinstance(v, str) or not v:
         return None
     v = v.strip()
@@ -251,21 +338,32 @@ def linkedin_url(v: Any) -> str | None:
     handle = v.strip("/")
     if not re.search(r"[^\W_]", handle) or re.search(r"[/?#\s]", handle):
         return None
-    return f"https://www.linkedin.com/in/{handle}"
+    return f"https://www.linkedin.com/{'company' if page == 'company' else 'in'}/{handle}"
 
 
 def free_mail(domain: Any) -> bool:
     """True for a mailbox domain anyone can open (gmail.com, outlook.com, ...)."""
-    return isinstance(domain, str) and domain.lower() in _FREE_MAIL
+    return isinstance(domain, str) and _is_free_mail(domain.lower())
+
+
+def _is_free_mail(domain: str) -> bool:
+    return domain in _FREE_MAIL or _REGIONAL_MAIL.fullmatch(domain) is not None
+
+
+def personal_email(v: Any) -> bool:
+    """True for an address at a free mailbox (`free_mail`)."""
+    return isinstance(v, str) and "@" in v and free_mail(v.rsplit("@", 1)[1].strip())
 
 
 def email_domain(v: Any) -> str | None:
     if not isinstance(v, str) or "@" not in v:
         return None
     d = v.rsplit("@", 1)[1].lower()
-    return None if d in _FREE_MAIL else d
+    return None if _is_free_mail(d) else d
 
 
+# yahoo.ca, hotmail.com.ar. Not outlook or live: some of those country domains are other companies'.
+_REGIONAL_MAIL = re.compile(r"(?:yahoo|hotmail)\.(?:com?\.)?[a-z]{2}")
 # Mailboxes anyone can open (global and regional free mail, ISP mail, common disposable and alias services):
 # their domain says nothing about the person's company.
 _FREE_MAIL = frozenset({
@@ -280,7 +378,13 @@ _FREE_MAIL = frozenset({
     "aliyun.com", "139.com", "naver.com", "daum.net", "hanmail.net", "nate.com", "yahoo.co.jp",
     "yahoo.co.uk", "yahoo.fr", "yahoo.de", "yahoo.es", "yahoo.it", "yahoo.com.br", "yahoo.co.in",
     "hotmail.co.uk", "hotmail.fr", "hotmail.de", "hotmail.it", "hotmail.es", "outlook.de", "outlook.fr",
-    "outlook.es", "outlook.jp", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
+    "outlook.es", "outlook.jp", "outlook.at", "outlook.be", "outlook.cl", "outlook.co.id", "outlook.co.il",
+    "outlook.co.th", "outlook.com.ar", "outlook.com.au", "outlook.com.br", "outlook.com.gr", "outlook.com.tr",
+    "outlook.com.vn", "outlook.cz", "outlook.dk", "outlook.hu", "outlook.ie", "outlook.in", "outlook.it",
+    "outlook.kr", "outlook.my", "outlook.ph", "outlook.pt", "outlook.sa", "outlook.sg", "outlook.sk",
+    "live.at", "live.be", "live.ca", "live.cl", "live.cn", "live.co.za", "live.com.ar", "live.com.au",
+    "live.com.mx", "live.com.pt", "live.de", "live.dk", "live.ie", "live.in", "live.it", "live.jp", "live.nl",
+    "live.no", "live.se", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
     "t-online.de", "freenet.de", "orange.fr", "wanadoo.fr", "free.fr", "laposte.net", "sfr.fr",
     "libero.it", "virgilio.it", "tiscali.it", "seznam.cz", "wp.pl", "onet.pl", "o2.pl", "interia.pl",
     "uol.com.br", "bol.com.br", "terra.com.br", "rediffmail.com",
@@ -300,10 +404,14 @@ _FREE_MAIL = frozenset({
 
 
 def host(v: Any) -> str | None:
-    """`https://www.stripe.com/about` → `stripe.com`; a bare domain passes through."""
+    """`https://www.stripe.com:8443/about#team` → `stripe.com`: the host name alone, without a
+    port, user, path, query or fragment; an IPv6 literal keeps its brackets (`[2001:db8::1]`); a
+    bare domain passes through."""
     if not isinstance(v, str) or not v:
         return None
-    s = re.sub(r"^[a-z]+://", "", v.strip().lower()).split("/")[0].split("?")[0]
+    s = re.split(r"[/?#]", re.sub(r"^[a-z][a-z0-9+.-]*://", "", v.strip().lower()), maxsplit=1)[0]
+    s = s.rsplit("@", 1)[-1]
+    s = s[:s.index("]") + 1] if s.startswith("[") and "]" in s else s.split(":", 1)[0]
     return s[4:] if s.startswith("www.") else s or None
 
 
@@ -339,7 +447,7 @@ _TABLES: dict[str, dict[str, str]] = {}
 
 def _table(name: str) -> dict[str, str]:
     """An ISO 3166 table keyed by lowercase alpha-2 code, generated from pycountry: `countries.json`
-    (common names), `country_numeric.json` (the numeric code)."""
+    (common names), `country_numeric.json` (the numeric code), `country_alpha3.json`."""
     if name not in _TABLES:
         from pathlib import Path
         _TABLES[name] = json.loads((Path(__file__).resolve().parents[3] / "catalog" / name).read_text())
@@ -359,9 +467,65 @@ def _country_code(v: Any) -> str | None:
     return next((code for code, name in names.items() if name.lower() == key), None)
 
 
+def address_country(address: Any, country: Any) -> str | None:
+    """`address_country('San Francisco, 94041, US', 'United States')` → 'San Francisco, 94041, United
+    States': an address with its country named once. A last part that is the country's code becomes
+    its name; an address that already names the country stays as it is; otherwise the country is
+    appended. Either part alone passes through."""
+    addr = address.strip() if isinstance(address, str) and address.strip() else None
+    land = country.strip() if isinstance(country, str) and country.strip() else None
+    if addr is None or land is None:
+        return addr or land
+    parts = [p.strip() for p in addr.split(",")]
+    code = _country_code(land)
+    if code and parts[-1].lower() == code:
+        return ", ".join(parts[:-1] + [land])
+    if _says(addr, land):
+        return addr
+    return f"{addr}, {land}"
+
+
 def iso_country(v: Any) -> str | None:
     """`TH`, `th`, `Thailand` or `uk` -> `th`/`gb`; None when the value names no ISO country."""
     return _country_code(v)
+
+
+_COUNTRY_ALIASES = {
+    "uk": "gb", "u k": "gb", "great britain": "gb", "britain": "gb", "england": "gb", "scotland": "gb",
+    "wales": "gb", "usa": "us", "u s": "us", "u s a": "us", "united states of america": "us",
+    "turkey": "tr", "czechia": "cz", "russian federation": "ru", "viet nam": "vn", "holland": "nl",
+    "macau": "mo", "macau sar": "mo", "macao sar": "mo", "macao s a r": "mo", "ivory coast": "ci",
+    "cote divoire": "ci",
+    "uae": "ae", "u a e": "ae", "republic of korea": "kr", "korea republic of": "kr", "korea": "kr",
+    "korea democratic people s republic of": "kp", "hong kong sar": "hk", "hong kong s a r": "hk",
+    "hong kong sar china": "hk", "people s republic of china": "cn", "taiwan province of china": "tw",
+    "iran islamic republic of": "ir", "syrian arab republic": "sy",
+    "lao people s democratic republic": "la", "moldova republic of": "md",
+    "tanzania united republic of": "tz", "bolivia plurinational state of": "bo",
+    "venezuela bolivarian republic of": "ve", "palestine": "ps",
+    "democratic republic of the congo": "cd", "congo the democratic republic of the": "cd",
+    "brunei": "bn", "swaziland": "sz", "macedonia": "mk", "cape verde": "cv", "sint maarten": "sx",
+    "myanmar burma": "mm", "burma": "mm", "british virgin islands": "vg", "us virgin islands": "vi",
+    "falkland islands": "fk", "east timor": "tl", "republic of ireland": "ie", "bosnia": "ba",
+    "trinidad tobago": "tt", "micronesia federated states of": "fm", "vatican": "va", "holy see": "va",
+}
+_COUNTRY_NAMES: dict[str, str] = {}
+
+
+def country_alpha2(v: Any) -> str | None:
+    """`country_alpha2('Türkiye')` → 'TR': a provider's country field as an ISO 3166-1 alpha-2 code,
+    from a code, a name or another common spelling (`The Netherlands`, `U.K.`, `Turkey`), accents
+    and punctuation aside; None for anything else. Only for a field that holds a country: it reads
+    more spellings than `iso_country`, which free text goes through."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    key = _fold(v).removeprefix("the ")
+    names = _table("countries.json")
+    if not _COUNTRY_NAMES:
+        _COUNTRY_NAMES.update({_fold(name): code for code, name in names.items()})
+    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key)) or next(
+        (alpha2 for alpha2, alpha3 in _table("country_alpha3.json").items() if alpha3.lower() == key), None)
+    return code.upper() if code else None
 
 
 def country_names() -> frozenset[str]:
@@ -371,14 +535,31 @@ def country_names() -> frozenset[str]:
 
 def country_code(v: Any) -> Any:
     """`country_code('United Kingdom')` → 'gb': the ISO 3166 alpha-2 code, lowercase, for providers that
-    take only a code. A value that names no ISO country passes through, so the provider still says why."""
-    return _country_code(v) or v
+    take only a code. A value that names no ISO country passes through, so the provider still says why.
+    A list is read item by item."""
+    if isinstance(v, list):
+        return [country_code(x) for x in v]
+    code = country_alpha2(v)
+    return code.lower() if code else v
+
+
+def country_alpha3(v: Any) -> Any:
+    """`country_alpha3('uk')` → 'GBR': the ISO 3166 alpha-3 code, for providers that take only that. A
+    value that names no ISO country passes through, so the provider still says why. A list is read
+    item by item."""
+    if isinstance(v, list):
+        return [country_alpha3(x) for x in v]
+    code = country_alpha2(v)
+    return _table("country_alpha3.json")[code.lower()] if code else v
 
 
 def country_name(v: Any) -> str | None:
     """`country_name('fr')` → 'France' — the ISO 3166 alpha-2 table (catalog/countries.json, generated
     from pycountry, common names). Providers that filter on a location NAME (icypeas, lusha, apollo)
-    get this; code-taking providers keep the code. A name passes through."""
+    get this; code-taking providers keep the code. A name passes through. A list is read item by
+    item."""
+    if isinstance(v, list):
+        return [n for n in (country_name(x) for x in v) if n] or None
     if not isinstance(v, str) or not v.strip():
         return None
     return _table("countries.json").get(v.strip().lower(), v if len(v) > 3 else None)
@@ -389,6 +570,212 @@ def as_list(v: Any) -> Any:
     if v is None:
         return None
     return v if isinstance(v, list) else [v]
+
+
+def first(v: Any) -> Any:
+    """The first item of a list (the one country a place belongs to); a scalar passes through."""
+    if isinstance(v, list):
+        return next((x for x in v if x not in (None, "")), None)
+    return v
+
+
+def union(*parts: Any) -> list | None:
+    """`union(list(industry), industry_v1(industry))` → every value once, in order: a provider whose
+    vocabulary mixes two spellings of a list gets both. A text differing only in case counts once.
+    None when nothing is left."""
+    out: list = []
+    seen: set = set()
+    for p in parts:
+        for x in p if isinstance(p, list) else [p]:
+            key = x.lower() if isinstance(x, str) else json.dumps(x, sort_keys=True)
+            if x not in (None, "") and key not in seen:
+                seen.add(key)
+                out.append(x)
+    return out or None
+
+
+def items(*vals: Any) -> list | None:
+    """`items(a, b, c)` → [a, b, c] without the missing ones: a provider's list of conditions built
+    from whichever the caller sent. None when none is."""
+    out = [v for v in vals if v not in (None, "", [], {})]
+    return out or None
+
+
+def objs(key: Any, values: Any, *extra: Any) -> list | None:
+    """`objs('country', ['US', 'CA'])` → [{country: US}, {country: CA}]: one object per value, each
+    with the `extra` key/value pairs too (`objs('v', names, 'b', 'country')`). None for no values."""
+    vals = [v for v in (values if isinstance(values, list) else [values]) if v not in (None, "")]
+    if not isinstance(key, str) or not vals:
+        return None
+    more = {extra[i]: extra[i + 1] for i in range(0, len(extra) - 1, 2) if extra[i + 1] is not None}
+    return [{key: v, **more} for v in vals]
+
+
+def all_of(conditions: Any) -> Any:
+    """`all_of(items(a, b))` → one condition as itself, several under `{op: and, conditions}`: a
+    provider whose filters are a condition tree (Crustdata). None for none."""
+    if not isinstance(conditions, list) or not conditions:
+        return None
+    return conditions[0] if len(conditions) == 1 else {"op": "and", "conditions": conditions}
+
+
+def conds(field_name: Any, kind: Any, values: Any) -> list | None:
+    """`conds('basic_info.description', '[.]', keywords)` → one `{field, type, value}` condition per
+    value, for a provider whose filters are a condition tree (Crustdata). None for no values."""
+    return objs("value", values, "field", field_name, "type", kind)
+
+
+def add(v: Any, n: Any) -> Any:
+    """`add(employees_min, -1)` → the number plus `n`: a provider whose lower bound is exclusive."""
+    if isinstance(v, bool) or not isinstance(v, int) or isinstance(n, bool) or not isinstance(n, int):
+        return None
+    return v + n
+
+
+def _industry_v1_table() -> dict[str, str]:
+    """LinkedIn v2 industry label -> its legacy (v1) label, from LinkedIn's public code tables: the
+    same id where v2 kept one, else the nearest v2 ancestor that has a v1 id."""
+    if "linkedin_industries_v1.json" not in _TABLES:
+        _table("linkedin_industries_v1.json")
+        _TABLES["_v1_labels"] = {v.lower(): v for v in _TABLES["linkedin_industries_v1.json"].values()}
+        _TABLES["_v2_labels"] = {k.lower(): k for k in _TABLES["linkedin_industries_v1.json"]}
+    return _TABLES["linkedin_industries_v1.json"]
+
+
+def industry_v1(v: Any) -> list | None:
+    """`industry_v1('Software Development')` → ['Computer Software']: LinkedIn v2 industry labels in
+    LinkedIn's legacy (v1) vocabulary, for providers that index only the old labels. A label that is
+    already v1 is kept; one with no v1 equivalent is left out, so the provider is told nothing rather
+    than a word it would not match. None when no label is left."""
+    table = _industry_v1_table()
+    v1, v2 = _TABLES["_v1_labels"], _TABLES["_v2_labels"]
+    out: list[str] = []
+    for x in v if isinstance(v, list) else [v]:
+        if not isinstance(x, str) or not x.strip():
+            continue
+        key = x.strip().lower()
+        label = table.get(v2.get(key, "")) or v1.get(key)
+        if label and label not in out:
+            out.append(label)
+    return out or None
+
+
+def industry_v1_all(v: Any) -> list | None:
+    """`industry_v1` for a list that must arrive whole (an exclusion): None unless every label has a
+    legacy equivalent, so a provider is never sent part of what the caller excluded."""
+    labels = [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+    mapped = [industry_v1(x) for x in labels]
+    if not labels or any(m is None for m in mapped):
+        return None
+    return industry_v1(labels)
+
+
+def places(city: Any, state: Any, countries: Any) -> list | None:
+    """`places('London', None, ['CA', 'GB'])` → ['London, CA', 'London, GB']: a city or state with
+    each country asked, in turn; with no country, the city and state alone. None when no part is sent."""
+    lands = [c for c in (countries if isinstance(countries, list) else [countries]) if isinstance(c, str) and c.strip()]
+    out = [p for p in (place(city, state, c) for c in (lands or [None])) if p]
+    return list(dict.fromkeys(out)) or None
+
+
+def long_words(v: Any) -> list | None:
+    """Keywords for a provider that takes only 3 to 100 characters each (Prospeo): the list when every
+    keyword fits, else None, so the provider is never sent part of the question."""
+    words = [x.strip() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+    if not words or any(not 3 <= len(w) <= 100 for w in words):
+        return None
+    return words
+
+
+def ampersand(v: Any) -> Any:
+    """`ampersand('Wine and Spirits')` → 'Wine & Spirits': the spelling some providers index labels in.
+    A list is read item by item."""
+    if isinstance(v, list):
+        return [ampersand(x) for x in v]
+    return re.sub(r"\s+and\s+", " & ", v) if isinstance(v, str) else v
+
+
+def semicolons(v: Any) -> Any:
+    """`semicolons('Technology, Information and Internet')` → 'Technology; Information and Internet':
+    a label whose comma a provider would read as a list separator. A list is read item by item."""
+    if isinstance(v, list):
+        return [semicolons(x) for x in v]
+    return v.replace(",", ";") if isinstance(v, str) else v
+
+
+def slug(v: Any) -> Any:
+    """`slug('IT Services and IT Consulting')` → 'it-services-and-it-consulting': a lowercase,
+    hyphenated tag. A list is read item by item."""
+    if isinstance(v, list):
+        return [x for x in (slug(y) for y in v) if x] or None
+    if not isinstance(v, str):
+        return v
+    return re.sub(r"[^a-z0-9]+", "-", v.lower()).strip("-") or None
+
+
+# Company size bands by provider vocabulary: (label, low, high), high None = open-ended.
+_SIZE_BANDS: dict[str, list[tuple[Any, int, int | None]]] = {
+    "linkedin": [("1-10", 1, 10), ("11-50", 11, 50), ("51-200", 51, 200), ("201-500", 201, 500),
+                 ("501-1000", 501, 1000), ("1001-5000", 1001, 5000), ("5001-10000", 5001, 10000),
+                 ("10001+", 10001, None)],
+    "companyenrich": [("1-10", 1, 10), ("11-50", 11, 50), ("51-200", 51, 200), ("201-500", 201, 500),
+                      ("501-1K", 501, 1000), ("1K-5K", 1001, 5000), ("5K-10K", 5001, 10000),
+                      ("over-10K", 10001, None)],
+    "tomba": [("1-10", 1, 10), ("11-50", 11, 50), ("51-250", 51, 250), ("251-1K", 251, 1000),
+              ("1K-5K", 1001, 5000), ("5K-10K", 5001, 10000), ("10K-50K", 10001, 50000), ("50K-100K", 50001, 100000),
+              ("100K+", 100001, None)],
+    "quickenrich": [("< 5", 1, 4), ("5 - 19", 5, 19), ("20 - 99", 20, 99), ("100 - 249", 100, 249),
+                    ("250 - 499", 250, 499), ("500 - 999", 500, 999), ("1000 - 4999", 1000, 4999),
+                    ("5000 - 9999", 5000, 9999), (">10000", 10000, None)],
+    # Its labels share their edges ("200-500", "500-1k"); each band is read from one past the lower edge,
+    # so a range ending at 500 does not take "500-1k".
+    "thecompaniesapi": [("1-10", 1, 10), ("10-50", 11, 50), ("50-200", 51, 200), ("200-500", 201, 500),
+                        ("500-1k", 501, 1000), ("1k-5k", 1001, 5000), ("5k-10k", 5001, 10000), ("over-10k", 10001, None)],
+}
+_SIZE_BANDS["lusha"] = [({"min": lo, "max": hi} if hi else {"min": lo}, lo, hi) for _, lo, hi in _SIZE_BANDS["linkedin"]]
+
+
+def size_bands(low: Any, high: Any, scheme: Any) -> list | None:
+    """`size_bands(51, 500, 'linkedin')` → ['51-200', '201-500']: a provider's own company-size bands
+    that overlap the employee range asked. One end may be missing. None when neither is sent or the
+    scheme is unknown."""
+    num = lambda x: x if isinstance(x, int) and not isinstance(x, bool) else None  # noqa: E731
+    lo, hi = num(low), num(high)
+    bands = _SIZE_BANDS.get(scheme) if isinstance(scheme, str) else None
+    if bands is None or (lo is None and hi is None):
+        return None
+    out = [label for label, a, b in bands if (hi is None or a <= hi) and (lo is None or b is None or b >= lo)]
+    return out or None
+
+
+def company_text(industry: Any, keywords: Any, country: Any, state: Any, city: Any, low: Any, high: Any) -> str | None:
+    """`company_text('Software Development', ['payments'], 'Ireland', None, 'Dublin', 11, 50)` →
+    "Software Development companies in Dublin, Ireland with 11 to 50 employees, about payments": a
+    structured company search as the sentence a semantic search reads. None when it names nothing."""
+    said = lambda v: [x.strip() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]  # noqa: E731
+    kinds, words, lands = said(industry), said(keywords), said(country)
+    where = place(*said(city), *said(state), " or ".join(lands) or None)
+    num = lambda x: x if isinstance(x, int) and not isinstance(x, bool) else None  # noqa: E731
+    lo, hi = num(low), num(high)
+    size = (f"{lo} to {hi} employees" if lo is not None and hi is not None
+            else f"at least {lo} employees" if lo is not None else f"at most {hi} employees" if hi is not None else None)
+    if not (kinds or words or where or size):
+        return None
+    text = (" or ".join(kinds) + " companies") if kinds else "companies"
+    text += f" in {where}" if where else ""
+    text += f" with {size}" if size else ""
+    return text + (f", about {', '.join(words)}" if words else "")
+
+
+def tca_filters(*pairs: Any) -> str | None:
+    """`tca_filters('about.industries', industries, 'about.totalEmployees', bands)` — The Companies
+    API's JSON-string `query`: one `equals` condition per attribute that has values. None for none."""
+    conditions = []
+    for i in range(0, len(pairs) - 1, 2):
+        vals = [v for v in (pairs[i + 1] if isinstance(pairs[i + 1], list) else [pairs[i + 1]]) if v not in (None, "")]
+        if vals:
+            conditions.append({"attribute": pairs[i], "operator": "or", "sign": "equals", "values": vals})
+    return json.dumps(conditions) if conditions else None
 
 
 # Role words in a job title → the seniority and department a people search can filter by. Checked
@@ -541,6 +928,31 @@ def current_role(history: Any) -> dict | None:
     return max(pool, key=start)  # max keeps the first of equal starts
 
 
+_LEGAL_SUFFIX = re.compile(r"[\s,]+(?:inc|corp|corporation|co|company|ltd|limited|llc|plc|gmbh|ag|sa)\.?$", re.I)
+
+
+def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None, *headlines: Any) -> dict | None:
+    """`main_role(currentPosition, headline, 'companyName')` — of a person's current positions, the
+    one whose company their headline names (`Microsoft` says `Microsoft Corporation`), else the
+    first: a chief executive with a board seat lists both as current. With a flag, only the items
+    it marks current count: `'is_current'` true, or an end date that reads `Present` (`'endDate'`,
+    as text or as `{text}`). A name under either of two keys: `'companyName|company.name'`. Any
+    further headlines are tried in order, each when the ones before it name no position."""
+    rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+    def now(r: dict) -> bool:
+        mark = get_path(r, str(flag))
+        mark = mark.get("text") if isinstance(mark, dict) else mark
+        return mark is True or isinstance(mark, str) and mark.strip().lower() == "present"
+    if flag is not None:
+        rows = [r for r in rows if now(r)]
+    def named(r: dict, said: str) -> bool:
+        names = [get_path(r, k) for k in str(name_key).split("|")]
+        return any(_says(said, n) or _says(said, _LEGAL_SUFFIX.sub("", n) or n)
+                   for n in (v.strip() for v in names if isinstance(v, str)) if n)
+    said = [h for h in (headline, *headlines) if isinstance(h, str)]
+    return next((r for h in said for r in rows if named(r, h)), rows[0] if rows else None)
+
+
 def flagged(items: Any, *flags: Any) -> dict | None:
     """`flagged(experiences, 'isMatched', 'isCurrent')` — the first object whose first flag is true;
     when none has it, the first whose next flag is true, and so on. None when no flag is set."""
@@ -550,6 +962,30 @@ def flagged(items: Any, *flags: Any) -> dict | None:
         if hit is not None:
             return hit
     return None
+
+
+def where(items: Any, path: Any, value: Any) -> list:
+    """`where(experienceList, 'endDate', null)` — the objects whose value at `path` is `value`; `null`
+    keeps those that lack it."""
+    rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+    return [r for r in rows if _same(get_path(r, str(path)), value)]
+
+
+def strings(v: Any, path: Any = None) -> list[str] | None:
+    """`strings(technologies, 'name')` — a provider's list of names as a list of text: a list of
+    strings, a list of objects read at `path`, or one comma-separated string. Blanks and repeats are
+    dropped; nothing left gives None."""
+    if isinstance(v, str):
+        v = v.split(",")
+    if not isinstance(v, list):
+        return None
+    out: list[str] = []
+    for item in v:
+        if isinstance(item, dict) and path is not None:
+            item = get_path(item, str(path))
+        if isinstance(item, str) and (t := item.strip()) and t not in out:
+            out.append(t)
+    return out or None
 
 
 def past_titles(history: Any) -> list | None:
@@ -787,31 +1223,20 @@ _WALL_GENERIC = tuple(_fold(p) for p in (
 _WALL_SECONDARY = (_fold("forgot password"),)   # counted only beside a common phrase, never alone
 
 
-def wall_page(page: Any) -> bool:
-    """True when an extracted page (a page object, a list whose first item is one, or its text) is
-    not content: its text, links and markup left out, says it is a wall. An
-    interstitial's phrase (a captcha, a browser check) decides on a page of at most 1,000
-    characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
-    JavaScript or cookies) only on a short page: two of them under twenty-five words, one alone
-    under fifteen. A short answer is not a wall for
-    being short ("OK", an address, a price). A structured answer (text starting with `{` or `[`), a
-    page past 20,000 characters of text, 256,000 characters in all or 50,000 values (never read
-    further) and a blank page are never walls: emptiness is the row's own miss rule."""
-    if isinstance(page, list):
-        page = page[0] if page else None
-    parts, size, seen, nodes = [], 0, 0, 0
+def _wall_page_one(page: Any, budget: list[int]) -> bool:
+    parts, size = [], 0
     stack = [iter((page,))]
     while stack:
         v = next(stack[-1], _MISSING)
         if v is _MISSING:
             stack.pop()
             continue
-        nodes += 1
-        seen += len(v) + 1 if isinstance(v, str) else 1
-        if nodes > _WALL_NODES_MAX or seen > _WALL_SCAN_MAX:
+        budget[0] += 1
+        budget[1] += len(v) + 1 if isinstance(v, str) else 1
+        if budget[0] > _WALL_NODES_MAX or budget[1] > _WALL_SCAN_MAX:
             return False
         if isinstance(v, (dict, list)):
-            if nodes + len(v) > _WALL_NODES_MAX:   # every item would be visited: stop before it
+            if budget[0] + len(v) > _WALL_NODES_MAX:   # every item would be visited: stop before it
                 return False
             stack.append(iter(v.values() if isinstance(v, dict) else v))
         elif isinstance(v, str):
@@ -837,20 +1262,96 @@ def wall_page(page: Any) -> bool:
     return words < (_WALL_GENERIC_WORDS if said > 1 else _WALL_GENERIC_ONE)
 
 
+def wall_page(page: Any) -> bool:
+    """True when an extracted page (a page object, its text, or a non-empty list whose items are
+    all walls) is not content: its text, links and markup left out, says it is a wall. An
+    interstitial's phrase (a captcha, a browser check) decides on a page of at most 1,000
+    characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
+    JavaScript or cookies) only on a short page: two of them under twenty-five words, one alone
+    under fifteen. A short answer is not a wall for
+    being short ("OK", an address, a price). A structured answer (text starting with `{` or `[`), a
+    page past 20,000 characters of text, 256,000 characters in all or 50,000 values (never read
+    further) and a blank page are never walls: emptiness is the row's own miss rule."""
+    if isinstance(page, list):
+        if not page or len(page) > _WALL_NODES_MAX:
+            return False
+        budget = [0, 0]
+        return all(_wall_page_one(item, budget) for item in page)
+    return _wall_page_one(page, [0, 0])
+
+
+def _field_empty(v: Any, budget: list[int]) -> bool:
+    if v in (None, "", [], {}):
+        return True
+    if isinstance(v, str):
+        if not v[0].isspace():
+            return False
+        budget[1] += len(v) + 1
+        return budget[1] <= _WALL_SCAN_MAX and v.isspace()
+    if isinstance(v, list):
+        for x in v:
+            budget[0] += 1
+            if budget[0] > _WALL_NODES_MAX:
+                return False
+            if x is None or x == "":
+                continue
+            if not isinstance(x, str) or not x[0].isspace():
+                return False
+            budget[1] += len(x) + 1
+            if budget[1] > _WALL_SCAN_MAX or not x.isspace():
+                return False
+        return True
+    return False
+
+
+def pages_miss(pages: Any, *fields: str) -> bool:
+    """True when `pages` has no usable page: not a non-empty list, or every item is empty across
+    `fields`, a wall page, or (when an arg is written `requested->final`) a `lost_path` redirect.
+    Shares one wall_page scan budget across the batch and leaves oversized batches unjudged."""
+    if not isinstance(pages, list) or not pages:
+        return True
+    if len(pages) > _WALL_NODES_MAX:
+        return False
+    redirect = None
+    text_fields = []
+    for f in fields:
+        if isinstance(f, str) and "->" in f:
+            req, fin = f.split("->", 1)
+            redirect = (req, fin)
+        elif isinstance(f, str):
+            text_fields.append(f)
+    budget = [0, 0]
+    for item in pages:
+        if not isinstance(item, dict):
+            budget[0] += 1
+            continue
+        if redirect and lost_path(item.get(redirect[0]), item.get(redirect[1])):
+            budget[0] += 1
+            continue
+        if text_fields and all(_field_empty(item.get(k), budget) for k in text_fields):
+            budget[0] += 1
+            continue
+        if not _wall_page_one(item, budget):
+            return False
+        if budget[0] > _WALL_NODES_MAX or budget[1] > _WALL_SCAN_MAX:
+            return False
+    return budget[0] <= _WALL_NODES_MAX and budget[1] <= _WALL_SCAN_MAX
+
+
 def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
-              "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
+              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
-              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code,
-              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
+              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
+              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "flagged": flagged, "past_titles": past_titles}
+              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
 _DIV = re.compile(r"^(.+?)\s*/\s*(\d+(?:\.\d+)?)$")
@@ -873,6 +1374,10 @@ def _literal(tok: str):
         return _MISSING
 
 
+def _same(a: Any, b: Any) -> bool:
+    return a == b and isinstance(a, bool) is isinstance(b, bool)
+
+
 def evaluate(expr: str, doc: Any) -> Any:
     """Evaluate one adapter expression against `doc` (the provider body, or the contract input)."""
     e = expr.strip()
@@ -883,7 +1388,8 @@ def evaluate(expr: str, doc: Any) -> Any:
         rv = _literal(right)
         if rv is _MISSING:
             rv = evaluate(right, doc)
-        return (lv == rv) if op == "==" else (lv != rv)
+        same = _same(lv, rv)
+        return same if op == "==" else not same
     m = _DIV.match(e)
     if m and not _CALL.match(e):
         v = evaluate(m.group(1), doc)
@@ -891,6 +1397,8 @@ def evaluate(expr: str, doc: Any) -> Any:
     m = _CALL.match(e)
     if m:
         name, args = m.group(1), _split_args(m.group(2))
+        if name == "choose" and len(args) == 3:
+            return evaluate(args[1], doc) if evaluate(args[0], doc) else evaluate(args[2], doc)
         vals = [evaluate(a, doc) for a in args]
         if name == "coalesce":
             # First non-empty value, else the LAST argument: `coalesce(x, []) == []` must hold

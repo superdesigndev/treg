@@ -136,6 +136,7 @@ for _k in (
     "META_CLIENT_ID", "META_CLIENT_SECRET",
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
     "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET",
+    "POSTIZ_CLIENT_ID", "POSTIZ_CLIENT_SECRET",
     # …and the tier-4 platform keys + their allow-list. A developer's .env carries real, FUNDED keys:
     # without this a suite run on their laptop could resolve tier 4 and spend actual money on the
     # in-process upstream's echo. Tests that exercise tier 4 set both halves via monkeypatch.
@@ -148,7 +149,7 @@ for _k in (
     "PLATFORM_KEY_VIGIL",
     "PLATFORM_KEY_ADYNTEL", "PLATFORM_EMAIL_ADYNTEL",
     "PLATFORM_KEY_KEENABLE", "PLATFORM_KEY_OLOSTEP",
-    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH",
+    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH", "PLATFORM_KEY_UPSPRING",
 ):
     os.environ[f"TREG_{_k}"] = ""  # the test upstream is an in-process ASGI transport, not real DNS
 
@@ -169,6 +170,15 @@ from treg.application import media as media_app  # noqa: E402
 # The OTP-start and other throttles (and the OTP codes) now live in the DB's `ephemeral` table, not in
 # process-global dicts — so `reset_db()` (called by every client fixture) already clears them between
 # tests. No separate rate-limit reset fixture is needed.
+
+
+@pytest.fixture
+def no_own_key_fallback(monkeypatch):
+    """A test of what the team's own key alone answers: no fallback child on treg's key."""
+    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture
@@ -274,7 +284,10 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
         return {"access_token": "META-TOKEN", "token_type": "bearer", "expires_in": 5183944}
 
     @up.post("/oauth/access_token")
-    async def instagram_short_token() -> dict:
+    async def instagram_short_token(request: Request) -> dict:
+        if hook_hits is not None:
+            form = await request.form()
+            hook_hits.append({"instagram_code_exchange": {k: form.get(k) for k in ("client_id", "client_secret")}})
         return {"access_token": "IG-SHORT-TOKEN", "user_id": 17841400000000000}
 
     @up.get("/access_token")
@@ -506,6 +519,7 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
             "query_multi": request.query_params.multi_items(),  # preserves duplicate keys
             "body": body,
             "raw_path": request.scope.get("raw_path", b"").decode(),  # pre-decode bytes, for %2f fidelity asserts
+            "raw_query": request.scope.get("query_string", b"").decode("latin-1"),
         }
 
     return up
@@ -661,6 +675,18 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And overflow's budget corrections: one still being retried belongs to the test that made it.
+    from treg.application.call import overflow_budget
+    await overflow_budget.drain()
+    writers = list(overflow_budget._writers.values())
+    overflow_budget._writers.clear()
+    for writer in writers:
+        if writer.flusher is not None and not writer.flusher.done():
+            writer.flusher.cancel()
+            try:
+                await writer.flusher
+            except asyncio.CancelledError:
+                pass
 
 
 @pytest.fixture
@@ -728,11 +754,13 @@ async def clients():
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _provider_labels():
-    """The provider display names search matches ("people data labs"), wired as `create_app` wires
-    them, for the tests that search without building an app."""
+def _catalog_seams():
+    """The provider display names search matches ("people data labs") and the price a table is
+    quoted at, wired as `create_app` wires them, for the tests that read the catalog without
+    building an app."""
     from treg import bootstrap
     bootstrap.configure_provider_labels()
+    bootstrap.configure_table_price()
 
 
 @pytest.fixture(autouse=True)
@@ -757,6 +785,8 @@ def _reset_call_path_caches():
         keyslots._rotation.clear()
         from treg.application import review_targets
         review_targets.reset()
+        from treg.application.call import suppression as call_suppression
+        call_suppression.reset()
         # The shared store's in-process fallback (the review-invitation budget): org ids restart
         # with every reset_db(), so a counter left over would ration the NEXT test's team.
         from treg.infra import kv
@@ -765,15 +795,20 @@ def _reset_call_path_caches():
         # child in the NEXT test's routed call.
         from treg.application.call import route_health
         route_health.reset()
+        # Paid teams' admission facts: kept a minute, and org ids restart with every reset_db().
+        from treg.application.call import admission
+        admission.reset()
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
-        # Teams at today's trial allowance: org ids restart with every reset_db().
-        from treg.application.call import reserve as call_reserve
-        call_reserve._spent_trials.clear()
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
+        # Who a credential is, for the catalog's daily free numbers: kept a minute on the app. A test
+        # may have put a bare ASGI function in `treg.api.app`, which has no state.
+        from treg.api import app as registry_app
+        if (state := getattr(registry_app, "state", None)) is not None:
+            state._state.pop("sponsored_callers", None)
     _clear()
     yield
     _clear()
@@ -848,6 +883,15 @@ def contactout_platform(monkeypatch):
     get_settings.cache_clear()
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    """Every test starts from settings read from the environment as it is now. `get_settings` is
+    cached for the process, and `monkeypatch` restores a test's environment only after its other
+    fixtures tore down, so settings a test cached under its own variables (`TREG_HUB_ENABLED=1`)
+    would otherwise serve the next test in the same worker."""
+    get_settings.cache_clear()
+
+
 _SESSION_CWD = os.getcwd()
 
 
@@ -884,3 +928,28 @@ def pytest_collection_modifyitems(config, items):
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = kept
+
+
+def stub_mcp_calls(monkeypatch, respond) -> list:
+    """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
+    a tool built and returns the `httpx.Response` the road would have answered, or a
+    `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
+    attribution it ran with, its `slug` and `catalog_only`."""
+    import inspect
+    from types import SimpleNamespace
+
+    from treg import mcp, mcp_calls
+
+    seen = []
+
+    async def run(token, grant, request, *, catalog_only, client_name, invites=False):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only,
+                                    client=mcp._client_info(token, client_name=client_name, invites=invites)))
+        answer = respond(request)
+        if inspect.isawaitable(answer):
+            answer = await answer
+        response, outcome = answer if isinstance(answer, tuple) else (answer, {})
+        return mcp_calls.Reply(response, outcome)
+
+    monkeypatch.setattr(mcp, "_run_call", run)
+    return seen

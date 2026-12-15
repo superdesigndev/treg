@@ -193,17 +193,18 @@ async def sso_start(org_slug: str, request: Request, return_to: str = ""):
     settings = get_settings()
     if not settings.workos_api_key or not settings.workos_client_id:
         raise HTTPException(503, "SSO is not configured")
+    not_found = HTTPException(404, "company sign-in not found")
     async with session_maker() as db:
         org = (await db.execute(select(Org).where(Org.slug == org_slug))).scalar_one_or_none()
-        if org is None:
-            raise HTTPException(404, "team not found")
+        if org is None or org.suspended:
+            raise not_found
         org_id = org.id
     try:
         _, config = await enterprise_sso.configured_team(org_id)
-    except enterprise_sso.EnterpriseSSOError as exc:
-        raise HTTPException(404, str(exc)) from exc
+    except enterprise_sso.EnterpriseSSOError:
+        raise not_found from None
     if not config.workos_org_id:
-        raise HTTPException(409, "SSO setup is incomplete")
+        raise not_found
     nonce = secrets.token_urlsafe(32)
     cookie = crypto.encrypt(json.dumps({"org_id": org_id, "slug": org_slug, "nonce": nonce,
                                         "return_to": _arena_return_target(return_to),

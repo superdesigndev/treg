@@ -433,7 +433,7 @@ def answer_mask(tool: Tool, secrets: dict[int, Secret], *, provider: str | None 
 
 def platform_answer_mask(provider: str | None) -> AnswerMask:
     """treg's own credentials for `provider`, every account's: for an answer kept or read outside
-    the call that fetched it (an archive refresh, terminal task evidence, `GET /calls/{id}/result`)."""
+    the call that fetched it (terminal task evidence, `GET /calls/{id}/result`)."""
     return AnswerMask(_platform_spellings(provider) if provider else ())
 
 
@@ -443,6 +443,20 @@ def _platform_spellings(provider: str) -> list[str]:
         return []
     tool = SimpleNamespace(bindings=oauth_providers.platform_bindings(entry))
     return list(_safe_secret_renderings(tool, {}) or ())
+
+
+_TOKEN_FIELD = re.compile(rb'(\\*"access_token\\*"\s*:\s*\\*")[^"\\]+')
+
+
+def hide_issued_tokens(body: bytes, shape: str, *, content_encoding: str = "") -> bytes | None:
+    """`body` without the access tokens the platform wrote into it; None when it cannot be read."""
+    plain = _decompress_for_scan(body, content_encoding)
+    if plain is None:
+        return None
+    # A token may follow `=` written as `%3D` or `\\u003d`, whose last character is a letter.
+    start = rb"(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4}))"
+    hidden = re.sub(start + shape.encode(), b"***", _TOKEN_FIELD.sub(rb"\1***", plain))
+    return body if hidden == plain else hidden
 
 
 def redact_answer(

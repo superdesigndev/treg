@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from scripts import catalog_v2 as codemod
+from treg.application.call import settle
 from treg.domain.catalog.schema import V2Row
 
 
@@ -175,6 +176,17 @@ def test_a_provider_decided_in_python_waits_for_its_batch():
     with pytest.raises(codemod.Refused, match="settle.py"):
         codemod.rewrite({"id": "apollo.x", "cost": {"type": "per_success", "value": 1}}, provider="apollo")
 
+
+
+@pytest.mark.parametrize("key", sorted({*settle._CREDIT_HEADERS, *settle._READ_FIRST, *settle._READ_LATER}))
+def test_every_provider_rule_of_the_settle_names_the_rows_it_reads(key):
+    provider, _, rest = key.partition(".")
+    assert settle.reads_provider_answer(provider, key if rest else f"{provider}.anything") is True
+
+
+def test_a_rule_for_one_endpoint_leaves_its_providers_other_rows_alone():
+    assert settle.reads_provider_answer("tomba", "tomba.companies.emails.list") is True
+    assert settle.reads_provider_answer("tomba", "tomba.people.email.find") is False
 
 DEFAULTS = {"bill": {"miss": "charged", "error": "charged"}, "provenance": PROVENANCE}
 

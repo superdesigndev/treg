@@ -11,8 +11,11 @@
     treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
+    treg-worker lifecycle free-credit-used-up [--limit 200] [--lookback-hours 3]   # owners of unpaid teams out of free credit (hourly)
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
+    treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
+    treg-worker db long-queries [--min-seconds 120]  # statements and transactions still open on the database (every minute)
     treg-worker showcase activity                    # add new calls to the /showcase activity rows (hourly)
     treg-worker rankings refresh                     # rebuild the public /rankings boards from the day stats (hourly)
     treg-worker media sweep                          # delete public pictures nothing uses any more (daily)
@@ -23,6 +26,8 @@
     treg-worker admin purge-evidence [--batch-size 5000]  # blank expired error evidence past 14-day retention
     treg-worker admin purge-ad-clicks                      # delete email-to-click stash rows past 90 days
     treg-worker admin erase-archive --org <id>             # erase what an opted-out team stored in the archive
+    treg-worker admin find-call-data --org <id> [--days 30] < values  # a team's calls carrying given values
+    treg-worker admin erase-call-data --org <id> --call <id>... [--execute <fp>]  # erase those calls' stored data
     treg-worker admin revoke-refund <payment_intent>       # revoke a refunded top-up's unspent credit now
     treg-worker admin card-sync --org <id> [--org <id>] [--apply]  # adopt a newer portal card treg missed
     treg-worker admin reencrypt-credentials [--dry-run]    # re-seal stored Fernet credentials under KMS
@@ -371,7 +376,7 @@ async def _arena_insights(args) -> int:
             result = await drain(max_seconds=args.max_seconds)
         finally:
             await analytics.drain()
-    if web_arena.enabled() or await web_arena_calls.seeded():
+    if not result["failed"] and (web_arena.enabled() or await web_arena_calls.seeded()):
         result["web_arena_calls"] = await web_arena_calls.collect()
         result["web_arena"] = await web_arena_publications.refresh_live_if_due()
     print(json.dumps(result, sort_keys=True))
@@ -438,15 +443,9 @@ async def _reviews_body_audit(args) -> int:
     return 0
 
 
-async def _compare_collect(args) -> int:
-    from .infra.db import verify_db
-    from .application import compare
-    from .bootstrap import archive_object_store
-
-    async with archive_object_store():
-        await verify_db()
-        result = await compare.collect(max_seconds=args.max_seconds)
-    print(compare.dumps(result))
+def _compare_collect() -> int:
+    # Keep this command as a no-op until scheduled compare-collect jobs are retired.
+    print(json.dumps({"status": "removed"}))
     return 0
 
 
@@ -526,6 +525,22 @@ async def _spend_rollup(args) -> int:
     return 0
 
 
+async def _tagspend_rollup(args) -> int:
+    from .infra.db import verify_db
+    from .application.tag_spend_rollup import refresh
+
+    await verify_db()
+    print(json.dumps(await refresh(max_days=args.max_days), sort_keys=True))
+    return 0
+
+
+async def _db_long_queries(args) -> int:
+    from .application.db_watch import watch
+
+    print(json.dumps(await watch(args.min_seconds)))
+    return 0
+
+
 async def _billing_reconcile(args) -> int:
     """Exit 1 and alert when a paid top-up is missing from the ledger; exit 0 when every one matches."""
     from datetime import datetime, timedelta, timezone
@@ -552,10 +567,13 @@ async def _billing_reconcile(args) -> int:
 
 
 async def _billing_autotopup_blocked(args) -> int:
-    """Post the paying teams whose auto top-up settings are refusing their calls: those that started
-    this hour every run, and every one still refused once a day at `--digest-hour`."""
+    """Post the paying teams whose auto top-up is held against their wish (a declined card, a limit):
+    those that started this hour every run, and every one still refused once a day at
+    `--digest-hour`. The JSON report keeps every team, the ones that chose auto top-up off included.
+    Then each posted team's owner is emailed when `autotopup_notice` allows; its outcome goes to stderr."""
+    import sys
     from datetime import datetime, timezone
-    from .application import autotopup_watch
+    from .application import autotopup_notice, autotopup_watch
     from .config import get_settings
     from .infra import slack
     from .infra.db import verify_db
@@ -564,10 +582,25 @@ async def _billing_autotopup_blocked(args) -> int:
     blocked = await autotopup_watch.find_blocked(min_refusals=args.min_refusals)
     print(json.dumps(autotopup_watch.to_json(blocked), sort_keys=True, default=str))
     digest = datetime.now(timezone.utc).hour == args.digest_hour
-    to_post = [b for b in blocked if digest or b.new]
+    to_post = [b for b in blocked if b.posted and (digest or b.new)]
     webhook = get_settings().ops_slack_webhook_url
     if to_post and webhook:
         await slack.post(webhook, autotopup_watch.alert(to_post))
+    try:
+        emails = await autotopup_notice.email_owners([b for b in blocked if b.posted])
+    except Exception as exc:  # noqa: BLE001 — the owner email never fails the operator alert
+        emails = {"error": f"{type(exc).__name__}: {exc}"}
+    print(json.dumps({"owner_emails": emails}, sort_keys=True), file=sys.stderr)
+    return 0
+
+
+async def _lifecycle_free_credit_used_up(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.run(limit=args.limit, lookback_s=args.lookback_hours * 3600),
+                     sort_keys=True))
     return 0
 
 
@@ -648,6 +681,43 @@ async def _admin_erase_archive(args) -> int:
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0
+
+
+async def _admin_erase_call_data(args) -> int:
+    """Erase the personal data stored for specific calls of one team (application/call_data_erasure).
+    A dry run unless `--execute <fingerprint>` repeats the dry run's fingerprint."""
+    from . import bootstrap
+    from .application import call_data_erasure
+    from .infra.db import verify_db
+
+    await verify_db()
+    call_ids, review_ids, mark_ids = args.call or [], args.review or [], args.mark or []
+    if not call_ids and not review_ids and not mark_ids:
+        print(json.dumps({"error": "at least one --call, --review, or --mark is required"}))
+        return 1
+    if args.execute:
+        async with bootstrap.archive_object_store():
+            result = await call_data_erasure.execute(
+                args.org, call_ids, args.execute, review_ids=review_ids, mark_ids=mark_ids)
+    else:
+        result = await call_data_erasure.dry_run(
+            args.org, call_ids, review_ids=review_ids, mark_ids=mark_ids)
+    print(json.dumps(result.to_json(), sort_keys=True))
+    return 1 if result.errors else 0
+
+
+async def _admin_find_call_data(args) -> int:
+    """List the team's calls whose stored request carries the values read from stdin, one per
+    line (application/call_data_erasure.find_calls). Values never go on the command line, where
+    shell history and process lists keep them, and never into the output."""
+    from .application import call_data_erasure
+    from .infra.db import verify_db
+
+    await verify_db()
+    values = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+    result = await call_data_erasure.find_calls(args.org, values, days=args.days)
+    print(json.dumps(result, sort_keys=True))
+    return 1 if "error" in result else 0
 
 
 async def _admin_reencrypt_credentials(args) -> int:
@@ -1012,12 +1082,10 @@ def main(argv: list[str] | None = None) -> int:
     shr = shsub.add_parser("report", help="print the comparison report as JSON")
     shr.add_argument("--days", type=int, default=1)
     shr.set_defaults(fn=_shadow_report)
-    cmp = sub.add_parser("compare", help="pairwise comparisons (off unless compare_capabilities, "
-                         "compare_max_per_day and compare_daily_usd are set)")
+    cmp = sub.add_parser("compare", help="compatibility command for retired comparisons")
     cmpsub = cmp.add_subparsers(dest="cmd", required=True)
-    cmpc = cmpsub.add_parser("collect", help="ask a second vendor the input of sampled recent "
-                             "routed calls")
-    cmpc.add_argument("--max-seconds", type=float, default=600.0)
+    cmpc = cmpsub.add_parser("collect", help="compatibility no-op")
+    cmpc.add_argument("--max-seconds", type=float)
     cmpc.set_defaults(fn=_compare_collect)
     reviews = sub.add_parser("reviews", help="agent reviews of call results")
     revsub = reviews.add_subparsers(dest="cmd", required=True)
@@ -1083,6 +1151,17 @@ def main(argv: list[str] | None = None) -> int:
     rollup.add_argument("--max-recount-seconds", type=float, default=60.0,
                         help="time one run spends on the daily recount; the next run resumes it")
     rollup.set_defaults(fn=_spend_rollup)
+    tagspend = sub.add_parser("tagspend", help="tag spend read models derived from the tag rows")
+    tagspendsub = tagspend.add_subparsers(dest="cmd", required=True)
+    trollup = tagspendsub.add_parser("rollup", help="roll closed UTC days of settled tag spend into per-tag daily sums")
+    trollup.add_argument("--max-days", type=_positive_int, default=40,
+                         help="days to roll up in one run; the next run resumes from the cursor")
+    trollup.set_defaults(fn=_tagspend_rollup)
+    dbp = sub.add_parser("db", help="database health")
+    dbsub = dbp.add_subparsers(dest="cmd", required=True)
+    longq = dbsub.add_parser("long-queries", help="print the client statements and transactions still open after --min-seconds")
+    longq.add_argument("--min-seconds", type=float, default=120.0)
+    longq.set_defaults(fn=_db_long_queries)
     bill = sub.add_parser("billing", help="prepaid balance top-ups")
     billsub = bill.add_subparsers(dest="cmd", required=True)
     breconcile = billsub.add_parser("reconcile", help="check every top-up Stripe collected against the ledger")
@@ -1098,6 +1177,14 @@ def main(argv: list[str] | None = None) -> int:
     bblocked.add_argument("--digest-hour", type=int, choices=range(24), default=9,
                           help="UTC hour whose run also lists teams already reported, once a day")
     bblocked.set_defaults(fn=_billing_autotopup_blocked)
+    lifecycle = sub.add_parser("lifecycle", help="lifecycle email to team owners")
+    lifecyclesub = lifecycle.add_subparsers(dest="cmd", required=True)
+    lfree = lifecyclesub.add_parser("free-credit-used-up",
+                                    help="email owners of teams that never bought credit and ran out of free credit")
+    lfree.add_argument("--limit", type=_positive_int, default=200, help="emails to send in one run at most")
+    lfree.add_argument("--lookback-hours", type=_positive_int, default=3,
+                       help="balance refusals this recent count; longer once to catch up a backlog")
+    lfree.set_defaults(fn=_lifecycle_free_credit_used_up)
     usage = sub.add_parser("usage", help="call-count read models derived from the audit table")
     usagesub = usage.add_subparsers(dest="cmd", required=True)
     urollup = usagesub.add_parser("rollup", help="fold new audit rows into per-member, per-tool, per-day call counts")
@@ -1126,6 +1213,25 @@ def main(argv: list[str] | None = None) -> int:
     erase.add_argument("--include-sole-public", action="store_true",
                        help="also erase public answers only this team paid for; shared ones stay")
     erase.set_defaults(fn=_admin_erase_archive)
+    erase_call = adminsub.add_parser("erase-call-data",
+                                     help="erase the personal data stored for specific calls of one team")
+    erase_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    erase_call.add_argument("--call", action="append", metavar="CALL_ID",
+                            help="call_ref or numeric callrecord id (repeatable); its child calls, "
+                                 "reviews and marks come with it")
+    erase_call.add_argument("--review", type=_positive_int, action="append", metavar="ID",
+                            help="one more review id to delete (repeatable)")
+    erase_call.add_argument("--mark", type=_positive_int, action="append", metavar="ID",
+                            help="one more mark id to delete (repeatable)")
+    erase_call.add_argument("--execute", metavar="FINGERPRINT",
+                            help="erase, if the dry run's fingerprint still matches; without it, dry run only")
+    erase_call.set_defaults(fn=_admin_erase_call_data)
+    find_call = adminsub.add_parser("find-call-data",
+                                    help="list a team's calls whose stored request carries values read from stdin")
+    find_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    find_call.add_argument("--days", type=_positive_int, default=30,
+                           help="how far back to look (default 30, at most 400)")
+    find_call.set_defaults(fn=_admin_find_call_data)
     reseal = adminsub.add_parser("reencrypt-credentials",
                                  help="re-seal stored Fernet credentials under KMS")
     reseal.add_argument("--batch-size", type=_positive_int, default=200,
@@ -1188,6 +1294,8 @@ def main(argv: list[str] | None = None) -> int:
                        help="start the trim after this id instead of the saved cursor")
     prune.set_defaults(fn=_idempotency_prune)
     args = ap.parse_args(argv)
+    if args.fn is _compare_collect:
+        return _compare_collect()
     _need_server()
     return asyncio.run(_run_command(args))
 

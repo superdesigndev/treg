@@ -18,7 +18,12 @@ from sqlmodel import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import crypto
-from ...domain.governance.teams import cascade_delete_org, drop_member_deny_rules, require_owned_team_slot
+from ...domain.governance.teams import (
+    _unique_slug,
+    cascade_delete_org,
+    drop_member_deny_rules,
+    require_owned_team_slot,
+)
 from ...domain.identity.access import lock_user
 from ...domain.identity import api_keys as managed_keys
 from .models import CallRecord, Membership, Org, Secret, Tool, User
@@ -44,13 +49,6 @@ SAMPLE_CALLS = [
 
 def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-") or "team"
-
-
-async def _unique_slug(base: str, db: AsyncSession) -> str:
-    slug, i = base, 2
-    while (await db.execute(select(Org).where(Org.slug == slug))).scalar_one_or_none() is not None:
-        slug, i = f"{base}-{i}", i + 1
-    return slug
 
 
 async def existing_demo_org(db: AsyncSession, owner: User) -> Org | None:

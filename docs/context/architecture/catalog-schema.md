@@ -60,8 +60,14 @@ filter, output and row fields alike, uses one vocabulary (`catalog/params.py`):
 - **`type`** is one of JSON Schema's `string`, `integer`, `number`, `boolean`, `array` and `object`,
   or a list of two or more of them for a parameter that takes either (`[boolean, object]`).
 - **`items`** says what each member of an `array` is, as a spec of its own.
-- **`format`** annotates a string: `url` or `email`. It is never a type; a routed identity
-  field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut.
+- **`format`** annotates a string: `url`, `email` or `date` (YYYY-MM-DD). It is never a type; a routed identity
+  field of `format: url` is read as a URL (`invalid_identity`), and a row field of it is never cut;
+  a routed filter of `format: date` that is not such a day is refused the same way.
+- **`linkedin: true`** marks a string parameter that takes a LinkedIn profile, as a URL or a bare
+  slug, so the people opt-out check reads a bare value there as a slug (`suppression.md`). A row
+  whose platform is not `linkedin` needs it on such a parameter even under a generic name
+  (`username`, `profile`), which the check reads as LinkedIn only on a LinkedIn tool. Agents
+  never see it: `endpoint_view` drops it from every parameter spec (`store.public_input`).
 - **Range keys match the type**: `min`/`max` bound a number or an integer, `minLength`/`maxLength` a
   string, `minItems`/`maxItems` an array.
 - **`enum`** names whole values: on an array it lists whole arrays; an enum of each item goes in
@@ -220,6 +226,48 @@ in at most one of the provider's two files. Per top-level key: a row's value win
 (`cache`, `expect`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
+`people_data: true | false` says a tool handles a real person's data. The label goes where people
+write their email, phone or LinkedIn on purpose (profiles, bios, contact and business fields,
+enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
+read any caller-given URL, contact lists), not where one would only appear by accident (lists or
+details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
+QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
+both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
+which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
+`proposed_people_data:`; two provider files proposing opposite values for one capability fail
+the load). Every loaded row carries `people_data` (false when nobody decided) and
+`people_data_set` (whether anyone did). A routed `treg.*` row is `true` when its capability says
+so or when any child it can route to (`routed_children`) resolves `true`; a child's `true` also
+sets its `people_data_set`, and a capability's `false` never overrides it. Neither key is served
+by any public view.
+
+The validator reads each row's decision from the loaded catalog (`people_data_set` and the
+resolved `platform`, which falls back to the capability's prefix). It fails a row (retired ones
+too) that nobody decided when it takes a top-level input whose name, lowercased with `-` and `_`
+removed, contains `email`, `phone`, `mobile`, `linkedin`, `firstname`, `lastname`, `fullname` or
+`profileurl` (nested names are not read), or when its platform is `people` or `linkedin`. It also
+fails a proposed `people.*` capability with no
+`proposed_people_data`, and a routed `treg.*` capability with no `capability_people_data` entry
+whenever any child that can serve it takes such an input, is on either platform or resolves
+`people_data_set`.
+
+Two more checks keep a new people tool from slipping past the opt-out check. A row that does not
+resolve `people_data: true` fails when its example answer shows a person: a LinkedIn profile URL in
+any value, an object with a person's name (`full_name`, `person_name`, or `first_name` and
+`last_name`) beside a key naming an email, a phone, a mobile or LinkedIn, or a list of such named
+objects under a people key (`people`, `contacts`, `employees`, `founders`, ...). Reviewed rows that
+show a person but are not labelled sit in `ANSWER_PEOPLE_EXCEPTIONS`, each with its reason; an entry
+that no longer matches fails too. A parameter whose note says it takes a person's LinkedIn slug,
+public identifier, username or handle fails on a row that is not a LinkedIn tool unless the opt-out
+check reads it as one: `linkedin` in its name, `linkedin: true` on it or a member, or a routing
+adapter that fills it from a LinkedIn identity. A note that names a company, a post or another
+object and no person is not read so. `tests/test_suppression_catalog_coverage.py` then puts one
+made-up listed person in each identity input of every labelled row, and in its example answer, and
+fails when the request check or the answer prefilter misses them
+([suppression](suppression.md)).
+
+A catalog that does not load fails the validator with these checks skipped.
+
 ## A row whose answers quote the credential
 
 `echoes_credential: true` is a provider fact on the endpoint row (`RowBase`, both spellings): the
@@ -250,6 +298,10 @@ A row has two prose fields, and each caveat has one home.
   filter". Routing counts a key mapped into it as not applied only when the endpoint's contract has
   that filter; otherwise the mark changes only the `catalog get` text, and the validator warns
   ([catalog](catalog.md)).
+- **A body field a provider moved** under a nested object on a `body_allowlist` row lists the old
+  top-level key in its property's `formerly` (`country: {..., formerly: [countries]}`), only when
+  the old key meant the same thing; the 400 for a body still sending the old key then says where it
+  goes. The validator holds each old key to one property.
 
 The writing rules no check can judge:
 
@@ -300,10 +352,12 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   answer alone.
 - `platform_check: {plugin: <module>.<function>}` is a request check treg's key runs before any
   hold (`resolve._enforce_platform_check`): the plugin reads the query and the body (a strict JSON
-  object) and returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
+  object, or a strict JSON array on a row whose `input.body` declares the whole body an array) and
+  returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
   `catalog_parameter_invalid`. Unlike the other hooks it fails closed: a check that raises refuses
   the call. A team's own key never runs it. It holds a request shape the row's words cannot say
-  (Apify's run options, Sumble's account-independent selections), so the core names no provider.
+  (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the
+  core names no provider.
 - In the editor JSON Schemas (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
   fact, account term, deployment switch, catalog curation) and credential placement carries
   `x-gated`.

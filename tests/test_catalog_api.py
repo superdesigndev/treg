@@ -440,6 +440,30 @@ async def test_endpoint_detail_answers_everything_in_one_call(clients: AsyncClie
     assert isinstance(body["example_response"], (dict, list)), "inline, so parsing needs no second call"
 
 
+def test_routed_sibling_precedes_the_ranked_direct_and_hub_siblings():
+    from treg.routers.catalog import _sibling_sort_key
+
+    def sibling(endpoint_id, *, eligible=True, kind="data", hub=False, rate=1, latency=1, price=0):
+        return {"id": endpoint_id, "kind": kind, "platform_eligible": eligible, "hub": hub,
+                "observed": {"ok_rate": rate, "p50_ms": latency}, "cost": {"usd": price}}
+
+    rows = [
+        sibling("z.blocked", eligible=False),
+        sibling("b.tie"),
+        sibling("hub.kind", kind="hub", eligible=False, latency=2),
+        sibling("c.slower", latency=3),
+        sibling("treg.job", kind="routed", rate=0, latency=99, price=1),
+        sibling("d.unreliable", rate=0),
+        sibling("a.tie"),
+        sibling("hub.flag", hub=True, eligible=False, latency=2, price=0.01),
+        sibling("a.price", price=0.01),
+    ]
+    cat = cs.load()
+    assert [r["id"] for r in sorted(rows, key=lambda r: _sibling_sort_key(r, cat))] == [
+        "treg.job", "a.tie", "b.tie", "a.price", "hub.kind", "hub.flag", "c.slower", "d.unreliable", "z.blocked",
+    ]
+
+
 def test_every_instagram_path_placeholder_has_a_declared_try_input():
     """The UI, CLI and agents all learn path values from `input.pathParams`; runtime parsing the
     braces independently is only the last guard, not a usable endpoint contract."""

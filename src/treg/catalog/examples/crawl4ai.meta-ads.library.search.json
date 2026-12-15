@@ -1,44 +1,47 @@
 {
-  "meta": {
-    "blocked": [
-      "www.facebook.com"
-    ],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: meta-ads-search: 'running shoes' · ALL · active · 20 ad(s) · one view · direct"
-    ]
-  },
-  "recipe": "meta-ads-search",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 196,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [
+        "www.facebook.com"
+      ],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: meta-ads-search: 'running shoes' · ALL · active · 20 ad(s) · one view · direct"
+      ]
     },
-    "units": 1
+    "recipe": "meta-ads-search",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 196,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "ad_archive_id": "953573607005202",
@@ -140,5 +143,10 @@
       "title": "Beautiful Solid Dial Designer Metal Analog Women Watches for Girls",
       "videos": []
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "meta-ads-search",
+  "usage": {
+    "credits": 1.65
+  }
 }

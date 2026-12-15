@@ -33,7 +33,7 @@ from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import ArchiveKey, ArchiveSnapshot
-from treg.routers import call as call_routes
+from treg.application.call import run as call_run
 
 EP = "tikhub.tiktok.video.comments"
 PLATFORM_KEY = "PLATFORM-TIKHUB-KEY-abc123"
@@ -474,7 +474,7 @@ def _timed_delivery(monkeypatch) -> dict:
     """When the answer's headers can go out (the call returns) and when its first chunk is handed
     on to the caller."""
     marks: dict[str, float] = {}
-    real = call_routes.execute_call
+    real = call_run.execute_call
 
     async def timed(context, client):
         out = await real(context, client)
@@ -488,7 +488,7 @@ def _timed_delivery(monkeypatch) -> dict:
         out.body_stream = marked()
         return out
 
-    monkeypatch.setattr(call_routes, "execute_call", timed)
+    monkeypatch.setattr(call_run, "execute_call", timed)
     return marks
 
 
@@ -684,7 +684,7 @@ class TestAnswersAreMaskedToo:
 
         monkeypatch.setattr(A.app.state, "http", AsyncClient(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, stream=Open(), headers={"content-type": "text/event-stream"}))))
-        real = call_routes.execute_call
+        real = call_run.execute_call
 
         async def watched(context, client):
             out = await real(context, client)
@@ -697,7 +697,7 @@ class TestAnswersAreMaskedToo:
             out.body_stream = noting()
             return out
 
-        monkeypatch.setattr(call_routes, "execute_call", watched)
+        monkeypatch.setattr(call_run, "execute_call", watched)
         call = asyncio.create_task(clients.get(f"/call/{EP}?aweme_id=7"))
         try:
             # Handed on while the provider still holds the stream open: nothing waits for its end.
@@ -724,7 +724,7 @@ async def test_a_hit_on_a_copy_kept_before_masking_is_masked_and_so_is_its_resul
     clients: AsyncClient, archive_on, echoing, monkeypatch,
 ):
     """A snapshot recorded before the archive masked answers still holds treg's key: the hit,
-    `GET /calls/{id}/result` and the staff archive panel mask it all the same."""
+    `GET /calls/{id}/result` and `GET /admin/archive/body` mask it all the same."""
     _vendor(monkeypatch, _page_with_next_link)
     with monkeypatch.context() as before_masking:
         before_masking.setattr(call_evidence.AnswerMask, "answer", lambda self, body, encoding="": body)

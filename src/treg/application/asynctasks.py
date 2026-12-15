@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 import httpx
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from .. import archive, audit, call_events as event_sink, oauth_providers
 from ..config import TREG_USER_AGENT
@@ -25,7 +26,7 @@ from ..infra.db import session_maker
 from ..infra import money_admission
 from ..infra.money_session import money_session
 from ..infra.upstream.relay import relay
-from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, Hold, Org, Tool
+from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, EndUserJob, Hold, Org, Tool
 from ..timeutil import utcnow_naive
 from . import call_events as call_event_app
 from .call import cost as call_cost, keyslots
@@ -102,12 +103,18 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
 
 
 async def remember_relayed_task(call_id: str, org_id: int, endpoint_id: str, descriptor: dict,
-                                submission: bytes, tags: dict | None) -> None:
+                                submission: bytes, tags: dict | None,
+                                *, accepted: bool = True) -> None:
     """Write the `CallTask` for an async answer treg relayed: the task it names, read with the
-    descriptor (none when it names none), and the answer's digest."""
+    descriptor (none when it names none, or when the answer is not an `accepted` submission: an
+    id beside a failed `expect` names no job treg recorded ownership of, and an
+    `answered_on_submission` answer started no job), and the answer's digest."""
+    task_id = poll_url = None
     try:
-        found = asynctasks.extract_submission(descriptor or {}, json.loads(submission))
-        task_id, poll_url = found.task_id, found.poll_url
+        document = json.loads(submission)
+        if accepted and asynctasks.answered_on_submission(descriptor, document) is None:
+            found = asynctasks.extract_submission(descriptor or {}, document)
+            task_id, poll_url = found.task_id, found.poll_url
     except (ValueError, asynctasks.ExtractionError):
         task_id = poll_url = None
     await _write_call_task(call_id, org_id, endpoint_id, descriptor, task_id, poll_url,
@@ -207,6 +214,73 @@ async def remember_platform_resources(
     return added
 
 
+def _polled_by(provider: str, endpoint_id: str) -> list[dict]:
+    """The async descriptors this endpoint polls for."""
+    return [descriptor for ep in catalog_store.load().endpoints
+            if ep.get("provider") == provider and (descriptor := ep.get("async") or {})
+            and (descriptor.get("poll") or {}).get("endpoint") == endpoint_id]
+
+
+def names_jobs(mk) -> bool:
+    """Whether this endpoint's answer can name a job, task or result that another call reads by id."""
+    rule = mk.resource_ownership or {}
+    return bool(mk.async_descriptor or rule.get("produces") or rule.get("returns")
+                or _polled_by(mk.provider, mk.endpoint_id))
+
+
+def jobs_named(mk, document: object) -> set[tuple[str, str]]:
+    """The (kind, id) of every job, task and result this answer names. The kinds are those
+    `resource_ownership.requires` and the async descriptors use."""
+    rule = mk.resource_ownership or {}
+    jobs = set()
+    for item in (rule.get("produces") or []) + (rule.get("returns") or []):
+        for value in _dotted(document, item["path"]):
+            found = (parse_qs(urlsplit(str(value)).query).get(item["query"], [])
+                     if item.get("query") else [value])
+            jobs |= {(item["kind"], str(v)) for v in found
+                     if isinstance(v, (str, int)) and not isinstance(v, bool) and v != ""}
+    descriptor = mk.async_descriptor or {}
+    # A submission that started no job names none, whatever id stands beside its answer.
+    if descriptor and asynctasks.answered_on_submission(descriptor, document) is None:
+        try:
+            task_id = asynctasks.extract_submission(descriptor, document).task_id
+        except asynctasks.ExtractionError:
+            task_id = None
+        if task_id is not None:
+            result = descriptor.get("result") or {}
+            jobs.add((f"poll:{(descriptor.get('poll') or {}).get('endpoint')}", task_id))
+            if (result.get("fetch_param") or {}).get("value_from") == descriptor.get("id_from"):
+                jobs.add((f"fetch:{result.get('fetch')}", task_id))
+    for answered in [descriptor, *_polled_by(mk.provider, mk.endpoint_id)]:
+        if (result_id := _result_id(answered, document)) is not None:
+            jobs.add((f"fetch:{answered['result']['fetch']}", result_id))
+    return jobs
+
+
+async def remember_end_user_jobs(mk, org_id: int, end_user_id: int, body: bytes) -> None:
+    """Record the jobs an answer named to an end user: only that end user may read them by id."""
+    try:
+        jobs = jobs_named(mk, json.loads(body))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return
+    if not jobs:
+        return
+    async with session_maker() as db:
+        known = set((await db.execute(select(EndUserJob.kind, EndUserJob.resource_id).where(
+            EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
+            EndUserJob.provider == mk.provider,
+            EndUserJob.resource_id.in_({resource_id for _, resource_id in jobs}),
+        ))).tuples())
+        if jobs <= known:
+            return
+        db.add_all(EndUserJob(org_id=org_id, end_user_id=end_user_id, provider=mk.provider,
+                              kind=kind, resource_id=resource_id) for kind, resource_id in jobs - known)
+        try:
+            await db.commit()
+        except IntegrityError:  # a poll at the same moment wrote the same rows
+            await db.rollback()
+
+
 async def observe_owned_poll(call_id: str, status_code: int, body: bytes, *,
                              answers_allowed: bool = False) -> str:
     """Apply a live, org-authorized poll to its original task; never charge the poll itself.
@@ -234,6 +308,7 @@ async def observe_owned_poll(call_id: str, status_code: int, body: bytes, *,
 
 async def views_for(
     org_id: int, call_ids: list[str], *, pinned_tags: dict | None = None, answers: bool = True,
+    stored_ids: set[str] | None = None,
 ) -> dict[str, dict]:
     """The task's own account of each metered async call, keyed by call id, for activity displays.
 
@@ -256,6 +331,8 @@ async def views_for(
     documents = await archive.load_terminal_responses(
         [(row.call_id, row.endpoint_id) for row in rows
          if row.status == asynctasks.SETTLED]) if answers else {}
+    if stored_ids is not None:
+        stored_ids.update(documents)
     views: dict[str, dict] = {}
     masks: dict[str, AnswerMask] = {}
     for row in rows:
@@ -567,7 +644,7 @@ def terminal_judgement(endpoint_id: str, outcome: str, status_code: int,
     checkout's catalog."""
     # A confirmed terminal failure produced no contact for this attempt. Count it in
     # routing's P(hit); pending and timed-out jobs still have no known verdict.
-    hit = (classify(endpoint_id, status_code, body).hit if outcome == "success" else
+    hit = (classify(endpoint_id, status_code, body, terminal=True).hit if outcome == "success" else
            False if has_result_rules(endpoint_id) else None)
     # Only a finished answer carries a verdict word; a failure has nothing to judge.
     word = verdict(endpoint_id, status_code, body) if outcome == "success" else None
@@ -747,3 +824,50 @@ async def settle_due(*, limit: int = DEFAULT_LIMIT, client: httpx.AsyncClient | 
         released=outcomes.count(asynctasks.RELEASED),
         backed_off=outcomes.count("backed_off"), timed_out=outcomes.count(asynctasks.TIMED_OUT),
     )
+
+
+def _kept_request(basis: dict) -> bool:
+    return bool(((basis.get("amount") or {}).get("request"))
+                or ((basis.get("terms") or {}).get("request")))
+
+
+def _without_request(basis: dict) -> dict:
+    out = dict(basis)
+    for part in ("amount", "terms"):
+        if isinstance(out.get(part), dict) and out[part].get("request"):
+            out[part] = {**out[part], "request": {}}
+    return out
+
+
+async def requests_kept_for(db, org_id: int, call_refs: list[str]) -> tuple[list[str], list[str]]:
+    """An erasure request (application/call_data_erasure.py) -> (finished tasks among `call_refs`
+    whose settlement basis still holds the request, tasks not finished yet)."""
+    if not call_refs:
+        return [], []
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.status, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs)))).all()
+    kept = sorted(c for c, status, basis in rows
+                  if status in asynctasks.TERMINAL_STATUSES and _kept_request(basis or {}))
+    running = sorted(c for c, status, _ in rows if status not in asynctasks.TERMINAL_STATUSES)
+    return kept, running
+
+
+async def erase_requests(db, org_id: int, call_refs: list[str]) -> int:
+    """Blank the request a finished task's settlement basis froze, in `db` (no commit) -> rows
+    changed. The price rule and every amount stay; a finished task never settles again."""
+    if not call_refs:
+        return 0
+    rows = (await db.execute(
+        select(AsyncTaskRecord.call_id, AsyncTaskRecord.settlement_basis)
+        .where(AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(call_refs),
+               AsyncTaskRecord.status.in_(asynctasks.TERMINAL_STATUSES)))).all()
+    changed = 0
+    for call_id, basis in rows:
+        if not _kept_request(basis or {}):
+            continue
+        await db.execute(update(AsyncTaskRecord).where(AsyncTaskRecord.call_id == call_id)
+                         .values(settlement_basis=_without_request(basis))
+                         .execution_options(synchronize_session=False))
+        changed += 1
+    return changed

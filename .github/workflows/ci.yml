@@ -328,3 +328,26 @@ jobs:
               assert not [member.name for member in source.getmembers()
                           if member.name.endswith('.mp4')]
           PYCODE
+
+  sdks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: packages/sdk-ts/package-lock.json
+      - name: TypeScript SDK
+        working-directory: packages/sdk-ts
+        run: npm ci && npm test
+      - name: Python SDK (oldest and newest supported Python)
+        working-directory: packages/sdk-python
+        run: |
+          for py in 3.9 3.13; do
+            uv run --python "$py" --isolated --with-editable . --with pytest --with pytest-asyncio pytest -q tests
+          done

@@ -1,0 +1,19 @@
+{
+  "status": "success",
+  "msg": "success",
+  "data": {
+    "space_id": "1mrGmBvwaBqJy",
+    "title": "CommonPrefix <> XRP Ledger",
+    "state": "Ended",
+    "host_username": "Vet_X0",
+    "host_name": "Vet",
+    "started_at": "2025-12-23T18:30:26.256Z",
+    "ended_at": "2025-12-23T19:49:17.692Z",
+    "is_live": false,
+    "is_replay_available": true,
+    "total_live_listeners": 599,
+    "total_replay_watched": 2936,
+    "stream_type": "replay",
+    "downloadable": true
+  }
+}

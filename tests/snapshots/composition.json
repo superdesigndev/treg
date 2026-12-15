@@ -53,6 +53,11 @@
     },
     {
       "args": [],
+      "class": "treg.api._AdminPortMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
       "class": "treg.infra.org_traffic.RequestLogMiddleware",
       "kwargs": {}
     },
@@ -74,6 +79,11 @@
     {
       "args": [],
       "class": "treg.api._LegacyHostRedirectMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
+      "class": "treg.routers.sponsored_forward.SponsoredForwardMiddleware",
       "kwargs": {}
     }
   ]

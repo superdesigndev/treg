@@ -4,8 +4,8 @@
 
 - 1. Gate on the evidence
 - 2. Verify it yourself
-- 3. Finish what a vendor cannot (open questions, routing adapters, platform-key slot, modal
-  pricing, extended tier, docs)
+- 3. Finish what a vendor cannot (open questions, the people opt-out check, routing adapters,
+  platform-key slot, modal pricing, extended tier, docs)
 - Done means
 - Choosing providers for a category
 
@@ -31,9 +31,8 @@ docs-transcribed price 5x under the real charge (#141, claimed 1 credit, metered
   map, the invalid-key answer, the misses, the pricing basis. Missing pieces: ask before spending
   review time. A ledger that contradicts its own file goes back unreviewed. Internal listing pull requests meet
   the same bar (#191 shipped prose claims and three stamps on a placeholder URN).
-- Diff hygiene: only the registry entry, the catalog file, the logo, an `fx.yaml` credit rate and
-  regenerated plugin copies. Data-only changes, no credential values, no `verified:` stamps, no
-  committed examples.
+- Diff hygiene: only the registry entry, the catalog file, the logo and an `fx.yaml` credit rate.
+  Data-only changes, no credential values, no `verified:` stamps, no committed examples.
 - Merge it onto current `main` locally before verifying: catalog pull requests conflict in the shared
   `REGISTRY` tuple within days.
 
@@ -81,6 +80,16 @@ tell them to rotate it.
 something in the caller's account needs the durable-object contract (`managed_resource`,
 `catalog.md`) or leaves the listing; one that answers before its work is done needs the `async`
 declaration.
+
+**The people opt-out check.** Review each row's `people_data` decision and `linkedin: true`
+marks against `SKILL.md` step 3.4. After you add the examples, run the validator again (it now reads
+each example answer for people) and `tests/test_suppression_catalog_coverage.py`. Add a row to an
+exception list (`ANSWER_PEOPLE_EXCEPTIONS` in the validator, or the lists in that test) only with a
+one-line reason a reviewer can check. After the release, make one canary call on each new people
+tool with the made-up opt-out test person that staff keep on the list, in each identity input the
+tool takes. Expect 451 `opted_out`, with nothing charged. A 2xx or a provider error means the check
+missed the person: fix the label or the mark, add a case the tests above catch, and release again.
+Keep the test person's values and the call results out of this repository.
 
 **Routing adapters.** For each endpoint whose capability has a contract in `contracts.yaml`, add an
 adapter to `adapters.yaml` (`accepts`, `in`, `out`, a `max` when the endpoint caps a count; a v2
@@ -139,6 +148,7 @@ to the merge day; never change the date of a tool already on `main`.
 - Every endpoint is in the v2 spelling. Every find or enrich endpoint with a routing adapter has its miss
   observed and, when it is a 4xx, declared.
 - The platform-key slot ships, or the pull request says why not.
+- Every new people tool answered the opt-out canary with 451 `opted_out` after the release.
 - No provider credit arithmetic in `api.py` that the YAML does not state.
 
 ## Choosing providers for a category

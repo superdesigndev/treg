@@ -69,9 +69,21 @@
       "category": "productivity"
     },
     {
+      "name": "rea-seo",
+      "source": "./plugins/workflows/rea-seo",
+      "description": "\"Use when the user wants to reverse engineer a company's SEO and AI search (AEO/GEO): what brings it search traffic, why AI recommends it, and what to copy.\"",
+      "category": "productivity"
+    },
+    {
       "name": "recruit",
       "source": "./plugins/workflows/recruit",
       "description": "Use when the user wants candidates for a role; they paste a LinkedIn job post (or a job description) and want the people who fit it, ranked, with a reason for each and a personal email and phone to reach them. Also for \"source candidates\", \"find people for this job\", \"build a shortlist\", or turning a job post into a contactable candidate list.",
+      "category": "productivity"
+    },
+    {
+      "name": "review-analysis",
+      "source": "./plugins/workflows/review-analysis",
+      "description": "Use when someone wants to read, group and count customer reviews across 2.5B+ public reviews on 16 live treg platforms — default fast stack App Store, Google Play and Trustpilot, plus Google Maps, Amazon, Tripadvisor, Yelp, Apple Maps, Walmart, TikTok Shop, Steam, Taobao/Tmall, Xiaohongshu, IMDb/Douban, Reddit and YouTube — including release regression checks by app version (\"which release broke it?\"), finding unshipped feature requests across a category (\"what to build\"), or quarterly competitor complaint tracking — judged by Jev and counted in code with linked short excerpts.",
       "category": "productivity"
     },
     {

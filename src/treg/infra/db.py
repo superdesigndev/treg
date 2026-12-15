@@ -14,7 +14,7 @@ from asyncpg.exceptions import CannotConnectNowError, TooManyConnectionsError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from sqlmodel import SQLModel
 
@@ -230,10 +230,15 @@ def _new_engine(name: str, url: str | None = None, *, pooled: bool = False):
             pool_pre_ping=True, pool_recycle=300, pool_timeout=5,
             pool_size=spec["pool_size"], max_overflow=spec["max_overflow"],
         )
+    server_settings: dict[str, str] = {}
+    if not is_sqlite and (application_name := get_settings().database_application_name):
+        server_settings["application_name"] = application_name
     if name == "read" and not is_sqlite:
         # A guard against accidental writes, including when the URL points at a writable server.
         # Use a replica/read-only database role as the access boundary, not this session default.
-        kwargs["connect_args"] = {"server_settings": {"default_transaction_read_only": "on"}}
+        server_settings["default_transaction_read_only"] = "on"
+    if server_settings:
+        kwargs["connect_args"] = {"server_settings": server_settings}
     engine = create_async_engine(db_url, **kwargs)
     if engine.dialect.driver == "asyncpg":
         _abort_socket_after_close(engine.dialect)
@@ -311,6 +316,35 @@ read_session_maker = (async_sessionmaker(_read_engine, class_=AsyncSession, expi
                       if _read_db_url else session_maker)
 
 
+_NO_WAL_FLUSH_WAIT = text("SET LOCAL synchronous_commit = off")
+
+
+async def commit_loss_tolerant(session: AsyncSession) -> None:
+    """Commit a transaction that writes only rows a primary crash may lose, without waiting for
+    the WAL flush.
+
+    PostgreSQL reads `synchronous_commit` when the transaction commits, so `SET LOCAL` just before
+    `COMMIT` covers exactly this transaction. The commit is atomic and visible at once; what a
+    crash can take back is the last few WAL-writer cycles of such commits, never part of one. A
+    later synchronous commit flushes the WAL up to its own record, so a transaction that read one
+    of these rows and committed durably carries it with it. Never for a transaction that writes
+    money, an idempotency claim or anything a caller is promised (data-model.md, "Commits that do
+    not wait for the WAL"). SQLite: a plain commit."""
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(_NO_WAL_FLUSH_WAIT)
+    await session.commit()
+
+
+@asynccontextmanager
+async def autocommit_connection() -> AsyncIterator[AsyncConnection]:
+    """An API-pool connection on which each statement is its own transaction: the database commits
+    it before it answers, so a row lock the statement takes is never held while this process gets
+    back to the connection to send `COMMIT`. The pool restores the default isolation level on
+    check-in."""
+    async with session_maker.kw["bind"].connect() as connection:
+        yield await connection.execution_options(isolation_level="AUTOCOMMIT")
+
+
 @asynccontextmanager
 async def only_one_run(key: int) -> AsyncIterator[bool]:
     """Hold the session-level advisory lock `key` for a job's run -> whether this run got it.
@@ -337,6 +371,30 @@ async def only_one_run(key: int) -> AsyncIterator[bool]:
                 if got:
                     await connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": key})
                     await connection.commit()
+    finally:
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def own_connection_session(connect_timeout_s: float, statement_timeout_s: float
+                                 ) -> AsyncIterator[AsyncSession]:
+    """A session on a connection of its own to the primary (the API URL), opened outside every pool
+    and closed after use, for a reader that must still work while the pools are exhausted. Each
+    statement of the session's first transaction is cut off by the server after
+    `statement_timeout_s`. SQLite: an API session."""
+    bind = session_maker.kw["bind"]
+    if bind.dialect.name != "postgresql":
+        async with session_maker() as db:
+            yield db
+        return
+    connect_args: dict = {"timeout": connect_timeout_s, "command_timeout": statement_timeout_s + 1}
+    if application_name := get_settings().database_application_name:
+        connect_args["server_settings"] = {"application_name": application_name}
+    engine = create_async_engine(bind.url, poolclass=NullPool, connect_args=connect_args)
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as db:
+            await db.execute(text(f"SET LOCAL statement_timeout = {int(statement_timeout_s * 1000)}"))
+            yield db
     finally:
         await engine.dispose()
 

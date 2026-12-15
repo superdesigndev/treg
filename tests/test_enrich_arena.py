@@ -68,13 +68,13 @@ async def test_wiza_async_email_finder_completes_inside_arena(clients, monkeypat
     quote = await plan(clients, providers=["wiza"])
     assert quote["providers"] == [{
         "provider": "wiza", "endpoint_id": "wiza.people.email.find", "tier": "platform",
-        "price_type": "per_success", "estimate_micro": 75_000,
+        "price_type": "per_success", "estimate_micro": 50_000,
     }]
     result = await finish(clients, quote)
     attempt = result["results"][0]
     assert attempt["state"] == "hit"
     assert attempt["output"]["email"] == "test@example.com"
-    assert attempt["reserved_micro"] == 75_000
+    assert attempt["reserved_micro"] == 50_000
     assert attempt["charged_micro"] == 50_000
     assert [call[1] for call in seen] == ["POST", "GET"]
     get_settings.cache_clear()
@@ -134,7 +134,7 @@ async def test_wiza_arena_timeout_is_shown_as_pending_with_reservation(clients, 
     result = await finish(clients, await plan(clients, mode="waterfall", providers=["wiza"]))
     attempt = result["results"][0]
     assert attempt["state"] == "pending"
-    assert attempt["reserved_micro"] == 75_000
+    assert attempt["reserved_micro"] == 50_000
     assert attempt["charged_micro"] is None and result["charge_pending"] is True
     assert attempt["call_ref"] and attempt["task_id"] == "778"
     assert len(seen) == 1
@@ -912,6 +912,8 @@ def test_arena_normalizes_history_without_changing_raw_responses_or_charges():
     assert row['output']['founded'] == '2010'
     assert row['raw'] == raw and attempt['output'] == raw and row['charged_micro'] == 380000
     assert rules.safe_output({'linkedin_url':'linkedin.com/company/example/'},capability='companies.enrich')['linkedin_url'] == 'https://www.linkedin.com/company/example'
+    assert rules.safe_output({'funding_total':9440247725,'naics':'513210'},capability='companies.enrich') \
+        == {'funding_total':9440247725,'naics':'513210'}
     for value in ['javascript:alert(1)', 'https://linkedin.com.evil.test/in/person', 'https://a@linkedin.com/in/person', 'https://[invalid']:
         assert rules.safe_output({'linkedin_url':value})['linkedin_url'] is None
 

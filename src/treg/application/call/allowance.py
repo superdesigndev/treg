@@ -257,11 +257,10 @@ async def _take(org_id: int, amount_micro: int, daily_cap_micro: int, after_refi
                 await store.release_lease(key, token)
             if not refilled:
                 return None
-            return _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
-                          daily_cap_micro, after_refill) or None
-        # Another process holds the lease: for a refill, whose add is what this call is waiting
-        # for, or for a fold, after which this call refills.
-        await asyncio.sleep(0.01 + random.random() * 0.02)
+        else:
+            # Another process holds the lease: for a refill, whose add is what this call is
+            # waiting for, or for a fold, after which this call refills.
+            await asyncio.sleep(0.01 + random.random() * 0.02)
         epoch = _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
                        daily_cap_micro, after_refill)
         if (epoch or epoch is None or time.monotonic() > deadline
@@ -1231,12 +1230,13 @@ class _ChargeWriter:
         """Write one team's rows. True when one of them takes from the balance: it overran what
         its call set aside, or its own hold no longer stands behind it (closed since, with or
         without another in its place)."""
-        # Bounded like every money transaction: this one holds the team's hold row, and a
-        # process that stalled here would keep its refills, folds and sweeps waiting.
+        # Bounded like every money transaction: this one holds the team's hold guard, and a
+        # process that stalled here would keep its closes, sweeps and deletion waiting.
         async with money_session(session_maker()) as db:
-            # PostgreSQL: the shared lock on the hold row comes first, the order a team's
-            # deletion uses too. Where there are no row locks the insert comes first and the
-            # hold is read under the write lock it took.
+            # PostgreSQL: the hold guard, held shared, comes first, before any row lock a
+            # close or a team's deletion may hold while it waits for the guard. SQLite begins
+            # its transaction at the first write: there the insert comes first and the hold is
+            # read under the write lock it took.
             row_locks = db.get_bind().dialect.name == "postgresql"
             holds = await allowance.holds_behind(db, [org_id]) if row_locks else {}
             # A charge admitted for a team that has been deleted is nobody's: neither queued

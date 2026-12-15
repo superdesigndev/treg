@@ -2,7 +2,8 @@
 
 A contract's `row_filters` maps a caller key to a test and the row field(s) it reads. Under
 `X-Treg-Route-Strict-Filters` the router leaves out of `output` every row whose own field breaks
-the sent value; `raw` keeps the provider's body whole. A row that carries no comparable field is
+the sent value; `raw` keeps the provider's body whole. A filter marked `always` is judged without
+the header too. A row that carries no comparable field is
 never judged: it stays, counted as unchecked. Pure."""
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import Any
 
 from . import paths as P
 
-TESTS = frozenset({"place", "domain", "site", "within_days"})
+TESTS = frozenset({"place", "domain", "site", "within_days", "since"})
 
 # Words a place name carries around its name ("Greater Phoenix Area", "New York City"): the place is the rest.
 _PLACE_NOISE = frozenset({"greater", "area", "metropolitan", "metro", "region", "city", "bay"})
@@ -43,6 +44,7 @@ class RowFilter:
     key: str                  # the caller's identity key or filter
     test: str                 # one of TESTS
     fields: tuple[str, ...]   # row paths, the first one present is read
+    always: bool = False      # judged whenever the key is sent, without the strict header
 
 
 @dataclass
@@ -369,6 +371,14 @@ def within_days(sent: Any, value: Any, today: date) -> bool | None:
     return None if day is None else day >= today - timedelta(days=sent)
 
 
+def since(sent: Any, value: Any) -> bool | None:
+    """True when the row's date, as a UTC day, is the sent day or later."""
+    if not isinstance(sent, str) or not isinstance(value, str):
+        return None
+    first, day = _day(sent), _day(value)
+    return None if first is None or day is None else day >= first
+
+
 def _read(row: dict, fields: tuple[str, ...]) -> Any:
     for f in fields:
         v = P.get_path(row, f)
@@ -384,6 +394,8 @@ def judge(test: str, sent: Any, value: Any, today: date) -> bool | None:
         return domain(sent, value)
     if test == "site":
         return site(sent, value)
+    if test == "since":
+        return since(sent, value)
     return within_days(sent, value, today)
 
 
@@ -412,7 +424,7 @@ def apply(filters: tuple[RowFilter, ...], identity: dict, given: set[str], rows:
 def parse(cap: str, raw: Any, keys: set[str], row_fields: dict | None) -> tuple[RowFilter, ...]:
     """`row_filters: {location: {test: place, field: location}}`: each key a caller identity key
     or filter, each test one of TESTS, each field a row path (a row field of the contract's `row`
-    when it has one) or a list of them."""
+    when it has one) or a list of them. `always: true` judges without the strict header."""
     if not raw:
         return ()
     if not isinstance(raw, dict):
@@ -421,12 +433,13 @@ def parse(cap: str, raw: Any, keys: set[str], row_fields: dict | None) -> tuple[
     for key, spec in raw.items():
         fields = spec.get("field") if isinstance(spec, dict) else None
         fields = [fields] if isinstance(fields, str) else fields
-        if (key not in keys or not isinstance(spec, dict) or set(spec) != {"test", "field"}
+        if (key not in keys or not isinstance(spec, dict) or set(spec) - {"always"} != {"test", "field"}
+                or spec.get("always", True) is not True
                 or spec["test"] not in TESTS or not isinstance(fields, list) or not fields
                 or not all(isinstance(f, str) and f for f in fields)
                 or (row_fields and any(f not in row_fields for f in fields))):
             # A misnamed key or field would filter nothing, silently.
             raise ValueError(f"contract {cap}: row_filters.{key} needs a caller key, test one of "
                              f"{sorted(TESTS)} and field (row paths{', fields of its row' if row_fields else ''}), got {spec!r}")
-        out.append(RowFilter(str(key), str(spec["test"]), tuple(fields)))
+        out.append(RowFilter(str(key), str(spec["test"]), tuple(fields), "always" in spec))
     return tuple(out)

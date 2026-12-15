@@ -67,6 +67,12 @@ def test_price_call_prices_a_table_from_the_request_body():
     assert (pricing.settlement_basis["reserve_micro"], pricing.settlement_basis["fallback_micro"]) == (2_000, 10_000)
 
 
+def test_price_call_freezes_a_table_without_the_price_it_is_quoted_at():
+    quoted = {**TABLE, "cost": {**TABLE["cost"], "table_default": 0.002}}
+    assert price_call(quoted, QueryValues(()), b'{"maxPages": 2}', set()) == \
+        price_call(TABLE, QueryValues(()), b'{"maxPages": 2}', set())
+
+
 # ---- decide_settle ---------------------------------------------------------------------------
 
 def test_decide_settle_charges_a_served_call_its_basis():

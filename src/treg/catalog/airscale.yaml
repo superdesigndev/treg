@@ -1,0 +1,164 @@
+provider: airscale
+source:
+  docs: https://docs.airscale.io/api-reference/api-overview
+  openapi: https://docs.airscale.io/openapi.json
+  curated: '2026-11-29'
+pricing_url: https://airscale.io/pricing
+endpoints:
+- id: airscale.people.email.find
+  added: '2026-11-28'
+  example_response: examples/airscale.people.email.find.json
+  capability: people.email.find
+  platform: people
+  domain: contacts
+  scope: any_account
+  method: POST
+  path: /email
+  name: Find a professional email
+  summary: Find a work email from a LinkedIn person profile or name and company.
+  input:
+    body:
+      linkedin_profile_url:
+        type: string
+        required: false
+        minLength: 1
+        example: https://www.linkedin.com/in/example-person-000000
+        note: A recognized person profile; sufficient alone.
+      first_name:
+        type: string
+        required: false
+        minLength: 1
+        example: Example
+      last_name:
+        type: string
+        required: false
+        minLength: 1
+        example: Person
+      domain:
+        type: string
+        required: false
+        minLength: 1
+        example: example.org
+      company_name:
+        type: string
+        required: false
+        minLength: 1
+        example: Example Company
+  test_request:
+    body:
+      linkedin_profile_url: https://www.linkedin.com/in/vdetraz
+  docs_url: https://docs.airscale.io/api-reference/email-finder
+  verified: '2026-12-01'
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: Charged per successful lookup; misses are free.
+  note: Provide a profile URL, or both names with domain or company_name; both complete forms are accepted together.
+    JSON body at most 256 KiB.
+  miss:
+    when:
+      path: response.status
+      op: equals
+      value: not_found
+  provenance:
+    source: observed
+    source_url: https://docs.airscale.io/api-reference/email-finder
+    checked: '2026-11-29'
+    confidence: verified
+- id: airscale.people.email.find.personal
+  added: '2026-11-28'
+  example_response: examples/airscale.people.email.find.personal.json
+  capability: people.email.find.personal
+  platform: people
+  domain: contacts
+  scope: any_account
+  method: POST
+  path: /personal-email
+  name: Find a personal email
+  summary: Find a personal email address from a LinkedIn person profile.
+  input:
+    body:
+      linkedin_profile_url:
+        type: string
+        required: true
+        minLength: 1
+        example: https://www.linkedin.com/in/example-person-000000
+        note: Recognized LinkedIn /in/ profile URL.
+      verification:
+        type:
+        - boolean
+        - string
+        required: false
+        example: true
+        note: Only boolean true or case-insensitive string yes enables verification; other values disable it.
+  test_request:
+    body:
+      linkedin_profile_url: https://www.linkedin.com/in/vdetraz
+  docs_url: https://docs.airscale.io/api-reference/personal-email
+  verified: '2026-12-01'
+  price:
+    value: '7'
+    currency: credit
+    per: 1
+    unit: call
+    note: Charged per successful lookup; misses are free.
+  miss:
+    when:
+      path: response.status
+      op: equals
+      value: not_found
+  platform_blocked: A 502 can follow a debit; generic error settlement cannot reconcile that case.
+  note: A 502 can follow a debit. Check the balance before retrying.
+  provenance:
+    source: observed
+    source_url: https://docs.airscale.io/api-reference/personal-email
+    checked: '2026-11-29'
+    confidence: verified
+- id: airscale.people.phone.find
+  added: '2026-11-28'
+  example_response: examples/airscale.people.phone.find.json
+  capability: people.phone.find
+  platform: people
+  domain: contacts
+  scope: any_account
+  method: POST
+  path: /phone
+  name: Find a mobile number
+  summary: Find mobile phone numbers from a LinkedIn person profile.
+  input:
+    body:
+      linkedin_profile_url:
+        type: string
+        required: true
+        minLength: 1
+        example: https://www.linkedin.com/in/example-person-000000
+        note: Recognized LinkedIn person-profile URL or identifier.
+  test_request:
+    body:
+      linkedin_profile_url: https://www.linkedin.com/in/vdetraz
+  docs_url: https://docs.airscale.io/api-reference/mobile-finder
+  verified: '2026-12-01'
+  price:
+    value: '40'
+    currency: credit
+    per: 1
+    unit: call
+    note: Charged per successful lookup; misses are free.
+  miss:
+    when:
+      path: response.status
+      op: equals
+      value: not_found
+  provenance:
+    source: observed
+    source_url: https://docs.airscale.io/api-reference/mobile-finder
+    checked: '2026-11-29'
+    confidence: verified
+defaults:
+  provenance:
+    source: docs
+    source_url: https://airscale.io/pricing
+    checked: '2026-11-29'
+    confidence: documented

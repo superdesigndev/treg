@@ -191,6 +191,7 @@ class EndpointFile(Model):
     provider: str
     source: Source | None = field(kind="C")
     proposed_capabilities: dict[str, str] | None = field(kind="C", min_length=1)
+    proposed_people_data: dict[str, bool] | None = field(kind="C", min_length=1)
     endpoints: list[dict[str, Json]] = field(..., min_length=1)
     pricing_url: str | None = None
     limits: str | None = None
@@ -199,6 +200,7 @@ class EndpointFile(Model):
     async_: dict[str, Json] | None = Field(default=None, alias="async")
     ceiling_param: CeilingParam | None = None
     client_header: str | None = None
+    partner_header: str | None = None
     queryParams: dict[str, ParamSpec] | None = None
     response_retention: str | None = None
     defaults: Defaults | None = None

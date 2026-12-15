@@ -3,11 +3,10 @@
 Hosted only, like the page: the leaderboard lists apps on treg.to. Votes are browser actions on the
 session cookie behind the same-origin guard. Makers act as themselves (session or identity token).
 Staff routes live under /admin/ behind `require_superadmin`; the private admin calls them with the
-env admin token and names its signed-in operator in `actor`, which only that token may do.
+env admin token and names its signed-in operator in `actor`.
 """
 import hashlib
 import json
-import re
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -15,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import images, showcase
-from ..domain.identity.access import _user_from_session, require_identity, require_superadmin
+from ..domain.identity.access import _user_from_session, require_identity, require_superadmin, staff_actor
 from ..domain.images import KINDS, ImageRejected
 from ..infra.db import get_admin_session, get_session
 from ..infra.media_store import MediaStoreError
@@ -31,7 +30,6 @@ _STATUS = {"invalid": 422, "not_allowed": 403, "forbidden": 403, "not_found": 40
            "rate_limited": 429, "limit": 409, "conflict": 409}
 _DEFAULT_DETAIL = {"not_allowed": "verify your email to vote",
                    "not_found": "no such app", "rate_limited": "too many requests - try again later"}
-_ACTOR = re.compile(r"[^@\s]{1,64}@[^@\s]{1,120}")
 
 
 def _only_hosted() -> None:
@@ -201,15 +199,6 @@ async def showcase_remove(app_id: int, request: Request, user: User = Depends(_m
     return await _run(showcase.remove(user, app_id))
 
 
-def _actor(principal: str, named: str | None) -> str:
-    """Who acted: a superadmin's own address, or the operator the admin service names."""
-    if principal == "env-admin":
-        if named and _ACTOR.fullmatch(named):
-            return f"admin:{named}"
-        return "admin"
-    return principal
-
-
 async def _staff(principal: str = Depends(require_superadmin)) -> str:
     _only_hosted()
     return principal
@@ -252,29 +241,29 @@ async def staff_app(app_id: int, principal: str = Depends(_staff)):
 
 @router.post("/admin/showcase/apps/{app_id}/approve", include_in_schema=False)
 async def staff_approve(app_id: int, body: StaffAction, principal: str = Depends(_staff)):
-    return await _run(showcase.approve(app_id, body.expected_version, actor=_actor(principal, body.actor)))
+    return await _run(showcase.approve(app_id, body.expected_version, actor=staff_actor(body.actor)))
 
 
 @router.post("/admin/showcase/apps/{app_id}/reject", include_in_schema=False)
 async def staff_reject(app_id: int, body: RejectIn, principal: str = Depends(_staff)):
-    return await _run(showcase.reject(app_id, body.expected_version, body.reason, actor=_actor(principal, body.actor)))
+    return await _run(showcase.reject(app_id, body.expected_version, body.reason, actor=staff_actor(body.actor)))
 
 
 @router.post("/admin/showcase/apps/{app_id}/hide", include_in_schema=False)
 async def staff_hide(app_id: int, body: HideIn, principal: str = Depends(_staff)):
-    return await _run(showcase.set_hidden(app_id, body.expected_version, body.hidden, actor=_actor(principal, body.actor)))
+    return await _run(showcase.set_hidden(app_id, body.expected_version, body.hidden, actor=staff_actor(body.actor)))
 
 
 @router.patch("/admin/showcase/apps/{app_id}", include_in_schema=False)
 async def staff_edit(app_id: int, body: StaffEditIn, principal: str = Depends(_staff)):
     return await _run(showcase.staff_edit(app_id, body.expected_version, body.fields.model_dump(),
-                                          actor=_actor(principal, body.actor)))
+                                          actor=staff_actor(body.actor)))
 
 
 @router.post("/admin/showcase/teams/{org_id}/apps", include_in_schema=False)
 async def staff_create(org_id: int, body: StaffCreateIn, principal: str = Depends(_staff)):
     return await _run(showcase.staff_create(org_id, body.fields.model_dump(), approve_now=body.approve,
-                                            actor=_actor(principal, body.actor)))
+                                            actor=staff_actor(body.actor)))
 
 
 @router.get("/admin/showcase/teams/{org_id}", include_in_schema=False)

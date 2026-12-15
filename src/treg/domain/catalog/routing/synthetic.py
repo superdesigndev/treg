@@ -16,6 +16,12 @@ ROUTED_PROVIDER = "treg"
 _DECLARED = ("type", "format", "items", "enum", "min", "max", "minLength", "maxLength", "minItems", "maxItems")
 
 
+def _judges_tenants(contract) -> bool:
+    """The router rules out a tenant page (`route.py::_tenant_answer`): the contract returns a
+    website and can be asked for a site by its domain or website."""
+    return "website" in contract.output and any({"domain", "website"} & set(v) for v in contract.identity)
+
+
 def _placeholder(declared: object) -> object:
     types = declared if isinstance(declared, list) else [declared]
     return "…" if "string" in types else next((_PLACEHOLDERS[t] for t in types if t in _PLACEHOLDERS), "…")
@@ -91,6 +97,12 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                               "each attempt at its own price." if contract.advice_domain_mismatch else "")
                            + (f" X-Treg-Route-Verify: true also checks a hit with {contract.check.endpoint}, "
                               "at that call's own price, in _treg.verification." if contract.check else "")
+                           + (f" X-Treg-Route-Verify: strict asks the next provider when that check says "
+                              f"{' or '.join(contract.check.reject)}, and is a miss when no hit passes."
+                              if contract.check and contract.check.reject else "")
+                           + (f" X-Treg-Route-Verify: name does the same with {contract.check_name.endpoint}: is the person's name on record for it (its owner, or someone on the same plan). "
+                              "Send full_name too, or it is looked up at that call's price."
+                              if contract.check_name else "")
                            + (f" X-Treg-Route-Ad-Hashes: true adds the hit's {contract.ad_hashes} as LinkedIn, Meta and "
                               "Google audience-upload hashes in _treg.ad_hashes, at no extra charge." if contract.ad_hashes else "")
                            + (f" X-Treg-Route-Confirm: true counts a hit only once a second provider returns the same "
@@ -111,7 +123,10 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                              f"({len(billed_miss)} of {len(kids)} do), up to X-Treg-Route-Max-Cost (default "
                              f"${max_usd:g}); X-Treg-Route-Waterfall: 0 pays for one provider only"
                              if billed_miss else "; misses are free")
-                          if lo is not None else "children unpriced")},
+                          if lo is not None else "children unpriced")
+                         + (". An answer about a tenant of the site asked (its website a page on that host, "
+                            "such as a team page on notion.so) is a miss its provider still bills"
+                            if lo is not None and _judges_tenants(contract) else "")},
         "miss_billed_by": billed_miss,
         "cost_range_usd": [lo, hi],
         "tier": "core",

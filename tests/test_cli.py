@@ -9,7 +9,7 @@ import stat
 import httpx
 import pytest
 
-from treg import cli
+from treg import cli, oauth_providers
 from treg.routers.views import catalog as catalog_views
 
 
@@ -301,15 +301,6 @@ def test_pop_org_flag():
     b = ["tool", "ls", "--org=team-c"]
     assert cli._pop_org_flag(b) == "team-c" and b == ["tool", "ls"]
     assert cli._pop_org_flag(["x"]) is None
-
-
-def test_admin_client_prefers_admin_token():
-    cfg = {"base_url": "http://x", "admin_token": "ENV", "token": "USER"}
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "ENV"
-    del cfg["admin_token"]
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "USER"
 
 
 def test_org_delete_requires_matching_slug():
@@ -1384,7 +1375,7 @@ def test_show_prints_the_charge_and_call_id_for_a_metered_success(capsys):
 
     async_submission = httpx.Response(200, content=b'{"run_id":"r1"}', headers={
         "content-type": "application/json", "X-Treg-Cost-Micro": "2400000",
-        "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
+        "X-Treg-Reserved-Micro": "2400000", "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
     cli._show(async_submission)
     _, err = capsys.readouterr()
     assert err.strip() == "treg: reserved up to $2.4 for async settlement · call id async1"
@@ -1572,3 +1563,19 @@ def test_onboard_catalog_calls_a_served_keyless_route(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "free, no key needed" in out and "not yet" not in out
     assert any(s.startswith("GET /call/") for s in c.seen)
+
+
+def test_connect_help_does_not_call_the_bare_search_console_example_read_only(capsys):
+    """A bare Search Console connect asks for the provider's default capability, which is write
+    (webmasters.readonly and webmasters). The help example must not label it read scope, and the
+    read-only example must name --capability read."""
+    with pytest.raises(SystemExit):
+        cli.main(["connections", "connect", "--help"])
+    out = capsys.readouterr().out
+    bare = [line for line in out.splitlines()
+            if "connections connect --provider google-search-console" in line and "--capability" not in line]
+    assert bare, out
+    provider = oauth_providers.REGISTRY["google-search-console"]
+    if provider.connect_default_capability != "read":
+        assert all("read" not in line.split("#", 1)[-1] for line in bare), bare
+    assert any("--provider google-search-console --capability read" in line for line in out.splitlines()), out

@@ -1,6 +1,16 @@
 {
-  "items": [],
-  "page": 1,
-  "totalPages": 0,
-  "totalItems": 0
+  "items": [
+    {
+      "code": "UM",
+      "name": "United States Minor Outlying Islands",
+      "latitude": 0,
+      "longitude": 0
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "latitude": 38,
+      "longitude": -97
+    }
+  ]
 }

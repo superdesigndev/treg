@@ -231,7 +231,7 @@ class Reader:
                   if snapshot.rate_limit else None)
 
     async def check(self, org_id: int, call_ref: str | None, refresh_s: float,
-                    default: Snapshot | None = None) -> Snapshot | None:
+                    default: Snapshot | None = None, *, pause: bool = True) -> Snapshot | None:
         entry = self._entry(org_id, call_ref)
         if entry is None:
             return None
@@ -247,7 +247,7 @@ class Reader:
             snapshot = entry.snapshot
             if snapshot is None:
                 return default if entry.missing else None
-            if snapshot is not None and snapshot.pause_until is not None:
+            if pause and snapshot.pause_until is not None:
                 remaining = (snapshot.pause_until - _utcnow()).total_seconds()
                 if remaining > 0:
                     retry = max(1, math.ceil(remaining))
@@ -268,29 +268,6 @@ class Reader:
 _reader = Reader()
 
 
-async def confirmed_unpaused(org_id: int) -> bool:
-    """True only when the team is known to have no active pause right now: flow control is off,
-    or a fresh read finds no publication or one with no pause in force. A read that fails or times
-    out, or an invalid publication, is not a confirmation. For optional work that must not run on
-    doubt; admission (`check`) keeps its own allow-on-failure rule."""
-    if not get_settings().org_flow_control_enabled:
-        return True
-    try:
-        async with asyncio.timeout(_READ_TIMEOUT_S):
-            raw = await kv.store().read_org_flow_control(org_id)
-    except Exception:  # noqa: BLE001 - an unread state confirms nothing
-        return False
-    if isinstance(raw, kv.FlowControlReadFailure):
-        return False
-    if raw is None:
-        return True
-    try:
-        snapshot = _parse(raw, org_id)
-    except (ValueError, TypeError, RecursionError, OverflowError):
-        return False
-    return snapshot.pause_until is None or snapshot.pause_until <= _utcnow()
-
-
 def reset() -> None:
     """Drop snapshots only when no admissions are active, including between isolated tests."""
     global _reader
@@ -307,10 +284,11 @@ def default_snapshot(settings) -> Snapshot | None:
     return Snapshot(0, None, "", limit, rate)
 
 
-async def check(org_id: int, call_ref: str | None = None) -> Snapshot | None:
-    """Called once with trusted Caller identity, before root financial/provider work."""
+async def check(org_id: int, call_ref: str | None = None, *, pause: bool = True) -> Snapshot | None:
+    """Called once with trusted Caller identity, before root financial/provider work. Refuses a
+    paused team unless `pause` is False; returns its limits either way."""
     settings = get_settings()
     if not settings.org_flow_control_enabled:
         return
     return await _reader.check(org_id, call_ref, settings.org_flow_control_refresh_s,
-                               default_snapshot(settings))
+                               default_snapshot(settings), pause=pause)

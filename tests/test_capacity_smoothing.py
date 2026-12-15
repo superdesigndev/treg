@@ -144,7 +144,8 @@ async def test_no_retry_for_a_post_a_long_retry_after_or_a_quota_429(clients: As
     assert r.status_code == 503 and len(seen) == 1 and "retry=" not in r.headers.get("X-Treg-Smoothed", "")
 
 
-async def test_own_key_calls_are_never_smoothed(clients: AsyncClient, platform_on, monkeypatch):
+async def test_own_key_calls_are_never_smoothed(clients: AsyncClient, platform_on, monkeypatch,
+                                                no_own_key_fallback):
     await _publish_rate("tikhub", 1, 60.0)
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})  # tier 2
     seen = []
@@ -209,10 +210,26 @@ async def test_an_endpoint_with_its_own_allowance_is_its_own_bucket(
     assert "tikhub" not in limiter._buckets and EP in limiter._buckets
 
 
+def test_endpoints_sharing_an_allowance_share_one_bucket():
+    """Hunter counts its three enrichment routes together and its other routes apart."""
+    shared = {capacity_view.rate_bucket("hunter", e) for e in (
+        "hunter.people.enrich", "hunter.x.combined-find", "hunter.companies.enrich")}
+    assert shared == {("hunter.enrichment", 450, 60.0)}
+    assert capacity_view.rate_bucket("hunter", "hunter.people.enrich", "b")[0] == "hunter.enrichment#b"
+    assert capacity_view.rate_bucket("hunter", "hunter.people.email.find") is None
+
+
 def test_every_endpoint_rate_limit_names_a_catalog_endpoint():
-    from treg.domain.capacity.policy import _ENDPOINT_RATE_LIMITS
+    from treg.domain.capacity.policy import _ENDPOINT_RATE_FAMILIES, _ENDPOINT_RATE_LIMITS, _RATE_LIMITS
     from treg.domain.catalog import store as catalog_store
     by_id = catalog_store.load().by_id
     for endpoint_id, rl in _ENDPOINT_RATE_LIMITS.items():
         assert endpoint_id in by_id, endpoint_id
         assert int(rl["limit"]) > 0 and float(rl["window_s"]) > 0 and rl.get("source"), endpoint_id
+    listed = list(_ENDPOINT_RATE_LIMITS)
+    for family, row in _ENDPOINT_RATE_FAMILIES.items():
+        assert family not in by_id and family not in _RATE_LIMITS, family
+        assert int(row["limit"]) > 0 and float(row["window_s"]) > 0 and row.get("source"), family
+        listed += row["endpoints"]
+        assert all(e in by_id for e in row["endpoints"]), family
+    assert len(listed) == len(set(listed)), "an endpoint is in one bucket"

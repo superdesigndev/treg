@@ -1,0 +1,28 @@
+{
+  "status": "success",
+  "msg": "success",
+  "data": {
+    "id": "4398626122",
+    "name": "OpenAI",
+    "userName": "OpenAI",
+    "location": null,
+    "url": "https://openai.com",
+    "description": "OpenAI’s mission is to ensure that artificial general intelligence benefits all of humanity. We’re hiring: http://openai.com/jobs",
+    "protected": false,
+    "isVerified": false,
+    "isBlueVerified": true,
+    "followers": 5608302,
+    "following": 4,
+    "favouritesCount": 2649,
+    "statusesCount": 2295,
+    "mediaCount": 793,
+    "listedCount": 34426,
+    "createdAt": "2015-12-06T22:51:08.000000Z",
+    "coverPicture": "https://pbs.twimg.com/profile_banners/4398626122/1777662919",
+    "profilePicture": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_400x400.jpg",
+    "canDm": false,
+    "pinnedTweetIds": [
+      "2128136924430991456"
+    ]
+  }
+}

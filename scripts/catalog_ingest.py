@@ -222,7 +222,7 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
         fresh_notes = {key: ep[key].get("note") for key in (("cost", "price") if fresh_price_note else ("cost",))
                        if isinstance(ep.get(key), dict)}
         carried_fields = [
-            "verified", "example_response", "unverified", "name", "kind", "platform_blocked",
+            "verified", "example_response", "unverified", "name", "kind", "platform_blocked", "platform_account",
             # Reviewed per-row facts no spec carries: a price read from the provider's own bill
             # (`cost`, the verifier's `observed_cost`), the success rule (`expect`), why a row
             # cannot be tested, and a retired/broken `status`. Dropping them on a re-ingest
@@ -230,6 +230,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "cost", "observed_cost", "expect", "untestable", "status",
             # A caller-facing caveat about the whole tool, written by a reviewer: no ingest writes one.
             "note",
+            # Whether the row handles a person's data: a reviewed decision, true or false.
+            "people_data",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
             "authorization_method", "authorization_methods", "authorization_paths",
@@ -2280,7 +2282,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
 
 X_OPENAPI = "https://api.twitter.com/2/openapi.json"
 # treg's X app requests these across its read + write capabilities. Anything else is a scope gap.
-X_GRANTED = {"tweet.read", "tweet.write", "users.read", "offline.access"}
+X_GRANTED = {"tweet.read", "tweet.write", "media.write", "users.read", "offline.access"}
 # Path fragments that make a route act on the CONNECTED account rather than read public data.
 X_OWN = re.compile(
     r"/(me|dm_conversations|dm_events|bookmarks|blocking|muting|compliance|usage"

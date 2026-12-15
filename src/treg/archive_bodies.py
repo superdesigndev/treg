@@ -82,9 +82,10 @@ class StorageReport:
                       "archive_body_queue_wait_ms": 0.0, "archive_body_upload_attempts": 0,
                       "archive_body_upload_retry_reason": "none",
                       "archive_body_upload_retry_recovered": False}
-        self.timings = dict.fromkeys(("compare_sem_wait", "compare", "record_key_wait",
-                                     "record_sem_wait", "record_db", "observe_sem_wait", "observe"))
+        self.timings = dict.fromkeys(("record_key_wait", "record_sem_wait", "compare", "record_db",
+                                     "observe"))
         self.failure_phase = None
+        self.dropped = False
 
     @contextmanager
     def measure(self, phase):
@@ -112,6 +113,7 @@ class StorageReport:
         if self.finished:
             return
         self.finished = True
+        self.dropped = storage is None
         outcomes[reason or storage or "none"] += 1
         data = {"call_ref": self.call_ref, "storage": storage or "none",
                 "upload_status": self.props["archive_body_upload_status"],

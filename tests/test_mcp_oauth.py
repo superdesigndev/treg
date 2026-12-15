@@ -548,6 +548,8 @@ async def test_the_consent_page_says_what_it_costs_in_WORDS(clients):
     # the only one who can tell whether they started this, and they can only judge if we say so.
     assert "registered itself" in page
     assert "only continue if you recognise it" in page
+    # A name is the client's own claim; the place the grant is sent is the fact to judge it by.
+    assert "Allowing sends you back to <b>client.test</b>" in page
 
 
 async def test_CANCEL_tells_the_client_no_rather_than_hanging(clients):
@@ -1446,8 +1448,7 @@ async def test_a_catalog_only_grant_cannot_spend_or_read_the_team(clients):
         for name, args in (("call", {"endpoint_id": "exa.search", "params": {"query": "x"}}),
                            ("call_media", {"endpoint_id": "exa.search"}),
                            ("balance", {}), ("my_tools", {}), ("resources_list", {}),
-                           ("call_result", {}), ("compare", {}),
-                           ("compare", {"comparison_id": 1, "choice": "1"})):
+                           ("call_result", {})):
             out = await _call_tool(c, name, args, token=access)
             assert out.get("error") == "insufficient_scope", (name, out)
         searched = await _call_tool(c, "catalog_search", {"query": "web search"}, token=access)
@@ -1514,12 +1515,11 @@ async def test_catalog_get_cannot_walk_off_the_catalog_route(clients):
             assert out.get("error", "").startswith("unknown endpoint"), (shape, out)
 
 
-def test_ids_formatted_into_internal_paths_are_one_plain_segment():
-    assert mcp._segment_url("/catalog/endpoints", "limadata.google.serp.organic") == \
-        "/catalog/endpoints/limadata.google.serp.organic"
-    assert mcp._segment_url("/hub/tools", "acme.brief@2") == "/hub/tools/acme.brief@2"
+def test_a_tool_takes_only_ids_that_are_one_plain_segment():
+    assert mcp._plain_id("limadata.google.serp.organic")
+    assert mcp._plain_id("acme.brief@2")
     for bad in ("", ".", "..", "a/b", "a%2Fb", "../orgs", "a?b", "a#b", "a\\b", "%2E%2E"):
-        assert mcp._segment_url("/catalog/endpoints", bad) is None, bad
+        assert not mcp._plain_id(bad), bad
 
 
 async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
@@ -1536,15 +1536,11 @@ async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
     assert ok.status_code == 200, ok.text
 
 
-async def test_a_call_only_grant_is_never_shown_a_comparison(clients):
-    """A comparison shows the team's past inputs and answers: riding on `call` must not give a
-    `treg:call` grant what the `compare` tool's `treg:read` refuses it."""
-    call_only, _ = await _grant(clients, "call-only-compare@superdesign.dev", scope="treg:call")
-    full, _ = await _grant(clients, "full-compare@superdesign.dev", scope="")
-    assert mcp._may_read_comparisons(call_only) is False
-    assert await mcp._inline_comparison(call_only) is None
-    assert mcp._may_read_comparisons(full) is True
-    assert mcp._may_read_comparisons("not-an-oauth-token") is True
+async def test_invitation_negotiation_respects_oauth_scopes(clients):
+    call_only, _ = await _grant(clients, "call-only-hints@example.test", scope="treg:call")
+    full, _ = await _grant(clients, "full-hints@example.test", scope="")
+    assert mcp._accepted_hints(call_only) == ""
+    assert mcp._accepted_hints(full) == "review,mark,feedback"
 
 
 async def test_a_call_only_grant_gets_no_prior_review(clients, monkeypatch):
