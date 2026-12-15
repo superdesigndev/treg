@@ -1699,6 +1699,20 @@ an invalid extra never disables the primary.
   text says it (leaving it out changes the text): exa writes a list of titles as `or_text(title)`
   ("CTO or CIO"), so `{q, title: [...]}` keeps it, while a join that skips a list carries nothing.
   Leaving it out is tried alone and beside each other key, since `phrase` drops a title q already says.
+  exa's people search uses Exa's `people` category (professional profiles) unless the caller sets
+  `platform` (instagram, tiktok, youtube, x, twitch: creators who post there): then it searches that
+  platform's domains with no category, as `exa.creators.search` does. The caller's agent decides it
+  from the brief, guided by the filter's note; treg does not guess it from q. `platform` is `strict`:
+  a contract filter marked so drops every candidate that cannot express it (not ranked last), and a
+  value outside its `enum` is refused 422 `invalid_identity` whatever `TREG_PARAM_CHECK` says. A
+  platform answer's posts read as their account (`platform_profiles`: one row per account, keyed by
+  platform and lower-case handle so `twitter.com/Coach/status/1` and `x.com/coach` are one, the
+  account's own page preferred; `account_key` takes only each platform's account paths, so a post,
+  song, live or topic page names none and is left out; paths are percent-decoded, and a YouTube
+  handle may be in any script). When the adapter's list transform (`people: "platform_profiles(results)"`)
+  leaves out every row the provider sent, the walk goes on as after a miss and the answer is kept like
+  one the row filters emptied: the last resort, the contract's empty output, its body in `raw`. A
+  provider that sent no rows stays a plain miss.
   The stand-in key itself always counts as sent. `q` is itself a scoping key, a
   `string` (anything else is refused 422 `invalid_identity`, as a stand-in key): a caller's `q` counts as sent
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names

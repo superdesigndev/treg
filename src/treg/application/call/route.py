@@ -906,6 +906,21 @@ def _require_counts(ep: dict, candidates: list, filters: dict, given: dict) -> N
                 raise call_cost._invalid(ep, name, "range", f"{ep['id']} needs {name}: a whole number from 1 to {rule['max']}")
 
 
+def _rows_left_out(contract, adapter, doc) -> bool:
+    """Whether the adapter's transform of the list (`people: "platform_profiles(results)"`) left out
+    rows the provider sent: its argument holds rows. A plain path (`people: results`) never drops
+    one, so an empty list there is the provider's own empty answer."""
+    name = _list_field(contract)
+    m = re.fullmatch(r"\s*\w+\(\s*([A-Za-z_][\w.]*)\s*\)\s*", (adapter.out_map or {}).get(name) or "") if name else None
+    if m is None or doc is None:
+        return False
+    try:
+        sent = P.evaluate(m.group(1), doc)
+    except Exception:  # noqa: BLE001 - an answer the path cannot read sent no rows
+        return False
+    return isinstance(sent, list) and len(sent) > 0
+
+
 def _empty_output(contract) -> dict:
     """The contract's output shape for a miss / pending / no-core answer.
 
@@ -1271,6 +1286,18 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                                 + ([f"applies {', '.join(c.hinted)} only as a hint"] if c.hinted else []))
                 dropped.append({"endpoint_id": c.endpoint["id"], "strict": True,
                                 "why": f"{why} (X-Treg-Route-Strict-Filters); it takes {wants}"})
+            else:
+                kept.append(c)
+        cands = kept
+    # A filter the contract marks `strict` (people.search `platform`) is the question itself: a
+    # candidate that cannot express it answers another one, so it is dropped whatever the header says.
+    if contract and (must := {k for k, s in (contract.filters or {}).items()
+                              if (s or {}).get("strict") and identity_given.get(k) not in (None, "")}):
+        kept = []
+        for c in cands:
+            if missing := sorted(must & set(c.ignored or ())):
+                dropped.append({"endpoint_id": c.endpoint["id"], "strict": True,
+                                "why": f"cannot express {', '.join(missing)}, which the contract requires when sent"})
             else:
                 kept.append(c)
         cands = kept
@@ -2341,6 +2368,18 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     if weak_hits > MAX_WEAK_FALLBACKS:
                         break
                     continue
+        if outcome.kind == "miss" and outcome.why == ("empty_core",) and _rows_left_out(plan.contract, cand.adapter, doc):
+            # The provider sent rows and the adapter's row transform left every one out (a
+            # platform's posts that name no account): the call settles at its own price, so it is
+            # kept like an answer the row filters emptied, `raw` holding the body, and the walk goes
+            # on as after a miss. A provider that sent no rows stays a plain miss.
+            tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
+                                 "none of the provider's rows is a row of the contract", ignored=ignored))
+            strict_emptied.append((cand, doc, _empty_output(plan.contract), raw))
+            if not options.waterfall:
+                winner = strict_emptied[0]
+                break
+            continue
         if (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
                 and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"}):
             # An answer only the question rules out (a wall page) is kept like a weak hit and
