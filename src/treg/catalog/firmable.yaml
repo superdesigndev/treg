@@ -3,7 +3,7 @@ source:
   docs: https://docs.firmable.com
   openapi: https://docs.firmable.com/api-reference/openapi.json
   curated: 2026-12-16
-# Partner route: PARTNER_ID is the partner ID Firmable issues to Treg. Billed to Treg per call, invoiced monthly.
+# Partner route: /partner/treg/... is the partner ID Firmable set up for Treg. Billed to Treg per call, invoiced monthly.
 limits: "15 requests a second per key on /company, /people, /tech-intel, /decisions and /ai-adoption; 50 a second per key on every other endpoint. Each endpoint and each key counts on its own. Over the limit answers 429 with a retry-after header."
 pricing_url: https://developer.firmable.ai/pricing
 defaults:
@@ -22,7 +22,7 @@ endpoints:
     platform: companies
     scope: any_account
     method: GET
-    path: /partner/PARTNER_ID/companies/enrich
+    path: /partner/treg/companies/enrich
     name: "Company profile"
     summary: "Get a company's profile from its domain, website, LinkedIn page, ABN or Firmable ID: description, size, revenue, industries, locations, social links and registers"
     note: "Send one identifier. A company with no profile answers 404."
@@ -49,7 +49,7 @@ endpoints:
     platform: people
     scope: any_account
     method: GET
-    path: /partner/PARTNER_ID/people/enrich
+    path: /partner/treg/people/enrich
     name: "Person profile"
     summary: "Get a person's profile from their LinkedIn page, Firmable ID or email: name, headline, seniority and work history"
     note: "Send one identifier. A person with no profile answers 404."
@@ -74,7 +74,7 @@ endpoints:
     platform: companies
     scope: any_account
     method: GET
-    path: /partner/PARTNER_ID/companies/tech-intel
+    path: /partner/treg/companies/tech-intel
     name: "Company tech stack"
     summary: "List the technologies a company uses, each with vendor, category, confidence and last-seen date"
     note: "Pages of 100 technologies; pass next_cursor as cursor for the next page. A company with no profile answers 404."
@@ -101,7 +101,7 @@ endpoints:
     platform: companies
     scope: any_account
     method: GET
-    path: /partner/PARTNER_ID/companies/tech-intel?withEvidence=true
+    path: /partner/treg/companies/tech-intel?withEvidence=true
     name: "Company tech stack, with evidence"
     summary: "Same as the tech stack, and each technology adds evidence detail"
     note: "Same route with withEvidence=true. Pages hold up to 10 technologies."
@@ -129,7 +129,7 @@ endpoints:
     scope: any_account
     kind: utility
     method: GET
-    path: /partner/PARTNER_ID/decisions
+    path: /partner/treg/decisions
     name: "List decision tools"
     summary: "List the yes/no decision tools that are switched on, with the inputs each one needs"
     note: "Tools change without notice: read this list instead of hard-coding tool names."
@@ -145,7 +145,7 @@ endpoints:
     platform: companies
     scope: any_account
     method: POST
-    path: /partner/PARTNER_ID/decisions
+    path: /partner/treg/decisions
     name: "Ask a yes/no question"
     summary: "Answer a yes, no or unknown question about one company or person with a named decision tool, with a confidence"
     note: "Unknown means Firmable does not hold the fact, not no, and is free. Answers about people are advisory."
@@ -169,7 +169,7 @@ endpoints:
     platform: companies
     scope: any_account
     method: POST
-    path: /partner/PARTNER_ID/decisions?withReasoning=true
+    path: /partner/treg/decisions?withReasoning=true
     name: "Ask a yes/no question, with reasoning"
     summary: "Same as the yes/no question, and each answer adds the reason, source and date"
     note: "Same route with withReasoning=true."
@@ -191,7 +191,7 @@ endpoints:
     platform: companies
     scope: any_account
     method: POST
-    path: /partner/PARTNER_ID/ai-adoption
+    path: /partner/treg/ai-adoption
     name: "Company AI adoption"
     summary: "See how far a company has adopted AI: overall level, momentum and five areas (architecture, footprint, hiring, initiatives, workforce)"
     note: "A company with no AI adoption data answers 200 with company null and an error code not_found, and is free."
@@ -212,7 +212,7 @@ endpoints:
     platform: companies
     scope: any_account
     method: POST
-    path: /partner/PARTNER_ID/ai-adoption?withEvidence=true
+    path: /partner/treg/ai-adoption?withEvidence=true
     name: "Company AI adoption, with evidence"
     summary: "Same as AI adoption, and each answer adds an evidence object"
     note: "Same route with withEvidence=true. Companies with no data are free."
