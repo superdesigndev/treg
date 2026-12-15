@@ -1,5 +1,5 @@
 """Enforce mode on the roads that wrap a provider's answer: overflow, routed calls, the route-verify
-check, and hub runs. Every person is made up."""
+check, hub runs and the `/mcp/` call result. Every person is made up."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ from sqlmodel import select
 
 from treg.application.call import overflow as O
 from treg.application.call import service as call_service
-from treg.application.call import suppression_answer, suppression_paid
+from treg.application.call import suppression, suppression_answer, suppression_paid
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
@@ -19,6 +19,7 @@ from treg.models import Hold, HubRun, HubTool, LedgerEntry, OverflowSpend
 
 from test_capacity_overflow import _orthogonal, _route, _rows
 from test_marketplace_call import EP, EP_MICRO, _balance, _fake_relay, platform_on  # noqa: F401
+from test_mcp import _call_tool, mcp_session
 from test_route_verify import _bb, _relay, verifiers_on  # noqa: F401
 from test_suppression_answer import JANE, ONE_PERSON, PEOPLE, WITHOUT_JANE
 from test_suppression_call import _block, suppression_on  # noqa: F401
@@ -286,6 +287,18 @@ async def test_a_scripts_output_is_checked_before_its_price_is_taken(clients, hu
     assert sorted(entries) == sorted([("reserve", "price"), ("release", "price"), ("reserve", "s0"), ("settle", "s0")])
     ok = await clients.post(f"/call/{tool_id}", json={"who": "omar"}, headers=hdr)
     assert ok.status_code == 200, ok.text
+
+
+# --- /mcp/ shows the removed-row count ---
+
+async def test_the_mcp_call_result_says_how_many_rows_went(clients, enforce, people_tool):
+    await _block(*JANE)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "call", {"endpoint_id": EP, "params": {"aweme_id": "7"}}, token=token)
+    assert out.get("status") == 200, out
+    assert out["opted_out_rows"] == 1 and out["body"] == WITHOUT_JANE
+    assert suppression.trusted_list() is not None
 
 
 async def test_an_upgrade_withheld_for_the_list_ends_the_call_and_charges_nothing(clients, enforce, monkeypatch):
