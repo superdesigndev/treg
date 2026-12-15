@@ -74,6 +74,13 @@ class HintCampaign(BaseModel):
     orgs: tuple[int, ...] = ()
     window_days: int = Field(default=30, ge=1, le=90)
 
+    @model_validator(mode="after")
+    def _repeat_facts(self) -> "HintCampaign":
+        texts = [t for host in self.hosts.values() for t in host.texts]
+        if self.trigger != "repeat_capability" and any("{days}" in t or "{last_day}" in t for t in texts):
+            raise ValueError("{days} and {last_day} need trigger repeat_capability")
+        return self
+
     @field_validator("capabilities")
     @classmethod
     def _capabilities(cls, capabilities: tuple[str, ...]) -> tuple[str, ...]:

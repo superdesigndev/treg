@@ -258,8 +258,10 @@ no-match guidance ahead of the rendered invitation text.
   printable ASCII, at most `HINT_TEXT_MAX` characters, `{call_id}` filled), its `capabilities`
   (an endpoint id past its provider segment equal to one or starting with `<capability>.`, so the
   routed `treg.<capability>` counts too), a `trigger` and a `team_rate`; `orgs`, when set, limits it to those teams (a dry run on our own). Trigger `any` takes
-  every matching call; `repeat_capability` keeps the team's last day on that capability in the
-  store (`hint-campaign-seen:`) and fires on a later day within `window_days`. A fired trigger takes
+  every matching call; `repeat_capability` keeps the team's days on that capability inside the
+  window in the store (`hint-campaign-seen:`) and fires on a later day within `window_days`. Its text
+  may name `{days}` (how many earlier days) and `{last_day}` (the latest, like `Dec 8`); startup
+  refuses them on any other trigger, and `hint_eligible` records the count as `earlier_days`. A fired trigger takes
   the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>`, then
   the team's arm, `hints.campaign_treated` (a draw on the org id salted by the campaign, fixed per
   team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`) and spend

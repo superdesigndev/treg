@@ -179,7 +179,9 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   so follow the provider's `next`, `cursor` or `has_more` and step offsets by the page size. An
   answer that cannot be cut is withheld, not charged: 451 `opted_out_answer` (do not ask another
   provider for the same person), 502 `suppression_answer_unreadable` (treg could not read it), 503
-  `suppression_answer_timeout` (retry shortly). 429 `suppression_refusal_limit` pauses the team's
+  `suppression_answer_timeout` (retry shortly). An async job's result is checked the same way when
+  it is polled; if the job was already charged, that charge stays and the 451 says so. 429
+  `suppression_refusal_limit` pauses the team's
   people tools on treg's key for up to an hour; its own keys still work. There, an answer on the
   team's own key is read whole before it is sent (over 8 MiB: 502) and does not stream.
 - A found email or phone number is the provider's best match, not a confirmed one: verify it before

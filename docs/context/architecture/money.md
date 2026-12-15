@@ -1927,8 +1927,12 @@ upstream retry or extra ledger operation is introduced.
   settle: withheld, the child hold is released and the aggregator's spend is still recorded once
   (the budget claim's close); cut, the child settles from the aggregator's own bytes. A routed call
   that ends on an `opted_out_answer` releases every child hold it kept open, an overflow child's
-  included (in enforce mode an upgrade's holds wait there too), so nothing is charged; a child that finished as an async job is
-  charged by its task. A hub script whose output names a listed person releases its price hold;
+  included (in enforce mode an upgrade's holds wait there too), so nothing is charged. In enforce
+  mode a child's async task waits there too (`asynctasks.JobHold`): its finished poll does not
+  settle it; the routed call settles it when it answers and releases it when it fails. An async
+  job's result withheld on a poll or by the worker releases the task's hold (`async_task_opted_out`)
+  once, under the task row's lock; a job already settled (at submission, or before the person was
+  listed) stays charged, since there is no refund entry, and the 451 says so. A hub script whose output names a listed person releases its price hold;
   its steps stay charged.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
   rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
@@ -2399,6 +2403,9 @@ An authorized, explicitly free final result GET, or a free `utility` reference l
 ownership rule, has no body-evidence consumers and streams unbuffered
 (`MarketplaceCall.streamable_free_result`), closing its settlement with an explicit zero before
 returning the stream (a no-op for a holdless call, above). It is not stored for idempotent replay. MIME type never decides billability.
+In the people opt-out's enforce mode a people row's is read whole up to the 8 MiB buffer and
+checked instead of streamed ([suppression](suppression.md#enforce-mode)), still settled at zero
+and kept nowhere.
 
 A metered 2xx on a `spooled_response` endpoint settles in `_spool_response` from the paths its row
 reads before headers go out, so `X-Treg-Cost-Micro` stays exact. A completed answer whose evidence is

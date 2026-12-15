@@ -381,3 +381,22 @@ def test_a_bare_linkedin_slug_input_must_be_marked(spec, platform, flagged):
     row = {"id": "demo.x", "platform": platform, "input": {"body": {"identifier": spec}}}
     expected = ["demo.x: parameter identifier takes a bare LinkedIn profile slug; mark it linkedin: true"]
     assert validator.linkedin_mark_errors(row) == (expected if flagged else [])
+
+
+def test_an_async_people_rows_poll_and_result_rows_are_people_rows_too():
+    cat = cs.load()
+    assert validator.people_job_errors(cat) == []
+    submit = next(e for e in cat.by_id.values()
+                  if e["people_data"] and (e.get("async") or {}).get("poll", {}).get("endpoint"))
+    poll_id = submit["async"]["poll"]["endpoint"]
+    by_id = {**cat.by_id, poll_id: {**cat.by_id[poll_id], "people_data": False}}
+    assert f"{poll_id}: the poll row of people_data row {submit['id']} must be people_data: true" in \
+        validator.people_job_errors(dataclasses.replace(cat, by_id=by_id))
+
+
+def test_a_people_row_may_not_be_relayed_from_disk():
+    cat = cs.load()
+    row = next(e for e in cat.by_id.values() if e["people_data"] and not e.get("async"))
+    by_id = {**cat.by_id, row["id"]: {**row, "spooled_response": True}}
+    assert validator.people_job_errors(dataclasses.replace(cat, by_id=by_id)) == [
+        f"{row['id']}: a people_data row cannot declare spooled_response"]
