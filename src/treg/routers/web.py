@@ -4053,6 +4053,20 @@ async def feedback_md():
     return _serve_md("feedback.md")
 
 
+@app.get("/calling.md", include_in_schema=False)
+async def calling_md():
+    return _serve_md("calling.md")
+
+
+@app.get("/hub.md", include_in_schema=False)
+async def hub_md():
+    """Open to every reader while the hub is on, even when a team list limits it: an agent follows
+    the skill's link without a token, and the page names no team's tools."""
+    if not get_settings().hub_enabled:
+        raise HTTPException(status_code=404, detail="hub.md not served")
+    return _serve_md("hub.md")
+
+
 @app.get("/routing.md", include_in_schema=False)
 async def routing_md():
     if not routed_discovery_on():

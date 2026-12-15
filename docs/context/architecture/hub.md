@@ -28,6 +28,7 @@ sources:
   - src/treg/models.py
   - src/treg/web/index.html
   - src/treg/web/skill.md
+  - src/treg/web/hub.md
   - src/treg/web/llms.txt
   - src/treg/alembic/versions/0044_hub_tools.py
   - src/treg/alembic/versions/0045_hub_runs.py
@@ -71,7 +72,9 @@ hub in every team they act for; unlisted teammates do not.
   (`mcp._HubToolsGate`) resolve the key or session the request carries
   (`routers/hub_gate.reader`) and ask `hub_app.visible_to`. A reader with no team sees the hub only
   when no list is set. `treg skill bootstrap` sends the key so a listed reader's agents get the
-  hub sections; the static plugin files never carry them (`build_plugin.py`).
+  hub sections; the static plugin files never carry them (`build_plugin.py`). The publishing guide
+  `/hub.md` is the exception: it follows `hub_enabled` alone, because an agent opens the skill's link
+  without a token.
 - `hub_gate.remember` caches who a credential is for a short TTL, keyed by a hash of key, session
   and team header. Only visibility may ride on that cache, never authorization or money.
 

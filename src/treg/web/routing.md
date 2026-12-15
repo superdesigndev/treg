@@ -6,7 +6,6 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
 
 ## How a routed call works
 
-
 - POST what you know about the subject, e.g. `{full_name, domain}`, `{first_name, last_name,
   domain}` or `{linkedin_url}`. The answer is `{output, raw, _treg: {served_by, tried,
   charged_micro}}`, with `X-Treg-Served-By` naming the provider.
@@ -86,7 +85,7 @@ your cost ceiling, or treg's rate window); providers you excluded are not in the
   exceed it (402 `route_max_cost`, nothing charged). Where the catalog says the provider accepts a
   ceiling parameter, treg also forwards the remaining ceiling upstream, so a provider that fails
   over to a dearer source cannot settle above it; a refusal from that parameter is a non-2xx and
-  costs nothing. For every other provider the header stays a pre-reservation guard. The reservation is the price at the requested size rounded up to the provider's billing block (one billed per 25 results holds a whole block for 5 rows), plus treg's margin, so catalog price × limit can fall short; when a provider's hold does not fit, `_treg.tried` names the hold and the ceiling left. It applies to
+  costs nothing. For every other provider the header stays a pre-reservation guard. The reservation is the price at the requested size rounded up to the provider's billing block (one billed per 25 results holds a whole block for 5 rows), so catalog price × limit can fall short; when a provider's hold does not fit, `_treg.tried` names the hold and the ceiling left. It applies to
   each request on its own and does not add up across calls. Direct calls have no default; on a
   routed call it also bounds the whole waterfall, $1 by default, and each child receives the
   unspent remainder.

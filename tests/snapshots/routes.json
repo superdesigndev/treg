@@ -1052,6 +1052,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "calling_md",
+    "path": "/calling.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "hub_md",
+    "path": "/hub.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "routing_md",
     "path": "/routing.md"
   },
