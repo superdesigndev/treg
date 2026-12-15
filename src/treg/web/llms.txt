@@ -173,6 +173,15 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` before
   anything is charged: do not retry a 451 with another provider. A 413 or 415 there means treg could
   not read the body: split it into smaller requests, or send it uncompressed as UTF-8, then retry.
+  Where it checks people tools' answers too, a list that names an opted-out person comes back
+  without that person's rows, with `X-Treg-Opted-Out-Rows: <n>` and the normal charge. Totals, counts
+  and paging keys stay the provider's: a page can be shorter than its size without being the last,
+  so follow the provider's `next`, `cursor` or `has_more` and step offsets by the page size. An
+  answer that cannot be cut is withheld, not charged: 451 `opted_out_answer` (do not ask another
+  provider for the same person), 502 `suppression_answer_unreadable` (treg could not read it), 503
+  `suppression_answer_timeout` (retry shortly). 429 `suppression_refusal_limit` pauses the team's
+  people tools on treg's key for up to an hour; its own keys still work. There, an answer on the
+  team's own key is read whole before it is sent (over 8 MiB: 502) and does not stream.
 - A found email or phone number is the provider's best match, not a confirmed one: verify it before
   anyone sends to it. For a phone, `X-Treg-Route-Verify` checks only that the line is live; its
   `name` value looks past a +1 number on record under another name (send `full_name` too; a match can

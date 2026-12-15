@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl
 from sqlmodel import select
 
 from .. import archive
+from .call import suppression_answer
 from .call.evidence import platform_answer_mask
 from ..config import get_settings
 from ..domain.catalog import reported_charge
@@ -49,7 +50,8 @@ async def answer_of(r) -> Answer:
 
     `absent` only on facts that will not change: the call row has no archive link (nothing was
     recorded), it came through `/table` (`CallRecord.surface`: a reshaped answer), it predates
-    `review_answer_surface_since`, or the stored bytes are not UTF-8 text. Bytes that no longer match
+    `review_answer_surface_since`, the stored bytes are not UTF-8 text, or (in enforce mode) the
+    question or the answer names a person on the people opt-out list. Bytes that no longer match
     the call's content hash are a damaged copy, unreadable like any failed read."""
     try:
         async with session_maker() as db:
@@ -71,6 +73,13 @@ async def answer_of(r) -> Answer:
             return UNREADABLE
         text = found["response"]["body_text"]
         if text is None or "\x00" in text:  # not UTF-8 text, or text in another encoding
+            return ABSENT
+        checked = await suppression_answer.check_stored(
+            record.endpoint_id, found.get("request"), record.status_code,
+            found["response"].get("media_type"), text)
+        if checked.why == "unchecked":
+            return UNREADABLE
+        if checked.text is None or checked.removed:  # names a person on the opt-out list: never sent
             return ABSENT
         return Answer("read", as_delivered(found, record.status_code, record.endpoint_id,
                                            record.cost_charged_micro, provider=record.provider))

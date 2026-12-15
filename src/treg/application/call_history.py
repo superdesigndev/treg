@@ -19,6 +19,7 @@ from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
 from .call import service as call_service
+from .call import suppression_answer
 
 RESULT_PAGE_MAX_CHARS = 2_097_152
 
@@ -226,9 +227,26 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
             keep_reported_charge,
             metered=row.cost_charged_micro is not None and 200 <= row.status_code < 300,
         ).decode("utf-8")
+        checked = await suppression_answer.check_stored(
+            row.endpoint_id, out["request"], row.status_code, out["response"].get("media_type"),
+            out["response"]["body_text"])
+        if checked.text is None:
+            out.update(stored=False, request=None, response=None, note=_WITHHELD[checked.why])
+            return out
+        out["response"]["body_text"] = checked.text
+        if checked.removed:
+            out["response"]["opted_out_rows"] = checked.removed
     if offset is not None or limit is not None:
         _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
     return out
+
+
+_WITHHELD = {
+    "opted_out": ("withheld: this answer names a person who asked not to have their contact details "
+                  "shared through treg"),
+    "unchecked": ("withheld: treg could not check this answer against its people opt-out list just "
+                  "now; try again in a few seconds"),
+}
 
 
 def _page_result(out: dict, start: int, size: int) -> None:

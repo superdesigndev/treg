@@ -45,6 +45,7 @@ from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_observe, suppression_rehearse, trial
+from . import suppression_answer, suppression_paid
 from . import controls
 from . import sponsored as sponsored_call
 from .authorize import authorize_call, return_daily_slot, take_end_user_slot
@@ -110,6 +111,7 @@ from .settle import (
     _read_whole_if_small,
     _record_first_call,
     _read_evidence,
+    _PLATFORM_BODY_MAX,
 )
 from .types import (
     CONTROL_HEADER_PREFIX,
@@ -1225,11 +1227,21 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         replay_ep = _replay_endpoint(rest, request) if suppression.enabled() else None
         if suppression.watches(replay_ep):
             await _check_suppression(request, replay_ep, await _scan_read(request))
+        replay_body, removed = replayed.body, 0
+        if suppression_answer.enforcing(replay_ep) and 200 <= replayed.status_code < 300 and replay_body:
+            # The list changes: a stored answer is checked again each time it is served.
+            await request.db.commit()
+            checked = await suppression_answer.check_answer(
+                replay_ep, replay_body, content_type=replayed.media_type or "", content_encoding="",
+                own_key=False)
+            replay_body = checked.body
+            removed = checked.removed + await suppression_answer.removed_before(replayed.call_ref)
         return _bytes_response(
-            replayed.body,
+            replay_body,
             status_code=replayed.status_code,
             media_type=replayed.media_type,
             headers={"X-Treg-Idempotent-Replay": "true",
+                     **({suppression_answer.HEADER: str(removed)} if removed else {}),
                      # A replay charges nothing; the first call's charge is echoed separately so a
                      # client summing X-Treg-Cost-Micro never counts one call twice.
                      "X-Treg-Cost-Micro": "0",
@@ -1612,6 +1624,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.answered = suppression_rehearse.Answered(
             mk.endpoint_id if mk is not None else None, upstream_url, request.method, request.query_params, whole)
 
+    async def _check_answer(answer: bytes, content_type: str, content_encoding: str = "") -> suppression_answer.Checked | None:
+        """The answer checked against the opt-out list: the cut answer when rows went, else None."""
+        checked = await suppression_answer.check_answer(
+            watched_ep, answer, content_type=content_type, content_encoding=content_encoding,
+            own_key=not (mk is not None and mk.metered))
+        return checked if checked.removed else None
+
     def _capture(props: dict) -> None:
         analytics.capture(audit_email, "tool_called", props | cache_diagnostics |
                           {"archive_body_write": get_settings().archive_body_write},
@@ -1805,9 +1824,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         ), request, call_ref)
         request.context.endpoint_id = mk.endpoint_id
 
+    # Enforce mode: a people tool's 2xx answer is checked before the caller gets it. An owned poll
+    # is a job's result, which the async road does not check yet.
+    answer_checked = (watched and suppression_answer.enforcing(watched_ep)
+                      and not (mk is not None and (mk.async_owner_call_id or mk.free_owned_poll)))
     if watched:
         try:
             await _check_suppression(request, watched_ep, scan, upstream_url or "")
+            if answer_checked and mk is not None and mk.metered:
+                await db.commit()
+                await suppression_paid.refuse_if_held(caller.org_id, mk.endpoint_id, mk.params_hash)
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc, forget_request=True)
@@ -1972,6 +1998,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             await trial.finish_place(mk, keep=False)
             raise
     body = b""
+    cut: suppression_answer.Checked | None = None  # the answer without the opted-out rows, when any went
     task_answer: bytes | None = None
     task_answer_read = False
     response: UpstreamResponse | None = None
@@ -2116,6 +2143,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 if echoes:
                     answer_masks = answer_mask(tool, secrets, provider=mk.provider)
                     body = answer_masks.answer(body)
+                if answer_checked and 200 <= served["status_code"] < 300:
+                    # The list changes: a stored answer is checked each time it is served, and a
+                    # refusal releases the hold here, never falling through to the provider.
+                    cut = await _check_answer(body, served.get("media_type") or "")
+                    if cut is not None and not mk.metered:
+                        body = cut.body
                 served_hit = True
                 served_repeat = bool(served.get("repeat_for_org"))
                 served_headers = served.get("reported_headers")
@@ -2202,7 +2235,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     relay_options["before_outbound"] = admit_outbound
                 else:
                     await admit_outbound()
-                if own_key_masked and not own_key_archivable:
+                if (own_key_masked and not own_key_archivable) or (
+                        answer_checked and not (mk is not None and mk.metered)):
                     upstream_request = dataclasses.replace(
                         upstream_request, raw_headers=readable_encodings_only(
                             upstream_request.raw_headers, READABLE_ENCODINGS))
@@ -2230,6 +2264,22 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 upstream_ms = _now_ms() - upstream_started
             streaming_free_result = (mk is not None and mk.streamable_free_result
                                      and request.method == "GET" and 200 <= response.status < 300)
+            if (served is None and answer_checked and not (mk is not None and mk.metered)
+                    and not streaming_free_result and 200 <= response.status < 300):
+                # Enforce mode on a team's own key or tool: read whole, up to the settlement bound,
+                # and checked before the caller gets a byte. The archive never records a cut answer.
+                response, whole = await _read_whole_if_small(response, _PLATFORM_BODY_MAX)
+                if whole is None:
+                    await response.close()
+                    raise suppression_answer.unreadable(own_key=True)
+                try:
+                    cut = await _check_answer(whole, _response_header(response, "content-type"),
+                                              _response_header(response, "content-encoding"))
+                except CallFailure:
+                    await response.close()
+                    raise
+                if cut is not None:
+                    response = _with_body(response, cut.body)
             if (served is None and mk is not None and (mk.metered or mk.free_owned_poll)
                     and not streaming_free_result):
                 # Settlement reads the body; owned free polls also need it to learn result ownership.
@@ -2262,6 +2312,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         response, body, spooled_bytes = await _read_evidence(mk, retry_response)
                         upstream_ms += _now_ms() - retry_started
                         smoothed.append("retry=1")
+                if answer_checked and 200 <= response.status < 300:
+                    if spooled_bytes is not None:
+                        raise suppression_answer.unreadable(own_key=not mk.metered)
+                    cut = await _check_answer(body, _response_header(response, "content-type"),
+                                              _response_header(response, "content-encoding"))
                 if mk.async_owner_call_id and 200 <= response.status < 300:
                     try:
                         await async_task_app.observe_owned_poll(
@@ -2293,7 +2348,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 # TREG_ARCHIVE_MODE says otherwise; record() is fire-and-forget and never raises.
                 # `own_credential` here means billed OAuth: the org's token, treg's bill.
                 if (mk.metered and archive.recording() and not archive_opted_out
-                        and 200 <= response.status < 300
+                        and 200 <= response.status < 300 and cut is None
                         and spooled_bytes is None and not _unfinished_submission(mk, body)
                         and catalog_results.fails_expect(mk.endpoint_id, body) is None
                         and not (own_credential and _echoes_own_credential(tool, secrets, body))
@@ -2317,7 +2372,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         scope=cache_scopes[0], response_headers=response.raw_headers)
                     recording_shed = body_observation.dropped
             elif (served is None and own_key_archivable and 200 <= response.status < 300
-                  and _identity_encoded(response)):
+                  and cut is None and _identity_encoded(response)):
                 # An own-key answer: read whole when it fits the archive's cap (bounded, before
                 # headers go out), else stream it untouched and record nothing. The team is the
                 # snapshot's origin — the archive decides who else it may serve.
@@ -2402,6 +2457,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if metered or free_poll:
             # The shared exception handler builds the response and adds this zero-cost result.
             request.state.call_cost_micro = 0
+        if exc.kind in suppression_answer.REFUSALS:
+            # The answer was withheld whole: nothing of it is kept, and the hold went back above.
+            _audit(exc.status_code, charged_micro=0 if metered else None,
+                   refused_by=_refusal_kind(exc.status_code), duration_ms=_now_ms() - started,
+                   failure=exc, error_response=f"treg: {exc.kind}", forget_request=True)
+            if metered:
+                await suppression_paid.note(caller.org_id, mk.endpoint_id, mk.params_hash,
+                                            remember=exc.kind == "opted_out_answer")
+            raise
         if exc.kind == "provider_rate_limited" and sponsored is None:
             rate_refusal = exc
             return await _serve_overflow_instead(
@@ -2602,7 +2666,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                          outcome=judged,
                          capacity_signal=capacity_signal, error_request=err_request, error_response=err_response,
                          defer_analytics=may_overflow, async_submission=deferred,
-                         answer_body=None if deferred or spooled_bytes is not None else body,
+                         answer_body=None if deferred or spooled_bytes is not None or cut is not None else body,
                          provider_error=(body, response.raw_headers) if response.status >= 400 else None)
         served_via = ""
         if may_overflow:
@@ -2658,6 +2722,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 mk.provider, capacity_view.exhausted_until(
                     mk.provider, mk.endpoint_id, keyslots.capacity_slot(mk.key_slot),
                     metered=capacity_marks.spends_balance(mk.cost_type)))
+        if cut is not None and not served_via:
+            # Settlement, classification and the audit read the provider's own answer; the
+            # caller, the replay store and the task record get it without the opted-out rows.
+            response, body = _with_body(response, cut.body), cut.body
         # Mask credentials echoed in the body after settlement and capacity processing (which
         # need the original body) but before the body reaches the caller or the replay store.
         if response.status >= 400 and spooled_bytes is None:
@@ -2693,6 +2761,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
             request.state.idem_claim = None      # dealt with; nothing left to release
+            if cut is not None and not served_via:
+                await suppression_answer.remember_removed(call_ref, cut.removed)
         if (_names_task(mk, call_ref) and 200 <= response.status < 300 and spooled_bytes is None
                 and not streaming_free_result and not served_via):
             try:
@@ -2716,6 +2786,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             and 200 <= response.status < 300
             and result is not None and result.state == "error"
         )
+        if cut is not None and not served_via:
+            _set_response_header(response, suppression_answer.HEADER, str(cut.removed))
         if not served_via and spooled_bytes is None:
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
@@ -2788,6 +2860,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     _set_response_header(response, "X-Treg-Call-Id", call_ref)
     _set_response_header(response, "X-Treg-Result-State", None)
     _set_response_header(response, "X-Treg-Reserved-Micro", None)
+    if cut is not None:
+        _set_response_header(response, suppression_answer.HEADER, str(cut.removed))
     _note_review_refusal(response, secrets, body, 0, mk.endpoint_id if mk else None)
     if free_poll:
         _set_response_header(response, "X-Treg-Cost-Micro", "0")

@@ -29,7 +29,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of out-of-credit answers on one own key for one
    endpoint, treg answers that key's next calls there itself with a typed 402, before sending. The
    people opt-out refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`,
-   [suppression](docs/context/architecture/suppression.md)). Their exact conditions live in
+   [suppression](docs/context/architecture/suppression.md)); an answer on such a tool is checked
+   too (rule 4). Their exact conditions live in
    [proxy-model](docs/context/architecture/proxy-model.md). An operator's exact org/endpoint call
    allowance applies to every credential tier and counts admitted logical calls, not money
    ([org-endpoint-quota](docs/context/architecture/org-endpoint-quota.md)).
@@ -65,12 +66,22 @@ Everything else in this file is guidance; these are the contract, and they win o
      `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
      is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.
+   - On a `people_data` row and only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce` (off by
+     default): an answer that names someone on the people opt-out list is changed or withheld
+     before the caller, a replay or the archive sees it. A listed row in a list of people is
+     removed, every other byte stays as sent, and `X-Treg-Opted-Out-Rows` gives the count. Any
+     other case is withheld whole (451 `opted_out_answer`, or a typed 502/503 when unreadable or
+     past the time limit) and the hold is released. A changed answer costs the normal price; no
+     total or paging key is rewritten. An own-key answer there is read whole up to 8 MiB. Overflow,
+     routed or hub parents and async results are not checked yet
+     ([suppression](docs/context/architecture/suppression.md)).
    - An answer treg must read for settlement or ownership evidence is read whole up to a bound; one
      past it fails uncharged, never a successful prefix.
    - Routed endpoints and overflow wrap a child's answer and say so; they never alter it. They are
      the only two cases where treg chooses a provider. Routing headers live in
      [catalog](docs/context/architecture/catalog.md).
-   - `/table/`, `/tasks/{call_id}` and the people opt-out check never change what `/call/` returns.
+   - `/table/` and `/tasks/{call_id}` never change what `/call/` returns; the people opt-out check
+     changes it only in enforce mode, as above.
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
