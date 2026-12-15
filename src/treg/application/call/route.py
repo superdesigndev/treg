@@ -1641,8 +1641,9 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
     try:
         closed = await _close(parent, pending, charge=True, mark=charge_mark, release=mark is not None)
     finally:
-        # A charge the ledger did not take is no evidence of what the job costs.
-        parent.route_cost_unfit = parent.route_cost_unfit or not closed
+        # A charge the ledger did not take in full is no evidence of what the job costs.
+        if not closed:
+            (parent.routed_root or parent).route_cost_unfit = True
         _audit_parent(parent, ep, response.status, spent, audit_client, duration_ms=duration_ms)
     return response, spent
 
@@ -1674,7 +1675,7 @@ async def _close(parent: CallContext, pending: list, *, charge: bool, why: str =
     (`release`), in a task a second cancellation cannot stop
     halfway: a child's take not finished stays out of every call's reach until its hold is
     closed. A cancellation that arrives meanwhile is raised once the close is done. Returns whether
-    every hold closed."""
+    every hold was charged as its child said (`close_deferred_closed`)."""
     if charge and any(d.epoch is not None and d.billable for d in pending):
         (parent.routed_root or parent).allowance_charged = True
 

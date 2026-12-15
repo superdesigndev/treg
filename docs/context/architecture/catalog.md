@@ -940,8 +940,10 @@ the CLI use that order while still sorting responses from older servers.
   column, so routed rows keep their status-rule numbers. It stays NULL when an attempt anywhere under
   the call (checks, name lookups and upgrades included) sent a request on the team's own key,
   answered or not (`route._sent_on_own_key`), was answered free from the archive, or was still
-  pending or unsettled (`route._note_cost_evidence`), or when the root's own deferred holds failed
-  to close (the row is written after that close). Sponsored
+  pending or unsettled (`route._note_cost_evidence`), or when a deferred close under it (the
+  root's own, or a nested upgrade's) failed or took less than its children reported
+  (`settle.close_deferred_closed`: a reported charge past the team's credit, a take given back for
+  its age). The root's row is written after its close. Sponsored
   (daily free) parents write no row at all, and a nested routed call's charge counts in its root's.
   The fold sums those rows per endpoint, UTC day and team into `RoutedCostDay`, skipping the eval
   teams of `TREG_CALL_EVENTS_EVAL_ORGS` and, under the lock `tag_rollup.replace_day` takes, teams

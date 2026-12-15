@@ -27,6 +27,7 @@ from treg.models import CallRecord, EndpointStatCursor, Org, RoutedCostDay
 from conftest import seed_teams
 from test_bounceban_async import EMAIL, VERIFYING, Upstream, _finished, bounceban_on, fast_polls  # noqa: F401
 from test_marketplace_call import platform_on  # noqa: F401
+from test_route_quality_upgrade import EMAIL as ENRICH_EMAIL, HARVEST_FIRST, _named, _Reader, enrich_on  # noqa: F401
 from test_routing import ROUTED, _relay_by_provider, enrichment_on  # noqa: F401
 
 HIT = (200, {"data": {"email": "p@stripe.com", "score": 90, "verification": {"status": "valid"}}})
@@ -109,6 +110,37 @@ async def test_a_charge_the_ledger_did_not_take_is_no_evidence(clients: AsyncCli
     assert r.json()["_treg"]["outcome"] == "hit" and int(r.headers["X-Treg-Cost-Micro"]) > 0
     parent = (await _rows(r.headers["X-Treg-Call-Id"]))[r.headers["X-Treg-Call-Id"]]
     assert parent.route_cost_hit is None, "the holds are left to the reaper: the caller pays nothing"
+
+
+async def test_a_reported_charge_past_the_teams_credit_is_no_evidence(clients: AsyncClient, search_on, monkeypatch):
+    dear = (200, {"results": [{"title": "Example", "url": "https://example.com"}], "costDollars": {"total": 900.0}})
+    r = await _search(clients, monkeypatch, {"tavily": [EMPTY], "exa": [dear]})
+    assert r.json()["_treg"]["outcome"] == "hit"
+    parent = (await _rows(r.headers["X-Treg-Call-Id"]))[r.headers["X-Treg-Call-Id"]]
+    assert parent.route_cost_hit is None, "the ledger took less than the call reported"
+
+
+@pytest.mark.parametrize(("upgrade_close_fails", "evidence"), [(False, True), (True, None)])
+async def test_an_upgrade_the_ledger_did_not_take_leaves_its_root_without_evidence(
+        clients: AsyncClient, enrich_on, monkeypatch, upgrade_close_fails, evidence):
+    from treg.application.call import route as call_route
+    from treg.application.call import settle as call_settle
+    real = call_settle.ledger.close_holds_in_transaction
+
+    async def upgrade_close_down(db, closings, *args, **kwargs):
+        if upgrade_close_fails and any(":u:" in closing.call_id for closing in closings):
+            raise RuntimeError("ledger unavailable")
+        return await real(db, closings, *args, **kwargs)
+
+    monkeypatch.setattr(call_settle.ledger, "close_holds_in_transaction", upgrade_close_down)
+    monkeypatch.setattr(call_route, "_route_quality_reader", _Reader(HARVEST_FIRST))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "blitz": [(200, _named("blitzapi.people.email.reverse", "Alex", "Example"))],
+        "harvest": [(200, _named("harvestapi.linkedin.user.profile", "alex", "EXAMPLE"))]}, []))
+    r = await clients.post("/call/treg.people.enrich", json=ENRICH_EMAIL, headers={"X-Treg-Route-Upgrade": "linkedin_url"})
+    assert r.status_code == 200 and r.json()["_treg"]["upgrade"]["upgraded"] is True, r.text
+    parent = (await _rows(r.headers["X-Treg-Call-Id"]))[r.headers["X-Treg-Call-Id"]]
+    assert parent.route_cost_hit is evidence
 
 
 async def test_a_charged_miss_is_a_call_without_a_hit(clients: AsyncClient, search_on, monkeypatch):
