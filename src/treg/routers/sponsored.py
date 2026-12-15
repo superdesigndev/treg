@@ -55,6 +55,7 @@ async def healthz() -> dict:
 
 async def sponsored_call(rest: str, request: Request):
     client_ip, client_asn = _forwarded_client(request)
+    request.state.sponsored_forwarded = True
     try:
         caller, sponsored = await request.app.state.sponsored_callers.get(request)
     except HTTPException:
@@ -93,6 +94,12 @@ async def remembered(who_reads: CatalogReader, callers: SponsoredCallers) -> Kno
     except Exception as exc:  # noqa: BLE001 - what the catalog shows never fails the page
         _log.warning("event=sponsored_caller_unread error=%s", type(exc).__name__)
         return None
+
+
+def already_known(who_reads: CatalogReader, callers: SponsoredCallers) -> Known | None:
+    """`who_reads` as `remembered` kept it this minute, or None. Never reads."""
+    credential = _Credential(who_reads.token, who_reads.org, who_reads.session)
+    return callers.cached(credential) if credential.token or credential.session else None
 
 
 def _forwarded_client(request: Request) -> tuple[str, str]:
@@ -148,6 +155,10 @@ class SponsoredCallers:
 
     async def get(self, request: Request) -> Known:
         return await self.get_for(_Credential.of(request))
+
+    def cached(self, credential: _Credential) -> Known | None:
+        """The caller already kept for `credential`, or None. Never reads."""
+        return _fresh(self._known, credential.key())
 
     async def get_for(self, credential: _Credential) -> Known:
         key = credential.key()

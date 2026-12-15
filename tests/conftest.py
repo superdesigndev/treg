@@ -574,6 +574,10 @@ async def verified_identity(client, email):
         client.cookies = previous_cookies
 
 
+# The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
+OUTPUT_AA = '{"aa": {"arms": {"a": 50, "b": 50}, "salt": "aa-test"}}'
+
+
 async def verified_signup(client, *, json, headers=None, cookies=None):
     """Funded test identity through OTP and team creation, with fixture identity fields. `cookies`
     reach the team creation, where attribution is read."""
@@ -941,8 +945,8 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, slug, request, *, catalog_only, client_name, invites=False):
-        seen.append(SimpleNamespace(request=request, slug=slug, catalog_only=catalog_only,
+    async def run(token, grant, request, *, catalog_only, client_name, invites=False):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
         if inspect.isawaitable(answer):

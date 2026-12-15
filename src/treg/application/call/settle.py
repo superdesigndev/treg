@@ -26,7 +26,6 @@ from ...domain import money as ledger
 from ...domain.asynctasks import answered_on_submission, json_path
 from ...domain.money import settlement as settlement_basis
 from ...domain.catalog import store as catalog_store
-from ...domain.catalog.schema.v2 import is_v2
 from ...infra.db import DB_BUSY_ERRORS, is_db_busy, session_maker
 from ...infra import money_admission
 from ...infra.money_session import money_session
@@ -461,7 +460,10 @@ def _exa_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: di
     # REPORTED in dollars: every Exa response carries `costDollars.total` - the search base,
     # the per-result rider beyond 10, deep-mode uplifts and each contents type summed. The
     # catalog holds the base price; this is what makes a 20-result search settle at what Exa
-    # actually charged.
+    # actually charged. An agent run's submission carries the same meter mid-run, a running total
+    # the terminal answer repeats, so it is no separate charge.
+    if mk.async_descriptor:
+        return None
     reported = doc.get("costDollars")
     total = reported.get("total") if isinstance(reported, dict) else None
     if isinstance(total, (int, float)) and not isinstance(total, bool) and total >= 0:
@@ -578,18 +580,6 @@ def reads_provider_answer(provider: str, endpoint_id: str) -> bool:
         _reader(readers, provider, endpoint_id) is not None for readers in (_READ_FIRST, _READ_LATER))
 
 
-def settles_from_answer(ep: dict, cat) -> bool:
-    """Whether the settle can charge a call to `ep` something other than its listed price: a figure,
-    a count or a verdict it reads off the provider's answer. A v2 row reads one through any `settle`
-    form; a row in today's spelling through its cost's `reported_charge` or `settle`, or a provider
-    rule (`reads_provider_answer`)."""
-    if is_v2(ep):
-        return ep.get("settle") is not None
-    provider = ep["provider"]
-    cost = cat.cost_view(ep.get("cost"), provider) or {}
-    return bool(cost.get("reported_charge") or cost.get("settle") or reads_provider_answer(provider, ep["id"]))
-
-
 def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int | None:
     """The provider's OWN reported charge for this call, in micro-USD, or None when it doesn't say.
 
@@ -622,7 +612,8 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         ChatGPT/Google routes price their include flags and US state targeting per request, so the
         catalog value is an upper bound and the header is the bill.
       - exa: REPORTED in dollars, `costDollars.total` on every 2xx body — the only place the
-        per-result and per-content riders exist.
+        per-result and per-content riders exist. An async agent run's submission is not read:
+        its figure is the running total the terminal answer settles.
       - fiber-ai: REPORTED in credits, `chargeInfo.creditsCharged` on every envelope, honoured
         for `method: charged-now` only (a poll repeats its job's charge). Error bodies carry no
         `chargeInfo`, which is what keeps a 400/404 on a `per_call` profile fetch unbilled.
@@ -1226,6 +1217,14 @@ async def _platform_settle(
         mk.settled_free = _paid_nothing(decision)
         if mk.sponsored:
             mk.sponsored_charge_micro = decision.charged_micro
+            raw_cost = (max(0, int(mk.estimate_micro if decision.actual_micro is None
+                                   else decision.actual_micro))
+                        if decision.billable else 0)
+            mk.sponsored_cost_micro = raw_cost
+            if decision.billable and raw_cost > mk.estimate_micro:
+                logging.getLogger("treg").error(
+                    "event=sponsored_charged_above_price endpoint=%s provider=%s actual_micro=%s "
+                    "price_micro=%s", mk.endpoint_id, mk.provider, raw_cost, mk.estimate_micro)
         elif decision.charged_micro:
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",
@@ -1248,11 +1247,12 @@ async def _platform_settle(
     # `overflow_via`: the aggregator that served this overflow child and reported its price.
     call_id, mk.call_id = mk.call_id, None  # closing is once-only, even if two paths try
     charged = 0
-    deferrable = (mk.deferred is not None and billable and overflow_via is None
-                  and observed_override is None and status_code is not None)
+    deferrable = mk.deferred is not None and billable and status_code is not None
     meta = {"provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
-            "cost_source": ("provider" if observed is not None else
+            "cost_source": ("aggregator" if overflow_via is not None else
+                            "provider" if observed is not None else
                             mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
+            **({"served_via": f"overflow:{overflow_via}"} if overflow_via else {}),
             **({"cached": True, "cache_price_percent": repeat_percent if cached_repeat else 100}
                if cached_hit else {})}
     if mk.allowance_epoch is not None and mk.allowance_tags:

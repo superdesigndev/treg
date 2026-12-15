@@ -13,7 +13,7 @@ from starlette.requests import Request
 
 from .. import call_variant, client_ip, policy
 from ..application import daily_free
-from ..application.call import sponsored as sponsored_call
+from ..application.call import call_errors, sponsored as sponsored_call
 from ..application.call.types import Origin
 from ..config import get_settings
 from .sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER, MISCONFIGURED
@@ -40,7 +40,7 @@ _HOP_BY_HOP = frozenset({b"connection", b"keep-alive", b"proxy-connection", b"pr
 _NOT_SENT_ON = _HOP_BY_HOP | {b"host", FORWARD_HEADER.lower().encode(),
                               CLIENT_IP_HEADER.lower().encode(), CLIENT_ASN_HEADER.lower().encode()}
 # The ASGI server adds its own.
-_NOT_RELAYED = _HOP_BY_HOP | {b"date", b"server"}
+_NOT_RELAYED = _HOP_BY_HOP | {b"date", b"server", call_variant.SPONSORED_OUTCOME.encode()}
 _FORWARD_NAME = FORWARD_HEADER.lower().encode()
 _PRINTABLE = bytes(range(0x21, 0x7F)).decode()
 _log = logging.getLogger("treg")
@@ -222,5 +222,8 @@ async def _body(receive):
 
 
 async def _refuse(scope, receive, send, refused: Refused) -> None:
+    if not _forwarded(scope):
+        call_errors.emit(refused.status, org_id=None, call_ref=None, road="catalog",
+                         endpoint_id=refused.endpoint_id, kind=refused.kind, answered=False)
     response = JSONResponse(refused.body(), status_code=refused.status, headers=refused.headers())
     await response(scope, receive, send)

@@ -12,6 +12,7 @@ from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import call_variant
 from ..application import agent_payments, daily_free
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
@@ -42,6 +43,7 @@ from ..application.call.types import (
     CallerSnapshot,
     CallFailure,
     CallInput,
+    FinalizationState,
     Origin,
     SponsoredCall,
     UpstreamResponse,
@@ -255,9 +257,8 @@ async def catalog_endpoints_access(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
-    sponsored ones the team may call with `:free` and `daily_free_routed` for the routed ones with
-    such a provider under them, asked once the access reads are done; or `daily_free_unsupported`,
-    why this request is offered none. With `daily_free` false, the access alone: the asker already
+    ones the team may call with `:free`, asked once the access reads are done; or
+    `daily_free_unsupported`, why this request is offered none. With `daily_free` false, the access alone: the asker already
     holds the offers."""
     from .sponsored import callers_of   # sponsored imports this module
     return await endpoints_access(body.endpoint_ids, caller, CatalogReader.of_headers(request.headers, request.cookies),
@@ -278,8 +279,7 @@ async def endpoints_access(endpoint_ids: list[str], caller: Caller, who_reads: C
         await db.close()
         return await remembered(who_reads, callers)
     offered = await daily_free.offers(endpoint_ids, who, who_reads)
-    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {}),
-            **({"daily_free_routed": list(offered.routed)} if offered.routed else {})}
+    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {})}
 
 
 async def member_or_payer(
@@ -506,7 +506,11 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
 
 async def _sponsored_answer(request: Request, result: CallResult) -> Response:
     result.answer.raw_headers = await answer_headers(result, guidance=False)
-    return AnswerResponse(result.answer)
+    response = AnswerResponse(result.answer)
+    if result.context.reached_provider:
+        finalized = result.context.finalization is FinalizationState.FINALIZED
+        response.headers[call_variant.SPONSORED_OUTCOME] = "provider-finalized" if finalized else "provider"
+    return response
 
 
 def enter_call(request: Request, caller: Caller) -> None:
@@ -525,6 +529,15 @@ def enter_call(request: Request, caller: Caller) -> None:
     )
 
 
+def note_call_exit(request: Request, exc: CallEnded) -> None:
+    request.state.call_ref = exc.call_ref
+    request.state.call_cost_micro = exc.cost_micro
+    request.state.call_audited = True
+    request.state.idem_claim = None
+    if exc.failure_kind:
+        request.state.call_failure_kind = exc.failure_kind
+
+
 async def run_call_input(request: Request, call_input: CallInput, *, finish) -> Response:
     """`run_call` for an HTTP request: `finish(request, result)` makes the response, and an exit
     without an answer, already recorded, becomes the exception its handler answers."""
@@ -536,12 +549,7 @@ async def run_call_input(request: Request, call_input: CallInput, *, finish) -> 
         return await run_call(call_input, request.app.state.http, exit_path=request.url.path,
                               traffic=org_traffic.of(request.scope), finish=respond)
     except CallEnded as exc:
-        request.state.call_ref = exc.call_ref
-        request.state.call_cost_micro = exc.cost_micro
-        request.state.call_audited = True
-        request.state.idem_claim = None
-        if exc.failure_kind:
-            request.state.call_failure_kind = exc.failure_kind
+        note_call_exit(request, exc)
         if not isinstance(exc, CallRefused):
             # Saturation answers from its own handler, a crash as Starlette's bare 500.
             raise exc.__cause__ from None

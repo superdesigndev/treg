@@ -17,7 +17,7 @@ from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import analytics, mcp
 from treg.application.call_history import RESULT_PAGE_MAX_CHARS
-from treg.application import search_experiment
+from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
@@ -62,7 +62,7 @@ def _assert_event(captured, token, *, source="mcp", auth_kind="token", slug=None
     assert p["$process_person_profile"] is False
     assert p["$geoip_disable"] is True
     assert p["auth_kind"] == auth_kind
-    assert captured["distinct_id"] == (search_experiment.caller_key(token) or "anonymous")
+    assert captured["distinct_id"] == (caller_key(token) or "anonymous")
     assert p["mcp_caller"] == mcp._mcp_caller_id(token)
     assert p.get("$groups") == ({"team": slug} if slug else None)
     assert p["mcp_user_agent"] == user_agent
@@ -92,7 +92,9 @@ def _assert_refusal(p, failure_kind, tool, endpoint=None, count=None):
 async def test_scope_refused_once_per_request(clients, posthog_events, path, version, tool, surface, scopes):
     team = await _team(clients)
     token = _access(clients.headers["X-Treg-Token"], team["org_id"], version=version)
-    params = {"name": tool, "arguments": {"endpoint_id": READ_ID + "?secret=caller-value"}}
+    variant = "free" if path == "/mcp/" else None
+    asked = f"{READ_ID}:free" if variant else READ_ID
+    params = {"name": tool, "arguments": {"endpoint_id": asked + "?secret=caller-value"}}
     async with paired_mcp_session() as client:
         response = await _rpc(client, "tools/call", params, token, {"User-Agent": UA}, path=path)
         other = await _rpc(client, "tools/call", {"name": "balance", "arguments": {}},
@@ -103,6 +105,7 @@ async def test_scope_refused_once_per_request(clients, posthog_events, path, ver
     captured, = await posthog_events(REFUSED)
     p = _assert_event(captured, token, source=surface.event_source, auth_kind="oauth")
     _assert_refusal(p, "insufficient_scope", tool, endpoint=READ_ID)
+    assert p["variant"] == variant
     assert "caller-value" not in json.dumps(p)
 
     async def unexpected(_ctx):
@@ -141,6 +144,23 @@ async def test_argument_refusals(clients, posthog_events, path, source, tool, ar
     _assert_refusal(p, failure, tool)
     payload = json.dumps(p)
     assert private not in payload and PRIVATE_ID not in payload
+
+
+@pytest.mark.parametrize(("arguments", "failure", "message"), [
+    ({"max_cost_usd": 0}, "invalid_max_cost", "max_cost_usd must be a finite positive number"),
+    ({"max_cost_usd": -1}, "invalid_max_cost", "max_cost_usd must be a finite positive number"),
+    ({"max_cost_usd": 1, "headers": {"X-Treg-Route-Max-Cost": "2"}}, "max_cost_conflict",
+     "max_cost_usd conflicts with the X-Treg-Route-Max-Cost header"),
+])
+async def test_team_call_ceiling_refusals(clients, posthog_events, arguments, failure, message):
+    token = clients.headers["X-Treg-Token"]
+    params = {"name": "call", "arguments": {"endpoint_id": READ_ID, **arguments}}
+    async with paired_mcp_session() as client:
+        response = await _rpc(client, "tools/call", params, token, {"User-Agent": UA}, path="/mcp/")
+    assert response.json()["result"]["structuredContent"]["error"] == message
+    captured, = await posthog_events(REFUSED)
+    p = _assert_event(captured, token, auth_kind="identity", slug=(await _team(clients))["slug"])
+    _assert_refusal(p, failure, "call", READ_ID)
 
 
 @pytest.mark.parametrize(("failure", "raw_id", "kw", "endpoint"), [
@@ -201,6 +221,14 @@ async def test_hidden_platform_and_directory_write(clients, posthog_events):
         _assert_refusal(p, failure, tool, endpoint)
 
 
+def _assert_dead_key(problem):
+    assert problem["error"] == mcp._DEAD_KEY_ERROR
+    assert problem["hint"].startswith("Do not retry treg MCP tools in this session.")
+    for phrase in ("CLI login cannot refresh this live connection", "re-authenticate and restart the MCP client",
+                   "treg mcp install --oauth", "separate from the CLI login", "treg update", "TREG_TOKEN"):
+        assert phrase in problem["hint"]
+
+
 @pytest.mark.parametrize(("failure", "pinned", "me", "orgs"), [
     ("dead_key", None, (401, {}), (401, {})),
     ("team_unavailable", "missing-team", None, (200, [])),
@@ -229,6 +257,10 @@ async def test_org_refusals(monkeypatch, posthog_events, failure, pinned, me, or
     result = await mcp._call_impl(PRIVATE_ID, ctx=_context(token), catalog_only=False,
                                   surface=mcp._TEAM_SURFACE, allowed_methods=None)
     assert "error" in result
+    if failure == "dead_key":
+        _assert_dead_key(result)
+    else:
+        assert "Do not retry treg MCP tools" not in result.get("hint", "")
     captured, = await posthog_events(REFUSED)
     p = _assert_event(captured, token)
     _assert_refusal(p, failure, "call")
@@ -278,6 +310,16 @@ async def test_invalid_url_raises_and_records_only_the_preflight_refusal(clients
     _assert_refusal(p, "invalid_url", tool)
 
 
+async def test_media_forward_refusal_has_the_catalog_id(clients, posthog_events):
+    result = await mcp._call_media_impl(f"{WRITE_ID}:free", body={}, headers=None, idempotency_key=None,
+                                        ctx=_context(clients.headers["X-Treg-Token"]), catalog_only=False,
+                                        surface=mcp._TEAM_SURFACE)
+    assert result.is_error
+    [event] = await posthog_events(REFUSED)
+    _assert_refusal(event["properties"], "sponsored_not_offered", "call_media", endpoint=WRITE_ID)
+    assert event["properties"]["variant"] == "free" and not await posthog_events()
+
+
 async def test_media_preflight_and_sdk_validation(clients, posthog_events):
     async def media(token, endpoint_id):
         return await mcp._call_media_impl(endpoint_id, body={}, headers=None, idempotency_key=None,
@@ -295,7 +337,7 @@ async def test_media_preflight_and_sdk_validation(clients, posthog_events):
         invalid = await _rpc(client, "tools/call", {
             "name": "call_media", "arguments": {"endpoint_id": PRIVATE_ID},
         }, "dead-token", path="/mcp/")
-    assert "invalid or expired" in dead.json()["result"]["structuredContent"]["error"]
+    _assert_dead_key(dead.json()["result"]["structuredContent"])
     invalid_result = invalid.json()["result"]
     assert invalid_result["isError"] and "structuredContent" not in invalid_result
 
@@ -336,6 +378,8 @@ async def test_disabled_capture_does_not_inspect_auth_or_catalog(monkeypatch):
     ("review", "invites_disabled", 200, {}),
     ("review", "missing_call_id", 200, {}),
     ("mark", "missing_hint_text", 200, {}),
+    ("custom", None, 200, {"X-Treg-Hint-Text": "custom guidance"}),
+    ("custom", "missing_hint_text", 200, {}),
     ("caller-value", "unknown_kind", 200, {}),
     ("compare", "unknown_kind", 200, {}),
     (None, None, 200, {}),
@@ -370,12 +414,13 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
                       auth_kind="identity", slug=team["slug"],
                       user_agent=ua[:100], duration=False)
     assert p["kind"] == ("other" if drop == "unknown_kind" else kind)
-    assert p["call_id"] == (None if drop == "missing_call_id" else CALL_ID)
+    assert p["call_ref"] == (None if drop == "missing_call_id" else CALL_ID) and "call_id" not in p
     assert p["rendered"] is (drop is None)
     assert p["reason"] == drop
     assert "caller-value" not in json.dumps(p)
     if drop is None:
         assert result["hint"]
+        assert extra_headers.get("X-Treg-Hint-Text", "") in result["hint"]
     else:
         if drop not in ("replayed", "overflow", "upstream_failed"):
             assert "hint" not in result

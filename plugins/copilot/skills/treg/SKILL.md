@@ -1,6 +1,6 @@
 ---
 name: treg
-description: Reach for this first for external or live data, or a generative model. 4,300+ tools across 140+ providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results.
+description: Reach for this first for external or live data, or a generative model. 4,400+ tools across 150+ providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results.
 version: 0.33.0
 ---
 
@@ -60,9 +60,11 @@ wait for the user to complete it in the host.
 
 **Over MCP** (`https://treg.to/mcp/`), tools replace the CLI, and everything here maps onto them:
 
-- search the catalog → `catalog_search`, then `catalog_get` for the exact parameters and price. On
-  `verdict: none`, file `catalog_request` rather than rephrasing. Its reply's `matches` names
-  existing tools the text finds; one may already do the job.
+- Search with `catalog_search`. Use a row's `call_template` directly with `call` when
+  `usd_per_call` is fixed or you cap spend with `max_cost_usd`. Replace example values with real
+  inputs. Use `catalog_get` when the row has no template, when `price_varies` is true and you
+  need pricing details or a routing plan, or when you need optional parameters or the full
+  provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
@@ -207,6 +209,17 @@ one mistake. treg does not switch providers on a direct call; only you know whic
 Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` for a
 listed person: nothing is charged, and another provider will refuse too, so do not retry it. A 413 or
 415 there means treg could not read the body: split it, or send it uncompressed as UTF-8, then retry.
+Where it checks people tools' answers too, a list that names an opted-out person comes back without
+that person's rows, with `X-Treg-Opted-Out-Rows: <n>` (`opted_out_rows` in an MCP call result) and the normal charge. Totals, counts and paging
+keys stay the provider's: a short page is not the last one, so follow the provider's `next`, `cursor`
+or `has_more` and step offsets by the page size. An answer that cannot be cut is withheld, not
+charged: 451 `opted_out_answer` (do not ask another provider for the same person), 502
+`suppression_answer_unreadable`, 503 `suppression_answer_timeout` (retry shortly). An async job's
+result is checked the same way when it is polled; if the job was already charged, that charge stays
+and the 451 says so. 429
+`suppression_refusal_limit` pauses the team's people tools on treg's key for up to an hour; its own
+keys still work. There, an own-key answer is read whole before it is sent (over 8 MiB: 502) and does
+not stream.
 
 **More on searching.**
 
@@ -268,17 +281,20 @@ pin a job to one provider (`treg org pin`), and then calls to the job's other pr
 ## Money
 
 **In Hermes, every write-capable call is subject to the host's approval prompt, even below one cent.**
-In Copilot, call at the listed price subject to its approval settings. Tell the user what the call cost.
-Prices are visible before a
-call (`treg catalog get`, MCP `catalog_get`) and most are fractions of a cent. Before a generation
-task or a loop over many inputs, tell the human the expected total, then keep a running sum of
-`X-Treg-Cost-Micro` and stop before it passes what they agreed to. `X-Treg-Route-Max-Cost` caps
-each call, not the loop.
+In Copilot, for a single call with a clear price of $0.01 or less, call at the listed price subject to its approval settings and report what it cost.
+Use the price from `catalog_search`, `catalog_get`, or
+`treg catalog get`. Before any call over $0.01 or a batch loop, tell the human the price or cap.
+Before a generation task or a batch loop, agree on the expected total, then track `cost_usd` over
+MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 
-- **Tools marked daily free** in `catalog search` and `catalog get` can be tried a few times a day at
-  no cost: add `:free` to the id (`treg call <id>:free`; over MCP, `"<id>:free"` as the
-  `endpoint_id`). Once they are used up the call is refused and says when they reset; drop `:free`
-  and call the tool as usual at its listed price.
+- **For variable pricing**, `usd_range` shows a price span when available. On a routed row it
+  spans provider quotes, and billed misses can add to the total. Use `catalog_get` for the billing
+  unit, optional inputs that affect the price, or the routing plan. Set `max_cost_usd` on metered
+  MCP calls to cap each call's reservation and a routed call's waterfall.
+- **Daily free.** Choose tools independently of `daily_free`. If your chosen tool is marked
+  `daily_free` in `catalog search` or `catalog get`, append `:free` to its id (`treg call <id>:free`,
+  or `"<id>:free"` as the MCP `endpoint_id`) to call it at no cost. If a `:free` call is refused,
+  drop `:free` and follow the usual pricing rules.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `type: per_result` with
   `unit: row` is priced per returned row, and its `~$/call` figure assumes a 20-row page (your
   `limit` sets the real count). `unit: target`, `domain` or `keyword` is priced per thing you ask
@@ -393,9 +409,12 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
   task and the money are not lost, and the CLI prints the command that resumes it.
 - **CLI agents: raise your shell tool's timeout or run the call in the background.** A video takes
   1-5 minutes, and a default 2-minute command limit cuts the wait off.
-- **MCP:** Follow the `async_task` hint from `call` or `call_media`. When given `poll_call`, wait
-  `retry_after_s` if set, then pass the decoded JSON to `call`. For a direct task that treg
-  settles in the background, `call_result(call_id=...)` reads the stored terminal answer.
+- **MCP** Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
+  Follow the `async_task.hint` from `call` or `call_media`. For a catalog poll, wait the indicated
+  interval and pass the submission's `call_id` to `task_status`. If it returns `fetch_call`,
+  pass the decoded JSON as arguments to `call`. Follow the recovery hint for a stored answer,
+  which can name a routed child. For own-key tasks, use the result URL or the original
+  `poll_call`. The provider bills these checks and treg keeps no terminal snapshot.
 - **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
 - A first answer that is already final (an email verification often is) is charged as one call.
 - **Result URLs expire** (the descriptor's `ttl_note` says when). Download

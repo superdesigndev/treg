@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Agent search bench - scores the job-first answer (the `v2` mode of MCP `catalog_search`) against
-searches agents made and what they called next, beside the pages the log served them.
+"""Agent search bench - scores the job-first answer (what MCP `catalog_search` serves while v2 runs)
+against searches agents made and what they called next, beside the lexical page.
 
     uv run --frozen python scripts/search_agent_bench.py --cases <agent.jsonl> --cache <dir> \\
         [--limit 8] [--out <run.json>] [--baseline <run.json>]
@@ -8,25 +8,20 @@ searches agents made and what they called next, beside the pages the log served 
 A case is one JSON object per line, extracted from the search log outside this repository:
 
     id, q                      the search
-    arm                        baseline | judged | interleave: the page the caller was served
-    baseline_empty             the lexical gate admitted nothing
-    baseline_ids               the lexical page, endpoint ids in order
-    judged                     the v1 judged page, [[endpoint id, p], ...] in order
     called                     the endpoint the same caller went on to call, or null
-    called_on_shown            that endpoint was on the page served
 
-The label is behaviour: `called`. It can only name what the caller was shown (the lexical and the
-v1 judged page), so it favours those two; the numbers here are a lower bound for v2, and the online
-holdout decides. The score for a labeled case:
+The label is behaviour: `called`. It can only name what the caller was shown, so it favours the
+page that was served then; the numbers here are a lower bound for any page that differs from it.
+Each case is scored on two pages, both built here: v2's, and the lexical one (`lexical`, the
+shipped ranker with no hub rows and no evidence), which is also what a keyword verdict serves.
 
   - job-hit: the called endpoint does a job the page shows (its capability is among the page's rows'),
     or is on the page itself. The main number: a v2 page lists a job's vendors by measured success
     and sends the agent to the rest through catalog_get, so the vendor it shows first is not the point.
   - hit@limit: the called endpoint is among the page's first `limit` rows.
-  - false-none: v2 answered a gap (an empty page) where the caller did call something. Read by arm:
-    on the `baseline` arm the caller never saw a judged page, so that is the counterfactual the
-    online report reads as well.
+  - false-none: v2 answered a gap (an empty page) where the caller did call something.
 
+Strata: `empty` where the lexical page is empty, `nonempty` where it is not.
 Every case counts toward the verdict distribution, the keyword fallbacks (not a task, abstained),
 tokens and latency. The judge's answers and the queries' vectors are cached on disk and the card
 vectors under `<cache>/find-vectors/`, as the find bench does (`find_bench.cached_apis`, `warm_semantic`).
@@ -50,19 +45,14 @@ from treg.application import catalog_find, catalog_search
 from treg.config import get_settings
 from treg.domain.catalog import store
 
-PAGES = ("v2", "baseline", "judged")
+PAGES = ("v2", "lexical")
 
 
 @dataclass(frozen=True)
 class Case:
     id: str
     q: str
-    arm: str
-    baseline_empty: bool
-    baseline_ids: tuple[str, ...]
-    judged: tuple[str, ...]
     called: str | None
-    called_on_shown: bool
 
 
 @dataclass
@@ -71,6 +61,7 @@ class Answer:
     reason: str
     rows: list[str]                      # the page served, endpoint ids in order
     jobs: list[str]                      # the jobs on it
+    lexical: list[str]                   # the lexical page, endpoint ids in order
     tokens_in: int | None = None
     judge_ms: int | None = None
     error: str | None = None
@@ -84,28 +75,31 @@ def load_cases(path: Path) -> list[Case]:
         if not line.strip():
             continue
         r = json.loads(line)
-        out.append(Case(id=str(r["id"]), q=r["q"], arm=r.get("arm") or "?", baseline_empty=bool(r.get("baseline_empty")),
-                        baseline_ids=tuple(r.get("baseline_ids") or ()),
-                        judged=tuple(i for i, *_ in (r.get("judged") or ())),
-                        called=r.get("called") or None, called_on_shown=bool(r.get("called_on_shown"))))
+        out.append(Case(id=str(r["id"]), q=r["q"], called=r.get("called") or None))
     return out
 
 
+async def _no_evidence(ids: list[str]) -> dict[str, dict]:
+    return {}
+
+
 async def answer(case: Case, cat: store.Catalog, limit: int) -> Answer:
-    """One search as `v2` mode serves it: recall by job and meaning, the judge under the agent's
-    budget, the page `catalog_search.serve` lays out (no hub rows, routed discovery on, no
-    evidence), the lexical page under a keyword verdict."""
+    """One search as v2 serves it: recall by job and meaning, the judge under the agent's budget,
+    the page `catalog_search.serve` lays out (no hub rows, routed discovery on, no evidence), the
+    lexical page under a keyword verdict."""
+    lexical = await catalog_search.lexical(case.q, cat, limit, observed=_no_evidence, hub=([], {}))
+    lexical_ids = [ep["id"] for ep, _ in lexical.rows]
     r = await catalog_find.recall_with_meaning(case.q, cat, _provider_display)
     found = await catalog_find.answer_v2(case.q, r.cands, cat, _provider_display,
                                          timeout_s=float(get_settings().typesafe_timeout_s),
                                          not_task=catalog_find.KEYWORD, keyword_rows=False, focus=r.focus)
     served = catalog_search.serve(found, cat, limit, hub=[], steer=True)
     if served is None:
-        rows, jobs = list(case.baseline_ids[:limit]), []
+        rows, jobs = list(lexical_ids), []
     else:
         rows, jobs = [row["ep"]["id"] for row in served[0]], [j.capability for j in served[2]]
     j = found.judgement
-    return Answer(found.verdict, found.reason, rows, jobs, tokens_in=j.tokens_in, judge_ms=j.ms, error=j.error,
+    return Answer(found.verdict, found.reason, rows, jobs, lexical_ids, tokens_in=j.tokens_in, judge_ms=j.ms, error=j.error,
                   embed_error=r.embed.error, kept=[(c.unit.id, round(p, 3)) for c, p in found.kept])
 
 
@@ -123,20 +117,16 @@ def summarize(cases: list[Case], answers: dict[str, Answer], cat: store.Catalog,
     out["verdicts"] = dict(sorted(Counter(catalog_find.verdict_label(a.verdict, a.reason) for a in answers.values()).items()))
     labeled = [c for c in cases if c.called and c.called in cat.by_id]
     out["labeled"] = len(labeled)
-    pages = {"v2": lambda c: answers[c.id].rows, "baseline": lambda c: c.baseline_ids[:limit],
-             "judged": lambda c: c.judged[:limit]}
-    for stratum, subset in (("all", labeled), ("empty", [c for c in labeled if c.baseline_empty]),
-                            ("nonempty", [c for c in labeled if not c.baseline_empty])):
+    pages = {"v2": lambda c: answers[c.id].rows, "lexical": lambda c: answers[c.id].lexical}
+    for stratum, subset in (("all", labeled), ("empty", [c for c in labeled if not answers[c.id].lexical]),
+                            ("nonempty", [c for c in labeled if answers[c.id].lexical])):
         if not subset:
             continue
         out[f"job_hit_{stratum}"] = {p: [sum(job_hit(c.called, rows(c), cat) for c in subset), len(subset)]
                                      for p, rows in pages.items()}
         out[f"hit_{stratum}"] = {p: [sum(c.called in rows(c)[:limit] for c in subset), len(subset)]
                                  for p, rows in pages.items()}
-    none = Counter(c.arm for c in labeled if answers[c.id].verdict == catalog_find.NONE)
-    by_arm = Counter(c.arm for c in labeled)
-    out["false_none"] = [sum(none.values()), len(labeled)]
-    out["false_none_by_arm"] = {arm: [none[arm], n] for arm, n in sorted(by_arm.items())}
+    out["false_none"] = [sum(answers[c.id].verdict == catalog_find.NONE for c in labeled), len(labeled)]
     out.update(judge_cost(answers.values()))
     out["embed_off"] = sum(1 for a in answers.values() if a.embed_error)
     return out
@@ -155,8 +145,7 @@ def report(run: dict, baseline: dict | None) -> None:
         h = s[f"hit_{stratum}"]
         print(f"  {stratum:<9}job-hit  " + "  ".join(f"{p} {_frac(jh[p])}" for p in PAGES))
         print(f"  {stratum:<9}hit@{s['limit']:<4} " + "  ".join(f"{p} {_frac(h[p])}" for p in PAGES))
-    print(f"  false-none         {_frac(s['false_none'])}   by arm "
-          + "  ".join(f"{k} {v[0]}/{v[1]}" for k, v in s["false_none_by_arm"].items()))
+    print(f"  false-none         {_frac(s['false_none'])}")
     print(f"  tokens in p50/p95  {s['tokens_in']['p50']}/{s['tokens_in']['p95']}   "
           f"judge ms p50/p95 {s['judge_ms']['p50']}/{s['judge_ms']['p95']}   "
           f"abstained {s['abstained']}   embed off {s['embed_off']}")
@@ -199,7 +188,7 @@ def bench(cases: list[Case], *, limit: int = 8, cache: Path | None = None, concu
     rows = {}
     for c in cases:
         a = answers[c.id]
-        row = {"q": c.q, "arm": c.arm, "baseline_empty": c.baseline_empty, "called": c.called, **asdict(a)}
+        row = {"q": c.q, "called": c.called, **asdict(a)}
         if c.called and c.called in cat.by_id:
             row["job_hit"] = job_hit(c.called, a.rows, cat)
             row["hit"] = c.called in a.rows[:limit]

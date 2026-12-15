@@ -12,29 +12,100 @@ import hashlib
 import json
 import math
 import shlex
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from urllib.parse import urlencode
 
+import httpx
 from sqlalchemy import select
 
 from .. import jsontext
 from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
+from ..domain.identity.access import Caller
+from ..infra import org_traffic
 from ..infra.db import session_maker
 from ..models import CallTask, EndUser, EndUserJob
 from ..timeutil import utcnow_naive
 from .call.evidence import _decompress_for_scan
-from .call.types import (BytesBody, CallerSnapshot, CallInput, CallOptions, ClientInfo, EmptyBody, Origin,
-                         UpstreamResponse)
+from .call.run import CallRefused, CallResult, run_call
+from .call.types import (FAILURE_KINDS, BytesBody, CallerSnapshot, CallInput, CallOptions, ClientInfo,
+                         EmptyBody, Origin, UpstreamResponse)
 
 MAX_POLL_ANSWER_BYTES = 8 * 1024 * 1024
 DEFAULT_INTERVAL_S = 10.0
 TIMED_OUT = "timed out while waiting for the async task"
 
+_DEFAULT_ORIGIN = Origin()
+_DEFAULT_CLIENT = ClientInfo()
+_DEFAULT_OPTIONS = CallOptions()
+
 _DROPPED_LOOK_HEADERS = frozenset({
     b"content-type", b"content-length", b"content-encoding", b"transfer-encoding", b"expect",
     b"accept-encoding", b"idempotency-key",
 })
+
+
+class TaskNotFound(Exception):
+    pass
+
+
+class TaskNotPollable(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class TaskLook:
+    view: dict
+    call_ref: str | None
+    stored_ref: str | None
+    routed: bool
+    refusal_kind: str | None = None
+    refusal_retry_after_s: int | None = None
+    refused: CallRefused | None = None
+
+
+def is_cap_refusal(kind: str | None) -> bool:
+    return (FAILURE_KINDS.get(kind or "", (None, None))[1] == "caller_balance_or_cap"
+            or kind == "org_endpoint_quota_exceeded")
+
+
+async def look(call_id: str, caller: Caller, upstream_client: httpx.AsyncClient, *,
+               relayed: tuple[tuple[bytes, bytes], ...] = (), origin: Origin = _DEFAULT_ORIGIN,
+               client: ClientInfo = _DEFAULT_CLIENT, options: CallOptions = _DEFAULT_OPTIONS,
+               traffic: org_traffic.Observation | None = None) -> TaskLook:
+    """Follow the caller's task once, keeping the poll and snapshot references separate."""
+    task = await find(call_id, caller.org_id, caller.membership.pinned_tags, options.end_user)
+    if task is None:
+        raise TaskNotFound(call_id)
+    if not pollable(task):
+        raise TaskNotPollable(call_id)
+    routed = task.submission_sha256 is None
+    if expired(task):
+        return TaskLook(expired_view(task), call_ref=None, stored_ref=None, routed=routed)
+
+    poll = poll_input(task, relayed, CallerSnapshot.capture(caller), origin, client, options)
+
+    async def finish(result: CallResult) -> TaskLook:
+        raw, too_large = await read_poll_answer(result.answer)
+        mk = result.context.marketplace
+        cost_micro = result.context.cost_micro if mk is not None and (mk.metered or mk.free_owned_poll) else None
+        stored_ref = mk.async_owner_call_id if mk is not None and mk.free_owned_poll else None
+        if cost_micro is None and stored_ref is not None:
+            cost_micro = 0
+        view = poll_view(task, result.answer, raw, too_large, result.context.call_ref, cost_micro=cost_micro)
+        return TaskLook(view, call_ref=result.context.call_ref, stored_ref=stored_ref, routed=routed)
+
+    try:
+        return await run_call(poll, upstream_client, exit_path=f"/tasks/{call_id}", traffic=traffic, finish=finish)
+    except CallRefused as ended:
+        failure = ended.failure
+        delay = _retry_delay(getattr(failure, "retry_after_s", None))
+        kind = getattr(failure, "kind", None)
+        retryable = (failure.status_code == 429 or failure.status_code >= 500) and not is_cap_refusal(kind)
+        view = refusal_view(task, failure.status_code, failure.detail, ended.call_ref,
+                            retry_after_s=delay, retryable=retryable)
+        return TaskLook(view, call_ref=ended.call_ref, stored_ref=None, routed=routed,
+                        refusal_kind=kind, refusal_retry_after_s=delay, refused=ended)
 
 
 async def find(call_id: str, org_id: int, pinned_tags: dict | None,
@@ -78,10 +149,24 @@ def interval(descriptor: dict) -> float:
     return float(descriptor.get("interval") or DEFAULT_INTERVAL_S)
 
 
+def _retry_delay(value: object) -> int | None:
+    if isinstance(value, str):
+        value = value.strip()
+        if not (value.isascii() and value.isdigit()):
+            return None
+        value = float(value)
+    if type(value) is int:
+        return value if value > 0 else None
+    if isinstance(value, float) and value > 0 and math.isfinite(value):
+        return math.ceil(value)
+    return None
+
+
 def retry_after(view: dict) -> str | None:
-    """`Retry-After` for an answer worth asking again: pending, or a poll the provider failed."""
+    """Whole seconds to wait before repeating a pending or transiently failed poll."""
     error = view.get("error") or {}
-    if view["state"] == "pending" or error.get("retryable"):
+    limited = error.get("by") == "provider" and error.get("http_status") == 429
+    if view["state"] == "pending" or error.get("retryable") or (limited and _retry_delay(view.get("retry_after"))):
         return str(max(1, math.ceil(view["retry_after"])))
     return None
 
@@ -106,7 +191,7 @@ def _base(task: CallTask) -> dict:
         "task_shown": asynctasks.shown(task.task_id) if pollable(task) else None,
         "state": "pending", "status": None, "status_shown": None, "billed": None, "warning": None,
         "response": None,
-        "result": None, "result_text": None, "result_url": None, "fetch_command": None,
+        "result": None, "result_text": None, "result_url": None, "fetch": None, "fetch_command": None,
         "ttl_note": None,
         "resume": _resume(task),
         "retry_after": interval(descriptor),
@@ -153,6 +238,7 @@ def _terminal(task: CallTask, document: object, response: dict) -> dict:
             return _error(view, "result_not_retrievable",
                           f"the terminal response has no {value_from!r} for result retrieval")
         else:
+            view["fetch"] = found["fetch"]
             view["fetch_command"] = asynctasks.fetch_command(found["fetch"])
         view["ttl_note"] = found["ttl_note"]
         return view
@@ -231,7 +317,7 @@ def poll_input(task: CallTask, headers: tuple[tuple[bytes, bytes], ...], caller:
         body = BytesBody(payload)
     return CallInput(method="GET" if document is None else "POST", raw_rest=target,
                      raw_headers=kept + extra, query_items=query, raw_query=urlencode(query),
-                     body=body, caller=caller, origin=origin, client=client,
+                     body=body, caller=caller, origin=origin, client=client, catalog_only=bool(poll.get("endpoint")),
                      options=replace(options, idempotency_key=None))
 
 
@@ -255,11 +341,10 @@ def _header(headers: tuple[tuple[bytes, bytes], ...], name: bytes) -> str:
 
 
 def poll_view(task: CallTask, upstream: UpstreamResponse, raw: bytes, too_large: bool,
-              poll_call_id: str) -> dict:
+              poll_call_id: str, *, cost_micro: int | None = None) -> dict:
     """A look's answer from the poll the call road made."""
     status = upstream.status
     content_type = _header(upstream.raw_headers, b"content-type")
-    cost = _header(upstream.raw_headers, b"x-treg-cost-micro")
     view = _base(task)
     if too_large:
         return _error(view, "poll_too_large",
@@ -268,7 +353,7 @@ def poll_view(task: CallTask, upstream: UpstreamResponse, raw: bytes, too_large:
     decoded = _decompress_for_scan(raw, _header(upstream.raw_headers, b"content-encoding"))
     response = {"source": "poll", "http_status": status, "content_type": content_type or None,
                 "body": _text(decoded if decoded is not None else raw, content_type),
-                "call_id": poll_call_id, "cost_micro": int(cost) if cost.isdigit() else None}
+                "call_id": poll_call_id, "cost_micro": cost_micro}
     view["response"] = response
     if status >= 400:
         try:
@@ -280,8 +365,10 @@ def poll_view(task: CallTask, upstream: UpstreamResponse, raw: bytes, too_large:
             view["status"] = pending
             view["status_shown"] = asynctasks.shown(pending)
             return view
+        if delay := _retry_delay(_header(upstream.raw_headers, b"retry-after")):
+            view["retry_after"] = delay
         return _error(view, "poll_failed", f"polling returned HTTP {status}", http_status=status,
-                      retryable=status >= 500, by="provider")
+                      retryable=status >= 500 or (status == 429 and delay is not None), by="provider")
     try:
         document = json.loads(decoded if decoded is not None else raw)
     except ValueError:
@@ -289,14 +376,17 @@ def poll_view(task: CallTask, upstream: UpstreamResponse, raw: bytes, too_large:
     return _terminal(task, document, response)
 
 
-def refusal_view(task: CallTask, status: int, detail: object, poll_call_id: str | None) -> dict:
+def refusal_view(task: CallTask, status: int, detail: object, poll_call_id: str | None, *,
+                 retry_after_s: int | None, retryable: bool) -> dict:
     """A look whose poll treg itself refused, reported as the poll's HTTP answer."""
     view = _base(task)
+    if retry_after_s is not None:
+        view["retry_after"] = retry_after_s
     view["response"] = {"source": "poll", "http_status": status, "content_type": "application/json",
                         "body": jsontext.dumps({"detail": detail}), "call_id": poll_call_id,
                         "cost_micro": None}
     return _error(view, "poll_failed", f"polling returned HTTP {status}", http_status=status,
-                  retryable=status >= 500, by="treg")
+                  retryable=retryable, by="treg")
 
 
 def encode(view: dict) -> bytes:

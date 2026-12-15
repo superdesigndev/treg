@@ -148,7 +148,9 @@ _RATE_LIMITS: dict[str, dict] = {
     "forager": {"limit": 5, "window_s": 1, "source": "policy"},
     "descovo": {"limit": 120, "window_s": 60, "source": "docs"},
     # Per account and route, shared by the account's keys; search, discover and count have their own lower buckets.
-    "datalegion": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; X-RateLimit-* headers on every call
+    # Per key, and Data Legion issues one key per product: 1,000 a minute for enrichment, the
+    # lookups and the helpers, run at 90% as Data Legion asks. RateLimit-* headers on every call.
+    "datalegion": {"limit": 900, "window_s": 60, "source": "docs"},
     "leewou": {"limit": 20, "window_s": 1, "source": "docs"},  # per key, all routes; each route has its own lower bucket
     "millionphones": {"limit": 300, "window_s": 60, "source": "docs"},  # Pro plan; RateLimit-* headers on every call
     "jobspipe": {"limit": 10, "window_s": 1, "source": "docs"},  # Builder plan; RateLimit-* headers on every call
@@ -261,6 +263,7 @@ _RATE_LIMITS: dict[str, dict] = {
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
 # operator's choice and stays.
 _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
+    "datalegion": ({"limit": 100, "window_s": 60, "source": "docs"},),
     "filtrat": ({"limit": 600, "window_s": 60, "source": "docs"},
                 {"limit": 900, "window_s": 60, "source": "docs"},
                 {"limit": 1200, "window_s": 60, "source": "docs"},
@@ -286,12 +289,12 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # Email Verifier publishes no limit; its 429s carry x-ratelimit-limit 20 per minute, far below
     # the documented 1,000/min for other APIs. A provider-wide 20/min would slow every other route.
     "contactout.people.email.verify": {"limit": 20, "window_s": 60, "source": "headers"},
-    # Data Legion allows searches and plain-English discovery 10 a minute each, against 100 for
-    # enrichment and the helpers.
-    **{f"datalegion.{name}": {"limit": 10, "window_s": 60, "source": "docs"} for name in (
-        "people.search", "people.search.natural_language",
-        "companies.search", "companies.search.natural_language",
-    )},
+    # Data Legion allows searches and plain-English discovery 50 a minute per key, run at 90%.
+    **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
+       for name in ("people.search", "people.search.natural_language")
+       for tier in ("", ".premium-no-contact", ".base-contact", ".base")},
+    **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
+       for name in ("companies.search", "companies.search.natural_language") for tier in ("", ".base")},
     # Leewou's per-key buckets a second, below its 20 for all routes.
     **{f"leewou.{name}": {"limit": limit, "window_s": 1, "source": "docs"} for name, limit in (
         ("creators.search", 3), ("creators.lookalike", 3), ("creators.profile", 5),

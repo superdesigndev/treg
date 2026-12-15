@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, unquote
 import httpx
 from fastapi import HTTPException
 
-from . import analytics
+from . import analytics, call_variant
 from .application.call.run import (
     CallCrashed,
     CallEnded,
@@ -46,7 +46,8 @@ from .infra.db import answers_db_busy, session_maker
 from .routers import call_request, sponsored_forward
 from .routers.call import _translate_call_failure
 
-_RELAYED_FROM_FORWARD = frozenset({b"content-encoding", b"content-length", b"transfer-encoding"})
+_RELAYED_FROM_FORWARD = frozenset({b"content-encoding", b"content-length", b"transfer-encoding",
+                                  call_variant.SPONSORED_OUTCOME.encode()})
 
 
 class _NeverSent(httpx.AsyncBaseTransport):
@@ -92,7 +93,7 @@ async def call(request: httpx.Request, *, credential: str, org: str, client: Cli
                                      credential=credential, org=org, client=call.client, options=call.options,
                                      origin=origin, app=app)
             if reply is not None:
-                return reply, None
+                return reply, reply.outcome.get("forward_refusal")
         return await _member_call(call, credential=credential, org=org, origin=origin, catalog_only=catalog_only,
                                   http=app.state.http)
     return await _run(request, run, client=client, end_user=end_user, catalog_only=catalog_only)
@@ -171,11 +172,23 @@ async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin
     except Exception as exc:
         if not answers_db_busy(exc):
             raise
-        capture_call_intake_failure(call.method, call.client, surface="catalog_call" if catalog_only else "call")
-        analytics.capture_fault(exc, component="db_pool")
-        return _unstarted(503, None, method=call.method, path=path, rest=call.rest, client=call.client), "db_pool"
+        return _intake_saturated(exc, call, catalog_only)
     return await _caller_call(call, CallerSnapshot.capture(member), origin=origin, catalog_only=catalog_only,
                               http=http)
+
+
+def _intake_saturated(exc: Exception, call: _Call, catalog_only: bool) -> tuple[Reply, str]:
+    capture_call_intake_failure(call.method, call.client, surface=call.traffic.surface)
+    analytics.capture_fault(exc, component="db_pool")
+    return _unstarted(503, None, method=call.method, path=call.path(catalog_only),
+                      rest=call.rest, client=call.client), "db_pool"
+
+
+async def intake_saturated(request: httpx.Request, exc: Exception, *, client: ClientInfo, catalog_only: bool) -> Reply:
+    """Record a connection refusal during MCP grant or team resolution just like one at membership."""
+    async def run(call: _Call) -> tuple[Reply, str]:
+        return _intake_saturated(exc, call, catalog_only)
+    return await _run(request, run, client=client, end_user=None, catalog_only=catalog_only)
 
 
 async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin, catalog_only: bool,
@@ -272,8 +285,17 @@ async def _sponsored(method: str, rest: str, query: bytes, relayed, body: bytes,
     finally:
         await answer.aclose()
     kept = [(name, value) for name, value in answer.headers.raw if name.lower() not in _RELAYED_FROM_FORWARD]
-    return Reply(httpx.Response(answer.status_code, headers=kept, content=content))
+    signal = answer.headers.get(call_variant.SPONSORED_OUTCOME)
+    outcome = {}
+    if signal == "db_pool" and answer.status_code == 503:
+        outcome["local_saturated"] = True
+    elif signal in ("provider", "provider-finalized"):
+        outcome = {"resolved_endpoint_id": endpoint_id, "reached_provider": True,
+                   "finalized": signal == "provider-finalized", "capability_pinned": False,
+                   "own_tool_names": frozenset()}
+    return Reply(httpx.Response(answer.status_code, headers=kept, content=content), outcome)
 
 
 def _refused_forward(refused: sponsored_forward.Refused) -> Reply:
-    return Reply(httpx.Response(refused.status, json=refused.body(), headers=refused.headers()))
+    return Reply(httpx.Response(refused.status, json=refused.body(), headers=refused.headers()),
+                 {"forward_refusal": refused.kind})

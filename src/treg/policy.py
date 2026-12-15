@@ -30,6 +30,7 @@ it silently closed. Extensions find them by feature detection
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -156,8 +157,8 @@ class SponsorBalanceContext:
 
 @dataclass(frozen=True)
 class PoolBalance:
-    """This team's sponsored calls in one pool: `left` it can make now of its daily `limit`,
-    0 <= left <= limit, limit > 0."""
+    """This team's sponsored calls in one pool: `left` today of its daily `limit`,
+    0 <= left <= limit, limit > 0. Another limit can still refuse a call; its refusal says when."""
     left: int
     limit: int
 
@@ -174,10 +175,11 @@ class SponsorRefusal:
     """No sponsored call. `status` is 400 (the endpoint is not sponsored), 403 (this team cannot get
     a sponsored call until something it can change, such as a payment, lifts it; never retried), 429
     (a limit that resets) or 503 (unavailable for now). `message` reaches the caller as written, and
-    `retry_after_s` becomes `Retry-After`."""
+    `retry_after_s` becomes `Retry-After`. `reason` is a machine label for internal telemetry only."""
     status: int
     message: str
     retry_after_s: int | None = None
+    reason: str | None = None
 
 
 class SponsorOutcome(StrEnum):
@@ -197,13 +199,14 @@ def _valid_refusal(refusal: SponsorRefusal) -> bool:
     retry = refusal.retry_after_s
     return (type(refusal.status) is int and refusal.status in SPONSOR_REFUSAL_STATUSES
             and isinstance(refusal.message, str) and bool(refusal.message.strip())
+            and (refusal.reason is None or (isinstance(refusal.reason, str) and bool(refusal.reason.strip())))
             and (retry is None or (type(retry) is int and retry >= 0 and refusal.status != 403)))
 
 
 SignupCreditHandler = Callable[[SignupCreditContext], Awaitable[CreditDecision]]
 CallAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[CallDecision]]
 SponsorAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[SponsorGrant | SponsorRefusal]]
-SponsorFinishHandler = Callable[[CallAdmissionContext, SponsorGrant, SponsorOutcome], Awaitable[None]]
+SponsorFinishHandler = Callable[..., Awaitable[None]]  # (ctx, grant, outcome) or (..., cost_micro=...)
 SponsorBalanceHandler = Callable[[SponsorBalanceContext], Awaitable[Mapping[str, PoolBalance]]]
 _NO_BALANCE: Mapping[str, PoolBalance] = MappingProxyType({})
 
@@ -215,6 +218,15 @@ class _Sponsor:
     admission: SponsorAdmissionHandler
     finish: SponsorFinishHandler
     balance: SponsorBalanceHandler
+    finish_takes_cost: bool = False
+
+
+def _takes_cost(handler: SponsorFinishHandler) -> bool:
+    try:
+        inspect.signature(handler).bind(None, None, None, cost_micro=0)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _pool_of(pools: tuple[SponsorPool, ...]) -> Mapping[str, SponsorPool]:
@@ -294,7 +306,7 @@ class PolicyRegistry:
             raise TypeError("every pool must be a SponsorPool")
         if problems := _pool_problems(pools):
             raise ValueError(f"sponsor pools are invalid: {', '.join(problems)}")
-        self._sponsor = _Sponsor(pools, _pool_of(pools), admission, finish, balance)
+        self._sponsor = _Sponsor(pools, _pool_of(pools), admission, finish, balance, _takes_cost(finish))
 
     def close_sponsored_endpoints(self, endpoint_ids: Iterable[str]) -> None:
         """Take `endpoint_ids` out of their pools for the life of the process, so nothing reads them
@@ -339,7 +351,7 @@ class PolicyRegistry:
         return self.sponsor_pool(endpoint_id) is not None
 
     async def sponsor_balance(self, ctx: SponsorBalanceContext) -> Mapping[str, PoolBalance]:
-        """The calls this team can make now per pool id, read-only. Default and failure empty: no numbers.
+        """The calls this team has left today per pool id, read-only. Default and failure empty: no numbers.
         Ask it at most once per request, never per catalog row. After a raise, a timeout, or an answer
         that took `SPONSOR_BALANCE_SLOW_S` or more, it rests `SPONSOR_BALANCE_REST_S`, answering empty,
         so a store that hangs costs one request its wait, not every request, even when the extension
@@ -378,12 +390,18 @@ class PolicyRegistry:
             return answer
         return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable")
 
-    async def sponsor_finish(self, ctx: CallAdmissionContext, grant: SponsorGrant, outcome: SponsorOutcome) -> None:
+    async def sponsor_finish(self, ctx: CallAdmissionContext, grant: SponsorGrant, outcome: SponsorOutcome,
+                             *, cost_micro: int | None = None) -> None:
         """Call once for every grant, on every path. The handler runs to its budget even when the
-        caller is cancelled, so counters a grant took are given back."""
+        caller is cancelled, so counters a grant took are given back. When the handler accepts a
+        `cost_micro` keyword argument, it receives the call's raw settled cost in the units of
+        `ctx.estimate_micro` (defaulting to `0` on `FAILED` or `ctx.estimate_micro` on `SERVED`)."""
         if self._sponsor is None:
             return
-        task = asyncio.create_task(_finish(self._sponsor.finish, ctx, grant, outcome))
+        cost = (0 if outcome is SponsorOutcome.FAILED else max(0, ctx.estimate_micro)) \
+            if cost_micro is None else max(0, int(cost_micro))
+        extra = {"cost_micro": cost} if self._sponsor.finish_takes_cost else {}
+        task = asyncio.create_task(_finish(self._sponsor.finish, ctx, grant, outcome, extra))
         _finishing.add(task)
         task.add_done_callback(_finishing.discard)
         global _unfinished
@@ -412,10 +430,10 @@ async def drain_sponsor_finishes() -> None:
 
 
 async def _finish(handler: SponsorFinishHandler, ctx: CallAdmissionContext, grant: SponsorGrant,
-                  outcome: SponsorOutcome) -> None:
+                  outcome: SponsorOutcome, extra: dict[str, int]) -> None:
     try:
         async with asyncio.timeout(SPONSOR_FINISH_BUDGET_S):
-            await handler(ctx, grant, outcome)
+            await handler(ctx, grant, outcome, **extra)
     except Exception as exc:  # noqa: BLE001 - nothing left to decide; report it
         _failed("sponsor_finish", type(exc).__name__, None, "dropped")
 

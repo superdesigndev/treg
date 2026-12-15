@@ -52,7 +52,9 @@ bodies or exception text, and never add counter dimensions from these fields.
 
 `mcp_adapter` labels `_call_impl` and `_call_media_impl`; the underlying HTTP root owns the single
 request line and counter. Adapter preflight exits and eager MCP 401 challenges log a null org and
-are not aggregated. Children (routing, verification, overflow, hub steps) never count as roots;
+are not aggregated. A sponsored forward refused by the main service supplies its `failure_kind`
+to the MCP request line without a caller lookup. Children (routing, verification, overflow, hub
+steps) never count as roots;
 direct `/hub/run`, provider-resource, arena and background work are out of scope.
 
 ## Failed child attempts

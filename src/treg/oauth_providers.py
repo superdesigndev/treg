@@ -285,6 +285,9 @@ class OAuthProvider:
     discover_nested_key: str = ""
     discover_id_field: str = "id"
     discover_label_field: str = ""
+    # Google list APIs return one page and a `nextPageToken`. A non-zero size sends `pageSize`
+    # and follows `pageToken` until the token is empty, up to DISCOVER_MAX_PAGES pages.
+    discover_page_size: int = 0
     # Some providers expose delegated assets through an agency or portfolio endpoint instead of
     # the primary account listing. `discover_extra_path` is a second listing fetched with the same
     # credential. Each row can hold primary-shaped resources at the dotted paths declared in
@@ -580,6 +583,7 @@ GOOGLE_ANALYTICS = OAuthProvider(
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
+    discover_page_size=200,  # the API maximum; the default is 50
     discover_nested_key="propertySummaries",
     discover_id_field="property",
     discover_label_field="displayName",
@@ -632,6 +636,7 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
     probe_path="/v1/accounts",
     discover_path="/v1/accounts",
     discover_key="accounts",
+    discover_page_size=20,  # the API default and maximum
     discover_id_field="name",
     discover_label_field="accountName",
 )
@@ -3872,14 +3877,15 @@ DATALEGION = OAuthProvider(
                  "Open API Keys in the dashboard, create a key and copy it."),
     setup_note=(
         "One credit is one record returned; a lookup or search that finds nothing is free, and so "
-        "are counts and the clean, validate and hash helpers. The fields and the price per credit "
-        "come from the products the team bought (Base or Premium, with or without contact data)."
+        "are the clean, validate and hash helpers. Data Legion issues one key per product, and a "
+        "key answers only its own product's tools: your key serves the products your team bought."
     ),
     auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
     category="Enrichment",
     summary=(
-        "Enrich a person or company, search people and companies by filters, SQL or a "
-        "plain-English description, count a search for free, and clean, validate or hash identifiers."
+        "Enrich a person or company, find a person's mobile, work email or personal email, search "
+        "people and companies by filters, SQL or a plain-English description, and clean, validate "
+        "or hash identifiers."
     ),
     base_url="https://api.datalegion.ai",
     docs_url="https://www.datalegion.ai/docs/introduction",

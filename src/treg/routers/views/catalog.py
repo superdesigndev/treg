@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
 
 from . import toon
 
@@ -15,10 +16,8 @@ METRICS_NOTE = ("works is the share of calls the provider answered without error
 COMPARE_NOTE = METRICS_NOTE + "; last_ok_days is measured, verified is the catalog's hand-run stamp"
 COMPARE_FIELDS = ("id", "price", "works", "calls", "hit", "p50", "last_ok_days", "verified")
 EXAMPLE_FIELDS = 40
-DAILY_FREE_NOTE = "a few calls a day at no cost, to try a tool: add :free to its id. Used up: call it without :free."
-DAILY_FREE_ROUTED_TOO = "Some providers under a treg.<job> row have it too: add --free to this search to list them."
-DAILY_FREE_ROUTED_NOTE = ("some providers under a treg.<job> row have daily free, a few calls a day at no cost: add --free "
-                          "to this search to list them, and :free to the id you call. Used up: call it without :free.")
+DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
+                   "Used up: call it without :free.")
 
 # `catalog get <id>` in the order an agent acts on it, one paragraph each.
 GET_GROUPS = [
@@ -108,8 +107,7 @@ def daily_free(offer: dict, price: str) -> str:
 
 def daily_free_terms(offer: dict, price: str) -> str:
     """`catalog get`'s daily_free line: the numbers, and what a call costs once they are used up; once
-    they are, to try `:free` again later and the paid call meanwhile. `left` can be the remainder of a
-    cap shorter than the day that the balance does not name, so the line promises no time."""
+    they are, to try `:free` again later and the paid call meanwhile."""
     left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
     by = f" (sponsored by {sponsor})" if sponsor else ""
     if left == 0:
@@ -190,9 +188,16 @@ def platform(body: dict, connected: set) -> View:
             [GET_HELP])
 
 
-def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set]) -> View:
+# The caller's output experiment arms (application.output_experiments); none, the control output, where
+# the server did not deal them (the Python CLI renders on its own side).
+CONTROL: Mapping[str, str] = MappingProxyType({})
+
+
+def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
+           arms: Mapping[str, str] = CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
-    providers the caller holds a credential for, asked only when there are results."""
+    providers the caller holds a credential for, asked only when there are results. `arms` are the
+    caller's output experiment arms."""
     added = days is not None or sort == "newest"
     only_free = bool(body.get("daily_free_only"))
     rows = body.get("results", [])
@@ -238,11 +243,8 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
         view["note"] = "ranked by keywords only (the judge did not answer)"
     if any(e.get("kind") == "routed" for e in rows):
         view["routed"] = f"a treg.<job> id {ROUTED_NOTE}; any other id is one provider"
-    sponsored_row, routed = any(e.get("daily_free") for e in rows), bool(body.get("daily_free_routed"))
-    if sponsored_row:
-        view["daily_free"] = f"{DAILY_FREE_NOTE} {DAILY_FREE_ROUTED_TOO}" if routed else DAILY_FREE_NOTE
-    elif routed:
-        view["daily_free"] = DAILY_FREE_ROUTED_NOTE
+    if any(e.get("daily_free") for e in rows):
+        view["daily_free"] = DAILY_FREE_NOTE
     help_lines.insert(0, GET_HELP)
     if body.get("total", 0) > len(rows):
         again = ([shlex.quote(query.strip())] if query.strip() else []) + (["--free"] if only_free else []) \
@@ -290,14 +292,20 @@ def hub(e: dict) -> dict:
     }
 
 
+def call_line(body: dict) -> str:
+    """The `treg call` line `catalog get` prints: the sponsored one while the offer has calls left."""
+    return (body["endpoint"].get("daily_free") or {}).get("call_template") or body["call_template"]
+
+
 def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], str | None],
-             limit: int | None, base_url: str) -> tuple[dict, list[str]]:
+             limit: int | None, base_url: str, arms: Mapping[str, str] = CONTROL) -> tuple[dict, list[str]]:
     """One catalog endpoint, everything about it. `access` is which credential would serve this
-    caller; `pinned(capability)` is the provider its team pinned, asked only where it matters."""
+    caller; `pinned(capability)` is the provider its team pinned, asked only where it matters;
+    `arms` are the caller's output experiment arms."""
     e, prov = body["endpoint"], body.get("provider") or {}
     cost = e.get("cost") or {}
     offer = e.get("daily_free")
-    template = (offer or {}).get("call_template") or body["call_template"]
+    template = call_line(body)
     if e.get("async") and "--await" not in template:
         template += " --await --timeout 900"
     routed_id = e.get("kind") == "routed"

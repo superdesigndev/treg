@@ -13,11 +13,13 @@ from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import _day_start_utc as day_start_utc
 from ..domain.identity.access import Caller
+from ..ids import PG_INT32_MAX
 from ..models import AsyncTaskRecord, CallRecord
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
 from .call import service as call_service
+from .call import suppression_answer
 
 RESULT_PAGE_MAX_CHARS = 2_097_152
 
@@ -125,13 +127,17 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
                  keep_reported_charge: str | None = None) -> dict:
     """What one of the caller's team's calls asked and what came back, the archive's copy (see
     `GET /calls/{call_id}/result`). Raises `CallNotFound`."""
+    # Row ids are 32-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
+    match = (
+        CallRecord.id == row_id
+        if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 and (row_id := int(call_id)) <= PG_INT32_MAX
+        else CallRecord.call_ref == call_id
+    )
     of_end_user = end_user_app.call_predicates(caller.org_id, end_user)
     row = (await db.execute(
         select(CallRecord)
         .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
-        .where(CallRecord.org_id == caller.org_id,
-               CallRecord.id == int(call_id) if call_id.isdigit() and len(call_id) < 19
-               else CallRecord.call_ref == call_id,
+        .where(CallRecord.org_id == caller.org_id, match,
                *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags), *of_end_user))).scalars().first()
     if row is None:
         raise CallNotFound
@@ -142,13 +148,16 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
            "stored": False, "note": None, "request": None, "response": None}
     if not row.archive_key_hash or not row.archive_content_hash:
         if row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
-            task_status = (await db.execute(
-                select(AsyncTaskRecord.status).where(
+            task_status, task_error = (await db.execute(
+                select(AsyncTaskRecord.status, AsyncTaskRecord.error).where(
                     AsyncTaskRecord.org_id == caller.org_id, AsyncTaskRecord.call_id == row.call_ref,
                     *pinned_tag_predicates(AsyncTaskRecord.tags, caller.membership.pinned_tags),
-                ))).scalar_one_or_none()
+                ))).one_or_none() or (None, None)
             if task_status == asynctasks.PENDING:
                 out["note"] = "not stored yet: the async task is still pending"
+                return out
+            if task_status == asynctasks.RELEASED and task_error == async_task_app.WITHHELD_ERROR:
+                out["note"] = _WITHHELD["opted_out"]
                 return out
             if task_status == asynctasks.RELEASED:
                 out["note"] = "not stored: the async task failed, so there is no terminal answer on file"
@@ -172,9 +181,16 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
                     text = masked.decode("utf-8")
                 except UnicodeDecodeError:
                     text = None
+                checked = await suppression_answer.check_stored(
+                    row.endpoint_id, None, status, "application/json", text)
+                if text is not None and checked.text is None:
+                    out["note"] = _WITHHELD[checked.why]
+                    return out
                 out["stored"] = True
                 out["response"] = {"status_code": status, "media_type": "application/json",
-                                   "body_text": text, "size_bytes": len(masked)}
+                                   "body_text": checked.text, "size_bytes": len(masked)}
+                if checked.removed:
+                    out["response"]["opted_out_rows"] = checked.removed
                 if offset is not None or limit is not None:
                     _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
                 return out
@@ -221,9 +237,26 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
             keep_reported_charge,
             metered=row.cost_charged_micro is not None and 200 <= row.status_code < 300,
         ).decode("utf-8")
+        checked = await suppression_answer.check_stored(
+            row.endpoint_id, out["request"], row.status_code, out["response"].get("media_type"),
+            out["response"]["body_text"])
+        if checked.text is None:
+            out.update(stored=False, request=None, response=None, note=_WITHHELD[checked.why])
+            return out
+        out["response"]["body_text"] = checked.text
+        if checked.removed:
+            out["response"]["opted_out_rows"] = checked.removed
     if offset is not None or limit is not None:
         _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
     return out
+
+
+_WITHHELD = {
+    "opted_out": ("withheld: this answer names a person who asked not to have their contact details "
+                  "shared through treg"),
+    "unchecked": ("withheld: treg could not check this answer against its people opt-out list just "
+                  "now; try again in a few seconds"),
+}
 
 
 def _page_result(out: dict, start: int, size: int) -> None:

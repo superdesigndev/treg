@@ -1341,9 +1341,9 @@ NO_BALANCE_API = {
              "the subscription balance is visible in Valyu's dashboard",
     "perplexity": "no API credit-balance endpoint in the published API reference; "
                   "the prepaid USD balance is visible in the Perplexity API console",
-    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-05); the "
-                  "credits-remaining header rides on paid routes only and counts the current "
-                  "product's credits; dashboard only",
+    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-10); the "
+                  "Credits-Remaining header rides on paid answers only, one product's key each; "
+                  "dashboard only",
     "typesafe": "no balance or usage endpoint in the published OpenAPI (checked api.typesafe.ai/openapi.json 2026-12-10); "
                 "the prepaid USD balance is visible in the TypeSafe console",
     "adyntel": "no public balance or usage endpoint in the official API reference "
