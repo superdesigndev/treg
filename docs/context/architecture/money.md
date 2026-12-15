@@ -1926,8 +1926,8 @@ upstream retry or extra ledger operation is introduced.
   own bytes, at the normal price. On overflow the aggregator's answer is checked before the child's
   settle: withheld, the child hold is released and the aggregator's spend is still recorded once
   (the budget claim's close); cut, the child settles from the aggregator's own bytes. A routed call
-  that ends on an `opted_out_answer` releases every child hold it kept open (in enforce mode an
-  upgrade's holds wait there too), so nothing is charged; a child that finished as an async job is
+  that ends on an `opted_out_answer` releases every child hold it kept open, an overflow child's
+  included (in enforce mode an upgrade's holds wait there too), so nothing is charged; a child that finished as an async job is
   charged by its task. A hub script whose output names a listed person releases its price hold;
   its steps stay charged.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
@@ -2342,6 +2342,12 @@ The overflow child (`application.call.overflow`) is an ordinary metered cycle on
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
 ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
 the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+In a routed call the overflow child is a routed child like any other: its settle is deferred
+(`DeferredSettle`, at the aggregator's charge, with `cost_source: "aggregator"` and `served_via`
+in its meta) and the router settles or releases it with the rest (`close_deferred`), so a routed
+call that fails or ends on an `opted_out_answer` charges nothing for it. The budget claim's
+correction does not wait for that close: treg paid the aggregator either way. `route._unbill`
+releases a child's `{call_ref}:overflow` hold with the child's own.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 
