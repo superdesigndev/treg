@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Treg Smart Router · Compare people and company data APIs</title>
+    <meta
+      name="description"
+      content="Compare providers for work emails, phone numbers and more. See benchmark results by task, check costs and let Treg route requests for your agent."
+    />
+    <link rel="canonical" href="{BASE}/treg-router" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/media/brand/logo.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="treg" />
+    <meta property="og:url" content="{BASE}/treg-router" />
+    <meta property="og:title" content="Treg Smart Router" />
+    <meta
+      property="og:description"
+      content="Compare people and company data APIs by accuracy, coverage and cost. Try a provider or let Treg route your next request."
+    />
+    <meta property="og:image" content="{BASE}/media/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="preload"
+      href="/media/home-v2/fonts/GeistPixel-400.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" href="/media/treg-router/benchmarks.json" as="fetch" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap"
+    />
+    <link rel="stylesheet" href="/media/treg-router/page.css" />
+    <script src="/click-id.js"></script>
+    <script src="/gtag.js"></script>
+    <script defer src="/media/treg-router/page.js"></script>
+  </head>
+  <body data-registry="{BASE}">
+<div class="navwrap">
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="/" aria-label="Treg home"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
+    <div class="links">
+      <a href="https://github.com/superdesigndev/treg" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Repo</a>
+      <a href="https://discord.gg/6mQYYfFMAn" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.61-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06c0 .02.01.04.03.05a19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.24.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6.02-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>Community</a>
+      <a href="/search?ref=treg-router-nav" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'treg-router-nav'})">Tools</a>
+      <a href="/catalog">Catalog</a>
+      {SIGN_IN_LINK}
+      <a class="candy sm" href="{START_HREF}">{START_LABEL}</a>
+    </div>
+  </nav>
+</div>
+    <section class="fusion" aria-labelledby="hero-title">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-body">
+        <h1 id="hero-title">Treg Smart Router<span>.</span></h1>
+        <p class="lead">Intelligent Routing with real world benchmark</p>
+        <div class="compare">
+          <div class="givebox">
+            <div class="wings" id="wings" aria-hidden="true"></div>
+            <div class="gb-h">
+              <span id="try-label">Try in</span>
+              <span class="agicons">
+                <img
+                  src="/media/landing/assets/claudecode-color.svg"
+                  alt="Claude Code"
+                  title="Claude Code"
+                />
+                <img src="/media/landing/assets/codex-color.svg" alt="Codex" title="Codex" />
+                <img src="/media/landing/assets/openclaw-color.svg" alt="OpenClaw" title="OpenClaw" />
+                <img src="/media/landing/assets/hermesagent.svg" alt="Hermes" title="Hermes" />
+                <img src="/media/landing/assets/opencode.svg" alt="OpenCode" title="OpenCode" />
+                <img src="/media/landing/assets/pi.svg" alt="Pi" title="Pi" />
+              </span>
+            </div>
+            <div class="gb-cmd">
+              <code id="short-prompt">Check <span id="registry-host">treg.to</span>/llms.txt and do a cost/quality benchmark test against my existing provider</code>
+              <button data-action="short-copy" aria-live="polite" title="Copy comparison prompt">copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <main>
+      <div class="bench-title" id="benchmarks">
+        <h2>Vendor Intelligent benchmark</h2>
+      </div>
+
+      <div id="load-status" role="status">
+        Loading benchmarks…
+        <a href="/catalog">Browse the catalog</a>
+      </div>
+      <div id="results" hidden>
+        <nav id="tasks" aria-label="Choose a task"></nav>
+        <div id="work">
+          <div id="controls" class="controls"></div>
+          <div class="actions">
+            <a class="btn dark agent-setup" href="{START_HREF}">Setup treg in</a>
+          </div>
+        </div>
+        <section class="tablewrap" aria-label="Benchmarks">
+          <div class="tabletop">
+            <div>
+              <h2 id="heading"></h2>
+              <p id="meta"></p>
+            </div>
+            <label class="search">
+              <i data-icon="search"></i>
+              <input type="search" placeholder="Find a vendor" id="filter" aria-label="Find a vendor" />
+            </label>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead id="head"></thead>
+              <tbody id="body"></tbody>
+            </table>
+          </div>
+          <div id="more"></div>
+          <div class="foot" id="foot"></div>
+        </section>
+        <div class="below">
+          <button data-action="audit">
+            Check your own savings
+            <i data-icon="next"></i>
+          </button>
+        </div>
+      </div>
+      <section class="proof" id="agent" aria-labelledby="agent-heading">
+        <div class="proof-heading">
+          <h2 id="agent-heading">Best people finder for agents</h2>
+          <p>LessieAI People Search Bench<br>63 scored questions · out of 100</p>
+        </div>
+        <figure class="agent-plot" aria-label="Claude Code scores by toolset">
+          <div class="plot-lines" aria-hidden="true"><span>80</span><span>60</span><span>40</span><span>20</span></div>
+          <ol class="toolsets">
+            <li style="--score:78.5%; --order:0">
+              <span class="toolset"><img src="/media/home-v2/logos/treg.svg" alt="">treg</span>
+              <span class="score-column"><b>78.5</b></span>
+            </li>
+            <li style="--score:64.6%; --order:1">
+              <span class="toolset"><img src="/media/home-v2/b/deepline.png" alt="">Deepline</span>
+              <span class="score-column"><b>64.6</b></span>
+            </li>
+            <li style="--score:60.6%; --order:2">
+              <span class="toolset"><img src="/media/home-v2/b/contextdev.png" alt="">context.dev</span>
+              <span class="score-column"><b>60.6</b></span>
+            </li>
+            <li style="--score:59.4%; --order:3">
+              <span class="toolset"><img src="/media/home-v2/p/firecrawl.svg" alt="" class="inset">Firecrawl</span>
+              <span class="score-column"><b>59.4</b></span>
+            </li>
+            <li style="--score:58.7%; --order:4">
+              <span class="toolset"><img src="/media/home-v2/b/composio.png" alt="">Composio</span>
+              <span class="score-column"><b>58.7</b></span>
+            </li>
+            <li style="--score:53.4%; --order:5">
+              <span class="toolset"><img src="/media/home-v2/b/orthogonal.png" alt="">Orthogonal</span>
+              <span class="score-column"><b>53.4</b></span>
+            </li>
+            <li style="--score:52.1%; --order:6">
+              <span class="toolset"><img src="/media/home-v2/v/clay.png" alt="" class="inset">Clay</span>
+              <span class="score-column"><b>52.1</b></span>
+            </li>
+            <li style="--score:44.5%; --order:7">
+              <span class="toolset"><img src="/media/home-v2/v/claude-code.png" alt="">Claude Code alone</span>
+              <span class="score-column"><b>44.5</b></span>
+            </li>
+          </ol>
+        </figure>
+        <div class="highlights">
+          <div><strong>+34 pts</strong><span>vs. Claude Code alone<small>44.5 → 78.5</small></span></div>
+          <div><strong>37k</strong><span>tokens per query<small>Claude Code with treg</small></span></div>
+          <div><strong>2× faster</strong><span>than Claude Code alone<small>2.8 → 1.4 min per request</small></span></div>
+        </div>
+        <p class="evidence">LessieAI People Search Bench, November 2026. A blind judge scored Claude Code with each toolset. Treg scored 78.5 on its best run and averaged 76.9 across three runs. A separate speed test compared Claude Code with and without Treg on 117 requests.</p>
+      </section>
+
+      <section class="proof" id="pricing" aria-labelledby="pricing-heading">
+        <div class="proof-heading">
+          <h2 id="pricing-heading">No subscription, Pay per call</h2>
+        </div>
+        <div class="billing">
+          <article>
+            <h3>No per-seat subscription</h3>
+            <ul class="plans">
+              <li style="--order:0"><img src="/media/home-v2/v/clay.png" alt="">Clay<span>$185<small>/mo</small></span></li>
+              <li style="--order:1"><img src="/media/home-v2/logos/apollo.svg" alt="">Apollo<span>$59<small>/mo</small></span></li>
+              <li style="--order:2"><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter<span>$49<small>/mo</small></span></li>
+              <li style="--order:3"><img src="/media/home-v2/logos/semrush.svg" alt="">Semrush<span>$139<small>/mo</small></span></li>
+              <li style="--order:4"><img src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl<span>$19<small>/mo</small></span></li>
+            </ul>
+          </article>
+          <article>
+            <span class="billing-arrow" aria-hidden="true"><i data-icon="next"></i></span>
+            <h3>Pay per call</h3>
+            <div class="receipt-frame">
+              <div class="receipt">
+                <div class="receipt-heading"><span>Example calls</span><span>Provider price</span></div>
+                <div class="roll-window">
+                  <ul id="receipt-roll">
+                    <li><span>people.enrich</span><span><img src="/media/home-v2/logos/apollo.svg" alt="">Apollo</span><data value="0.026">$0.026</data></li>
+                    <li><span>people.email.find</span><span><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.0245">$0.0245</data></li>
+                    <li><span>web.extract</span><span><img src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl</span><data value="0.005">$0.005</data></li>
+                    <li><span>web.backlinks.list</span><span><img src="/media/home-v2/p/moz.svg" alt="">Moz</span><data value="0.0067">$0.0067</data></li>
+                    <li><span>companies.enrich</span><span><img src="/media/home-v2/b/blitzapi.png" alt="">BlitzAPI</span><data value="0.001">$0.001</data></li>
+                    <li><span>google.serp.maps</span><span><img src="/media/home-v2/p/serpapi.svg" alt="">SerpApi</span><data value="0.015">$0.015</data></li>
+                    <li><span>tiktok.video.comments</span><span><img src="/media/home-v2/p/scrapecreators.svg" alt="">ScrapeCreators</span><data value="0.0019">$0.0019</data></li>
+                    <li><span>people.email.verify</span><span><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.01225">$0.01225</data></li>
+                  </ul>
+                </div>
+                <div class="receipt-sum">Total for 4 calls <b id="receipt-total">$0.0622</b></div>
+              </div>
+            </div>
+            <button id="receipt-toggle" aria-label="Pause receipt animation" hidden></button>
+          </article>
+        </div>
+        <p class="evidence">Monthly entry plans as listed in November 2026. Apollo pricing is per seat. Example call prices come from the Treg catalog on December 4, 2026.</p>
+        <div class="rate-band">
+          <h3>0% additional fee.</h3>
+          <div class="rate-line"><span aria-hidden="true">$</span><code>provider rate <b>+ $0.000 markup</b> = your price</code></div>
+          <p class="rate-note">we earn on volume pricing with vendors - not on you</p>
+        </div>
+      </section>
+    </main>
+<footer class="site-foot">
+  <div class="foot-in">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="foot-cols" aria-label="Site">
+      <div class="foot-col"><div class="lab">Explore</div>
+        <a href="/search?ref=treg-router-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'treg-router-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a></div>
+      <div class="foot-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="foot-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
+      <div class="foot-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div>
+      <div class="foot-col"><div class="lab">Community</div>
+        <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord ↗</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener">X ↗</a></div>
+    </nav>
+  </div>
+  <div class="watermark" aria-hidden="true">treg</div>
+</footer>
+    <dialog id="dialog" aria-labelledby="title">
+      <button class="iconbtn close" data-action="close" aria-label="Close"><i data-icon="x"></i></button>
+      <div id="content"></div>
+      <div class="bottom" id="vendor-action" hidden>
+        <a class="btn dark vendor-cta" href="{START_HREF}"><span id="vendor-label"></span></a>
+      </div>
+    </dialog>
+    <template id="audit-text">Compare the vendors I already pay for against Treg (treg.to) and tell me where to switch.
+
+Steps:
+
+List every external data, Saas, Service vendor my workflows use. Check skills, .env key
+names (names only, never values), memory and docs. Note which ones are dead or unused.
+For each one, get the price I actually pay. If it isn't recorded, use the
+vendor's public pricing page and label it "list price".
+Get Treg's price for the same task from treg.to/catalog, using the specific
+tool row. If Treg doesn't offer it, write "not on Treg".
+Compare at the same unit (per 1k calls, per keyword, per image). For a flat
+plan vs pay-per-call, give the break-even volume (plan fee ÷ Treg unit price).
+Output (short, I have ADHD):
+
+One line: the bottom line.
+One table: What | Vendor we use today + price | Treg price | Gap (e.g. "4x cheaper", "keep").
+"What to do": at most 3 numbered actions, biggest dollar saving first.
+One small test with a $ cap and a pass/fail rule.
+Caveats: at most 3 bullets.
+At most 1 question for me.
+Sources with the date checked.</template>
+<div class="scrim" id="signin-scrim">
+  <div class="smodal" role="dialog" aria-modal="true" aria-label="Sign in">
+    <button class="cls" id="signinClose" aria-label="Close">✕</button>
+    <h3>Sign in to treg</h3>
+    <p>first sign-in creates your account</p>
+    <a class="pill dark" href="/auth/github" style="text-decoration:none">Continue with GitHub</a>
+    <a class="pill" href="/auth/google" style="text-decoration:none">Continue with Google</a>
+    <div class="div">or email a code</div>
+    <div id="em-step1">
+      <input id="em-input" aria-label="Email" type="email" data-captcha="email_start" placeholder="you@work.com"/>
+      <button class="pill" id="em-btn1">Email me a sign-in code</button>
+    </div>
+    <div id="em-step2" style="display:none">
+      <input id="em-code" aria-label="Sign-in code" inputmode="numeric" placeholder="6-digit code"/>
+      <button class="pill dark" id="em-btn2">Sign in</button>
+    </div>
+    <div class="err" id="em-err" role="status"></div>
+  </div>
+</div>
+<script src="/captcha.js" defer></script>
+<script src="/media/compare/signin.js" defer></script>
+<script src="/sitetrack.js"></script>
+<script src="/media/signin-sso.js" defer></script>
+
+  </body>
+</html>

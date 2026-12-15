@@ -197,3 +197,70 @@ async def test_claude_connector_and_plugin_pages_point_new_setups_at_team_mcp(cl
     assert f"<code>{base}/mcp/</code>" in connector.text
     assert f"<code>{base}/mcp/v2/</code>" in connector.text
     assert f"<code>{base}/mcp/</code>" in plugin.text
+
+
+async def test_smart_router_landing(clients: AsyncClient):
+    page = await clients.get("/treg-router")
+    assert page.status_code == 200
+    base = get_settings().public_url.rstrip("/")
+    assert f'rel="canonical" href="{base}/treg-router"' in page.text
+    assert f'property="og:url" content="{base}/treg-router"' in page.text
+    assert "/treg-router<" in (await clients.get("/sitemap.xml")).text
+    assert "Treg Smart Router" in page.text and "Vendor Intelligent benchmark" in page.text
+    assert page.text.index('id="benchmarks"') < page.text.index('id="agent"') < page.text.index('id="pricing"')
+    footer = page.text.split('<footer class="site-foot">')[1].split("</footer>")[0]
+    for link in ("/catalog", "/tutorial", "/privacy", "/compare", "https://x.com/treg_ai"):
+        assert f'href="{link}"' in footer
+    assert 'href="/catalog"' in page.text and 'href="/app?ref=treg-router"' in page.text
+    assert 'id="signin-scrim"' in page.text and 'src="/media/compare/signin.js"' in page.text
+    assert "data:image" not in page.text
+    for asset in set(re.findall(r'(?:src|href)="(/media/[^"]+)"', page.text)):
+        assert (await clients.get(asset)).status_code == 200, asset
+    cached = await clients.get("/treg-router", headers={"If-None-Match": page.headers["etag"]})
+    assert cached.status_code == 304
+
+
+async def test_smart_router_header_follows_session(clients: AsyncClient, monkeypatch):
+    from treg.routers import web
+
+    async def signed_in(token, db):
+        return object() if token == "signed-in" else None
+
+    monkeypatch.setattr(web, "_user_from_session", signed_in)
+    anonymous = await clients.get("/treg-router")
+    assert ">Sign in</a>" in anonymous.text and ">Setup</a>" in anonymous.text
+    assert 'class="btn dark agent-setup" href="/app?ref=treg-router"' in anonymous.text
+    assert 'class="btn dark vendor-cta" href="/app?ref=treg-router"' in anonymous.text
+    page = await clients.get("/treg-router", headers={
+        "Cookie": "treg_session=signed-in", "If-None-Match": anonymous.headers["etag"],
+    })
+    assert page.status_code == 200 and 'href="/app">Open dashboard</a>' in page.text
+    assert ">Sign in</a>" not in page.text and ">Setup</a>" not in page.text
+    assert 'class="btn dark agent-setup" href="/app"' in page.text
+    assert 'class="btn dark vendor-cta" href="/app"' in page.text
+    assert "Cookie" in page.headers["vary"] and "private" in page.headers["cache-control"]
+
+
+async def test_smart_router_benchmark_snapshot(clients: AsyncClient):
+    response = await clients.get("/media/treg-router/benchmarks.json")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+    snapshot = response.json()
+    assert [task["cap"] for task in snapshot["jobs"]] == [
+        "people.email.find", "people.email.find.personal", "people.phone.find",
+        "people.search", "people.enrich", "companies.search", "companies.enrich",
+    ]
+    catalog = catalog_store.load()
+    for task in snapshot["jobs"]:
+        assert catalog.by_id["treg." + task["cap"]]["kind"] == "routed"
+        assert task["boards"]
+        for board in task["boards"]:
+            rows = board["rows"]
+            assert rows
+            featured = [row["v"] for row in rows if row["top"]]
+            assert len(set(featured)) == len(featured) == min(10, len({row["v"] for row in rows}))
+            for row in rows:
+                assert row["v"] in snapshot["names"]
+                assert (WEB / "logos" / (row["v"] + ".svg")).is_file()
+                if not row["top"]:
+                    assert set(row) <= {"v", "e", "c", "top"}

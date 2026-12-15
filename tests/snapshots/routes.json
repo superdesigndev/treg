@@ -1304,6 +1304,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "treg_router_page",
+    "path": "/treg-router"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "people_search_page",
     "path": "/people-search"
   },
