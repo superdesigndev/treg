@@ -2707,8 +2707,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     raise
             if outcome is not None and outcome.failure is not None:
                 _capture(pending)
-                request.state.call_cost_micro = 0
-                raise outcome.failure
+                kept = charged if outcome.withheld and mk.deferred is None else 0
+                request.state.call_cost_micro = kept
+                raise suppression_answer.charged_before(outcome.failure) if kept else outcome.failure
             if outcome is not None and outcome.served and outcome.response is not None:
                 await response.close()
                 response, body, charged = outcome.response, outcome.body, charged + outcome.charged_micro

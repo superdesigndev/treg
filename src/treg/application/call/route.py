@@ -1421,10 +1421,11 @@ def _errored(errored: list, call_ref: str, attempt: Attempt) -> Attempt:
 
 def _unbill(pending: list, call_ref: str) -> bool:
     """The caller pays nothing for this child: its deferred hold, if it left one, is released with
-    the others rather than settled (`close_deferred` closes each exactly once). True when it had one."""
+    the others rather than settled (`close_deferred` closes each exactly once), its overflow
+    child's (`{call_ref}:overflow`) too. True when it had one."""
     found = False
     for item in pending:
-        if item.call_id == call_ref and item.billable:
+        if item.call_id in (call_ref, f"{call_ref}:overflow") and item.billable:
             item.billable = False
             found = True
     return found

@@ -42,21 +42,39 @@ _NAMES = ("The provider's answer names a person who has asked not to have their 
 _OWN_KEY = "treg did not charge you, but this call used your own key, so your provider may have."
 
 
-def _detail(kind: str, own_key: bool) -> dict:
+_CHARGED_BEFORE = ("treg did not charge you for it, but the failed attempt before it was billed and "
+                   "stays charged.")
+
+
+def _detail(kind: str, own_key: bool, charged_before: bool = False) -> dict:
     if kind == "opted_out_answer":
         message = (f"{_NAMES} treg withheld the whole answer. {_OWN_KEY}" if own_key else
+                   f"{_NAMES} treg withheld the whole answer. {_CHARGED_BEFORE} "
+                   "Do not ask another provider for the same person." if charged_before else
                    f"{_NAMES} treg withheld the whole answer and did not charge you. "
                    "Do not ask another provider for the same person.")
     elif kind == "suppression_answer_unreadable":
         mib = _PLATFORM_BODY_MAX >> 20
         reason = ("treg could not read this answer to check it against its people opt-out list: it is "
                   f"over {mib} MiB, compressed in a way treg cannot open, or not text.")
-        message = f"{reason} treg withheld it. {_OWN_KEY}" if own_key else f"{reason} treg withheld it and did not charge you."
+        message = (f"{reason} treg withheld it. {_OWN_KEY}" if own_key else
+                   f"{reason} treg withheld it. {_CHARGED_BEFORE}" if charged_before else
+                   f"{reason} treg withheld it and did not charge you.")
     else:
         reason = "treg could not finish checking this answer against its people opt-out list in time."
         message = (f"{reason} treg withheld it. {_OWN_KEY} Try again in a few seconds." if own_key else
+                   f"{reason} treg withheld it. {_CHARGED_BEFORE} Try again in a few seconds."
+                   if charged_before else
                    f"{reason} treg withheld it and did not charge you. Try again in a few seconds.")
     return {"error": kind, "message": message}
+
+
+def charged_before(exc: CallFailure) -> CallFailure:
+    """`exc`, a withheld answer on treg's key, told that an earlier attempt of the same call stays
+    charged (a direct attempt the provider billed before overflow served the withheld answer)."""
+    if exc.kind in REFUSALS and isinstance(exc.detail, dict):
+        exc.detail = {**exc.detail, "message": _detail(exc.kind, False, charged_before=True)["message"]}
+    return exc
 
 
 def opted_out(own_key: bool) -> CallFailure:

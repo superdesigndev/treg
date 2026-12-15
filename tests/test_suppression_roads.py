@@ -17,8 +17,8 @@ from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import Hold, HubRun, HubTool, LedgerEntry, OverflowSpend
 
-from test_capacity_overflow import _orthogonal, _route, _rows
-from test_marketplace_call import EP, EP_MICRO, _balance, _fake_relay, platform_on  # noqa: F401
+from test_capacity_overflow import _exhausted, _orthogonal, _route, _rows
+from test_marketplace_call import EP, EP_CALL, EP_CALL_MICRO, EP_MICRO, _balance, _fake_relay, platform_on  # noqa: F401
 from test_mcp import _call_tool, mcp_session
 from test_route_verify import _bb, _relay, verifiers_on  # noqa: F401
 from test_suppression_answer import JANE, ONE_PERSON, PEOPLE, WITHOUT_JANE
@@ -118,6 +118,24 @@ async def test_a_withheld_overflow_answer_releases_the_child_and_records_the_spe
     assert again.status_code == 451 and len(direct) == 1 and len(asked) == 1
 
 
+async def test_a_withheld_overflow_answer_after_a_billed_direct_attempt_says_it_stays_charged(
+        clients, overflow_on, monkeypatch):
+    # A per-call row bills a rejection the provider reports charging for; the trigger is forced
+    # because no provider is known to bill an answer that also reads as treg's capacity failure.
+    await _block(*JANE)
+    monkeypatch.setitem(catalog_store.load().by_id[EP_CALL], "people_data", True)
+    await _route(endpoint_id=EP_CALL, provider="scrapecreators", path="/v1/facebook/group")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(400, b'{"success":false,"credits_charged":1}'))
+    monkeypatch.setattr(O, "_trigger", lambda *a: "burst")
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, _envelope(json.loads(ONE_PERSON)))], []))
+    before = await _balance(clients)
+    r = await clients.get(f"/call/{EP_CALL}", params={"group_id": "1"})
+    assert r.status_code == 451, r.text
+    message = r.json()["detail"]["message"]
+    assert "and did not charge you" not in message and "stays charged" in message
+    assert r.headers["X-Treg-Cost-Micro"] == str(before - await _balance(clients)) == str(EP_CALL_MICRO)
+
+
 # --- routed: an answer withheld on any child ends the whole call ---
 
 async def test_a_withheld_child_ends_the_routed_call_even_after_a_kept_answer(clients, enforce, verifiers_on, monkeypatch):
@@ -151,6 +169,65 @@ async def test_a_routed_answer_adds_up_the_rows_its_children_lost(clients, enfor
     assert r.status_code == 200, r.text
     assert seen == ["tomba", "hunter"]
     assert r.headers["X-Treg-Opted-Out-Rows"] == "3"
+
+
+async def _tomba_through_overflow(monkeypatch, asked: list) -> None:
+    """treg's own tomba account is out, so the routed call's first child is served by overflow."""
+    await _route(endpoint_id="tomba.people.email.find", provider="tomba", method="GET", path="/v1/email-finder")
+    await _exhausted("tomba")
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, _envelope(TOMBA_HIT[1]))], asked))
+
+
+async def test_a_routed_call_withheld_after_an_overflow_child_charges_nothing(
+        clients, overflow_on, verifiers_on, monkeypatch):
+    await _block("email", "jane.alt@example.com")
+    asked, seen = [], []
+    await _tomba_through_overflow(monkeypatch, asked)
+    other = (200, {"data": {"email": "jane.alt@example.com", "score": 90, "verification": {"status": "valid"}}})
+    monkeypatch.setattr(call_service, "relay", _relay({"hunter": [other]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={"X-Treg-Route-Confirm": "true"})
+    assert r.status_code == 451, r.text
+    assert "did not charge you" in r.json()["detail"]["message"]
+    assert len(asked) == 1 and seen == ["hunter"]
+    assert await _balance(clients) == before and await _holds() == []
+    ref = r.headers["X-Treg-Call-Id"]
+    assert await _entries() == sorted([("reserve", f"{ref}:r0:overflow"), ("release", f"{ref}:r0:overflow"),
+                                       ("reserve", f"{ref}:r1"), ("release", f"{ref}:r1")])
+    (spend,) = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 3_000), "treg paid the aggregator: recorded once"
+
+
+async def test_a_routed_call_answered_after_an_overflow_child_charges_it_once(
+        clients, overflow_on, verifiers_on, monkeypatch):
+    await _block("email", "someone.else@example.com")
+    asked, seen = [], []
+    await _tomba_through_overflow(monkeypatch, asked)
+    agree = (200, {"data": {"email": FOUND, "score": 90, "verification": {"status": "valid"}}})
+    monkeypatch.setattr(call_service, "relay", _relay({"hunter": [agree]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={"X-Treg-Route-Confirm": "true"})
+    assert r.status_code == 200, r.text
+    ref = r.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        settled = {e.call_id: e for e in (await db.execute(select(LedgerEntry))).scalars() if e.kind == "settle"}
+    child = settled[f"{ref}:r0:overflow"]
+    assert child.meta["cost_source"] == "aggregator" and child.meta["served_via"] == "overflow:orthogonal"
+    assert before - await _balance(clients) == r.json()["_treg"]["charged_micro"] > 3_000
+    assert await _holds() == []
+    assert [k for k in await _entries() if k[1] == f"{ref}:r0:overflow"] == [
+        ("reserve", f"{ref}:r0:overflow"), ("settle", f"{ref}:r0:overflow")]
+    (spend,) = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 3_000)
+
+
+def test_an_unbilled_child_takes_its_overflow_hold_with_it():
+    from treg.application.call.route import _unbill
+    from treg.application.call.settle import DeferredSettle
+
+    pending = [DeferredSettle(ref, True, 3_000, None, "", {}) for ref in ("c:r0", "c:r0:overflow", "c:r1")]
+    assert _unbill(pending, "c:r0")
+    assert [d.billable for d in pending] == [False, False, True]
 
 
 # --- the route-verify check: refused for the list, it ends the find ---
