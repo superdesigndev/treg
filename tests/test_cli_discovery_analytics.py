@@ -1,18 +1,22 @@
 """The CLI's searches and gets emit the discovery events MCP emits, with the same properties."""
 from __future__ import annotations
 
+import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event as sql_event, select
 
-from conftest import drain_background_writes
+from conftest import drain_background_writes, verified_signup
 from test_mcp_catalog_get_analytics import CHILD_ID, _get, _tool
 from test_mcp_directory import paired_mcp_session
 
+from treg.api import app
 from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
+from treg.domain.identity import session
 from treg.infra import db
 from treg.models import SearchLog
+from treg.routers.sponsored import _Credential, callers_of
 
 QUERY = "find work email"
 CLI = {"X-Treg-Client": "claude-code", "X-Treg-Client-Version": "0.0.0-test", "X-Treg-Session": "task-1"}
@@ -103,3 +107,58 @@ async def test_only_the_cli_is_recorded(clients, posthog_events):
     assert (await clients.get("/catalog/search", params={"q": QUERY})).status_code == 200
     assert (await clients.get(f"/catalog/endpoints/{CHILD_ID}")).status_code == 200
     assert await posthog_events("catalog_search_called") == await posthog_events("catalog_get_called") == []
+
+
+async def _unpinned(clients) -> tuple[dict, dict]:
+    """A signed-in CLI whose token names no team, so only a lookup could find it."""
+    account = (await verified_signup(clients, json={"email": "cli-budget@example.test"})).json()
+    token = session.make_identity(account["id"])
+    assert not session.read_identity_claims(token).get("org")
+    return account, CLI | {"X-Treg-Token": token, "X-Treg-Org": account["org"]}
+
+
+async def test_cli_events_cost_no_database_or_http_work(clients, monkeypatch, posthog_events):
+    _, headers = await _unpinned(clients)
+    statements, sent = [], []
+    original_send = httpx.AsyncClient.send
+
+    async def record_send(client, request, **kwargs):
+        sent.append(request.url.path)
+        return await original_send(client, request, **kwargs)
+
+    def record_sql(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    async def measured() -> tuple[int, list[str]]:
+        statements.clear()
+        sent.clear()
+        assert (await clients.get("/catalog/search", params={"q": QUERY, "engine": "agent"},
+                                  headers=headers)).status_code == 200
+        assert (await clients.get(f"/catalog/endpoints/{CHILD_ID}", headers=headers)).status_code == 200
+        return len(statements), sent.copy()
+
+    engines = {engine.sync_engine for engine in db._engines}
+    monkeypatch.setattr(httpx.AsyncClient, "send", record_send)
+    for engine in engines:
+        sql_event.listen(engine, "before_cursor_execute", record_sql)
+    try:
+        with monkeypatch.context() as off:
+            off.setattr(get_settings(), "posthog_key", "")
+            await measured()
+            baseline = await measured()
+            assert await measured() == baseline
+        assert await measured() == baseline
+    finally:
+        for engine in engines:
+            sql_event.remove(engine, "before_cursor_execute", record_sql)
+    events = [e for name in ("catalog_search_called", "catalog_get_called") for e in await posthog_events(name)]
+    assert len(events) == 2 and all(e["properties"]["team"] is None for e in events)
+    assert all(e["properties"]["session"] == "task-1" for e in events)
+
+
+async def test_cli_events_take_a_team_the_sponsored_cache_kept(clients, posthog_events):
+    account, headers = await _unpinned(clients)
+    await callers_of(app).get_for(_Credential(headers["X-Treg-Token"], account["org"], ""))
+    assert (await clients.get(f"/catalog/endpoints/{CHILD_ID}", headers=headers)).status_code == 200
+    (captured,) = await posthog_events("catalog_get_called")
+    assert captured["properties"]["team"] == account["org"]

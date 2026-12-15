@@ -658,10 +658,14 @@ part of the join.
   (`session.derived_key("mcp-caller")`) that stays stable across token refreshes. It also joins
   `hint_attached` and `mcp_hint_rendered`.
 - `session`, on CLI events: `X-Treg-Session`, one agent task.
-- `team`, the team slug where the server resolved it. MCP discovery uses only slugs the tool already
-  holds, so an MCP get on a per-org key names none; its team is that of any event with the same
-  `mcp_caller`. A CLI event that nothing else named resolves it through the sponsored callers'
-  cache (`routers.sponsored.remembered`).
+- `team`, the team slug where the request already holds it. Telemetry never reads the database or
+  calls a service for it, on either surface. MCP takes the OAuth grant's or an identity token's team,
+  or a slug the tool resolved for its own answer. The CLI takes a team-pinned token's team, the agent
+  search's identity, or a caller the sponsored cache already kept (`routers.sponsored.already_known`).
+  Otherwise `team` is null and the analysis takes it from another event with the same caller key:
+  any MCP event with the same `mcp_caller` (a stable digest), or a `tool_called` with the same CLI
+  `session`, which always names its team. A CLI episode that ends without a call and whose events
+  named no team stays without one.
 
 Every event about one call names it `call_ref`.
 

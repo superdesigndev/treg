@@ -349,24 +349,23 @@ def _from_cli(request: Request) -> bool:
     return bool(request.headers.get("x-treg-client-version"))
 
 
-async def _cli_asker(request: Request, db: AsyncSession, who_reads: CatalogReader,
-                     team: str | None) -> discovery_events.Asker:
-    """The CLI caller as the discovery events name it. The team is read through the sponsored
-    callers' cache (`remembered`), after `db` goes back to the pool."""
-    from .sponsored import callers_of, remembered   # sponsored imports call, which imports this module
+def _cli_asker(request: Request, who_reads: CatalogReader, team: str | None) -> discovery_events.Asker:
+    """The CLI caller as the discovery events name it. The team only where the request already
+    holds it (the search's identity, a team-pinned token, a caller the sponsored cache kept): telemetry
+    never reads for it."""
+    from .sponsored import already_known, callers_of   # sponsored imports call, which imports this module
 
     kind, pinned = discovery_events.auth_kind(who_reads.credential)
-    if not (team or pinned) and not who_reads.anonymous:
-        await db.close()
-        known = await remembered(who_reads, callers_of(request.app))
-        team = known[0].org.slug if known is not None else None
-    return discovery_events.Asker(source="cli", auth_kind=kind, team=team or pinned,
+    team = team or pinned
+    if not team and (known := already_known(who_reads, callers_of(request.app))) is not None:
+        team = known[0].org.slug
+    return discovery_events.Asker(source="cli", auth_kind=kind, team=team,
                                   session=request.headers.get("x-treg-session"))
 
 
-async def _cli_search_event(request: Request, db: AsyncSession, who_reads: CatalogReader, out: dict | None,
-                            meta: dict, *, started: float, q: str, sort: str, added_within_days: int | None,
-                            free: bool, outcome: str) -> None:
+def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | None, meta: dict, *,
+                      started: float, q: str, sort: str, added_within_days: int | None, free: bool,
+                      outcome: str) -> None:
     if not (analytics.enabled() and _from_cli(request)):
         return
     try:
@@ -379,7 +378,7 @@ async def _cli_search_event(request: Request, db: AsyncSession, who_reads: Catal
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
             baseline_empty=meta.get("baseline_empty"))
-        asker = await _cli_asker(request, db, who_reads, meta.get("team"))
+        asker = _cli_asker(request, who_reads, meta.get("team"))
         discovery_events.capture(discovery_events.SEARCH_EVENT, who_reads.credential, asker, props)
     except Exception:
         logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
@@ -393,8 +392,8 @@ def _call_line_variant(body: dict) -> str | None:
         return None
 
 
-async def _cli_get_event(request: Request, db: AsyncSession, who_reads: CatalogReader, endpoint_id: str,
-                         body, status_code: int, started: float) -> None:
+def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str, body, status_code: int,
+                   started: float) -> None:
     if not (analytics.enabled() and _from_cli(request)):
         return
     try:
@@ -416,7 +415,7 @@ async def _cli_get_event(request: Request, db: AsyncSession, who_reads: CatalogR
             outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
             raw_ep=raw_ep, variant=variant,
             call_template_variant=_call_line_variant(body) if outcome == "ok" and raw_ep is not None else None)
-        asker = await _cli_asker(request, db, who_reads, None)
+        asker = _cli_asker(request, who_reads, None)
         discovery_events.capture(discovery_events.GET_EVENT, who_reads.credential, asker, props)
     except Exception:
         logging.getLogger("treg.catalog").warning("get event not captured", exc_info=True)
@@ -454,15 +453,14 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
         out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
                                            engine, free, observations, db, callers_of(request.app), meta=meta)
     except HTTPException as exc:
-        await _cli_search_event(request, db, who_reads, None, meta, started=started, q=q, sort=sort,
-                                added_within_days=added_within_days, free=free,
-                                outcome="invalid_option" if exc.status_code == 400 else "error")
+        _cli_search_event(request, who_reads, None, meta, started=started, q=q, sort=sort,
+                          added_within_days=added_within_days, free=free,
+                          outcome="invalid_option" if exc.status_code == 400 else "error")
         raise
     if private:
         _private(response)
-    await _cli_search_event(request, db, who_reads, out, meta, started=started, q=q, sort=sort,
-                            added_within_days=added_within_days, free=free,
-                            outcome="ok" if out["results"] else "empty")
+    _cli_search_event(request, who_reads, out, meta, started=started, q=q, sort=sort,
+                      added_within_days=added_within_days, free=free, outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")
     if out["results"] and (row := client_notice.legacy_search_row(
             request.headers, token or client_ip.of(request),
@@ -854,11 +852,11 @@ async def catalog_endpoint(
         answer, private = await endpoint_answer(endpoint_id, who_reads, observations, db,
                                                 callers_of(request.app))
     except HTTPException as exc:
-        await _cli_get_event(request, db, who_reads, endpoint_id, exc.detail, exc.status_code, started)
+        _cli_get_event(request, who_reads, endpoint_id, exc.detail, exc.status_code, started)
         raise
     if private:
         _private(response)
-    await _cli_get_event(request, db, who_reads, endpoint_id, answer, 200, started)
+    _cli_get_event(request, who_reads, endpoint_id, answer, 200, started)
     return answer
 
 
