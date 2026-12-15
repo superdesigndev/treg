@@ -4089,8 +4089,8 @@ FIRMABLE = OAuthProvider(
         "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
     ),
     setup_note=(
-        "Every credit is $0.25. A company or person profile is 1 credit, a tech stack up to 5, "
-        "AI adoption 1 per 5 companies and a yes/no answer 1 per 25."
+        "Company or person profile $0.25, tech stack $2.00, AI adoption $0.25 "
+        "(with evidence $3.00), yes/no answer $0.0625 (with reasoning $0.125)."
     ),
     auth_uri="", token_uri="",
     scopes={},
