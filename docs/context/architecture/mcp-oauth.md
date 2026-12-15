@@ -141,7 +141,10 @@ of the internal forward header have no effect on attribution. V2 keeps its exist
 
 When treg refuses a catalog call for a wrong HTTP method, the team `call` hint names the
 endpoint's method and tells the caller to keep its original arguments without attaching an
-example template. For a bad parameter, the team `call` tool returns a `call_template` when the
+example template. For a bad parameter, the team hint leads with the failing field and the catalog's
+constraint in MCP arguments. It names missing and undeclared fields, including any declared
+move to a nested field. Long lists are abbreviated. For a query-only POST, omitting both
+`params` and `body` sends no body. The team `call` tool returns a `call_template` when the
 template covers the required path/body parameters. The retry keeps the original `:free` variant.
 Rows needing a team label, caller email, headers, or omitted path/body parameters fall back to
 `catalog_get`. V2 points to `catalog_get`

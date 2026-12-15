@@ -525,12 +525,15 @@ child's adapter-built request through these checks (`_query_refusal`, `_body_ref
 Rules that refused before the parameter check refuse in either mode. `strict_query` GET and query-only POST rows
 (`_enforce_catalog_query`) reject bodies, undeclared or duplicate query parameters, missing required
 inputs and values outside a declared enum; declared path placeholders pass and are consumed.
+Their 400 detail carries the first failed parameter and rule in `constraint`, with the declared
+choices, missing names or undeclared and accepted names where applicable.
 `strict_body` and `body_allowlist` rows (`_enforce_strict_body`) require one JSON object body and
 hold its arrays to their item enum and count; `body_allowlist` rows also reject undeclared top-level
 fields and missing required ones, hold each declared scalar to its type, enum and numeric bounds, and
-may require all or any named item fields of an array of objects. Scalar refusals name the declared
-type, allowed values or bound without echoing the submitted value. A refusal of an undeclared or
-missing field names the keys, lists the fields the row takes with their notes (`accepted`), and, for
+may require all or any named item fields of an array of objects. Scalar and array refusals name the
+declared type, allowed values, bound or required item fields without echoing the submitted value.
+A refusal of an undeclared or missing field names the keys, lists the fields the row takes with
+their notes (`accepted`), and, for
 a refused key a nested property names in its `formerly`, where to send it (`move`), so a caller still
 on a provider's older flat body learns the nested shape from the 400. A missing object field's
 required properties are named too (`requires`). A property of the same name

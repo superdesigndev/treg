@@ -422,7 +422,7 @@ def _set_caller_max_cost(request, mk: MarketplaceCall) -> None:
         mk.max_cost_micro = int(round(float(raw) * 1_000_000))
     except (ValueError, OverflowError) as exc:
         raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
-                               detail=f"{routed.MAX_COST_HEADER} must be a USD number, got {raw!r}") from exc
+                               detail=f"{routed.MAX_COST_HEADER} must be a USD number") from exc
 
 
 def _provider_ceiling_micro(caller_micro: int) -> int:

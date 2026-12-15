@@ -2691,6 +2691,12 @@ async def catalog_get(endpoint_id: str, ctx: Context) -> TeamCatalogGetOut:
     return await _catalog_get_impl(endpoint_id, ctx, surface=_TEAM_SURFACE)
 
 
+def _mcp_argument_slots(template: catalog_store.CallTemplateParts, *, media: bool = False) -> tuple[str, str]:
+    reads_query = template.method in ("GET", "HEAD", "DELETE")
+    body = "body" if media or reads_query or template.query_params else "params"
+    return "params" if reads_query else "query", "form" if template.body_type == "multipart" else body
+
+
 def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None, *,
                        variant: str = "", media: bool = False) -> str:
     template = catalog_store.call_template_parts(ep, your_values, merge_path_params=True)
@@ -2699,9 +2705,9 @@ def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = 
         args["authorization_method"] = template.authorization_method
 
     method, query, body = template.method, template.query_params, template.body
-    reads_query = method in ("GET", "HEAD", "DELETE")
+    query_slot, body_slot = _mcp_argument_slots(template, media=media)
     if query:
-        args["params" if reads_query else "query"] = query
+        args[query_slot] = query
     if template.body_type == "multipart":
         files = template.files
         if body is not None:
@@ -2713,7 +2719,7 @@ def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = 
                 for name, spec in files.items()
             ]
     elif body is not None and method not in ("GET", "HEAD"):
-        args["body" if media or reads_query or query else "params"] = catalog_store.unflatten_dotted(body)
+        args[body_slot] = catalog_store.unflatten_dotted(body)
     if media and (headers := (ep.get("test_request") or {}).get("headers")):
         args["headers"] = headers
     return json.dumps(args, separators=(",", ":"), ensure_ascii=False)
@@ -3213,6 +3219,9 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 query_pairs += [(k, encoded) for encoded in _query_values(ep, k, v)]
 
     the_body = body if body is not None else (args if not reads_query else None)
+    # A query-only POST must not acquire an implicit JSON object on the way to the catalog.
+    if params is None and body is None and ep and ep.get("strict_query"):
+        the_body = None
     # Caller headers relay to the upstream exactly as the CLI's --header does (Google Ads'
     # login-customer-id is the canonical need) — with treg's own auth/routing headers filtered so
     # the tool's semantics stay unambiguous: the bearer on the MCP request IS the identity, and
@@ -4054,6 +4063,109 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
     return template
 
 
+def _refused_fields(fields: dict, slot: str) -> str:
+    """Prioritize corrections over the full schema and notes in the HTTP refusal."""
+    def names(keys) -> str:
+        return ", ".join(f"{slot}.{key}" for key in keys[:6]) + (", …" if len(keys) > 6 else "")
+
+    parts = []
+    if unknown := fields.get("undeclared"):
+        parts.append(f"Undeclared: {names(unknown)}.")
+    if moves := fields.get("move"):
+        parts.extend(f"Move {slot}.{name} to {slot}.{path}." for name, path in list(moves.items())[:3])
+    if missing := fields.get("missing"):
+        required = fields.get("requires") or {}
+        paths = [path for key in missing for path in required.get(key, [key])]
+        parts.append(f"Required: {names(paths)}.")
+    if unknown and "accepted" in fields:
+        accepted = list(fields["accepted"])
+        parts.append(f"Accepted: {names(accepted)}." if accepted else f"Omit `{slot}`.")
+    return " ".join(parts)
+
+
+def _text_parameter_guidance(message: str, url: str, body: str) -> tuple[str, str]:
+    """The HTTP string refusals keep their CLI spelling for existing clients."""
+    if missing := re.findall(r"--query ([^\s=]+)=<value>", message):
+        return "url", _refused_fields({"missing": missing}, url)
+    if match := re.fullmatch(r"does not accept (\S+) with (\S+); choose (.+) or remove \S+", message):
+        name, method, allowed = match.groups()
+        return "url", (f"{url}.{name} is incompatible with authorization_method={method}. "
+                       f"Choose {allowed} or omit {url}.{name}.")
+    if message.startswith("does not support "):
+        _, choice, allowed = message.partition("; choose ")
+        return "other", f"Choose authorization_method: {allowed}." if choice else "Omit authorization_method."
+    if message.startswith("requires a non-dot path segment for "):
+        return "url", f"{url}.{message.split()[-1]} must be a non-dot path segment."
+    if message.startswith("x-treg-route-"):
+        return "headers", f"headers.{message}"
+    if message.startswith("request body repeats JSON field "):
+        name = message.removeprefix("request body repeats JSON field ").strip("'")
+        return "body", f"Send {body}.{name} only once."
+    if "queryParams." in message or "pathParams." in message:
+        rewritten = (message.replace("queryParams.", url + ".")
+                     .replace("pathParams.", url + ".")
+                     .replace("body.", body + "."))
+        if rewritten.startswith("requires "):
+            rewritten = f"This endpoint {rewritten}"
+        return "url", rewritten
+    if message.startswith("takes an application/x-www-form-urlencoded body"):
+        return "body", f"Use `{body}` for URL-encoded form fields and omit the JSON content type."
+    if "body." in message:
+        return "body", message.replace("body.", body + ".")
+    if message.startswith(("requires a JSON", "expects a JSON object body", "requires a valid multipart")):
+        return "body", f"`{body}` {message}"
+    return "other", ""
+
+
+def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallTemplateParts) -> tuple[str, str]:
+    url, body = _mcp_argument_slots(parts)
+    if isinstance(detail, str):
+        return _text_parameter_guidance(detail.removeprefix(ep["id"] + " "), url, body)
+
+    fields = detail.get("constraint") or detail
+    parameter = fields.get("parameter") or ""
+    if isinstance(parameter, list):
+        parameter = ", ".join(parameter[:6])
+    root, _, name = parameter.partition(".")
+    if root in ("queryParams", "pathParams", "query", "path"):
+        kind, slot = "url", url
+    elif root == "headers":
+        kind, slot = "headers", "headers"
+    elif root == "body" or fields.get("missing") or fields.get("undeclared"):
+        kind, slot = "body", body
+    elif parameter and parameter != "authorization_method":
+        inputs = ep.get("input") or {}
+        in_url = url == "params" or any(parameter in (inputs.get(k) or {}) for k in ("queryParams", "pathParams"))
+        kind, slot = ("url", url) if in_url else ("body", body)
+        name = parameter
+    else:
+        kind, slot = "other", parameter
+
+    if fields.get("undeclared") or fields.get("missing"):
+        return kind, _refused_fields(fields, slot)
+    if parameter == "body" and fields.get("rule") == "undeclared":
+        return "query_only", ""
+
+    field = f"{slot}.{name}" if name else slot
+    if isinstance(fields.get("parameter"), list):
+        field = field.replace(f", {root}.", f", {slot}.")
+    message = detail.get("message") or ""
+    message = message.removeprefix(ep["id"] + ": ").removeprefix(ep["id"] + " ").removesuffix(" Nothing was charged.")
+    if "expected" in detail and parameter in (ep.get("team_label") or ()):
+        return kind, f"Set {field} to your team label {detail['expected']}."
+    if "expected" in detail and parameter in (ep.get("caller_email") or ()):
+        return kind, f"Use your verified email {detail['expected']} for {field} or omit it."
+    if not message and "expected" in detail:
+        message = "Expected " + catalog_params.wire(detail["expected"])
+    if parameter and parameter in message and ("." in parameter or message.startswith(parameter + " ")):
+        message = message.replace(parameter, field, 1)
+        if message.startswith(("requires ", "fixes ", "needs ")):
+            message = f"This endpoint {message}"
+    elif parameter:
+        message = f"{field}: {message}" if message else f"Check {field}."
+    return kind, message
+
+
 def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
                             surface: _SurfacePolicy, *, variant: str | None = None) -> None:
     if (r.status_code not in (400, 402) or out.get("whose_error") != "treg"
@@ -4072,32 +4184,9 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         return
 
     method = ep.get("method") or "GET"
-    slot_kind: str | None = None
-    if isinstance(detail, dict):
-        param_root = str(detail.get("parameter") or "").partition(".")[0]
-        if param_root in ("pathParams", "queryParams") or any(
-            marker in str(detail.get(key) or "") for key in ("hint", "message")
-            for marker in ("pathParams.", "queryParams.", "--query ")
-        ):
-            slot_kind = "url"
-        elif param_root == "headers":
-            slot_kind = "headers"
-        elif param_root == "body" or "omit the request body" in str(detail.get("message") or ""):
-            slot_kind = "body"
-        elif param_root == "authorization_method":
-            slot_kind = "other"
-    elif isinstance(detail, str) and detail.startswith(f"{ep['id']} "):
-        # Every HTTP 400 string prefixed with the endpoint id comes from catalog method or parameter checks.
-        if detail.endswith(f"add --method {method}"):
-            error = "method_mismatch"
-        else:
-            error = "catalog_parameter_invalid"
-            if "--query " in detail or "(a path segment)" in detail or "(a path parameter" in detail:
-                slot_kind = "url"
-            elif " body" in detail or "request body" in detail:
-                slot_kind = "body"
-            else:
-                slot_kind = "other"
+    if isinstance(detail, str) and (detail.startswith(f"{ep['id']} ") or
+                                    r.headers.get("X-Treg-Error-Code") == "catalog_parameter_invalid"):
+        error = "method_mismatch" if detail.endswith(f"add --method {method}") else "catalog_parameter_invalid"
     if error not in ("catalog_parameter_invalid", "method_mismatch"):
         return
     if error == "method_mismatch":
@@ -4109,19 +4198,26 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         )
         return
 
+    try:
+        parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+        slot_kind, reason = _parameter_guidance(ep, detail, parts)
+    except Exception:  # noqa: BLE001 - guidance must preserve the relayed answer
+        return
     if surface is _TEAM_SURFACE and (template := _recovery_call_template(ep, slot_kind, variant=variant)):
         out["call_template"] = template
         hint = "Use `call_template` for the retry arguments."
     else:
         retry_id = f"{ep['id']}:{variant}" if variant else ep["id"]
         hint = f"Use catalog_get(endpoint_id={retry_id!r}) for the retry arguments."
-    if slot_kind == "url":
+    if slot_kind == "query_only":
+        slot, _ = _mcp_argument_slots(parts)
+        hint = f"This {method} endpoint takes query parameters in `{slot}={{...}}`, not a request body. {hint}"
+    elif slot_kind == "url":
         slot = "params" if method in ("GET", "HEAD", "DELETE") else "query"
         hint = f"Send path and query parameters in `{slot}={{...}}`. {hint}"
     elif slot_kind == "headers":
         hint = f"Check the request headers in `headers={{...}}`. {hint}"
     elif slot_kind == "body":
-        parts = catalog_store.call_template_parts(ep, merge_path_params=True)
         inp_body = (ep.get("input") or {}).get("body")
         has_body_decl = bool(inp_body or (ep.get("test_request") or {}).get("body"))
         is_array = (
@@ -4144,6 +4240,9 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         else:
             kind = "JSON array" if is_array else "JSON object"
             hint = f"Send the {kind} body in `params={shape}`. {hint}"
+    if surface is _TEAM_SURFACE and reason and "--query" not in reason and "--method" not in reason:
+        reason = reason[:280].rstrip() + "…" if len(reason) > 280 else reason.removesuffix(".") + "."
+        hint = f"{reason} {hint}"
     out["hint"] = hint
 
 
