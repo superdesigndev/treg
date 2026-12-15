@@ -55,6 +55,7 @@ func Root(env *Env) *cobra.Command {
 		oauthCmd(env),
 		resourcesCmd(env),
 		auditCmd(env),
+		resultCmd(env),
 		callsCmd(env),
 		reviewCmd(env),
 		markCmd(env),

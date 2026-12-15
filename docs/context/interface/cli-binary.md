@@ -42,6 +42,7 @@ sources:
   - cli/internal/commands/mediatype.go
   - cli/internal/commands/org.go
   - cli/internal/commands/resources.go
+  - cli/internal/commands/result.go
   - cli/internal/commands/review.go
   - cli/internal/commands/root.go
   - cli/internal/commands/secret.go

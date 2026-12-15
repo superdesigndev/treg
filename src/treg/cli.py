@@ -3053,6 +3053,26 @@ def cmd_audit(args, cfg) -> None:
     print(json.dumps(rows[: args.limit], indent=2))
 
 
+_RESULT_CALL_ID = re.compile(r"[A-Za-z0-9_:-]{1,160}")
+
+
+def cmd_result(args, cfg) -> None:
+    """`treg result <call_id>`: the stored answer of one finished call, read from
+    `GET /calls/{call_id}/result`. A read of the archive's copy: no new call, nothing charged."""
+    call_id = args.call_id.strip()
+    if not _RESULT_CALL_ID.fullmatch(call_id):
+        sys.exit("treg: use the call id a call returned (X-Treg-Call-Id), a routed child call ref "
+                 "such as <call id>:r0, or the audit row id")
+    params = {}
+    if args.offset is not None:
+        params["offset"] = args.offset
+    if args.limit is not None:
+        params["limit"] = args.limit
+    with _client(cfg) as c:
+        r = c.get(f"/calls/{quote(call_id, safe=':')}/result", params=params or None)
+    _show(r)
+
+
 def cmd_run(args, cfg) -> None:
     """`treg run <tool> -- <args>` dispatcher over two execution tiers:
       --local  (default): run the CLI on THIS machine; the credential is isolated under the treg-run user.
@@ -6249,6 +6269,7 @@ HELP_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     ("TEAM MANAGEMENT", [
         ("audit", "Who called/ran what, when, and the result."),
+        ("result", "Read the stored answer of one finished call by its call id."),
         ("org", "Manage teams (orgs): create, switch, invite, members, join, leave."),
         ("invites", "List invites addressed to your email."),
         ("accept", "Accept an invite addressed to your email."),
@@ -6637,6 +6658,18 @@ def build_parser() -> argparse.ArgumentParser:
     aug.add_argument("--calls", action="store_true", help="only proxy calls (what `treg calls` showed)")
     aug.add_argument("--runs", action="store_true", help="only CLI runs, both tiers (what `treg runs` showed)")
     au.set_defaults(fn=cmd_audit)
+
+    rs = mk(sub, "result", "Read the stored answer of one finished call by its call id, without calling again.",
+            "treg result 0123abcd...                  # the call id `treg call` printed on stderr",
+            "treg result 0123abcd...:r0               # a routed call's child, listed by `treg result <call id>`",
+            "treg result CALL_ID --offset 20000 --limit 20000   # the next page of a long answer")
+    rs.add_argument("call_id", help="the call id from `X-Treg-Call-Id` or `treg audit --calls` (call_ref), "
+                                   "a routed child call ref, or the audit row id")
+    rs.add_argument("--offset", type=int, default=None,
+                    help="read a page: start at this character of the answer (default: the whole answer)")
+    rs.add_argument("--limit", type=int, default=None,
+                    help="read a page: at most this many characters (default: the whole answer)")
+    rs.set_defaults(fn=cmd_result)
 
     ca = alias(sub, "calls", "(alias) the proxy-call half of `treg audit`.")
     _limit_arg(ca, "calls"); ca.set_defaults(fn=cmd_calls)

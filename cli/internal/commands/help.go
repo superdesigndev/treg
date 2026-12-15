@@ -35,6 +35,7 @@ var helpGroups = []struct {
 	}},
 	{"TEAM MANAGEMENT", [][2]string{
 		{"audit", "Who called/ran what, when, and the result."},
+		{"result", "Read the stored answer of one finished call by its call id."},
 		{"org", "Manage teams (orgs): create, switch, join, members, agent keys."},
 		{"invites", "List invites addressed to your email."},
 		{"accept", "Accept an invite addressed to your email."},

@@ -316,6 +316,26 @@ CASES: dict[str, Case] = {
     "audit_limit": Case(["audit", "--limit", "2"], {"/calls": [Canned(200, {}, CALLS)], "/runs": [Canned(200, {}, RUNS)]}),
     "audit_calls": Case(["audit", "--calls"], {"/calls": [Canned(200, {}, CALLS)]}),
     "audit_runs": Case(["audit", "--runs", "--limit", "3"], {"/runs": [Canned(200, {}, RUNS)]}),
+    # result: the stored answer of one finished call, read by its call id
+    "result": Case(["result", "0123abcd"], {"/calls/0123abcd/result": [Canned(200, {}, json.dumps(
+        {"id": 11, "call_ref": "0123abcd", "endpoint_id": "example.search", "stored": True, "note": None,
+         "request": {"method": "GET", "url": "https://api.example.com/s", "body_text": None},
+         "response": {"status_code": 200, "media_type": "application/json", "body_text": '{"q": "caf\u00e9"}'}}
+    ).encode())]}),
+    "result_json": Case(["--json", "result", " 0123abcd "], {"/calls/0123abcd/result": [Canned(200, {}, b'{"stored": true}')]}),
+    "result_child": Case(["result", "0123abcd:r0"], {"/calls/0123abcd:r0/result": [Canned(200, {}, b'{"stored": true}')]}),
+    "result_routed_parent": Case(["result", "0123abcd"], {"/calls/0123abcd/result": [Canned(200, {}, json.dumps(
+        {"id": 10, "call_ref": "0123abcd", "stored": False, "children": [
+            {"id": 11, "call_ref": "0123abcd:r0", "endpoint_id": "example.search", "has_result": True}],
+         "note": "not stored here: a routed call's answer is its child calls'"}).encode())]}),
+    "result_page": Case(["result", "0123abcd", "--offset", "10", "--limit", "50"],
+                        {"/calls/0123abcd/result": [Canned(200, {}, b'{"stored": true}')]}),
+    "result_negative_offset": Case(["result", "0123abcd", "--offset", "-1"],
+                                   {"/calls/0123abcd/result": [Canned(422, {}, b'{"detail": []}')]}),
+    "result_not_found": Case(["result", "0123abcd"],
+                             {"/calls/0123abcd/result": [Canned(404, {"X-Treg-Error": "1"}, b'{"detail": "no call with that id"}')]}),
+    "result_bad_id": Case(["result", "a/b"]),
+    "result_help": Case(["result", "--help"], help="without calling again"),
     "audit_both": Case(["audit", "--runs", "--calls"]),
     "audit_refused": Case(["audit"], {"/calls": [Canned(200, {}, CALLS)],
                                       "/runs": [Canned(403, {"X-Treg-Error": "1"}, b'{"detail": "admins only"}')]}),
