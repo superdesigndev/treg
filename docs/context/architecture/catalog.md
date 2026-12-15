@@ -951,8 +951,14 @@ the CLI use that order while still sorting responses from older servers.
   a value is published from the 7-day window, else the 30-day one, only with at least
   `MIN_HIT_SAMPLES` hits from at least `MIN_COST_TEAMS` teams, and carries only sums (`hits`, `calls`,
   `window_days`, `computed_at`). Audit sheds rows under load, so it is a sample-based estimate,
-  never an account. Follow-up, not built: a cap on any one team's share of a window, since the team
-  floor counts teams, not how evenly they call.
+  never an account. Beside the average, the spread across teams: each team's own cost per successful
+  call (what it was charged, its charged misses included, over its successful calls; a team with
+  none is left out), then `cost_per_success_median_micro` and `cost_per_success_p90_micro` across
+  teams, each team weighted by its successful calls. The spread picks its own window the same way
+  (`distribution_window_days`, `distribution_successes`) and needs at least `MIN_HIT_SAMPLES`
+  successful calls from at least `MIN_SPREAD_TEAMS` such teams; otherwise those fields are None.
+  Follow-up, not built: a cap on any one team's share of a window, since the team floors count
+  teams, not how evenly they call.
 - Merging days weights each day's latency sample by the calls it stands for (`Tally.merge`), or the
   window's p95 would be the quiet days'. `stats.Tally` is the one shape for a day, a window and the
   live aggregate; `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.

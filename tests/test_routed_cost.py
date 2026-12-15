@@ -273,6 +273,7 @@ async def test_the_reader_publishes_the_recent_window_then_the_longer_one_then_n
     await _fold()
     cost = (await _reader_costs())[ROUTED]
     assert (cost["cost_per_hit_micro"], cost["hits"], cost["window_days"]) == (10_000, 20, 7)
+    assert _spread(cost) == (30_000, 30_000, 30, 41), "ten teams with a successful call: the 30-day window"
 
 
 async def test_the_cached_reader_serves_routed_costs_without_waiting_on_the_database(clients):
@@ -310,6 +311,60 @@ def test_the_cost_per_hit_rounds_to_the_nearest_micro_dollar():
     at = _now()
     days = [stats.CostDay(ROUTED, _day(2, at), org, 4, 4, 20_002) for org in range(1, 6)]
     assert stats.routed_costs(days, now=at)[ROUTED]["cost_per_hit_micro"] == 5_001  # 100_010 / 20 = 5_000.5
+
+
+def _spread_teams(costs_and_successes: list[tuple[int, int]], at: datetime, days_ago: int = 1,
+                  first_org: int = 1) -> list[stats.CostDay]:
+    return [stats.CostDay(ROUTED, _day(days_ago, at), org, n, n, cost * n)
+            for org, (cost, n) in enumerate(costs_and_successes, start=first_org)]
+
+
+def _spread(cost: dict) -> tuple:
+    return (cost["cost_per_success_median_micro"], cost["cost_per_success_p90_micro"],
+            cost["distribution_window_days"], cost["distribution_successes"])
+
+
+def test_the_spread_across_teams_weights_each_team_by_its_successful_calls():
+    at = _now()
+    assert stats.MIN_SPREAD_TEAMS == 10
+    even = _spread_teams([(1_000 * i, 2) for i in range(1, 11)], at)
+    assert _spread(stats.routed_costs(even, now=at)[ROUTED]) == (5_000, 9_000, 7, 20)
+    one_busy = _spread_teams([(1_000 * i, 1) for i in range(1, 10)] + [(10_000, 11)], at)
+    assert _spread(stats.routed_costs(one_busy, now=at)[ROUTED])[:2] == (10_000, 10_000), \
+        "unweighted, the median would be 5_000: the busy team's eleven successful calls outweigh the rest"
+
+
+def test_a_teams_cost_per_success_carries_its_charged_misses_and_rounds_once():
+    at = _now()
+    days = _spread_teams([(1_000, 1)] * 9, at) + [stats.CostDay(ROUTED, _day(1, at), 10, 14, 11, 49_517)]
+    cost = stats.routed_costs(days, now=at)[ROUTED]
+    assert _spread(cost)[:2] == (4_502, 4_502), \
+        "49_517 over eleven successful calls (4_501.5), its three charged misses included, rounded once"
+
+
+def test_the_spread_needs_ten_teams_with_a_successful_call():
+    at = _now()
+    nine = _spread_teams([(1_000, 3)] * 9, at)
+    misses_only = [stats.CostDay(ROUTED, _day(1, at), 10, 4, 0, 6_000)]
+    cost = stats.routed_costs(nine + misses_only, now=at)[ROUTED]
+    assert cost["cost_per_hit_micro"] == 1_222 and _spread(cost) == (None, None, None, None), \
+        "the average stands on ten teams; the spread counts only the nine with a successful call"
+    assert _spread(stats.routed_costs(_spread_teams([(1_000, 2)] * 10, at), now=at)[ROUTED])[0] == 1_000
+
+
+def test_the_spread_needs_twenty_successful_calls():
+    at = _now()
+    nineteen = _spread_teams([(1_000, 2)] * 9 + [(1_000, 1)], at)
+    assert stats.routed_costs(nineteen, now=at) == {}, "below the sample floor nothing is published"
+
+
+def test_the_spread_takes_the_longer_window_when_the_recent_one_is_thin():
+    at = _now()
+    recent = _spread_teams([(2_000, 4)] * 5, at, days_ago=1)
+    older = _spread_teams([(1_000, 2)] * 5, at, days_ago=20, first_org=6)
+    cost = stats.routed_costs(recent + older, now=at)[ROUTED]
+    assert (cost["cost_per_hit_micro"], cost["window_days"]) == (2_000, 7)
+    assert _spread(cost) == (2_000, 2_000, 30, 30), "the spread needed ten teams: the 30-day window"
 
 
 @pytest.mark.parametrize(("wait_s", "settlement_on_file", "status", "evidence"), [

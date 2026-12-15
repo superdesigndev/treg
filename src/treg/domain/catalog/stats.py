@@ -48,11 +48,12 @@ LATENCY_SAMPLE = 400
 
 EndpointObservation: TypeAlias = dict[str, int | float | None]
 ObservationSnapshot: TypeAlias = dict[str, EndpointObservation]
-RoutedCost: TypeAlias = dict[str, int | str]
+RoutedCost: TypeAlias = dict[str, int | str | None]
 RoutedCostSnapshot: TypeAlias = dict[str, RoutedCost]
 
 COST_WINDOWS = (7, 30)   # days: the recent window, then the longer one when it is too thin
 MIN_COST_TEAMS = 5       # distinct teams behind a published routed cost, so none is ever one team's
+MIN_SPREAD_TEAMS = 10    # teams with a successful call behind a published median and p90 across teams
 
 
 def decided(status_code: int, hit: bool | None, outcome: str | None,
@@ -271,12 +272,20 @@ class CostDay:
 
 
 def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> RoutedCostSnapshot:
-    """Per routed endpoint: what its logical calls were charged per hit, in integer micro-USD.
+    """Per routed endpoint, in integer micro-USD: what its logical calls were charged per hit, and
+    how that cost per successful call spreads across teams.
 
-    Everything a call was charged counts once, its misses included, over the calls that hit. The
-    first window of `COST_WINDOWS` with at least `MIN_HIT_SAMPLES` hits from at least `MIN_COST_TEAMS`
-    teams decides; an endpoint no window satisfies is left out. Only sums leave here, never a team.
-    `hits` and `calls` are the sample, `window_days` the window used and `computed_at` when.
+    The average: everything a call was charged counts once, its misses included, over the calls
+    that hit. The first window of `COST_WINDOWS` with at least `MIN_HIT_SAMPLES` hits from at least
+    `MIN_COST_TEAMS` teams decides; an endpoint no window satisfies is left out. `hits` and `calls`
+    are its sample, `window_days` its window and `computed_at` when.
+
+    The spread: each team's own cost per successful call (what it was charged over its successful
+    calls in the window; a team with none has no such cost and is left out), then the median and
+    p90 across teams, each team weighted by its successful calls (`_weighted_rank`). It has its own
+    window, the first with at least `MIN_HIT_SAMPLES` successful calls from at least
+    `MIN_SPREAD_TEAMS` such teams (`distribution_window_days`, `distribution_successes`); otherwise
+    its fields are None. Only these sums and ranks leave here, never a team.
 
     The rows are sampled evidence, not accounts: audit sheds rows under load, and only calls whose
     every attempt was metered on treg's key count (`CallRecord.route_cost_hit`)."""
@@ -286,18 +295,47 @@ def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> Rou
         by_id.setdefault(d.endpoint_id, []).append(d)
     out: RoutedCostSnapshot = {}
     for ep_id, rows in by_id.items():
+        average: RoutedCost | None = None
+        spread: RoutedCost | None = None
         for window in COST_WINDOWS:
             first = window_days(at, days=window)
-            inside = [d for d in rows if d.day >= first]
-            hits = sum(d.hits for d in inside)
-            if hits < MIN_HIT_SAMPLES or len({d.org_id for d in inside}) < MIN_COST_TEAMS:
+            teams: dict[int, list[int]] = {}
+            for d in rows:
+                if d.day >= first:
+                    t = teams.setdefault(d.org_id, [0, 0, 0])
+                    t[0], t[1], t[2] = t[0] + d.charged_micro, t[1] + d.hits, t[2] + d.calls
+            successes = sum(t[1] for t in teams.values())
+            if successes < MIN_HIT_SAMPLES:
                 continue
-            charged = sum(d.charged_micro for d in inside)
-            out[ep_id] = {"cost_per_hit_micro": (charged + hits // 2) // hits, "hits": hits,
-                          "calls": sum(d.calls for d in inside), "window_days": window,
+            if average is None and len(teams) >= MIN_COST_TEAMS:
+                charged = sum(t[0] for t in teams.values())
+                average = {"cost_per_hit_micro": (charged + successes // 2) // successes, "hits": successes,
+                           "calls": sum(t[2] for t in teams.values()), "window_days": window}
+            per_team = [((2 * c + n) // (2 * n), n) for c, n, _ in teams.values() if n]
+            if spread is None and len(per_team) >= MIN_SPREAD_TEAMS:
+                spread = {"cost_per_success_median_micro": _weighted_rank(per_team, 50),
+                          "cost_per_success_p90_micro": _weighted_rank(per_team, 90),
+                          "distribution_window_days": window, "distribution_successes": successes}
+        if average is not None:
+            out[ep_id] = {**average, **(spread or dict.fromkeys(_SPREAD_FIELDS)),
                           "computed_at": at.isoformat(timespec="seconds") + "Z"}
-            break
     return out
+
+
+_SPREAD_FIELDS = ("cost_per_success_median_micro", "cost_per_success_p90_micro",
+                  "distribution_window_days", "distribution_successes")
+
+
+def _weighted_rank(pairs: list[tuple[int, int]], pct: int) -> int:
+    """Nearest-rank percentile over `(value, weight)` pairs: the smallest value at or below which
+    lies `pct` percent of the weight. `_pct`'s rule, by weight, in integers."""
+    ordered = sorted(pairs)
+    total, seen = sum(w for _, w in ordered), 0
+    for value, weight in ordered:
+        seen += weight
+        if seen * 100 >= pct * total:
+            return value
+    return ordered[-1][0]
 
 
 class EndpointObservationReader(Protocol):
