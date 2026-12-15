@@ -1392,7 +1392,7 @@ async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(c
             org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
             org.balance_micro = 0
             org.autotopup_enabled = True
-            org.autotopup_consented_at = datetime.now(UTC)
+            org.autotopup_consented_at = datetime.now(UTC).replace(tzinfo=None)
             org.stripe_customer_id = f"cus_{org_id}"
             org.stripe_default_pm = "pm_card"
             db.add(org)
