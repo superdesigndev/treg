@@ -367,7 +367,7 @@ child, a poll, an overflow rung keep their holds. An eligible child takes like a
 its settle (`_platform_settle`) a child that bills nothing gives its take back at once, and a
 billable one hands its epoch to the parent's `deferred_settles` in a `DeferredSettle`, in the same
 step that clears it from the child, so the take always has exactly one owner. The parent finishes
-every take in `close_deferred` (`_finish_takes`) before closing the holds: queued charge when the
+every take in `close_deferred_closed` (`_finish_takes`) before closing the holds: queued charge when the
 routed call answers, give back when it fails or the child was unbilled, so a failed routed call
 still charges nothing. A take older than `hold_ttl_s()` at the close is given back, as the reaper
 releases a hold that old. The close runs in a task a second cancellation cannot stop halfway
@@ -992,7 +992,7 @@ Several closes in one transaction must use `close_holds_in_transaction` with `Ho
 claims all Hold ids in sorted order before any block or balance lock, locks all needed blocks once,
 and applies closes in Org id order. Querying blocks again after a balance update could lock a newly
 added block in reverse order. Duplicate Hold ids close once. Enter it before other money writes in
-the transaction. `close_deferred` uses it, then writes archive-use marks
+the transaction. `close_deferred_closed` uses it, then writes archive-use marks
 (`archive.note_org_uses_in_transaction`) in `(org_id, key_hash)` order in the same transaction.
 `settle_to_in_transaction` locks payer and payee Org rows in id order with `FOR NO KEY UPDATE`;
 referral payouts stage grants in Org id order. Real PostgreSQL tests exercise these compositions;

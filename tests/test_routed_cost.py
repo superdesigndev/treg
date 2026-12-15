@@ -98,6 +98,19 @@ async def test_a_multi_attempt_call_counts_once_with_everything_it_was_charged(
     assert await _cost_days() == [(SEARCH, parent.org_id, 1, 1, total)]
 
 
+async def test_a_charge_the_ledger_did_not_take_is_no_evidence(clients: AsyncClient, search_on, monkeypatch):
+    from treg.application.call import settle as call_settle
+
+    async def ledger_down(*args, **kwargs):
+        raise RuntimeError("ledger unavailable")
+
+    monkeypatch.setattr(call_settle.ledger, "close_holds_in_transaction", ledger_down)
+    r = await _search(clients, monkeypatch, {"tavily": [EMPTY], "exa": [FOUND]})
+    assert r.json()["_treg"]["outcome"] == "hit" and int(r.headers["X-Treg-Cost-Micro"]) > 0
+    parent = (await _rows(r.headers["X-Treg-Call-Id"]))[r.headers["X-Treg-Call-Id"]]
+    assert parent.route_cost_hit is None, "the holds are left to the reaper: the caller pays nothing"
+
+
 async def test_a_charged_miss_is_a_call_without_a_hit(clients: AsyncClient, search_on, monkeypatch):
     r = await _search(clients, monkeypatch, {"tavily": [EMPTY]}, **{"X-Treg-Route-Waterfall": "0"})
     assert r.json()["_treg"]["outcome"] == "miss"

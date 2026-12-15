@@ -1411,6 +1411,12 @@ def hold_admission_wait_s(reserved_at: list[float | None]) -> float | None:
 
 async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str = "",
                          mark: str | None = None) -> int:
+    """`close_deferred_closed`, returning only what was charged."""
+    return (await close_deferred_closed(items, charge=charge, why=why, mark=mark))[0]
+
+
+async def close_deferred_closed(items: list[DeferredSettle], *, charge: bool, why: str = "",
+                                mark: str | None = None) -> tuple[int, bool]:
     """Close every hold a routed call's children left open, exactly once each, in one transaction.
     `charge=True` settles each billable one as its own settle would have; `charge=False` releases all
     of them, because a routed call that fails charges the caller nothing. Returns what was charged.
@@ -1418,15 +1424,16 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
 
     A child's allowance take is finished the same way, before the holds: its charge queued or the
     take given back (`_finish_takes`). `mark` is the routed root's in-flight mark, which every
-    queued charge keeps until it is written."""
+    queued charge keeps until it is written. Also returns whether every hold closed: False when
+    the batch failed and its holds are left to the reaper."""
     if not items:
-        return 0
+        return 0, True
     pending, items[:] = list(items), []
     takes = [d for d in pending if d.epoch is not None]
     pending = [d for d in pending if d.epoch is None]
     taken = await _finish_takes(takes, charge=charge, why=why, mark=mark) if takes else 0
     if not pending:
-        return taken
+        return taken, True
     # One session closes every hold. A batch that draws blocks stays `deferred` and also leases
     # orgs that this same session only refunds. A batch that only releases or refunds is `release`.
     consumes = any(_consumes_blocks(
@@ -1478,8 +1485,8 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
         logging.getLogger("treg.ledger").error(
             "closing %d deferred routed holds (charge=%s) failed: %s", len(pending), charge, exc,
             exc_info=True)
-        return taken
-    return taken + total
+        return taken, False
+    return taken + total, True
 
 
 async def _finish_takes(takes: list[DeferredSettle], *, charge: bool, why: str,

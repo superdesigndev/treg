@@ -940,7 +940,8 @@ the CLI use that order while still sorting responses from older servers.
   column, so routed rows keep their status-rule numbers. It stays NULL when an attempt anywhere under
   the call (checks, name lookups and upgrades included) sent a request on the team's own key,
   answered or not (`route._sent_on_own_key`), was answered free from the archive, or was still
-  pending or unsettled (`route._note_cost_evidence`). Sponsored
+  pending or unsettled (`route._note_cost_evidence`), or when the root's own deferred holds failed
+  to close (the row is written after that close). Sponsored
   (daily free) parents write no row at all, and a nested routed call's charge counts in its root's.
   The fold sums those rows per endpoint, UTC day and team into `RoutedCostDay`, skipping the eval
   teams of `TREG_CALL_EVENTS_EVAL_ORGS` and, under the lock `tag_rollup.replace_day` takes, teams
@@ -1494,7 +1495,7 @@ an invalid extra never disables the primary.
   - **Holds.** A child that charges nothing releases at once, before the next reserves, or a
     balance covering each child in turn would 402 mid-waterfall. **A billed child never settles its
     own hold**: it leaves a `settle.DeferredSettle` and `run_routed` closes every one exactly once at
-    the end (`settle.close_deferred`, one transaction): settled when the routed call answers (a hit
+    the end (`settle.close_deferred_closed`, one transaction): settled when the routed call answers (a hit
     or a 200 miss), released when it fails, including cancellation. A failed routed call therefore
     charges nothing (`charged_micro: 0`, `released_micro`); a crash leaves the holds to the reaper.
   - **Miss or failure.** The call is a 200 miss as soon as one provider answered a miss and none

@@ -155,7 +155,7 @@ from .intake import _tag_telemetry
 from .resolve import (CatalogCredentials, QueryValues, _anonymous_offer, _anonymous_refusal, _body_refusal, _host_of,
                       _own_key_providers, _parameter_refused, _query_refusal, param_check_refuses,
                       would_refuse)
-from .settle import close_deferred
+from .settle import close_deferred_closed
 from .types import (SUPPRESSION_REFUSALS, CallContext, CallFailure, GatewayFailed, ResolutionFailed,
                     UpstreamResponse)
 
@@ -1615,8 +1615,7 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
         response, spent = await _run_routed(parent, ep, body_bytes, get_header, upstream_client,
                                             execute_child, pending)
         # A 202 counts as a success, but its ticket says nothing about time to a completed answer.
-        _audit_parent(parent, ep, response.status, spent, audit_client,
-                      duration_ms=None if response.status == 202 else elapsed_ms())
+        duration_ms = None if response.status == 202 else elapsed_ms()
     except CallFailure as exc:
         released = sum(int(a.get("charged_micro") or 0) for a in (exc.detail.get("tried") or [])
                        if isinstance(a, dict)) if isinstance(exc.detail, dict) else 0
@@ -1635,9 +1634,16 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
                      release=mark is not None)
         raise
     if parent.deferred_settles is not None:
+        _audit_parent(parent, ep, response.status, spent, audit_client, duration_ms=duration_ms)
         parent.deferred_settles.extend(pending)
         return response, spent
-    await _close(parent, pending, charge=True, mark=charge_mark, release=mark is not None)
+    closed = False
+    try:
+        closed = await _close(parent, pending, charge=True, mark=charge_mark, release=mark is not None)
+    finally:
+        # A charge the ledger did not take is no evidence of what the job costs.
+        parent.route_cost_unfit = parent.route_cost_unfit or not closed
+        _audit_parent(parent, ep, response.status, spent, audit_client, duration_ms=duration_ms)
     return response, spent
 
 
@@ -1663,17 +1669,18 @@ async def _allow_children(parent: CallContext, keyed: bool) -> str | None:
 
 
 async def _close(parent: CallContext, pending: list, *, charge: bool, why: str = "",
-                 mark: str | None, release: bool) -> None:
+                 mark: str | None, release: bool) -> bool:
     """`close_deferred`, each charge keeping `mark`, and then the root's own hold on the mark
     (`release`), in a task a second cancellation cannot stop
     halfway: a child's take not finished stays out of every call's reach until its hold is
-    closed. A cancellation that arrives meanwhile is raised once the close is done."""
+    closed. A cancellation that arrives meanwhile is raised once the close is done. Returns whether
+    every hold closed."""
     if charge and any(d.epoch is not None and d.billable for d in pending):
         (parent.routed_root or parent).allowance_charged = True
 
-    async def work() -> None:
+    async def work() -> bool:
         try:
-            await close_deferred(pending, charge=charge, why=why, mark=mark)
+            return (await close_deferred_closed(pending, charge=charge, why=why, mark=mark))[1]
         finally:
             if release and mark is not None:
                 try:
@@ -1690,6 +1697,7 @@ async def _close(parent: CallContext, pending: list, *, charge: bool, why: str =
             cancelled = True
     if cancelled:
         raise asyncio.CancelledError
+    return task.result()
 
 
 def _second_host(e: dict) -> bool:
