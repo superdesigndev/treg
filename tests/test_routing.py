@@ -190,6 +190,44 @@ def test_expression_language():
         P.evaluate("nope(a)", doc)
 
 
+def test_assistant_text_block_keeps_the_answer_and_its_annotations_together():
+    block = {"type": "output_text", "text": "answer", "annotations": [{"url": "https://example.com"}]}
+    message = {"type": "message", "content": [block]}
+    search = {"type": "search_results"}
+    draft = {"type": "message", "role": "assistant", "content": [
+        {"type": "output_text", "text": "draft", "annotations": []}]}
+    final = {**message, "role": "assistant", "status": "completed", "content": [
+        {"type": "reasoning", "text": "thinking"}, {"type": "output_text", "text": " "}, block]}
+    for output in (
+        [message],
+        [{**message, "role": None}],
+        [search, message],
+        [search, {"type": "fetch_url_results"}, final],
+        [draft, final],
+        [{"type": "message", "content": []}, message],
+        [message, {"type": "message", "content": []}],
+    ):
+        doc = {"output": output}
+        assert P.evaluate("get(assistant_text_block(output), 'text')", doc) == "answer"
+        assert P.evaluate("get(assistant_text_block(output), 'annotations')", doc) == block["annotations"]
+        assert P.evaluate("assistant_text_block(output) == null", doc) is False
+
+
+@pytest.mark.parametrize("doc", [
+    {},
+    {"output": []},
+    {"output": [{"type": "search_results"}]},
+    {"output": [{"type": "message", "content": []}]},
+    {"output": [{"type": "message", "content": [{"type": "reasoning", "text": "thinking"}]}]},
+    {"output": [{"type": "message", "role": "user", "content": [{"type": "output_text", "text": "question"}]}]},
+    {"output": [{"type": "message", "content": [{"type": "output_text"}]}]},
+    {"output": [{"type": "message", "content": [{"type": "output_text", "text": ""}]}]},
+    {"output": [{"type": "message", "content": [{"type": "output_text", "text": " \t\n "}]}]},
+])
+def test_assistant_text_block_is_missing_without_answer_text(doc):
+    assert P.evaluate("assistant_text_block(output) == null", doc) is True
+
+
 def test_equality_never_matches_booleans_with_numbers():
     from treg.domain.catalog.routing import paths as P
 
