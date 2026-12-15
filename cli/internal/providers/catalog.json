@@ -1,5 +1,5 @@
 {
- "version": 29,
+ "version": 30,
  "providers": [
   {
    "provider": "Google Ads",
@@ -642,6 +642,17 @@
    "auth": {
     "shape": "bearer"
    }
+  },
+  {
+   "provider": "SEOmatic",
+   "tokens": [
+    "SEOMATIC"
+   ],
+   "base_url": "https://app.seomatic.ai/api/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "me"
   },
   {
    "provider": "Apify",
