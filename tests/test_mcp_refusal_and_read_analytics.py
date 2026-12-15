@@ -17,7 +17,7 @@ from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import analytics, mcp
 from treg.application.call_history import RESULT_PAGE_MAX_CHARS
-from treg.application import search_experiment
+from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
@@ -62,7 +62,7 @@ def _assert_event(captured, token, *, source="mcp", auth_kind="token", slug=None
     assert p["$process_person_profile"] is False
     assert p["$geoip_disable"] is True
     assert p["auth_kind"] == auth_kind
-    assert captured["distinct_id"] == (search_experiment.caller_key(token) or "anonymous")
+    assert captured["distinct_id"] == (caller_key(token) or "anonymous")
     assert p["mcp_caller"] == mcp._mcp_caller_id(token)
     assert p.get("$groups") == ({"team": slug} if slug else None)
     assert p["mcp_user_agent"] == user_agent
@@ -400,7 +400,7 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
                       auth_kind="identity", slug=team["slug"],
                       user_agent=ua[:100], duration=False)
     assert p["kind"] == ("other" if drop == "unknown_kind" else kind)
-    assert p["call_id"] == (None if drop == "missing_call_id" else CALL_ID)
+    assert p["call_ref"] == (None if drop == "missing_call_id" else CALL_ID) and "call_id" not in p
     assert p["rendered"] is (drop is None)
     assert p["reason"] == drop
     assert "caller-value" not in json.dumps(p)

@@ -14,7 +14,8 @@ from treg.application import billing, asynctasks as task_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
 from treg.application.call import (
-    authorize, idempotency, overflow, overflow_budget, reserve, route, service, settle, trial,
+    authorize, idempotency, overflow, overflow_budget, reserve, route, service, settle,
+    suppression_answer, suppression_paid, trial,
 )
 from treg.domain import money
 from treg.domain.capacity import fair_share, marks as capacity_marks, rate_observe
@@ -242,6 +243,16 @@ _DATAPLANE_DERIVED_WRITES = {
         (own_key_credit._write, "set_text"),
         (own_key_credit._clear, "clear_flag"),
     ),
+    # People opt-out, enforce mode: a withheld answer treg paid for counts against the team and
+    # may pause it (a self-expiring count and flag), and a cut answer kept for idempotent replay
+    # leaves how many rows it lost (a self-expiring text). Shared store only, no database.
+    "optout_answer_marks": (
+        (service._execute_call, "suppression_paid.note"),
+        (suppression_paid.note, "use"),
+        (suppression_paid.note, "set_flag"),
+        (service._execute_call, "suppression_answer.remember_removed"),
+        (suppression_answer.remember_removed, "set_text"),
+    ),
 }
 _EXPECTED_DATAPLANE_WRITES = frozenset({
     "org_endpoint_quota",
@@ -273,6 +284,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "allowance_in_flight_mark",
     "empty_balance_mark",
     "own_key_credit_mark",
+    "optout_answer_marks",
 })
 _DERIVED_WRITE_FILES = {
     _SRC / "application" / "asynctasks.py": {"money_admission.admit"},
@@ -296,6 +308,8 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "infra" / "empty_balance.py": {"set_text", "clear_flag"},
     _SRC / "infra" / "own_key_credit.py": {"set_text", "clear_flag"},
+    _SRC / "application" / "call" / "suppression_paid.py": {"use", "set_flag"},
+    _SRC / "application" / "call" / "suppression_answer.py": {"set_text"},
     _SRC / "application" / "call" / "allowance.py": {
         "money_admission.admit", "ledger.reap_stale_holds",
         "allowance.refill_allowance_in_transaction", "allowance.close_allowance_in_transaction",
@@ -350,6 +364,8 @@ _DERIVED_WRITE_FILES = {
         "provider_resources.tombstone",
         "return_daily_slot",
         "own_key_credit.observe",
+        "suppression_paid.note",
+        "suppression_answer.remember_removed",
         "trial.take_place",
         "trial.finish_place",
     },
@@ -507,6 +523,11 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/service.py", "_execute_call", "own_key_credit.observe"),
     ("infra/own_key_credit.py", "_write", "set_text"),
     ("infra/own_key_credit.py", "_clear", "clear_flag"),
+    ("application/call/service.py", "_execute_call", "suppression_paid.note"),
+    ("application/call/suppression_paid.py", "note", "use"),
+    ("application/call/suppression_paid.py", "note", "set_flag"),
+    ("application/call/service.py", "_execute_call", "suppression_answer.remember_removed"),
+    ("application/call/suppression_answer.py", "remember_removed", "set_text"),
 }
 
 

@@ -1,7 +1,7 @@
 """Routed cost evidence: `callrecord.route_cost_hit` and the `routedcostday` fold
 
-Revision ID: 0154
-Revises: 0153
+Revision ID: 0155
+Revises: 0154
 Create Date: 2026-12-15
 
 One nullable column on `callrecord` with no default and no index, so PostgreSQL adds it without a
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0154"
-down_revision: str | Sequence[str] | None = "0153"
+revision: str = "0155"
+down_revision: str | Sequence[str] | None = "0154"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

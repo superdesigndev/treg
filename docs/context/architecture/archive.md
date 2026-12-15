@@ -525,6 +525,12 @@ bodies compress with zlib when it shrinks them (`enc`; under 256 bytes stay raw)
 unpacks. Do not store bodies as rebuilt JSON values: that breaks the byte-verbatim promise the
 hashes depend on.
 
+In the people opt-out's enforce mode a hit on a people tool is checked against the list each time
+it is served: a cut hit loses the listed rows, a withheld one releases the hold and never falls
+through to the provider, and a cut fresh answer is never recorded. `GET /calls/{id}/result` and the
+review judge check the stored question and answer as they read them
+([suppression](suppression.md#enforce-mode)).
+
 ## The call-archive link
 
 `record()` returns `(key_hash, content_hash)`, which the call service writes onto `CallRecord`

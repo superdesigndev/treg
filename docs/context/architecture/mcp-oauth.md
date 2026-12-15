@@ -233,8 +233,8 @@ shadowed by a same-named team tool.
   `call_result`. Own-key tasks have no stored terminal snapshot. A pending `call_result`
   suggests `task_status` only for a pollable task visible to the caller, using the parent
   ID for a routed child.
-- The best-effort `mcp_task_status_called` event records the outcome, endpoint ID, submission and
-  poll call IDs, retryability, whether the reply omitted the result or has a URL or fetch call,
+- The best-effort `mcp_task_status_called` event records the outcome, endpoint ID, submission
+  (`call_ref`) and poll (`poll_call_id`) call IDs, retryability, whether the reply omitted the result or has a URL or fetch call,
   whether the poll charged, and duration.
 - `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. V2 and
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
@@ -383,8 +383,8 @@ header.
 
 Both surfaces queue `catalog_get_called` and `catalog_search_called` with the tool outcome,
 compacted response size and timing. Search measures the final response, including any connected-key
-annotations. Discovery events share the bearer distinct ID with `catalog_search_judged` and use team
-slugs already available to the tool, without additional database or HTTP requests.
+annotations. Discovery events use team slugs already available to the tool, without additional
+database or HTTP requests ([episode join](data-model.md#product-analytics-writer-analyticspy)).
 
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
 including failures of the main service's forward. A refusal from the sponsored call itself

@@ -424,7 +424,9 @@ dashboard report session ([deploy](../ops/deploy.md), "Dashboard reports"): the 
 configured, and a full gate or a slow page answers `429 report_busy` with `Retry-After`. `/calls` never selects failure evidence, and `GET /calls/{call_ref}` defers those columns
 with lazy loading forbidden: failure evidence is admin-only. Async status and final charge come from
 `async_task_app.views_for`. `GET /calls/{id}/result` is described in
-[archive](../architecture/archive.md).
+[archive](../architecture/archive.md); in the people opt-out's enforce mode it can show an answer
+without some rows (`response.opted_out_rows`) or withhold it (`stored: false`, a `withheld:` note),
+see [suppression](../architecture/suppression.md#enforce-mode).
 
 ### Async tasks
 

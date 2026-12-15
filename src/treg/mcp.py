@@ -80,7 +80,8 @@ from .application import catalog_find as find_app
 from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import search_experiment
+from .application import discovery_events
+from .application.caller_keys import caller_key
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
 from .application.call.run import CallCrashed, CallSaturated
@@ -440,7 +441,7 @@ class _SkillsGate:
                 token = _bearer_from_scope(ctx.request.scope) if ctx.request is not None else ""
                 name, user_agent = _host_of(ctx, headers)
                 host = printable_ascii(name) or user_agent
-                analytics.capture(search_experiment.caller_key(token) or "anonymous", "mcp_skill_read", {
+                analytics.capture(caller_key(token) or "anonymous", "mcp_skill_read", {
                     **_ANON_MCP_PROPS,
                     "mcp_caller": _mcp_caller_id(token),
                     "skill": uri.split("/")[2],
@@ -1091,19 +1092,11 @@ def _mcp_caller_id(token: str) -> str | None:
 
             key = session.derived_key("mcp-caller")
             return hmac.new(key, f"oauth:{int(org_id)}:{int(user_id)}".encode(), hashlib.sha256).hexdigest()[:16]
-    return search_experiment.caller_key(token)
+    return caller_key(token)
 
 
 def _auth_kind(token: str) -> tuple[str, str | None]:
-    from .domain.identity import session
-
-    if not token:
-        return "anonymous", None
-    if _oauth_claims(token) is not None:
-        return "oauth", None
-    if (identity := session.read_identity_claims(token)) is not None:
-        return "identity", identity.get("org")
-    return "token", None
+    return discovery_events.auth_kind(token, oauth=bool(token) and _oauth_claims(token) is not None)
 
 
 def _elapsed_ms(started: float) -> int:
@@ -1120,7 +1113,7 @@ def _capture_mcp_event(
         auth_kind, identity_org_slug = _auth_kind(token)
         team_slug = team_slug or identity_org_slug
         host_name, host_ua = host if host is not None else _caller_host.get()
-        analytics.capture(search_experiment.caller_key(token) or "anonymous", event, {
+        analytics.capture(caller_key(token) or "anonymous", event, {
             **_ANON_MCP_PROPS,
             "source": source,
             "mcp_client": printable_ascii(host_name, 64) or None,
@@ -1659,12 +1652,17 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, s
     if not rows:
         return None, None, daily_free.Offers()
 
+    teams: list[str] = []
+
     async def ask(reader: CatalogReader) -> dict:
         async with session_maker() as db:
             caller = await require_member(None, reader.credential, reader.org, "", db)
+            if caller.org is not None:
+                teams.append(caller.org.slug)
             return await endpoints_access([row["endpoint_id"] for row in rows], caller, reader, db,
                                           callers_of(_app()), offers=offers)
     status, slug, answer = await _ask_as_team(token, meta, "catalog search access", ask)
+    slug = slug or next(iter(teams), None)
     if status != "ok":
         return status, slug, daily_free.Offers()
     results = answer["results"]
@@ -1768,6 +1766,15 @@ def _template_variant(row: dict) -> str | None:
         return None
 
 
+def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None) -> discovery_events.Asker:
+    kind, identity_org_slug = _auth_kind(token)
+    host_name, host_ua = host
+    return discovery_events.Asker(
+        source=surface.event_source, auth_kind=kind, team=team_slug or identity_org_slug,
+        mcp_caller=_mcp_caller_id(token), mcp_client=printable_ascii(host_name, 64) or None,
+        mcp_user_agent=printable_ascii(host_ua, 100) or None)
+
+
 def _capture_catalog_search(
     out: SearchOut | None, *, query: str, started: float, surface: _SurfacePolicy,
     host: tuple[str, str], token: str, meta: dict, access_status: str | None, access_slug: str | None,
@@ -1776,9 +1783,6 @@ def _capture_catalog_search(
     if not analytics.enabled():
         return
     try:
-        auth_kind, identity_org_slug = _auth_kind(token)
-        team_slug = access_slug or meta.get("team_slug") or identity_org_slug
-        host_name, host_ua = host
         error = out.get("error") if out is not None else None
         results = (out.get("results") or []) if out is not None and not error else []
         if error == "invalid_option":
@@ -1789,46 +1793,21 @@ def _capture_catalog_search(
             outcome = "hidden"
         else:
             outcome = "ok" if results else "empty"
-        cat = meta.get("cat")
-        by_id = cat.by_id if cat is not None else {}
-        first = results[0] if results else {}
-        top_id = first.get("endpoint_id")
+        cat = meta.get("cat") or catalog_store.load()
         marked = [row for row in results if row.get("daily_free")]
-        props = {
-            **_ANON_MCP_PROPS,
-            "source": surface.event_source,
-            "mcp_client": printable_ascii(host_name, 64) or None,
-            "mcp_user_agent": printable_ascii(host_ua, 100) or None,
-            "mcp_caller": _mcp_caller_id(token),
-            "auth_kind": auth_kind,
-            "outcome": outcome,
-            "arm": meta.get("arm"),
-            "verdict": out.get("verdict") if out else None,
-            "sort": out.get("sort") if out else None,
-            "added_within_days": out.get("added_within_days") if out else None,
-            "query_empty": not (query or "").strip(),
-            "shown": len(results),
-            "total_matches": out.get("total_matches") if out else None,
-            "routed_shown": sum(1 for row in results if (by_id.get(row.get("endpoint_id")) or {}).get("kind") == "routed"),
-            "connected_shown": sum(1 for row in results if row.get("own_key") is True),
-            "free_only": free,
-            "daily_free_shown": len(marked),
-            "daily_free_used_up_shown": sum(daily_free.used_up(offered.rows.get(row["endpoint_id"], {}))
-                                            for row in marked),
-            "daily_free_routed_shown": sum((by_id.get(row["endpoint_id"]) or {}).get("kind") == "routed"
-                                           for row in marked),
-            "daily_free_template_shown": sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
-            "daily_free_unsupported": bool(offered.unsupported),
-            "access_status": access_status,
-            "top_endpoint_id": top_id if top_id in by_id and first.get("kind") != "hub" else None,
-            "response_bytes": (
-                len(json.dumps(out, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8"))
-                if out is not None else None
-            ),
-            "duration_ms": max(0, int((time.monotonic() - started) * 1000)),
-        }
-        analytics.capture(search_experiment.caller_key(token) or "anonymous", "catalog_search_called", props,
-                          groups={"team": team_slug} if team_slug else None)
+        props = discovery_events.search_properties(
+            outcome=outcome, search_id=meta.get("search_id"), started=started, query=query, body=out,
+            rows=discovery_events.shown_rows(results, cat, id_key="endpoint_id", offers=offered.rows),
+            total_matches=out.get("total_matches") if out else None, arm=meta.get("arm"),
+            verdict=out.get("verdict") if out else None, sort=out.get("sort") if out else None,
+            added_within_days=out.get("added_within_days") if out else None, free_only=free,
+            access_status=access_status,
+            connected_shown=sum(1 for row in results if row.get("own_key") is True),
+            daily_free_template_shown=sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
+            daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
+            judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"))
+        asker = _asker(token, surface, host, access_slug or meta.get("team_slug"))
+        discovery_events.capture(discovery_events.SEARCH_EVENT, token, asker, props)
     except Exception:  # noqa: BLE001
         pass
 
@@ -2038,7 +2017,7 @@ async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tup
     same in-process round trips `balance` makes, and only while the experiment is on.
     """
     token = _bearer(ctx) if ctx is not None else ""
-    key = search_experiment.caller_key(token)
+    key = caller_key(token)
     if not token:
         return key, None, None
     try:
@@ -2142,18 +2121,9 @@ async def _catalog_search_impl(
     ranked, stats, hidden, total, _steering = page.rows, page.stats, page.hidden, page.total, page.steering
     led = catalog_store.led_by(query, cat)   # a named provider leads: its rows' scores carry the lead
     if meta is not None:
-        meta.update(arm=page.arm, hidden=bool(withheld and not ranked))
-    if page.arm is not None and analytics.enabled():
-        try:
-            analytics.capture(page.caller_key or "anonymous", "catalog_search_judged", {
-                **_ANON_MCP_PROPS, "mcp_caller": _mcp_caller_id(token),
-                "source": surface.event_source, "mode": page.log["mode"], "arm": page.arm,
-                "baseline_total": total, "baseline_empty": page.lexical_empty,
-                "differs": page.log.get("differs"), "judge_ms": page.log.get("judge_ms"),
-                "judge_error": page.log.get("judge_error"), "judge_tokens_in": page.log.get("judge_tokens_in"),
-                "verdict": page.log.get("verdict"), "shown": len(ranked)})
-        except Exception:  # noqa: BLE001
-            pass
+        meta.update(arm=page.arm, hidden=bool(withheld and not ranked), search_id=page.search_id,
+                    judge_ms=page.log.get("judge_ms"), judge_error=page.log.get("judge_error"),
+                    baseline_empty=page.lexical_empty if page.arm is not None else None)
     results = []
     for ep, score in ranked:
         obs = stats.get(ep["id"]) or {}
@@ -2637,63 +2607,10 @@ def _capture_catalog_get(
     if not analytics.enabled():
         return
     try:
-        auth_kind, identity_org_slug = _auth_kind(token)
-        team_slug = team_slug or identity_org_slug
-
-        endpoint_id = capability = provider = kind = None
-        hub_listed = has_routed_alternative = None
-        if outcome != "unknown" and raw_ep is not None:
-            endpoint_id = raw_ep["id"]
-            capability = raw_ep.get("capability") or None
-            provider = raw_ep.get("provider")
-            kind = raw_ep.get("kind")
-        elif outcome == "ok" and out is not None:
-            ep = out.get("endpoint") or {}
-            if ep.get("kind") == "hub":
-                kind = provider = "hub"
-                hub_listed = bool(ep.get("added")) and not get_settings().hub_limited
-                endpoint_id = ep["id"] if hub_listed else None
-                if ep.get("capability") in cat.capabilities:
-                    capability = ep["capability"]
-        if kind is not None:
-            has_routed_alternative = bool(
-                capability and kind != "routed" and catalog_store.routed_parent(cat, capability) is not None
-            )
-
-        host_name, host_ua = host
-        plan = (out.get("routing") or {}).get("plan") if outcome == "ok" and out is not None else None
-        offer = (out.get("endpoint") or {}).get("daily_free") if out else None
-        props = {
-            **_ANON_MCP_PROPS,
-            "source": surface.event_source,
-            "mcp_client": printable_ascii(host_name, 64) or None,
-            "mcp_user_agent": printable_ascii(host_ua, 100) or None,
-            "mcp_caller": _mcp_caller_id(token),
-            "auth_kind": auth_kind,
-            "outcome": outcome,
-            "status_code": status_code,
-            "endpoint_id": endpoint_id,
-            "variant": variant,
-            "daily_free_offered": offer is not None,
-            "daily_free_left": offer.get("left") if offer else None,
-            "daily_free_used_up": daily_free.used_up(offer) if offer and offer.get("left") is not None else None,
-            "call_template_variant": _template_variant(out) if out and raw_ep else None,
-            "capability": capability,
-            "provider": provider,
-            "kind": kind,
-            "hub_listed": hub_listed,
-            "has_routed_alternative": has_routed_alternative,
-            "siblings_count": len(out.get("siblings") or []) if outcome == "ok" and out is not None else None,
-            "routing_plan_count": len(plan) if isinstance(plan, list) else None,
-            "did_you_mean_count": len(out.get("did_you_mean") or []) if outcome == "unknown" and out is not None else None,
-            "response_bytes": (
-                len(json.dumps(out, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8"))
-                if out is not None else None
-            ),
-            "duration_ms": max(0, int((time.monotonic() - started) * 1000)),
-        }
-        distinct_id = search_experiment.caller_key(token) or "anonymous"
-        analytics.capture(distinct_id, "catalog_get_called", props, groups={"team": team_slug} if team_slug else None)
+        props = discovery_events.get_properties(
+            outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
+            variant=variant, call_template_variant=_template_variant(out) if out and raw_ep else None)
+        discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug), props)
     except Exception:  # noqa: BLE001
         pass
 
@@ -3330,7 +3247,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         finally:
             _capture_mcp_event("mcp_hint_rendered", token, {
                 "kind": kind,
-                "call_id": out.get("call_id"),
+                "call_ref": out.get("call_id"),
                 "rendered": rendered,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
@@ -4793,7 +4710,7 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
             _capture_mcp_event("mcp_task_status_called", token, {
                 "outcome": outcome,
                 "endpoint_id": out.get("endpoint_id"),
-                "call_id": matched_call_id,
+                "call_ref": matched_call_id,
                 "poll_call_id": poll_call_id,
                 "retryable": out["state"] == "error" and "retry_after_s" in out,
                 "result_omitted": out.get("result_omitted", False),

@@ -24,6 +24,7 @@ sources:
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
   - src/treg/application/call/suppression.py
+  - src/treg/application/call/suppression_answer.py
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py
@@ -185,6 +186,18 @@ HTML under treg's origin. Every other upstream header, including repeated `Set-C
 A request that names a listed person on a people endpoint is refused 451 before the relay, and
 before any hold, token refresh or archive serve; the relay itself is unchanged
 ([suppression](suppression.md)).
+
+The one change to an answer that is about its content, not its credentials: on a `people_data` row
+and only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce` (off by default), a 2xx answer that names
+someone on the people opt-out list is changed or withheld before the caller, an idempotent replay or
+the archive sees it. Rows of a list of people that hold a listed value are removed, every other byte
+as the provider sent it, and `X-Treg-Opted-Out-Rows` says how many; any other such answer is
+withheld whole (451 `opted_out_answer`; 502 `suppression_answer_unreadable` when treg cannot read
+it; 503 `suppression_answer_timeout` when the check runs past its limit) and the hold is released.
+The relay is still faithful in the sense that matters: no total, count or paging key is rewritten
+and the rule reads no vendor-specific path. On that row and mode, an own-key or own-tool answer is
+read whole up to 8 MiB and does not stream. Which roads are checked, and which are not yet, is in
+[suppression](suppression.md#enforce-mode).
 
 ### Mechanics a refactor must keep
 

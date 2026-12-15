@@ -21,13 +21,13 @@ Three modes, one setting (`search_experiment`):
                /catalog/find); the same two holdouts see the pure baseline and the pure v1 judged
                page, so v2 is read against what it replaces and against the shipped ranker.
 
-Arms are dealt per CALLER - the team and sign-in email where the search resolved them, else a hash
-of the bearer token, salted either way - so one agent's session is consistent and its re-queries are
-measurable, and a caller whose token rotates (an OAuth grant) keeps its arm. Whatever happens here,
-the caller gets a page: a judge that times out, errors or is unconfigured abstains and the baseline
+Arms are dealt per CALLER (`caller_keys`) - the team and sign-in email where the search resolved
+them, else a hash of the bearer token, salted either way - so one agent's session is consistent and
+its re-queries are measurable, and a caller whose token rotates (an OAuth grant) keeps its arm.
+Whatever happens here, the caller gets a page: a judge that times out, errors or is unconfigured abstains and the baseline
 is served — the experiment can degrade search latency by at most `typesafe_timeout_s`, never its
-availability. The HTTP search route is not in the experiment: it is anonymous, so there is no later
-call to credit.
+availability. The CLI's search (`/catalog/search?engine=agent`) is in it too, with the caller's
+identity and `source="cli"`; the plain keyword route is not.
 """
 from __future__ import annotations
 
@@ -61,20 +61,6 @@ def mode() -> str:
     if m not in MODES or not s.typesafe_api_key:
         return "off"
     return m
-
-
-def caller_key(token: str) -> str | None:
-    """A stable, non-reversible handle on one caller — the unit the arms are dealt over."""
-    return hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
-
-
-def identity_key(org_id: int | None, email: str | None) -> str | None:
-    """The caller's handle by WHO they are, where the search resolved it (else the arm is dealt by
-    `caller_key`): an OAuth grant's token rotates hourly, and a caller dealt by token would change
-    arms with it."""
-    if org_id is None or not email:
-        return None
-    return hashlib.sha256(f"{org_id}\x1f{email.strip().lower()}".encode()).hexdigest()[:16]
 
 
 def arm_for(key: str | None) -> str:
