@@ -629,7 +629,7 @@ endpoints:
         memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
         timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
       body:
-        products: {type: array, items: {type: string}, required: true, note: "G2 product URLs, one per entry (https://www.g2.com/products/<slug>/reviews)", example: ["https://www.g2.com/products/slack/reviews"]}
+        products: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1, note: "one G2 product URL (https://www.g2.com/products/<slug>/reviews); one per call, because the base carries one product-scraped event", example: ["https://www.g2.com/products/slack/reviews"]}
         maxReviewsPerProduct: {type: integer, required: false, note: "reviews per product; default 20", example: 25}
         maxReviews: {type: integer, required: false, note: "reviews across all products; default 100", example: 25}
         sortBy: {type: string, required: false, enum: [DATE_DESC, DATE_ASC, RATING_DESC, RATING_ASC, HELPFUL_DESC, G2_DEFAULT], note: "default DATE_DESC, newest first", example: "DATE_DESC"}
