@@ -2964,7 +2964,6 @@ async def _catalog_get_impl(
     return finish(out, "ok", status_code)
 
 
-# Everything below spends money or reads a team's data - all of it goes back through the API.
 
 MAX_COST_USD_DESCRIPTION = (
     "Per-call USD ceiling on metered calls. Use a finite, strictly positive number (> 0). "
