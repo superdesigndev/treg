@@ -10,10 +10,6 @@ cache:
   license_quote: "Resell, sublicense, or redistribute access to the Service without authorization."
   source_url: https://www.localfalcon.com/terms-of-use/
   checked: '2026-11-16'
-proposed_capabilities:
-  google.maps.grid_points: "Compute the coordinates of a square geo-grid around a point"
-  google.maps.rank: "Get a business's Google Maps rank for a keyword at one coordinate"
-  google.maps.rank_grid: "Scan a business's Google Maps rank for a keyword across a geo-grid"
 
 # Only the stateless On-Demand endpoints. Local Falcon's account-scoped routes (saved locations,
 # reports, campaigns, credit-funded /v2/run-scan/) are never listed on the shared key.

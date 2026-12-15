@@ -1,0 +1,56 @@
+{
+  "object": "job",
+  "id": "24edbef1-4c5c-4ff8-a127-f83f8aafc0f8",
+  "tool": "geogrid_rank",
+  "status": "done",
+  "execution_mode": "sync",
+  "replayed": false,
+  "deduplicated": false,
+  "created_at": "2026-12-11T20:42:33.530691Z",
+  "finished_at": "2026-12-11T20:42:52.132306Z",
+  "result": {
+    "point": {
+      "lat": 40.722233,
+      "lng": -73.987429,
+      "zoom": 14
+    },
+    "schema": "gambit/geogrid-rank-point/v1",
+    "keyword": "deli",
+    "check_id": "grk_08e7916268a24ff4",
+    "provenance": {
+      "computed_at_utc": "2026-12-11T20:42:52.132071Z",
+      "evidence_bundle_sha256": "c4bd1699160db7005d5d17cb2ae29714dc2c3b35f4291865be950de534815a01"
+    },
+    "rank_label": "1",
+    "rank_status": "ranked",
+    "target_rank": 1,
+    "business_name": "Katz's Delicatessen",
+    "competitors_above": 0,
+    "listings_observed": 30,
+    "target_resolution": {
+      "method": "exact_name",
+      "matched": true,
+      "ambiguous": false
+    }
+  },
+  "billing": {
+    "currency": "USD",
+    "charged_micros": 4500,
+    "charged_usd": 0.0045,
+    "charged_display": "$0.0045",
+    "unit_price_micros": 4500,
+    "units_planned": 1,
+    "units_delivered": 1,
+    "units_failed_refunded": 0,
+    "max_cost_micros": 4500,
+    "held_micros": 0,
+    "released_micros": 0,
+    "cache_hit": false,
+    "settled": true,
+    "balance_after_micros": 4783500,
+    "balance_after_usd": 4.7835
+  },
+  "links": {
+    "self": "/v1/jobs/24edbef1-4c5c-4ff8-a127-f83f8aafc0f8"
+  }
+}

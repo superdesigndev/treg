@@ -1196,6 +1196,14 @@ async def _anyapi(c, key):
     return {"value": _balance(d.get("usd"), "AnyAPI"), "unit": "USD", "note": "prepaid wallet"}
 
 
+async def _legendsgambit(c, key):
+    # GET /v1/account is free; balance.available_usd is the prepaid wallet less open holds
+    # (gambit.cto-legends.com/openapi.json).
+    d = await _get(c, "https://gambit.cto-legends.com/v1/account", headers={"Authorization": f"Bearer {key}"})
+    bal = d.get("balance") if isinstance(d, dict) and isinstance(d.get("balance"), dict) else {}
+    return {"value": _balance(bal.get("available_usd"), "Legends Gambit"), "unit": "USD", "note": "prepaid wallet"}
+
+
 async def _cloro(c, key):
     # GET /v1/credits charges 0 credits (cloro.dev/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1234,6 +1242,7 @@ BALANCE_ROUTES = {
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,
     "anyapi": _anyapi,
+    "legendsgambit": _legendsgambit,
     "cloro": _cloro,
     "openrouter": _openrouter,
     "crawl4ai": _crawl4ai,
