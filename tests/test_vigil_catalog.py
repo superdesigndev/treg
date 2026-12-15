@@ -188,7 +188,8 @@ async def test_org_byok_wins_and_leaves_the_treg_balance_alone(
 async def test_bad_byok_is_rejected_with_no_platform_fallback(
     clients, vigil_on, monkeypatch,
 ):
-    """A revoked org key fails upstream: no silent retry on treg's key, no debit."""
+    """A revoked org key fails upstream with no debit. Since upstream afe685a8b a
+    provider 4xx may get one retry on treg's platform key; the org key goes first."""
     await clients.post("/secrets", json={"name": "vigil", "value": "BAD-VIGIL-KEY"})
     seen: list = []
     await _platform_vendor(
@@ -197,8 +198,9 @@ async def test_bad_byok_is_rejected_with_no_platform_fallback(
     response = await clients.get(f"/call/{INSIDER}", params=INSIDER_PARAMS)
     assert response.status_code != 200, response.text
     assert await _balance(clients) == before
-    assert len(seen) == 1, "must not retry a rejected BYOK key on the platform key"
     assert seen[0].headers["x-vigil-key"] == "BAD-VIGIL-KEY"
+    assert all(r.headers["x-vigil-key"] == PLATFORM_KEY for r in seen[1:])
+    assert len(seen) <= 2, "at most one retry after a rejected BYOK key"
 
 
 async def test_free_keyed_probe_is_served_on_the_platform_key_without_charge(
