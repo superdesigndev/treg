@@ -1314,6 +1314,30 @@ contracts:
     miss: "reviews == []"
     idempotent: true
 
+  g2.product.reviews:
+    summary: "A software product's reviews on G2, newest first, by its G2 slug — provider-native review rows in `reviews`"
+    identity:
+      - {product: string}
+    filters:
+      limit: {type: integer, default: 25, note: "reviews to return; a provider that returns fewer is skipped for a bigger request"}
+    output:
+      reviews: {type: array, items: {type: object}, required: true, note: "the provider's own review rows (rating, title, likes and dislikes, reviewer, date…) — shapes differ per provider; raw is the same body"}
+      count: {type: integer}
+    miss: "reviews == []"
+    idempotent: true
+
+  capterra.product.reviews:
+    summary: "A software product's reviews on Capterra, newest first, by its Capterra page URL — provider-native review rows in `reviews`"
+    identity:
+      - {url: {type: string, format: url}}
+    filters:
+      limit: {type: integer, default: 25, note: "reviews to return"}
+    output:
+      reviews: {type: array, items: {type: object}, required: true, note: "the provider's own review rows (ratings, pros and cons, reviewer, date…); raw is the same body"}
+      count: {type: integer}
+    miss: "reviews == []"
+    idempotent: true
+
   facebook.user.profile:
     summary: "A public Facebook profile or page by URL or profile id"
     identity:
