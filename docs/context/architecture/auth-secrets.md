@@ -247,7 +247,9 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
 - **Discovery** may walk a second listing (`discover_extra_path`): Meta's Business Manager owns
   assets on an agency member's behalf, so `/me/accounts` returns `[]` for Pages they manage daily.
   A failing extra listing reads as "no extra assets". YouTube's `quotaExceeded` maps to the stable
-  `youtube_quota_exceeded` code.
+  `youtube_quota_exceeded` code. A row with `discover_page_size` (Google Analytics, Business
+  Profile) sends `pageSize` and follows `nextPageToken` up to a page cap; without it, Google lists
+  return only the first page and the picker misses the rest.
 - **`platform_billed`** marks providers whose upstream bills the app owner per use, whoever's token
   made the call (X). Gated on `TREG_OAUTH_BILLED_PROVIDERS`; a registry connect is then metered
   through `_billed_marketplace` (`application/call/resolve.py`) on the platform reserve/settle path

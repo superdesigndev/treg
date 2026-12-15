@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ... import analytics, audit, hints
+from ... import analytics, audit, call_variant, hints
 from ...client_identity import mcp_host_of
 from ...domain.catalog import store as catalog_store
 from ...ids import new_id, new_sponsored_call_id
@@ -24,7 +24,7 @@ from . import reserve as call_reserve
 from . import sponsored as sponsored_call
 from .controls import Control, Entry
 from .idempotency import _release_idempotent_claim
-from .invite import catalog_endpoint, invitation, review_endpoint
+from .invite import campaign_words, catalog_endpoint, invitation, review_endpoint
 from .service import _refusal_kind, _tool_called_props, create_call_context, execute_call
 from .types import (
     SUPPRESSION_REFUSALS,
@@ -37,6 +37,7 @@ from .types import (
 
 _log = logging.getLogger("treg")
 T = TypeVar("T")
+E = TypeVar("E", bound="CallEnded")
 
 FlowRejected = (org_concurrency.AdmissionRejected, org_flow_control.PauseRejected)
 _ROUTED_FALLBACK_FAILURE_KINDS = frozenset({
@@ -47,13 +48,15 @@ _ROUTED_FALLBACK_FAILURE_KINDS = frozenset({
 
 
 class CallEnded(Exception):
-    """The call ended without an answer, and its exit is recorded. `__cause__` is what ended it."""
+    """The call ended without an answer, and its exit is recorded. `__cause__` is what ended it,
+    and `context` how far the call got, if it got a context at all."""
 
     def __init__(self, call_ref: str, cost_micro: int | None, failure_kind: str | None = None) -> None:
         super().__init__(call_ref)
         self.call_ref = call_ref
         self.cost_micro = cost_micro
         self.failure_kind = failure_kind
+        self.context: CallContext | None = None
 
 
 class CallRefused(CallEnded):
@@ -195,12 +198,16 @@ class _Exit:
     async def refused(self, failure: Exception, *, routed_tool: str | None = None,
                       failure_kind: str | None = None) -> CallRefused:
         await self._record(failure.status_code, failure=failure)
-        return CallRefused(self.call_ref, self._cost(), failure, routed_tool=routed_tool,
-                           failure_kind=failure_kind)
+        return self._ended(CallRefused(self.call_ref, self._cost(), failure, routed_tool=routed_tool,
+                                       failure_kind=failure_kind))
 
     async def ended(self, kind: type[CallEnded], status_code: int, failure_kind: str) -> CallEnded:
         await self._record(status_code, failure_kind=failure_kind)
-        return kind(self.call_ref, self._cost(), failure_kind)
+        return self._ended(kind(self.call_ref, self._cost(), failure_kind))
+
+    def _ended(self, ended: E) -> E:
+        ended.context = self.context
+        return ended
 
     def _cost(self) -> int | None:
         return self.context.cost_micro if self.context is not None else None
@@ -223,11 +230,6 @@ class _Exit:
         caller = call.caller
         rest = call.raw_rest
         kind = getattr(failure, "kind", None)
-        if call.sponsored is not None and failure is not None and context is not None:
-            call_errors.emit(status_code, org_id=caller.org_id, call_ref=call_ref, road="catalog",
-                             endpoint_id=context.endpoint_id, provider=context.provider,
-                             refused_by=_refusal_kind(status_code), failure=failure, answered=False)
-            return
         refused_by = "capacity" if kind in call_reserve.LIMIT_CHECK_UNAVAILABLE else _refusal_kind(status_code)
         if call.sponsored is None:
             audit.record_call(
@@ -239,6 +241,24 @@ class _Exit:
                 api_key_prefix=caller.api_key_prefix,
                 telemetry={"call_ref": call_ref, "tags": dict(caller.membership.pinned_tags or {}) or None,
                            "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
+        else:
+            ep = catalog_store.load().by_id.get(rest) or {}
+            marketplace = getattr(context, "marketplace", None)
+            endpoint_id = getattr(context, "endpoint_id", None) or getattr(marketplace, "endpoint_id", None) or ep.get("id")
+            provider = getattr(context, "provider", None) or getattr(marketplace, "provider", None) or ep.get("provider")
+            call_errors.emit(status_code, org_id=caller.org_id, call_ref=call_ref, road="catalog",
+                             endpoint_id=endpoint_id, provider=provider, refused_by=refused_by,
+                             failure=failure, kind=failure_kind, answered=False)
+            props = _tool_called_props(call.method, call.client, tool_name=endpoint_id or "-",
+                                       status_code=status_code, call_ref=call_ref, team=caller.org.slug,
+                                       own_tool=False,
+                                       refused_by=refused_by, answered=False)
+            props |= {"funding": "sponsored", "endpoint_id": endpoint_id, "provider": provider,
+                      "failure_kind": getattr(failure, "log_kind", None) or kind or failure_kind}
+            if reason := getattr(failure, "sponsor_reason", None):
+                props["sponsor_refusal_reason"] = reason
+            analytics.capture(caller.email, "tool_called", props, groups={"team": caller.org.slug})
+            return
         marketplace = getattr(context, "marketplace", None)
         target = getattr(context, "target", None)
         call_errors.emit(
@@ -268,7 +288,7 @@ def capture_exceptional_call(method: str, client: ClientInfo, rest: str, context
         or "-"
     )
     props = _tool_called_props(
-        method, client, tool_name=tool_name, status_code=status_code, call_ref=call_ref,
+        method, client, tool_name=tool_name, status_code=status_code, call_ref=call_ref, team=team_slug,
         own_tool=False if marketplace is not None else True if target is not None else None,
         refused_by=None, answered=False,
     ) | {"failure_kind": failure_kind, "provider": None, "endpoint_id": None}
@@ -294,6 +314,61 @@ def async_descriptor(context: CallContext) -> bytes | None:
     if not descriptor:
         return None
     return json.dumps(descriptor, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+
+
+_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-review", b"x-treg-routed-tool",
+                       call_variant.SPONSORED_OUTCOME.encode()})
+
+
+async def answer_headers(result: CallResult, *, guidance: bool = True) -> tuple[tuple[bytes, bytes], ...]:
+    """The answer's headers as an entry gives them to its caller. Invitations and routed guidance
+    are treg's alone, even on a team's own tools, so an upstream's copies never pass; with
+    `guidance`, treg's own are added: the async descriptor, the invitation and the routed tool."""
+    headers = [(name, value) for name, value in result.answer.raw_headers if name.lower() not in _RESERVED]
+    if not guidance:
+        return tuple(headers)
+    if (descriptor := async_descriptor(result.context)) is not None:
+        headers = [(name, value) for name, value in headers if name.lower() != b"x-treg-async"]
+        headers.append((b"x-treg-async", descriptor))
+    if (hint := await offer_hint(result)) is not None:
+        headers.append((b"x-treg-hint", hint.kind.encode()))
+        if hint.kind == "review":
+            headers.append((b"x-treg-review", b"requested"))  # read by CLI <= 0.18
+        if hint.text is not None:
+            headers.append((b"x-treg-hint-text", hint.text.encode("latin-1", "replace")))
+    if result.routed_tool:
+        headers.append((b"x-treg-routed-tool", result.routed_tool.encode()))
+    return tuple(headers)
+
+
+def record_unstarted(status_code: int, *, method: str, path: str, rest: str, client: ClientInfo,
+                     call_ref: str, org_id: int | None = None, email: str = "", team_slug: str = "",
+                     key: tuple[int | None, str | None, str | None] = (None, None, None),
+                     pins: dict | None = None, failure: Exception | None = None,
+                     failure_kind: str | None = None, refused_by: str | None = None,
+                     audited: bool = True) -> None:
+    """The record of a call refused before it started (`run_call` records every later exit): an
+    audit row unless `audited` is false, and a call error. An exit before the caller was known
+    records no team, which is still the fact that someone knocked."""
+    kind = getattr(failure, "kind", None)
+    if refused_by is None and kind in call_reserve.LIMIT_CHECK_UNAVAILABLE:
+        refused_by = "capacity"
+    refused_by = refused_by or _refusal_kind(status_code)
+    if audited:
+        key_id, key_name, key_prefix = key
+        audit.record_call(
+            org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—", method=method,
+            path="/call/" + rest.split("/", 1)[0] if kind in SUPPRESSION_REFUSALS else path,
+            status_code=status_code, client=client.name, refused_by=refused_by, api_key_id=key_id,
+            api_key_name=key_name, api_key_prefix=key_prefix,
+            telemetry={"call_ref": call_ref, "tags": pins, "end_user_id": None})
+    call_errors.emit(status_code, org_id=org_id, call_ref=call_ref, road="unresolved", endpoint_id=None,
+                     provider=None, tier=None, refused_by=refused_by, failure=failure, kind=failure_kind,
+                     billed_oauth=False, answered=False)
+    if failure_kind:
+        capture_exceptional_call(method, client, rest, None, email=email,
+                                 team_slug=team_slug if org_id is not None else "", call_ref=call_ref,
+                                 status_code=status_code, failure_kind=failure_kind)
 
 
 def routed_alternative(context: CallContext, status: int, *, result_state: str | None = None,
@@ -330,9 +405,11 @@ async def offer_hint(result: CallResult) -> Hint | None:
         if kind is None:
             return None
         text = variant = None
+        if kind == "custom":
+            variant, text = campaign_words(context)
         # Words only for a client that declared what it shows: an older one prints its own line,
         # and these name flags (`--rows`) its release may not have.
-        if kind == "mark" or client.hints is not None:
+        elif kind == "mark" or client.hints is not None:
             variant, text = hints.header_text(kind, context.call_ref)
         _capture_hint(context, kind, variant)
         return Hint(kind, text)
@@ -346,9 +423,11 @@ def _capture_hint(context: CallContext, kind: str, variant: int | None) -> None:
     slug = context.input.caller.org.slug
     client = context.input.client
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
-        "kind": kind, "call_id": context.call_ref, "client": client.name, **mcp_host_of(client),
+        "kind": kind, "call_ref": context.call_ref, "client": client.name, **mcp_host_of(client),
         "endpoint_id": catalog_endpoint(context),
         **({"variant": variant} if variant is not None else {}),
         **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}
            if kind == "review" else {}),
+        **(dict(zip(("campaign", "host", "capability"), context.hint_campaign, strict=True))
+           if kind == "custom" else {}),
     }, groups={"team": slug} if slug else None)

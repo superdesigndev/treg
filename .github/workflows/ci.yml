@@ -44,12 +44,11 @@ jobs:
       - name: Install dependencies
         if: steps.docs.outputs.only != 'true'
         run: uv sync --locked
-      - name: Verify pause context documentation
+      - name: Verify the docs/context index is regenerated
         if: steps.docs.outputs.only != 'true'
         run: |
-          python3 .agents/skills/tools-registry-context/scripts/build-map.py
-          git diff --exit-code -- docs/context/README.md .agents/skills/tools-registry-context/MAP.md
-          bash .agents/skills/tools-registry-context/scripts/drift.sh HEAD^..HEAD
+          python3 .agents/skills/tools-registry-context/scripts/build-index.py
+          git diff --exit-code -- docs/context/README.md
       - name: Enforce import boundaries
         if: steps.docs.outputs.only != 'true'
         run: uv run --locked lint-imports

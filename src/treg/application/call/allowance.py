@@ -257,11 +257,10 @@ async def _take(org_id: int, amount_micro: int, daily_cap_micro: int, after_refi
                 await store.release_lease(key, token)
             if not refilled:
                 return None
-            return _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
-                          daily_cap_micro, after_refill) or None
-        # Another process holds the lease: for a refill, whose add is what this call is waiting
-        # for, or for a fold, after which this call refills.
-        await asyncio.sleep(0.01 + random.random() * 0.02)
+        else:
+            # Another process holds the lease: for a refill, whose add is what this call is
+            # waiting for, or for a fold, after which this call refills.
+            await asyncio.sleep(0.01 + random.random() * 0.02)
         epoch = _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
                        daily_cap_micro, after_refill)
         if (epoch or epoch is None or time.monotonic() > deadline

@@ -417,6 +417,8 @@ meaning is not obvious from the field:
 - `TREG_ROUTED_DISCOVERY` steers discovery to routed tools without making endpoint ids uncallable.
 - `TREG_SEARCH_EXPERIMENT` ([find](../architecture/find.md)) and
   `TREG_FIND_ENGINE` ([find](../architecture/find.md)) are their own kill switches.
+- `TREG_OUTPUT_EXPERIMENTS` ([data model](../architecture/data-model.md), "Output experiments")
+  deals callers into arms of the catalog output experiments; empty or malformed runs none.
 - `TREG_REQUIRED_EXTENSIONS` names installed [policy extensions](../architecture/policy-extensions.md)
   so a build that lost one fails to start instead of serving without it.
 - `TREG_PARAM_CHECK` is `log` (the default; any value but `refuse` reads as it) or `refuse`. Log
@@ -690,13 +692,11 @@ database (web and scheduled workers) must build the same way. Render's bundled `
 `uv lock --upgrade-package <name>` commit that CI tests first. The published wheel carries no lock,
 so a wheel operator pins versions in their own requirements.
 
-**Release order.** The served installer installs the CLI from PyPI, so a server change that needs a
-new CLI ships only after that CLI is released. After a release is on PyPI, set `TREG_CLI_LATEST_VERSION` to it so
-older CLIs are told to update; set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
-from working. A binary version there must be the one the stable channel serves, since a Python
-CLI's update moves it to stable (a prerelease such as `1.0.0-beta.7` is shown as written), and only
-makes sense with `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100: below it, the rest of the Python CLIs
-update into the Python CLI again and keep being told.
+**Release order.** A server change that needs a new CLI ships only after that CLI is released.
+Naming a release in `TREG_CLI_STABLE_VERSION` also tells every older CLI to update to it; set
+`TREG_CLI_MIN_VERSION` when a server change stops an older CLI from working. Keep `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100 while a binary release is
+named there: below it, the rest of the Python CLIs update into the Python CLI again and keep being
+told.
 
 **The binary CLI** is released by pushing a `v1.2.3` tag (`v1.3.0-beta.1` for beta), which runs
 the `CLI release` workflow; it needs the `cli-release` environment's `MINISIGN_SECRET_KEY` (an

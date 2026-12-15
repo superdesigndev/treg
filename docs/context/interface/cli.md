@@ -136,11 +136,13 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   `X-Treg-Key-Protocol: 1`; the legacy hint is the released CLI's `python-httpx/` User-Agent plus
   `ngrok-skip-browser-warning: 1` without that marker. It is a compatibility check, not an
   authorization boundary: omitting or forging it never relaxes token restrictions.
-- **Version notice.** When the operator sets `cli_latest_version` or `cli_min_version`,
-  `bootstrap_http._ClientNoticeMiddleware` answers any request carrying `X-Treg-Client-Version`
-  with `X-Treg-Client-Notice`, worded by `client_notice.notice` ("available", or "no longer
-  supported" below the minimum). The CLI prints the header as-is on stderr, once a day per notice
-  (`client-notice` beside the config) and never under `--json`; it holds no release logic itself.
+- **Version notice.** When `cli_stable_version` names a binary release or the operator sets
+  `cli_min_version`, `bootstrap_http._ClientNoticeMiddleware` answers any request carrying
+  `X-Treg-Client-Version` with `X-Treg-Client-Notice`, worded by `client_notice.notice`
+  ("available" below the stable release, a prerelease counting as older than its release, or "no
+  longer supported" below the minimum). The CLI prints the header as-is on stderr, once a day per
+  notice (`client-notice` beside the config) and never under `--json`; it holds no release logic
+  itself.
   `test_cli_key_compatibility` checks that refusal leaves credentials and the team unchanged.
   A Python CLI before 0.31 prints no such header (before 0.28 it sends no version), but prints every
   search row. For `cli_legacy_search_notice_percent` of those callers (by token, else address), a

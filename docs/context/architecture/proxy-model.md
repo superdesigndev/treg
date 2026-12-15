@@ -24,6 +24,7 @@ sources:
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
   - src/treg/application/call/suppression.py
+  - src/treg/application/call/suppression_answer.py
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py
@@ -125,9 +126,8 @@ Inside `relay()`:
    control header is covered without being listed), `_CONTROL` (ngrok, `x-forwarded-*`,
    `x-real-ip`, `forwarded`, `via`, Cloudflare's `cf-*` family, `true-client-ip`, `cdn-loop`) and
    whatever `TREG_CLIENT_IP_HEADER` and `TREG_CLIENT_ASN_HEADER` name, in any casing
-   (`client_ip.edge_headers`). The MCP layer re-sends the caller's address in that header on
-   in-process calls; a Cloudflare-fronted provider answers any request still carrying it
-   with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
+   (`client_ip.edge_headers`). An MCP call tool's `headers` argument may carry them too; a
+   Cloudflare-fronted provider answers any request still carrying them with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
    browser (a `Sec-Fetch-Site`/`Sec-Fetch-Mode` header, or a `treg_` cookie in it): that jar is
    treg's own site's (the session, analytics and support-chat ids, which carry the user's email),
    never the upstream's. A Cookie an agent writes itself is relayed as sent.
@@ -181,11 +181,24 @@ A team's own key relays `Idempotency-Key`, `User-Agent` and the client header ve
 On the response, `relay()` drops hop-by-hop headers (keeping `Content-Length` on HEAD/204/304) and
 any `Set-Cookie` for treg's own cookie names (fixation), and adds `X-Content-Type-Options: nosniff`
 and `Content-Security-Policy: sandbox` so a browser navigating to `/call/...` never runs upstream
-HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed.
+HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed
+as the upstream's bytes, non-ASCII values included (RFC 9110 §5.5 obs-text).
 
 A request that names a listed person on a people endpoint is refused 451 before the relay, and
 before any hold, token refresh or archive serve; the relay itself is unchanged
 ([suppression](suppression.md)).
+
+The one change to an answer that is about its content, not its credentials: on a `people_data` row
+and only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce` (off by default), a 2xx answer that names
+someone on the people opt-out list is changed or withheld before the caller, an idempotent replay or
+the archive sees it. Rows of a list of people that hold a listed value are removed, every other byte
+as the provider sent it, and `X-Treg-Opted-Out-Rows` says how many; any other such answer is
+withheld whole (451 `opted_out_answer`; 502 `suppression_answer_unreadable` when treg cannot read
+it; 503 `suppression_answer_timeout` when the check runs past its limit) and the hold is released.
+The relay is still faithful in the sense that matters: no total, count or paging key is rewritten
+and the rule reads no vendor-specific path. On that row and mode, an own-key or own-tool answer is
+read whole up to 8 MiB and does not stream. Which roads are checked, and which are not yet, is in
+[suppression](suppression.md#enforce-mode).
 
 ### Mechanics a refactor must keep
 
@@ -349,6 +362,9 @@ classification header. Both direct exits replace or remove upstream copies of th
 429, or 5xx, and `run_call` on typed provider and upstream pool availability failures in
 `_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
 The header suggests a separate call with that route's inputs.
+
+`answer_headers` also removes every upstream copy of `X-Treg-Sponsored-Outcome`. Only the
+[sponsored service](policy-extensions.md) sets it for the main service, which consumes it before relay.
 
 ### The provider's reported charge
 
@@ -633,6 +649,10 @@ Exceptional exits are recorded once, guarded by the audit marker:
 | Pool timeout after identity | `tool_called`, `outcome=gateway_failed`, `failure_kind=db_pool` |
 | Unexpected exception while awaiting `execute_call` | `tool_called`, `failure_kind=unexpected_exception`; Starlette still returns the bare 500 |
 
+For sponsored calls, `_Exit._record` emits `tool_called` for failures before the normal audit,
+including refusals before catalog resolution. A parameter or sponsor refusal already recorded
+by the service keeps that single event. None of these sponsored exits writes a call record.
+
 Exceptions outside `execute_call` and body-stream failures after the handler returns are outside
 this contract. Never relabel a stream failure as a new 500 after headers were sent.
 
@@ -654,7 +674,8 @@ identity and filter field the caller sent to its contract spec (the parameter ch
 a 400 `catalog_parameter_invalid` naming the field before any child is planned or held, or a
 `catalog_parameter_would_refuse` line), then runs each child endpoint through this same use
 case as a child `CallContext` (`call_ref` `{parent}:r{n}`), so ladder, reserve, relay, capacity, overflow, audit and cancellation apply per
-child. Settlement does not: a child that would charge appends a `DeferredSettle` to the parent's
+child. Settlement does not: a child that would charge, an overflow child at the aggregator's
+price included, appends a `DeferredSettle` to the parent's
 `deferred_settles` and leaves its hold open (or, on the allowance, its take: [money](money.md)
 § Allowance, "Routed children"); a child that is not billable or settles at a
 provider-reported zero releases at once so it never blocks the next child's reserve. The parent
@@ -914,7 +935,10 @@ runs a child cycle after the primary's settle released its hold:
 5. The vendor's body is the answer, with `X-Treg-Served-Via: overflow:<name>`, the child's
    `X-Treg-Cost-Micro` and the parent's `X-Treg-Call-Id`; the child's audit row has
    `credential_tier="platform-overflow"`. MCP carries the same disclosure as `served_via` (an MCP
-   client never sees headers). Money: [money](money.md) § Overflow money.
+   client never sees headers). Money: [money](money.md) § Overflow money. In the people opt-out's
+   enforce mode the vendor's body is first checked as a direct answer is, before the child settles:
+   rows of listed people go (`X-Treg-Opted-Out-Rows`), or the answer is withheld and the child
+   released ([suppression](suppression.md#enforce-mode)).
 
 When the resolver already knows the account is out and a route is on, the ladder skips the direct
 attempt (`MarketplaceCall.skip_direct`): no parent hold, straight to the child. Cancellation checks
@@ -995,7 +1019,9 @@ archived under the submission's call id.
 zero estimate, a required fetch ownership rule and no submission, owned poll or produced-resource
 evidence, never on a row marked `echoes_credential`. Their successful GETs bypass `_buffer_response` (ownership is still checked before relay)
 and stream in full with headers (including Range) through the router's close-once lifecycle. Audit
-size is unknown, not zero; nothing is archived or kept for replay, and the claim is released.
+size is unknown, not zero; nothing is archived or kept for replay, and the claim is released. In
+the people opt-out's enforce mode a people row's is read whole and checked instead
+([suppression](suppression.md#enforce-mode)).
 A free `kind: utility` row with no ownership rule or managed resource (a provider's reference
 list, such as DataForSEO's per-country location codes) qualifies the same way: it has nothing to
 settle or learn, and a large country's list outgrows the buffer.

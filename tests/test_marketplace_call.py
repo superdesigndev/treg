@@ -1203,6 +1203,9 @@ def test_observed_cost_only_trusts_a_real_number():
     assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": "0.007"}}') is None
     assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": 0.007}') is None
     assert call_settle._observed_cost_micro(_mk("exa"), b'{"results": []}') is None
+    # an agent run's submission shows the running total the terminal answer settles; never a separate charge
+    assert call_settle._observed_cost_micro(
+        _mk("exa", async_descriptor={"id_from": "id"}), b'{"status": "running", "costDollars": {"total": 0.012}}') is None
     # akta reports `credits_consumed` — the field that makes its per-section enrich billable at
     # actuals rather than the catalog's upper-bound estimate. $0.05/credit (fx.yaml).
     assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0.5}') == 25_000

@@ -8,6 +8,8 @@ import uuid
 
 from .config import get_settings
 
+PG_INT32_MAX = 2_147_483_647
+
 _RANDOM_BITS = (1 << 74) - 1
 _LOW_62 = (1 << 62) - 1
 

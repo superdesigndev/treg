@@ -8,6 +8,8 @@ sources:
   - src/treg/web/media-videos.json
   - src/treg/web/sitetrack.js
   - src/treg/api.py
+  - src/treg/application/call_history.py
+  - src/treg/application/tool_requests.py
   - src/treg/bootstrap_handlers.py
   - src/treg/bootstrap_http.py
   - tests/test_csp_report_only.py
@@ -236,6 +238,11 @@ one indexed row.
 
 ## Catalog endpoint access
 
+`GET /catalog/endpoints/{id}` also accepts `<id>:free`. It returns the base catalog row and
+uses the sponsored call template while available. An exhausted offer keeps the plain template
+and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
+about the listed price. Unknown variants return 404.
+
 `GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
 for the caller's team. It accepts an optional `authorization_method`. The shared access use case
 checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
@@ -247,8 +254,8 @@ fallback is offered (`fallback: true`). Team deny rules remain evaluated at call
 `{"results": {endpoint_id: {"tier": ..., "metered": ...}}}` plus `fallback: true` on unmetered
 direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
 when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints
-receive `{"tier": "none", "metered": false}` while other IDs resolve normally. When any ID is a
-sponsored endpoint the answer adds `daily_free` (`{endpoint_id: {left, limit, sponsored_by}}`,
+receive `{"tier": "none", "metered": false}` while other IDs resolve normally. When any ID is one a
+sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free` (`{endpoint_id: {left, limit, sponsored_by}}`,
 [policy-extensions](../architecture/policy-extensions.md) "In the catalog"). Team MCP
 `catalog_search` uses this batch route to mark search rows.
 
@@ -290,7 +297,7 @@ OpenAPI) requires an exact catalog id and skips own-tool resolution, so a same-n
 cannot shadow the catalog endpoint; from the credential ladder on it is the same call.
 `/call/<endpoint_id>:<variant>` (`:free`, or `%3Afree`) never reaches this route: the main service
 forwards it before authentication ([policy-extensions](../architecture/policy-extensions.md),
-"Forwarding").
+"Forwarding"). The internal sponsored outcome header never reaches HTTP or MCP callers.
 
 A pool with no slot within 5 s, or a database that refuses a new connection (`DB_BUSY_ERRORS`),
 answers `503 {"treg_saturated": true}` with `Retry-After: 2` (`_pool_saturated`), still captured as a `db_pool` fault and a `tool_called` event, and releases an
@@ -417,7 +424,9 @@ dashboard report session ([deploy](../ops/deploy.md), "Dashboard reports"): the 
 configured, and a full gate or a slow page answers `429 report_busy` with `Retry-After`. `/calls` never selects failure evidence, and `GET /calls/{call_ref}` defers those columns
 with lazy loading forbidden: failure evidence is admin-only. Async status and final charge come from
 `async_task_app.views_for`. `GET /calls/{id}/result` is described in
-[archive](../architecture/archive.md).
+[archive](../architecture/archive.md); in the people opt-out's enforce mode it can show an answer
+without some rows (`response.opted_out_rows`) or withhold it (`stored: false`, a `withheld:` note),
+see [suppression](../architecture/suppression.md#enforce-mode).
 
 ### Async tasks
 
@@ -425,13 +434,16 @@ with lazy loading forbidden: failure evidence is admin-only. Async status and fi
 follow the provider task an async call started, for the team and pin that made it: the first
 reads the submission without a provider call, the second makes one ordinary poll on the call
 road. Both answer one stable JSON shape (`state` pending, succeeded, failed or error, the
-terminal response, result or fetch command, resume line) with `Retry-After` from the
-descriptor's interval. Unknown and other teams' ids are 404 `task_not_found` with
+terminal response, result or structured `fetch` with `endpoint`, `name` and `value`, CLI
+`fetch_command`, resume line). Pending and retryable answers carry `Retry-After` from the
+poll or the descriptor's interval. Cap and quota refusals stop retries.
+Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
 
-Team MCP `call` and `call_media` expose pending submissions as `async_task`. Use its
-`poll_call` as JSON arguments for a catalog poll, or read a settled direct task's stored answer
-with `call_result`. See [MCP](../architecture/mcp-oauth.md).
+Team MCP `call` and `call_media` expose pending submissions as `async_task`. For a catalog poll,
+wait the indicated interval and pass the submission's `call_id` to `task_status` for one poll.
+For stored answers, use `call_result` with the owning submission or routed child ID. See
+[MCP](../architecture/mcp-oauth.md).
 
 ## `402 payment_required` - a keyless call that can pay (off by default)
 
@@ -514,7 +526,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   and a capability pin hides the providers it refuses in `catalog get`. Each is best-effort
   (`view.quietly`), as the extra requests the CLI made for them were.
 - A sponsored endpoint's `daily_free` is printed into a search row's price, a closing `daily_free`
-  line (which also points routed rows' sponsored providers to `--free`), and `catalog get`'s
+  line, and `catalog get`'s
   `daily_free`, `access` and `call` lines
   ([policy-extensions](../architecture/policy-extensions.md) "In the catalog").
 - What the CLI asked for in a second request, a view asks the router for in process (`view.get`:

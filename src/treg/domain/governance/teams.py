@@ -28,6 +28,7 @@ from ...models import (
     ApiKeyEvent,
     ApiKeySpendDay,
     CallUsageDay,
+    RoutedCostDay,
     ArchiveEndpointStat,
     ArchiveKey,
     ArchiveKeyOrg,
@@ -262,6 +263,15 @@ async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
     return org
 
 
+async def visible_orgs(user_id: int, x_treg_token: str, x_treg_org: str, treg_session: str,
+                       db: AsyncSession) -> list[dict]:
+    """The caller's memberships, narrowed to its one team when it signed in through that team's SSO."""
+    orgs = await list_user_orgs(user_id=user_id, x_treg_token=x_treg_token, x_treg_org=x_treg_org, db=db)
+    sso_org_id = ((sess.read_identity_claims(x_treg_token) or {}).get("sso_org_id")
+                  if x_treg_token else (sess.read_session_claims(treg_session) or {}).get("sso_org_id"))
+    return orgs if sso_org_id is None else [org for org in orgs if org["org_id"] == sso_org_id]
+
+
 async def list_user_orgs(
     *, user_id: int, x_treg_token: str, x_treg_org: str, db: AsyncSession,
 ) -> list[dict]:
@@ -320,6 +330,7 @@ ORG_SCOPED_MODELS = (
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it
     CallUsageDay,  # the call usage rollup, likewise
+    RoutedCostDay,  # the routed cost fold, likewise
     ShowcaseWeek, ShowcaseCursor,  # the /showcase activity rows: a deleted team's go with it
     CapabilityPin,
     OrgFlowControlVersion,  # configuration history belongs to the deleted team
@@ -352,7 +363,7 @@ ORG_SCOPED_MODELS = (
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
 ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
-                                CallComparison, TrialUsage)
+                                CallComparison, TrialUsage, RoutedCostDay)
 # Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
 # the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
 # would take the two locks in the opposite order and could deadlock with them.

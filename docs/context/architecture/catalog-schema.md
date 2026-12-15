@@ -271,6 +271,11 @@ made-up listed person in each identity input of every labelled row, and in its e
 fails when the request check or the answer prefilter misses them
 ([suppression](suppression.md)).
 
+The rows that read an async people tool's job read the same person: the `async.poll.endpoint` and
+`async.result.fetch` rows of a row that resolves `people_data: true` must resolve it too, and a
+`people_data` row may not declare `spooled_response`, whose answer goes to disk and cannot be
+checked (`people_job_errors`).
+
 A catalog that does not load fails the validator with these checks skipped.
 
 ## A row whose answers quote the credential

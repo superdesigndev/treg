@@ -56,6 +56,8 @@ The sponsored service is not a role of `create_app`: `bootstrap_sponsored.create
 builds its own app with the call route and a health check only, and reuses the same exception
 handlers, except that none of its exits writes a call record ([policy
 extensions](policy-extensions.md), "The sponsored service").
+Only a verified forward sets `request.state.sponsored_forwarded`, allowing `_pool_saturated`
+to identify a database failure to the main service even during caller lookup.
 
 MCP is calling traffic and stays on the dataplane; it only validates tokens. Token issuance (consent
 pages, `/oauth/*`) stays on control. `domain.identity.session` is therefore used by both roles.

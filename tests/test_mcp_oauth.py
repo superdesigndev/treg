@@ -1515,12 +1515,11 @@ async def test_catalog_get_cannot_walk_off_the_catalog_route(clients):
             assert out.get("error", "").startswith("unknown endpoint"), (shape, out)
 
 
-def test_ids_formatted_into_internal_paths_are_one_plain_segment():
-    assert mcp._segment_url("/catalog/endpoints", "limadata.google.serp.organic") == \
-        "/catalog/endpoints/limadata.google.serp.organic"
-    assert mcp._segment_url("/hub/tools", "acme.brief@2") == "/hub/tools/acme.brief@2"
+def test_a_tool_takes_only_ids_that_are_one_plain_segment():
+    assert mcp._plain_id("limadata.google.serp.organic")
+    assert mcp._plain_id("acme.brief@2")
     for bad in ("", ".", "..", "a/b", "a%2Fb", "../orgs", "a?b", "a#b", "a\\b", "%2E%2E"):
-        assert mcp._segment_url("/catalog/endpoints", bad) is None, bad
+        assert not mcp._plain_id(bad), bad
 
 
 async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
@@ -1540,8 +1539,8 @@ async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
 async def test_invitation_negotiation_respects_oauth_scopes(clients):
     call_only, _ = await _grant(clients, "call-only-hints@example.test", scope="treg:call")
     full, _ = await _grant(clients, "full-hints@example.test", scope="")
-    assert mcp._accepted_hints(call_only) == ""
-    assert mcp._accepted_hints(full) == "review,mark,feedback"
+    assert mcp._accepted_hints(call_only) == "custom"
+    assert mcp._accepted_hints(full) == "review,mark,feedback,custom"
 
 
 async def test_a_call_only_grant_gets_no_prior_review(clients, monkeypatch):

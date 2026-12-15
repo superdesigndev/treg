@@ -208,6 +208,8 @@ test("search asks for free tools only when told, and a call variant stays in the
   assert.deepEqual(Object.fromEntries(sent[0].url.searchParams), { q: "serp", limit: "5" });
   assert.deepEqual(Object.fromEntries(sent[1].url.searchParams), { q: "serp", free: "true" });
   assert.equal(sent[2].url.pathname, "/call/acme.search:free");
+  await treg.catalog.get("acme.search:free");
+  assert.equal(sent[3].url.pathname, "/catalog/endpoints/acme.search%3Afree");
 });
 
 test("an id of dots or no id is refused", () => {
