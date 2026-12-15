@@ -2571,7 +2571,7 @@ adapters:
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
-    out: {videos: data.aweme_list, next_cursor: data.cursor, has_more: data.has_more}
+    out: {videos: "coalesce(data.search_item_list, data.aweme_list)", next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
   scrapecreators.tiktok.search.videos:
     accepts: [[q]]
