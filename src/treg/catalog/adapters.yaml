@@ -1284,7 +1284,7 @@ adapters:
     # The current role is the undated-end one, not the history's first item: Exa sometimes lists an
     # ended role first. An open-web result that is no one person's page (a creator list, an article)
     # is a `page_url` row: its title is no name.
-    row: {name: "coalesce(get(of_type(entities, 'person'), 'properties.name'), choose(person_page(entities, url), title, null))", title: "get(current_role(entities[0].properties.workHistory), 'title')",
+    row: {name: "choose(person_page(entities, url), coalesce(entities[0].properties.name, title), null)", title: "get(current_role(entities[0].properties.workHistory), 'title')",
           company: "get(current_role(entities[0].properties.workHistory), 'company.name')",
           title_since: "get(current_role(entities[0].properties.workHistory), 'dates.from')",
           title_until: "get(current_role(entities[0].properties.workHistory), 'dates.to')",
