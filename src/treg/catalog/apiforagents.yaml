@@ -2,10 +2,10 @@ provider: apiforagents
 source:
   docs: https://apiforagents.dev/docs
   openapi: https://apiforagents.dev/openapi.json
-  curated: 2026-12-14
+  curated: 2026-12-15
 pricing_url: https://apiforagents.dev/pricing
 defaults:
-  provenance: {source: docs, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-14', confidence: documented}
+  provenance: {source: docs, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-15', confidence: documented}
   settle: {reported: {path: response.cost.usd, unit: usd}}
 endpoints:
   - id: apiforagents.yelp.business.profile
@@ -30,8 +30,8 @@ endpoints:
           example: ["katzs-delicatessen-new-york"]
     test_request:
       body: {op: businesses, subjects: ["katzs-delicatessen-new-york"]}
-    price: {value: '0.002', currency: USD, per: 1, unit: record, note: "per business returned"}
-    provenance: {source: observed, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-14', confidence: verified}
+    price: {value: '0.0024', currency: USD, per: 1, unit: record, note: "per business returned"}
+    provenance: {source: observed, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-15', confidence: verified}
     reserve: {entities: {from: body.subjects, max: 10}}
     miss: {when: {path: response.data.businesses, op: empty}}
     docs_url: https://apiforagents.dev/platforms/yelp
@@ -65,8 +65,8 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 100, default: 10, example: 1, note: "businesses to return"}
     test_request:
       body: {op: search, query: "pizza", location: "San Francisco, CA", limit: 1}
-    price: {value: '0.002', currency: USD, per: 1, unit: record, note: "per business returned"}
-    provenance: {source: observed, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-14', confidence: verified}
+    price: {value: '0.0024', currency: USD, per: 1, unit: record, note: "per business returned"}
+    provenance: {source: observed, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-15', confidence: verified}
     miss: {when: {path: response.data.businesses, op: empty}}
     reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
     docs_url: https://apiforagents.dev/platforms/yelp
@@ -94,8 +94,8 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 100, default: 25, example: 1, note: "reviews to return"}
     test_request:
       body: {op: reviews, subjects: ["katzs-delicatessen-new-york"], limit: 1}
-    price: {value: '0.00025', currency: USD, per: 1, unit: review, note: "per review returned"}
-    provenance: {source: observed, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-14', confidence: verified}
+    price: {value: '0.0003', currency: USD, per: 1, unit: review, note: "per review returned"}
+    provenance: {source: observed, source_url: 'https://apiforagents.dev/pricing', checked: '2026-12-15', confidence: verified}
     miss: {when: {path: response.data.results.0.reviews, op: empty}}
     reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
     people_data: false
