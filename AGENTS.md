@@ -102,8 +102,10 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   `src/treg/*` sources in frontmatter; `docs/context/README.md` is the generated index and the
   start. Read the fragment before changing an area (the `tools-registry-context` skill in
   `.agents/skills/` loads it).
-- **Before pushing:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` maps changed
-  sources to fragments. Update them and commit the docs **in the same commit as the code**.
+- **Before pushing:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` lists the
+  fragments naming the sources you changed. Fix what your change made false, in the same commit.
+  Add a sentence only if the next person would otherwise change the code wrongly; code and tests
+  show the rest.
 - **Agent-facing files are the product's front door**, not documentation: `src/treg/web/llms.txt`
   and `src/treg/web/skill.md` (installed into every agent by `install.sh`). They, `README.md` and
   this file must agree on how treg works; a behavior change asks whether all four move.
@@ -269,10 +271,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 - **A catalog data PR is a few rows and a PR body.** Cache admission, comparison declarations,
   adapters and contracts are rows in `src/treg/catalog/`; each declaration carries a one-line
   reason and nothing more. The evidence (traffic, byte sizes, change observations, bodies read)
-  goes in the PR body, never into a fragment or a comment. A fragment moves only when a mechanism
-  changes; `drift.sh` naming one is a prompt to check it, not an obligation to write. No dated
-  per-provider sections in `docs/context/architecture/catalog.md`: a provider's quirk lives on
-  its row, in the most specific note. A tool that takes or returns a person's data says
+  goes in the PR body, never into a fragment or a comment. No dated per-provider sections in
+  `docs/context/architecture/catalog.md`: a provider's quirk lives on its row, in the most
+  specific note. A tool that takes or returns a person's data says
   `people_data` (on the row, or on its capability). Write and review every summary and note against
   `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test
