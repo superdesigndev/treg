@@ -34,8 +34,9 @@ endpoints:
         abn: {type: string, required: false, note: "Australian Business Number; one ABN can belong to several companies", example: "80158929784"}
         id: {type: string, required: false, note: "Firmable company ID", example: "f000000687155"}
         country: {type: string, required: false, note: "market for region-specific data: AU, NZ, SG, MY, ID, PH, HK, JP, VN, KR, TH, US or CA; default AU", example: "AU"}
+        required: {type: string, required: true, enum: [mobile, email, either, both], note: "contact data the company must have; when it does not, nothing is returned or charged", example: "either"}
     test_request:
-      queryParams: {domain: "canva.com", country: "AU"}
+      queryParams: {domain: "canva.com", country: "AU", required: "either"}
     price: {value: '0.25', currency: USD, unit: call, note: "charged once per new company profile; a miss is free"}
     provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no company profile for this identifier"}
@@ -50,17 +51,17 @@ endpoints:
     method: GET
     path: /partner/treg/people/enrich
     name: "Person profile"
-    summary: "Get a person's profile from their LinkedIn page, Firmable ID or email: name, headline, seniority and work history"
+    summary: "Get a person's profile from their LinkedIn page, Firmable ID or work email: name, headline, seniority, work history, work email and phones"
     note: "Send one identifier. A person with no profile answers 404."
     input:
       queryParams:
         id: {type: string, required: false, note: "Firmable person ID", example: "fp000002158223"}
-        ln_slug: {type: string, required: false, note: "LinkedIn profile slug", example: "cliff-obrecht-79ba9920"}
+        ln_slug: {type: string, required: false, linkedin: true, note: "LinkedIn profile slug", example: "cliff-obrecht-79ba9920"}
         ln_url: {type: string, required: false, note: "full LinkedIn profile URL", example: "https://www.linkedin.com/in/cliff-obrecht-79ba9920/"}
         work_email: {type: string, required: false, note: "work email address", example: "support@firmable.ai"}
-        personal_email: {type: string, required: false, note: "personal email address", example: "support@firmable.ai"}
+        required: {type: string, required: true, enum: [mobile, email, either, both], note: "contact data the person must have; when it does not, nothing is returned or charged", example: "either"}
     test_request:
-      queryParams: {id: "fp000002158223"}
+      queryParams: {id: "fp000002158223", required: "either"}
     price: {value: '0.25', currency: USD, unit: call, note: "charged once per new person profile; a miss is free"}
     provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no person profile for this identifier"}
@@ -151,7 +152,7 @@ endpoints:
     input:
       body:
         domain: {type: string, required: false, note: "company domain; send this or company_id", example: "canva.com"}
-        company_id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
+        id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
     test_request:
       body: {domain: "canva.com"}
     price: {value: '0.25', currency: USD, unit: call, note: "per company found; companies with no data are free"}
@@ -172,7 +173,7 @@ endpoints:
     input:
       body:
         domain: {type: string, required: false, note: "company domain; send this or company_id", example: "canva.com"}
-        company_id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
+        id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
     test_request:
       body: {domain: "canva.com"}
     price: {value: '3.00', currency: USD, unit: call, note: "per company with evidence; companies with no data are free"}
