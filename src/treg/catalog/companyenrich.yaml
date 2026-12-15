@@ -716,6 +716,8 @@ endpoints:
     example_response: examples/companyenrich.people.email.json
 
   - id: companyenrich.people.search.async.start
+    status: retired
+    status_note: "Its result is a download link on the provider's server that treg cannot check against the people opt-out list. Search people with companyenrich.people.search instead."
     domain: people
     capability: people.export.start
     platform: people
