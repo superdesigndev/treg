@@ -1,0 +1,186 @@
+provider: socialbu
+source:
+  docs: https://socialbu.com/developers/docs
+  openapi: https://socialbu.com/openapi.yaml
+  curated: '2026-12-08'
+pricing_url: https://socialbu.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://socialbu.com/developers/docs', checked: '2026-12-08', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "Included with the connected account's SocialBu subscription; account permissions and plan limits apply."}
+
+proposed_capabilities:
+  socialbu.teams.list: "List your SocialBu teams"
+  socialbu.accounts.list: "List your connected social accounts"
+  socialbu.post.options: "Get platform-specific post options"
+  socialbu.posts.list: "List scheduled posts, drafts or published posts"
+  socialbu.post.create: "Draft, schedule or publish a social media post"
+  socialbu.media.upload: "Upload post media from a URL"
+  socialbu.accounts.metrics: "Read account metrics over a date range"
+  socialbu.posts.metrics: "Read post metrics over a date range"
+
+endpoints:
+  - id: socialbu.socialbu.teams.list
+    added: '2026-12-08'
+    capability: socialbu.teams.list
+    platform: socialbu
+    scope: own_account
+    people_data: true
+    method: GET
+    path: /teams
+    name: "Your SocialBu teams"
+    summary: "List the SocialBu teams you created or joined, with their IDs and names"
+    input:
+      queryParams:
+        'type[]': {type: array, items: {type: string, enum: [created, joined]}, note: "Send created, joined or both; defaults to created."}
+    unverified: "Requires a connected SocialBu account."
+    docs_url: https://socialbu.com/developers/docs
+
+  - id: socialbu.socialbu.accounts.list
+    added: '2026-12-08'
+    capability: socialbu.accounts.list
+    platform: socialbu
+    scope: own_account
+    people_data: true
+    method: GET
+    path: /accounts
+    name: "Your connected SocialBu accounts"
+    summary: "List connected social accounts with their IDs, names and platform types"
+    input:
+      queryParams:
+        'type[]': {type: array, items: {type: string, enum: [all, user, shared]}, note: "Defaults to all; user selects your accounts and shared selects accounts shared with you."}
+        team_id: {type: integer, min: 0, note: "A team ID from socialbu.teams.list; 0 selects Personal. Omit to include your own and shared teams."}
+    unverified: "Requires a connected SocialBu account."
+    docs_url: https://socialbu.com/developers/docs
+
+  - id: socialbu.socialbu.post.options
+    added: '2026-12-08'
+    kind: utility
+    capability: socialbu.post.options
+    platform: socialbu
+    scope: own_account
+    method: GET
+    path: /posts/supported-options
+    name: "SocialBu post options by social account"
+    summary: "Get the platform-specific fields accepted in a post's options object"
+    input:
+      queryParams:
+        account_ids: {type: string, note: "Comma-separated IDs from socialbu.accounts.list; omit to get options for all platforms."}
+      note: "Read these options before creating a post, especially for images, videos and platform-specific formats."
+    unverified: "Requires a connected SocialBu account."
+    docs_url: https://socialbu.com/developers/docs
+
+  - id: socialbu.socialbu.posts.list
+    added: '2026-12-08'
+    capability: socialbu.posts.list
+    platform: socialbu
+    scope: own_account
+    people_data: true
+    method: GET
+    path: /posts
+    name: "Your SocialBu posts by status and date"
+    summary: "List scheduled posts, drafts, posts awaiting approval or published posts, filtered by date and social account"
+    input:
+      queryParams:
+        type: {type: string, enum: [scheduled, awaiting_approval, scheduled_or_awaiting_approval, draft, published], default: scheduled_or_awaiting_approval}
+        start: {type: string, note: "Start date in YYYY-MM-DD format."}
+        end: {type: string, note: "End date in YYYY-MM-DD format."}
+        team_id: {type: integer, min: 0, note: "A team ID; 0 selects Personal."}
+        'accounts[]': {type: array, items: {type: integer}, note: "Account IDs from socialbu.accounts.list."}
+        q: {type: string, note: "Search post content."}
+        page: {type: integer, min: 1}
+        perPage: {type: integer, min: 1, max: 100}
+    unverified: "Requires a connected SocialBu account."
+    docs_url: https://socialbu.com/developers/docs
+
+  - id: socialbu.socialbu.post.create
+    added: '2026-12-08'
+    kind: action
+    capability: socialbu.post.create
+    platform: socialbu
+    scope: own_account
+    people_data: true
+    method: POST
+    path: /posts
+    name: "Draft, schedule or publish a SocialBu post"
+    summary: "Create a post for one or more connected social accounts with text, uploaded media and platform-specific options"
+    input:
+      body:
+        accounts: {type: array, required: true, items: {type: integer}, minItems: 1, note: "Account IDs from socialbu.accounts.list."}
+        publish_at: {type: string, required: true, note: "UTC date-time in YYYY-MM-DD HH:mm:ss format, including for drafts. A time at or before now publishes immediately unless draft or approval settings prevent it."}
+        content: {type: string, note: "The post's text."}
+        team_id: {type: integer, min: 0, note: "A team ID; 0 selects Personal."}
+        draft: {type: boolean, default: false, note: "true saves a draft without publishing."}
+        force_unapproved: {type: boolean, default: false, note: "true submits the post for approval."}
+        options: {type: object, note: "Platform-specific fields returned by socialbu.post.options."}
+        existing_attachments:
+          type: array
+          items:
+            type: object
+            required: [upload_token]
+            properties:
+              upload_token: {type: string, note: "An upload token returned by socialbu.media.upload."}
+      note: "Posts must meet each selected platform's media and content requirements. Team publishing and approval permissions still apply."
+    unverified: "Write action: creates posts in the connected account and can publish to real social accounts."
+    docs_url: https://socialbu.com/developers/docs
+
+  - id: socialbu.socialbu.media.upload
+    added: '2026-12-08'
+    kind: action
+    capability: socialbu.media.upload
+    platform: socialbu
+    scope: own_account
+    method: POST
+    path: /upload_media_by_url
+    name: "Upload SocialBu post media from a URL"
+    summary: "Import an image or video from a URL and receive an upload token for attaching it to a post"
+    input:
+      body:
+        url: {type: string, required: true, note: "An accessible HTTP(S) media URL or base64 data URL."}
+        name: {type: string, maxLength: 255, note: "Optional filename."}
+      note: "Pass the returned upload_token in socialbu.post.create's existing_attachments array."
+    unverified: "Write action: uploads media into the connected account."
+    docs_url: https://socialbu.com/developers/docs
+
+  - id: socialbu.socialbu.accounts.metrics
+    added: '2026-12-08'
+    capability: socialbu.accounts.metrics
+    platform: socialbu
+    scope: own_account
+    method: GET
+    path: /insights/accounts/metrics
+    name: "SocialBu account metrics over a date range"
+    summary: "Read social account metrics and their growth over a date range"
+    input:
+      queryParams:
+        start: {type: string, required: true, note: "Start date in YYYY-MM-DD format."}
+        end: {type: string, required: true, note: "End date in YYYY-MM-DD format."}
+        metrics: {type: string, required: true, note: "Comma-separated metric names supported by the accounts' networks, as listed in the API documentation."}
+        'accounts[]': {type: array, items: {type: integer}, note: "Account IDs from socialbu.accounts.list."}
+        team_id: {type: integer, min: 0, note: "A team ID; 0 selects Personal."}
+        calculate_growth: {type: boolean, default: true}
+      note: "Dates use the authenticated user's timezone. Available metrics depend on the network."
+    unverified: "Requires a connected SocialBu account with analytics data."
+    docs_url: https://socialbu.com/developers/docs
+
+  - id: socialbu.socialbu.posts.metrics
+    added: '2026-12-08'
+    capability: socialbu.posts.metrics
+    platform: socialbu
+    scope: own_account
+    method: GET
+    path: /insights/posts/metrics
+    name: "SocialBu post metrics over a date range"
+    summary: "Read aggregate post metrics, optionally grouped by social account or filtered by post type"
+    input:
+      queryParams:
+        start: {type: string, required: true, note: "Start date in YYYY-MM-DD format."}
+        end: {type: string, required: true, note: "End date in YYYY-MM-DD format."}
+        metrics: {type: string, required: true, note: "Comma-separated metric names supported by the accounts' networks, as listed in the API documentation."}
+        'accounts[]': {type: array, items: {type: integer}, note: "Account IDs from socialbu.accounts.list."}
+        team_id: {type: integer, min: 0, note: "A team ID; 0 selects Personal."}
+        post_type: {type: string, enum: [image, video, text, mixed]}
+        calculate_growth: {type: boolean, default: true}
+        group_by_account: {type: boolean, default: false}
+      note: "Dates use the authenticated user's timezone and filter posts by their local published date. Available metrics depend on the network."
+    unverified: "Requires a connected SocialBu account with published posts and analytics data."
+    docs_url: https://socialbu.com/developers/docs

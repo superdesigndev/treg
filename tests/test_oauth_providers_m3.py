@@ -23,7 +23,7 @@ from treg.models import PendingOAuth
 
 @pytest.fixture
 def all_apps(monkeypatch):
-    for k in ("GOOGLE", "SLACK", "X", "TIKTOK"):
+    for k in ("GOOGLE", "SLACK", "X", "TIKTOK", "SOCIALBU"):
         monkeypatch.setenv(f"TREG_{k}_CLIENT_ID", f"{k.lower()}-cid")
         monkeypatch.setenv(f"TREG_{k}_CLIENT_SECRET", f"{k.lower()}-csec")
     monkeypatch.setenv("TREG_META_CLIENT_ID", "meta-cid")
@@ -138,6 +138,29 @@ async def test_tiktok_granted_scopes_are_stored_space_joined(clients: AsyncClien
 
     conn = {c["id"]: c for c in (await clients.get("/connections")).json()}[sid]
     assert set(conn["capabilities"]) == {"read", "draft", "post"}
+
+
+async def test_socialbu_connects_without_scopes_using_pkce(clients: AsyncClient, all_apps, monkeypatch):
+    monkeypatch.setitem(P.REGISTRY, "socialbu", replace(P.SOCIALBU, token_uri="http://upstream/token"))
+    started = await clients.post("/oauth/start", json={"provider": "socialbu"})
+    assert started.status_code == 200
+    data = started.json()
+    q = parse_qs(urlsplit(data["consent_url"]).query, keep_blank_values=True)
+    assert urlsplit(data["consent_url"]).path == "/oauth/authorize"
+    assert q["client_id"] == ["socialbu-cid"]
+    assert not q.get("scope", [""])[0]
+    assert q["code_challenge_method"] == ["S256"]
+    assert "code_verifier" not in q
+    async with session_maker() as db:
+        pending = (await db.execute(select(PendingOAuth).where(
+            PendingOAuth.state == data["state"]))).scalar_one()
+    assert oauth.pkce_challenge(pending.code_verifier) == q["code_challenge"][0]
+    assert pending.token_endpoint_auth_method == "client_secret_post"
+    await clients.get(f"/oauth/callback?code=AUTHCODE&state={data['state']}")
+    sid = (await clients.get(f"/oauth/status/{data['state']}")).json()["secret_id"]
+    connection = {c["id"]: c for c in (await clients.get("/connections")).json()}[sid]
+    assert connection["capabilities"] == ["write"]
+    assert connection["missing_capabilities"] == []
 
 
 # ---- per-provider consent params ---------------------------------------------------------
