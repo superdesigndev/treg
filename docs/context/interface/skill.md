@@ -4,6 +4,10 @@ status: shipped
 sources:
   - src/treg/web/skill.md
   - src/treg/web/integrate.md
+  - src/treg/web/calling.md
+  - src/treg/web/routing.md
+  - src/treg/web/hub.md
+  - src/treg/web/agent-payments.md
   - src/treg/web/install.sh
   - src/treg/web/skills/make-ugc/SKILL.md
   - src/treg/web/skills/lead-signals/SKILL.md
@@ -62,6 +66,22 @@ never in either file.
 `skill.md` mirrors the surfaces in [api.md](api.md) and [cli.md](cli.md); keep the three in sync
 when the API or CLI changes. Its feedback section links `{BASE}/feedback.md`; the contract is in
 [feedback](../architecture/feedback.md).
+
+**What only some readers need is served beside it.** Every reader loads `skill.md` whole, and a shell
+tool that truncates long output would cut it, so it keeps what most calls need plus one pointer,
+saying when to read, for the rest:
+
+| document | holds | served |
+|---|---|---|
+| `{BASE}/calling.md` | every failure and its charge, billing and idempotency detail, raw HTTP, the opt-out rules | always |
+| `{BASE}/routing.md` | a routed tool's options and `_treg` fields | while routed discovery is on |
+| `{BASE}/hub.md` | publishing a hub tool | while `TREG_HUB_ENABLED`, to every reader: an agent follows the link without a token, so following `TREG_HUB_TEAMS` would 404 for the listed teams too |
+| `{BASE}/agent-payments.md` | the wallet road | while agent payments are on |
+| `{BASE}/integrate.md`, section 6 | Managed Auth | always |
+
+A new error code or billing case goes in `calling.md`; it goes in the skill only when an agent must act
+differently from its body's `message`. Each gated pointer sits in its feature's switch block, so a copy
+that drops the block drops the pointer too. `tests/test_skill_md.py` caps the file's size.
 
 ## One source, many doors
 

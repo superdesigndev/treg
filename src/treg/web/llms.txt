@@ -131,7 +131,7 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 **Rules.**
 
 - Before your first real call, read `{BASE}/skill.md`: the operating guide (choosing providers,
-  money, every error and what to do about it). The installer puts the same file in your skills
+  money, what to do when a call fails). The installer puts the same file in your skills
   folder, and later sessions load it on their own.
 - Search by the job you want done. When the catalog has no tool for it (`verdict: none`), file the
   need with `treg catalog request "<what you need>"` (MCP `catalog_request`) instead of rephrasing
@@ -210,8 +210,8 @@ dev@treg.to; that is optional.
 <!--hub-->
 
 **Publishing a tool made of tools** (the hub): `treg hub init <name>`
-writes the files, `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
-catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
+writes the files (Python CLI only), `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
+catalog search. Over MCP: `hub_create`. `{BASE}/hub.md` has the whole guide.
 <!--/hub-->
 
 ## Docs
