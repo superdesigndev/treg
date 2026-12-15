@@ -36,13 +36,13 @@ gap for Mode B.
 Before a push to the main branch, **remind the user** to run this; proceed only on their yes. Then
 follow [`MAINTAINING.md`](MAINTAINING.md) — the short version:
 
-1. **Detect drift:** `bash .Codex/skills/tools-registry-context/scripts/drift.sh` (defaults to
+1. **Detect drift:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` (defaults to
    `origin/main..HEAD`). It prints, per changed source, which fragment(s) document it — plus gaps.
 2. **Draft updates:** for each affected fragment, read it + the diff; update prose to match changed
    behavior and verify cited **symbols** still exist (no line-number chasing — symbols don't drift).
    New subsystem with no fragment → draft a new fragment from `fragment.md.tmpl`.
 3. **Show, then apply:** present proposed changes and get approval **before** writing.
-4. **Regenerate:** `python3 .Codex/skills/tools-registry-context/scripts/build-map.py` (rewrites README + MAP).
+4. **Regenerate:** `python3 .agents/skills/tools-registry-context/scripts/build-map.py` (rewrites README + MAP).
 5. **Commit together:** doc updates ride with the code in the same commit/push.
 
 ## Invariants
