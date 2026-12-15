@@ -149,6 +149,7 @@ endpoints:
     queryParams:
       profile: &id001
         type: string
+        linkedin: true
         required: true
         note: Full regular LinkedIn profile URL; Sales Navigator and Recruiter URLs
           are not supported.

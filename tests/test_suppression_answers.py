@@ -118,6 +118,16 @@ def test_the_endpoints_own_identity_field_names_a_profile():
     assert _found({"vendor_field": "jane-doe"}, "linkedin", slug_fields=frozenset({"vendorfield"})) == {"jane-doe"}
 
 
+@pytest.mark.parametrize("key", ["username", "handle", "publicIdentifier", "vanity"])
+def test_a_generic_name_is_a_handle_only_in_a_linkedin_tools_answer(key):
+    answer = {"data": {key: "jane-doe"}}
+    assert _found(answer, "linkedin") == set()
+    assert _found(answer, "linkedin", linkedin_tool=True) == {"jane-doe"}
+    text = json.dumps({"data": [{key: "jane-doe", "email": "jane@example.com"}]})
+    assert ("linkedin", "jane-doe") not in answers.sure_identifiers(text)
+    assert ("linkedin", "jane-doe") in answers.sure_identifiers(text, linkedin_tool=True)
+
+
 def test_an_email_is_read_anywhere():
     assert _found({"a": [{"b": "write to <Jane.Example@example.com>"}]}, "email") == {"jane.example@example.com"}
     assert _found({"script": "jane\\u0040example.com"}, "email") == {"jane@example.com"}
@@ -961,7 +971,80 @@ def test_an_encoded_plus_phone_under_a_plain_key_is_cut(written):
 def test_an_encoded_key_is_read():
     answer = {"jane.doe%40example.com": {"full_name": "Jane Example"}, "omar%40example.com": {"full_name": "Omar Example"}}
     assert _email("jane.doe@example.com") in answers.identifiers(_text(answer))
-    assert _remove(answer, _email("jane.doe@example.com")).text is None
+    assert _left(answer, _email("jane.doe@example.com")) == {"omar%40example.com": {"full_name": "Omar Example"}}
+
+
+_PHONE_LISTED = tuple(("phone", k) for k in keys_of_digits("14155550100"))
+
+
+@pytest.mark.parametrize("jane, others, listed", [
+    ("Jane@Example.COM", ("omar@example.com", "lin@example.com"), (_email("jane@example.com"),)),
+    ("jane%40example.com", ("omar%40example.com", "lin%40example.com"), (_email("jane@example.com"),)),
+    ("jane&#64;example.com", ("omar&#64;example.com", "lin&#64;example.com"), (_email("jane@example.com"),)),
+    ("https://www.linkedin.com/in/jane-example/?trk=public", ("https://www.linkedin.com/in/omar-example/",
+                                                             "linkedin.com/in/lin-example"), (("linkedin", "jane-example"),)),
+    ("HTTPS://WWW.LINKEDIN.COM/IN/Jane-Example", ("https://linkedin.com/in/omar-example",
+                                                  "https://linkedin.com/in/lin-example"), (("linkedin", "jane-example"),)),
+    ("https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example", ("https%3A%2F%2Fwww.linkedin.com%2Fin%2Fomar-example",
+                                                            "https%3A%2F%2Fwww.linkedin.com%2Fin%2Flin-example"),
+     (("linkedin", "jane-example"),)),
+    ("(415) 555-0100", ("(415) 555-0199", "(415) 555-0142"), _PHONE_LISTED),
+    ("+1-415-555-0100", ("+1-415-555-0199", "+1-415-555-0142"), _PHONE_LISTED),
+    ("1-415-555-0100", ("1-415-555-0199", "1-415-555-0142"), _PHONE_LISTED),
+    ("415.555.0100", ("415.555.0199", "415.555.0142"), _PHONE_LISTED),
+    ("+14155550100", ("+14155550199", "+14155550142"), _PHONE_LISTED),
+])
+def test_a_key_in_another_spelling_cuts_only_its_member(jane, others, listed):
+    rows = {key: {"full_name": f"{first} Example", "title": "Engineer"}
+            for key, first in zip((jane, *others), ("Jane", "Omar", "Lin"))}
+    text = json.dumps({"status": 200, "data": rows})
+    removal = _remove(text, *listed)
+    assert removal.rows == 1, removal
+    assert removal.text == json.dumps({"status": 200, "data": {k: v for k, v in rows.items() if k != jane}})
+
+
+@pytest.mark.parametrize("answer", [
+    {"jane@example.com": {"status": "valid"}},
+    {"output": {"jane@example.com": {"status": "valid"}}},
+    {"jane@example.com": {"full_name": "Jane Example"}, "omar@example.com": {"page": 1, "items": [], "total": 0}},
+    {"jane@example.com": {"full_name": "Jane Example"}, "omar@example.com": "valid", "lin@example.com": 3},
+    {"jane@example.com": {"full_name": "Jane Example"}, "results": {"full_name": "Omar Example"}},
+])
+def test_a_listed_key_with_no_row_or_among_mixed_members_is_withheld(answer):
+    assert _remove(answer, _email("jane@example.com")).text is None
+
+
+def test_a_map_inside_a_map_keyed_by_identifiers_is_cut_with_its_outer_member():
+    answer = {"teams": {"t1": {f"{first.lower()}@example.com": {
+        "full_name": f"{first} Example", "phones": {f"+1 415 555 01{n:02d}": "mobile"},
+        "profiles": {f"https://www.linkedin.com/in/{first.lower()}-example": {"followers": n}}}
+        for n, first in enumerate(("Jane", "Omar", "Lin"))}}}
+    for listed in [(_email("jane@example.com"),), (("linkedin", "jane-example"),), _PHONE_LISTED]:
+        left = _left(answer, *listed)
+        assert list(left["teams"]["t1"]) == ["omar@example.com", "lin@example.com"], listed
+
+
+def _contactout_profile(first: str, n: int) -> dict:
+    return {"url": f"https://linkedin.com/in/{first.lower()}-example",
+            "full_name": f"{first} Example", "headline": "Engineer at Example Co",
+            "company": {"name": "Example Co", "domain": "example.com"},
+            "contact_info": {"emails": [f"{first.lower()}@example.com"], "work_emails": [],
+                             "phones": [f"+1 415 555 01{n:02d}"]},
+            "experience": [{"title": "Engineer", "company_name": "Example Co", "start_date_year": 2020 + n}]}
+
+
+@pytest.mark.parametrize("indent", [None, 2])
+@pytest.mark.parametrize("listed", [("linkedin", "omar-example"), _email("omar@example.com")])
+def test_a_map_of_profiles_keyed_by_url_cuts_only_the_listed_member(indent, listed):
+    profiles = {f"https://www.linkedin.com/in/{first.lower()}-example": _contactout_profile(first, n)
+                for n, first in enumerate(("Jane", "Omar", "Lin"))}
+    text = json.dumps({"status_code": 200, "profiles": profiles, "metadata": {"page": 1, "total_results": 3}},
+                      indent=indent)
+    removal = _remove(text, listed)
+    assert removal.rows == 1, removal
+    kept = {k: v for k, v in profiles.items() if "omar" not in k}
+    assert removal.text == json.dumps({"status_code": 200, "profiles": kept, "metadata": {"page": 1, "total_results": 3}},
+                                      indent=indent)
 
 
 @pytest.mark.parametrize("written", ["jané@exämple.com", "jane@xn--exmple-cua.com"])

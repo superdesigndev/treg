@@ -2084,13 +2084,15 @@ async def test_a_task_look_posts_a_body_poll_and_resumes_with_data():
     task = CallTask(call_id="c-1", org_id=1, endpoint_id="icypeas.people.email.find", task_id="s-9",
                     descriptor={"poll": {"endpoint": "icypeas.search.results.read",
                                          "param": {"in": "body", "name": "id"}}})
-    look = task_looks.poll_input(task, ((b"content-type", b"text/plain"),), None, "127.0.0.1")
+    from treg.application.call.types import CallOptions, ClientInfo, Origin
+    look = task_looks.poll_input(task, ((b"content-type", b"text/plain"),), None, Origin(), ClientInfo(),
+                                 CallOptions())
     assert look.method == "POST" and look.query_items == ()
     assert json.loads(await look.body.read()) == {"id": "s-9"}
     assert dict(look.raw_headers)[b"content-type"] == b"application/json"
     assert task_looks._resume(task) == """treg call icypeas.search.results.read --data '{"id": "s-9"}'"""
     task.descriptor = {"poll": {"endpoint": "vendor.status", "param": {"in": "pathParams", "name": "id"}}}
-    look = task_looks.poll_input(task, (), None, "127.0.0.1")
+    look = task_looks.poll_input(task, (), None, Origin(), ClientInfo(), CallOptions())
     assert look.method == "GET" and look.query_items == (("id", "s-9"),)
 
 

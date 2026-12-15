@@ -810,7 +810,7 @@ def tikhub_methods(paths: list[str], *, refresh: bool) -> dict[str, str]:
 
     Starlette answers a non-matching method with 405 before the handler runs, so the probe is free
     — critical here, because a bare GET against a route whose params are all optional would execute
-    and bill (the Moz quota trap in catalog.md, at 1400x).
+    and bill (catalog.md, "Process - adding / curating a provider", step 6).
 
     A probe that comes back without an `allow:` header (transient 5xx, connection reset — TikHub
     does both under load) is a MISS, not an answer: it is retried in-process and never written to
@@ -1702,9 +1702,9 @@ INGESTERS = {
 #   - **Some methods live on a SIBLING HOST.** Google splits one product across several
 #     `*.googleapis.com` services (GA4 reporting vs GA4 admin; four separate My Business services)
 #     while `OAuthProvider.base_url` names exactly one. Those entries carry `host:` and their
-#     `path` is relative to THAT host, not to base_url. This is the same class of bug as the
-#     DataForSEO `/v3` note in docs/context/architecture/catalog.md — recorded explicitly instead
-#     of silently producing paths that 404 against the provisioned tool.
+#     `path` is relative to THAT host, not to base_url (the `host:` rule in
+#     docs/context/architecture/catalog.md), recorded explicitly instead of silently producing
+#     paths that 404 against the provisioned tool.
 #   - **No test_request, no verification.** These call a real business's own account; a generated
 #     test request would need a property id, a customer id or a Page id that no spec can supply.
 #     A later wave replays them through `--via-treg` with a live connection.

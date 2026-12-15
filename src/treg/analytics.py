@@ -148,6 +148,24 @@ async def flag_variant(key: str, distinct_id: str, timeout_s: float = 0.8) -> st
 _COMMIT_ENV_NAMES = ("SOURCE_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "HEROKU_SLUG_COMMIT",
                      "VERCEL_GIT_COMMIT_SHA", "GITHUB_SHA")
 _PERSON_EVENTS = frozenset({"signup_completed", "topup_started", "topup_completed", "org_renamed"})
+_EMAIL_ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
+_EMAIL_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_PERSON_EMAIL_RE = re.compile(rf"{_EMAIL_ATOM}(?:\.{_EMAIL_ATOM})*@{_EMAIL_LABEL}(?:\.{_EMAIL_LABEL})+")
+_INTERNAL_EMAIL_SUFFIX = ".treg.local"
+
+
+def _person_email(distinct_id: str) -> str | None:
+    if not isinstance(distinct_id, str):
+        return None
+    normalized = distinct_id.strip().lower()
+    local, at, domain = normalized.rpartition("@")
+    if not at:
+        return None
+    domain = domain.rstrip(".")
+    candidate = f"{local}@{domain}"
+    if domain.endswith(_INTERNAL_EMAIL_SUFFIX) or _PERSON_EMAIL_RE.fullmatch(candidate) is None:
+        return None
+    return candidate
 
 
 def build_id() -> str:
@@ -208,6 +226,13 @@ def capture(distinct_id: str, event: str, properties: dict | None = None,
         person = event in _PERSON_EVENTS or bool(groups)
         props.setdefault("$process_person_profile", person)
         props.setdefault("$geoip_disable", True)
+        # PostHog does not infer person.properties.email from distinct_id; stamp $set.email on person-processed events.
+        if props.get("$process_person_profile") is True:
+            person_email = _person_email(distinct_id)
+            if person_email is not None:
+                person_set = dict(props["$set"]) if isinstance(props.get("$set"), dict) else {}
+                person_set.setdefault("email", person_email)
+                props["$set"] = person_set
         props.setdefault("build", build_id())
         props.setdefault("archive_config", archive_config_id())
         _queue.append({
