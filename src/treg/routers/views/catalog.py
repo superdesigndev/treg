@@ -12,8 +12,7 @@ from . import toon
 
 GET_HELP = "treg catalog get <id>   # params, price, a ready treg call line"
 ROUTED_NOTE = "lets treg select a provider and fall back automatically; its price varies"
-METRICS_NOTE = ("works is the share of calls the provider answered without error; hit is the share that "
-                "found something, so a provider can work 100% and still miss; both are measured by treg")
+METRICS_NOTE = "works = error-free calls; hit = calls with a result; measured by treg"
 COMPARE_NOTE = METRICS_NOTE + "; last_ok_days is measured, verified is the catalog's hand-run stamp"
 COMPARE_FIELDS = ("id", "price", "works", "calls", "hit", "p50", "last_ok_days", "verified")
 EXAMPLE_FIELDS = 40
@@ -342,7 +341,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "limits": prov.get("limits"),
         "pricing": prov.get("pricing_url"),
         "docs": e.get("docs_url") or prov.get("docs"),
-        "verified": "generated from its children's verified adapters" if e.get("kind") == "routed"
+        "verified": None if routed_id
         else e.get("verified") or "not verified against the live API",
         "added": e.get("added"),
     }
@@ -350,8 +349,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     rows = view.get("compare") if isinstance(view.get("compare"), list) else []
     routed = e["id"] if routed_id else next((x["id"] for x in rows if x["id"].startswith("treg.")), None)
     if routed_id and view.get("also_total") and not view.get("also"):
-        help_lines.append(f"treg catalog get {e['id']} --limit {view['also_total']}   # the {view['also_total']} "
-                          f"providers of {e.get('capability')} treg does not route to, called by id")
+        help_lines.append(f"treg catalog get {e['id']} --limit {view['also_total']}   # other providers, callable directly")
     elif routed and not routed_id:
         total = view.get("compare_total")
         help_lines.append(f"treg catalog get {routed}{f' --limit {total}' if total else ''}   # let treg pick the "
@@ -584,7 +582,7 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
                 for a in routing.get("also") or []]
         per_call = any("~$" in (row["price"] or "") for row in plan)
-        return {"routes_note": "the order a call tries, own keys first at call time; "
+        return {"routes_note": "Expected order; your own keys go first. "
                                + ("~$/call is one call at the default size, what X-Treg-Route-Max-Cost is checked "
                                   "against, and limit changes it; " if per_call else "") + METRICS_NOTE,
                 "routes": toon.table(plan, ("id", "price", "accepts", "works", "hit", "skipped")),

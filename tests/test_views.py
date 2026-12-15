@@ -157,6 +157,19 @@ async def test_a_job_with_a_routed_id_answers_as_that_endpoint(clients: AsyncCli
     assert plain.status_code == 404, "without the header the route answers as it always did"
 
 
+@pytest.mark.parametrize("has_filters", [False, True])
+async def test_routed_catalog_shows_filter_options_only_when_the_tool_has_filters(clients: AsyncClient, has_filters):
+    cat = catalog_store.load()
+    endpoint = next(e for e in cat.by_id.values() if e.get("kind") == "routed"
+                    and bool(cat.contracts[e["capability"]].filters) == has_filters)
+    env = await _view(clients, f"/catalog/endpoints/{endpoint['id']}")
+    page = decode(env["text"])
+    assert ("X-Treg-Route-Strict-Filters" in page["route_headers"]) == has_filters
+    assert page["routes"] and page["call"] and page["requires"]
+    assert "verified" not in page
+    assert env["data"]["endpoint"]["kind"] == "routed"
+
+
 def _unrouted_job() -> str:
     cat = catalog_store.load()
     for cap in sorted(cat.capabilities):

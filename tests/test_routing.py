@@ -5148,8 +5148,9 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert row["miss_billed_by"] == ["a.find", "c.find"]
     assert "b.find" not in row["miss_billed_by"]
     assert row["cost"].get("varies") is True
-    assert "misses are free" not in row["cost"]["note"]
-    assert row["cost"]["note"].startswith("Not free:")
+    assert "Misses are free" not in row["cost"]["note"]
+    assert "billed misses (2 of 3 routes)" in row["cost"]["note"]
+    assert "X-Treg-Route-Max-Cost" in row["cost"]["note"]
 
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
@@ -5159,7 +5160,7 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
                                     route=True, verified=True) for eid in ("b.find", "d.find")}
     free_row = synthetic.routed_endpoint(contract, free_only, free_adapters, cost_view)
     assert free_row["miss_billed_by"] == []
-    assert "misses are free" in free_row["cost"]["note"]
+    assert "Misses are free" in free_row["cost"]["note"]
     assert free_row["cost"].get("varies") is not True
 
 
