@@ -598,7 +598,9 @@ offset can see a row twice; it should step by the page size.
 - An overflow answer (treg's own account failed and an aggregator served the same endpoint): the
   aggregator's answer is checked like a fresh one on treg's key, before the child's settle. A cut
   answer settles the child from the aggregator's own bytes and carries `X-Treg-Opted-Out-Rows`. A
-  withheld one releases the child hold (the parent's was released when the direct attempt failed),
+  withheld one releases the child hold (the parent's was released when the direct attempt failed;
+  if the provider billed that attempt, its charge stands and the 451 says so instead of "did not
+  charge you"),
   the aggregator's spend is still recorded once by its budget claim, it counts toward the pause
   below (treg paid), and the child's audit row keeps no `params_hash`. That refusal stands on every
   overflow road, also where a refused overflow would otherwise give the provider's rate-limit
@@ -606,8 +608,8 @@ offset can see a row twice; it should step by the page size.
 - A routed call: each child is cut or withheld inside its own call. An `opted_out_answer` from any
   child (a waterfall attempt, the route-verify check or its name lookup, an upgrade) ends the whole
   routed call with that refusal, even when an earlier child's answer was kept, and no further
-  provider is asked. The router's children leave their holds open until the end, so every one of
-  them is released: the caller is charged nothing. In enforce mode an upgrade's holds wait with the
+  provider is asked. The router's children leave their holds open until the end, a child served
+  through overflow included, so every one of them is released: the caller is charged nothing. In enforce mode an upgrade's holds wait with the
   find's for the same reason (outside it they settle when the upgrade answers). The parent's answer
   carries `X-Treg-Opted-Out-Rows` with the sum of its children's, nested routed calls included.
 - The route-verify check, its name lookup and an upgrade ask with a value another child's answer

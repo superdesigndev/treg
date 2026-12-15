@@ -1247,11 +1247,12 @@ async def _platform_settle(
     # `overflow_via`: the aggregator that served this overflow child and reported its price.
     call_id, mk.call_id = mk.call_id, None  # closing is once-only, even if two paths try
     charged = 0
-    deferrable = (mk.deferred is not None and billable and overflow_via is None
-                  and observed_override is None and status_code is not None)
+    deferrable = mk.deferred is not None and billable and status_code is not None
     meta = {"provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
-            "cost_source": ("provider" if observed is not None else
+            "cost_source": ("aggregator" if overflow_via is not None else
+                            "provider" if observed is not None else
                             mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
+            **({"served_via": f"overflow:{overflow_via}"} if overflow_via else {}),
             **({"cached": True, "cache_price_percent": repeat_percent if cached_repeat else 100}
                if cached_hit else {})}
     if mk.allowance_epoch is not None and mk.allowance_tags:

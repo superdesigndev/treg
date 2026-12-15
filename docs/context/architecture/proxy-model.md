@@ -674,7 +674,8 @@ identity and filter field the caller sent to its contract spec (the parameter ch
 a 400 `catalog_parameter_invalid` naming the field before any child is planned or held, or a
 `catalog_parameter_would_refuse` line), then runs each child endpoint through this same use
 case as a child `CallContext` (`call_ref` `{parent}:r{n}`), so ladder, reserve, relay, capacity, overflow, audit and cancellation apply per
-child. Settlement does not: a child that would charge appends a `DeferredSettle` to the parent's
+child. Settlement does not: a child that would charge, an overflow child at the aggregator's
+price included, appends a `DeferredSettle` to the parent's
 `deferred_settles` and leaves its hold open (or, on the allowance, its take: [money](money.md)
 § Allowance, "Routed children"); a child that is not billable or settles at a
 provider-reported zero releases at once so it never blocks the next child's reserve. The parent
