@@ -104,6 +104,15 @@ def phrase(*parts: Any) -> str | None:
     return " ".join(words) if words else None
 
 
+def or_text(v: Any) -> str | None:
+    """`or_text(['CTO', 'CIO'])` → "CTO or CIO": a list of alternatives as one text a semantic search
+    reads, so a text join that skips lists still says them. A string stays as written; None when
+    nothing in it is text."""
+    vals = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+    words = [x.strip() for x in vals if isinstance(x, str) and x.strip()]
+    return " or ".join(words) if words else None
+
+
 def _says(text: str, part: str) -> bool:
     """Whether `text` holds `part` as whole words, case-insensitive. A domain ('example.com') is
     whole only as the entire host: 'example.com.au' and 'sub.example.com' do not say it."""
@@ -121,8 +130,7 @@ def people_text(full_name: Any, title: Any, company_domain: Any, location: Any, 
     follows the location unless the location already says it. A title listing several roles stays
     as written; a list of titles reads "CTO or CIO". None when it names no person, role or company; a part not a string is left out."""
     said = lambda v: v.strip() if isinstance(v, str) and v.strip() else None  # noqa: E731
-    roles = [title] if isinstance(title, str) else title if isinstance(title, list) else []
-    role = " or ".join(r for r in map(said, roles) if r)
+    role = or_text(title)
     name, domain = said(full_name), said(company_domain)
     if not (name or role or domain):
         return None
@@ -1361,7 +1369,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,

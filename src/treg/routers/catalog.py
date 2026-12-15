@@ -602,7 +602,7 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
         routed_row = next((r for r in results if r.get("kind") == "routed"), None)
         if routed_row is not None:
             hints.insert(1, f"{routed_row['id']} is ROUTED: treg picks among {len(routed_row.get('routed_children') or [])} "
-                            f"providers (own keys first, then cheapest per hit) and names the one that served; "
+                            f"providers and names the one that served; "
                             f"call a child id to choose the provider yourself")
         if total > len(results):
             hints.append(f"{total - len(results)} more matches — raise limit (max 100)")
