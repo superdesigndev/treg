@@ -61,7 +61,7 @@ endpoints:
         work_email: {type: string, required: false, note: "work email address", example: "support@firmable.ai"}
         required: {type: string, required: true, enum: [mobile, email, either, both], note: "contact data the person must have; when it does not, nothing is returned or charged", example: "either"}
     test_request:
-      queryParams: {id: "fp000002158223", required: "either"}
+      queryParams: {ln_slug: "cliff-obrecht-79ba9920", required: "either"}
     price: {value: '0.25', currency: USD, unit: call, note: "charged once per new person profile; a miss is free"}
     provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no person profile for this identifier"}
