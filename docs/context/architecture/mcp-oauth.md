@@ -220,7 +220,9 @@ shadowed by a same-named team tool.
   bytes of the `call` description so it survives host truncation. `mcp_schema_titles=strip` removes
   string `title` annotations from input and output schemas. A property or definition named `title`,
   literal JSON values and tool annotations survive. Both changes apply to the current response
-  only. The SDK keeps the original schemas for validation.
+  only. The SDK keeps the original schemas for validation. For bearers in either experiment or
+  the projection treatment or control group, `mcp_tools_list_served` measures the final list
+  sent by the server. A host can reuse a cached list without requesting another one.
 - `call_media`, `resources_list`, `task_status` and `call_result` exist only on `/mcp/`. `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
@@ -452,7 +454,9 @@ database or HTTP requests ([episode join](data-model.md#product-analytics-writer
 
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
 including failures of the main service's forward. For an undeclared argument, `_UnknownCallArguments`
-reports only bounded, identifier-shaped top-level names in `unknown_arguments`.
+reports only bounded, identifier-shaped top-level names in `unknown_arguments`. Unknown endpoint
+IDs contribute only structural counts and flags. On both surfaces, fresh treg 400 parameter or
+method guidance queues `mcp_call_recovery_shown` with the call reference and fixed classifications.
 A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result

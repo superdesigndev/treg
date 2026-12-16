@@ -56,6 +56,32 @@ def test_off_or_anonymous_rollout_skips_caller_lookup(monkeypatch):
     assert mcp._call_projection_arm("") == "off"
 
 
+async def test_list_exposure_only_counts_enrolled_team_callers(monkeypatch, posthog_events):
+    token = "opaque-test-token"
+    monkeypatch.setattr(get_settings(), "output_experiments", "")
+    monkeypatch.setattr(get_settings(), "hub_enabled", False)
+    async with paired_mcp_session() as client:
+        for arm, rate in _rates(token).items():
+            _rate(monkeypatch, rate)
+            response = await _modern_rpc(client, "tools/list", token=token, client_name="openai-mcp")
+            tools = response.json()["result"]["tools"]
+            assert not {t["name"] for t in tools} & (mcp._HUB_TOOL_NAMES | {"review", "mark"})
+            call = next(t for t in tools if t["name"] == "call")
+            assert ("response_fields" in call["inputSchema"]["properties"]) is (arm == "treatment")
+            directory = await _rpc(client, "tools/list", token=token, path="/mcp/v2/")
+            assert directory.json()["result"]["tools"]
+
+    events = await posthog_events("mcp_tools_list_served")
+    props = [e["properties"] for e in events]
+    assert [(p["projection_arm"], p["response_fields_exposed"]) for p in props] == [
+        ("control", False), ("treatment", True),
+    ]
+    assert all(p["source"] == "mcp" and p["mcp_client"] == "openai-mcp"
+               and p["tool_count"] == len(tools) for p in props)
+    for private in (token, "inputSchema", "outputSchema", "description"):
+        assert private not in json.dumps(events)
+
+
 async def test_call_schema_and_argument_hints_by_arm(clients, monkeypatch):
     token = clients.headers["X-Treg-Token"]
     monkeypatch.setattr(get_settings(), "mcp_prior_review_rate", 0)

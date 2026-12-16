@@ -32,7 +32,8 @@ def _input_bytes(tools):
 
 
 @pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
-async def test_control_and_directory_lists_are_byte_identical(monkeypatch, path):
+async def test_control_and_directory_lists_are_byte_identical(monkeypatch, posthog_events, path):
+    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0)
     async with paired_mcp_session() as client:
         async def listing(config):
             monkeypatch.setattr(get_settings(), "output_experiments", config)
@@ -45,6 +46,48 @@ async def test_control_and_directory_lists_are_byte_identical(monkeypatch, path)
         assert (treated == before) is (path == "/mcp/v2/")
         for config in ("", OUTPUT_AA, _config(), _config(lean=True, strip=True, enabled=False)):
             assert await listing(config) == before
+    events = await posthog_events("mcp_tools_list_served")
+    props = [event["properties"] for event in events]
+    assert [(p["exp_mcp_call_desc"], p["exp_mcp_schema_titles"]) for p in props] == (
+        [("lean", "strip"), ("control", "control")] if path == "/mcp/" else [])
+    assert all(p["projection_arm"] is None and p["response_fields_exposed"] is False for p in props)
+
+
+@pytest.mark.parametrize("factor", ["mcp_call_desc", "mcp_schema_titles"])
+async def test_either_list_factor_records_the_served_schema_even_in_control(monkeypatch, posthog_events, factor):
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps({factor: json.loads(_config())[factor]}))
+    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0)
+    original = ListToolsResult(tools=await mcp.mcp.list_tools())
+
+    async def listed(ctx):
+        return original
+
+    gate = mcp._LeanSchemaGate()
+    for auth in ("", "Bearer  ", "BEARER  ", "Basic opaque", "Bearer opaque-test-token"):
+        ctx = SimpleNamespace(method="tools/list", request=SimpleNamespace(
+            headers={"Authorization": auth, "User-Agent": "test-client"}))
+        assert await gate(ctx, listed) is original
+    event, = await posthog_events("mcp_tools_list_served")
+    p = event["properties"]
+    assert {k: v for k, v in p.items() if k.startswith("exp_")} == {f"exp_{factor}": "control"}
+    assert p["mcp_user_agent"] == "test-client" and p["tool_count"] == len(original.tools)
+    assert p["projection_arm"] is None and p["response_fields_exposed"] is True
+
+
+async def test_capture_failure_preserves_the_shaped_list(monkeypatch, posthog_events):
+    monkeypatch.setattr(get_settings(), "output_experiments", _config(lean=True, strip=True))
+    attempts = []
+
+    def fail(event, *args, **kwargs):
+        attempts.append(event)
+        raise RuntimeError("capture failed")
+
+    monkeypatch.setattr(mcp, "_capture_mcp_event", fail)
+    async with paired_mcp_session() as client:
+        response = await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/")
+    call = next(t for t in response.json()["result"]["tools"] if t["name"] == "call")
+    assert call["description"] == mcp._lean_call_description() and "title" not in call["inputSchema"]
+    assert attempts == ["mcp_tools_list_served"]
 
 
 def _remove_title(node):
