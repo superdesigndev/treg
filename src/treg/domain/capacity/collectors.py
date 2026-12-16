@@ -1307,7 +1307,6 @@ BALANCE_ROUTES = {
     "fundable": _fundable,
     "trykitt": _trykitt,
     "contactout": _contactout,
-    "contactout_hashed": _contactout,
     "millionverifier": _millionverifier,
     "bounceban": _bounceban,
     "zerobounce": _zerobounce,

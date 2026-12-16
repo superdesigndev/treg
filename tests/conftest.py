@@ -884,6 +884,9 @@ def kitt_on(monkeypatch):
 @pytest.fixture
 def contactout_platform(monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_CONTACTOUT", "PLATFORM-TEST")
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"contactout": {
+        "work-email": {"platform_key_contactout": "PLATFORM-WORK-TEST"},
+        "hashed": {"platform_key_contactout": "PLATFORM-HASHED-TEST"}}}))
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "contactout")
     get_settings.cache_clear()
     yield
