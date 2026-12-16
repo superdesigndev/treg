@@ -985,6 +985,7 @@ class TeamCallOut(CallOut, total=False):
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
+    route_variant: str | None       # the order that ran for `<id>:quality` (`default`: a fallback)
     projection: dict[str, Any] | None
 
 
@@ -1038,6 +1039,7 @@ class MediaOut(CallOut, total=False):
     result_state: Literal["empty"] | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
+    route_variant: str | None
 
 
 class BalanceOut(TypedDict, total=False):

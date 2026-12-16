@@ -925,3 +925,18 @@ async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolv
     else:
         assert asked == ["leadmagic"] and meta["route_rule"] == "r" and verified == ["r"]
         assert routed.headers["x-treg-route-variant"] == "default"
+
+
+@pytest.mark.parametrize("variant, ran", [("quality", "quality"), ("cheapest", "default")])
+async def test_an_mcp_variant_call_names_the_order_that_ran_in_text_and_structured_results(
+        clients, enrichment_on, monkeypatch, published, variant, ran):
+    from test_sponsored_forward import _mcp_call
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
+    # `_call_tool` reads the text block through `mcp_text_result`, which fails when
+    # structuredContent drops a key the text carries.
+    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}:{variant}",
+                                    "params": {"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                    "headers": {"X-Treg-Route-Verify": "false"}})
+    assert out["status"] == 200, out
+    assert out["route_variant"] == ran and out["endpoint_id"] == ROUTED
