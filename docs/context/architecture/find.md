@@ -227,10 +227,11 @@ ranker and runs nothing here. The values of the retired search experiment (`shad
   whose capability is a kept job joins that group; none joins an empty page.
 - A platform's name is laid out the same way (`platform_groups`): platform by platform in `name_of`'s
   order, so a busier sibling ("tiktok" also matches TikTok Shop) never outranks the platform named;
-  within one, its jobs by successful observed calls, then by sellers (calls, not teams:
-  `EndpointDayStat` names no team, so one heavy team can move a job). `_kept` takes jobs past `page_groups` while rows
-  are left empty, since many platforms sell most jobs through one vendor, and uncatalogued endpoints
-  only once the jobs run out. A provider's or product's name lists what it offers, with no routed
+  within one, its jobs by observed calls, then by sellers. Failed attempts count: the order
+  reflects what agents ask for, and a rejected request is demand too. Calls, not teams:
+  `EndpointDayStat` names no team, so one heavy team can move a job. `_kept` takes jobs past
+  `page_groups` while rows are left empty, since many platforms sell most jobs through one vendor,
+  and uncatalogued endpoints only once the jobs run out. A provider's or product's name lists what it offers, with no routed
   row: the caller already chose.
 - Rows carry `job` and, on a job's first row, `more_providers` (folded plus cut); `score` is null;
   `jobs` lists the page's jobs with vendor counts and rows shown.

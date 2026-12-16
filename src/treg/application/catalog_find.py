@@ -598,9 +598,10 @@ def _on_platforms(hit: find_recall.NameHit, cat: catalog_store.Catalog, platform
 def platform_groups(hit: find_recall.NameHit, cat: catalog_store.Catalog, stats: dict,
                     platform: str | None = None) -> list[Group]:
     """What a platform's name offers an agent, by job: the jobs of the platforms it matches, platform
-    by platform in `name_of`'s order (the one exactly named first). Within a platform the jobs with
-    the most successful observed calls lead, then those with the most sellers; each has every vendor
-    in the evidence rerank's order. After all jobs, the uncatalogued endpoints, one group each."""
+    by platform in `name_of`'s order (the one exactly named first). Within a platform the most
+    called jobs lead (`samples` over the observation window, summed over a job's vendors), then those
+    with the most sellers; each has every vendor in the evidence rerank's order. After all jobs, the
+    uncatalogued endpoints, one group each."""
     shown = _on_platforms(hit, cat, platform)
     ranked = catalog_store.rerank([(e, 0.0) for e in shown], stats, cat)
     groups = {e["capability"]: Group(e["capability"], None, []) for e in shown if e["capability"]}
@@ -617,10 +618,9 @@ def platform_groups(hit: find_recall.NameHit, cat: catalog_store.Catalog, stats:
     def place(g: Group) -> int:
         return min(hit.keys.index(r["ep"]["platform"]) for r in g.rows)
 
-    def succeeded(g: Group) -> int:
-        seen = [stats.get(r["ep"]["id"]) or {} for r in g.rows]
-        return sum(round((o.get("ok_rate") or 0) * (o.get("decided") or 0)) for o in seen)
-    return (sorted(groups.values(), key=lambda g: (place(g), -succeeded(g), -g.providers))
+    def calls(g: Group) -> int:
+        return sum((stats.get(r["ep"]["id"]) or {}).get("samples") or 0 for r in g.rows)
+    return (sorted(groups.values(), key=lambda g: (place(g), -calls(g), -g.providers))
             + sorted(rest, key=place))
 
 

@@ -288,11 +288,11 @@ def test_a_busier_sibling_platform_never_outranks_the_platform_named():
     assert ids == ["tt.tiktok.video.comments", "tiktok-ads.library.search", "scrapecreators.x.trending"]
 
 
-def test_failed_calls_do_not_lift_a_job():
+def test_rejected_and_thinly_decided_calls_count_as_demand_for_a_job():
     cat = _cat()
     hit = fr.name_of("people", fr.build(cat))
-    stats = {"hunter.people.email.find": {"samples": 900, "decided": 900, "ok_rate": 0.01},
-             "pdl.people.search": {"samples": 100, "decided": 100, "ok_rate": 0.9}}
+    stats = {"hunter.people.email.find": {"samples": 100, "decided": 100, "ok_rate": 1.0},
+             "pdl.people.search": {"samples": 900, "decided": 3, "ok_rate": None}}
     assert [g.capability for g in find.platform_groups(hit, cat, stats)] == ["people.search", "people.email.find"]
 
 
