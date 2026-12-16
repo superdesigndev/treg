@@ -81,6 +81,7 @@ class Page:
     platform: str | None = None                # the platform the judge read the task as needing, when it did
     jobs: list[Job] = field(default_factory=list)
     search_id: str = field(default_factory=new_search_id)   # this answer's id, on its event and SearchLog row
+    found: find.Found | None = None            # v2's decided answer, when v2 ran to the end
 
     @property
     def judged(self) -> bool:
@@ -407,6 +408,7 @@ async def _v2(query: str, cat: catalog_store.Catalog, limit: int, *, page: Page,
         rows, page.total, page.jobs, page.hidden = served
         page.rows = [(row["ep"], 0.0) for row in rows]
         page.stats = {**page.stats, **seen}
+    page.found = found
     return find.log_fields_v2(found, r)
 
 

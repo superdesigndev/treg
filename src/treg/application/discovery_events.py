@@ -12,13 +12,16 @@ import secrets
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .. import analytics
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from . import daily_free, output_experiments
 from .caller_keys import caller_key
+
+if TYPE_CHECKING:
+    from .catalog_find import Found
 
 SEARCH_EVENT = "catalog_search_called"
 GET_EVENT = "catalog_get_called"
@@ -87,17 +90,18 @@ def _elapsed_ms(started: float) -> int:
     return max(0, int((time.monotonic() - started) * 1000))
 
 
-def judge_scores(log: dict[str, Any]) -> dict[str, Any]:
-    """The judge's readings in a search's `SearchLog` fields, as the event's properties; empty when
-    no judge answered."""
-    if log.get("judged") is None:
+def judge_scores(found: Found | None) -> dict[str, Any]:
+    """The judge's readings behind a v2 answer, as the event's properties; empty when no judge
+    answered. Each score is the value the verdict compared with its threshold."""
+    if found is None or found.judgement.probs is None:
         return {}
+    platform = found.platform or {}
     scores = {
-        "judge_top_fit": max((p for _, _, p in log["units"]), default=None),
-        "judge_kept": len(log["judged"]),
-        "judge_name_p": log["name_p"],
-        "judge_platform": log["platform_choice"],
-        "judge_platform_conf": log["platform_conf"],
+        "judge_top_fit": max((p for p in found.judgement.probs if p is not None), default=None),
+        "judge_kept": len(found.kept),
+        "judge_name_p": found.name_p,
+        "judge_platform": platform.get("choice"),
+        "judge_platform_conf": platform.get("confidence"),
     }
     return {name: value for name, value in scores.items() if value is not None}
 
@@ -108,7 +112,7 @@ def search_properties(
     added_within_days: int | None = None, free_only: bool = False, access_status: str | None = None,
     connected_shown: int | None = None, daily_free_template_shown: int | None = None,
     daily_free_unsupported: bool = False, judge_ms: int | None = None, judge_error: str | None = None,
-    baseline_empty: bool | None = None, scores: dict[str, Any] | None = None,
+    baseline_empty: bool | None = None, found: Found | None = None,
 ) -> dict[str, Any]:
     """`catalog_search_called`'s properties for a page of `rows`, in the order shown."""
     jobs: list[str] = []
@@ -142,7 +146,7 @@ def search_properties(
         "judge_ms": judge_ms,
         "judge_error": judge_error,
         "baseline_empty": baseline_empty,
-        **(scores or {}),
+        **judge_scores(found),
         "response_bytes": _bytes(body),
         "duration_ms": _elapsed_ms(started),
     }
