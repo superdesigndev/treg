@@ -89,7 +89,13 @@ endpoints:
         cursor: {type: string, required: false, note: "next_cursor from the previous page; leave out for the first page"}
     test_request:
       queryParams: {domain: "canva.com"}
-    price: {value: '2.00', currency: USD, unit: call, note: "full stack, charged once per company"}
+    price:
+      table:
+        - {when: [{path: query.cursor, op: present}], value: '0'}
+      fallback: {value: '2.00', note: "the first page"}
+      currency: USD
+      unit: call
+      note: "full stack, charged once per company on the first page; a page fetched with cursor is free"
     provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
     miss: {status: [404], means: "no company profile for this identifier"}
     docs_url: https://docs.firmable.com/api-reference/endpoint/tech-intel-get.md
