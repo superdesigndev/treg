@@ -774,6 +774,11 @@ NAME_MAX_COST_MICRO = 50_000   # the most a name check spends to learn the perso
 DEFAULT_MAX_COST_MICRO = 1_000_000  # $1.00 per routed call unless the caller says otherwise — a runaway guard, not a budget
 
 
+def free_only(get) -> bool:
+    """Whether the call's options, read by `get`, ask that nothing be charged (`X-Treg-Route: free`)."""
+    return (get(ROUTE_HEADER) or "").strip().lower() == call_variant.SPONSORED
+
+
 @dataclass
 class RouteOptions:
     waterfall: bool = True
@@ -793,6 +798,7 @@ class RouteOptions:
     complete: bool = False   # only a full answer about the subject asked counts (`X-Treg-Route-Complete`, see `_complete_check`)
     domain_strict: bool = False  # an off-domain email hit is weak (`X-Treg-Route-Domain-Match: strict`)
     ad_hashes: bool = False  # add the hit's email as ad-platform hashes (`X-Treg-Route-Ad-Hashes`)
+    free_only: bool = False  # only children priced at $0, and nothing charged (`X-Treg-Route: free`, `:free`)
     route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:quality`)
     verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
 
@@ -824,9 +830,12 @@ class RouteOptions:
         dm = str(get(DOMAIN_MATCH_HEADER) or "").strip().lower()
         ah = str(get(AD_HASHES_HEADER) or "").strip().lower()
         rv = str(get(ROUTE_HEADER) or "").strip().lower()
-        if rv not in ("", *call_variant.ROUTE_VARIANTS):
+        if rv not in ("", *call_variant.ROUTE_VALUES):
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
-                                   detail=f"X-Treg-Route must be one of {', '.join(call_variant.ROUTE_VARIANTS)}")
+                                   detail=f"X-Treg-Route must be one of {', '.join(call_variant.ROUTE_VALUES)}")
+        free = free_only(get)
+        if free:
+            max_cost, rv = 0, ""
         if dm not in ("", "off", "false", "0", "no", "strict", "true", "1", "yes", "on"):
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
                                    detail=f"{DOMAIN_MATCH_HEADER} must be strict (or true, 1, yes, on) or off (or false, 0, no)")
@@ -838,7 +847,8 @@ class RouteOptions:
                    confirm=cf in ("1", "true", "yes", "on"),
                    decisive=dc in ("1", "true", "yes", "on"), quality=ql in ("1", "true", "yes", "on"),
                    upgrade=up or None, complete=cp in ("1", "true", "yes", "on"), domain_strict=dm in ("strict", "true", "1", "yes", "on"),
-                   ad_hashes=ah in ("1", "true", "yes", "on"), route=rv or None, verify_sent=bool(vf))
+                   ad_hashes=ah in ("1", "true", "yes", "on"), route=rv or None, verify_sent=bool(vf),
+                   free_only=free)
 
 
 class _Bytes:
@@ -1155,6 +1165,10 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     raw, dropped = candidates_for(contract, cat.for_capability(ep["capability"]), cat.adapters, identity)
     if sponsored is not None:
         raw = [(e, ad, v) for e, ad, v in raw if e["id"] in sponsored]
+    elif options.free_only:
+        zero = set(catalog_store.zero_price_children(ep))
+        raw = [(e, ad, v) for e, ad, v in raw if e["id"] in zero]
+        dropped = [d for d in dropped if d["endpoint_id"] in zero]
     # A provider that caps a filter (`max: {limit: 8}`) or the values of a list (`max: {title: 10}`)
     # is skipped for a request above the cap rather than answering less than was asked; the drop says so.
     capped = []
@@ -1221,7 +1235,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     would_drop: list[dict] = []
     for e, ad, v in raw:
         st = stats.get(e["id"]) or {}
-        anonymous = sponsored is None and _anonymous_offer(e, caller.org) is not None
+        anonymous = _anonymous_offer(e, caller.org) is not None
         tier = (
             # a row on an approved second host (Lever EU) is the team's tool only on that host, as
             # resolve calls it there; any other row is called on the provider's main host
@@ -1769,6 +1783,13 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
                         for d in plan.dropped)
     strict_drop = [d for d in plan.dropped if d.get("strict")]
     scope_drop = [d for d in plan.dropped if str(d.get("why", "")).startswith("cannot scope by ")]
+    if options.free_only:
+        return ResolutionFailed("route_no_candidate", status_code=503 if capacity_drop else 422, detail={
+            "error": "no_route_candidate", "endpoint_id": ep["id"], "identity_variant": list(plan.variant),
+            "dropped": plan.dropped,
+            "message": (f"none of {ep['id']}'s tools priced at $0 can serve this request"
+                        f"{' right now' if capacity_drop else ''}, and :free asks no other. Call it without :free "
+                        "to ask the paid ones too. Nothing was charged.")})
     return ResolutionFailed("route_no_candidate", status_code=503 if capacity_drop else 422, detail={
         "error": "no_route_candidate", "endpoint_id": ep["id"], "identity_variant": list(plan.variant),
         "dropped": plan.dropped,

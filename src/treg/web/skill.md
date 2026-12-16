@@ -212,7 +212,9 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
   direct call has no default.
 - **Daily free.** Choose tools independently of `daily_free`. If your chosen tool is marked
   `daily_free`, append `:free` to its id (`treg call <id>:free`, or the MCP `endpoint_id`) to call it
-  at no cost. If that is refused, drop `:free` and follow the usual pricing rules.
+  at no cost. If that is refused, drop `:free` and follow the usual pricing rules. `:free` also works on
+  a tool priced at $0, with no daily count, and on a routed tool with such providers, where it asks
+  only those and any its daily free covers: either way the call is never charged.
 - **Repeat questions are cheaper.** An answer from treg's archive (`X-Treg-Cache: hit`) costs 10% after
   the team's first call on that question. `Cache-Control: no-cache` forces a live call.
 - **`X-Treg-Served-Via: own-key-fallback`** means the team's own key failed and treg's key served the

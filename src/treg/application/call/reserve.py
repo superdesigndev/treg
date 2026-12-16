@@ -715,7 +715,7 @@ def _note_fast_refusal(org_id: int) -> None:
 
 def _hold_micro(mk: MarketplaceCall) -> int:
     """What this call's hold takes from the balance, margin applied."""
-    return ledger.with_margin(max(mk.estimate_micro, mk.worst_case_micro))
+    return ledger.with_margin(mk.held_micro)
 
 
 def enforce_cost_ceiling(mk: MarketplaceCall) -> None:
@@ -767,7 +767,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         await _holdless_reserve(mk, caller, meta, call_ref)
         return
     mk.holdless, mk.holdless_tags = False, None
-    held = max(mk.estimate_micro, mk.worst_case_micro)
+    held = mk.held_micro
     charged = _hold_micro(mk)
     mk.payer_org_id = caller.org_id
     mk.reserved_micro = max(0, charged)
