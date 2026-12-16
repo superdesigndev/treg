@@ -39,6 +39,8 @@ endpoints:
       currency: credit
       per: 1
       unit: record
+      # Shared by every search row; each field's own max (50, or 100) refuses more.
+      reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
       reported_charge: {path: fair_usage.records_used, unit: credit}
       source: observed
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
@@ -142,7 +144,7 @@ endpoints:
       body:
         job: {type: object, required: false, note: "Job title, seniority, location and date-posted filters."}
         company: {type: object, required: false, note: "Company firmographic filters."}
-        max_results: {type: integer, required: false, default: 3, min: 1, max: 50, example: 1}
+        max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false}
     test_request: {body: {job: {title: {include: [Software Engineer]}}, max_results: 1}}
     cost: *search_cost
