@@ -476,7 +476,10 @@ cost:
 
 - **`ceiling_param: {in: query, name, unit: usd}`** (provider file or one endpoint's `cost`): see
   AGENTS.md non-negotiable 4 and [money](money.md#caller-cost-ceilings). The provider rule lives on
-  `Catalog.ceiling_params`, not copied onto every cost; a row-level declaration overrides it.
+  `Catalog.ceiling_params`, not copied onto every cost; a row-level declaration overrides it. On
+  an endpoint's `cost` it may also say `in: body` (a JSON body field the row declares), `unit:
+  credit` (a cost priced in credits) and `value: hold`
+  ([proxy-model](proxy-model.md), the `relay()` list).
 - **`client_header: x-<name>`**: the header the provider reads to split usage, errors and cost per
   customer on treg's one account. The loader keeps it on `Catalog.client_headers` (core file first);
   the validator requires a lower-case `x-` name that is not `x-treg-*` or a credential header. The
