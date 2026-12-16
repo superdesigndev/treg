@@ -2823,6 +2823,23 @@ THEIRSTACK = OAuthProvider(
 )
 
 
+VENDORTRACE = OAuthProvider(
+    service="vendortrace", display_name="VendorTrace", auth_kind="key",
+    token_label="API key", token_placeholder="your VendorTrace API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://vendortrace.dev/keys",
+    setup_action_label="Get your VendorTrace API key",
+    setup_steps=("Create a sandbox key and copy it when it appears.",),
+    setup_note="Complete lookups cost $0.0005 each ($0.50 per 1,000). Misses, partials, unfinished rows and same-key stored repeats within 30 days are free. Non-empty discovery and funding pages cost $0.02.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Bring your own domains to qualify companies for any B2B or B2C offer. Check topics in batches and watch private lists for changes with first-party evidence.",
+    base_url="https://vendortrace.dev",
+    docs_url="https://vendortrace.dev/docs",
+    probe_path="/v1/auth/check",
+)
+
+
 JOBSPIPE = OAuthProvider(
     service="jobspipe", display_name="JobsPipe", auth_kind="key",
     token_label="API key", token_placeholder="your JobsPipe API key (jp_live_…)",
@@ -4914,7 +4931,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
-        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
+        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, VENDORTRACE, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
