@@ -585,21 +585,24 @@ def name_groups(rows: list[dict]) -> list[Group]:
     return list(by.values())
 
 
-def _on_platforms(hit: find_recall.NameHit, cat: catalog_store.Catalog) -> list[dict]:
-    """The endpoints on the platforms a name matches, platforms in `name_of`'s order."""
-    on: dict[str, list[dict]] = {slug: [] for slug in hit.keys[:MAX_NAME_PLATFORMS]}
+def _on_platforms(hit: find_recall.NameHit, cat: catalog_store.Catalog, platform: str | None = None) -> list[dict]:
+    """The endpoints on the platforms a name matches, platforms in `name_of`'s order; on a shelf
+    (`platform`), that shelf's."""
+    on: dict[str, list[dict]] = {slug: [] for slug in hit.keys[:MAX_NAME_PLATFORMS] if platform in (None, slug)}
     for e in find_recall.shown_endpoints(cat):
         if e["platform"] in on:
             on[e["platform"]].append(e)
     return [e for eps in on.values() for e in eps]
 
 
-def platform_groups(hit: find_recall.NameHit, cat: catalog_store.Catalog, stats: dict) -> list[Group]:
-    """What a platform's name offers an agent, by job: the jobs on the platforms it matches, most
-    called first (`samples` over the observation window, summed over a job's vendors), then most
-    sellers, each with every vendor in the evidence rerank's order; after them the uncatalogued
-    endpoints, one group each."""
-    shown = _on_platforms(hit, cat)
+def platform_groups(hit: find_recall.NameHit, cat: catalog_store.Catalog, stats: dict,
+                    platform: str | None = None) -> list[Group]:
+    """What a platform's name offers an agent, by job: the jobs of the platforms it matches, platform
+    by platform in `name_of`'s order (the one exactly named first). Within a platform the most
+    called jobs lead (`samples` over the observation window, summed over a job's vendors), then those
+    with the most sellers; each has every vendor in the evidence rerank's order. After all jobs, the
+    uncatalogued endpoints, one group each."""
+    shown = _on_platforms(hit, cat, platform)
     ranked = catalog_store.rerank([(e, 0.0) for e in shown], stats, cat)
     groups = {e["capability"]: Group(e["capability"], None, []) for e in shown if e["capability"]}
     rest = []
@@ -612,9 +615,13 @@ def platform_groups(hit: find_recall.NameHit, cat: catalog_store.Catalog, stats:
     for g in groups.values():
         g.providers = len({r["ep"]["provider"] for r in g.rows})
 
+    def place(g: Group) -> int:
+        return min(hit.keys.index(r["ep"]["platform"]) for r in g.rows)
+
     def calls(g: Group) -> int:
         return sum((stats.get(r["ep"]["id"]) or {}).get("samples") or 0 for r in g.rows)
-    return sorted(groups.values(), key=lambda g: (-calls(g), -g.providers)) + rest
+    return (sorted(groups.values(), key=lambda g: (place(g), -calls(g), -g.providers))
+            + sorted(rest, key=place))
 
 
 def name_page(hit: find_recall.NameHit, cat: catalog_store.Catalog, platform: str | None = None) -> list[dict]:
@@ -657,9 +664,9 @@ async def lay_out(found: Found, query: str, cat: catalog_store.Catalog, platform
             page, _, _ = catalog_store.rank_band(query, cat, 25, platform)
             found.rows = [{"ep": ep, "p": None} for ep, _ in page[:25]]
     elif found.verdict == NAME and found.name and found.name.kind == "platform" and agent:
-        ids = [e["id"] for e in _on_platforms(found.name, cat)]
+        ids = [e["id"] for e in _on_platforms(found.name, cat, platform)]
         stats = await evidence(ids) if evidence is not None and ids else {}
-        found.groups = platform_groups(found.name, cat, stats)
+        found.groups = platform_groups(found.name, cat, stats, platform)
         found.rows = flatten(found.groups)
     elif found.verdict == NAME and found.name:
         found.rows = [{"ep": ep, "p": None} for ep in name_page(found.name, cat, platform)]
