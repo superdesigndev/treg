@@ -18,6 +18,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
   - tests/test_mcp_call_projection.py
   - tests/test_mcp_direct.py
@@ -213,6 +214,13 @@ shadowed by a same-named team tool.
   positions as `{}`, `[]` and `null` respectively. A subarray with no matches contributes
   no field. Selection changes only this reply, including on a replay. Provider inputs, price,
   idempotency and archive contents are independent of the selection.
+- On `/mcp/` only, `_LeanSchemaGate` applies two independent, opt-in
+  [output experiments](data-model.md#product-analytics-writer-analyticspy) after the hub,
+  OpenAI and `_CallSchemaGate` filters. `mcp_call_desc=lean` puts pricing, retry and media guidance in the first 1,000 UTF-8
+  bytes of the `call` description so it survives host truncation. `mcp_schema_titles=strip` removes
+  string `title` annotations from input and output schemas. A property or definition named `title`,
+  literal JSON values and tool annotations survive. Both changes apply to the current response
+  only. The SDK keeps the original schemas for validation.
 - `call_media`, `resources_list`, `task_status` and `call_result` exist only on `/mcp/`. `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in

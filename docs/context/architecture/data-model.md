@@ -694,7 +694,8 @@ not carry them: arms are fixed per unit for as long as a factor's config is unch
 search's arms are the call's.
 
 **Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
-the catalog search and get output an agent reads. A factor and its arms are named in code
+catalog search and get answers and the [team MCP tool list](mcp-oauth.md#team-mcp-at-mcp).
+A factor and its arms are named in code
 (`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
 (JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
 including an unknown factor or arm, two factors sharing a salt, or unparseable JSON, runs no factor
@@ -707,11 +708,18 @@ named key). A caller without a token is in no factor, and so is the Python CLI, 
 its own text: on the CLI routes only a request for the rendered view (`X-Treg-View`, which the
 binary CLI sends on every catalog page) is dealt. The router or MCP tool deals once per request
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
-one flat `exp_<factor>` property per dealt factor. The price factors read in `routers/views/prices.py`
-alone, for both surfaces: `routed_price=typical_p90` shows a routed row's typical and p90 cost per
+one flat `exp_<factor>` property per applicable factor.
+
+On `/mcp/`, `tools/list` deals `mcp_call_desc` and `mcp_schema_titles` independently. The team
+discovery events and `_capture_mcp_event` carry the bearer's assignments, including control arms.
+These properties record assignment even if a host cached its tool list. CLI and `/mcp/v2/`
+discovery events omit both tool-list factors and retain their other experiment properties.
+
+The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
+`routed_price=typical_p90` shows a routed row's typical and p90 cost per
 successful call across teams (`stats.routed_costs`, only where its rows cover the whole window it
 names) and `price_units=per_1k` a price under $0.1 per 1K of its one-word billing unit. In either
-non-control arm every MCP search row, and `catalog_get`'s `endpoint`, gains one field, `price`: the
+non-control arm every team MCP search row, and `catalog_get`'s `endpoint`, gains one field, `price`: the
 text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`, `usd_range` and
 `cost` stay as in control. A routed id's team `catalog_get` is the CLI's page, so it carries `price`, and a
 price on each of its `routes`, in every arm. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
