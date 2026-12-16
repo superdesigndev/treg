@@ -239,15 +239,17 @@ endpoints:
         schema: {type: object, properties: {title: {type: string}}, required: [title]}
     cost:
       type: per_success
-      value: 10
+      value: 1.76
+      worst_case: 50
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-10-05'
+      checked: '2026-12-16'
       confidence: verified
-      note: "0.5 credit base times the page's effort, plus the model's tokens (1 credit per 5,000-token block). A three-record extract from the HN front page cost 1.952 live. The 10-credit hold is an upper bound for a large page; the x-c4-cost header settles the actual charge."
+      display: {unit: success, variable: true}
+      note: "A 0.15-credit base plus the model's tokens: most calls cost under 10 credits ($0.01), a long page more. The listed price is the typical charge. The hold is 50 credits, to cover a long page; the x-c4-cost header settles the actual charge, and a charge above the hold is billed in full."
     verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
