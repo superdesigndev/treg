@@ -347,10 +347,11 @@ Team reports that aggregate whole windows of the audit and ledger tables (`/orgs
 `/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`), and `GET /calls` with its pages of whole
 audit rows, take `get_report_session`, which opens
 `read_session_maker` (the replica when configured, else the API pool). At most `_REPORT_SLOTS`
-reports run per process; a report that cannot get a slot within `_REPORT_WAIT_S`, or exceeds
-`_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, answers
-`429 {"report_busy": "busy" | "timeout"}` with `Retry-After: 2`. That is not `treg_saturated` and
-records no `db_pool` fault. The deadline is an `asyncio.timeout` around the dependency's yield:
+reports run per process. A report that cannot get a slot within `_REPORT_WAIT_S`, exceeds
+`_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, or conflicts with
+replica recovery answers `429 {"report_busy": "busy" | "timeout" | "conflict"}` with
+`Retry-After: 2`. This records no `db_pool` fault and leaves `treg_saturated` unset.
+The deadline is an `asyncio.timeout` around the dependency's yield:
 FastAPI runs a dependency body and the endpoint in one task, and cancelling an in-flight asyncpg
 query cancels it on the server.
 

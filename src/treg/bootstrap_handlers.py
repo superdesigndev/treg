@@ -92,13 +92,12 @@ async def _pool_saturated(request: Request, exc: Exception) -> JSONResponse:
 
 
 def report_busy(exc: ReportBusy) -> dict:
-    """The body of a 429 for a report refused at its gate or cut off by its statement timeout."""
+    """The shared HTTP and MCP error body for a retryable report failure."""
     return {"detail": "this report is busy — retry in a moment", "report_busy": exc.reason}
 
 
 async def _report_busy(request: Request, exc: ReportBusy) -> JSONResponse:
-    """A dashboard report was refused at its gate or cut off by its statement timeout. A 429, not
-    a 503: the service is up and the dashboard should retry later. No `db_pool` fault."""
+    """Ask the client to retry the report without recording a `db_pool` fault."""
     return JSONResponse(report_busy(exc), status_code=429, headers={"Retry-After": "2"})
 
 
