@@ -627,7 +627,10 @@ When person-profile processing is on and `distinct_id` is a real user email (exc
 populates `person.properties.email` without requiring a browser `identify` call or extra database
 lookups.
 Every event carries `build` and `archive_config` (a digest of the archive settings that change what
-a call does) so an analysis can be bounded to one version or configuration. It drains last in the
+a call does) so an analysis can be bounded to one version or configuration. A high-volume event
+that is sampled sends its routine outcomes at a configured share and every other outcome in full;
+each such event carries `sample_weight` (100 divided by the share it was kept at, 1 when sent in
+full), so a count is the sum of `sample_weight`, never the number of events. It drains last in the
 lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.
 Server events never carry URLs, search data, bodies or amounts beyond their declared fields;
 `funnel_surface` accepts only fixed names. `tool_called`'s `failure_kind` is likewise a fixed
@@ -652,7 +655,9 @@ page, a hub tool's id only while the hub is not limited. The job-first answer's 
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
 rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
-Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true` even when
+grouped, because an OAuth token's digest changes on every refresh and each digest would become a
+person; they therefore carry no team group.
 
 **Episode join.** A search, the gets after it and the call it led to join at analysis time: the same
 caller within a time window, where the call's `endpoint_id` or its capability is in the search's

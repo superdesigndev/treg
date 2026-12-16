@@ -407,8 +407,10 @@ directly would drift quietly. The call tools build the request `/call/` would re
 credential proves (for an OAuth bearer, the identity it is exchanged for) and from the MCP request's
 own address and ASN. Only the request's method, path, query, body and non-`x-treg-*` headers reach
 the call, so a tool's `headers` argument can ask for routing (`X-Treg-Route-*`) and reach the
-provider, never set the caller, its address or its attribution. A call variant goes to the
-sponsored service through the same forward `/call/` uses. Team `task_status` calls
+provider, never set the caller, its address or its attribution. Both call tools read a call
+variant once (`mcp._called_variant`) and hand it to `mcp_calls.call` as `variant`, never in the
+request's URL; it goes to the sponsored service through the same forward `/call/` uses
+(`sponsored_forward.forward`, which also refuses it where the deployment forwards none). Team `task_status` calls
 `application.tasks.look` directly, sharing the task lookup and single `run_call` poll with
 `GET /tasks/{call_id}`. It passes the member, network `Origin`, `ClientInfo` and `CallOptions`
 from the MCP connection, including metadata and end user. The account, feedback and history tools

@@ -1385,6 +1385,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "company_api_page",
+    "path": "/company-api"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "reviews_page",
     "path": "/reviews"
   },

@@ -410,24 +410,13 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
         logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
 
 
-def _call_line_variant(body: dict) -> str | None:
-    """The variant of the `treg call <id>[:variant] ...` line `catalog get` prints."""
-    try:
-        return call_variant.split(catalog_views.call_line(body).split()[2])[1]
-    except (KeyError, IndexError, call_variant.UnknownVariant):
-        return None
-
-
 def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str, body, status_code: int,
                    started: float) -> None:
     if not (analytics.enabled() and _from_cli(request)):
         return
     try:
         cat = catalog_store.load()
-        try:
-            base, variant = call_variant.split(endpoint_id)
-        except call_variant.UnknownVariant:
-            base, variant = endpoint_id, None
+        base, variant = call_variant.read(endpoint_id)
         if status_code == 200:
             outcome = "ok"
         elif status_code == 404:
@@ -440,7 +429,8 @@ def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str,
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
             raw_ep=raw_ep, variant=variant,
-            call_template_variant=_call_line_variant(body) if outcome == "ok" and raw_ep is not None else None)
+            call_template_variant=(call_variant.SPONSORED if outcome == "ok" and raw_ep is not None
+                                   and catalog_views.calls_sponsored(body) else None))
         asker = _cli_asker(request, who_reads, None)
         discovery_events.capture(discovery_events.GET_EVENT, who_reads.credential, asker, props)
     except Exception:
@@ -893,13 +883,9 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     cat = catalog_store.load()
     variant = None
     if include_daily_free:
-        try:
-            base, variant = call_variant.split(endpoint_id)
-        except call_variant.UnknownVariant:
-            pass
-        else:
-            if variant == call_variant.SPONSORED and base in cat.by_id:
-                endpoint_id = base
+        base, variant = call_variant.read(endpoint_id)
+        if variant == call_variant.SPONSORED and base in cat.by_id:
+            endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
@@ -1007,11 +993,17 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
             "also": [{"endpoint_id": s["id"], "usd": ((s.get("cost") or {}).get("usd")), "cost": catalog_store.quote_cost(s.get("cost"))}
                      for s in siblings if s["id"] not in set(ep.get("routed_children") or [])],
             "max_cost_usd": _route_max_cost(contract),
-            "headers": {"X-Treg-Route-Waterfall": "on by default: a miss tries the next provider; 0 = stop at the first miss",
+            "headers": {"X-Treg-Route-Waterfall": "1 (default) = try the next provider on a miss; 0 = stop",
                         "X-Treg-Route-Max-Cost": f"USD ceiling for the whole call (default {_route_max_cost(contract):.2f})",
-                        "X-Treg-Route-Prefer": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Exclude": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged), and leave out of output the rows whose own field clearly breaks one (_treg.strict_filtered counts them, raw keeps them; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; Max-Cost caps the total; off by default — the answer names what was ignored in X-Treg-Ignored-Filters",
+                        "X-Treg-Route-Prefer": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        "X-Treg-Route-Exclude": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        **({"X-Treg-Route-Strict-Filters":
+                            "1 = skip providers that cannot apply every filter you sent; 422, uncharged, when none can. "
+                            + ("Removes mismatching output rows (raw is unchanged); unchecked rows remain. "
+                               "If empty, tries up to 2 more providers, each billed within Max-Cost. "
+                               if contract.row_filters else "")
+                            + "Default 0; ignored filters appear in X-Treg-Ignored-Filters."}
+                           if contract and contract.filters else {}),
                         **({"X-Treg-Route-Complete": "1 = keep going until an answer fills every field in "
                                                      "routing.contract.complete, asking pricier providers if needed; "
                                                      "the fullest answer wins if none does"}
@@ -1020,7 +1012,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                                    "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
                                                    "{verdict, checked, served_by, cost_micro}; when the check is still "
                                                    "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"
+                                                   "cost_micro is then a hold settled later (GET /calls/{call_id})"
                                                    + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
                                                       "it is a miss, the next provider is asked (at most two more such hits), each find and "
                                                       "check at its own price, and the call is a miss when none passes"

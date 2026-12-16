@@ -968,6 +968,13 @@ adapters:
           company: "get(main_role(result.worksFor, result.headline, 'name'), 'name')", company_domain: "host(get(main_role(result.worksFor, result.headline, 'name'), 'company.website'))", linkedin_url: result.url,
           location: "place(result.address.addressLocality, result.address.addressRegion, result.address.addressCountry)"}
     miss: "result == null"
+  firmable.people.enrich:
+    accepts: [[email], [linkedin_url], [linkedin_handle]]
+    in:  {email: queryParams.work_email, linkedin_url: queryParams.ln_url, linkedin_handle: queryParams.ln_slug}
+    const: {queryParams.required: either}
+    out: {full_name: name, first_name: first_name, last_name: last_name, title: position,
+          company: current_company.name, company_domain: "host(current_company.website)",
+          linkedin_url: "linkedin_url(linkedin)", location: "location[0]"}
   pdl.people.enrich:
     accepts: [[email], [linkedin_url], [full_name, domain]]
     in:  {email: queryParams.email, linkedin_url: queryParams.profile, full_name: queryParams.name, domain: queryParams.company}
@@ -1735,6 +1742,17 @@ adapters:
           location: "coalesce(place(get(flagged(matches[0].company.locations, 'primary'), 'city'), get(flagged(matches[0].company.locations, 'primary'), 'country')), place(matches[0].company.locations[0].city, matches[0].company.locations[0].country))",
           linkedin_url: "matches[0].company.linkedin_url",
           country: "coalesce(country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country_code')), country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country')), country_alpha2(matches[0].company.locations[0].country_code), country_alpha2(matches[0].company.locations[0].country))"}
+  firmable.companies.enrich:
+    accepts: [[domain], [website], [linkedin_url], [linkedin_handle]]
+    in:  {domain: queryParams.domain, website: queryParams.website, linkedin_url: queryParams.ln_url,
+          linkedin_handle: queryParams.ln_slug}
+    const: {queryParams.required: either}
+    out: {name: name, domain: "coalesce(fqdn, host(website))", website: "coalesce(website, fmt('https://{}', null_if(fqdn, '')))",
+          description: description, industry: "industries[0]",
+          employees: "coalesce(employee_count, company_size)", founded: year_founded, location: hq_location,
+          country: "country_alpha2(hq_country)", linkedin_url: "linkedin_url(linkedin, 'company')",
+          revenue: revenue, naics: industry_codes.naics, phone: "phones[0]", emails: emails,
+          company_type: company_type, keywords: keywords}
   pdl.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.website}
@@ -5050,16 +5068,14 @@ adapters:
     in: {job_id: queryParams.jobId, url: queryParams.url}
     out: {job: element}
     miss: "element == null"
-  # ---- meta-ads.library.search (call events only) ----
+  # ---- meta-ads.library.search ----
   adyntel.meta-ads.library.search:
-    route: false
     accepts: [[q]]
     in: {q: body.keyword, country: body.country_code}
     out: {ads: results}
     miss: "coalesce(results, []) == []"
     position: {cursor: body.continuation_token}
   crawl4ai.meta-ads.library.search:
-    route: false
     accepts: [[q]]
     in: {q: body.query, country: body.country}
     out: {ads: rows}
@@ -5179,15 +5195,13 @@ adapters:
     # One decision maker per answer: the body is the row.
     out: {people: "list(.)"}
 
-  # ---- reddit.search.posts (call events only) ----
+  # ---- reddit.search.posts ----
   crawl4ai.reddit.search.posts:
-    route: false
     accepts: [[q]]
     in: {q: body.query, sort: body.sort}
     out: {posts: rows}
     miss: "coalesce(rows, []) == []"
   scrapecreators.reddit.search.posts:
-    route: false
     accepts: [[q]]
     in: {q: queryParams.query, sort: queryParams.sort}
     out: {posts: posts}

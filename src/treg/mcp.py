@@ -242,10 +242,7 @@ class _StaticSurfaceCapabilities:
 def _refusal_endpoint(raw_id: Any) -> tuple[dict | None, str | None]:
     if not isinstance(raw_id, str):
         return None, None
-    try:
-        base, variant = call_variant.split(raw_id.partition("?")[0])
-    except call_variant.UnknownVariant:
-        return None, None
+    base, variant = call_variant.read(raw_id.partition("?")[0])
     return catalog_store.load().by_id.get(base), variant
 
 
@@ -1599,7 +1596,7 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, catalog_only
         if not answers_db_busy(exc):
             raise
         route = "/catalog/call" if catalog_only else "/call"
-        url = _call_url(route, f"{endpoint_id}:{variant}" if variant else endpoint_id)
+        url = _call_url(route, call_variant.spell(endpoint_id, variant))
         reply = await mcp_calls.intake_saturated(
             mcp_calls.REQUESTS.build_request(method, url), exc, catalog_only=catalog_only,
             client=_client_info(token, client_name=surface.client_name))
@@ -1617,14 +1614,15 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, catalog_only
 
 
 async def _run_call(token: str, grant: _Grant, request: httpx.Request, *, catalog_only: bool,
-                    client_name: str, invites: bool = False) -> mcp_calls.Reply:
+                    client_name: str, invites: bool = False, variant: str | None = None) -> mcp_calls.Reply:
     """A call tool's `request` on the call road, as the member `grant` proves, with
     MCP's attribution and from the address of the MCP request: never as the request's own headers
     say."""
     return await mcp_calls.call(
         request, credential=grant.credential, org=grant.team,
         client=_client_info(token, client_name=client_name, invites=invites), end_user=_caller_end_user.get(),
-        origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only, app=_app())
+        origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only, app=_app(),
+        variant=variant)
 
 
 _UNSAFE_SEGMENTS = frozenset({".", ".."})
@@ -1658,6 +1656,17 @@ def _leaves_route(endpoint_id: str) -> bool:
 
 _UNSAFE_ID_ERROR = {"error": "endpoint_id may not contain a '.' or '..' path segment",
                     "hint": "pass a catalog id or '<tool-name>/<path>' exactly"}
+
+
+def _called_variant(endpoint_id: str, catalog_only: bool) -> tuple[str, str | None]:
+    """The call tools' `endpoint_id` without its call variant (an inline `?query` kept), and the
+    variant: read here once, so the call road gets it as an argument and never from the URL. The
+    catalog connector takes none. Raises `call_variant.UnknownVariant`."""
+    if catalog_only:
+        return endpoint_id, None
+    path, mark, inline = endpoint_id.partition("?")
+    path, variant = call_variant.split(path)
+    return path + mark + inline, variant
 
 
 def _call_url(route: str, endpoint_id: str) -> str:
@@ -1997,13 +2006,14 @@ async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: i
 
 
 def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool, *, free: bool,
-                     shown: price_arms.Prices = price_arms.CONTROL) -> None:
+                     shown: price_arms.Prices = price_arms.CONTROL) -> int:
     """`daily_free` on each row the team may try at no cost (`daily_free.pools_of`), a routed one
     included, with its numbers where the access lookup brought them. Own keys keep priority in
     templates. When the lookup answered (`looked_up`), its offers decide, so a row the team's
-    capability pins refuse is not marked; otherwise every such row is."""
+    capability pins refuse is not marked; otherwise every such row is. Returns how many rows it gave
+    the sponsored call as their template."""
     cat = catalog_store.load()
-    marked, available = False, False
+    marked, available, sponsored_templates = False, False, 0
     for row in out.get("results") or ():
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
         if ep is None:
@@ -2022,8 +2032,10 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         available = True
         if row.get("call_template") and row.get("own_key") is not True:
             row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
+            sponsored_templates += 1
     if marked:
         out["daily_free_note"] = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
+    return sponsored_templates
 
 
 async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) -> dict:
@@ -2059,18 +2071,6 @@ def _show_search_prices(out: TeamSearchOut, shown: price_arms.Prices) -> None:
             rows[i] = price_arms.with_price(row, price, after="usd_per_call")
 
 
-def _template_variant(row: dict) -> str | None:
-    template = row.get("call_template")
-    if not isinstance(template, str) or not template:
-        return None
-    try:
-        parsed = json.loads(template)
-        endpoint_id = parsed.get("endpoint_id") if isinstance(parsed, dict) else None
-        return call_variant.split(endpoint_id)[1] if isinstance(endpoint_id, str) else None
-    except (ValueError, TypeError, call_variant.UnknownVariant):
-        return None
-
-
 def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None,
            arms: output_experiments.Arms) -> discovery_events.Asker:
     kind, identity_org_slug = _auth_kind(token)
@@ -2084,7 +2084,7 @@ def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug
 def _capture_catalog_search(
     out: SearchOut | None, *, query: str, started: float, surface: _SurfacePolicy,
     host: tuple[str, str], token: str, meta: dict, access_status: str | None, access_slug: str | None,
-    free: bool, offered: daily_free.Offers, arms: output_experiments.Arms,
+    free: bool, offered: daily_free.Offers, arms: output_experiments.Arms, sponsored_templates: int = 0,
 ) -> None:
     if not analytics.enabled():
         return
@@ -2100,7 +2100,6 @@ def _capture_catalog_search(
         else:
             outcome = "ok" if results else "empty"
         cat = meta.get("cat") or catalog_store.load()
-        marked = [row for row in results if row.get("daily_free")]
         props = discovery_events.search_properties(
             outcome=outcome, search_id=meta.get("search_id"), started=started, query=query, body=out,
             rows=discovery_events.shown_rows(results, cat, id_key="endpoint_id", offers=offered.rows),
@@ -2109,7 +2108,7 @@ def _capture_catalog_search(
             added_within_days=out.get("added_within_days") if out else None, free_only=free,
             access_status=access_status,
             connected_shown=sum(1 for row in results if row.get("own_key") is True),
-            daily_free_template_shown=sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
+            daily_free_template_shown=sponsored_templates if results else 0,
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
             judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"))
         asker = _asker(token, surface, host, access_slug or meta.get("team_slug"), arms)
@@ -2135,6 +2134,7 @@ async def _run_catalog_search(
     end_user = _inbound_end_user(ctx) if team else None
     unsupported = daily_free.unsupported(CatalogReader.of_headers(ctx.headers or {})) if team else None
     free_page, offered = None, daily_free.Offers(unsupported=unsupported)
+    sponsored_templates = 0
     if team and free and end_user is None and not unsupported:
         free_page, offered = await _team_free_page(token, _inbound_meta(ctx), query, limit,
                                                    added_within_days, sort)
@@ -2157,8 +2157,8 @@ async def _run_catalog_search(
                 if free:
                     result = _not_offered(result, offered.unsupported)
             else:
-                _mark_daily_free(result, offered, free_page is not None or access_status == "ok", free=free,
-                                 shown=shown)
+                sponsored_templates = _mark_daily_free(
+                    result, offered, free_page is not None or access_status == "ok", free=free, shown=shown)
         if listed and not result.get("error"):
             _show_search_prices(result, shown)
         out = result
@@ -2166,7 +2166,7 @@ async def _run_catalog_search(
     finally:
         _capture_catalog_search(out, query=query, started=started, surface=surface, host=host, token=token,
                                 meta=meta, access_status=access_status, access_slug=access_slug,
-                                free=free, offered=offered, arms=arms)
+                                free=free, offered=offered, arms=arms, sponsored_templates=sponsored_templates)
 
 
 _PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
@@ -2867,7 +2867,7 @@ def _mcp_argument_slots(template: catalog_store.CallTemplateParts, *, media: boo
 def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None, *,
                        variant: str = "", media: bool = False) -> str:
     template = catalog_store.call_template_parts(ep, your_values, merge_path_params=True)
-    args: dict[str, Any] = {"endpoint_id": f"{ep['id']}:{variant}" if variant else ep["id"]}
+    args: dict[str, Any] = {"endpoint_id": call_variant.spell(ep["id"], variant)}
     if template.authorization_method:
         args["authorization_method"] = template.authorization_method
 
@@ -2944,14 +2944,14 @@ def _capture_catalog_get(
     out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
-    arms: output_experiments.Arms,
+    arms: output_experiments.Arms, call_template_variant: str | None = None,
 ) -> None:
     if not analytics.enabled():
         return
     try:
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
-            variant=variant, call_template_variant=_template_variant(out) if out and raw_ep else None)
+            variant=variant, call_template_variant=call_template_variant if out and raw_ep else None)
         discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug, arms),
                                  props)
     except Exception:  # noqa: BLE001
@@ -3006,18 +3006,16 @@ async def _catalog_get_impl(
     host = _caller_host.get() if ctx is not None else ("", "")
     arms = output_experiments.arms(token)
     cat = catalog_store.load()
-    try:
-        base, variant = call_variant.split(endpoint_id)
-    except call_variant.UnknownVariant:
-        base, variant = endpoint_id, None
+    base, variant = call_variant.read(endpoint_id)
     team = surface is _TEAM_SURFACE
     raw_ep = cat.by_id.get(base if team else endpoint_id)
-    team_slug = None
+    team_slug = template_variant = None
 
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
             out, outcome=outcome, status_code=status_code, started=started, surface=surface,
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
+            call_template_variant=template_variant,
         )
         return out
 
@@ -3105,10 +3103,11 @@ async def _catalog_get_impl(
     if isinstance(out, dict):
         out.pop("siblings_ranked", None)
         if raw_ep is not None:
+            if isinstance(offer, dict) and not daily_free.used_up(offer):
+                template_variant = call_variant.SPONSORED
             out["call_template"] = _mcp_call_template(
                 raw_ep, ep.get("your_values") if isinstance(ep, dict) else None,
-                media=surface.uses_call_media(raw_ep),
-                variant=call_variant.SPONSORED if isinstance(offer, dict) and not daily_free.used_up(offer) else "",
+                media=surface.uses_call_media(raw_ep), variant=template_variant or "",
             )
         if (out.get("routing") or {}).get("plan"):
             out.pop("siblings", None)
@@ -3332,15 +3331,11 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if _leaves_route(endpoint_id):
         refused("unsafe_endpoint_id")
         return _UNSAFE_ID_ERROR | {"endpoint_id": endpoint_id}
-    variant = None
-    if not catalog_only:
-        path, mark, inline = endpoint_id.partition("?")
-        try:
-            path, variant = call_variant.split(path)
-        except call_variant.UnknownVariant:
-            refused("unknown_call_variant")
-            return {"error": call_variant.unknown(path), "endpoint_id": endpoint_id}
-        endpoint_id = path + mark + inline
+    try:
+        endpoint_id, variant = _called_variant(endpoint_id, catalog_only)
+    except call_variant.UnknownVariant as unknown:
+        refused("unknown_call_variant")
+        return {"error": str(unknown), "endpoint_id": endpoint_id}
 
     # BOTH halves answer here, exactly as `treg call` does: `/call/{rest}` resolves a team's own tool
     # first and falls back to a catalog id, so an org tool always wins over the catalog. Refusing
@@ -3560,13 +3555,13 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         kw["files"] = parts
     route = "/catalog/call" if catalog_only else "/call"
     try:
-        url = _call_url(route, f"{endpoint_id}:{variant}" if variant else endpoint_id)
+        url = _call_url(route, endpoint_id)
     except httpx.InvalidURL:
         refused("invalid_url", team_slug=slug)
         raise
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request(method, url, **kw),
                             catalog_only=catalog_only, client_name=surface.client_name,
-                            invites=surface.invites)
+                            invites=surface.invites, variant=variant)
     r, outcome = reply.response, reply.outcome
     if forward_refusal := outcome.get("forward_refusal"):
         refused(forward_refusal, team_slug=grant.team, arguments=None)
@@ -4518,7 +4513,7 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         out["call_template"] = template
         hint = "Use `call_template` for the retry arguments."
     else:
-        retry_id = f"{ep['id']}:{variant}" if variant else ep["id"]
+        retry_id = call_variant.spell(ep["id"], variant)
         hint = f"Use catalog_get(endpoint_id={retry_id!r}) for the retry arguments."
     if slot_kind == "query_only":
         slot, _ = _mcp_argument_slots(parts)
@@ -4580,13 +4575,22 @@ async def _call_media_impl(
             content=[TextContent(type="text", text=json.dumps(problem))],
             structuredContent=problem, isError=True,
         )
+    try:
+        endpoint_id, variant = _called_variant(endpoint_id, catalog_only)
+    except call_variant.UnknownVariant as unknown:
+        refused("unknown_call_variant")
+        problem = {"error": str(unknown), "endpoint_id": endpoint_id}
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(problem))],
+            structuredContent=problem, isError=True,
+        )
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
                                           "idempotency-key", "x-treg-meta", "x-treg-hints",
                                           "x-treg-end-user", "x-treg-mcp-caller", "x-treg-mcp-client",
                                           "x-treg-mcp-user-agent")}
     grant = await _call_grant(token, "POST", endpoint_id, catalog_only=catalog_only,
-                              surface=surface, refused=refused)
+                              surface=surface, refused=refused, variant=variant)
     if isinstance(grant, dict):
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps(grant))],
@@ -4609,7 +4613,7 @@ async def _call_media_impl(
         refused("invalid_url", team_slug=grant.team)
         raise
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request("POST", url, **kw),
-                            catalog_only=catalog_only, client_name=surface.client_name)
+                            catalog_only=catalog_only, client_name=surface.client_name, variant=variant)
     if forward_refusal := reply.outcome.get("forward_refusal"):
         refused(forward_refusal, team_slug=grant.team)
     response = reply.response
