@@ -196,7 +196,10 @@ async def test_team_call_ceiling_refusals(clients, posthog_events, arguments, fa
     ("missing_token", READ_ID + "?tag=caller-value", {}, READ_ID),
     ("query_params_list", READ_ID, {"params": []}, READ_ID),
     ("multipart_conflict", WRITE_ID, {"method": "POST", "form": {}, "body": {}}, WRITE_ID),
+    ("invalid_max_cost", WRITE_ID, {"max_cost_usd": 0}, WRITE_ID),
     ("invalid_max_cost", WRITE_ID, {"max_cost_usd": -1}, WRITE_ID),
+    ("invalid_max_cost", WRITE_ID, {"max_cost_usd": float("nan")}, WRITE_ID),
+    ("invalid_max_cost", WRITE_ID, {"max_cost_usd": True}, WRITE_ID),
     ("max_cost_conflict", READ_ID, {"max_cost_usd": 1.0, "headers": {"X-Treg-Route-Max-Cost": "2"}}, READ_ID),
     ("query_params_conflict", PRIVATE_ID, {"params": {}, "query": {}}, None),
 ])
@@ -219,6 +222,11 @@ async def test_call_preflight_refusals(monkeypatch, posthog_events, failure, raw
     if failure == "unknown_endpoint":
         assert count > 0
         assert p["unknown_segments"] == 4 and p["unknown_known_provider"] is True
+    if failure == "invalid_max_cost":
+        assert result["error"] == "max_cost_usd must be a finite positive number"
+        assert result["endpoint_id"] == endpoint
+        assert result["hint"] == ("Omit `max_cost_usd` for no ceiling, or pass a positive USD amount "
+                                  "such as 0.05. Nothing was sent.")
     assert "caller-value" not in json.dumps(p)
     if endpoint is None:
         assert raw_id not in json.dumps(p)
@@ -228,7 +236,7 @@ async def test_call_preflight_refusals(monkeypatch, posthog_events, failure, raw
     ("  TrEg.private-name/Part?key=private-value#fragment  ", 2, True, True, True, True, True),
     ("  filtrat_finder.private-name#Private/ignored.part", 2, True, False, False, False, False),
     ("EXA.private-name", 2, True, False, False, True, False),
-    (READ_ID + "?key=private-value", 4, True, False, True, False, False),
+    (READ_ID + ".private-name?key=private-value", 5, True, False, True, False, False),
     ("treg", 1, True, False, False, False, False),
     ("private-name" + ".part" * 12 + "?Private/value.more", 10, False, False, True, False, False),
     ("   #Private/value.more?secret", 0, False, False, True, False, False),

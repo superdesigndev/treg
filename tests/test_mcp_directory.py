@@ -638,6 +638,33 @@ async def test_team_and_directory_catalog_call_results_match_except_attribution(
     assert {row["client"] for row in rows} == {"mcp", "claude-connector"}
 
 
+async def test_catalog_calls_merge_inline_query_on_both_surfaces(clients):
+    await clients.post("/secrets", json={"name": "serpapi", "value": "PAIRED-KEY"})
+    token = clients.headers["X-Treg-Token"]
+    endpoint = "serpapi.google.serp.organic"
+    args = {"endpoint_id": f"{endpoint}?q=coffee+beans", "query": {"engine": "google"}}
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "call", args, token, path="/mcp/")
+        directory = await _call_tool(client, "catalog_call_read", args, token)
+    for out in (team, directory):
+        assert out["status"] == 200 and out["endpoint_id"] == endpoint
+        assert out["body"]["query"]["q"] == "coffee beans"
+        assert out["body"]["query"]["engine"] == "google"
+
+
+async def test_catalog_call_unknown_suggests_ids_and_search_on_both_surfaces(clients):
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": "lusha.companies-signals?q=path/value"}
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "call", args, token, path="/mcp/")
+        directory = await _call_tool(client, "catalog_call_read", args, token)
+    assert team == directory
+    assert team["error"] == "unknown endpoint 'lusha.companies-signals'"
+    assert team["did_you_mean"] == ["lusha.x.companies-signals"]
+    assert team["hint"] == ("did you mean lusha.x.companies-signals? Otherwise use catalog_search "
+                            "to find the endpoint id.")
+
+
 async def test_team_and_directory_catalog_call_errors_match_or_keep_the_documented_boundary(clients):
     token = clients.headers["X-Treg-Token"]
     ambiguous = {
@@ -938,6 +965,8 @@ async def test_catalog_get_unknown_uses_mcp_recovery(clients, monkeypatch, endpo
     assert "treg catalog search" not in json.dumps(team)
     if near:
         assert team["did_you_mean"][0] == near and team["hints"][0].startswith(f"did you mean {near}")
+        assert team["hints"][0].endswith(
+            '? Otherwise use catalog_search(query="<what you want to do>") to find the endpoint id.')
     else:
         assert team["did_you_mean"] == [] and "catalog_search(query=" in team["hints"][0]
 
@@ -1410,6 +1439,7 @@ async def test_v2_does_not_list_describe_or_call_generation_endpoints(clients):
         v2_search = await _call_tool(client, "catalog_search", search, token)
         v2_get = await _call_tool(client, "catalog_get", {"endpoint_id": ep["id"]}, token)
         v2_call = await _call_tool(client, "catalog_call_write", {"endpoint_id": ep["id"], "body": {}}, token)
+        v2_inline = await _call_tool(client, "catalog_call_write", {"endpoint_id": ep["id"] + "?q=value"}, token)
 
     hidden = mcp._DIRECTORY_HIDDEN_PLATFORMS
     from treg.domain.catalog import store
@@ -1422,6 +1452,7 @@ async def test_v2_does_not_list_describe_or_call_generation_endpoints(clients):
         assert v2_search["hint"] == mcp._DIRECTORY_HIDDEN_NOTE
     assert mcp._DIRECTORY_HIDDEN_NOTE in v2_get["error"]
     assert mcp._DIRECTORY_HIDDEN_NOTE in v2_call["error"] and "status" not in v2_call
+    assert v2_inline == v2_call
 
 
 async def test_v2_holds_an_oauth_token_to_its_granted_scope():

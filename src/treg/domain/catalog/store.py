@@ -1268,22 +1268,18 @@ def domain_rows(pairs: list[tuple[dict, dict]], capabilities: dict[str, str],
 def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     """`(provider, comparable tokens)` for an endpoint id.
 
-    The provider is the FIRST DOT-DELIMITED SEGMENT, kept whole — not the first word of a
-    tokenisation. Ten providers are hyphenated (`google-ads`, `meta-ad-library`,
-    `google-search-console`, …), and splitting on non-alphanumerics turned `google-ads` into
-    `google`, which matches no provider, so every near miss under those ten silently returned
-    nothing at all.
-
-    The `x` tier marker is then stripped only where it can BE a tier marker — the second segment —
-    instead of everywhere. Dropping the token `x` globally erased the name of the provider that is
-    literally called `x` (X/Twitter, 173 endpoints), so even a correct `x.*` id resolved to nothing.
-    Both bugs made the report-#1 fix quietly inert across ~17% of the catalog while its test, which
-    only used single-word providers, went on passing.
+    Keep the first segment whole, including provider hyphens. In the second segment `x` marks
+    the extended tier on direct ids and names the platform on routed ids.
     """
+    endpoint_id = endpoint_id.partition("?")[0].partition("#")[0]
     head, _, rest = endpoint_id.strip().lower().partition(".")
-    if rest.startswith("x."):
+    if head != "treg" and rest.startswith("x."):
         rest = rest[2:]
     return head, [t for t in _SPLIT.split(rest) if t]
+
+
+def _provider_spelling(provider: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", provider)
 
 
 def _near_id_usable(ep: dict, cat: Catalog, keep: Callable[[dict], bool] | None) -> bool:
@@ -1329,7 +1325,13 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
     # wearing a spellcheck's clothes, which is exactly what treg does not do:
     # treg compares providers side by side and the CALLER chooses.
     if provider != "treg" and provider not in cat.provider_meta:
-        return []
+        spelling = _provider_spelling(provider)
+        if not spelling:
+            return []
+        matches = [name for name in cat.provider_meta if _provider_spelling(name) == spelling]
+        if len(matches) != 1:
+            return []
+        provider = matches[0]
     exact, scored = [], []
     for eid, ep in cat.by_id.items():
         if ep.get("provider") != provider or not _near_id_usable(ep, cat, keep):

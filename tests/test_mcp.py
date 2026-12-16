@@ -1880,6 +1880,21 @@ async def test_call_inline_query_in_a_passthrough_path_is_not_dropped(clients):
     assert q.get("limit") == "5"
 
 
+@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":quality", None, "quality")])
+async def test_catalog_inline_query_preserves_call_variant(clients, monkeypatch, suffix, variant, route):
+    seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
+    endpoint_id = "serpapi.google.serp.organic"
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": f"{endpoint_id}{suffix}?q=site:example.org"},
+                               token=token)
+    assert out["status"] == 200 and out["endpoint_id"] == endpoint_id
+    [sent] = seen
+    assert sent.request.url.path == f"/call/{endpoint_id}"
+    assert sent.request.url.params["q"] == "site:example.org"
+    assert sent.variant == variant and sent.request.headers.get("X-Treg-Route") == route
+
+
 @pytest.mark.parametrize(("endpoint", "argument", "slots"), [
     ("tikhub.tiktok.video.comments:free?tag=private", "parameters", ["params={...}"]),
     ("exa.web.search.deep%3Afree", "data", ["params={...}"]),
@@ -2178,6 +2193,27 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     x_owned = next(e["id"] for e in cat.endpoints if e["provider"] == "x")
     assert x_owned in cs.near_ids(x_owned, cat), \
         "the provider literally named 'x' must not be erased by stripping the 'x' tier marker"
+
+
+def test_near_ids_keep_the_routed_x_platform_and_ignore_query_and_fragment():
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    near = store.near_ids("treg.x.user.tweets", cat)
+    assert "treg.x.user.posts" in near and all(eid.startswith("treg.x.") for eid in near)
+    for suffix in ("?q=other+platform", "#other-platform"):
+        assert store.near_ids("treg.x.user.tweets" + suffix, cat) == near
+
+
+def test_near_ids_accept_only_unambiguous_provider_spellings(monkeypatch):
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    assert store.near_ids("tiktok_ads.accounts", cat) == ["tiktok-ads.accounts"]
+    assert store.near_ids("googlebusinessprofile.accounts", cat) == ["google-business-profile.accounts"]
+    monkeypatch.setitem(cat.provider_meta, "tiktokads", {})
+    assert store.near_ids("tiktok_ads.accounts", cat) == []
+    assert store.near_ids("tiktok-ads.accounts", cat) == ["tiktok-ads.accounts"]
 
 
 def test_near_ids_skip_unavailable_rows_before_ranking(monkeypatch):
