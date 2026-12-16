@@ -84,6 +84,15 @@ domain edges. This fragment records only what the contracts and tests cannot say
   `treg.infra.agent_payments.tempo` and `treg.infra.agent_payments.x402`; bootstrap builds the
   concrete rails ([agent payments](agent-payments.md)).
 
+## The layers contract
+
+- `routers`, `mcp` and `mcp_calls` are one layer joined by `:`, not `|`: the MCP server is an
+  adapter like the routes (AGENTS.md "Four layers") and shares their views and translation, so
+  they may import each other. What the contract forbids is `application` or `domain` importing any
+  of them.
+- `infra` is not in it: several `infra` modules import `domain` today (`infra.upstream.relay`,
+  `infra.catalog_observations`, `infra.route_quality`, among others), so a fourth layer would fail.
+
 ## Why some contracts look stricter than needed
 
 - `treg.domain.money` cannot import `treg.audit`: money correctness must never flow through the
