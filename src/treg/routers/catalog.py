@@ -1007,11 +1007,17 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
             "also": [{"endpoint_id": s["id"], "usd": ((s.get("cost") or {}).get("usd")), "cost": catalog_store.quote_cost(s.get("cost"))}
                      for s in siblings if s["id"] not in set(ep.get("routed_children") or [])],
             "max_cost_usd": _route_max_cost(contract),
-            "headers": {"X-Treg-Route-Waterfall": "on by default: a miss tries the next provider; 0 = stop at the first miss",
+            "headers": {"X-Treg-Route-Waterfall": "1 (default) = try the next provider on a miss; 0 = stop",
                         "X-Treg-Route-Max-Cost": f"USD ceiling for the whole call (default {_route_max_cost(contract):.2f})",
-                        "X-Treg-Route-Prefer": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Exclude": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged), and leave out of output the rows whose own field clearly breaks one (_treg.strict_filtered counts them, raw keeps them; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; Max-Cost caps the total; off by default — the answer names what was ignored in X-Treg-Ignored-Filters",
+                        "X-Treg-Route-Prefer": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        "X-Treg-Route-Exclude": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        **({"X-Treg-Route-Strict-Filters":
+                            "1 = skip providers that cannot apply every filter you sent; 422, uncharged, when none can. "
+                            + ("Removes mismatching output rows (raw is unchanged); unchecked rows remain. "
+                               "If empty, tries up to 2 more providers, each billed within Max-Cost. "
+                               if contract.row_filters else "")
+                            + "Default 0; ignored filters appear in X-Treg-Ignored-Filters."}
+                           if contract and contract.filters else {}),
                         **({"X-Treg-Route-Complete": "1 = keep going until an answer fills every field in "
                                                      "routing.contract.complete, asking pricier providers if needed; "
                                                      "the fullest answer wins if none does"}
@@ -1020,7 +1026,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                                    "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
                                                    "{verdict, checked, served_by, cost_micro}; when the check is still "
                                                    "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"
+                                                   "cost_micro is then a hold settled later (GET /calls/{call_id})"
                                                    + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
                                                       "it is a miss, the next provider is asked (at most two more such hits), each find and "
                                                       "check at its own price, and the call is a miss when none passes"

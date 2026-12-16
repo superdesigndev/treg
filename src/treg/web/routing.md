@@ -47,14 +47,19 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
   you need an address at that domain, send `X-Treg-Route-Domain-Match: strict`: an off-domain hit
   no longer ends the call, the next providers are asked (each attempt billed at its own price), and
   the first off-domain answer comes back (`_treg.outcome: weak`) only when none is on-domain.
-- A routed call ends on the first answer its contract's `miss` does not reject (`stops_at` in
-  `treg catalog get`), even a thin one. When you need more, send `X-Treg-Route-Complete: 1`: it
-  keeps going until an answer fills every `complete` field (`routing.contract.complete` in
-  `catalog_get`); the fullest so far wins if none does.
+- A routed call ends on the first answer that found something (`not_found_when` in
+  `treg catalog get` says what counts as nothing), even a thin one. When you need more, send
+  `X-Treg-Route-Complete: 1`: it keeps going until an answer fills every `complete` field
+  (`routing.contract.complete` in `catalog_get`); the fullest so far wins if none does.
+- Choose who answers with `X-Treg-Route-Prefer` or `X-Treg-Route-Exclude`: comma-separated
+  provider names, the part of an id before its first dot. `X-Treg-Route-Confirm: true` on
+  `treg.people.email.find` counts a hit only once a second provider returns the same address, each
+  billed at its own price. `treg --json catalog get <id> | jq .routing.headers` lists a tool's options.
 - An asynchronous provider is polled for up to 60 seconds. If it is still running you get HTTP 202
   with `_treg.outcome: pending`, its poll descriptor, `reserved_micro` and `charged_micro: null`. Do
   not retry or start another provider: the task may still finish and charge.
-- `catalog_get` on a routed id shows the ranked plan and its prices before you spend.
+- `catalog_get` on a routed id shows the ranked plan and its prices before you spend;
+  `treg catalog get` prints the first few providers, and `--limit` more of them.
 
 ## Checking a found contact
 

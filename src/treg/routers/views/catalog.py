@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shlex
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
@@ -12,10 +13,12 @@ from . import toon
 
 GET_HELP = "treg catalog get <id>   # params, price, a ready treg call line"
 ROUTED_NOTE = "lets treg select a provider and fall back automatically; its price varies"
-METRICS_NOTE = ("works is the share of calls the provider answered without error; hit is the share that "
-                "found something, so a provider can work 100% and still miss; both are measured by treg")
-COMPARE_NOTE = METRICS_NOTE + "; last_ok_days is measured, verified is the catalog's hand-run stamp"
-COMPARE_FIELDS = ("id", "price", "works", "calls", "hit", "p50", "last_ok_days", "verified")
+COMPARE_NOTE = ("answered = share of calls without an error; found = share that returned a result; "
+                "last_ok_days is measured, verified is the catalog's hand-run stamp")
+COMPARE_FIELDS = ("id", "price", "answered", "calls", "found", "typical_time", "last_ok_days", "verified")
+ROUTE_FIELDS = ("id", "price", "accepts", "answered", "found", "typical_time", "skipped")
+ROUTES_SHOWN = 3
+URL_NOTE = "leave out a URL you don't have; a placeholder such as N/A is refused (422)"
 EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
                    "Used up: call it without :free.")
@@ -23,13 +26,12 @@ DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to ca
 # `catalog get <id>` in the order an agent acts on it, one paragraph each.
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
-    ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access", "call", "requires",
-     "stops_at", "complete"),
-    ("route_headers",),
+    ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access"),
+    ("call", "requires", "response", "not_found_when"),
     ("params_note", "params_shared", "params", "param_examples"),
     ("price_table", "async"),
     ("example_response", "example_more"),
-    ("routes_note", "routes", "also_total", "also"),
+    ("routes_note", "routes", "not_routed"),
     ("routed", "pinned", "compare_total", "compare_note", "compare"),
     ("provider", "limits", "pricing", "docs", "verified", "added"),
 ]
@@ -330,10 +332,10 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "daily_free": daily_free_terms(offer, shown.row_price(e["id"], cost_usd(cost))) if offer else None,
         "access": None if routed_id else f"{access}; calls with :free are not charged"
         if access and (offer or {}).get("call_template") else access,
-        "call": with_route_cap(template, (body.get("routing") or {}).get("max_cost_usd")) if routed_id else template,
+        "call": template.replace(" --method POST", "", 1) if routed_id else template,
         "requires": requires(body.get("routing")),
-        **answer_bar(body.get("routing")),
-        **params_view(e.get("input") or {}),
+        **answer_view(body.get("routing")),
+        **(routed_params(e, body.get("routing")) if routed_id else params_view(e.get("input") or {})),
         **price_table_view(cost),
         "async": async_view(e.get("async")),
         **example_view(body.get("example_response"), e["id"], base_url),
@@ -342,17 +344,22 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "limits": prov.get("limits"),
         "pricing": prov.get("pricing_url"),
         "docs": e.get("docs_url") or prov.get("docs"),
-        "verified": "generated from its children's verified adapters" if e.get("kind") == "routed"
+        "verified": None if routed_id
         else e.get("verified") or "not verified against the live API",
         "added": e.get("added"),
     }
     help_lines = []
     rows = view.get("compare") if isinstance(view.get("compare"), list) else []
     routed = e["id"] if routed_id else next((x["id"] for x in rows if x["id"].startswith("treg.")), None)
-    if routed_id and view.get("also_total") and not view.get("also"):
-        help_lines.append(f"treg catalog get {e['id']} --limit {view['also_total']}   # the {view['also_total']} "
-                          f"providers of {e.get('capability')} treg does not route to, called by id")
-    elif routed and not routed_id:
+    if routed_id:
+        routing = body.get("routing") or {}
+        total = len(routing.get("plan") or []) + len(routing.get("also") or [])
+        if total > len(view.get("routes") or []) + len(view.get("not_routed") or []):
+            help_lines.append(f"treg catalog get {e['id']} --limit {total}   # all {total} providers")
+        if routing.get("headers"):
+            help_lines.append(f"treg --json catalog get {e['id']} | jq .routing.headers   "
+                              "# options such as a cost cap or choosing providers")
+    elif routed:
         total = view.get("compare_total")
         help_lines.append(f"treg catalog get {routed}{f' --limit {total}' if total else ''}   # let treg pick the "
                           f"provider; its plan and every other provider of this job")
@@ -423,22 +430,43 @@ def example_view(example, endpoint_id: str, base_url: str) -> dict:
                             f"{base}/catalog/examples/{endpoint_id}" if leaves(clipped) < total else None}
 
 
-def with_route_cap(template: str, max_cost_usd) -> str:
-    cap = f"--header 'X-Treg-Route-Max-Cost: {max_cost_usd if isinstance(max_cost_usd, (int, float)) else 1:g}'"
-    return template.replace(" --data ", f" {cap} --data ", 1) if " --data " in template else f"{template} {cap}"
+def required_sets(routing: dict | None) -> list[list[str]]:
+    """The identity variants that are enough on their own: one that only adds fields to another is
+    for choosing a provider, not a requirement."""
+    sets = [s for s in ((routing or {}).get("contract") or {}).get("identity") or [] if s]
+    return [s for s in sets if not any(set(other) < set(s) for other in sets)]
 
 
 def requires(routing: dict | None) -> str | None:
-    sets = ((routing or {}).get("contract") or {}).get("identity") or []
-    names = [" + ".join(s) for s in sets if s]
-    return None if not names else names[0] if len(names) == 1 else "one of " + " | ".join(names)
+    names = [" + ".join(s) for s in required_sets(routing)]
+    return None if not names else names[0] if len(names) == 1 else "at least one of " + " | ".join(names)
 
 
-def answer_bar(routing: dict | None) -> dict:
+def answer_view(routing: dict | None) -> dict:
+    """What a routed call answers: the shape of its body, and how it says nothing was found."""
     contract = (routing or {}).get("contract") or {}
-    return {"stops_at": f"the first answer unless {contract['miss']}" if contract.get("miss") else None,
-            "complete": ", ".join(contract["complete"]) + " (X-Treg-Route-Complete: 1 waits for all of them)"
-            if contract.get("complete") else None}
+    miss = contract.get("miss")
+    if miss:
+        miss = "output." + miss.replace(" == null", " is null").replace(" == []", " is empty")
+    fields = ", ".join(contract.get("output") or {})
+    return {"response": f"{{output: {{{fields}}}, raw, _treg}}" if fields else None, "not_found_when": miss or None}
+
+
+def routed_params(e: dict, routing: dict | None) -> dict:
+    """The params table of a routed id, left out when `requires` already says all of it: every
+    param is one of its strings with no constraint and no note of its own."""
+    identity = {k for s in ((routing or {}).get("contract") or {}).get("identity") or [] for k in s}
+    required = {k for s in required_sets(routing) for k in s}
+    body = {k: {**spec, "note": re.sub(r"^(identity|filter)(; |$)", "", spec.get("note") or "")}
+            for k, spec in ((e.get("input") or {}).get("body") or {}).items()}
+    if all(k in required and spec.get("type") == "string" and not spec["note"]
+           and not set(spec) - {"type", "required", "note"} for k, spec in body.items()):
+        return {}
+    view = params_view({"body": body})
+    has_url = any(body[k].get("format") == "url" for k in identity & set(body))
+    return view | {"params_note": URL_NOTE if has_url else None,
+                   "params": [{k: v for k, v in row.items() if k not in ("in", "required")}
+                              for row in view["params"] or []] or None}
 
 
 def type_label(spec: dict) -> str | None:
@@ -571,26 +599,26 @@ def async_view(desc) -> dict | None:
 
 def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str | None], str | None],
                  shown: price_arms.Prices = price_arms.CONTROL) -> dict:
-    """The other ways to do this job. A routed id gets its plan and, on request (`limit`), the
-    providers it does not route to; any other id gets the job's providers, itself first, then
-    the alternatives in the server's order, up to `limit`."""
+    """The other ways to do this job. A routed id gets the first `ROUTES_SHOWN` of its plan, or on
+    request `limit` providers: its plan, then the ones it does not route to. Any other id gets the
+    job's providers, itself first, then the alternatives in the server's order, up to `limit`."""
     routing = body.get("routing") or {}
     if routing.get("plan"):
         plan = [{"id": c["endpoint_id"], "price": plan_price(c, shown),
                  "accepts": " | ".join("+".join(v) for v in (c.get("accepts") or [])) or None,
-                 "works": pct(c.get("works")), "hit": pct(c.get("hit_rate")),
+                 "answered": pct(c.get("works")), "found": pct(c.get("hit_rate")),
+                 "typical_time": duration(c.get("p50_ms")),
                  "skipped": c.get("skipped") or ("exhausted" if c.get("exhausted") else None)}
                 for c in routing["plan"]]
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
                 for a in routing.get("also") or []]
-        per_call = any("~$" in (row["price"] or "") for row in plan)
-        return {"routes_note": "the order a call tries, own keys first at call time; "
-                               + ("~$/call is one call at the default size, what X-Treg-Route-Max-Cost is checked "
-                                  "against, and limit changes it; " if per_call else "") + METRICS_NOTE,
-                "routes": toon.table(plan, ("id", "price", "accepts", "works", "hit", "skipped")),
-                "route_headers": routing.get("headers") or None,
-                "also_total": len(also) if also and (limit is None or len(also) > limit) else None,
-                "also": toon.table(also[:limit], ("id", "price")) or None if limit else None}
+        shown_rows = plan[:limit or ROUTES_SHOWN]
+        notes = [f"first {len(shown_rows)} of {len(plan)}, in default order"] if len(shown_rows) < len(plan) else []
+        if any("~$" in (row["price"] or "") for row in shown_rows):
+            notes.append("~$/call is one call at the default size")
+        return {"routes_note": "; ".join(notes) or None,
+                "routes": toon.table(shown_rows, ROUTE_FIELDS),
+                "not_routed": toon.table(also[:max(0, (limit or 0) - len(plan))], ("id", "price")) or None}
     sibs = body.get("siblings") or []
     if not sibs:
         return {"compare": f"no other provider does {e['capability']}"} if e.get("capability") else {}
@@ -640,8 +668,8 @@ def compare_rows(endpoints: list[dict], shown: price_arms.Prices = price_arms.CO
     for x in endpoints:
         obs = x.get("observed") or {}
         rows.append({"id": x["id"], "price": shown.row_price(x["id"], cost_usd(x.get("cost"))),
-                     "works": pct(obs.get("ok_rate")),
-                     "calls": count(obs.get("samples")), "hit": pct(obs.get("hit_rate")), "p50": duration(obs.get("p50_ms")),
+                     "answered": pct(obs.get("ok_rate")), "calls": count(obs.get("samples")),
+                     "found": pct(obs.get("hit_rate")), "typical_time": duration(obs.get("p50_ms")),
                      "last_ok_days": obs.get("last_ok_days"), "verified": x.get("verified")})
     return toon.table(rows, COMPARE_FIELDS)
 

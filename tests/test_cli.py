@@ -1099,7 +1099,7 @@ def test_a_routed_detail_says_what_it_needs_and_prices_each_route_per_unit():
     routing = {"contract": {"identity": [["q"], ["company_domain", "title"]]},
                "plan": [{"endpoint_id": "a.x", "usd": 0.004, "accepts": [["q"]],
                          "cost": {"type": "per_success", "usd": 0.004}}], "also": []}
-    assert catalog_views.requires(routing) == "one of q | company_domain + title"
+    assert catalog_views.requires(routing) == "at least one of q | company_domain + title"
     assert catalog_views.requires({"contract": {"identity": [["email"]]}}) == "email"
     view = catalog_views.compare_view({}, {"routing": routing}, 10, lambda capability: None)
     assert view["routes"][0]["price"] == "$0.004/success", "a per-success child bills no miss; the unit says so"

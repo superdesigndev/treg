@@ -12,7 +12,7 @@
 
 contracts:
   people.email.find:
-    summary: "Find someone's work email — treg picks the provider and tells you which one served"
+    summary: "Find someone's work email"
     identity:
       - {full_name: string, domain: string}
       - {first_name: string, last_name: string, domain: string}
@@ -48,7 +48,7 @@ contracts:
     # sent (`_treg.domain_match: false`). LinkedIn-only children ignore the domain and often return
     # a former employer; the flag discloses it, the answer is not altered. Its presence also opens
     # `X-Treg-Route-Domain-Match: strict` (route.py), which keeps looking past such a hit.
-    advice_domain_mismatch: "The address is at a different domain than the one you sent (_treg.domain_match: false). A LinkedIn-only provider often returns a former employer. Treat this as a possible stale hit: prefer a provider that takes domain, or re-ask with X-Treg-Route-Prefer naming one that does."
+    advice_domain_mismatch: "The address is at a different domain than the one you sent (_treg.domain_match: false). A LinkedIn-only provider often returns a former employer. Treat this as a possible stale hit: re-ask with X-Treg-Route-Domain-Match: strict to look past such a hit, or with X-Treg-Route-Prefer naming a provider that takes domain."
     # `X-Treg-Route-Verify`: checks every hit, a finder's own `verified` included; BounceBan first here only.
     # The check wins over the finder's claim: a `verified: true` hit it does not find valid says so.
     check:
@@ -66,7 +66,7 @@ contracts:
     ask_last: [limadata, anymailfinder, sixtyfour, fiber-ai, descovo, airscale]
 
   people.email.find.personal:
-    summary: "Find someone's personal email from their LinkedIn URL or work email — treg picks the provider and names the one that served"
+    summary: "Find someone's personal email from their LinkedIn URL or work email"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -96,7 +96,7 @@ contracts:
 
   # ---- batch 1: social lookups (2026-08-28) ---------------------------------------------------
   instagram.user.profile:
-    summary: "Get an Instagram user's public profile — treg picks the provider and names the one that served"
+    summary: "Get an Instagram user's public profile"
     identity:
       - {username: string}
       - {user_id: string}
@@ -141,7 +141,7 @@ contracts:
     idempotent: true
 
   tiktok.user.profile:
-    summary: "Get a TikTok user's public profile — treg picks the provider and names the one that served"
+    summary: "Get a TikTok user's public profile"
     identity:
       - {username: string}
       - {user_id: string}
@@ -163,7 +163,7 @@ contracts:
 
   # ---- batch 2: people, lookup-shaped (2026-08-28) --------------------------------------------
   people.phone.find:
-    summary: "Find someone's phone number — treg picks the provider and names the one that served"
+    summary: "Find someone's phone number"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -292,7 +292,7 @@ contracts:
     verdict: {from: name_match, words: [match, mismatch], map: {"true": match, "false": mismatch}}  # match: the name is on record for the number, not proof it is the owner
 
   people.email.verify:
-    summary: "Verify an email address — treg picks the provider and names the one that served"
+    summary: "Verify an email address"
     identity:
       - {email: string}
     filters: {}
@@ -310,7 +310,7 @@ contracts:
     ask_last: [contactout]
 
   people.enrich:
-    summary: "Enrich a person from an email, a LinkedIn URL or a name + company domain — treg picks the provider and names the one that served"
+    summary: "Enrich a person from an email, a LinkedIn URL or a name + company domain"
     identity:
       - {email: string}
       - {linkedin_url: {type: string, format: url}}
@@ -371,7 +371,7 @@ contracts:
     idempotent: true
 
   x.user.profile:
-    summary: "Get an X (Twitter) user's public profile — treg picks the provider and names the one that served"
+    summary: "Get an X (Twitter) user's public profile"
     identity:
       - {username: string}
       - {user_id: string}
@@ -504,7 +504,7 @@ contracts:
 
   # ---- batch 5: company enrichment (2026-08-28) -----------------------------------------------
   companies.enrich:
-    summary: "Enrich a company from its domain, name, LinkedIn URL or a work email — treg picks the provider and names the one that served"
+    summary: "Enrich a company from its domain, name, LinkedIn URL or a work email"
     identity:
       - {domain: string}
       - {website: {type: string, format: url}}
@@ -626,7 +626,7 @@ contracts:
     idempotent: true
 
   linkedin.user.profile:
-    summary: "Get a LinkedIn member's public profile from a profile URL or handle, to check if a contact changed jobs or got a promotion — treg picks the provider and names the one that served"
+    summary: "Get a LinkedIn member's public profile from a profile URL or handle, to check if a contact changed jobs or got a promotion"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -651,7 +651,7 @@ contracts:
     idempotent: true
 
   linkedin.user.posts:
-    summary: "List a LinkedIn member's recent posts from a profile URL or handle — treg picks the provider and names the one that served"
+    summary: "List a LinkedIn member's recent posts from a profile URL or handle"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -746,7 +746,7 @@ contracts:
     idempotent: true
 
   youtube.channel.profile:
-    summary: "A YouTube channel's public profile by channel id — treg picks the provider and names the one that served"
+    summary: "A YouTube channel's public profile by channel id"
     identity:
       - {channel_id: string}
     filters: {}
@@ -936,7 +936,7 @@ contracts:
     prefer: [hirebase, predictleads, theirstack]
 
   jobs.salary.benchmark:
-    summary: "Posted-pay percentiles for a job title in a country or a city — treg picks the provider and names the one that served"
+    summary: "Posted-pay percentiles for a job title in a country or a city"
     identity:
       - {title: string}
     identity_notes:
@@ -1044,7 +1044,7 @@ contracts:
     idempotent: true
 
   youtube.video.detail:
-    summary: "One YouTube video's details by id or URL — treg picks the provider and names the one that served"
+    summary: "One YouTube video's details by id or URL"
     identity:
       - {video_id: string}
       - {url: {type: string, format: url}}
@@ -1087,7 +1087,7 @@ contracts:
     idempotent: true
 
   linkedin.company.profile:
-    summary: "A LinkedIn company page from its URL or handle — treg picks the provider and names the one that served"
+    summary: "A LinkedIn company page from its URL or handle"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -1339,7 +1339,7 @@ contracts:
     idempotent: true
 
   facebook.user.profile:
-    summary: "A public Facebook profile or page by URL or profile id — treg picks the provider and names the one that served"
+    summary: "A public Facebook profile or page by URL or profile id"
     identity:
       - {url: {type: string, format: url}}
       - {profile_id: string}
@@ -1595,7 +1595,7 @@ contracts:
     idempotent: true
 
   people.identity.resolve:
-    summary: "Resolve a work email to the person's LinkedIn profile — treg picks the provider and names the one that served"
+    summary: "Resolve a work email to the person's LinkedIn profile"
     identity:
       - {email: string}
     filters: {}
