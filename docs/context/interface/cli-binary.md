@@ -196,6 +196,9 @@ again, on the channel its config names, and never falls back to the Python CLI.
   also reaches CLIs without the flag: bare `treg`, `--help`, every usage error, and a call treg refused
   as a 400, 404 or 422. Other refusals say what to do in their body, and a provider's error is not
   treg's to explain. `normalize` drops those lines from the parity comparison.
+- **`treg search` (binary only)** is `treg catalog search`, for agents that guess the short form. It is
+  left out of `--help`, `USAGE.md` and the skill on purpose, so treg teaches one spelling. Its usage event
+  is `catalog_search` with `alias: search`.
 - **Crashes.** Where the Python CLI dies with a traceback (a `--file` that does not exist), the
   binary prints the exception's last line and exits 1.
 - **Parity suite.** `tests/cli_go` runs both CLIs against a fake registry (canned status, headers

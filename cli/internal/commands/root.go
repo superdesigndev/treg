@@ -49,6 +49,7 @@ func Root(env *Env) *cobra.Command {
 		updateCmd(env),
 		backgroundUpdateCmd(env),
 		catalogCmd(env),
+		searchCmd(env),
 		balanceCmd(env),
 		healthCmd(env),
 		orgCmd(env),
