@@ -106,6 +106,9 @@ def parse(raw: str) -> RuleSet:
         verify = raw_rule.get("verify")
         if "verify" in raw_rule and verify not in VERIFY:
             raise ValueError(f"rule {rid}: verify is one of {', '.join(VERIFY)}")
+        if "verify" in raw_rule and "variant" not in raw_rule:
+            # A default call never runs a rule's check; only a route variant adds one.
+            raise ValueError(f"rule {rid}: verify needs a variant")
         per_capability[(cap, variant)] = per_capability.get((cap, variant), 0) + 1
         if per_capability[(cap, variant)] > MAX_RULES_PER_CAPABILITY:
             raise ValueError(f"capability {cap}: too many rules")

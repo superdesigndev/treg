@@ -166,7 +166,8 @@ envelope:
 - `variant` is optional: `quality` or `cheapest`. A rule with one is used only by calls that ask
   for that route variant ("Route variants", below); a rule without one is the default order.
   `verify` is optional: `true`, `strict` or `name`, the `X-Treg-Route-Verify` value the rule
-  applies, and only where the contract has that check (`check`; `strict` also needs its `reject`;
+  applies, only on a rule with a `variant` (a default call never runs a rule's check), and only
+  where the contract has that check (`check`; `strict` also needs its `reject`;
   `name` needs `check_name`).
 - At most 50 rules per capability and variant, 200 in all, 256 KB.
 - `enabled: false` publishes "no rules" as a version, the kill switch.

@@ -87,7 +87,8 @@ def _rule(**overrides):
     envelope(rules=[_rule(max_hops=2.0)]), envelope(rules=[_rule(max_hops=None)]),
     envelope(rules=[_rule(variant="default")]), envelope(rules=[_rule(variant="Quality")]),
     envelope(rules=[_rule(variant=None)]), envelope(rules=[_rule(verify=True)]),
-    envelope(rules=[_rule(verify="false")]), envelope(rules=[_rule(verify=None)]),
+    envelope(rules=[_rule(verify="false", variant="quality")]), envelope(rules=[_rule(verify=None, variant="quality")]),
+    envelope(rules=[_rule(verify="strict")]),               # a check on a default rule would never run
     envelope(rules=[_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY + 1)]),
 ])
 def test_a_malformed_rule_set_is_refused(raw):
@@ -109,8 +110,9 @@ def test_a_rule_must_be_able_to_take_effect():
                 variant="quality", verify="name"))
     for rule, why in (
             # people.email.find has a check but no name check
-            (_rule(verify="name"), "has no check for verify name"),
-            (_rule(capability="people.search", match={"input_type": "q"}, order=["exa"], verify="true"),
+            (_rule(verify="name", variant="quality"), "has no check for verify name"),
+            (_rule(capability="people.search", match={"input_type": "q"}, order=["exa"], verify="true",
+                   variant="quality"),
              "has no check for verify true"),
             (_rule(capability="no.such"), "no contract"),
             (_rule(match={"seniority": "vp"}), "records no seniority"),
