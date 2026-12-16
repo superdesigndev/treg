@@ -439,8 +439,10 @@ cost:
   per-call charge.
 - **`cost.reserve`** says how a `per_result` hold is sized, because the unit cannot (a `keyword` may
   be asked about or returned). `{entities: {}}` holds per entity the request names; `{rows: {param,
-  default: {value, source}, max}}` holds the caller's declared integer field, else the sourced
-  default, clamped and rounded up to whole `per` blocks. `cost.settle: {count: {path}}` settles the
+  default: {value, source}, max}}` holds the caller's declared integer field (the largest of a
+  repeated one), else the sourced default, clamped and rounded up to whole `per` blocks. Declare it
+  on a row whose count field the caller chooses: the inferred signal takes the first name it knows,
+  which may not be the field the provider reads. `cost.settle: {count: {path}}` settles the
   response list's length capped at the hold. A `per_result` cost in an entity unit
   (`resolve._ENTITY_UNITS`) must declare `reserve`; `catalog_validate.UNDECLARED_RESERVE` lists the
   rows that still infer it, and only shrinks.

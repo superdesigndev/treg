@@ -409,7 +409,7 @@ endpoints:
         seniority: {type: array, items: {type: string}, required: false}
         hasRemote: {type: boolean, required: false}
         postedWithin: {type: integer, required: false, note: "days", example: 30}
-        limit: {type: integer, required: false, example: 1}
+        limit: {type: integer, required: false, note: "jobs to return, max 50; 1 credit each", example: 1}
         cursor: {type: string, required: false, note: "opaque pagination token"}
         dryRun: {type: boolean, required: false}
       note: "every field is optional; an empty body queries the whole index — always set limit deliberately"
@@ -422,6 +422,8 @@ endpoints:
       currency: credit
       per: 1
       unit: record
+      # The docs state the maximum and no default, so a request without a limit holds the maximum.
+      reserve: {rows: {param: body.limit, default: {value: 50, source: docs}, max: 50}}
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
@@ -452,7 +454,7 @@ endpoints:
         location: {type: string, required: false}
         posted_within: {type: integer, required: false, note: "days", example: 30}
         page: {type: integer, required: false, example: 1}
-        per_page: {type: integer, required: false, example: 1}
+        per_page: {type: integer, required: false, note: "jobs per page, default 20, max 50; 1 credit each", example: 1}
       note: "every field is optional — set per_page deliberately to control cost"
     test_request:
       bodyType: json
@@ -463,6 +465,7 @@ endpoints:
       currency: credit
       per: 1
       unit: record
+      reserve: {rows: {param: body.per_page, default: {value: 20, source: docs}, max: 50}}
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'

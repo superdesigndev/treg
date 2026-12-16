@@ -838,17 +838,27 @@ def _enforce_request_quantity(ep: dict, cost: dict, body: bytes, query) -> None:
         )
 
 
+def _asked_rows(raw: str, top: int) -> int | None:
+    """The row count one request value asks for, from 1 to `top`. `100.0` and `1e2` count as the whole
+    number they equal, since a provider may read them so; None when it names no count."""
+    raw = raw.strip()
+    if raw.isdigit():
+        return top if len(raw) > len(str(top)) else max(1, min(int(raw), top))
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return math.ceil(min(value, top)) if value > 0 else None
+
+
 def _reserved_rows(cost: dict, body: bytes, query) -> int:
-    """Rows a `cost.reserve.rows` price holds: the caller's value, else the declared default, at
-    most the declared max, rounded up to whole `per` blocks."""
+    """Rows a `cost.reserve.rows` price holds: the caller's value (the largest of a repeated one),
+    else the declared default, at most the declared max, rounded up to whole `per` blocks."""
     rule = cost["reserve"]["rows"]
     top = int(rule["max"])
     values = _request_value(rule["param"], body, None, query if hasattr(query, "multi_items") else None)
-    raw = str(values[0]).strip() if len(values) == 1 else ""
-    if raw.isdigit():
-        n = top if len(raw) > len(str(top)) else max(1, min(int(raw), top))
-    else:
-        n = int(rule["default"]["value"])
+    asked = [n for value in values if (n := _asked_rows(value, top)) is not None]
+    n = max(asked, default=int(rule["default"]["value"]))
     per = int(cost.get("per") or 1)
     return -(-n // per) * per
 

@@ -93,6 +93,7 @@ endpoints:
       currency: credit
       per: 1
       unit: record
+      reserve: {rows: {param: queryParams.size, default: {value: 10, source: docs}, max: 100}}
       source: docs
       source_url: https://www.thecompaniesapi.com/pricing
       checked: '2026-07-28'
