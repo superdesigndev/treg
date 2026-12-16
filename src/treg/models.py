@@ -1951,6 +1951,9 @@ class IdempotentCall(SQLModel, table=True):
     response_body: bytes | None = Field(default=None)
     response_media_type: str = Field(default="")
     charged_micro: int = Field(default=0)
+    # `X-Treg-Route-Variant` of the first answer (`quality`, or `default` for a fallback): a replay
+    # restates the order that ran then, which the rules published since may no longer give.
+    route_variant: str | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
     expires_at: NaiveUTC
     # Set when the hourly `treg-worker idempotency prune` dropped `response_body` because the archive

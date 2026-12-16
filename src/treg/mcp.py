@@ -985,6 +985,7 @@ class TeamCallOut(CallOut, total=False):
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
+    route_variant: str | None       # the order that ran for `<id>:quality` (`default`: a fallback)
     projection: dict[str, Any] | None
 
 
@@ -1038,6 +1039,7 @@ class MediaOut(CallOut, total=False):
     result_state: Literal["empty"] | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
+    route_variant: str | None
 
 
 class BalanceOut(TypedDict, total=False):
@@ -1656,6 +1658,18 @@ def _leaves_route(endpoint_id: str) -> bool:
 
 _UNSAFE_ID_ERROR = {"error": "endpoint_id may not contain a '.' or '..' path segment",
                     "hint": "pass a catalog id or '<tool-name>/<path>' exactly"}
+
+
+def _route_headers(headers: dict | None, variant: str | None) -> tuple[dict | None, str | None, str | None]:
+    """A route variant (`:quality`) rides as `X-Treg-Route` on the paid call, as `/call/` does it:
+    (headers, the variant left for the sponsored road, a conflict message or None)."""
+    if not call_variant.is_route(variant):
+        return headers, variant, None
+    sent = [str(v) for k, v in (headers or {}).items() if k.lower() == call_variant.ROUTE_HEADER]
+    if conflict := next((c for v in sent if (c := call_variant.route_conflict(v, variant))), None):
+        return headers, None, conflict
+    kept = {k: v for k, v in (headers or {}).items() if k.lower() != call_variant.ROUTE_HEADER}
+    return {**kept, "X-Treg-Route": variant}, None, None
 
 
 def _called_variant(endpoint_id: str, catalog_only: bool) -> tuple[str, str | None]:
@@ -3336,6 +3350,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     except call_variant.UnknownVariant as unknown:
         refused("unknown_call_variant")
         return {"error": str(unknown), "endpoint_id": endpoint_id}
+    headers, variant, conflict = _route_headers(headers, variant)
+    if conflict:
+        refused("route_variant_conflict")
+        return {"error": conflict, "endpoint_id": endpoint_id}
 
     # BOTH halves answer here, exactly as `treg call` does: `/call/{rest}` resolves a team's own tool
     # first and falls back to a catalog id, so an org tool always wins over the catalog. Refusing
@@ -3773,6 +3791,10 @@ def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply, surface: _SurfacePol
         out["call_id"] = call_id
     if r.headers.get("X-Treg-Idempotent-Replay") == "true":
         out["replayed"] = True
+    if surface is _TEAM_SURFACE and (route_variant := r.headers.get("X-Treg-Route-Variant")):
+        # `:quality` is off `endpoint_id` by now; this says which order ran (`default`: a fallback).
+        # Team surface only: the directory surface's receipt schema stays as it was.
+        out["route_variant"] = route_variant
     if r.status_code >= 400:
         empty = r.headers.get("X-Treg-Result-State") == "empty"
         saturated = surface is _TEAM_SURFACE and r.status_code == 503 and reply.outcome.get("local_saturated") is True
@@ -4580,6 +4602,14 @@ async def _call_media_impl(
     except call_variant.UnknownVariant as unknown:
         refused("unknown_call_variant")
         problem = {"error": str(unknown), "endpoint_id": endpoint_id}
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(problem))],
+            structuredContent=problem, isError=True,
+        )
+    headers, variant, conflict = _route_headers(headers, variant)
+    if conflict:
+        refused("route_variant_conflict")
+        problem = {"error": conflict, "endpoint_id": endpoint_id}
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps(problem))],
             structuredContent=problem, isError=True,

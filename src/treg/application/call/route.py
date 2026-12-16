@@ -112,7 +112,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from ... import audit, jsontext
+from ... import audit, call_variant, jsontext
 from .. import call_events
 from ...config import get_settings
 from ...infra.db import session_maker
@@ -271,6 +271,7 @@ UPGRADE_HEADER = "x-treg-route-upgrade"
 COMPLETE_HEADER = "x-treg-route-complete"
 DOMAIN_MATCH_HEADER = "x-treg-route-domain-match"
 AD_HASHES_HEADER = "x-treg-route-ad-hashes"
+ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: quality`, or `<endpoint_id>:quality`
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding", b"idempotency-key",
                               b"host",
                               # the child's answer is parsed here: the relay then asks for identity
@@ -792,6 +793,8 @@ class RouteOptions:
     complete: bool = False   # only a full answer about the subject asked counts (`X-Treg-Route-Complete`, see `_complete_check`)
     domain_strict: bool = False  # an off-domain email hit is weak (`X-Treg-Route-Domain-Match: strict`)
     ad_hashes: bool = False  # add the hit's email as ad-platform hashes (`X-Treg-Route-Ad-Hashes`)
+    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:quality`)
+    verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
 
     @classmethod
     def from_headers(cls, get, default_max_cost_micro: int | None = None) -> "RouteOptions":
@@ -820,6 +823,10 @@ class RouteOptions:
         cp = str(get(COMPLETE_HEADER) or "").strip().lower()
         dm = str(get(DOMAIN_MATCH_HEADER) or "").strip().lower()
         ah = str(get(AD_HASHES_HEADER) or "").strip().lower()
+        rv = str(get(ROUTE_HEADER) or "").strip().lower()
+        if rv not in ("", *call_variant.ROUTE_VARIANTS):
+            raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
+                                   detail=f"X-Treg-Route must be one of {', '.join(call_variant.ROUTE_VARIANTS)}")
         if dm not in ("", "off", "false", "0", "no", "strict", "true", "1", "yes", "on"):
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
                                    detail=f"{DOMAIN_MATCH_HEADER} must be strict (or true, 1, yes, on) or off (or false, 0, no)")
@@ -831,7 +838,7 @@ class RouteOptions:
                    confirm=cf in ("1", "true", "yes", "on"),
                    decisive=dc in ("1", "true", "yes", "on"), quality=ql in ("1", "true", "yes", "on"),
                    upgrade=up or None, complete=cp in ("1", "true", "yes", "on"), domain_strict=dm in ("strict", "true", "1", "yes", "on"),
-                   ad_hashes=ah in ("1", "true", "yes", "on"))
+                   ad_hashes=ah in ("1", "true", "yes", "on"), route=rv or None, verify_sent=bool(vf))
 
 
 class _Bytes:
@@ -1126,7 +1133,8 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
 
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
                      probe: bool = False, credentials: CatalogCredentials | None = None,
-                     sponsored: tuple[str, ...] | None = None) -> Plan:
+                     sponsored: tuple[str, ...] | None = None,
+                     rule_decision: "RuleDecision | None" = None) -> Plan:
     """Candidates for this org: adapters that accept the identity, own keys first, exhausted
     providers dropped, ranked by expected cost per hit. Reads only; nothing reserved. `probe`: this
     plan will be run, so it may take a failing child's probe turn (`route_health.probe`); a
@@ -1303,12 +1311,15 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                    for eid, found in would.items()]
     health = await _apply_health(cands, dropped, probe=probe, exclude=options.exclude,
                                  max_cost_micro=options.max_cost_micro)
-    decision = None
-    if route_rules_app.enabled():
-        input_type, meta, _ = call_events.segment(contract, identity_given)
-        decision = route_rules_app.decide(contract.capability, {**meta, "input_type": input_type})
+    # One decision per call: the run resolves it before planning (`rule_decision`), so its check,
+    # its order, its header and its event all come from the same snapshot of the rule set.
+    decision, fallback, meta = rule_decision or resolve_rules(contract, identity_given, options)
     rule = decision.rule if decision else None
     route_rule: dict[str, str] = {}
+    if options.route:
+        route_rule["route_variant"] = options.route
+        if fallback or decision is None or options.prefer:
+            route_rule["route_variant_fallback"] = "header" if options.prefer else "default"
     if decision is not None:
         route_rule["route_rules_version"] = str(decision.version)
         # The company fields the decision saw, so the parent event records those rather than a
@@ -1772,6 +1783,41 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
                     + ". Send an identity a filter-aware provider accepts, or drop the header to accept a looser answer")})
 
 
+def _variant_header(plan) -> dict[str, str]:
+    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or `default` when none of
+    its rules matched (or `X-Treg-Route-Prefer` replaced it); absent when no variant was asked."""
+    asked = (plan.route_rule or {}).get("route_variant")
+    if not asked:
+        return {}
+    return {"X-Treg-Route-Variant": "default" if plan.route_rule.get("route_variant_fallback") else asked}
+
+
+RuleDecision = tuple  # (route_rules Decision | None, fell back to the default rules, segment meta)
+
+
+def resolve_rules(contract, identity_given: dict, options: RouteOptions) -> RuleDecision:
+    """The published rule set's say on this call, read once: the asked variant's rule for its
+    segment, else (`fallback`) the default rules' rule. `(None, False, {})` with rules off."""
+    if not route_rules_app.enabled():
+        return None, False, {}
+    input_type, meta, _ = call_events.segment(contract, identity_given)
+    segment = {**meta, "input_type": input_type}
+    decision = route_rules_app.decide(contract.capability, segment, options.route)
+    if options.route and decision is not None and decision.rule is None:
+        # No rule of the asked variant for this segment: the default rules order it.
+        return route_rules_app.decide(contract.capability, segment), True, meta
+    return decision, False, meta
+
+
+def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
+    """The check the route variant's rule for this call asks for, as `X-Treg-Route-Verify` would set
+    it. Only a variant's own rule adds one, never the default rules it fell back to."""
+    rule = decision[0].rule if decision[0] and not decision[1] else None
+    verify = rule.verify if rule else None
+    if verify:
+        options.verify, options.verify_strict, options.verify_name = True, verify in ("strict", "name"), verify == "name"
+
+
 async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
                       execute_child, pending: list) -> tuple[UpstreamResponse, int]:
     try:
@@ -1808,6 +1854,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
+    rule_decision = resolve_rules(contract, given, options) if contract else None
+    if options.route and rule_decision and not options.verify_sent and options.waterfall:
+        _variant_verify(rule_decision, options)
     sponsored = parent.input.sponsored
     if sponsored is not None:
         if options.verify or options.upgrade:
@@ -1900,7 +1949,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if get_settings().overflow_mode != "off":
         await overflow_routes_view.load()
     plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
-                            sponsored=sponsored_call.routed_children(ep, sponsored.pins) if sponsored else None)
+                            sponsored=sponsored_call.routed_children(ep, sponsored.pins) if sponsored else None,
+                            rule_decision=rule_decision)
     for drop in plan.would_drop:
         would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan")
     if resume:
@@ -2239,6 +2289,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     "X-Treg-Reserved-Micro": str(reserved),
                     "X-Treg-Async": json.dumps(async_view, separators=(",", ":")),
                     "X-Treg-Child-Call-Id": child.call_ref,
+                    **_variant_header(plan),
                 }), spent
             if waited.response is not None:
                 response = waited.response
@@ -2616,7 +2667,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             _summarize(parent, hit=False, tried_count=len(tried), output=body_out["output"])
             headers = {"X-Treg-Providers-Tried": ",".join(t.provider for t in tried), "X-Treg-Route-Outcome": "miss",
                        **({"X-Treg-Route-Incomplete": "true"} if incomplete else {}),
-                       **({"X-Treg-Route-Capped": "true"} if cost_capped else {})}
+                       **({"X-Treg-Route-Capped": "true"} if cost_capped else {}), **_variant_header(plan)}
             return _json(body_out, 200, headers), spent
         _summarize(parent, tried_count=len(tried))
         raise GatewayFailed("route_failed", status_code=502, detail={
@@ -2818,6 +2869,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                  **({"X-Treg-Route-Confirmed": str(confirmation["confirmed"]).lower()} if confirmation else {}),
                                  **({"X-Treg-Route-Decided": str(decision["decided"]).lower()} if decision else {}),
                                  **({"X-Treg-Route-Upgraded": str(upgrade["upgraded"]).lower()} if upgrade else {}),
+                                 **_variant_header(plan),
                                  "X-Treg-Route-Outcome": winner_outcome}), spent
 
 

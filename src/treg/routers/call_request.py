@@ -18,6 +18,7 @@ from ..client_identity import _norm_client
 
 RawHeaders = Iterable[tuple[bytes, bytes]]
 _ROUTE_PREFIX = "x-treg-route-"
+_ROUTE_VARIANT = "x-treg-route"   # `call_variant.ROUTE_HEADER`: the route variant, `:quality` on the path
 
 
 def _first(pairs: list[tuple[str, str]], name: str) -> str | None:
@@ -54,7 +55,7 @@ def split(raw: RawHeaders) -> tuple[tuple[tuple[bytes, bytes], ...], ClientInfo,
         idempotency_key=_first(pairs, IDEMPOTENCY_HEADER),
         end_user=_first(pairs, END_USER_HEADER),
         authorization_method=_first(pairs, AUTHORIZATION_METHOD_HEADER) or "",
-        route=tuple((key, value) for key, value in pairs if key.startswith(_ROUTE_PREFIX)),
+        route=tuple((key, value) for key, value in pairs if key.startswith(_ROUTE_PREFIX) or key == _ROUTE_VARIANT),
         run_max_cost=_first(pairs, RUN_MAX_COST_HEADER),
         max_age=_first(pairs, MAX_AGE_HEADER),
         keep_reported_charge=_first(pairs, KEEP_REPORTED_CHARGE_HEADER),

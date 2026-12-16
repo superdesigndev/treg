@@ -33,6 +33,7 @@ sources:
   - src/treg/alembic/versions/0053_idempotentcall_membership_expires_index.py
   - src/treg/alembic/versions/0099_idempotentcall_archive_link.py
   - src/treg/alembic/versions/0100_idempotentcall_archive_live_index.py
+  - src/treg/alembic/versions/0156_idempotentcall_route_variant.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0054_callrecord_org_id_id.py
   - src/treg/alembic/versions/0061_remove_redundant_unique_indexes.py
@@ -446,6 +447,9 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   the 422 mismatch, since `/table/` returns a reshaped answer. NULL on labels stored before 0128,
   which replay on either surface as before rather than becoming a new paid call; they expire
   within the window.
+- `request_fingerprint` also hashes the route variant (`:quality`, `X-Treg-Route`) when one was
+  asked; `route_variant` (Alembic 0156) keeps the first answer's `X-Treg-Route-Variant`, which a
+  replay restates rather than recomputing from rules published since. NULL on rows before 0156.
 - A `pending` row is a lease owned by one call's `call_ref`: the owner renews `created_at` every
   `IDEMPOTENCY_LEASE_RENEW_S`, and every store, release and renewal is fenced on `call_ref`.
 - A lease older than `IDEMPOTENCY_STALE_PENDING_S` with no open hold or pending async task under

@@ -12,7 +12,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 import httpx
 
-from ... import analytics, archive, audit, jsontext, oauth, oauth_providers
+from ... import analytics, archive, audit, call_variant, jsontext, oauth, oauth_providers
 from ...application import hub as hub_app
 from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
@@ -1215,6 +1215,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             call_ref=call_ref,
             surface=request.context.input.surface,
             end_user=str(end_user[0]) if end_user else "",
+            # The route variant, as the router reads it; the suffix is already off `rest`.
+            variant=(options.route_option(call_variant.ROUTE_HEADER) or "").strip().lower() or None,
         )
     except CallFailure:
         raise
@@ -1250,6 +1252,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                      **({} if replayed.status_code == 410 and not replayed.charged_micro
                         else {"X-Treg-Original-Cost-Micro": str(replayed.charged_micro)}),
                      **({"X-Treg-Error": "1"} if replayed.status_code >= 400 else {}),
+                     # The order that ran the first time, not what the rules say now.
+                     **({"X-Treg-Route-Variant": replayed.route_variant} if replayed.route_variant else {}),
                      **({"X-Treg-Call-Id": replayed.call_ref} if replayed.call_ref else {})},
         )
     # Park it so a failure anywhere below can give the label back. Set AFTER the claim succeeds,
@@ -1465,7 +1469,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         charged_micro=charged,
                                         metered=True, call_ref=call_ref,
                                         response_retention_forbidden=_response_retention_forbidden(
-                                            (request.context.route_summary or {}).get("served_by")))
+                                            (request.context.route_summary or {}).get("served_by")),
+                                        route_variant=routed._header(response, "X-Treg-Route-Variant"))
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, None, call_ref)
                 raise
