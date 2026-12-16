@@ -127,7 +127,9 @@ envelope:
     "rules": [
       {"id": "find-fr", "capability": "people.email.find", "match": {"tld": "fr"},
        "order": ["provider-a", "provider-b"], "max_hops": 5,
-       "reason": "optional, at most 500 characters"}
+       "reason": "optional, at most 500 characters"},
+      {"id": "find-fr-quality", "capability": "people.email.find", "match": {"tld": "fr"},
+       "order": ["provider-b", "provider-a"], "variant": "quality", "verify": "strict"}
     ]
   }
 }
@@ -136,7 +138,12 @@ envelope:
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
   `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused).
-- At most 50 rules per capability, 200 in all, 256 KB.
+- `variant` is optional: `quality` or `cheapest`. A rule with one is used only by calls that ask
+  for that route variant ("Route variants", below); a rule without one is the default order.
+  `verify` is optional: `true`, `strict` or `name`, the `X-Treg-Route-Verify` value the rule
+  applies, and only where the contract has that check (`check`; `strict` also needs its `reject`;
+  `name` needs `check_name`).
+- At most 50 rules per capability and variant, 200 in all, 256 KB.
 - `enabled: false` publishes "no rules" as a version, the kill switch.
 - On read, every rule must be able to take effect: it names a routed contract; segment keys and
   values that contract's calls can record (`call_events.segment_checks`, built on the same

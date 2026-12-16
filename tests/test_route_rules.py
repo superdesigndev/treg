@@ -50,6 +50,20 @@ def test_a_rule_may_cap_how_many_providers_are_asked(max_hops):
         parsed.rules[0].max_hops = 2  # type: ignore[misc]
 
 
+@pytest.mark.parametrize("variant", R.VARIANTS)
+def test_a_rule_may_belong_to_a_route_variant_and_set_its_check(variant):
+    parsed = R.parse(envelope(rules=[_rule(variant=variant, verify="strict")]))
+    assert (parsed.rules[0].variant, parsed.rules[0].verify) == (variant, "strict")
+    default = R.parse(envelope(rules=[_rule()])).rules[0]
+    assert (default.variant, default.verify) == (None, None)
+
+
+def test_each_variant_counts_its_own_rules_toward_the_capability_limit():
+    many = [_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY)]
+    more = [_rule(id=f"q{i}", variant="quality") for i in range(R.MAX_RULES_PER_CAPABILITY)]
+    assert len(R.parse(envelope(rules=many + more)).rules) == 2 * R.MAX_RULES_PER_CAPABILITY
+
+
 def _rule(**overrides):
     return {"id": "r", "capability": "people.email.find", "match": {"tld": "fr"},
             "order": ["tomba"], **overrides}
@@ -71,6 +85,9 @@ def _rule(**overrides):
     envelope(rules=[_rule(max_hops=0)]), envelope(rules=[_rule(max_hops=R.MAX_HOPS + 1)]),
     envelope(rules=[_rule(max_hops=True)]), envelope(rules=[_rule(max_hops="3")]),
     envelope(rules=[_rule(max_hops=2.0)]), envelope(rules=[_rule(max_hops=None)]),
+    envelope(rules=[_rule(variant="default")]), envelope(rules=[_rule(variant="Quality")]),
+    envelope(rules=[_rule(variant=None)]), envelope(rules=[_rule(verify=True)]),
+    envelope(rules=[_rule(verify="false")]), envelope(rules=[_rule(verify=None)]),
     envelope(rules=[_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY + 1)]),
 ])
 def test_a_malformed_rule_set_is_refused(raw):
@@ -87,7 +104,14 @@ def test_a_rule_must_be_able_to_take_effect():
     check(_rule(match={"input_type": "domain+full_name"}, order=["aviato"]))
     check(_rule(match={"tld": "中国"}))
     check(_rule(max_hops=3))
+    check(_rule(variant="quality", verify="strict"))
+    check(_rule(capability="people.phone.find", match={"input_type": "linkedin_url"}, order=["surfe"],
+                variant="quality", verify="name"))
     for rule, why in (
+            # people.email.find has a check but no name check
+            (_rule(verify="name"), "has no check for verify name"),
+            (_rule(capability="people.search", match={"input_type": "q"}, order=["exa"], verify="true"),
+             "has no check for verify true"),
             (_rule(capability="no.such"), "no contract"),
             (_rule(match={"seniority": "vp"}), "records no seniority"),
             # a provider with an email finder in the catalog but no routed child for the capability
@@ -136,6 +160,19 @@ def test_the_most_specific_rule_wins_then_the_first_listed():
     assert R.match(parsed, "people.phone.find", {"tld": "fr"}) is None
     assert R.match(R.parse(envelope(enabled=False)), find, {"tld": "fr"}) is None
     assert R.match(None, find, {"tld": "fr"}) is None
+
+
+def test_a_variant_call_matches_only_its_variants_rules():
+    parsed = R.parse(envelope(rules=[
+        _rule(id="fr", order=["hunter"]),
+        _rule(id="fr-quality", order=["tomba"], variant="quality"),
+        _rule(id="any-quality", match={"input_type": "domain+full_name"}, order=["enrow"], variant="quality"),
+    ]))
+    find = "people.email.find"
+    assert R.match(parsed, find, {"tld": "fr"}).id == "fr"
+    assert R.match(parsed, find, {"tld": "fr"}, "quality").id == "fr-quality"
+    assert R.match(parsed, find, {"tld": "de", "input_type": "domain+full_name"}, "quality").id == "any-quality"
+    assert R.match(parsed, find, {"tld": "fr"}, "cheapest") is None
 
 
 # ---- the worker's snapshot ---------------------------------------------------------------------
