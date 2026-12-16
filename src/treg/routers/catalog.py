@@ -24,6 +24,7 @@ from ..application.catalog_reader import CatalogReader
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
+from ..domain.capacity.view import view as capacity_view
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
 from . import view
@@ -246,6 +247,30 @@ def _quote_skip(ep: dict, cat) -> str | None:
     if not get_settings().platform_key_for(ep["provider"]):
         return f"no {ep['provider']} key on this deployment and no own key"
     return None
+
+
+def _unavailable_now(cands: list, exhausted_now: set[str]) -> dict:
+    """Routed children treg's account cannot serve right now, and, when one of them is cheaper than
+    every child that can be asked, the cheapest callable child's price: the price a call pays now,
+    which the routed row's headline (the cheapest child's) does not say."""
+    def quote_price(c) -> int | None:
+        # A per-keyword child has no quote price without a body; its one-unit listed price stands in.
+        if c.price_micro is not None:
+            return c.price_micro
+        cat = catalog_store.load()
+        usd = (cat.cost_view(c.endpoint.get("cost"), c.endpoint["provider"]) or {}).get("usd")
+        return int(round(usd * 1_000_000)) if isinstance(usd, (int, float)) else None
+
+    gone = [c for c in cands if c.endpoint["id"] in exhausted_now]
+    live = [p for c in cands
+            if c.endpoint["id"] not in exhausted_now and not _quote_skip(c.endpoint, catalog_store.load())
+            and (p := quote_price(c)) is not None]
+    out: dict = {"children": [{"endpoint_id": c.endpoint["id"],
+                               "why": "treg's account for this provider is exhausted right now"} for c in gone]}
+    gone_prices = [p for c in gone if (p := quote_price(c)) is not None]
+    if gone_prices and live and min(gone_prices) < min(live):
+        out["cheapest_callable_usd"] = min(live) / 1_000_000
+    return out
 
 
 def _route_max_cost(contract) -> float:
@@ -968,6 +993,26 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         contract = cat.contracts.get(ep["capability"])
         kids = [cat.by_id[i] for i in ep.get("routed_children") or [] if i in cat.by_id]
         cands = []
+        # A child treg's account cannot serve right now is marked `exhausted`, as the live plan
+        # leaves it out, unless an enabled overflow route serves it instead.
+        from ..application.call import keyslots
+        from ..domain.capacity.marks import spends_balance
+        exhausted_now: set[str] = set()
+        try:
+            await capacity_view.load()
+            if get_settings().overflow_mode == "on":
+                await overflow_routes_view.load()
+            for k in kids:
+                if (anonymous_served(k) is None and cat.platform_eligible(k)
+                        and get_settings().platform_key_for(k["provider"])
+                        and keyslots.all_exhausted(k["provider"], k["id"],
+                                                   metered=spends_balance((k.get("cost") or {}).get("type")))
+                        and not (get_settings().overflow_mode == "on"
+                                 and next(iter(overflow_routes_view.for_endpoint(k["id"])), None) is not None)):
+                    exhausted_now.add(k["id"])
+        except Exception:
+            logging.getLogger("treg.catalog").warning("capacity state unavailable", exc_info=True)
+            exhausted_now = set()
         for k in kids:
             st = stats.get(k["id"]) or {}
             ad = cat.adapters.get(k["id"])
@@ -985,7 +1030,8 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                    price, st.get("hit_rate"),
                                    st.get("ok_rate"), st.get("p50_ms"), st.get("last_ok_days"),
                                    miss_micro=0 if anonymous else
-                                   miss_charge_micro(cv, {}, ad, price) if price is not None else None))
+                                   miss_charge_micro(cv, {}, ad, price) if price is not None else None,
+                                   exhausted=k["id"] in exhausted_now))
         # The contract's own order, as a call with no X-Treg-Route-Prefer gets it.
         order = ({"prefer": default_prefer(contract, {}), "one_subject": contract.one_subject,
                   "last": contract.ask_last} if contract else {})
@@ -1000,13 +1046,16 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
             # stays in the plan for its `accepts`, ranked after the rest and saying why.
             "plan": [_plan_row(c, cat) for c in rank([c for c in cands if not _quote_skip(c.endpoint, cat)], **order)]
                     + [_plan_row(c, cat) | {"skipped": _quote_skip(c.endpoint, cat)}
-                       for c in rank([c for c in cands if _quote_skip(c.endpoint, cat)], **order)],
+                       for c in rank([c for c in cands if _quote_skip(c.endpoint, cat)], **order)]
+                    # Left out of the live plan while treg's account is exhausted; kept here, saying so.
+                    + [_plan_row(c, cat) for c in cands if c.exhausted],
             # The same job from providers whose adapter is not (yet) verified: not chosen by the
             # router, still callable by id — the search page groups them under this row, so the
             # page it points at must name them too.
             "also": [{"endpoint_id": s["id"], "usd": ((s.get("cost") or {}).get("usd")), "cost": catalog_store.quote_cost(s.get("cost"))}
                      for s in siblings if s["id"] not in set(ep.get("routed_children") or [])],
             "max_cost_usd": _route_max_cost(contract),
+            **({"unavailable_now": _unavailable_now(cands, exhausted_now)} if exhausted_now else {}),
             "headers": {"X-Treg-Route-Waterfall": "1 (default) = try the next provider on a miss; 0 = stop",
                         "X-Treg-Route-Max-Cost": f"USD ceiling for the whole call (default {_route_max_cost(contract):.2f})",
                         "X-Treg-Route-Prefer": "Comma-separated provider IDs (the first segment of a tool ID)",
@@ -1054,6 +1103,13 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                                      "best measured quality first, each at its own price; the answer is "
                                                      "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
         }
+    if routing is not None and (now := (routing.get("unavailable_now") or {}).get("cheapest_callable_usd")) is not None:
+        # The headline is the cheapest child's price; say what a call costs while that child is out.
+        cost = dict(view.get("cost") or {})
+        gone = ", ".join(c["endpoint_id"] for c in routing["unavailable_now"]["children"])
+        cost["note"] = ((cost.get("note") or "") + f"; right now {gone} cannot be asked (treg's account for "
+                        f"this provider is exhausted), so the cheapest callable provider costs ${now:g}").lstrip("; ")
+        view["cost"] = cost
     template = catalog_store.call_template(ep)
     hints = [_run_hint(ep)]
     if include_daily_free:
