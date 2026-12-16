@@ -22,6 +22,11 @@ class UnknownVariant(ValueError):
         super().__init__(unknown(rest))
 
 
+def spell(endpoint_id: str, variant: str | None) -> str:
+    """How a caller writes `endpoint_id` with `variant`: `<endpoint_id>:<variant>`, or the id alone."""
+    return f"{endpoint_id}:{variant}" if variant else endpoint_id
+
+
 def could_name_one(raw: str) -> bool:
     """Whether `raw` holds a separator, and so could name a variant wherever it ends up."""
     return _SEPARATOR.search(raw) is not None
@@ -40,3 +45,12 @@ def split(rest: str) -> tuple[str, str | None]:
     if len(variants) != 1 or variants[0] not in VARIANTS:
         raise UnknownVariant(rest)
     return endpoint_id, variants[0]
+
+
+def read(rest: str) -> tuple[str, str | None]:
+    """`split`, for a reader that only reports what was asked: a variant this deployment does not
+    know leaves `rest` whole, with no variant."""
+    try:
+        return split(rest)
+    except UnknownVariant:
+        return rest, None

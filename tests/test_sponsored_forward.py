@@ -610,10 +610,10 @@ async def test_forward_outcome_is_internal_and_requires_positive_evidence(client
     if signal:
         headers.append((b"X-Treg-Sponsored-Outcome", signal.encode()))
     target.answer = (503, headers, b'{"treg_saturated":true}')
-    request = mcp_calls.REQUESTS.build_request("GET", f"/call/{EP}:free")
+    request = mcp_calls.REQUESTS.build_request("GET", f"/call/{EP}")
     reply = await mcp_calls.call(request, credential=clients.headers["X-Treg-Token"], org="",
                                  client=ClientInfo(), end_user=None, origin=Origin(), catalog_only=False,
-                                 app=registry_app)
+                                 app=registry_app, variant=call_variant.SPONSORED)
     assert call_variant.SPONSORED_OUTCOME not in reply.response.headers
     assert reply.outcome == ({} if signal is None else {
         "resolved_endpoint_id": EP, "reached_provider": True, "finalized": finalized,
