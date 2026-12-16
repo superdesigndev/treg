@@ -25,6 +25,9 @@ proposed_capabilities:
   booking.hotel.detail: One Booking.com hotel
   crunchbase.company.profile: One company on Crunchbase
   etsy.search.products: Etsy search results
+  g2.category.products: Top products of a G2 category
+  g2.product.detail: Overview of a G2 product
+  g2.search.products: Products a G2 search finds
   github.repo.files: Files of a GitHub repository
   github.repo.issues: Issues of a GitHub repository
   glassdoor.company.reviews: Reviews of a company on Glassdoor
@@ -124,22 +127,24 @@ endpoints:
         format: {type: string, required: false, enum: [both, md, html], default: both, example: md}
         proxy: {type: string, required: false, enum: [none, isp, residential], default: none, note: "Costs more: isp 0.30 credits, residential 0.60 (plain page 0.15). Use only for a site that blocked a plain request, and try isp before residential."}
         country: {type: string, required: false, note: "Two-letter exit country for isp or residential, e.g. us, gb. A country without isp addresses is served through residential at 0.60."}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true fetches the page now and skips the provider's stored copy. Without it a page fetched recently can be answered from that copy (data.cache says which: archive, miss or bypass); a stored copy costs 0.15 credits, a page fetched now 0.38."}
+        engine: {type: string, required: false, enum: [auto, browser-light, browser], default: auto, note: "auto picks the cheapest engine that works. browser-light or browser forces a real browser for a page that needs JavaScript."}
         parse: {type: object, required: false, note: "true for all, or pick {links, media, metadata, tables}"}
         timeout: {type: number, required: false, min: 5, max: 120, example: 25, note: "Seconds, 5 to 120: answer within this time. Send a little less than your client's limit (25 for a 30 s client): the answer is the page, 403 blocked or 504 timeout, never a dropped call. Neither failure is charged."}
       note: "Most pages answer in 1-2 s; a page that needs a real browser takes 10-30 s. Without timeout a hard page can take up to 90 s; with it the answer comes within that time. A PDF URL returns the PDF's text as Markdown. Images and other binary files answer 422 binary-body within about a second, free. Blocked (403), unreachable (502) and fleet-busy (503) answers are free; retry a 503 after a few seconds."
     test_request: {body: {url: "https://example.com", format: md}}
     cost:
       type: per_success
-      value: 0.25
+      value: 0.38
       currency: credit
       per: 1
       unit: page
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-12'
+      checked: '2026-12-16'
       confidence: verified
       display: {unit: success, variable: true}
-      note: "treg's account price: 0.25 credits per page at the archived, plain, PDF and browser efforts, 3.70 at the hard effort; proxy prices (isp, residential) as before. Blocked and failed pages are free. The quoted $0.00025 is the floor. The hold is one page at 0.25; the x-c4-cost header settles the actual charge, a hard page included."
+      note: "treg's account price: 0.15 credits for a page answered from the provider's stored copy (data.cache archive), 0.38 per page at the plain, PDF and browser efforts, 3.70 at the hard effort; proxy prices (isp, residential) as before. Blocked and failed pages are free. The quoted $0.00038 is a plain page fetched now. The hold is one page at 0.38; the x-c4-cost header settles the actual charge, a hard page included."
     verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
@@ -162,15 +167,15 @@ endpoints:
     test_request: {queryParams: {q: "rust web crawler"}}
     cost:
       type: per_call
-      value: 0.15
+      value: 0.89
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-10-13'
+      checked: '2026-12-16'
       confidence: verified
-      note: "treg's account price: a flat 0.15 credits per answered search, an empty one included: a query Google has no results for answers 200 with rows [] and is charged (x-c4-cost 0.150 observed live 2026-10-13). A failed search is a free 503. The x-c4-cost header settles the actual charge."
+      note: "treg's account price: a flat 0.89 credits per answered search, an empty one included: a query Google has no results for answers 200 with rows [] and is charged. A failed search is a free 503. The x-c4-cost header settles the actual charge."
     verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
@@ -193,15 +198,15 @@ endpoints:
     test_request: {queryParams: {q: "why is the sky blue", rich: 1}}
     cost:
       type: per_success
-      value: 0.15
+      value: 0.89
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-10-09'
+      checked: '2026-12-16'
       confidence: verified
-      note: "treg's account price: a flat 0.15 credits per rich search (observed live 2026-10-09). The x-c4-cost header settles the actual charge."
+      note: "treg's account price: a flat 0.89 credits per rich search. The x-c4-cost header settles the actual charge."
     verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
@@ -345,15 +350,15 @@ endpoints:
     test_request: {queryParams: {q: "best crm software", country: us}}
     cost:
       type: per_success
-      value: 0.38
+      value: 0.48
       currency: credit
       per: 1
       unit: page
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-12'
+      checked: '2026-12-16'
       confidence: verified
-      note: "treg's account price: 0.38 credits per Google page of 10 results, so num=30 costs 1.14; a 4xx or 5xx is free. The hold is one page; the x-c4-cost header settles the actual charge."
+      note: "treg's account price: 0.48 credits per Google page of 10 results, so num=30 costs 1.44; a 4xx or 5xx is free. The hold is one page; the x-c4-cost header settles the actual charge."
     verified: '2026-12-07'
     added: '2026-10-09'
     docs_url: https://crawl4ai.com/llms.txt
@@ -962,15 +967,15 @@ endpoints:
           example: '678901120783302718'
     cost:
       type: per_success
-      value: 0.15
+      value: 1.24
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 1.24 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -1003,15 +1008,15 @@ endpoints:
           example: B0F5HSNDXF
     cost:
       type: per_success
-      value: 1.35
+      value: 1.46
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 1.35 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 1.46 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -1223,15 +1228,15 @@ endpoints:
           example: https://www.booking.com/hotel/us/felix.html
     cost:
       type: per_success
-      value: 0.15
+      value: 0.9
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -1262,15 +1267,15 @@ endpoints:
           example: anthropic
     cost:
       type: per_success
-      value: 0.15
+      value: 0.64
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.64 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -1393,15 +1398,15 @@ endpoints:
           example: ceramic mug
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -1503,7 +1508,7 @@ endpoints:
           type: string
           required: true
           note: 'the post''s facebook.com URL: a /posts/, permalink.php, photo, videos, reel or share link'
-          example: https://www.facebook.com/NASA/posts/1110592997763013
+          example: https://www.facebook.com/NASA/posts/1652244896270880
     cost:
       type: per_success
       value: 1.35
@@ -1519,9 +1524,10 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body:
-        post: https://www.facebook.com/NASA/posts/1110592997763013
-    unverified: not run yet
+        post: https://www.facebook.com/NASA/posts/1652244896270880
+    verified: '2026-12-10'
     added: '2026-10-11'
+    example_response: examples/crawl4ai.facebook.post.detail.json
   - id: crawl4ai.facebook.user.posts
     async: false
     capability: facebook.user.posts
@@ -1602,6 +1608,196 @@ endpoints:
     verified: '2026-12-07'
     example_response: examples/crawl4ai.facebook.user.profile.json
     added: '2026-10-11'
+  - id: crawl4ai.g2.category.products
+    async: false
+    capability: g2.category.products
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-category
+    name: Top products of a G2 category
+    summary: List the software products G2 ranks in one category, with position, star rating, review count, price
+      range and logo.
+    note: Returns at most 15 products, page one of the category. A parent category (sales-tools) lists subcategories,
+      not products, and gives no rows.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        category:
+          type: string
+          required: true
+          note: the category's G2 slug (crm) or its URL
+          example: crm
+        limit:
+          type: integer
+          required: false
+          note: keeps the first N, at most 15; default 15
+          example: 10
+        order:
+          type: string
+          required: false
+          note: g2_score (G2's own ranking), popular (Most Popular) or top_shelf (highest satisfaction first); default
+            g2_score
+          example: popular
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        category: crm
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.category.products.json
+    added: '2026-12-15'
+  - id: crawl4ai.g2.product.detail
+    async: false
+    capability: g2.product.detail
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-product
+    name: Overview of a G2 product
+    summary: 'Get one software product''s G2 overview: star rating, review count, categories, pricing plans, G2''s
+      top pros and cons, vendor and logo.'
+    note: Numbers come from G2's structured data. Some products list fewer pricing plans there than on the page.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        product:
+          type: string
+          required: true
+          note: the product's G2 slug (slack) or any G2 product URL
+          example: hubspot-sales-hub
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        product: hubspot-sales-hub
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.product.detail.json
+    added: '2026-12-15'
+  - id: crawl4ai.g2.product.reviews
+    async: false
+    capability: g2.product.reviews
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-reviews
+    name: Reviews of a G2 product
+    summary: List a software product's G2 reviews with star rating, title, full text, reviewer role, company size
+      and date.
+    note: The liked and disliked fields read 'Show More' instead of the reviewer's text; the full text is in `text`.
+      Returns at most 50 reviews, at most 40 with one star level.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        limit:
+          type: integer
+          required: false
+          note: at most 50; past the first 10, more come from other orders and star levels, repeats removed; default
+            10
+          example: 10
+        order:
+          type: string
+          required: false
+          note: 'sorts the first 10: most_recent, highest_rated, lowest_rated or most_helpful; default most_recent'
+          example: most_recent
+        product:
+          type: string
+          required: true
+          note: the product's G2 slug (hubspot-sales-hub) or a G2 product URL
+          example: hubspot-sales-hub
+        stars:
+          type: string
+          required: false
+          note: 1 to 5 keeps one star level (5 = 4.5 to 5 stars); all keeps every level; default all
+          example: all
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        product: hubspot-sales-hub
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.product.reviews.json
+    added: '2026-12-15'
+  - id: crawl4ai.g2.search.products
+    async: false
+    capability: g2.search.products
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-search
+    name: Products a G2 search finds
+    summary: Search G2 for software products and service providers, in G2's order, with vendor, star rating, review
+      count, category and description.
+    note: 'G2 drops some characters from a search: C++ searches for c, AT&T for att.'
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        limit:
+          type: integer
+          required: false
+          note: at most 100; default 20
+          example: 20
+        query:
+          type: string
+          required: true
+          note: the search text (crm)
+          example: crm
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        query: crm
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.search.products.json
+    added: '2026-12-15'
   - id: crawl4ai.github.repo.files
     async: false
     capability: github.repo.files
@@ -1643,15 +1839,15 @@ endpoints:
           example: https://github.com/unclecode/crawl4ai/blob/main/README.md
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -1712,15 +1908,15 @@ endpoints:
           example: open
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -1890,15 +2086,15 @@ endpoints:
           example: true
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2032,15 +2228,15 @@ endpoints:
           example: coffee
     cost:
       type: per_success
-      value: 0.23
+      value: 0.28
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-11-12'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.23 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.28 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2080,15 +2276,15 @@ endpoints:
           example: rust programming
     cost:
       type: per_success
-      value: 0.15
+      value: 0.14
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.14 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2218,15 +2414,15 @@ endpoints:
           note: story, comment, ask_hn, show_hn or poll; default story
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2254,15 +2450,15 @@ endpoints:
           note: at most 90 (three pages); default 30
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2305,15 +2501,15 @@ endpoints:
           example: 0
     cost:
       type: per_success
-      value: 0.15
+      value: 1.65
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 1.65 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2521,15 +2717,15 @@ endpoints:
           example: nasa
     cost:
       type: per_success
-      value: 0.84
+      value: 0.94
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-11-16'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.84 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.94 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2605,15 +2801,15 @@ endpoints:
           example: microsoft
     cost:
       type: per_success
-      value: 0.9
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2797,15 +2993,15 @@ endpoints:
           example: williamhgates
     cost:
       type: per_success
-      value: 0.9
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2834,15 +3030,15 @@ endpoints:
           example: williamhgates
     cost:
       type: per_success
-      value: 0.9
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2887,7 +3083,7 @@ endpoints:
           example: rust
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
@@ -2895,7 +3091,7 @@ endpoints:
       source_url: https://api.crawl4ai.com/recipes
       checked: '2026-10-31'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -2993,15 +3189,15 @@ endpoints:
           example: running shoes
     cost:
       type: per_success
-      value: 1.65
+      value: 1.5
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 1.65 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 1.5 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3034,15 +3230,15 @@ endpoints:
           example: requests
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3071,15 +3267,15 @@ endpoints:
           note: default 20
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3107,15 +3303,15 @@ endpoints:
           note: default 3
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3144,15 +3340,15 @@ endpoints:
           example: higgsfield
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3405,15 +3601,15 @@ endpoints:
           example: rust
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3505,15 +3701,15 @@ endpoints:
           example: allbirds.com
     cost:
       type: per_success
-      value: 0.15
+      value: 0.79
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.79 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3550,15 +3746,15 @@ endpoints:
           example: rust
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3592,15 +3788,15 @@ endpoints:
           note: the price region (us, de, …); default us
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3710,15 +3906,15 @@ endpoints:
           example: lennysnewsletter.com
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3945,15 +4141,15 @@ endpoints:
           example: nasa
     cost:
       type: per_success
-      value: 0.64
+      value: 0.95
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-11-12'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.64 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.95 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -3988,15 +4184,15 @@ endpoints:
           example: 20
     cost:
       type: per_success
-      value: 0.5
+      value: 0.87
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.5 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.87 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4068,15 +4264,15 @@ endpoints:
           example: '7654036719242726670'
     cost:
       type: per_success
-      value: 0.5
+      value: 0.81
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.5 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.81 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4195,15 +4391,15 @@ endpoints:
           example: '101011072'
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4248,7 +4444,7 @@ endpoints:
           example: Singapore
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
@@ -4256,7 +4452,7 @@ endpoints:
       source_url: https://api.crawl4ai.com/recipes
       checked: '2026-10-31'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4335,15 +4531,15 @@ endpoints:
           example: 10
     cost:
       type: per_success
-      value: 0.15
+      value: 0.74
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.74 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4377,15 +4573,15 @@ endpoints:
           example: Singapore
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4423,15 +4619,15 @@ endpoints:
           example: rust programming language
     cost:
       type: per_success
-      value: 0.15
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4711,15 +4907,15 @@ endpoints:
           example: '@veritasium'
     cost:
       type: per_success
-      value: 0.9
+      value: 0.94
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.94 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4793,15 +4989,15 @@ endpoints:
           example: rust programming
     cost:
       type: per_success
-      value: 0.9
+      value: 0.95
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.95 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4917,15 +5113,15 @@ endpoints:
           example: dQw4w9WgXcQ
     cost:
       type: per_success
-      value: 0.9
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.9 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 0.99 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -4955,15 +5151,15 @@ endpoints:
           example: '29437674'
     cost:
       type: per_success
-      value: 0.15
+      value: 2.29
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+      note: 'treg''s account price: 2.29 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
@@ -5010,15 +5206,15 @@ endpoints:
     strict_query: true
     cost:
       type: per_success
-      value: 1.15
+      value: 0.74
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-12'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 1.15 credits per company found; a 404 (Lead has no such company) is free.
+      note: 'treg''s account price: 0.74 credits per company found; a 404 (Lead has no such company) is free.
         The x-c4-cost header settles the actual charge.'
     miss:
       status: 404
@@ -5128,15 +5324,15 @@ endpoints:
     strict_query: true
     cost:
       type: per_success
-      value: 0.95
+      value: 0.99
       currency: credit
       per: 1
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-13'
+      checked: '2026-12-16'
       confidence: verified
-      note: 'treg''s account price: 0.95 credits per e-mail found; a 404 (no verified address) is free. The x-c4-cost
+      note: 'treg''s account price: 0.99 credits per e-mail found; a 404 (no verified address) is free. The x-c4-cost
         header settles the actual charge.'
     miss:
       status: 404

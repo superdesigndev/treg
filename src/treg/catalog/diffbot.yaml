@@ -33,6 +33,7 @@ limits: "concurrent-request cap by plan"
 pricing_url: https://www.diffbot.com/pricing/
 endpoints:
   - id: diffbot.companies.enrich
+    people_data: true
     domain: companies
     capability: companies.enrich
     platform: companies

@@ -285,6 +285,12 @@ class OAuthProvider:
     discover_nested_key: str = ""
     discover_id_field: str = "id"
     discover_label_field: str = ""
+    # Listings return one page at a time. `discover_paging` names how to ask for the next one:
+    # "google" follows `nextPageToken` as `pageToken`; "graph" follows Meta's `paging.next`, also
+    # inside nested edges of the extra listing. A non-zero size asks for that many rows per page
+    # (`pageSize` or `limit`); leave it 0 for an API without a size parameter.
+    discover_paging: str = ""
+    discover_page_size: int = 0
     # Some providers expose delegated assets through an agency or portfolio endpoint instead of
     # the primary account listing. `discover_extra_path` is a second listing fetched with the same
     # credential. Each row can hold primary-shaped resources at the dotted paths declared in
@@ -580,6 +586,8 @@ GOOGLE_ANALYTICS = OAuthProvider(
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
+    discover_paging="google",
+    discover_page_size=200,  # the API maximum; the default is 50
     discover_nested_key="propertySummaries",
     discover_id_field="property",
     discover_label_field="displayName",
@@ -632,6 +640,8 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
     probe_path="/v1/accounts",
     discover_path="/v1/accounts",
     discover_key="accounts",
+    discover_paging="google",
+    discover_page_size=20,  # the API default and maximum
     discover_id_field="name",
     discover_label_field="accountName",
 )
@@ -679,6 +689,7 @@ GOOGLE_TAG_MANAGER = OAuthProvider(
     probe_path="/tagmanager/v2/accounts",
     discover_path="/tagmanager/v2/accounts",
     discover_key="account",
+    discover_paging="google",  # accounts.list takes pageToken but no pageSize
     discover_id_field="path",
     discover_label_field="name",
     resource_example={
@@ -1061,6 +1072,8 @@ FACEBOOK = OAuthProvider(
     # A user can administer several Pages, so which one this connection acts on is a real choice.
     discover_path="/me/accounts?fields=id,name",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     discover_extra_path="/me/businesses?fields=owned_pages{id,name},client_pages{id,name}",
@@ -1222,6 +1235,7 @@ INSTAGRAM = OAuthProvider(
                 ("identity_label_path", ""), ("identity_required", False),
                 ("discover_path", "/me/accounts?fields=instagram_business_account{id,username}"),
                 ("discover_key", "data"),
+                ("discover_paging", "graph"), ("discover_page_size", 100),
                 ("discover_id_field", "instagram_business_account.id"),
                 ("discover_label_field", "instagram_business_account.username"),
                 ("discover_extra_path", "/me/businesses?fields=owned_pages{instagram_business_account{id,username}},client_pages{instagram_business_account{id,username}}"),
@@ -1291,6 +1305,8 @@ META_ADS = OAuthProvider(
     # rather than an opaque number — no enrichment pass needed, unlike Google Ads.
     discover_path="/me/adaccounts?fields=id,name,account_id",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     probe_path="/me?fields=id,name",
@@ -2096,6 +2112,34 @@ OPENROUTER = OAuthProvider(
     probe_path="/key",
 )
 
+TYPESAFE = OAuthProvider(
+    service="typesafe",
+    display_name="TypeSafe",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your TypeSafe API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://console.typesafe.ai",
+    setup_action_label="Get your TypeSafe API key",
+    setup_steps=(
+        "Sign in to the TypeSafe API console.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Billed per input token; listing models is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary=(
+        "Ask Jev typed questions about evidence you supply: a label, a score, a yes/no "
+        "probability or where something is in an image. A judge, not a writer."
+    ),
+    base_url="https://api.typesafe.ai",
+    docs_url="https://docs.typesafe.ai",
+    # Free: 200 with the account's models for a good key; 401 authentication_error for a bad one.
+    probe_path="/v1/models",
+)
+
 REPLICATE = OAuthProvider(
     service="replicate",
     display_name="Replicate",
@@ -2256,6 +2300,34 @@ TIKHUB = OAuthProvider(
     legacy_base_urls=("https://api.tikhub.io",),
     docs_url="https://docs.tikhub.io/",
     probe_path="/api/v1/tikhub/user/get_user_info",  # account info — the natural key check
+)
+
+GETXAPI = OAuthProvider(
+    service="getxapi",
+    display_name="GetXAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your GetXAPI API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://www.getxapi.com/signup",
+    setup_action_label="Get your GetXAPI API key",
+    setup_steps=(
+        "Sign up at GetXAPI; a new account gets a small free credit.",
+        "Open the dashboard, create an API key and copy it.",
+    ),
+    setup_note="Every data call is billed, a not-found included; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Read public X (Twitter) data: search posts and accounts, profiles, timelines, followers, "
+        "replies, threads, articles, lists, communities, Spaces and trends."
+    ),
+    base_url="https://api.getxapi.com",
+    docs_url="https://docs.getxapi.com",
+    # Free: 200 with the account's balance for a good key; 401 {"error": "Invalid API key"} for a bad one.
+    probe_path="/account/me",
 )
 
 BRIGHTDATA = OAuthProvider(
@@ -3816,14 +3888,15 @@ DATALEGION = OAuthProvider(
                  "Open API Keys in the dashboard, create a key and copy it."),
     setup_note=(
         "One credit is one record returned; a lookup or search that finds nothing is free, and so "
-        "are counts and the clean, validate and hash helpers. The fields and the price per credit "
-        "come from the products the team bought (Base or Premium, with or without contact data)."
+        "are the clean, validate and hash helpers. Data Legion issues one key per product, and a "
+        "key answers only its own product's tools: your key serves the products your team bought."
     ),
     auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
     category="Enrichment",
     summary=(
-        "Enrich a person or company, search people and companies by filters, SQL or a "
-        "plain-English description, count a search for free, and clean, validate or hash identifiers."
+        "Enrich a person or company, find a person's mobile, work email or personal email, search "
+        "people and companies by filters, SQL or a plain-English description, and clean, validate "
+        "or hash identifiers."
     ),
     base_url="https://api.datalegion.ai",
     docs_url="https://www.datalegion.ai/docs/introduction",
@@ -4000,21 +4073,21 @@ ICYPEAS = OAuthProvider(
         "Sign in to Icypeas and open the API section in the sidebar.",
         "Enable API access, then copy your API key.",
     ),
-    setup_note="Email finding, scraping and lead-database rows spend credits; counting matches and reading results are free.",
+    setup_note="Email finding, phone search, scraping and lead-database rows spend credits; counting matches and reading results are free. A found phone costs 20 credits, and a miss is free.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
-    summary="Find and verify work emails, scan domains, reverse-lookup profiles, and search a people and company database.",
+    summary="Find and verify work emails, find phone numbers, scan domains, reverse-lookup profiles, and search a people and company database.",
     base_url="https://app.icypeas.com/api",
     docs_url="https://api-doc.icypeas.com/",
-    # The results-read route is free and needs no prior search: with a valid key it answers
-    # 200 {"success":true,...}; with a garbage key it answers a clean
+    # The results-read route is free and needs no prior search. A body of only {"limit": 1}
+    # is now a 200 validation error (mode or id is required). {"mode": "single", "limit": 1}
+    # answers 200 {"success": true} for a valid key. A garbage key answers
     # 401 {"error":"UserNotFoundError","code":"user_not_found_error"}.
-    # It is a POST, so the probe carries a body.
     probe_path="/bulk-single-searchs/read",
     probe_method="POST",
-    probe_json={"limit": 1},
+    probe_json={"mode": "single", "limit": 1},
 )
 
 
@@ -4832,9 +4905,10 @@ REGISTRY: dict[str, OAuthProvider] = {
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
+        TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,

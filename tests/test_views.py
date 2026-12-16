@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from httpx import AsyncClient
@@ -155,6 +156,63 @@ async def test_a_job_with_a_routed_id_answers_as_that_endpoint(clients: AsyncCli
     assert routed.json()["endpoint"]["id"] == data["endpoint"]["id"]
     plain = await clients.get("/catalog/endpoints/tiktok.user.profile")
     assert plain.status_code == 404, "without the header the route answers as it always did"
+
+
+def _routed() -> list[dict]:
+    return [e for e in catalog_store.load().by_id.values() if e.get("kind") == "routed"]
+
+
+async def test_a_routed_page_says_what_to_send_what_comes_back_and_the_price_not_how_to_route(clients: AsyncClient):
+    """Every routed id: a header explained here costs each reader attention before it matters."""
+    cat = catalog_store.load()
+    for e in _routed():
+        contract = cat.contracts[e["capability"]]
+        text = (await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"]
+        page = decode(text)
+        assert "X-Treg-" not in text and "--method" not in page["call"], e["id"]
+        assert page["response"] == "{output: {" + ", ".join(contract.output) + "}, raw, _treg}", e["id"]
+        assert page["not_found_when"].startswith("output.") and "== null" not in page["not_found_when"], e["id"]
+        assert page["price_note"] and page["requires"] and "verified" not in page, e["id"]
+        assert len(page["routes"]) == min(3, len(e["routed_children"])), e["id"]
+        assert ("routes_note" in page) == (len(e["routed_children"]) > 3 or "~$" in text), e["id"]
+        sent = e["input"]["body"]
+        told = {row["name"] for row in page.get("params", [])}
+        assert told == set(sent) or (not told and not contract.filters
+                                     and set(sent) <= set(re.findall(r"\w+", page["requires"]))), e["id"]
+        assert ("params_note" in page) == any(s.get("format") == "url" for s in contract.identity_specs.values()), e["id"]
+
+
+async def test_requires_lists_every_way_to_be_accepted_and_no_optional_field(clients: AsyncClient):
+    cat = catalog_store.load()
+    for e in _routed():
+        line = decode((await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"])["requires"]
+        sets = [set(s.split(" + ")) for s in line.removeprefix("at least one of ").split(" | ")]
+        assert (len(sets) > 1) == line.startswith("at least one of "), e["id"]
+        assert not any(a < b for a in sets for b in sets), e["id"]
+        variants = [set(v) for v in cat.contracts[e["capability"]].identity]
+        assert all(s in variants for s in sets) and all(any(s <= v for s in sets) for v in variants), e["id"]
+
+
+async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: AsyncClient):
+    path = "/catalog/endpoints/treg.x.user.profile"
+    short = await _view(clients, path)
+    routing = short["data"]["routing"]
+    plan, also = ([row["endpoint_id"] for row in routing[k]] for k in ("plan", "also"))
+    assert len(plan) > 3 and also
+    total = len(plan) + len(also)
+    assert f"--limit {total} " in short["text"]
+    full = decode((await _view(clients, f"{path}?limit={total}"))["text"])
+    assert [row["id"] for row in full["routes"]] == plan and "routes_note" not in full
+    assert [row["id"] for row in full["not_routed"]] == also
+    assert not any("--limit" in line for line in full["help"])
+
+
+@pytest.mark.parametrize("has_filters", [False, True])
+async def test_strict_filters_is_an_option_only_where_there_are_filters(clients: AsyncClient, has_filters):
+    cat = catalog_store.load()
+    e = next(e for e in _routed() if bool(cat.contracts[e["capability"]].filters) == has_filters)
+    headers = (await clients.get(f"/catalog/endpoints/{e['id']}")).json()["routing"]["headers"]
+    assert ("X-Treg-Route-Strict-Filters" in headers) == has_filters
 
 
 def _unrouted_job() -> str:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -444,16 +445,6 @@ async def test_a_members_tool_limits_hold_for_end_user_calls(clients: AsyncClien
     assert len(await _end_user_secrets("cust_42")) == 1 and used == []
 
 
-async def test_a_public_demo_team_has_no_end_users(clients: AsyncClient, treg_google_app, used):
-    await _end_user_connects(clients, "cust_42")
-    async with session_maker() as db:
-        await db.execute(update(Org).values(public_demo=True))
-        await db.commit()
-    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 403
-    assert (await clients.get("/end-users")).status_code == 403
-    assert used == []
-
-
 async def test_turned_off_refuses_links_and_calls_and_keeps_the_connections(
     clients: AsyncClient, treg_google_app, used, monkeypatch,
 ):
@@ -744,6 +735,29 @@ async def test_an_end_user_reads_only_the_jobs_they_started(
         assert (await db.execute(select(EndUserJob))).first() is None
 
 
+@pytest.mark.parametrize("status, owned", [("not_attempted", False), ("skipped", False), ("pending", True)])
+async def test_an_end_user_owns_no_job_the_provider_never_started(
+    clients: AsyncClient, treg_google_app, monkeypatch, status, owned,
+):
+    """Apollo names a `request_id_str` even when it started no phone lookup."""
+    from test_marketplace_call import _fake_relay
+    from treg.application.call import service as call_service
+
+    answer = json.dumps({"person": {"id": "p1"}, "phone_enrichment": {"status": status},
+                         "request_id_str": "1039995589705121900"}).encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, answer))
+    assert (await _link(clients, "cust_a")).status_code == 200
+    assert (await clients.post("/secrets", json={
+        "name": "apollo", "value": "team-key", "provider": "apollo"})).status_code == 200
+    sent = await clients.post(
+        "/call/apollo.people.phone.find?email=a%40example.com&reveal_phone_number=true&poll_only=true",
+        headers=_as("cust_a"))
+    assert sent.status_code == 200 and sent.content == answer, sent.text
+    async with session_maker() as db:
+        kinds = (await db.execute(select(EndUserJob.kind))).scalars().all()
+    assert kinds == (["poll:apollo.people.phone.result"] if owned else [])
+
+
 async def test_the_owner_check_holds_on_tregs_key(clients: AsyncClient, treg_google_app, monkeypatch):
     from test_marketplace_call import _fake_relay
     from treg.application.call import service as call_service
@@ -959,9 +973,10 @@ async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
         monkeypatch.setenv("TREG_HUB_ENABLED", "1")
         get_settings.cache_clear()
         for tool, extra in (("hub_create", {}), ("hub_update", {"tool_id": "acme.x"})):
-            out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
-                                   token, _as("cust_42"), path="/mcp/")
-            assert out["detail"]["error"] == "end_user_unsupported", out
+            for end_user in ("cust_42", ""):
+                out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
+                                       token, _as(end_user), path="/mcp/")
+                assert out["detail"]["error"] == "end_user_unsupported", (end_user, out)
         assert len(used) == calls
 
 

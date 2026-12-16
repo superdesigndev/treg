@@ -124,6 +124,7 @@ endpoints:
     docs_url: https://www.hirebase.org/docs/api-reference/jobs/neural-search-post
 
   - id: hirebase.jobs.get
+    people_data: true
     added: '2026-11-14'
     verified: '2026-11-14'
     example_response: examples/hirebase.jobs.get.json

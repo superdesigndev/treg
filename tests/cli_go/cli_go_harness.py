@@ -156,13 +156,18 @@ def _money(m: re.Match) -> str:
     return pad + (f"${value:,.2f}" if value >= 1 else f"${value:.4f}")
 
 
+_SKILL_HINT = re.compile(r"^(?:skill: treg --skill|treg: `treg --skill`).*\n", re.M)
+
+
 def normalize(text: str) -> str:
     """Each CLI's text in one spelling, so a comparison sees only real differences. These are the
     Go CLI's intentional ones: a plain dash for an em dash, a value quoted as Go quotes it ("x",
     where Python wrote 'x' and a list as ['a', 'b']), the system's reason for a file it cannot read
     instead of Python's errno text and exception name, its own JSON parser's errors, dollars with
     cents (every micro-dollar under a dollar), JSON in its own spelling (a line holding one value is
-    compared as that value), and no "None" where the Python CLI printed an absent value."""
+    compared as that value), no "None" where the Python CLI printed an absent value, and the lines
+    naming `treg --skill`, which only the binary has."""
+    text = _SKILL_HINT.sub("", text)
     text = text.replace(" — ", " - ").replace("—", "-")
     text = _ERRNO.sub(lambda m: f"{m.group(2)}: {m.group(1).lower()}", text)
     text = _CRASH.sub("treg: cannot read ", text)

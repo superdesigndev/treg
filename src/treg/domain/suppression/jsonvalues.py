@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 
 JSON_DEPTH = 3  # how many levels of JSON inside a JSON string are read
 APART = "\n\x00\n"  # ends every identifier pattern
@@ -29,16 +30,17 @@ def loads(text: str) -> object:
 KEY = "\0key"  # ends the path of an object's key, read as a text
 
 
-def json_leaves(root: object, prefix: tuple[str, ...] = (), *, keys: bool = False):
+def json_leaves(root: object, prefix: tuple[str, ...] = (), *, keys: Callable[[list[str]], list[int]] | None = None):
     """(key path, text) for every string and number in a JSON value parsed by `loads`; a list item
     keeps its parent's path. A whole-number float is read as an int (`4155550100.0` is a phone).
-    With `keys`, every object key is a text too, under its object's path and then `KEY`."""
+    With `keys`, every object key at a position it gives is a text too, under its object's path and
+    then `KEY`."""
     stack: list[tuple[tuple[str, ...], object]] = [(prefix, root)]
     while stack:
         path, value = stack.pop()
         if isinstance(value, JsonObject):
-            if keys:
-                yield from (((*path, KEY), str(k)) for k, _ in value)
+            if keys is not None:
+                yield from (((*path, KEY), value[at][0]) for at in keys([k for k, _ in value]))
             stack.extend(((*path, str(k)), v) for k, v in value)
         elif isinstance(value, list):
             stack.extend((path, v) for v in value)

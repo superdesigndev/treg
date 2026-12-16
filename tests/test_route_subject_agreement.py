@@ -186,9 +186,9 @@ CASES = [
     ("25 a homepage on the default port and a page on another port, one provider", COMPANY,
      {"website": "https://directory.example:443"},
      {"prospeo": _co("Other Company", None, "https://directory.example:8443/brand")}, 502, None),
-    ("25b a homepage with no port and a page on the default port, one provider", COMPANY,
+    ("25b a homepage with no port and the homepage on the default port, one provider", COMPANY,
      {"website": "https://directory.example"},
-     {"prospeo": _co("Other Company", None, "https://directory.example:443/brand")}, 200, ("name", "Other Company")),
+     {"prospeo": _co("Other Company", None, "https://directory.example:443/")}, 200, ("name", "Other Company")),
     ("26 a profile URL with and without www, one provider", FACEBOOK,
      {"url": "https://facebook.com/mantraindianfolsom"},
      {"scrapecreators": {"name": "Mantraindian", "url": "https://www.facebook.com/mantraindianfolsom"}},
@@ -235,9 +235,54 @@ CASES = [
     ("31c an escaped letter of the same case, one provider", COMPANY, {"website": "https://directory.example/Team"},
      {"prospeo": _co("Acme", None, "https://directory.example/%54eam")}, 200, ("name", "Acme")),
     ("32 the default port written with leading zeros, one provider", COMPANY, {"website": "https://directory.example"},
-     {"prospeo": _co("Other Company", None, "https://directory.example:00443/brand")}, 200, ("name", "Other Company")),
+     {"prospeo": _co("Other Company", None, "https://directory.example:00443")}, 200, ("name", "Other Company")),
     ("32b another port written with leading zeros, one provider", COMPANY, {"website": "https://directory.example"},
      {"prospeo": _co("Other Company", None, "https://directory.example:08443/brand")}, 502, None),
+    ("34 a page on the hosting domain asked names a tenant: a miss, one provider", COMPANY, {"domain": "hosting.example"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b")},
+     200, ("name", None)),
+    ("34b a tenant first, then the company asked", COMPANY, {"domain": "hosting.example"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b"),
+      "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}, 200, ("name", "Hosting")),
+    ("34c a locale and an index page together are the site itself, one provider", COMPANY, {"domain": "acme.example"},
+     {"prospeo": _co("Acme", "acme.example", "https://acme.example/en-us/index.html")}, 200, ("name", "Acme")),
+    ("34d an index page is the site itself, one provider", COMPANY, {"domain": "acme.example"},
+     {"prospeo": _co("Acme", "acme.example", "https://acme.example/index.html")}, 200, ("name", "Acme")),
+    ("34e a locale page is the site itself, one provider", COMPANY, {"domain": "acme.example"},
+     {"prospeo": _co("Acme", "acme.example", "https://www.acme.example/en-us/")}, 200, ("name", "Acme")),
+    ("34f a name lookup keeps a company hosted on a page, one provider", COMPANY, {"name": "Example Club"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b")},
+     200, ("name", "Example Club")),
+    ("34g a caller who asked for the page keeps its tenant, one provider", COMPANY,
+     {"website": "https://hosting.example/example-club-1ed8b"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b")},
+     200, ("name", "Example Club")),
+    ("34h the host's homepage asked: the tenant is skipped for the company", COMPANY,
+     {"website": "https://hosting.example/"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b"),
+      "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}, 200, ("name", "Hosting")),
+    ("34i a page on the host the caller's LinkedIn page names, one provider", COMPANY,
+     {"domain": "acme.example", "linkedin_url": ACME_LI},
+     {"prospeo": _co("Acme", "acme.example", "https://acme.example/jobs", ACME_LI)}, 200, ("name", "Acme")),
+    ("34j the name and domain asked, a page on that domain as the website, one provider", COMPANY,
+     {"name": "Acme", "domain": "acme.example"},
+     {"prospeo": _co("Acme", "acme.example", "https://acme.example/jobs")}, 200, ("name", "Acme")),
+    ("34k the domain and another name asked, a tenant page, one provider", COMPANY,
+     {"name": "Hosting", "domain": "hosting.example"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b")},
+     200, ("name", None)),
+    ("34l a homepage with a tracking parameter: the tenant is skipped for the company", COMPANY,
+     {"website": "https://hosting.example/?utm_source=linkedin"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b"),
+      "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}, 200, ("name", "Hosting")),
+    ("34m a tenant's own query parameter names the page asked, one provider", COMPANY,
+     {"website": "https://hosting.example/?org=example-club"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/?org=example-club")},
+     200, ("name", "Example Club")),
+    ("34n a host asked, a tenant named by a query parameter: skipped for the company", COMPANY,
+     {"domain": "hosting.example"},
+     {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/?org=example-club"),
+      "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}, 200, ("name", "Hosting")),
     ("33 a full name without the asked last name, one provider", PERSON,
      {"first_name": "Mary", "last_name": "Johnson", "domain": "acme.example"},
      {"apollo": _person("Mary", None, None, "https://www.linkedin.com/in/marysomeone")}, 502, None),
@@ -410,3 +455,80 @@ async def test_two_providers_confirm_another_subject_only_when_they_name_the_sam
     if field is not None:
         assert r.json()["output"][field[0]] == field[1], r.text
     get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("ask, status, asked", [
+    ({"domain": "example.org"}, 502, ["orbisearch", "apollo"]),   # another company: never the thin fallback
+    ({"domain": "microsoft.com"}, 200, ["orbisearch"]),          # the company asked: full enough, Apollo not paid
+], ids=["another-company", "the-company-asked"])
+async def test_a_company_answer_is_checked_for_its_subject_before_its_fullness(
+        clients, platform_on, monkeypatch, ask, status, asked):
+    """OrbiSearch's answer fills 8 of the 15 fields the bar counts: it ends the route when it is the
+    company asked, and is never returned when it names another, however thin."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "orbisearch,apollo")
+    for p in ("orbisearch", "apollo"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    apollo = copy.deepcopy(_example("apollo.companies.enrich"))
+    apollo["organization"].update(name="Other Co", primary_domain="other.example", website_url="https://other.example",
+                                  linkedin_url="https://www.linkedin.com/company/other-co")
+    script = {"orbisearch": [(200, _example("orbisearch.companies.enrich"))] * 2, "apollo": [(200, apollo)] * 2}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(script, seen))
+    r = await clients.post(COMPANY, json=ask, headers={"X-Treg-Route-Complete": "1",
+                                                       "X-Treg-Route-Prefer": "orbisearch,apollo"})
+    assert r.status_code == status, r.text
+    assert [s[0] for s in seen] == asked, r.text
+    if status == 200:
+        assert r.json()["output"]["name"] == "Microsoft"
+    get_settings.cache_clear()
+
+
+async def test_after_two_providers_confirm_a_company_the_full_answer_is_returned(clients, platform_on, monkeypatch):
+    """Asked for stripe.co, Aviato and Apollo both report stripe.com. Aviato's answer is thin,
+    Apollo's is full: the confirmed company is returned with Apollo's answer, and Hunter is not
+    asked."""
+    providers = ("aviato", "apollo", "hunter")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(providers))
+    for p in providers:
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    script = {p: [(200, _example(f"{p}.companies.enrich"))] * 2 for p in providers}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(script, seen))
+    r = await clients.post(COMPANY, json={"domain": "stripe.co"},
+                           headers={"X-Treg-Route-Complete": "1", "X-Treg-Route-Prefer": ",".join(providers)})
+    assert r.status_code == 200, r.text
+    assert [s[0] for s in seen] == ["aviato", "apollo"], r.text
+    assert r.json()["_treg"]["served_by"] == "apollo.companies.enrich", r.text
+    get_settings.cache_clear()
+
+
+async def test_a_tenant_answer_is_a_miss_its_provider_still_bills(clients, platform_on, monkeypatch):
+    """A tenant page is a miss whose provider bills it, as for any answer the question rules out:
+    the caller pays both attempts, and the routed row's cost note says so."""
+    names = ["prospeo", "companyenrich"]
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(names))
+    for p in names:
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    answers = {"prospeo": _co("Example Club", "hosting.example", "https://hosting.example/example-club-1ed8b"),
+               "companyenrich": _co("Hosting", "hosting.example", "https://hosting.example")}
+    script = {PROVIDERS[p][0]: [(200, PROVIDERS[p][1](a))] * 2 for p, a in answers.items()}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(script, seen))
+    for headers in ({}, {"X-Treg-Route-Complete": "1"}):
+        seen.clear()
+        r = await clients.post(COMPANY, json={"domain": "hosting.example"},
+                               headers={"X-Treg-Route-Prefer": ",".join(names), **headers})
+        assert r.status_code == 200 and r.json()["output"]["name"] == "Hosting", r.text
+        tried = r.json()["_treg"]["tried"]
+        assert [t["outcome"] for t in tried] == ["miss", "hit"], r.text
+        assert tried[0]["charged_micro"] == 24500, r.text
+        assert r.json()["_treg"]["charged_micro"] == tried[0]["charged_micro"] + tried[1]["charged_micro"], r.text
+    get_settings.cache_clear()
+    from treg.domain.catalog import store as catalog_store
+    assert "counts as not found but is still charged" in catalog_store.load().by_id["treg.companies.enrich"]["cost"]["note"]

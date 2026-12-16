@@ -107,7 +107,7 @@ def select_endpoint_methods(
         )
     if selected not in methods:
         raise ValueError(
-            f"{endpoint['id']} does not support {selected}; choose " + " or ".join(methods)
+            f"{endpoint['id']} does not support this authorization_method; choose " + " or ".join(methods)
         )
     return (selected,)
 

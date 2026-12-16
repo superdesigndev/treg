@@ -247,7 +247,12 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
 - **Discovery** may walk a second listing (`discover_extra_path`): Meta's Business Manager owns
   assets on an agency member's behalf, so `/me/accounts` returns `[]` for Pages they manage daily.
   A failing extra listing reads as "no extra assets". YouTube's `quotaExceeded` maps to the stable
-  `youtube_quota_exceeded` code.
+  `youtube_quota_exceeded` code. Listings come one page at a time; a row's `discover_paging`
+  says how to ask for the next one, up to a page cap. `google` follows `nextPageToken` (Analytics,
+  Business Profile, Tag Manager); `graph` follows Meta's `paging.next` in the main listing, the
+  Business walk with its nested owned and client Pages, and the Page token lookup. A Graph link is
+  followed only on the discovery host, with the token it carries removed and the call signed again.
+  `discover_page_size` asks for a bigger page (`pageSize` or `limit`) where the API takes one.
 - **`platform_billed`** marks providers whose upstream bills the app owner per use, whoever's token
   made the call (X). Gated on `TREG_OAUTH_BILLED_PROVIDERS`; a registry connect is then metered
   through `_billed_marketplace` (`application/call/resolve.py`) on the platform reserve/settle path
@@ -322,7 +327,8 @@ breaks, but nothing schedules it by default. Bump the version in all four places
 
 A provider's platform key is `TREG_PLATFORM_KEY_<PROVIDER>`; a paired half has its own setting.
 `TREG_PLATFORM_ACCOUNTS` adds labelled accounts behind a provider, and a malformed value refuses to
-start. Values live only in the process's settings (the environment, or the Secrets Manager secret
+start. It holds only credentials: which account serves which endpoint is the catalog row's
+`platform_account`. Values live only in the process's settings (the environment, or the Secrets Manager secret
 `TREG_AWS_SECRET_ID` names, see [deploy](../ops/deploy.md)): a binding names a setting and account label, never a
 value, and the async worker builds the same bindings as the call path, so keys never reach task
 records, logs or archive evidence ([proxy model](proxy-model.md)).

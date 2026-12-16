@@ -6,7 +6,8 @@ Exit 0 = valid. Every violation prints one line: `<file>: <problem>`.
 
 Checks (the success criteria from docs/context/architecture/catalog.md):
   - provider file's `provider` matches its filename and exists in treg.oauth_providers.REGISTRY
-  - endpoint ids unique across the WHOLE catalog; id convention `<provider>.<capability>`
+  - endpoint ids unique across the WHOLE catalog; id convention `<provider>.<capability>`; no `:`
+    in an id, since `<id>:<variant>` names a call variant
   - `capability` exists in capabilities.yaml OR the file's own proposed_capabilities
   - a proposed capability is not already in capabilities.yaml and carries one description across
     files; WARN once endpoints of two providers use it (promote it), and WARN when two
@@ -81,6 +82,7 @@ from treg.domain.catalog.store import EXAMPLE_MAX_BYTES  # noqa: E402
 from treg.domain.catalog.store import _effective_cost, effective_async_descriptor  # noqa: E402
 from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
+from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
 from treg.domain.catalog import params, schema, store  # noqa: E402
@@ -918,7 +920,8 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
         fail(errors, where, "async must be a mapping")
         return
     extra = set(descriptor) - {"id_from", "poll", "status", "result", "interval", "max_age",
-                               "terminal_on_submission", "pending_response"}
+                               "terminal_on_submission", "pending_response",
+                               "answered_on_submission"}
     if extra:
         fail(errors, where, f"async has unknown keys: {sorted(extra)}")
     if not isinstance(descriptor.get("id_from"), str) or not JSON_PATH.fullmatch(descriptor["id_from"]):
@@ -1067,6 +1070,14 @@ def check_async_descriptor(descriptor: object, where: str, provider: str,
         fail(errors, where, "async.max_age must be a positive number of seconds, at most 86400")
     if "terminal_on_submission" in descriptor and descriptor["terminal_on_submission"] is not True:
         fail(errors, where, "async.terminal_on_submission must be true when present")
+    answered = descriptor.get("answered_on_submission")
+    if answered is not None and (
+            not isinstance(answered, dict) or set(answered) != {"path", "in"}
+            or not isinstance(answered["path"], str) or not JSON_PATH.fullmatch(answered["path"])
+            or not isinstance(answered["in"], list) or not answered["in"]
+            or not all(isinstance(item, str) and item for item in answered["in"])):
+        fail(errors, where, "async.answered_on_submission requires exactly path (a dotted JSON "
+                            "path) and in (a non-empty list of status words)")
     # per_call: the provider bills every finished answer, so treg settles one on each.
     if cost is not None and (not isinstance(cost, dict) or cost.get("type") not in ("per_success", "per_call")):
         fail(errors, where, "an endpoint with async must have cost.type per_success or per_call")
@@ -1129,6 +1140,45 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                     or not PRODUCES_PATH.fullmatch(item["path"])):
                 fail(errors, where, f"each resource_ownership.{field} item needs exactly kind and JSON path"
                      f", and may have {' or '.join(optional)}")
+
+
+def check_result_links(rule: object, where: str, example: object, errors: list[str]) -> None:
+    """`result_links: {paths, read_with}` - the answer paths of a job's direct download links to its
+    result on the provider's own server, and the row that reads the same result through treg. Each
+    path must hold a string in the row's example answer, read the way the call path reads it."""
+    if (not isinstance(rule, dict) or set(rule) - {"read_with"} != {"paths"}
+            or not isinstance(rule.get("paths"), list) or not rule["paths"]
+            or not all(isinstance(path, str) and JSON_PATH.fullmatch(path) for path in rule["paths"])
+            or len(set(rule["paths"])) != len(rule["paths"])
+            or not isinstance(rule.get("read_with", ""), str)):
+        fail(errors, where, "result_links needs paths, a non-empty list of distinct dotted JSON paths, "
+                            "and may have read_with, a catalog id")
+        return
+    if not isinstance(example, str) or not (CATALOG / example).is_file():
+        fail(errors, where, "result_links needs an example_response that shows its links")
+        return
+    text = (CATALOG / example).read_text()
+    for path in rule["paths"]:
+        if not result_links.replace(text, [path], "")[1]:
+            fail(errors, where, f"result_links path '{path}' holds no text in the example answer")
+
+
+def result_link_errors(cat) -> list[str]:
+    """A row declaring `result_links` is a people_data row, and its `read_with` names a people_data
+    row of the same provider."""
+    errors = []
+    for row in cat.by_id.values():
+        rule = row.get("result_links")
+        if not isinstance(rule, dict):
+            continue
+        if not row.get("people_data"):
+            errors.append(f"{row['id']}: result_links is read only on a people_data row")
+        target = rule.get("read_with")
+        reader = cat.by_id.get(target) if target else None
+        if target and (reader is None or reader["provider"] != row["provider"] or not reader.get("people_data")):
+            errors.append(f"{row['id']}: result_links.read_with must name a people_data row of "
+                          f"{row['provider']}, not {target}")
+    return sorted(errors)
 
 
 def check_managed_resource(rule: object, where: str, input_schema: object,
@@ -1616,6 +1666,140 @@ def people_data_errors(row: dict) -> list[str]:
     return [f"{row.get('id')}: {trigger}; set people_data: true or false on the row or its capability"]
 
 
+def _field_key(name: object) -> str:
+    return str(name).lower().replace("-", "").replace("_", "")
+
+
+_PROFILE_URL = re.compile(r"linkedin\.com/in/[^/?#\s\"']+", re.IGNORECASE)
+_CONTACT_KEY_WORDS = ("email", "phone", "mobile", "linkedin")
+PERSON_LIST_KEYS = frozenset({"people", "persons", "contacts", "employees", "leads", "prospects", "candidates",
+                              "founders", "executives", "decisionmakers"})
+
+# Rows whose example answer shows a person but that are not labelled people_data, each reviewed.
+ANSWER_PEOPLE_EXCEPTIONS = {
+    "hunter.account.usage": "the caller's own account holder, not a third party",
+    "scrapecreators.x.v1-google-search": "a web search: a result may link a LinkedIn profile, the tool looks up no person",
+    "apify.capterra.product.reviews": "software reviews: the reviewer object's verifiedLinkedIn is a yes/no badge, not a contact",
+}
+
+
+def _names_person(obj: dict) -> bool:
+    keys = {_field_key(k) for k in obj}
+    return "fullname" in keys or "personname" in keys or {"firstname", "lastname"} <= keys
+
+
+def answer_person_sign(doc: object) -> str | None:
+    """What in an answer shows that it returns a real person, or None: a LinkedIn profile URL, an
+    object with a person's name beside a contact field, or a list of named people under a people key."""
+    stack = [doc]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            if _PROFILE_URL.search(node):
+                return "a LinkedIn profile URL"
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, dict):
+            if _names_person(node) and any(w in _field_key(k) for k in node for w in _CONTACT_KEY_WORDS):
+                return "a person's name beside a contact field"
+            for k, v in node.items():
+                if (_field_key(k) in PERSON_LIST_KEYS and isinstance(v, list)
+                        and any(isinstance(i, dict) and _names_person(i) for i in v)):
+                    return f"a list of named people under {k!r}"
+            stack.extend(node.values())
+    return None
+
+
+def _example_answers(row: dict) -> list[object]:
+    out = []
+    for name in dict.fromkeys(n for n in (row.get("example_file"), row.get("terminal_example_file")) if n):
+        try:
+            out.append(json.loads((CATALOG / store.EXAMPLES_DIRNAME / name).read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def _answer_sign(row: dict) -> str | None:
+    return next((sign for doc in _example_answers(row) if (sign := answer_person_sign(doc))), None)
+
+
+def people_answer_errors(row: dict) -> list[str]:
+    """A loaded row not labelled people_data whose example answer returns a person."""
+    if row.get("people_data") or str(row.get("id")) in ANSWER_PEOPLE_EXCEPTIONS:
+        return []
+    if (sign := _answer_sign(row)) is None:
+        return []
+    return [f"{row.get('id')}: its example answer holds {sign}; set people_data: true, or add the row to "
+            "ANSWER_PEOPLE_EXCEPTIONS with a reason"]
+
+
+def stale_answer_exceptions(cat) -> list[str]:
+    return [f"ANSWER_PEOPLE_EXCEPTIONS {eid}: no longer needed (not in the catalog, labelled, or no person "
+            "in its example answer); remove it"
+            for eid in sorted(ANSWER_PEOPLE_EXCEPTIONS)
+            if (row := cat.by_id.get(eid)) is None or row.get("people_data") or _answer_sign(row) is None]
+
+
+_SLUG_NOTE = re.compile(r"(?<![\w-])(?:slug|public[ _-]?identifier|username|user name|handle|vanity|shorthand)"
+                        r"(?![\w-])", re.IGNORECASE)
+_OTHER_NOTE = re.compile(r"compan(?:y|ies)|employer|organi[sz]ation|school|/company/|article|post|pulse|"
+                         r"newsletter|job|group|event", re.IGNORECASE)
+_PERSON_NOTE = re.compile(r"profile|person|people|member|/in/", re.IGNORECASE)
+
+
+def takes_bare_linkedin(spec: dict) -> bool:
+    """Whether a parameter's own words say it takes a person's bare LinkedIn slug, public identifier,
+    username or handle (not a company's, a post's or another object's)."""
+    text = f"{spec.get('note') or ''} {spec.get('description') or ''}"
+    return ("linkedin" in text.lower() and bool(_SLUG_NOTE.search(text))
+            and not (_OTHER_NOTE.search(text) and not _PERSON_NOTE.search(text)))
+
+
+def input_params(inp: object):
+    """(location, key path, spec) of every declared request parameter, nested body members by their
+    path; an array's items add no segment."""
+    if not isinstance(inp, dict):
+        return
+    blocks = (("query", inp.get("queryParams")), ("path", inp.get("pathParams")),
+              ("body", params.body_fields(inp.get("body"))[0]))
+    stack = [(where, spec, (str(name),)) for where, block in blocks if isinstance(block, dict)
+             for name, spec in block.items()]
+    while stack:
+        where, spec, path = stack.pop()
+        if not isinstance(spec, dict):
+            continue
+        yield where, path, spec
+        if isinstance(props := spec.get("properties"), dict):
+            stack.extend((where, child, (*path, str(name))) for name, child in props.items())
+        if isinstance(spec.get("items"), dict):
+            stack.append((where, spec["items"], path))
+
+
+def linkedin_mark_errors(row: dict) -> list[str]:
+    """A parameter that says it takes a bare LinkedIn slug, on a row the opt-out check does not read
+    it on: not a LinkedIn tool, no `linkedin` in its name, not `linkedin: true` (on it or a member)
+    and not filled from a LinkedIn identity by the row's routing adapter."""
+    from treg.application.call import suppression as call_suppression
+
+    if str(row.get("platform") or "").lower() == "linkedin":
+        return []
+    declared = list(input_params(row.get("input")))
+    marked = {_field_key(".".join(path)) for _, path, spec in declared if spec.get("linkedin") is True}
+    fields = None
+    errors = []
+    for _, path, spec in declared:
+        key = _field_key(".".join(path))
+        if not takes_bare_linkedin(spec) or any("linkedin" in _field_key(p) for p in path):
+            continue
+        fields = marked | call_suppression.slug_fields(row) if fields is None else fields
+        if key in fields or any(f.startswith(key + ".") for f in fields):
+            continue
+        errors.append(f"{row.get('id')}: parameter {'.'.join(path)} takes a bare LinkedIn profile slug; "
+                      "mark it linkedin: true")
+    return errors
+
+
 def routed_people_data_errors(cat) -> list[str]:
     from treg.domain.catalog.routing.synthetic import ROUTED_PROVIDER
 
@@ -1627,6 +1811,26 @@ def routed_people_data_errors(cat) -> list[str]:
         if any(_people_data_trigger(e) or e.get("people_data_set") for e in kids):
             errors.append(f"{row['id']}: routed capability {row['capability']} has no capability_people_data decision")
     return errors
+
+
+def people_job_errors(cat) -> list[str]:
+    """An async people_data row's poll and result rows read the same person's result, so they are
+    people_data too; and a people_data row is never relayed from disk (`spooled_response`), where its
+    answer cannot be checked against the people opt-out list."""
+    errors = []
+    for row in cat.by_id.values():
+        if not row.get("people_data"):
+            continue
+        if row.get("spooled_response"):
+            errors.append(f"{row['id']}: a people_data row cannot declare spooled_response")
+        descriptor = row.get("async") or {}
+        for role, target in (("poll", (descriptor.get("poll") or {}).get("endpoint")),
+                             ("result fetch", (descriptor.get("result") or {}).get("fetch"))):
+            reader = cat.by_id.get(target) if target else None
+            if reader is not None and not reader.get("people_data"):
+                errors.append(f"{target}: the {role} row of people_data row {row['id']} must be "
+                              "people_data: true")
+    return sorted(set(errors))
 
 
 def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, dict]],
@@ -1960,6 +2164,8 @@ def main(argv: list[str]) -> int:
             uses.append(violations.Use(str(eid), str(service), ep))
             if loaded is not None and str(eid) in loaded.by_id:
                 errors += people_data_errors(loaded.by_id[str(eid)])
+                errors += people_answer_errors(loaded.by_id[str(eid)])
+                errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
@@ -2006,6 +2212,8 @@ def main(argv: list[str]) -> int:
             seen_ids[eid] = name
             if service and not eid.startswith(f"{service}."):
                 fail(errors, where, f"id must start with '{service}.'")
+            if ":" in str(eid):
+                fail(errors, where, "id must not contain ':', which starts a call variant (`<id>:free`)")
             # extended entries are unmapped by design; one that DOES claim a capability is held to
             # the same referential rules as core, so a hand-promoted entry can't drift
             cap = ep.get("capability", "")
@@ -2104,6 +2312,8 @@ def main(argv: list[str]) -> int:
                 check_resource_ownership(ep["resource_ownership"], where, inp, errors)
             if ep.get("managed_resource") is not None:
                 check_managed_resource(ep["managed_resource"], where, inp, errors)
+            if ep.get("result_links") is not None:
+                check_result_links(ep["result_links"], where, ep.get("example_response"), errors)
             if "spooled_response" in ep:
                 check_spooled_response(ep, effective_async, where, errors, v2=not legacy)
             if ep.get("example_response"):
@@ -2166,6 +2376,9 @@ def main(argv: list[str]) -> int:
         errors += violations.audit(uses, docs, hits)
         if loaded is not None:
             errors += routed_people_data_errors(loaded)
+            errors += people_job_errors(loaded)
+            errors += result_link_errors(loaded)
+            errors += stale_answer_exceptions(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 

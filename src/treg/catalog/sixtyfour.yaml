@@ -114,7 +114,9 @@ endpoints:
         lead: {type: object, required: true, properties: {email: {type: string, required: true}}}
     cost:
       <<: *work_email
-      note: "0.5 credit for a resolved email. Exact cost_credits controls settlement."
+      bills_miss: true
+      display: {unit: billed lookup}
+      note: "0.5 credit when Sixtyfour reports a charge, including answers with no name that treg judges a miss; exact cost_credits settles the charge, and 0 is free."
     docs_url: https://docs.sixtyfour.ai/api-reference/endpoint/reverse-email
     added: '2026-10-16'
     test_request: {body: {lead: {email: jane@example.com}}}
