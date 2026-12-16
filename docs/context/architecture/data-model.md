@@ -750,8 +750,9 @@ catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count
 private tool IDs, validation messages and response bodies.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
-class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`
-before truncation; never frames, locals, bodies or user identity. `FaultCaptureHandler` mirrors
+class and at most 500 characters of the supplied message or, by default, the exception string.
+It replaces URL query strings with `?[redacted]` before truncation and never sends frames, locals,
+bodies or user identity. `FaultCaptureHandler` mirrors
 ERROR+ records, ignores the `treg.analytics` tree, and is installed on root and directly on
 `uvicorn.error` (which does not propagate to root). Repeats roll up per `(fault type, site)` window:
 the first is reported at once and the count is released on the flusher's timer and in `drain()`,
