@@ -67,7 +67,7 @@ async def test_a_named_provider_leads_the_kept_job(case, monkeypatch):
     monkeypatch.setattr(judge_infra, "judge", _fake_v2({case["job"]: 0.92}, seen))
     cat = catalog_store.load()
     r = await find.recall_with_meaning(case["q"], cat, lambda s: s)
-    found = await find.answer_v2(case["q"], r.cands, cat, lambda s: s, focus=r.focus, keyword_rows=False)
+    found = await find.answer_v2(case["q"], r.cands, cat, lambda s: s, focus=r.focus, agent=True)
     assert found.verdict == find.STRONG and found.providers == {case["provider"]}
     rows, _, _, _ = cs.agent_page(found, cat, 8, hub=[], steer=True)
     assert rows[0]["ep"]["provider"] == case["provider"], [x["ep"]["id"] for x in rows]
