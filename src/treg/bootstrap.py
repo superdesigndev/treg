@@ -284,6 +284,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/leads-signals', ('GET',), 'leads_signals_page'),
     ('/jobs-api', ('GET',), 'jobs_api_page'),
     ('/local-business', ('GET',), 'local_business_page'),
+    ('/company-api', ('GET',), 'company_api_page'),
     ('/reviews', ('GET',), 'reviews_page'),
     ('/recruit', ('GET',), 'recruit_page'),
     ('/web-access', ('GET',), 'web_access_page'),
