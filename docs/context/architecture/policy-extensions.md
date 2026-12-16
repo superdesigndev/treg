@@ -309,12 +309,18 @@ with no colon or `%3` takes the paid path with no other work.
 
 - **Where a variant is.** Only the endpoint-id form takes one: a single path segment, with no `/`
   or `%2F`. `:`, `%3A` and `%3a` all separate it, and the variant itself is matched exactly against
-  `call_variant.VARIANTS` (only `free`), so `:FREE` or `%3A%66ree` is refused rather than served. An
+  `call_variant.VARIANTS` (`free`, and the route variants `quality` and `cheapest`), so `:FREE` or
+  `%3A%66ree` is refused rather than served. An
   edge rule that matches `:free` and `%3Afree` on a normalized URL therefore sees every sponsored
   call. A colon in a vendor path (`models/x:generateContent`) or a URL is the upstream's and is never
   read. Another variant, more than one, or an empty one is the 400 `unknown_call_variant`, naming the
   supported variants, before any lookup. A team tool cannot shadow `<id>:free`: a tool name cannot
   contain `:`, and the forward runs before tool resolution.
+- **Route variants stay.** `:quality` and `:cheapest` are not forwarded: the middleware passes the
+  request on to the paid route as `/call/<endpoint_id>` with `X-Treg-Route: <variant>`, the header a
+  caller may also send itself ([route-rules](route-rules.md), "Route variants"). A request that also
+  sends a different `X-Treg-Route` is the 400 `route_variant_conflict`. The MCP `call` tool does the
+  same in process; the CLI writes the variant into the path, so it needs nothing of its own.
 - **The prefix is literal.** The variant is read only after a raw path that starts with `/call/`.
   The router decodes the path, so `/%63all/x:free` or `/call%2Fx:free` would reach the paid route
   with `x:free` as its endpoint id. Such a path, with a `:` or `%3A` anywhere, is the 400
