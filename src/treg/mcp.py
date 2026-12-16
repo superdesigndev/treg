@@ -686,6 +686,69 @@ class _HubToolsGate:
         return hub_app.enabled_for(*await _hub_reader(token))
 
 
+def _strip_schema_titles(schema: Any) -> Any:
+    """Only schema nodes have a title annotation. Names in a schema map and literal JSON
+    in defaults, examples, const and enum are data, even when they contain a key named title."""
+    if isinstance(schema, list):
+        return [_strip_schema_titles(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    clean = {}
+    for key, value in schema.items():
+        if key == "title" and isinstance(value, str):
+            continue
+        if key in {"properties", "patternProperties", "dependentSchemas", "$defs", "definitions",
+                   "dependencies"} and isinstance(value, dict):
+            value = {name: _strip_schema_titles(child) for name, child in value.items()}
+        elif key in {"allOf", "anyOf", "oneOf", "not", "if", "then", "else", "propertyNames",
+                     "additionalProperties", "unevaluatedProperties", "items", "prefixItems",
+                     "additionalItems", "unevaluatedItems", "contains", "contentSchema"}:
+            value = _strip_schema_titles(value)
+        clean[key] = value
+    return clean
+
+
+class _LeanSchemaGate:
+    """Shape the visible team tool list for this bearer without changing the registered tools."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method != "tools/list":
+            return result
+        headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
+        raw = headers.get("authorization") or headers.get("Authorization") or ""
+        arms = output_experiments.arms(raw.removeprefix("Bearer ").removeprefix("bearer ").strip())
+        lean = arms.get("mcp_call_desc") == "lean"
+        strip = arms.get("mcp_schema_titles") == "strip"
+        if not lean and not strip:
+            return result
+
+        def shape(tool: Any) -> Any:
+            wire = isinstance(tool, dict)
+            updates = {}
+            if lean and (tool.get("name") if wire else tool.name) == "call":
+                updates["description"] = _lean_call_description()
+            if strip:
+                fields = ("inputSchema", "outputSchema") if wire else ("input_schema", "output_schema")
+                for field in fields:
+                    schema = tool.get(field) if wire else getattr(tool, field, None)
+                    if isinstance(schema, dict):
+                        updates[field] = _strip_schema_titles(schema)
+            if not updates:
+                return tool
+            return {**tool, **updates} if wire else tool.model_copy(update=updates)
+
+        tools = result.get("tools") if isinstance(result, dict) else getattr(result, "tools", None)
+        if not isinstance(tools, list):
+            return result
+        shown = [shape(tool) for tool in tools]
+        if isinstance(result, dict):
+            return {**result, "tools": shown}
+        return result.model_copy(update={"tools": shown})
+
+
 # The catalog's size, quoted in the listing text a human reads in a connector directory. Generated,
 # never typed: see `catalog_store.headline_counts`.
 _ENDPOINTS, _PROVIDERS = catalog_store.headline_counts(catalog_store.load())
@@ -741,7 +804,7 @@ mcp = MCPServer(
     middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE), _CallBodyLast(),
-                _HubToolsGate(), _OpenAIClientGate(), _CallSchemaGate()],
+                _LeanSchemaGate(), _HubToolsGate(), _OpenAIClientGate(), _CallSchemaGate()],
 )
 for resource in mcp_skills.resources():
     mcp.add_resource(resource)
@@ -1281,6 +1344,7 @@ def _capture_mcp_event(
         auth_kind, identity_org_slug = _auth_kind(token)
         team_slug = team_slug or identity_org_slug
         host_name, host_ua = host if host is not None else _caller_host.get()
+        arms = output_experiments.arms(token) if token and source == _TEAM_SURFACE.event_source else {}
         analytics.capture(caller_key(token) or "anonymous", event, {
             **_ANON_MCP_PROPS,
             "source": source,
@@ -1288,6 +1352,7 @@ def _capture_mcp_event(
             "mcp_user_agent": printable_ascii(host_ua, 100) or None,
             "mcp_caller": _mcp_caller_id(token),
             "auth_kind": auth_kind,
+            **output_experiments.properties(arms),
             **properties,
         }, groups={"team": team_slug} if team_slug else None)
     except Exception:  # noqa: BLE001 - telemetry must not interrupt the tool
@@ -3222,6 +3287,33 @@ def _projection_refusal(endpoint_id: str, response_fields: Any) -> TeamCallOut |
             hint += " For a provider's own fields parameter, put it in params, query, or body."
         return {"error": msg, "endpoint_id": endpoint_id, "hint": hint}
     return None
+
+
+def _lean_call_description() -> str:
+    hub = (" For a Hub tool, use '<team-slug>.<name>' with its inputs in `params`."
+           if get_settings().hub_enabled else "")
+    return (
+        "Set `endpoint_id` to a catalog id from `catalog_search` or '<tool-name>/<path>' from "
+        f"`my_tools` for your team's own tools.{hub} "
+        "`params` is the query string for GET or the JSON body (object or array) for POST. "
+        "treg injects credentials. Calls on treg's key use the team's prepaid balance. Your own "
+        "tools and keys are unmetered. Check prices in `catalog_search` or `catalog_get`. "
+        f"{_CALL_PRICE_NOTICE} Set `max_cost_usd` to cap the cost per call.\n\n"
+        "Reuse `idempotency_key` only to retry the same request after a timeout or disconnect. "
+        "treg replays the result without a second charge. Never reuse a key for new work. "
+        "After a timeout without a key, check `call_result` first. Do not call again.\n\n"
+        "Returns JSON, text or the type and size of a binary response. For raw audio use `call_media`.\n\n"
+        "`query` always sets the query string. List values expand to repeated keys unless the "
+        "catalog specifies another encoding. A null query value is omitted. Send \"\" explicitly "
+        "when the upstream distinguishes an empty string from a missing parameter.\n\n"
+        "`body` always sets the request body and implies POST. Objects and arrays become JSON. "
+        "Strings are sent raw. Set `content_type` or keep your `Content-Type` header. With neither, "
+        "treg detects JSON and otherwise uses text/plain. For a POST with path or query parameters "
+        "and a body, use `query` + `body`. Do not also use `params` for the same slot.\n\n"
+        "Use `headers` for routing controls and upstream headers. Injected credentials always win. "
+        "For multipart requests, put fields in `form` and files in `uploads`, each with `name`, "
+        "`filename`, `content_type` and `data_base64`."
+    )
 
 
 @mcp.tool(

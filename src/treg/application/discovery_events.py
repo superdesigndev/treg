@@ -61,10 +61,13 @@ class Asker:
     arms: output_experiments.Arms = field(kw_only=True)
 
     def properties(self) -> dict[str, Any]:
+        arms = self.arms
+        if self.source != "mcp":
+            arms = {name: arm for name, arm in arms.items() if name not in ("mcp_call_desc", "mcp_schema_titles")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
                 "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
-                **output_experiments.properties(self.arms)}
+                **output_experiments.properties(arms)}
 
 
 @dataclass(frozen=True)
