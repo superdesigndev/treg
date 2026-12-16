@@ -79,6 +79,7 @@ _DOWNLOAD = {
 _VOCABULARY: dict[str, dict[str, Any]] = {
     "cli_command_completed": _COMMON | {
         "command": _text(r"[a-z][a-z0-9_]{0,63}"),
+        "alias": _text(r"search"),
         "in_command": _text(r"[a-z][a-z0-9_]{0,63}"),
         "missing_command": _text(r"[a-z][a-z0-9_]{0,63}"),
         "unknown_command": _text(r"[a-z][a-z-]{0,23}"),

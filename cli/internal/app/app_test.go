@@ -111,6 +111,21 @@ func TestACallThatGotNoAnswerSaysWhy(t *testing.T) {
 	}
 }
 
+func TestTheSearchAliasIsRecordedAsCatalogSearch(t *testing.T) {
+	for _, c := range []struct {
+		argv  []string
+		alias any
+	}{
+		{[]string{"search", "tiktok"}, "search"},
+		{[]string{"catalog", "search", "tiktok"}, nil},
+	} {
+		_, p := queuedEvent(t, "http://127.0.0.1:9", 1, c.argv...)
+		if p["command"] != "catalog_search" || p["alias"] != c.alias {
+			t.Errorf("%v: command %v alias %v, want catalog_search %v", c.argv, p["command"], p["alias"], c.alias)
+		}
+	}
+}
+
 func TestAUsageErrorNamesOnlyCommandWords(t *testing.T) {
 	for _, c := range []struct {
 		argv                 []string
