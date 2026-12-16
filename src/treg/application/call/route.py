@@ -1145,6 +1145,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                        + " | ".join("{" + ", ".join(v) + "}" for v in contract.identity),
             "variants": [list(v) for v in contract.identity]})
     raw, dropped = candidates_for(contract, cat.for_capability(ep["capability"]), cat.adapters, identity)
+    exhausted_prices: dict[str, int | None] = {}
     if sponsored is not None:
         raw = [(e, ad, v) for e, ad, v in raw if e["id"] in sponsored]
     # A provider that caps a filter (`max: {limit: 8}`) or the values of a list (`max: {title: 10}`)
@@ -1271,6 +1272,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             continue
         if c.exhausted:
             dropped.append({"endpoint_id": e["id"], "why": "treg's account for this provider is exhausted right now"})
+            exhausted_prices[e["id"]] = c.price_micro
         cands.append(c)
     if options.strict_filters:
         # The caller would rather get nothing than a LOOSER answer: a candidate that cannot express
@@ -1342,7 +1344,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
         route_rule["route_max_hops"] = str(max_hops)
     return Plan(contract=contract, identity=identity, variant=variant, candidates=ranked, dropped=dropped,
                 route_rule=route_rule, orders=orders, would_drop=would_drop, health=health,
-                max_hops=max_hops)
+                max_hops=max_hops, exhausted=exhausted_prices)
 
 
 _GUARDED_TIERS = ("platform", "anonymous")   # a team's own key is never skipped or reordered for health
@@ -1922,6 +1924,32 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             "error": "route_max_cost", "endpoint_id": ep["id"], "max_cost_micro": options.max_cost_micro,
             "cheapest_micro": cheapest.price_micro, "plan": plan.view()["plan"],
             "message": f"the cheapest candidate ({cheapest.endpoint['id']}) costs more than {MAX_COST_HEADER}"})
+    # A cheaper child left out because treg's account for it is exhausted: without a ceiling or a
+    # preference of its own, the call would be served by a dearer child under the default $1 cap,
+    # at many times the price the catalog quotes. Refuse uncharged instead, and let the caller
+    # allow the dearer child by sending a ceiling that covers it.
+    if (not get_header(MAX_COST_HEADER) and not options.prefer and not resume and sponsored is None
+            and plan.exhausted):
+        skipped = {d["endpoint_id"] for d in plan.dropped
+                   if d.get("why") != "treg's account for this provider is exhausted right now"}
+        excluded = {p.lower() for p in options.exclude}
+        gone = {eid: price for eid, price in plan.exhausted.items()
+                if price is not None and eid not in skipped and eid.split(".", 1)[0].lower() not in excluded}
+        first = plan.candidates[0]
+        if gone and first.price_micro is not None:
+            cheaper_id, cheaper = min(gone.items(), key=lambda kv: kv[1])
+            if cheaper < first.price_micro:
+                raise ResolutionFailed("route_max_cost", status_code=402, detail={
+                    "error": "route_max_cost", "endpoint_id": ep["id"],
+                    "max_cost_micro": options.max_cost_micro, "cheapest_micro": first.price_micro,
+                    "plan": plan.view()["plan"], "dropped": plan.dropped,
+                    "exhausted": {"endpoint_id": cheaper_id, "price_micro": cheaper},
+                    "message": (
+                        f"{cheaper_id} (${cheaper / 1_000_000:g}) is left out because treg's account for this "
+                        f"provider is exhausted right now, and the first callable provider "
+                        f"({first.endpoint['id']}) costs ${first.price_micro / 1_000_000:g}. Nothing was charged. "
+                        f"Retry later, or send {MAX_COST_HEADER} of at least "
+                        f"${first.price_micro / 1_000_000:g} to allow the callable provider.")})
     tried: list[Attempt] = []
     spent = 0
     checks_held = 0    # still-running checks' holds: not charged yet, but no longer this call's to spend

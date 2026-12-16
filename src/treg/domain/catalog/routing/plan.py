@@ -326,6 +326,9 @@ class Plan:
     health: dict[str, str] = field(default_factory=dict)  # endpoint id -> short-window verdict, when not ok
     # {endpoint_id, parameter, rule, tier}: children kept that the parameter check would drop (log mode)
     would_drop: list[dict] = field(default_factory=list)
+    # endpoint id -> `price_micro` of each platform child left out because treg's account for it
+    # is exhausted (listed in `dropped` too)
+    exhausted: dict[str, int | None] = field(default_factory=dict)
 
     def view(self) -> dict:
         return {"capability": self.contract.capability, "identity_variant": list(self.variant),

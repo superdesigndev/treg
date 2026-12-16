@@ -6159,3 +6159,71 @@ def test_lusha_asks_the_state_in_every_country_whatever_their_order(countries):
     sent = body["filters"]["companies"]["include"]["locations"]
     assert sorted(sent, key=lambda x: x["country"]) == [
         {"country": "Canada", "state": "Ontario"}, {"country": "United States", "state": "Ontario"}]
+
+
+async def _keywords_volume_upstreams(monkeypatch, seen, *, seranking_exhausted: bool):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "seranking,dataforseo")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_SERANKING", "PLATFORM-SERANKING-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_DATAFORSEO", "PLATFORM-DFS-KEY")
+    get_settings.cache_clear()
+    monkeypatch.setattr(call_route.capacity_view, "is_exhausted",
+                        lambda provider, endpoint_id=None, slot=None, **_:
+                        seranking_exhausted and provider == "seranking")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "dataforseo": [(200, _example("dataforseo.google.keywords.volume"))] * 3,
+        "seranking": [(200, _example("seranking.google.keywords.volume"))] * 3,
+    }, seen))
+
+
+async def test_an_exhausted_cheaper_child_is_not_silently_replaced_by_a_dearer_one(
+    clients, platform_on, monkeypatch,
+):
+    """While the cheap child is out, a routed call with no ceiling of its own is refused uncharged
+    instead of billing the dearer child, and the quote says the cheap child is exhausted and what
+    the cheapest callable child costs. A caller that sends a ceiling covering the dearer child, or
+    prefers it, still gets it."""
+    seen: list = []
+    await _keywords_volume_upstreams(monkeypatch, seen, seranking_exhausted=True)
+    quote = (await clients.get("/catalog/endpoints/treg.google.keywords.volume")).json()
+    plan = {row["endpoint_id"]: row for row in quote["routing"]["plan"]}
+    assert plan["seranking.google.keywords.volume"].get("exhausted") is True
+    assert not plan["dataforseo.google.keywords.volume"].get("exhausted")
+    assert quote["routing"]["unavailable_now"]["cheapest_callable_usd"] == 0.09
+    assert "cheapest callable provider costs $0.09" in quote["endpoint"]["cost"]["note"]
+
+    before = await _balance(clients)
+    refused = await clients.post("/call/treg.google.keywords.volume", json={"keywords": ["coffee"]})
+    assert refused.status_code == 402, refused.text
+    detail = refused.json()["detail"]
+    assert detail["error"] == "route_max_cost"
+    assert detail["exhausted"] == {"endpoint_id": "seranking.google.keywords.volume", "price_micro": 1790}
+    assert "exhausted right now" in detail["message"] and "Nothing was charged" in detail["message"]
+    assert seen == [] and await _balance(clients) == before
+
+    allowed = await clients.post("/call/treg.google.keywords.volume", json={"keywords": ["coffee"]},
+                                 headers={"X-Treg-Route-Max-Cost": "0.09"})
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["_treg"]["served_by"] == "dataforseo.google.keywords.volume"
+    preferred = await clients.post("/call/treg.google.keywords.volume", json={"keywords": ["coffee"]},
+                                   headers={"X-Treg-Route-Prefer": "dataforseo"})
+    assert preferred.status_code == 200, preferred.text
+    # A long list makes the flat child the cheaper one, so nothing cheaper was lost.
+    long_list = await clients.post("/call/treg.google.keywords.volume",
+                                   json={"keywords": [f"kw{i}" for i in range(60)]})
+    assert long_list.status_code == 200, long_list.text
+    assert [s[0] for s in seen] == ["dataforseo"] * 3
+
+
+async def test_a_callable_cheaper_child_still_serves_the_routed_keyword_volume_call(
+    clients, platform_on, monkeypatch,
+):
+    seen: list = []
+    await _keywords_volume_upstreams(monkeypatch, seen, seranking_exhausted=False)
+    quote = (await clients.get("/catalog/endpoints/treg.google.keywords.volume")).json()
+    assert "unavailable_now" not in quote["routing"]
+    assert "right now" not in quote["endpoint"]["cost"]["note"]
+    before = await _balance(clients)
+    served = await clients.post("/call/treg.google.keywords.volume", json={"keywords": ["coffee"]})
+    assert served.status_code == 200, served.text
+    assert [s[0] for s in seen] == ["seranking"]
+    assert before - await _balance(clients) == 1790

@@ -94,3 +94,10 @@ your cost ceiling, or treg's rate window); providers you excluded are not in the
   each request on its own and does not add up across calls. Direct calls have no default; on a
   routed call it also bounds the whole waterfall, $1 by default, and each child receives the
   unspent remainder.
+- **A cheaper provider out of capacity:** when a provider cheaper than the first callable one is
+  left out because treg's account for it is exhausted, a routed call that sends no
+  `X-Treg-Route-Max-Cost` and no `X-Treg-Route-Prefer` is refused with 402 `route_max_cost`
+  (nothing charged) instead of being served by the dearer provider. The refusal names the
+  exhausted provider and its price. Retry later, or send a ceiling that covers the callable
+  provider. `catalog get` marks such a provider `exhausted` in the plan and, when it is the
+  cheapest, says in the price note what the cheapest callable provider costs now.
