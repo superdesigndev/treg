@@ -4091,6 +4091,8 @@ adapters:
   parallel.web.extract:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)", body.advanced_settings.fetch_policy.max_age_seconds: "choose(fresh, 600, null)", body.advanced_settings.fetch_policy.disable_cache_fallback: "choose(fresh, true, null)"}
+    # The youngest fetch policy Parallel takes is 600 seconds, so `fresh` still allows a stored copy up to ten minutes old.
+    soft: [fresh]
     test_identity: {url: "https://example.com"}
     const: {body.advanced_settings.full_content: true}
     out: {pages: results, count: "len(results)"}
