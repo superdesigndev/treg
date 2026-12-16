@@ -4532,7 +4532,7 @@ RESELLPRO = OAuthProvider(
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Market data",
-    summary="Compare observed Vinted sales with active listings, track brands and spot demand trends.",
+    summary="Price items for your Vinted shop using observed sales, active listings and demand trends.",
     base_url="https://resellpro.com/api/v1",
     docs_url="https://resellpro.com/vinted-sold-data-api",
     probe_path="/filters",
