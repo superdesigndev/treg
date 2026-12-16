@@ -2137,10 +2137,23 @@ def call_template(ep: dict, variant: str = "") -> str:
     return " ".join(parts)
 
 
-def provider_auth_hint(ep: dict) -> str:
+def provider_auth_hint(ep: dict, *, own_credential_action: str = "") -> str:
+    from ...config import get_settings
+
     if ep.get("platform_auth") == "anonymous":
         return "no provider key required"
-    return "key injected server-side"
+    if ep.get("status"):
+        return f"endpoint is {ep['status']}"
+    if ep.get("kind") == "routed":
+        return "key injected server-side for the selected provider"
+    provider = ep["provider"]
+    settings = get_settings()
+    if load().platform_eligible(ep) and settings.platform_key_for(provider):
+        account = ep.get("platform_account")
+        if not account or any(slot.slot == account for slot in settings.platform_slots(provider)):
+            return "key injected server-side"
+    hint = f"requires your own connected {provider} credential"
+    return f"{hint} - {own_credential_action}" if own_credential_action else hint
 
 
 def overflow_billing_hint(provider: str, fields: dict) -> str | None:

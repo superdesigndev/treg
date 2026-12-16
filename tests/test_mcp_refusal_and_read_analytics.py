@@ -310,8 +310,14 @@ async def test_org_refusals(monkeypatch, posthog_events, failure, pinned, me, or
     captured, = await posthog_events(REFUSED)
     p = _assert_event(captured, token)
     _assert_refusal(p, failure, "call")
-    for private in (PRIVATE_ID, "first-team", "second-team", "missing-team", "caller-value"):
-        assert private not in json.dumps(p)
+    balance = await mcp.balance(_context(token))
+    assert balance == (mcp._dead_mcp_key_problem() if failure == "dead_key" else result)
+    event, = await posthog_events("mcp_balance_called")
+    props = _assert_event(event, token)
+    assert props["outcome"] == "org_error" and props["failure_kind"] == failure
+    assert "http_status" not in props
+    for private in (token, PRIVATE_ID, "first-team", "second-team", "missing-team", "caller-value"):
+        assert private not in json.dumps([p, props])
 
 
 @pytest.mark.parametrize(("failure", "uploads"), [
@@ -467,10 +473,37 @@ async def test_directory_balance_usage(clients, posthog_events):
     token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
         out = await _call_tool(client, "balance", {}, token, {"User-Agent": UA}, path="/mcp/v2/")
-    assert "balance_micro" in out
+    assert set(out) == {"team", "team_name", "identity", "balance_micro", "balance_usd", "holds_micro"}
     event, = await posthog_events("mcp_balance_called")
     p = _assert_event(event, token, source="claude-connector", auth_kind="identity", slug=out["team"])
     assert p["outcome"] == "ok" and not p.keys() & out.keys()
+    assert "failure_kind" not in p and "http_status" not in p
+
+
+@pytest.mark.parametrize(("status", "failure"), [
+    (400, "member_bad_request"),
+    (401, "member_unauthorized"),
+    (403, "member_forbidden"),
+    (503, "member_lookup_failed"),
+])
+async def test_balance_member_refusal_keeps_the_body_and_records_only_status_and_kind(
+    clients, posthog_events, monkeypatch, status, failure,
+):
+    token = clients.headers["X-Treg-Token"]
+    detail = "private-detail user@example.test"
+
+    async def refuse(grant, slug):
+        raise HTTPException(status, detail)
+
+    monkeypatch.setattr(mcp, "_member", refuse)
+    out = await mcp.balance(_context(token))
+    assert out == {"error": "could not read the balance", "detail": {"detail": detail}}
+    event, = await posthog_events("mcp_balance_called")
+    p = _assert_event(event, token, auth_kind="identity", slug=(await _team(clients))["slug"])
+    assert p["outcome"] == "error" and p["failure_kind"] == failure
+    assert type(p["http_status"]) is int and p["http_status"] == status
+    for private in (token, "private-detail", "user@example.test"):
+        assert private not in json.dumps(event)
 
 
 async def test_feedback_refusals_never_record_input_or_detail(clients, monkeypatch, posthog_events):

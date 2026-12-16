@@ -719,8 +719,10 @@ sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` labe
 `mcp_balance_called`, `mcp_my_tools_called`, `mcp_resources_list_called` and `mcp_feedback_called`
 record `tool`, a fixed `outcome` and `duration_ms` with the anonymous MCP caller and surface.
 The two lists add the returned `count`, and resources add `result_source` (`platform` or `byok`).
-Feedback adds only the validated `category`. Unavailable fields are null. These events omit
-balances, list entries, resource filters, feedback text and references, and error details.
+Feedback adds only the validated `category`. Unavailable list and feedback fields are null.
+Balance includes a fixed `failure_kind` only when team selection or membership lookup fails,
+and `http_status` only for membership refusals. These events omit balances, list entries,
+resource filters, feedback text and references, and raw error details.
 
 `mcp_hint_rendered` records whether a hint header became an invitation
 in the tool result, with a fixed drop reason when it did not.
