@@ -1868,8 +1868,7 @@ contracts:
     idempotent: true
 
   meta-ads.library.search:
-    summary: "Meta Ad Library search by keyword — provider-native ad rows in `ads`; call events only, never routed"
-    routed: false
+    summary: "Meta Ad Library search by keyword — treg picks the provider; provider-native ad rows in `ads`"
     identity:
       - {q: string}
     filters:
@@ -1941,8 +1940,7 @@ contracts:
     idempotent: true
 
   reddit.search.posts:
-    summary: "Reddit post search by keyword — provider-native rows in `posts`; call events only, never routed"
-    routed: false
+    summary: "Reddit post search by keyword — treg picks the provider; provider-native rows in `posts`"
     identity:
       - {q: string}
     filters:
