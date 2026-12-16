@@ -5050,16 +5050,14 @@ adapters:
     in: {job_id: queryParams.jobId, url: queryParams.url}
     out: {job: element}
     miss: "element == null"
-  # ---- meta-ads.library.search (call events only) ----
+  # ---- meta-ads.library.search ----
   adyntel.meta-ads.library.search:
-    route: false
     accepts: [[q]]
     in: {q: body.keyword, country: body.country_code}
     out: {ads: results}
     miss: "coalesce(results, []) == []"
     position: {cursor: body.continuation_token}
   crawl4ai.meta-ads.library.search:
-    route: false
     accepts: [[q]]
     in: {q: body.query, country: body.country}
     out: {ads: rows}
@@ -5179,15 +5177,13 @@ adapters:
     # One decision maker per answer: the body is the row.
     out: {people: "list(.)"}
 
-  # ---- reddit.search.posts (call events only) ----
+  # ---- reddit.search.posts ----
   crawl4ai.reddit.search.posts:
-    route: false
     accepts: [[q]]
     in: {q: body.query, sort: body.sort}
     out: {posts: rows}
     miss: "coalesce(rows, []) == []"
   scrapecreators.reddit.search.posts:
-    route: false
     accepts: [[q]]
     in: {q: queryParams.query, sort: queryParams.sort}
     out: {posts: posts}
