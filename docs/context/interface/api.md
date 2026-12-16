@@ -349,12 +349,13 @@ the provider.
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
 | 400 `sponsored_not_offered`, `sponsored_unsupported`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Each message says to call the endpoint without the variant to pay its normal price. |
 | 503 `sponsored_interrupted`; 504 `sponsored_timeout` | A sponsored call that may have run, so neither message suggests paying for it instead; both carry `Retry-After: 5`. `sponsored_interrupted`: the forward reached the sponsored service, then timed out or broke. `sponsored_timeout`: the call ran past its deadline and was stopped; it is not counted. |
-| 400 `unknown_call_variant` | A variant other than `free` after an endpoint id, or more than one; the message names the supported variants. Nothing is looked up. |
+| 400 `unknown_call_variant` | A variant other than `free`, `quality` or `cheapest` after an endpoint id, or more than one; the message names the supported variants. Nothing is looked up. |
 | 400 `unrecognized_call_path` | A path routed as `/call/` whose raw form does not start with a literal `/call/` (`/%63all/`, `/call%2F`) and holds a `:` or `%3A`, which could carry a variant the forward never reads. Nothing is looked up. Without one, such a path is the paid call it always was. |
 
 The MCP call result mirrors these as fields (`result_state` and `call_template` on the team
 `/mcp/` surface, `routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`,
-`retry_after`). An empty provider 4xx still carries `whose_error: provider`. Only treg's own
+`retry_after`, and `route_variant` from `X-Treg-Route-Variant` when a route variant was asked).
+An empty provider 4xx still carries `whose_error: provider`. Only treg's own
 `insufficient_balance` is described as the team's balance.
 
 ### `Idempotency-Key` on `/call/`

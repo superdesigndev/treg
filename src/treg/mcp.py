@@ -3789,6 +3789,9 @@ def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply, surface: _SurfacePol
         out["call_id"] = call_id
     if r.headers.get("X-Treg-Idempotent-Replay") == "true":
         out["replayed"] = True
+    if route_variant := r.headers.get("X-Treg-Route-Variant"):
+        # `:quality` is off `endpoint_id` by now; this says which order ran (`default`: a fallback).
+        out["route_variant"] = route_variant
     if r.status_code >= 400:
         empty = r.headers.get("X-Treg-Result-State") == "empty"
         saturated = surface is _TEAM_SURFACE and r.status_code == 503 and reply.outcome.get("local_saturated") is True

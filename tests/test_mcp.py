@@ -4243,6 +4243,21 @@ def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():
     assert "pass a smaller limit" in out["detail"]
 
 
+def test_the_call_receipt_names_the_route_variant_that_ordered_the_call():
+    import httpx
+
+    from treg import mcp
+
+    from types import SimpleNamespace
+
+    def receipt(headers):
+        reply = SimpleNamespace(response=httpx.Response(200, headers=headers), outcome={})
+        return mcp._call_receipt("treg.people.email.find", reply, mcp._TEAM_SURFACE)
+    assert receipt({"X-Treg-Route-Variant": "default"})["route_variant"] == "default"
+    assert receipt({"X-Treg-Route-Variant": "quality"})["route_variant"] == "quality"
+    assert "route_variant" not in receipt({})
+
+
 def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():
     import httpx
 
