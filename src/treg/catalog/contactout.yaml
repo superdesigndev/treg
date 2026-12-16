@@ -699,6 +699,7 @@ endpoints:
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
 - id: contactout.people.contact.work
+  platform_account: work-email
   added: '2026-09-08'
   domain: contacts
   capability: people.email.find
@@ -965,6 +966,7 @@ endpoints:
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
 - id: contactout.people.enrich.work_email
+  platform_account: work-email
   added: '2026-09-08'
   domain: contacts
   capability: people.enrich
