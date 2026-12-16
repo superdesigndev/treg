@@ -119,8 +119,8 @@ So:
 ## Route variants
 
 A caller may ask for another published order than the default: a route variant, `quality` or
-`cheapest`, written after the endpoint id (`/call/people.email.find:quality`, the MCP `call` tool's
-`endpoint_id` the same way, `treg call people.email.find:quality`) or sent as the header
+`cheapest`, written after the endpoint id (`/call/treg.people.email.find:quality`, the MCP `call` tool's
+`endpoint_id` the same way, `treg call treg.people.email.find:quality`) or sent as the header
 `X-Treg-Route: quality` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
 tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
 "Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
