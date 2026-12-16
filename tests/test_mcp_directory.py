@@ -511,7 +511,7 @@ async def test_team_and_directory_endpoint_details_and_balance_match(clients):
     assert team_balance == directory_balance
 
 
-async def test_routed_catalog_get_keeps_only_measured_plan_latencies_on_both_surfaces(clients, monkeypatch):
+async def test_routed_catalog_get_shows_only_measured_latencies_on_both_surfaces(clients, monkeypatch):
     from treg.api import app
 
     async def get_many(ids):
@@ -522,12 +522,41 @@ async def test_routed_catalog_get_keeps_only_measured_plan_latencies_on_both_sur
     token = clients.headers["X-Treg-Token"]
     args = {"endpoint_id": "treg.people.email.find"}
     async with paired_mcp_session() as client:
-        for path in ("/mcp/", "/mcp/v2/"):
-            out = await _call_tool(client, "catalog_get", args, token, path=path)
-            assert out["endpoint"]["observed"]["p50_ms"] == 75
-            plan = {row["endpoint_id"]: row for row in out["routing"]["plan"]}
-            assert plan["tomba.people.email.find"]["p50_ms"] == 0
-            assert "p50_ms" not in plan["hunter.people.email.find"]
+        out = await _call_tool(client, "catalog_get", args, token, path="/mcp/v2/")
+        assert out["endpoint"]["observed"]["p50_ms"] == 75
+        plan = {row["endpoint_id"]: row for row in out["routing"]["plan"]}
+        assert plan["tomba.people.email.find"]["p50_ms"] == 0
+        assert "p50_ms" not in plan["hunter.people.email.find"]
+        team = await _call_tool(client, "catalog_get", args | {"limit": len(plan)}, token, path="/mcp/")
+        routes = {row["id"]: row for row in team["endpoint"]["routes"]}
+        assert routes.keys() == plan.keys()
+        assert routes["tomba.people.email.find"]["typical_time"] == "0ms"
+        assert "typical_time" not in routes["hunter.people.email.find"]
+
+
+async def test_a_routed_tool_reads_the_same_on_the_team_mcp_and_the_cli(clients):
+    """Every routed id, default and with `limit`: one page, so neither surface can lose a fact the
+    other keeps. Only the call line and the next commands are each surface's own."""
+    from toon_format import decode
+    from treg.domain.catalog import store
+
+    token = clients.headers["X-Treg-Token"]
+    own = {"call", "help", "daily_free"}
+    async with paired_mcp_session() as client:
+        for endpoint_id, ep in store.load().by_id.items():
+            if ep.get("kind") != "routed":
+                continue
+            for limit in (None, 100):
+                extra = {"limit": limit} if limit else {}
+                out = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint_id, **extra}, token, path="/mcp/")
+                page = decode((await clients.get(f"/catalog/endpoints/{endpoint_id}", params=extra,
+                                                 headers={"X-Treg-View": "1"})).json()["text"])
+                rows = {k: [{a: b for a, b in row.items() if b is not None} for row in page[k]]
+                        for k in ("params", "routes", "not_routed") if k in page}
+                assert {k: v for k, v in out["endpoint"].items() if k not in own} == {
+                    k: v for k, v in (page | rows).items() if k not in own}, endpoint_id
+                assert json.loads(out["call_template"])["endpoint_id"].startswith(endpoint_id)
+                assert any("limit=" in hint for hint in out["hints"]) == any("--limit" in h for h in page["help"])
 
 
 async def test_routed_catalog_get_explains_the_ceiling_on_both_surfaces(clients):
@@ -536,13 +565,13 @@ async def test_routed_catalog_get_explains_the_ceiling_on_both_surfaces(clients)
     token = clients.headers["X-Treg-Token"]
     args = {"endpoint_id": "treg.people.email.find"}
     async with paired_mcp_session() as client:
-        await _call_tool(client, "catalog_get", args, token, path="/mcp/")
+        await _call_tool(client, "catalog_get", args, token)
         await A.app.state.endpoint_observation_reader.wait_for_idle()
         team = await _call_tool(client, "catalog_get", args, token, path="/mcp/")
         directory = await _call_tool(client, "catalog_get", args, token)
-    team_hint, = team.pop("hints")
-    directory_hint, = directory.pop("hints")
-    assert team == directory
+    team_hint, *_ = team["hints"]
+    directory_hint, = directory["hints"]
+    assert team["call_template"] == directory["call_template"]
     assert "`call`" in team_hint and "catalog_call_" not in team_hint
     assert "`max_cost_usd`" in team_hint and "X-Treg-Route-Max-Cost" not in team_hint
     assert "`catalog_call_write`" in directory_hint and "catalog_call_read" not in directory_hint

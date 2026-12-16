@@ -126,7 +126,8 @@ and returns one answer. Name a provider only when you need fields or options onl
 - POST what you know about the subject, e.g. `{full_name, domain}` or `{linkedin_url}`. The answer is
   `{output, raw, _treg: {served_by, tried, charged_micro}}`.
 - A miss can be billed, so a routed tool quotes `usd_per_call: null`. `X-Treg-Route-Max-Cost` caps the
-  whole call ($1 by default): set it for bulk runs. `catalog_get` shows the ranked plan and its prices.
+  whole call ($1 by default): set it for bulk runs. `catalog_get` shows its price range and
+  the options only that job has.
 - To page a list, send the answer's `output.next_cursor` back as `cursor` with the same body; `null`
   means it has no more.
 - Filters are best-effort: `_treg.ignored_filters` names one the provider could not apply. Check the

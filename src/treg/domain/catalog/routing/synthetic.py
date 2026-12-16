@@ -56,7 +56,8 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
             and adapters[e["id"]].route and not e.get("status")]
     if len(kids) < 2:
         return None
-    prices = sorted(p for p in ((cost_view(e.get("cost"), e["provider"]) or {}).get("usd") for e in kids) if p is not None)
+    usd = {e["id"]: (cost_view(e.get("cost"), e["provider"]) or {}).get("usd") for e in kids}
+    prices = sorted(p for p in usd.values() if p is not None)
     lo, hi = (prices[0], prices[-1]) if prices else (None, None)
     # A child priced per call bills its provider's answer even when treg judges it a miss and moves
     # on: the caller pays those too. A per-success or per-result child is free on a miss unless its
@@ -120,7 +121,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                  # No single quote is honest when children bill their misses: a $0 floor reads
                  # as "free". Quote nothing.
                  **({"varies": True} if billed_miss else {}),
-                 "note": (_miss_note(len(billed_miss), len(kids), max_usd) if lo is not None else "price unavailable")
+                 "note": (_miss_note(sum(bool(usd[i]) for i in billed_miss), len(kids), max_usd) if lo is not None else "price unavailable")
                          + (". An answer about a company that only has a page on that domain (such as a team "
                             "page on notion.so) counts as not found but is still charged"
                             if lo is not None and _judges_tenants(contract) else "")},

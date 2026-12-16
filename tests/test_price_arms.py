@@ -102,13 +102,14 @@ def _cli_prices(text: str) -> dict[str, str]:
 
 
 def _without_price(answer: dict) -> dict:
-    """The MCP answers with the one field a price arm adds taken out."""
+    """The MCP answers with the printed prices, all a price arm may change, taken out."""
     out = copy.deepcopy(answer)
     for body in out["mcp_search"]:
         for row in body["results"]:
             row.pop("price", None)
     for body in out["mcp_get"]:
-        body["endpoint"].pop("price", None)
+        for shown in (body["endpoint"], *body["endpoint"].get("routes", [])):
+            shown.pop("price", None)
     return {"mcp_search": out["mcp_search"], "mcp_get": out["mcp_get"]}
 
 
