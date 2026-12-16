@@ -486,7 +486,7 @@ async def test_crawl4ai_first_page_is_capped_for_comparison(clients, monkeypatch
     seen = []
     rows = [{"url": f"https://example.com/{index}", "title": str(index)} for index in range(11)]
     monkeypatch.setattr(service, "relay", _relay_by_provider({"crawl4ai": [(200, {
-        "results": rows, "n": 11})]}, seen))
+        "rows": rows, "data": {"n": 11}})]}, seen))
     try:
         response = await clients.post("/web-arena/api/quotes", json={
             "task": "search", "value": "example query", "mode": "battle",
@@ -505,7 +505,7 @@ async def test_crawl4ai_first_page_is_capped_for_comparison(clients, monkeypatch
         assert output["results"] == rows[:10]
         assert output["count"] == 10
         assert len(seen) == 1
-        assert seen[0][2] == {"q": "example query"}
+        assert seen[0][1] == "GET" and seen[0][2] == {"q": "example query"}
     finally:
         get_settings.cache_clear()
 

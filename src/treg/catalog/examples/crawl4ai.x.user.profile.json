@@ -1,52 +1,55 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 630,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 2,
-    "partial": false,
-    "warnings": [
-      "module: x-profile: @NASA · 92326237 followers · 74413 tweets"
-    ]
-  },
-  "recipe": "x-profile",
-  "usage": {
-    "boxes": [
-      "gate",
-      "recipe"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "attempts": 1,
-        "cache": "api",
-        "call": "scrape",
-        "engine": "api",
-        "proxy": "none",
-        "units": 1,
-        "url": "https://api.x.com/…"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 159,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 630,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: x-profile: @NASA · 92326237 followers · 74413 tweets"
+      ]
     },
-    "units": 3
+    "recipe": "x-profile",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "proxy": "none",
+          "units": 1,
+          "url": "https://api.x.com/…"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 159,
+        "search": 3000
+      },
+      "units": 3
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "bio": "Making the seemingly impossible, possible. ✨",
@@ -62,5 +65,10 @@
       "verified": true,
       "website": "http://www.nasa.gov/"
     }
-  ]
+  ],
+  "took_ms": 630,
+  "tool": "x-profile",
+  "usage": {
+    "credits": 0.19
+  }
 }

@@ -33,9 +33,10 @@ from ...infra.money_timing import observe_money
 from ...infra.money_trace import mark_money, money_stage
 from ...infra.structured_logging import get_logger
 from ...models import Org, TagBudget
+from ...timeutil import seconds_to_midnight, utcnow_naive
 from . import allowance as allowance_runtime
 from . import idempotency
-from .intake import CallMeta, TagLimits, _NO_META
+from .intake import CallMeta, END_USER_TAG, TagLimits, _NO_META
 from .resolve import MarketplaceCall
 from .types import ReservationFailed
 
@@ -240,6 +241,10 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
     if not meta.tags:
         return TagLimits(False, False)
     limited = counted = False
+    if meta.end_user_cap_micro is not None:
+        limited = True
+        if add_micro is not None:
+            await _enforce_end_user_spend(caller, meta, db, add_micro)
     dims = budget_policy._budget_dims_of(caller.org)
     for dim in dims:
         val = meta.tags.get(dim)
@@ -304,6 +309,25 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                                 f"(${ledger.usd(spent):g} of ${ledger.usd(cap):g})"),
                 })
     return TagLimits(limited, counted)
+
+
+async def _enforce_end_user_spend(caller: Caller, meta: CallMeta, db: AsyncSession, add_micro: int) -> None:
+    cap = meta.end_user_cap_micro
+    spent = await _tag_usage(ledger.tag_spent_since, db, caller, END_USER_TAG, str(meta.end_user_id),
+                             _day_start_utc())
+    if spent + add_micro > cap:
+        raise ReservationFailed(
+            "end_user_spend_cap_reached", status_code=429,
+            retry_after_s=seconds_to_midnight(utcnow_naive()), detail={
+                "error": "end_user_spend_cap_reached", "spent_micro": spent, "cap_micro": cap,
+                "estimated_cost_micro": add_micro,
+                "message": (f"this call can cost up to {_exact_usd(add_micro)}, which would pass this end "
+                            f"user's spend limit for today ({_exact_usd(spent)} of {_exact_usd(cap)} used)")})
+
+
+def _exact_usd(micro: int) -> str:
+    """Every digit, never an exponent: an end user's limit can be a few micro-dollars."""
+    return "$" + f"{micro / 1_000_000:.6f}".rstrip("0").rstrip(".")
 
 
 async def _tag_usage(read, db: AsyncSession, caller: Caller, dim: str, val: str,
@@ -480,7 +504,7 @@ def _direct_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, allowed: b
     return None
 
 
-_ROUTED_SEGMENT = re.compile(r"r\d+(?:\.\d+)*|v|u")
+_ROUTED_SEGMENT = re.compile(r"r\d+(?:\.\d+)*|v\d*|u")
 
 
 def _routed_chain(call_ref: str | None) -> bool:
@@ -689,6 +713,24 @@ def _note_fast_refusal(org_id: int) -> None:
         pass
 
 
+def _hold_micro(mk: MarketplaceCall) -> int:
+    """What this call's hold takes from the balance, margin applied."""
+    return ledger.with_margin(mk.held_micro)
+
+
+def enforce_cost_ceiling(mk: MarketplaceCall) -> None:
+    """Refuse a call whose hold would exceed the caller's ceiling. Reads nothing but `mk`."""
+    charged = _hold_micro(mk)
+    if mk.max_cost_micro is not None and charged > mk.max_cost_micro:
+        raise ReservationFailed("route_max_cost", status_code=402, detail={
+            "error": "route_max_cost", "endpoint_id": mk.endpoint_id, "provider": mk.provider,
+            "max_cost_micro": mk.max_cost_micro, "estimated_cost_micro": charged,
+            "message": (f"{mk.endpoint_id} would reserve ~${ledger.usd(charged):g} and "
+                        f"the remaining X-Treg-Route-Max-Cost is ${mk.max_cost_micro / 1_000_000:g}; "
+                        "nothing was charged for this attempt. Ask for fewer rows/targets or raise the ceiling."),
+        })
+
+
 async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta = _NO_META,
                             call_ref: str | None = None, *, allow_holdless: bool = False,
                             allow_allowance: bool = False, mark_in_flight: bool = False,
@@ -725,19 +767,12 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         await _holdless_reserve(mk, caller, meta, call_ref)
         return
     mk.holdless, mk.holdless_tags = False, None
-    held = max(mk.estimate_micro, mk.worst_case_micro)
-    charged = ledger.with_margin(held)
+    held = mk.held_micro
+    charged = _hold_micro(mk)
     mk.payer_org_id = caller.org_id
     mk.reserved_micro = max(0, charged)
     mk.reserved_at = time.monotonic()
-    if mk.max_cost_micro is not None and charged > mk.max_cost_micro:
-        raise ReservationFailed("route_max_cost", status_code=402, detail={
-            "error": "route_max_cost", "endpoint_id": mk.endpoint_id, "provider": mk.provider,
-            "max_cost_micro": mk.max_cost_micro, "estimated_cost_micro": charged,
-            "message": (f"{mk.endpoint_id} would reserve ~${ledger.usd(charged):g} and "
-                        f"the remaining X-Treg-Route-Max-Cost is ${mk.max_cost_micro / 1_000_000:g}; "
-                        "nothing was charged for this attempt. Ask for fewer rows/targets or raise the ceiling."),
-        })
+    enforce_cost_ceiling(mk)
     # Read before `reserve_in_transaction`: the insufficient-balance path rolls back, and a lazy
     # attribute load while constructing the refusal would otherwise escape the application session.
     auto_on = bool(caller.org.autotopup_enabled and caller.org.autotopup_consented_at)

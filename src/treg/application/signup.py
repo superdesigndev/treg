@@ -130,17 +130,20 @@ async def find_or_create_user(
 
 def track_signup(
     user: User, created: set[int], method: str, entry_surface: str, *, captcha: str = "",
-    client: str = "browser",
+    client: str = "browser", source: str = "",
 ) -> None:
     """Call only after commit. Existing users (including a concurrent signup's loser) emit nothing.
     `captcha` is the Turnstile outcome of the code request, when the deployment checks one.
     `client` is `cli` (the terminal's email door), `cli_browser` (a browser sign-in that completes a
-    `treg login`) or `browser`."""
+    `treg login`), `cli_github` (`treg login --github`) or `browser`. `source` is the tool that
+    started the signup, when it named itself (`treg login --github --source last30days`)."""
     if user.id in created:
         properties = {"signup_method": method, "entry_surface": analytics.funnel_surface(entry_surface),
                       "client": client}
         if captcha:
             properties["captcha"] = captcha
+        if source:
+            properties["source"] = source
         analytics.capture(user.email, "signup_completed", properties)
 
 
@@ -156,7 +159,7 @@ async def grant_signup_promo_on_proof(user_id: int) -> None:
         org = (await db.execute(
             select(Org).join(Membership, Membership.org_id == Org.id)
             .where(Membership.user_id == user_id, Membership.role == "owner",
-                   Org.demo.is_(False), Org.public_demo.is_(False), Org.suspended.is_(False))
+                   Org.demo.is_(False), Org.suspended.is_(False))
             .order_by(Org.created_at, Org.id).limit(1)
         )).scalar_one_or_none()
         if org is not None:
@@ -172,7 +175,7 @@ async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conve
     Unverified and legacy accounts get no automatic credit. Ads remain per-team and
     independent of eligibility. Demo teams never receive real funding or conversions.
     """
-    if org is None or org.id is None or org.demo or org.public_demo:
+    if org is None or org.id is None or org.demo:
         return
     org_id = org.id
     amount = get_settings().promo_grant_micro

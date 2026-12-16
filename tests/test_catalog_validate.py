@@ -292,6 +292,9 @@ def test_async_descriptor_bounded_by_max_age_may_have_no_failure_word():
     ("max_age", 86401, "async.max_age must be a positive number"),
     ("max_age", True, "async.max_age must be a positive number"),
     ("terminal_on_submission", False, "terminal_on_submission must be true"),
+    ("answered_on_submission", {"path": "status"}, "answered_on_submission requires exactly"),
+    ("answered_on_submission", {"path": "status", "in": []}, "answered_on_submission requires exactly"),
+    ("answered_on_submission", {"path": "a b", "in": ["x"]}, "answered_on_submission requires exactly"),
 ])
 def test_async_descriptor_rejects_invalid_bounds(key, value, message):
     descriptor = _valid_async()
@@ -668,6 +671,16 @@ def test_a_usage_row_declares_the_worst_case_its_hold_covers(mutate, error, warn
     validator.check_cost(cost, "x", errors, warnings, provider="openrouter")
     assert (error is None and errors == []) or any(error in e for e in errors)
     assert any("worst_case" in w for w in warnings) is warned
+
+
+@pytest.mark.parametrize(("provider", "accepted"), [("crawl4ai", True), ("openrouter", False)])
+def test_a_worst_case_stands_on_a_provider_whose_charge_rides_a_header(provider, accepted):
+    cost = {"type": "per_success", "value": 1.76, "worst_case": 50, "currency": "credit", "per": 1,
+            "unit": "call", "source": "observed", "source_url": "https://example.com/pricing",
+            "checked": "2026-12-16", "confidence": "verified"}
+    errors: list[str] = []
+    validator.check_cost(cost, "x", errors, [], provider=provider)
+    assert (not any("worst_case" in e for e in errors)) is accepted
 
 
 def test_flat_price_usage_settlement_is_accepted():
@@ -1735,3 +1748,10 @@ def test_a_soft_parameter_no_contract_filter_reaches_is_a_warning(tmp_path, monk
     validator.check_routing(errors, {"p.x.search": row}, warnings)
     assert errors == [] and warnings == [
         "p.x.search: queryParams.sites is applied: soft but no contract filter maps into it; only catalog get shows it"]
+
+
+def test_an_endpoint_id_cannot_contain_a_colon(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    _entity_row_catalog(tmp_path, "tikhub.google.keywords.ideas:free", "      reserve: {entities: {}}\n")
+    assert validator.main(["tikhub"]) == 1
+    assert "id must not contain ':'" in capsys.readouterr().out

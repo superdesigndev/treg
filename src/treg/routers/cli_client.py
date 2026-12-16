@@ -20,6 +20,7 @@ from fastapi.responses import RedirectResponse
 
 from .. import analytics, client_ip
 from ..application import cli_releases
+from ..config import get_settings
 
 app = APIRouter()
 
@@ -62,6 +63,12 @@ _COMMON = {
     "channel": _text(r"stable|beta"),
 }
 _VERSION_FIELD = _text(r"[A-Za-z0-9._+-]{0,40}")
+
+
+def _cli_version(v):
+    return v if isinstance(v, str) and _VERSION.fullmatch(v) else None
+
+
 # Where a release's files came from, and why the first source failed when it did.
 _DOWNLOAD = {
     "source": _text(r"primary|mirror"),
@@ -72,6 +79,7 @@ _DOWNLOAD = {
 _VOCABULARY: dict[str, dict[str, Any]] = {
     "cli_command_completed": _COMMON | {
         "command": _text(r"[a-z][a-z0-9_]{0,63}"),
+        "alias": _text(r"search"),
         "in_command": _text(r"[a-z][a-z0-9_]{0,63}"),
         "missing_command": _text(r"[a-z][a-z0-9_]{0,63}"),
         "unknown_command": _text(r"[a-z][a-z-]{0,23}"),
@@ -80,7 +88,7 @@ _VOCABULARY: dict[str, dict[str, Any]] = {
         "duration_ms": _int(0, 86_400_000),
         "session": _text(r"[A-Za-z0-9._:-]{1,64}"),
         "agent": _text(r"[a-z0-9-]{1,32}"),
-        "cli_version": lambda v: v if isinstance(v, str) and _VERSION.fullmatch(v) else None,
+        "cli_version": _cli_version,
         "error": _text(r"[A-Za-z0-9_.:-]{1,64}"),
         "status_class": _text(r"[1-5]xx"),
         "tool": lambda v: v if isinstance(v, str) and len(v) <= 128 and _ENDPOINT_ID.fullmatch(v) else None,
@@ -101,6 +109,12 @@ _VOCABULARY: dict[str, dict[str, Any]] = {
         "reason": _text(r"[a-z_]{1,32}"),
         "from_version": _VERSION_FIELD,
         "to_version": _VERSION_FIELD,
+    },
+    "cli_telemetry_cleanup": _COMMON | {
+        "cli_version": _cli_version,
+        "files": _int(0, 10**9),
+        "bytes": _int(0, 10**15),
+        "queue_bytes": _int(0, 10**15),
     },
 }
 
@@ -169,6 +183,13 @@ async def cli_events(request: Request) -> Response:
     for raw in events:
         if cleaned := _clean(raw):
             event, distinct_id, props, timestamp, uuid = cleaned
+            if event == "cli_command_completed":
+                routine = props.get("command") == "call" and props.get("success") is True
+                weight = (analytics.sample_weight(get_settings().cli_call_event_sample_percent)
+                          if routine else 1.0)
+                if weight is None:
+                    continue
+                props["sample_weight"] = weight
             analytics.relay(distinct_id, event, props, timestamp=timestamp, uuid=uuid)
     return Response(status_code=204)
 

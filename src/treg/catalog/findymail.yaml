@@ -394,6 +394,9 @@ endpoints:
     path: /intellimatch/search
     name: "Start a natural-language company/contact search (async)"
     summary: "Describe the companies or contacts you want in plain language and start a background job that builds the list"
+    resource_ownership:
+      returns:
+        - {kind: intellimatch, path: hash}
     input:
       body:
         query: {type: string, required: true, note: "plain-language description of the target list", example: "Series A fintech startups in the US using Stripe"}
@@ -424,6 +427,8 @@ endpoints:
     path: /intellimatch/status
     name: "Check an async search job's progress"
     summary: "Progress of a natural-language search job — status plus processed, pending and failed job counts"
+    resource_ownership:
+      requires: {kind: intellimatch, param: hash}
     input:
       queryParams:
         hash: {type: string, required: true, note: "the hash returned by findymail.intellimatch.search", example: "doesnotexist"}
@@ -447,6 +452,8 @@ endpoints:
     path: /intellimatch/data
     name: "Read an async search job's results"
     summary: "Paginated records produced by a completed natural-language search job"
+    resource_ownership:
+      requires: {kind: intellimatch, param: hash}
     input:
       queryParams:
         hash: {type: string, required: true, note: "the hash returned by findymail.intellimatch.search", example: "abc123"}

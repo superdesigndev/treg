@@ -47,6 +47,7 @@ endpoints:
 
   - id: justoneapi.tiktok.user.videos
     capability: tiktok.user.videos
+    people_data: true
     platform: tiktok
     scope: any_account
     method: GET
@@ -147,7 +148,11 @@ endpoints:
       per: 1
       unit: call
       note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
-    miss: {when: [{path: response.data.aweme_list, op: present}, {path: response.data.aweme_list, op: empty}]}
+    # TikTok search can return hits in search_item_list alongside an empty aweme_list.
+    miss:
+      when:
+        - {any: [{path: response.data.search_item_list, op: absent}, {path: response.data.search_item_list, op: empty}]}
+        - {any: [{path: response.data.aweme_list, op: absent}, {path: response.data.aweme_list, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.tiktok.search.videos.json
@@ -185,6 +190,7 @@ endpoints:
 
   - id: justoneapi.xiaohongshu.note.detail
     capability: xiaohongshu.note.detail
+    people_data: true
     platform: xiaohongshu
     scope: any_account
     method: GET

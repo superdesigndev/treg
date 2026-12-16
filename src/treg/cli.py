@@ -421,10 +421,18 @@ def _show(resp: httpx.Response) -> None:
         sys.exit(1)
 
 
+def _is_hold(headers) -> bool:
+    """Whether an async answer's cost header is a hold awaiting settlement. One the provider
+    finished or never started (no `X-Treg-Reserved-Micro`) is settled: its cost is a charge. A
+    replay does not say which it was, so it keeps the cautious word."""
+    return bool(headers.get("X-Treg-Async")
+                and (headers.get("X-Treg-Reserved-Micro") or headers.get("X-Treg-Idempotent-Replay")))
+
+
 def _show_charge_line(resp: httpx.Response) -> None:
     """The bill for a metered call, on stderr, next to the answer. Async submissions are the one
-    exception: their cost header is a hold pending terminal settlement, so say `reserved` rather
-    than falsely claiming the ceiling was charged. `X-Treg-Call-Id` is the record to quote; neither
+    exception: while `_is_hold`, their cost header is pending terminal settlement, so say `reserved`
+    rather than falsely claiming the ceiling was charged. `X-Treg-Call-Id` is the record to quote; neither
     field is in the provider body, which is all stdout carries. Silent for an unmetered call (no
     header) — a team's own key is never billed — and for every non-call response."""
     headers = getattr(resp, "headers", {}) or {}
@@ -432,12 +440,12 @@ def _show_charge_line(resp: httpx.Response) -> None:
     cost = headers.get("X-Treg-Original-Cost-Micro") or headers.get("X-Treg-Cost-Micro")
     if cost is None:
         return
-    asynchronous = bool(headers.get("X-Treg-Async"))
+    held = _is_hold(headers)
     line = (f"treg: reserved up to ${int(cost) / 1_000_000:g} for async settlement"
-            if asynchronous else f"treg: charged ${int(cost) / 1_000_000:g}")
+            if held else f"treg: charged ${int(cost) / 1_000_000:g}")
     if headers.get("X-Treg-Idempotent-Replay"):
         line += (" by the original call (this is a replay — nothing new reserved)"
-                 if asynchronous else " by the original call (this is a replay — nothing new charged)")
+                 if held else " by the original call (this is a replay — nothing new charged)")
     if call_id := headers.get("X-Treg-Call-Id"):
         line += f" · call id {call_id}"
     print(line, file=sys.stderr)
@@ -446,6 +454,25 @@ def _show_charge_line(resp: httpx.Response) -> None:
     elif upstream_failed := headers.get("X-Treg-Upstream-Failed"):
         print(f"treg: the provider reported this request as failed ({upstream_failed}); "
               "the body carries no result", file=sys.stderr)
+
+
+def _show_call_guidance(resp: httpx.Response) -> None:
+    headers = getattr(resp, "headers", {}) or {}
+    empty = headers.get("X-Treg-Result-State") == "empty"
+    if empty:
+        print("treg: the provider returned no match.", file=sys.stderr)
+    if routed := headers.get("X-Treg-Routed-Tool"):
+        if empty:
+            line = (f"if other providers are acceptable, check `treg catalog get {routed}` for its "
+                    f"inputs, then call {routed} to try other providers automatically.")
+        elif resp.status_code >= 400:
+            reason = "rate-limited" if resp.status_code == 429 else "unavailable"
+            line = (f"the provider is {reason}. Check `treg catalog get {routed}` for its inputs, "
+                    f"then call {routed} for automatic fallback.")
+        else:
+            line = (f"{routed} does this job and picks the provider, with fallback; "
+                    "prefer it unless you need options only this provider has.")
+        print(f"treg: {line}", file=sys.stderr)
 
 
 def _show_hint_line(resp: httpx.Response) -> None:
@@ -457,9 +484,7 @@ def _show_hint_line(resp: httpx.Response) -> None:
     kind = headers.get("X-Treg-Hint")
     if kind is None and headers.get("X-Treg-Review") == "requested":
         kind = "review"
-    if routed := headers.get("X-Treg-Routed-Tool"):
-        print(f"treg: {routed} does this job and picks the provider, with fallback; "
-              "prefer it unless you need options only this provider has.", file=sys.stderr)
+    _show_call_guidance(resp)
     if not call_id:
         return
     if kind == "review":
@@ -520,6 +545,7 @@ def _show_failure_diagnostics(resp: httpx.Response) -> None:
     if resp.status_code == 401 and not relayed and os.environ.get("TREG_TOKEN"):
         print("treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key",
               file=sys.stderr)
+    _show_call_guidance(resp)
 
 
 def _as_list(resp: httpx.Response) -> list[dict]:
@@ -2547,9 +2573,10 @@ from .domain.asynctasks import poll_command as _async_poll_command  # noqa: E402
 from .domain.asynctasks import poll_inputs as _async_poll_inputs  # noqa: E402
 from .domain.asynctasks import shown as _shown  # noqa: E402
 from .domain.asynctasks import classify_terminal as _classify_terminal  # noqa: E402
+from .domain.asynctasks import terminal_status as _terminal_status  # noqa: E402
+from .domain.asynctasks import answered_on_submission as _answered_on_submission  # noqa: E402
 from .domain.asynctasks import finished_on_submission as _finished_on_submission  # noqa: E402
 from .domain.asynctasks import max_age as _async_max_age  # noqa: E402
-from .domain.asynctasks import json_path as _json_path  # noqa: E402
 from .domain.asynctasks import is_pending_response as _is_pending_response  # noqa: E402
 
 
@@ -2577,6 +2604,10 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
         submitted = submission.json()
     except ValueError:
         return {"code": 1, "error": "the async submission response is not JSON"}
+    if (answered := _answered_on_submission(descriptor, submitted)) is not None:
+        # The provider started no job (Apollo's `not_attempted` or `skipped` phone lookup): its
+        # answer is the terminal one, and the id beside it names nothing to poll.
+        return {"code": 0, "response": submission, "status": answered}
     try:
         # The server's own reading of the submission: task id, and for dynamic polling an https
         # URL on the descriptor's allow-list - the same rule the settlement worker applies.
@@ -2650,7 +2681,7 @@ def await_async_task(descriptor: dict, submission: httpx.Response, call_fn, cloc
             except ValueError:
                 return {"code": 3, "task_id": str(task_id), "recovery": recovery,
                         "error": "a polling response was not JSON"}
-        status = str(_json_path(terminal, descriptor["status"]["path"]))
+        status = _terminal_status(descriptor, terminal)
         outcome = _classify_terminal(descriptor, terminal)
         if outcome == "success":
             result = {"code": 0, "task_id": str(task_id), "recovery": recovery,
@@ -2706,8 +2737,8 @@ def _call_envelope(response: httpx.Response, content_type: str) -> dict:
     if call_id := headers.get("X-Treg-Call-Id"):
         meta["call_id"] = call_id
     if (cost := headers.get("X-Treg-Cost-Micro")) is not None:
-        # An async submission's cost header is a hold pending settlement, not a charge.
-        meta["reserved_micro" if headers.get("X-Treg-Async") else "charged_micro"] = int(cost)
+        # A pending async submission's cost header is a hold, not a charge.
+        meta["reserved_micro" if _is_hold(headers) else "charged_micro"] = int(cost)
     if headers.get("X-Treg-Idempotent-Replay"):
         meta["replay"] = True
     if upstream_failed := headers.get("X-Treg-Upstream-Failed"):
@@ -2720,6 +2751,8 @@ def _call_envelope(response: httpx.Response, content_type: str) -> dict:
         meta["async"] = True
     if kind := headers.get("X-Treg-Hint"):
         meta["hint"] = kind
+    if headers.get("X-Treg-Result-State") == "empty":
+        meta["result_state"] = "empty"
     if routed := headers.get("X-Treg-Routed-Tool"):
         meta["routed_alternative"] = routed
     return {"result": result, "_treg": meta}
@@ -2918,7 +2951,9 @@ def cmd_call(args, cfg) -> None:
             submitted = None
         task_id, recovery = None, ""
         try:
-            extracted = _extract_submission(descriptor, submitted) if submitted is not None else None
+            extracted = (_extract_submission(descriptor, submitted)
+                         if submitted is not None
+                         and _answered_on_submission(descriptor, submitted) is None else None)
         except _AsyncExtractionError:
             extracted = None
         if extracted is not None:
@@ -2932,8 +2967,9 @@ def cmd_call(args, cfg) -> None:
             print(f"async task submitted: {_shown(task_id)}", file=sys.stderr)
             if recovery:
                 print(f"resume: {recovery}", file=sys.stderr)
-        if reserved := submission.headers.get("X-Treg-Cost-Micro"):
-            print(f"async task reservation: ${int(reserved) / 1_000_000:g}", file=sys.stderr)
+        if cost := submission.headers.get("X-Treg-Cost-Micro"):
+            label = "reservation" if _is_hold(submission.headers) else "charged"
+            print(f"async task {label}: ${int(cost) / 1_000_000:g}", file=sys.stderr)
         try:
             outcome = await_async_task(
                 descriptor, submission, call_fn, _CliAwaitClock(), getattr(args, "timeout", None)
@@ -7030,7 +7066,8 @@ def build_parser() -> argparse.ArgumentParser:
     cn = cnp.add_subparsers(dest="sub", required=False, metavar="<subcommand>")
     mk(cn, "ls", "List connections with health + expiry.", "treg connections ls").set_defaults(fn=cmd_connections_ls)
     _connect_args(mk(cn, "connect", "Connect a provider: browser OAuth consent — or a pasted API key for key-based providers.",
-                     "treg connections connect --provider google-search-console          # treg's app, read scope",
+                     "treg connections connect --provider google-search-console          # treg's app, the provider's default capability",
+                     "treg connections connect --provider google-search-console --capability read   # read-only",
                      "treg connections connect --provider google-search-console --capability write",
                      "treg connections connect --provider hunter                         # a key: prompts, input hidden",
                      "echo \"$HUNTER_KEY\" | treg connections connect --provider hunter --key-stdin   # agents/CI",

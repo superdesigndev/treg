@@ -33,7 +33,7 @@ from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import ArchiveKey, ArchiveSnapshot
-from treg.routers import call as call_routes
+from treg.application.call import run as call_run
 
 EP = "tikhub.tiktok.video.comments"
 PLATFORM_KEY = "PLATFORM-TIKHUB-KEY-abc123"
@@ -412,27 +412,125 @@ class TestEvidenceModuleDirectly:
         assert not was_redacted
 
 
-# ---- answers that are not errors ----------------------------------------------------------------
 META_EP = "meta-ad-library.meta-ads.library.search"
 META_TOKEN = "EAAGm0PX4ZCpsBAteamOwnAdLibraryToken42"
 META_QUERY = {"search_terms": "coffee", "ad_reached_countries": '["US"]', "fields": "id,page_name"}
 
 
-def _vendor(monkeypatch, answer, *, content_type: str = "application/json",
+def _vendor(monkeypatch, answer, *, status: int = 200, content_type: str = "application/json",
             headers: dict | None = None) -> list[httpx.Request]:
     """The real relay against a stand-in vendor: treg injects the credential the way it does in
-    production, and `answer(request)` builds the 200 body from the request the vendor received."""
+    production, and `answer(request)` builds the response body from the request the vendor received."""
     seen: list[httpx.Request] = []
 
     def upstream(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, stream=httpx.ByteStream(answer(request)),
+        return httpx.Response(status, stream=httpx.ByteStream(answer(request)),
                               headers={"content-type": content_type, **(headers or {})})
 
     monkeypatch.setattr(A.app.state, "http", AsyncClient(transport=httpx.MockTransport(upstream)))
     return seen
 
 
+def _compressing_vendor(monkeypatch, key: str) -> list[httpx.Request]:
+    """A vendor that answers 400 echoing the credential, compressed with the first coding the
+    request offers: br as bytes the scan cannot read, gzip, or identity."""
+    def rejected(request: httpx.Request) -> httpx.Response:
+        body = json.dumps({"error": {"message": "Invalid parameter", "echo": key}}).encode()
+        offered = request.headers.get("accept-encoding", "")
+        if "br" in offered:
+            body, encoding = b"\x8b\x00not-gzip", "br"
+        elif "gzip" in offered:
+            body, encoding = gzip.compress(body), "gzip"
+        else:
+            encoding = "identity"
+        return httpx.Response(400, stream=httpx.ByteStream(body), headers={
+            "content-type": "application/json", "content-encoding": encoding})
+
+    seen: list[httpx.Request] = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return rejected(request)
+
+    monkeypatch.setattr(A.app.state, "http", AsyncClient(transport=httpx.MockTransport(upstream)))
+    return seen
+
+
+OWN_TOOL_KEY = "own-tool-graph-token-Q7"
+
+
+async def _own_tool(clients: AsyncClient, *, with_key: bool = True) -> None:
+    bindings = []
+    if with_key:
+        secret = (await clients.post("/secrets", json={"name": "graph-key", "value": OWN_TOOL_KEY})).json()
+        bindings = [{"secret_id": secret["id"], "injector": "env", "location": "header",
+                     "name": "Authorization", "format": "Bearer {secret}"}]
+    r = await clients.post("/tools", json={
+        "name": "graph-tool", "base_url": "https://graph.facebook.com", "bindings": bindings})
+    assert r.status_code in (200, 201), r.text
+
+
+@pytest.mark.parametrize("accept_encoding, sent_encoding", [
+    ("gzip, deflate, br, zstd", "gzip, deflate"),
+    ("br", "identity"),
+    ("identity", "identity"),
+])
+async def test_own_tool_with_a_key_asks_only_for_codings_the_error_scan_reads(
+    clients: AsyncClient, monkeypatch, accept_encoding, sent_encoding,
+):
+    await _own_tool(clients)
+    seen = _compressing_vendor(monkeypatch, OWN_TOOL_KEY)
+    r = await clients.post("/call/graph-tool/v25.0/act_123/campaigns", json={"name": "test"},
+                           headers={"accept-encoding": accept_encoding})
+    (sent,) = seen
+    assert sent.headers["accept-encoding"] == sent_encoding
+    assert r.status_code == 400
+    assert r.json() == {"error": {"message": "Invalid parameter", "echo": "***"}}
+
+
+async def test_own_tool_without_a_key_relays_the_callers_codings(clients: AsyncClient, monkeypatch):
+    await _own_tool(clients, with_key=False)
+    seen = _compressing_vendor(monkeypatch, OWN_TOOL_KEY)
+    await clients.post("/call/graph-tool/v25.0/act_123/campaigns", json={"name": "test"},
+                       headers={"accept-encoding": "gzip, deflate, br, zstd"})
+    (sent,) = seen
+    assert sent.headers["accept-encoding"] == "gzip, deflate, br, zstd"
+
+
+async def test_unmarked_catalog_own_key_asks_only_for_codings_the_error_scan_reads(
+    clients: AsyncClient, monkeypatch,
+):
+    monkeypatch.setattr(archive, "recording", lambda: False)
+    await clients.post("/secrets", json={"name": "tikhub", "value": "OWN-TIKHUB-KEY-77"})
+    seen = _compressing_vendor(monkeypatch, "OWN-TIKHUB-KEY-77")
+    r = await clients.get(f"/call/{EP}", params={"aweme_id": "1"},
+                          headers={"accept-encoding": "gzip, deflate, br, zstd"})
+    (sent,) = seen
+    assert sent.headers["accept-encoding"] == "gzip, deflate"
+    assert r.status_code == 400
+    assert r.json() == {"error": {"message": "Invalid parameter", "echo": "***"}}
+
+
+@pytest.mark.parametrize("endpoint", ["meta-ads.x.campaign-create", "meta-ads.x.adset-create"])
+async def test_catalog_own_key_asks_only_for_codings_the_error_scan_reads(
+    clients: AsyncClient, monkeypatch, endpoint,
+):
+    secret = await clients.post("/secrets", json={
+        "name": "meta-ads", "kind": "oauth", "value": json.dumps({"access_token": META_TOKEN}),
+    })
+    assert secret.status_code == 200, secret.text
+    seen = _compressing_vendor(monkeypatch, META_TOKEN)
+    r = await clients.post(f"/call/{endpoint}", params={"ad_account_id": "act_123"},
+                           json={"name": "test"}, headers={"accept-encoding": "gzip, deflate, br, zstd"})
+    (sent,) = seen
+    assert sent.headers["authorization"] == f"Bearer {META_TOKEN}"
+    assert sent.headers["accept-encoding"] == "gzip, deflate"
+    assert r.status_code == 400
+    assert r.json() == {"error": {"message": "Invalid parameter", "echo": "***"}}
+
+
+# ---- answers that are not errors ----------------------------------------------------------------
 def _json_escaped(document: dict) -> bytes:
     """JSON the way Graph writes it: every `/` escaped as `\\/`."""
     return json.dumps(document).replace("/", "\\/").encode()
@@ -474,7 +572,7 @@ def _timed_delivery(monkeypatch) -> dict:
     """When the answer's headers can go out (the call returns) and when its first chunk is handed
     on to the caller."""
     marks: dict[str, float] = {}
-    real = call_routes.execute_call
+    real = call_run.execute_call
 
     async def timed(context, client):
         out = await real(context, client)
@@ -488,7 +586,7 @@ def _timed_delivery(monkeypatch) -> dict:
         out.body_stream = marked()
         return out
 
-    monkeypatch.setattr(call_routes, "execute_call", timed)
+    monkeypatch.setattr(call_run, "execute_call", timed)
     return marks
 
 
@@ -652,7 +750,7 @@ class TestAnswersAreMaskedToo:
     ):
         """A row not marked `echoes_credential` is relayed as on main: nothing held, searched or
         rewritten, so even a key it quotes passes, and its headers and first chunk go out before
-        the provider has sent the rest. The request keeps the caller's `Accept-Encoding`."""
+        the provider has sent the rest. The request keeps the caller's readable codings."""
         assert (await clients.post("/secrets", json={"name": "tikhub", "value": "OWN-TIKHUB-KEY"})).status_code == 200
         chunks = [b"ID3\x04first-frame", b"token=OWN-TIKHUB-KEY ", b"last-frame"]
         stream = _SlowStream(chunks, delay=0.2)
@@ -667,7 +765,7 @@ class TestAnswersAreMaskedToo:
         r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"accept-encoding": "gzip, br"})
         assert r.status_code == 200 and r.content == b"".join(chunks)
         assert marks["headers"] < stream.marks["last"] and marks["first_chunk"] < stream.marks["last"]
-        assert seen[0].headers["accept-encoding"] == "gzip, br"
+        assert seen[0].headers["accept-encoding"] == "gzip"
 
     async def test_an_unflagged_long_lived_stream_is_untouched(self, clients: AsyncClient, monkeypatch):
         """An event stream that stays open: its first event reaches the caller while the provider
@@ -684,7 +782,7 @@ class TestAnswersAreMaskedToo:
 
         monkeypatch.setattr(A.app.state, "http", AsyncClient(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, stream=Open(), headers={"content-type": "text/event-stream"}))))
-        real = call_routes.execute_call
+        real = call_run.execute_call
 
         async def watched(context, client):
             out = await real(context, client)
@@ -697,7 +795,7 @@ class TestAnswersAreMaskedToo:
             out.body_stream = noting()
             return out
 
-        monkeypatch.setattr(call_routes, "execute_call", watched)
+        monkeypatch.setattr(call_run, "execute_call", watched)
         call = asyncio.create_task(clients.get(f"/call/{EP}?aweme_id=7"))
         try:
             # Handed on while the provider still holds the stream open: nothing waits for its end.

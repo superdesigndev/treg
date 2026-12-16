@@ -102,6 +102,9 @@ Check:
 
 - The search bots, not the training bots. OAI-SearchBot, Claude-SearchBot and PerplexityBot decide whether you can be cited. GPTBot and ClaudeBot are for training.
 - The audit fetched pages from your computer. Only Googlebot is confirmed from Google’s side, by Search Console. A firewall can still block the others.
+- If your site sits behind Cloudflare, open its AI bot settings. It can add lines to robots.txt that you did not write.
+- A live test. Ask ChatGPT, with web search, to open one of your pages and quote its headline. On 7 Dec it opened ours in three runs of three. A pass shows that a reader’s request gets through. It does not show that the search bot has stored the page.
+- The words must be in the page before any script runs. Ours were. The headline is split across tags, so a plain search of the HTML for it found nothing: strip the tags before you look.
 - In Search Console, open Settings and look at “Search generative AI”. It must say included. Claude cannot read this setting.
 - Ten fixes, ranked. Ask for a longer list and you get a hundred small ones and fix none.
 
@@ -174,6 +177,8 @@ Check:
 - The same keyword can show two volumes. Ours showed 74,000 in one file and 90,500 in the other, from two endpoints of one provider. Both are estimates.
 - “Could honestly write about” is the filter that matters. Ten is plenty.
 
+One competitor in depth. When one site on the list keeps beating you, study it alone. REA for SEO ({BASE}/rea-seo) is our open-source skill for that: you name the company, and it splits its Google visits by keyword and by page, shows how those pages are built, checks which AI answers name it, and ends with the moves to copy. We ran it on Lovable on 2 Dec 2026. Its guides had gone from none in January to 87, and they brought an estimated fifth of its Google visits. Type: `Set up treg with {BASE}/llms.txt, then follow {BASE}/skills/rea-seo/SKILL.md to reverse engineer [competitor]'s SEO and AI answers.` It quotes each price before it spends and stops at $8 unless you change the cap.
+
 Next: Step 6 picks one of the ten.
 
 treg does: The keywords a domain ranks for, with position and volume.
@@ -200,20 +205,28 @@ questions. Cap $1.
 
 Then: "Read site.md and ai-answers.md. Using treg, ask ChatGPT three times, US, with web search: what is my brand and who is it for? Use the brand and site in site.md. Add a section to ai-answers.md: what it said, anything wrong or out of date compared with site.md, and the page each wrong fact came from. Cap $0.05."
 
-You get: ai-answers.md. Ours held 30 answers, in 13 minutes, for $0.08. The brand check added three more for under a cent.
+Then: "Read site.md and ai-answers.md. Using treg, ask each of the ten questions to ChatGPT once more, US, with web search, through a provider that returns the web searches ChatGPT ran. Save every search. Then get the Google US results for the five searches closest to what I sell, and say whether my site is in the top ten for each. Save searches.md: the search, the question it came from, who ranks first, and my position or "not there". For each one I am missing, name the page of mine that should cover it. Suggest no new pages. Cap $0.30."
+
+You get: ai-answers.md. Ours held 30 answers, in 13 minutes, for $0.08. The brand check added three more for under a cent. The search check, run on 7 Dec, saved searches.md in seven minutes for $0.05.
 
 Check:
 
 - Three runs, not one. The same question names different brands each time. Count runs, not a single answer.
+- Three runs is still a small sample. On 7 Dec we asked two of the ten questions 20 times each. The leaders held: at least four of the top five brands at 20 runs had already shown in three. The rest did not. One brand named in all 20 answers had shown in one of three, and four brands named in six to eight of 20 had not shown at all. For the two questions closest to a sale, ask 20 times and write “named in x of 20”. Ours cost $0.11.
 - Read the questions before you trust the result. If they sound like your homepage, rewrite them.
 - The cited pages are your to-do list. Most of ours were comparison lists on other sites.
-- This is ChatGPT only. Engines disagree with each other. Google shows its own AI numbers in Search Console, by page and with no queries.
+- This is ChatGPT only. Engines disagree with each other. Google shows its own AI numbers in Search Console: impressions and, since 1 Dec 2026, clicks, by page. Queries appear only as groups, on the Insights page, and that card is still rolling out.
+- Cited, named and visited are three results. Your page in the sources is not your brand in the answer, and neither one is a visit. SE Ranking (https://www.youtube.com/watch?v=6yT7lke6rww) tracked a brand it had invented for six months: about 177,000 citations, and one recorded visit. Count each apart.
 - One screenshot of one answer proves nothing, yours or anyone else’s. Ask for the before, and for three runs.
 - Telling the chatbot it is wrong changes nothing for the next person. Fix the page it read.
 
 The brand check. Asked by name, ChatGPT knew us in all three runs and described us the same way each time. Asked without the name, it never brought us up. One figure was out of date, and it came from another site’s article about us. A second figure looked wrong and was not: our own site.md was the stale one.
 
 What moves it. No AI company publishes formatting advice for being cited; their pages cover crawler access only. Google says AI search is still search. Practitioners who report progress say it came from other sites: comparison pages, directories and review listings that name you. Check the answer again after each change, or you will never know.
+
+The searches behind the answer. ChatGPT turns a question into its own searches, and what those searches find shapes the answer. Ours ran 26 for the ten questions, two to four each: long strings of keywords that no person would type. We checked five on Google and were in the top ten for none. A Reddit thread ranked first for one of them. Three things to check. The first provider Claude tried returned an empty list of searches and the second returned them, so read searches.md before you trust it. Two providers gave different first pages for the same search, so a position is one reading. And a search you are missing goes into a page you already have, in step 8. Never a new page for each search: step 7 says why.
+
+All four engines. This step asks ChatGPT only. If it never names you, find out whether that holds everywhere. The AEO workflow ({BASE}/aeo) is our open-source prompt for that: it starts from what buyers search, asks ChatGPT, Gemini, Perplexity and Google's AI Mode, and lists the sites their answers cite. It stops for your decision between steps, and its own cost card estimates about $0.31 a run.
 
 Next: Keep the ten questions. You ask the same ten again in step 11.
 
@@ -316,6 +329,7 @@ Check:
 - Add only. The worst story we read was an agent that replaced three live articles with stubs and reported success.
 - The dates. Compare the fall with Google’s published list of ranking updates before you rewrite anything.
 - A page that still ranks: leave it alone.
+- Your own pages cited in ai-answers.md come first. Vendors that track citations report that cited pages were changed more recently than pages that only rank. Change what the page says, never only its date.
 - No decay threshold is standard. “Fell most in clicks” is our choice.
 
 Next: Make the edits yourself. Write the date and the page in log.md.
@@ -380,6 +394,7 @@ Check:
 - Ask Claude to check the served page, not its own report of what it did.
 - Not indexed after a few days is normal. A sitemap does not make Google index a page.
 - To ask Google to look, use Request indexing in Search Console, by hand. Google’s Indexing API is only for job postings and livestreams.
+- Search for the page’s address on Bing as well. Step 2 checked that Bingbot is allowed; this checks that it came.
 - IndexNow tells Bing and others about a new page. Google does not take part.
 - Before you publish, search the page’s keyword signed out and save what Google’s AI answer says and links to, with the date. Do the same a week after. Without the first one you cannot say anything changed.
 
@@ -417,6 +432,8 @@ Check:
 - A verdict against the whole site, not only the page. Ours: a page that held steady while the site grew had lost ground.
 - New pages have no before. Note their first 28 days and compare the next 28.
 - Sales and signups per landing page, not impressions. Impressions at position 60 are not progress, and Google’s own advice for AI search is to measure what visitors do.
+- Three AI numbers, kept apart: your page cited, your brand named, and visits. Search Console now shows the clicks from Google’s AI answers by page.
+- For each question that still does not name you, say what is missing: a page (steps 6 and 7), a mention on a page the answer cites (step 12), or a wrong fact (the brand check in step 5).
 - Ask new customers how they found you, with “an AI assistant” as one of the answers. No report shows it.
 - If nothing moves after the page work is done, the gap is reputation: other sites that mention you. Step 12 is where that starts.
 
@@ -432,7 +449,7 @@ Step 12 · Mentions · Run 30 Nov · $0
 
 Symptom: The site is clean, the pages are written, and traffic still does not move.
 
-You have: ai-answers.md from step 5.
+You have: ai-answers.md from step 5, and searches.md if you ran its search check.
 
 Type this:
 
@@ -450,12 +467,22 @@ You get: mentions.md: the ten pages ChatGPT leans on, how to get onto each, and 
 Check:
 
 - Who runs each list. Ours were all competitors’ own blogs. Look for independent lists, directories and review sites too.
+- Which pages to ask first: one cited in two or more runs, and a review before a “best” list. In SE Ranking’s six-month test (https://www.youtube.com/watch?v=6yT7lke6rww), answers that cited a list named the brand 14% of the time, and answers that cited a review about 42%.
+- Two cited pages for one question, not one. In the same test the brand was named in 16% of answers that cited an outside article about it and 0.29% of those that cited none. They ran the outside sites themselves, so it shows what AI does with coverage, not how hard coverage is to earn.
 - Every [NEED]. Ours wanted the sender’s name, a price and a page to link to. A pitch with a guessed fact is worse than none.
 - The link text is your name or your address. Google lists keyword links in articles and press releases sent to other sites as link spam.
 - Never pay for a mention or ask friends to post one. Google’s spam policy names both paid links and attempts to manipulate AI answers.
 - Measure it. Ask step 5’s ten questions before you send, and again a month later.
 
+Then: "Read ai-answers.md and the Google results saved for searches.md. List every Reddit thread and YouTube video in either, and where each appeared. Using treg, read up to three of the Reddit threads with their comments. Save community.md: each thread's title, whether it still takes comments, what it says about my brand or my kind of product, and that subreddit's rule on self-promotion. Pick the one thread where I could most honestly help and draft a reply that answers the question and says who I am. Post nothing. Cap $0.10."
+
+Reddit and video. ChatGPT cited no Reddit thread and no video in our 30 answers. Google’s results for the five searches in searches.md held two threads and one video, so the second prompt reads both. On 7 Dec it took two and a half minutes and one cent. Both threads still took comments. One asked about our kind of product, in a community whose rule allows some self-promotion, and Claude drafted a reply that opens by saying who we are. The other community’s rule generally prohibits it, so we left that thread alone. Read the rule on the community’s own page before you post, and open the thread first: Reddit counted 13 comments on ours and only three could be read. SE Ranking (https://www.youtube.com/watch?v=reOltoeO_zU) tracked 482 Reddit posts that AI answers cited over three months. None had zero comments, and the 42 that showed in every check were cited about 52 times more than posts that showed once. One reply, from your own account, with your name on it. No bought threads and no second accounts.
+
+Skip these. Bought mentions and staged forum threads. “Independent” review sites that you run yourself. Your own “best” list with yourself in first place. Links bought to raise a score with AI crawlers: a practitioner who promoted it (https://www.youtube.com/watch?v=eIZ2BCI1pTM), then tested it for several months, now says it matters far less than he thought. A visibility dashboard: its score is a sample of someone else’s questions. Yours are in step 5.
+
 Other honest routes. Answer journalists and podcast hosts who ask for sources in your field. Publish one number from your own customers that others can quote. Add an About page that says who you are; step 2 showed we had none. A press release is a document for journalists. Nobody has shown that it teaches an AI anything.
+
+More than ten pages. Two of our open-source skills widen this step. The AEO workflow ({BASE}/aeo) finds the sites four AI engines cite and the people behind them. REA for SEO ({BASE}/rea-seo) does the same for a company that is already named: in our Lovable run on 2 Dec 2026, 56 of the 113 sources ChatGPT listed were review and "best" lists. Those lists are where a pitch belongs.
 
 Next: Send the three yourself. Write the date in log.md.
 
@@ -470,7 +497,7 @@ Read on 27 Nov 2026 from each provider's own pages. We ran the first and last ro
 | Way | What you get | Cost | The catch |
 |---|---|---|---|
 | Google Search Console | Your own queries, pages, clicks and index status | Free | Your site only. Nothing about anyone else |
-| Search Console’s AI report | Impressions in AI Overviews and AI Mode, by page | Free | No queries, no clicks. Read it in the browser |
+| Search Console’s AI report | Impressions and, since 1 Dec 2026, clicks in AI Overviews and AI Mode, by page | Free | Queries only as groups, in a card that is still rolling out. Read it in the browser |
 | Ahrefs’ hosted connector | Rankings, keywords and backlinks for any site | A paid plan, Lite or higher | Each call spends API units |
 | Semrush’s hosted connector | Keywords, rankings and competitors | Plans that include 50,000 API units | Units refresh on renewal |
 | DataForSEO directly | Keywords, results, rankings and backlinks | Pay as you go, $50 minimum top-up | Its Google result links came back as redirects in our run |
@@ -479,6 +506,17 @@ Read on 27 Nov 2026 from each provider's own pages. We ran the first and last ro
 Rule: Search Console first. Pay only for data about sites that are not yours.
 
 ## Claude Code skills and connectors for SEO, and what each needs from you
+
+Two are ours. Both are open source and run on treg.to, and each does one job from this playbook in more depth than a single step can.
+
+| Ours | What it does | What you bring | Where it fits |
+|---|---|---|---|
+| REA for SEO ({BASE}/rea-seo) | You name a company. It pulls that company’s Google traffic, keywords, pages, links and AI answers, shows which pages bring the visits, and ends with the moves to copy, each with a prompt | A company name. It quotes each price before it spends and stops at a cap you set, $8 unless you change it | After step 4, when one competitor is worth a full study |
+| The AEO workflow ({BASE}/aeo) | Four steps in one prompt: what buyers ask, which brands ChatGPT, Gemini, Perplexity and Google’s AI Mode recommend, the sites those answers cite, and the people behind those sites | Your product. Its own cost card estimates about $0.31 a run | With steps 5 and 12. Step 5 asks ChatGPT only; this asks four engines |
+
+To run the first, type: `Set up treg with {BASE}/llms.txt, then follow {BASE}/skills/rea-seo/SKILL.md to reverse engineer [company]'s SEO and AI answers.` The second is one prompt you copy from its page. Neither changes your site.
+
+The rest are other people's. We read these repositories on 27 Nov 2026. We have not run them end to end. Star counts are from that day.
 
 | Repository | Stars | What it does | What you bring |
 |---|---|---|---|
@@ -498,6 +536,7 @@ Rule: Search Console first. Pay only for data about sites that are not yours.
 | Steps 10 and 11, in a new folder: a page published 19 Nov, three planned links, and seven real changes from our log | 30 Nov | Index, sitemap, link and match checks; a verdict per change and one page for the week | $0 |
 | Three more prompts in the same folder: four extra audit checks, the brand check, and step 12 | 30 Nov | Extra checks in audit.md, three brand answers, mentions.md with three draft pitches | $0.01 |
 | One open-source skill’s keyword grouping, on 12 keywords, on two providers | 26 Nov | On the first provider the result links were redirects and nothing grouped. On the second, 11 groups | $0.03 |
+| Step 5 again in a new folder, then four more: the search check, two questions asked 20 times each, the Reddit and video check, and the live open test. The search and Reddit prompts were reworded after a first try, then typed again as printed | 7 Dec | 30 answers, searches.md with 26 searches, counts for 40 more answers, community.md with one draft reply, three opens of our home page | $0.33 |
 
 ## Glossary and questions
 

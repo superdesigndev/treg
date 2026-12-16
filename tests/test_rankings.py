@@ -136,7 +136,7 @@ async def test_page_serves_the_boards_the_worker_saved(clients: AsyncClient):
                           ("reliable", "reliable"), ("fastest", "fastest"), ("headtohead", "head_to_head"), ("aimodels", "ai_models")):
             assert key in (await clients.get(f"/rankings/data/{name}")).json()
         assert (await clients.get("/rankings/data/nothing")).status_code == 404
-        assert "/rankings<" in (await clients.get("/sitemap.xml")).text
+        assert "/rankings<" not in (await clients.get("/sitemap.xml")).text   # staff only
         # search engines read the same first board as a ranked list
         (ld,) = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', r.text, re.S)
                  if '"ItemList"' in b]
@@ -329,7 +329,7 @@ def test_a_model_that_moved_vendor_compares_with_all_its_earlier_calls():
 
 
 def test_a_decision_model_is_its_own_type_and_counts_in_all():
-    (jev,) = [e for e in store.load().endpoints if e["platform"] == "ai-judge" and store.browsable(e)]
+    (jev,) = [e for e in store.load().endpoints if e["id"] == "openrouter.ai-judge.decide" and store.browsable(e)]
     board = rankings.build(_rows(jev["id"], {0: 50}), store.load(), LAST)["ai_models"]["7d"]
     (model,) = board["models"]
     assert model["type"] == "Decision" and model["calls"] == 50
@@ -346,3 +346,30 @@ async def test_the_faq_and_its_structured_data_say_the_same_thing(clients: Async
     ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', faq_html, re.S).group(1))
     marked = [(q["name"], q["acceptedAnswer"]["text"]) for q in ld["mainEntity"]]
     assert visible and marked == visible
+
+
+async def test_only_superdesign_staff_and_admins_see_the_page(clients: AsyncClient):
+    from treg.domain.identity import session as sess
+    from treg.infra.db import session_maker
+    from treg.models import User
+    rankings_app.reset_cache()
+    async with session_maker() as db:
+        outsider = User(email="someone@example.com", email_verified_at=utcnow_naive())
+        unverified = User(email="new@superdesign.dev")
+        admin = User(email="ops@example.com", email_verified_at=utcnow_naive(), is_superadmin=True)
+        db.add_all([outsider, unverified, admin])
+        await db.commit()
+        ids = {u.email: u.id for u in (outsider, unverified, admin)}
+    token = clients.headers.pop("X-Treg-Token")   # tim@superdesign.dev, the fixture's user
+    try:
+        for path in ("/rankings", "/rankings/data/endpoints"):
+            assert (await clients.get(path)).status_code == 404, path
+            assert (await clients.get(path, headers={"X-Treg-Token": token})).status_code == 200, path
+            for email, uid in ids.items():
+                clients.cookies.set("treg_session", sess.make_session(uid))
+                want = 200 if email == "ops@example.com" else 404
+                assert (await clients.get(path)).status_code == want, (path, email)
+                clients.cookies.clear()
+    finally:
+        clients.headers["X-Treg-Token"] = token
+        rankings_app.reset_cache()

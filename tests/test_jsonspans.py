@@ -32,6 +32,32 @@ def test_without_elements_changes_nothing_outside_the_array():
     assert jsonspans.without_elements(text, start, set()) == text
 
 
+OBJECT = '{ "a":1, "b" :2 ,"c":3}'
+
+
+@pytest.mark.parametrize("drop, kept", [
+    ({0}, ['"b" :2', '"c":3']),
+    ({1}, ['"a":1', '"c":3']),
+    ({2}, ['"a":1', '"b" :2']),
+    ({0, 1}, ['"c":3']),
+    ({0, 1, 2}, []),
+    (set(), ['"a":1', '"b" :2', '"c":3']),
+])
+def test_without_members_keeps_the_other_members_as_written(drop, kept):
+    out = jsonspans.without_members(OBJECT, 0, drop)
+    assert json.loads(out) == json.loads("{" + ",".join(kept) + "}")
+    assert [out[at:end] for _, at, _, end in jsonspans.members(out, 0)[0]] == kept
+
+
+def test_without_members_changes_nothing_outside_the_object():
+    text = '[ 1.50,\n {"x" : {"k": [1]} , "y":2 } , "\\u00e9" ]'
+    start = text.index("{")
+    assert jsonspans.without_members(text, start, {0}) == text.replace('"x" : {"k": [1]} , ', "")
+    assert jsonspans.without_members(text, start, {1}) == text.replace(' , "y":2', "")
+    assert jsonspans.without_members(text, start, {0, 1}) == text.replace('{"x" : {"k": [1]} , "y":2 }', "{}")
+    assert jsonspans.without_members(text, start, set()) == text
+
+
 def test_members_and_elements_give_exact_spans():
     text = ' {"a" : [10, "x"], "a":{} }'
     start = jsonspans.skip(text, 0)

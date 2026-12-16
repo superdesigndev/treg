@@ -1,50 +1,53 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 359,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 1,
-    "partial": false,
-    "warnings": [
-      "module: glassdoor-jobs: 'rust developer' · 30 jobs on the page of 1253"
-    ]
-  },
-  "recipe": "glassdoor-jobs",
-  "usage": {
-    "boxes": [
-      "gate",
-      "crawl"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "cache": "archive",
-        "call": "scrape",
-        "engine": "archive",
-        "units": 1,
-        "url": "https://www.glassdoor.com/Job/jobs.htm?sc.keyword=rust+developer"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 192,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 359,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: glassdoor-jobs: 'rust developer' · 30 jobs on the page of 1253"
+      ]
     },
-    "units": 2
+    "recipe": "glassdoor-jobs",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "archive",
+          "call": "scrape",
+          "engine": "archive",
+          "units": 1,
+          "url": "https://www.glassdoor.com/Job/jobs.htm?sc.keyword=rust+developer"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 192,
+        "search": 3000
+      },
+      "units": 2
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "easy_apply": true,
@@ -68,5 +71,10 @@
       "title": "Senior Embedded Systems Developer",
       "url": "https://www.glassdoor.com/job-listing/senior-embedded-systems-developer-johns-hopkins-university-applied-physics-laboratory-JV_IC1153871_KO0,33_KE34,85.htm?jl=1010281738173"
     }
-  ]
+  ],
+  "took_ms": 359,
+  "tool": "glassdoor-jobs",
+  "usage": {
+    "credits": 0.15
+  }
 }

@@ -1,16 +1,56 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 3079,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 2,
-    "partial": false,
-    "warnings": [
-      "module: instagram-profile: @nasa · 104244918 followers · 91 following · 5032 posts · pages"
-    ]
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3079,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: instagram-profile: @nasa · 104244918 followers · 91 following · 5032 posts · pages"
+      ]
+    },
+    "recipe": "instagram-profile",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "proxy": "isp",
+          "units": 1,
+          "url": "https://www.instagram.com/…"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "remaining_before": {
+        "concurrent": 1499,
+        "requests": 1999,
+        "search": 3000
+      },
+      "units": 3
+    },
+    "version": 7
   },
-  "recipe": "instagram-profile",
+  "request_id": "req_…",
   "rows": [
     {
       "bio_links": [
@@ -38,41 +78,9 @@
       "username": "nasa"
     }
   ],
+  "took_ms": 3079,
+  "tool": "instagram-profile",
   "usage": {
-    "boxes": [
-      "gate",
-      "recipe"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "attempts": 1,
-        "cache": "api",
-        "call": "scrape",
-        "engine": "api",
-        "proxy": "isp",
-        "units": 1,
-        "url": "https://www.instagram.com/…"
-      },
-      "… 1 more item(s) truncated"
-    ],
-    "remaining_before": {
-      "concurrent": 1499,
-      "requests": 1999,
-      "search": 3000
-    },
-    "units": 3
-  },
-  "version": 7
+    "credits": 0.84
+  }
 }

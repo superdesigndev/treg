@@ -190,6 +190,9 @@ class OAuthProvider:
     # `appsecret_proof` = HMAC-SHA256(app secret, token). Declared on the profiles that ride treg's
     # Meta app; `appsecret_proof()` below decides when one is owed.
     appsecret_proof: bool = False
+    # The shape of the access tokens this platform writes into its own answers. A call on an end
+    # user's connection never returns one (`evidence.hide_issued_tokens`).
+    issued_token: str = ""
     # One logical catalog provider can expose explicit, separate grants. Each method selects a
     # protocol profile without changing the provider id or duplicating its endpoint catalog.
     authorization_methods: tuple[OAuthAuthorizationMethod, ...] = ()
@@ -282,6 +285,12 @@ class OAuthProvider:
     discover_nested_key: str = ""
     discover_id_field: str = "id"
     discover_label_field: str = ""
+    # Listings return one page at a time. `discover_paging` names how to ask for the next one:
+    # "google" follows `nextPageToken` as `pageToken`; "graph" follows Meta's `paging.next`, also
+    # inside nested edges of the extra listing. A non-zero size asks for that many rows per page
+    # (`pageSize` or `limit`); leave it 0 for an API without a size parameter.
+    discover_paging: str = ""
+    discover_page_size: int = 0
     # Some providers expose delegated assets through an agency or portfolio endpoint instead of
     # the primary account listing. `discover_extra_path` is a second listing fetched with the same
     # credential. Each row can hold primary-shaped resources at the dotted paths declared in
@@ -571,9 +580,14 @@ GOOGLE_ANALYTICS = OAuthProvider(
     # properties are nested one level down inside each account summary.
     resource_label="property",
     resource_label_plural="properties",
+    catalog_targets=(
+        CatalogTarget(host="analyticsadmin.googleapis.com", base_url="https://analyticsadmin.googleapis.com"),
+    ),
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
+    discover_paging="google",
+    discover_page_size=200,  # the API maximum; the default is 50
     discover_nested_key="propertySummaries",
     discover_id_field="property",
     discover_label_field="displayName",
@@ -614,12 +628,20 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
         "Your listings, reviews and local posts. Read what customers are saying and reply as the business."
     ),
     base_url="https://mybusinessaccountmanagement.googleapis.com",
+    catalog_targets=tuple(
+        CatalogTarget(host=f"{api}.googleapis.com", base_url=f"https://{api}.googleapis.com")
+        for api in ("businessprofileperformance", "mybusiness", "mybusinessbusinessinformation",
+                    "mybusinessnotifications", "mybusinessplaceactions", "mybusinessqanda",
+                    "mybusinessverifications")
+    ),
     docs_url="https://developers.google.com/my-business",
     resource_label="account",
     # base_url is mybusinessaccountmanagement, so the probe and the listing share a path here.
     probe_path="/v1/accounts",
     discover_path="/v1/accounts",
     discover_key="accounts",
+    discover_paging="google",
+    discover_page_size=20,  # the API default and maximum
     discover_id_field="name",
     discover_label_field="accountName",
 )
@@ -667,6 +689,7 @@ GOOGLE_TAG_MANAGER = OAuthProvider(
     probe_path="/tagmanager/v2/accounts",
     discover_path="/tagmanager/v2/accounts",
     discover_key="account",
+    discover_paging="google",  # accounts.list takes pageToken but no pageSize
     discover_id_field="path",
     discover_label_field="name",
     resource_example={
@@ -881,7 +904,7 @@ X = OAuthProvider(
     # becomes a manual-reconnect chore in ~2 hours.
     scopes={
         "read": ["tweet.read", "users.read", "offline.access"],
-        "write": ["tweet.read", "tweet.write", "users.read", "offline.access"],
+        "write": ["tweet.read", "tweet.write", "media.write", "users.read", "offline.access"],
     },
     client_id_setting="x_client_id",
     client_secret_setting="x_client_secret",
@@ -1000,6 +1023,9 @@ _META_BIZ_PAGE_LISTS = ("owned_pages.data", "client_pages.data")
 # holds. https://developers.facebook.com/docs/graph-api/guides/error-handling
 _META_PERMISSION_REFUSAL = ("error.code", (10, 200))
 
+# https://developers.facebook.com/docs/facebook-login/guides/access-tokens
+_META_ISSUED_TOKEN = r"(?:EAA|IGA|IGQ)[A-Za-z0-9_-]{30,}"
+
 FACEBOOK = OAuthProvider(
     service="facebook",
     display_name="Facebook Pages",
@@ -1026,6 +1052,7 @@ FACEBOOK = OAuthProvider(
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
     appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
     review_scopes=(
         ("page-engagement", ("pages_manage_engagement", "pages_read_user_content")),
         ("page-messages", ("pages_messaging",)),
@@ -1045,6 +1072,8 @@ FACEBOOK = OAuthProvider(
     # A user can administer several Pages, so which one this connection acts on is a real choice.
     discover_path="/me/accounts?fields=id,name",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     discover_extra_path="/me/businesses?fields=owned_pages{id,name},client_pages{id,name}",
@@ -1100,6 +1129,7 @@ INSTAGRAM = OAuthProvider(
     },
     client_id_setting="instagram_client_id",
     client_secret_setting="instagram_client_secret",
+    issued_token=_META_ISSUED_TOKEN,
     category="Social media",
     summary=(
         "Your Instagram media, comments and insights, plus publishing to your account."
@@ -1205,6 +1235,7 @@ INSTAGRAM = OAuthProvider(
                 ("identity_label_path", ""), ("identity_required", False),
                 ("discover_path", "/me/accounts?fields=instagram_business_account{id,username}"),
                 ("discover_key", "data"),
+                ("discover_paging", "graph"), ("discover_page_size", 100),
                 ("discover_id_field", "instagram_business_account.id"),
                 ("discover_label_field", "instagram_business_account.username"),
                 ("discover_extra_path", "/me/businesses?fields=owned_pages{instagram_business_account{id,username}},client_pages{instagram_business_account{id,username}}"),
@@ -1258,6 +1289,7 @@ META_ADS = OAuthProvider(
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
     appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
     category="Advertising",
     summary=(
         "Ad accounts, campaigns and performance across Facebook and Instagram, with full campaign management."
@@ -1273,6 +1305,8 @@ META_ADS = OAuthProvider(
     # rather than an opaque number — no enrichment pass needed, unlike Google Ads.
     discover_path="/me/adaccounts?fields=id,name,account_id",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     probe_path="/me?fields=id,name",
@@ -2078,6 +2112,34 @@ OPENROUTER = OAuthProvider(
     probe_path="/key",
 )
 
+TYPESAFE = OAuthProvider(
+    service="typesafe",
+    display_name="TypeSafe",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your TypeSafe API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://console.typesafe.ai",
+    setup_action_label="Get your TypeSafe API key",
+    setup_steps=(
+        "Sign in to the TypeSafe API console.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Billed per input token; listing models is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary=(
+        "Ask Jev typed questions about evidence you supply: a label, a score, a yes/no "
+        "probability or where something is in an image. A judge, not a writer."
+    ),
+    base_url="https://api.typesafe.ai",
+    docs_url="https://docs.typesafe.ai",
+    # Free: 200 with the account's models for a good key; 401 authentication_error for a bad one.
+    probe_path="/v1/models",
+)
+
 REPLICATE = OAuthProvider(
     service="replicate",
     display_name="Replicate",
@@ -2268,6 +2330,34 @@ TIKHUB = OAuthProvider(
     legacy_base_urls=("https://api.tikhub.io",),
     docs_url="https://docs.tikhub.io/",
     probe_path="/api/v1/tikhub/user/get_user_info",  # account info — the natural key check
+)
+
+GETXAPI = OAuthProvider(
+    service="getxapi",
+    display_name="GetXAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your GetXAPI API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://www.getxapi.com/signup",
+    setup_action_label="Get your GetXAPI API key",
+    setup_steps=(
+        "Sign up at GetXAPI; a new account gets a small free credit.",
+        "Open the dashboard, create an API key and copy it.",
+    ),
+    setup_note="Every data call is billed, a not-found included; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Read public X (Twitter) data: search posts and accounts, profiles, timelines, followers, "
+        "replies, threads, articles, lists, communities, Spaces and trends."
+    ),
+    base_url="https://api.getxapi.com",
+    docs_url="https://docs.getxapi.com",
+    # Free: 200 with the account's balance for a good key; 401 {"error": "Invalid API key"} for a bad one.
+    probe_path="/account/me",
 )
 
 BRIGHTDATA = OAuthProvider(
@@ -3818,6 +3908,35 @@ SURFE = OAuthProvider(
 )
 
 
+DATALEGION = OAuthProvider(
+    service="datalegion", display_name="Data Legion", auth_kind="key",
+    token_label="API key", token_placeholder="your Data Legion API key",
+    token_header="API-Key", token_format="{secret}",
+    setup_url="https://www.datalegion.ai/dashboard/api-keys",
+    setup_action_label="Get your Data Legion API key",
+    setup_steps=("Sign up at Data Legion; a new team starts on a free trial.",
+                 "Open API Keys in the dashboard, create a key and copy it."),
+    setup_note=(
+        "One credit is one record returned; a lookup or search that finds nothing is free, and so "
+        "are the clean, validate and hash helpers. Data Legion issues one key per product, and a "
+        "key answers only its own product's tools: your key serves the products your team bought."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Enrich a person or company, find a person's mobile, work email or personal email, search "
+        "people and companies by filters, SQL or a plain-English description, and clean, validate "
+        "or hash identifiers."
+    ),
+    base_url="https://api.datalegion.ai",
+    docs_url="https://www.datalegion.ai/docs/introduction",
+    # Free: 200 {"valid": true, ...} for a good key; 401 {"error": "unauthorized"} for a bad one.
+    probe_path="/utility/validate",
+    probe_method="POST",
+    probe_json={"full_name": "Jane Roe"},
+)
+
+
 MILLIONPHONES = OAuthProvider(
     service="millionphones", display_name="MillionPhones", auth_kind="key",
     token_label="API key", token_placeholder="mp_live_...",
@@ -3984,21 +4103,55 @@ ICYPEAS = OAuthProvider(
         "Sign in to Icypeas and open the API section in the sidebar.",
         "Enable API access, then copy your API key.",
     ),
-    setup_note="Email finding, scraping and lead-database rows spend credits; counting matches and reading results are free.",
+    setup_note="Email finding, phone search, scraping and lead-database rows spend credits; counting matches and reading results are free. A found phone costs 20 credits, and a miss is free.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
-    summary="Find and verify work emails, scan domains, reverse-lookup profiles, and search a people and company database.",
+    summary="Find and verify work emails, find phone numbers, scan domains, reverse-lookup profiles, and search a people and company database.",
     base_url="https://app.icypeas.com/api",
     docs_url="https://api-doc.icypeas.com/",
-    # The results-read route is free and needs no prior search: with a valid key it answers
-    # 200 {"success":true,...}; with a garbage key it answers a clean
+    # The results-read route is free and needs no prior search. A body of only {"limit": 1}
+    # is now a 200 validation error (mode or id is required). {"mode": "single", "limit": 1}
+    # answers 200 {"success": true} for a valid key. A garbage key answers
     # 401 {"error":"UserNotFoundError","code":"user_not_found_error"}.
-    # It is a POST, so the probe carries a body.
     probe_path="/bulk-single-searchs/read",
     probe_method="POST",
-    probe_json={"limit": 1},
+    probe_json={"mode": "single", "limit": 1},
+)
+
+
+FIRMABLE = OAuthProvider(
+    service="firmable",
+    display_name="Firmable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Firmable partner API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.firmable.ai/pricing",
+    setup_action_label="See Firmable pricing",
+    setup_steps=(
+        "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
+    ),
+    setup_note=(
+        "Company or person profile $0.25, tech stack $2.00, AI adoption $0.25 "
+        "(with evidence $3.00), yes/no answer $0.0625 (with reasoning $0.125)."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company and people data across 13 markets, with the source and date on every fact: "
+        "profiles, tech stack, yes/no decisions and AI adoption."
+    ),
+    base_url="https://api.firmable.com",
+    docs_url="https://docs.firmable.com",
+    # No free route in the partner API. A valid key with no identifier answers 400 and is not
+    # charged; an invalid key answers 401. TO CONFIRM with the Treg key.
+    probe_path="/partner/treg/companies/enrich",
+    probe_reject_statuses=(401, 403),
 )
 
 
@@ -4745,6 +4898,66 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+LEEWOU = OAuthProvider(
+    service="leewou",
+    display_name="Leewou",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Leewou API key (lw_live_…)",
+    # `Authorization: Bearer <key>`; keys in a URL are refused.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.leewou.com/settings/api/keys",
+    setup_action_label="Get your Leewou API key",
+    setup_steps=(
+        "Sign up at leewou.com and open Settings, then API, then Keys.",
+        "Create a key and copy it (it is shown once). A workspace's first key comes with 1,000 free credits.",
+    ),
+    setup_note=(
+        "Credits are spent only when data comes back: search 1 per creator returned, profile 3, "
+        "full report 80 (the same creator is free again for 30 days), contacts 20 when anything is found, "
+        "a post or a page of its comments 2, a transcript 4. Filter values and the credit check are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find Instagram, TikTok and YouTube creators by niche and audience demographics, then get audience reports, contacts, posts and transcripts.",
+    base_url="https://api.leewou.com/v1",
+    docs_url="https://api.leewou.com/docs",
+    # Free; a made-up key answers 401 {"error": {"code": "invalid_api_key", ...}}, a missing one 401 missing_api_key.
+    probe_path="/account/credits",
+)
+
+UPSPRING = OAuthProvider(
+    service="upspring",
+    display_name="Upspring",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Upspring API key (upk_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.upspring.ai",
+    setup_action_label="Get your Upspring API key",
+    setup_steps=(
+        "Sign up or sign in at app.upspring.ai. A REST key is issued in seconds, with no sales call.",
+        "Copy the key that starts with upk_.",
+    ),
+    setup_note=(
+        "Self-serve: anyone can register at app.upspring.ai and get a token immediately. "
+        "Upspring plans bill in credits: 1 credit for lists and searches, 3 for one ad or landing page, 5 for an advertiser brief, resolve or compare. "
+        "The key check on GET /v1/docs is unmetered. An invalid key returns 401 public-api-invalid-key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Live ads and advertiser intelligence across 15M+ domains, with spend and traffic tiers.",
+    base_url="https://public-api.upspring.ai",
+    docs_url="https://public-api.upspring.ai/v1/docs/ui",
+    probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4756,24 +4969,25 @@ REGISTRY: dict[str, OAuthProvider] = {
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
+        TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, DEAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
-        INFLUENCERSCLUB, VILLAGE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }
@@ -4827,10 +5041,17 @@ def legacy_aliases(url: str) -> list[str]:
     return []
 
 
-def credentials(provider: OAuthProvider) -> tuple[str, str]:
-    """treg's own client id/secret for this provider. Raises if the deployment hasn't set them —
-    a provider without credentials is listed as unconfigured rather than failing mid-consent."""
+def _app_name(profile: OAuthProvider) -> str:
+    return profile.client_id_setting.removesuffix("_client_id")
+
+
+def credentials(provider: OAuthProvider, host: str = "") -> tuple[str, str]:
+    """treg's own client id/secret for this provider, or the app `oauth_host_apps` sets for `host`.
+    Raises if the deployment hasn't set them — a provider without credentials is listed as
+    unconfigured rather than failing mid-consent."""
     s = get_settings()
+    if override := s.oauth_host_apps.get(host, {}).get(_app_name(provider)):
+        return override["client_id"], override["client_secret"]
     client_id = getattr(s, provider.client_id_setting, "") or ""
     client_secret = getattr(s, provider.client_secret_setting, "") or ""
     if not (client_id and client_secret):
@@ -4855,12 +5076,20 @@ def platform_refresh_blob(service: str, method: str, blob: dict) -> dict | None:
         return None
     if not (profile.client_id_setting and profile.client_secret_setting and profile.token_uri):
         return None
-    s = get_settings()
-    client_id = getattr(s, profile.client_id_setting, "") or ""
-    client_secret = getattr(s, profile.client_secret_setting, "") or ""
-    if not (client_id and client_secret) or blob.get("client_id") != client_id:
+    if not (client_secret := _app_secret(profile, str(blob.get("client_id") or ""))):
         return None
     return {**blob, "client_secret": client_secret, "token_uri": profile.token_uri}
+
+
+def _app_secret(profile: OAuthProvider, client_id: str) -> str:
+    """The secret of treg's own app `client_id`: the configured one or a host override's."""
+    if not client_id:
+        return ""
+    s = get_settings()
+    apps = [(getattr(s, profile.client_id_setting, "") or "", getattr(s, profile.client_secret_setting, "") or "")]
+    apps += [(o["client_id"], o["client_secret"]) for host_apps in s.oauth_host_apps.values()
+             if (o := host_apps.get(_app_name(profile)))]
+    return next((secret for cid, secret in apps if cid == client_id and secret), "")
 
 
 def appsecret_proof(profile: OAuthProvider, client_id: str, token: str, url: str) -> str | None:
@@ -4875,9 +5104,7 @@ def appsecret_proof(profile: OAuthProvider, client_id: str, token: str, url: str
     hosts = {urlsplit(profile.base_url).hostname, urlsplit(profile.discovery_base).hostname}
     if (urlsplit(str(url)).hostname or "").lower() not in hosts:
         return None
-    s = get_settings()
-    app_secret = getattr(s, profile.client_secret_setting, "") or ""
-    if not app_secret or client_id != getattr(s, profile.client_id_setting, ""):
+    if not (app_secret := _app_secret(profile, client_id)):
         return None
     return hmac.new(app_secret.encode(), token.encode(), hashlib.sha256).hexdigest()
 
@@ -4962,6 +5189,7 @@ SCOPE_LABELS: dict[str, str] = {
     "users.read": "See profiles, including your own",
     "offline.access": "Stay connected without asking you to sign in again",
     "tweet.write": "Post, reply and delete as you",
+    "media.write": "Upload pictures and videos for your posts",
     # TikTok
     "user.info.basic": "See your account's basic profile",
     "user.info.profile": "See your display name, bio and avatar",
@@ -5175,8 +5403,7 @@ def listing() -> list[dict]:
     ]
 
 
-# One authoritative builder for every caller - the call path and the archive's refresh worker -
-# so the worker never imports the routers.
+# One authoritative builder for every caller.
 def platform_bindings(provider, account: str | None = None) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads

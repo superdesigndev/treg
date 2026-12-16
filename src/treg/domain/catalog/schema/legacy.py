@@ -200,6 +200,7 @@ class EndpointFile(Model):
     async_: dict[str, Json] | None = Field(default=None, alias="async")
     ceiling_param: CeilingParam | None = None
     client_header: str | None = None
+    partner_header: str | None = None
     queryParams: dict[str, ParamSpec] | None = None
     response_retention: str | None = None
     defaults: Defaults | None = None

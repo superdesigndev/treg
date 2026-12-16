@@ -8,6 +8,8 @@ sources:
   - src/treg/web/media-videos.json
   - src/treg/web/sitetrack.js
   - src/treg/api.py
+  - src/treg/application/call_history.py
+  - src/treg/application/tool_requests.py
   - src/treg/bootstrap_handlers.py
   - src/treg/bootstrap_http.py
   - tests/test_csp_report_only.py
@@ -38,6 +40,8 @@ sources:
   - src/treg/routers/auth_helpers.py
   - src/treg/routers/billing.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
+  - src/treg/routers/sponsored_forward.py
   - src/treg/routers/catalog.py
   - src/treg/routers/connections.py
   - src/treg/routers/onboard.py
@@ -55,7 +59,6 @@ sources:
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/access.py
   - src/treg/domain/governance/budgets.py
-  - src/treg/domain/governance/publicdemo.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/mcp_oauth.py
   - src/treg/domain/identity/session.py
@@ -101,14 +104,10 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
 - Each identity dependency commits its read-only transaction before the handler runs, so a use
   case can open its own session without waiting behind the request's pool slot. This relies on
   every session maker setting `expire_on_commit=False`.
-- The landing sandbox is removed, but its visitor users and tokens may remain in a deployment. They
-  are refused centrally in `domain/identity/access.py` (`_refuse_sandbox_visitor`, 403) until those
-  rows are deleted; never re-add per-route exceptions.
-- **Public demo tokens** (`POST /orgs/{id}/public-token`, owner-only; re-POST rotates) are
-  viewer-role tokens on a can't-log-in identity. Lockdown is centralized in the auth deps: below
-  admin on a `public_demo` org, `require_member` allows only `/call/*` and GET/HEAD/OPTIONS, so
-  routes added later stay frozen, and `require_identity` refuses the token entirely. Its calls are
-  metered per client IP (`_enforce_public_demo_ip_cap`).
+- The landing sandbox and public demo tokens are removed, but their users and tokens
+  (`@sandbox.treg.local`, `@public-demo.treg.local`) may remain in a deployment. They are refused
+  centrally in `domain/identity/access.py` (`_refuse_sandbox_visitor`, 403) until those rows are
+  deleted; never re-add per-route exceptions.
 - An agent token is refused by `require_identity` (so it cannot mint an org it owns), but
   `GET /auth/me` returns its `org_id`/`org`/`role` so `/orgs/{id}/...` commands work for it.
 - Token audiences are not interchangeable: sessions carry `aud=session` and expiry, identity keys
@@ -138,6 +137,18 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
   before any login or team mutation.
 
 ### CLI pairing
+
+`POST /auth/github/device/start` and `POST /auth/github/device/poll` are `treg login --github`:
+GitHub's device flow, with no treg page. Start (per-IP window) asks GitHub for a device code under
+`github_device_client_id` (else `github_client_id`; that app needs Device Flow on), keeps it
+encrypted in `Ephemeral` under a hashed opaque login id, and returns that id, the code the person
+types and `https://github.com/login/device` (never GitHub's echo). Poll holds no session while
+GitHub answers; `authorization_pending` and `slow_down` read as pending (the latter with GitHub's
+new interval), a denial or expiry deletes the row, and an approval is consumed once with
+`DELETE RETURNING` before the user is provisioned and handed a bootstrap token plus a session cookie, as after
+`/auth/email/verify`: the cookie is what lets the CLI fetch an existing team's Default key, which a
+bootstrap token cannot. An optional `source`
+slug on start rides to the `signup_completed` event as `source`.
 
 `POST /auth/cli/start` mints a login id and a four-character code shown only in the terminal,
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
@@ -192,8 +203,14 @@ one indexed row.
 - **Daily call cap**: `governance/usage.enforce_daily_cap` runs in `/call/`'s authorization gate and
   at the top of `grant_local_run`. It takes the slot with one conditional UPDATE
   (`take_daily_slot`): the WHERE is the check and the SET is the count, so the cap is exact under
-  concurrency and refused events are not counted. `-1` skips it; a database error fails open (a
-  courtesy limit, not a money gate). `used_today` (the members list and `/usage/me`) reads the
+  concurrency and refused events are not counted. On `/call/` that UPDATE runs alone on an
+  autocommit connection (`infra.db.autocommit_connection`), after the ACL and deny session has
+  closed: every call of a busy capped member waits on that one row, and inside a longer
+  transaction the lock lasted until the process got back to the connection to send `COMMIT`.
+  Unmetered members open no connection for it. Because the slot has committed by then, a spend-cap
+  or overflow refusal before upstream execution gives the slot back (`return_daily_slot`).
+  `-1` skips it; a database error fails open (a courtesy limit, not a money gate), but a refusal
+  the UPDATE already decided stands even when the count for its message cannot be read. `used_today` (the members list and `/usage/me`) reads the
   usage rollup and the rows after its cursor; `set_member_cap` copies the journal count
   (`count_today`) onto the counter when a member goes from unlimited to capped. Never put the
   journal count in the gate or on a page: it scans the member's whole day.
@@ -217,8 +234,30 @@ one indexed row.
 - `POST /tools/{name}/grant`: returning a secret the caller does not own requires `X-Treg-Run-Proof`
   matching `TREG_RUN_PROOF`, held only by the isolated runner; a refusal writes a `DENY` audit row.
   See [local-run](../architecture/local-run.md).
-- `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports
-  `server_runnable: false`.
+- `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports `server_runnable: false`.
+
+## Catalog endpoint access
+
+`GET /catalog/endpoints/{id}` also accepts `<id>:free`. It returns the base catalog row and
+uses the sponsored call template while available. An exhausted offer keeps the plain template
+and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
+about the listed price. Unknown variants return 404.
+
+`GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
+for the caller's team. It accepts an optional `authorization_method`. The shared access use case
+checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
+binding's grant readiness, whether treg meters that credential, and whether a metered own-key
+fallback is offered (`fallback: true`). Team deny rules remain evaluated at call time.
+
+`POST /catalog/endpoints/access` checks the default authorization for up to 50 IDs in
+`{"endpoint_ids": [...]}` for an authenticated team member. It deduplicates IDs and returns
+`{"results": {endpoint_id: {"tier": ..., "metered": ...}}}` plus `fallback: true` on unmetered
+direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
+when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints
+receive `{"tier": "none", "metered": false}` while other IDs resolve normally. When any ID is one a
+sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free` (`{endpoint_id: {left, limit, sponsored_by}}`,
+[policy-extensions](../architecture/policy-extensions.md) "In the catalog"). Team MCP
+`catalog_search` uses this batch route to mark search rows.
 
 ## Connections and OAuth
 
@@ -256,6 +295,10 @@ endpoint (by id, or by vendor path `<provider>/<path>`), then only when both mis
 per-team slot; [hub](../architecture/hub.md)). `* /catalog/call/{rest}` (hidden from public
 OpenAPI) requires an exact catalog id and skips own-tool resolution, so a same-named team tool
 cannot shadow the catalog endpoint; from the credential ladder on it is the same call.
+`/call/<endpoint_id>:free` (or `%3Afree`) does not reach this route: the main service
+forwards it before authentication ([policy-extensions](../architecture/policy-extensions.md),
+"Forwarding"), unless the endpoint is already priced at $0. That one and a route variant (`:quality`, `:cheapest`) reach it as `/call/<endpoint_id>` with
+`X-Treg-Route` set ([route-rules](../architecture/route-rules.md), "Route variants" and "Free only"). The internal sponsored outcome header never reaches HTTP or MCP callers.
 
 A pool with no slot within 5 s, or a database that refuses a new connection (`DB_BUSY_ERRORS`),
 answers `503 {"treg_saturated": true}` with `Retry-After: 2` (`_pool_saturated`), still captured as a `db_pool` fault and a `tool_called` event, and releases an
@@ -269,11 +312,15 @@ the provider.
 
 | Header | Meaning |
 |---|---|
-| `X-Treg-Call-Id` | On every relayed response and every refusal treg raises before the relay, including the saturation 503 (`_stamp_call_exit`); the audit row's join key. An unexpected fault is Starlette's bare 500 with no id, but the row and `tool_called` are still recorded. |
+| `X-Treg-Call-Id` | On every relayed response and every refusal treg raises before the relay, including the saturation 503 (`application.call.run`'s exit record, or `routers.call._stamp_call_exit` before the call starts); the audit row's join key. An unexpected fault is Starlette's bare 500 with no id, but the row and `tool_called` are still recorded. A sponsored call's id is `sf1_...`; the main service's own refusals of a call variant carry none. |
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
+| `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
 | `X-Treg-Error: 1` | treg's own refusal on `/call/`, `/catalog/call/`, `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
+| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`) or an `/end-users/*` error. The body is unchanged. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
 | `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
+| `X-Treg-Result-State: empty` | A metered direct response classified as no match, including a declared 4xx miss. The status, body, and charge still report the original result. |
+| `X-Treg-Routed-Tool` | When routed discovery is enabled, names the route for a direct child endpoint on 2xx, 429, 5xx, a classified empty result, or a typed provider or upstream pool availability refusal. On a miss or failure, it suggests this tool for automatic fallback. Other successful responses suggest the route for next time. |
 | `X-Treg-Upstream-Failed` | `<json_path>=<value>` on a metered 2xx failing the endpoint's `expect` rule. Body relayed like any answer, settlement unchanged, never archived or counted found; stored under `Idempotency-Key` only when it was charged. |
 | `X-Treg-Review-Pending`, `X-Treg-Review-Pending-Text` | On a relayed 4xx whose body carries the provider's declared "app lacks this permission" code (`review_refusal`) while the connection holds scopes still in app review (`review_scopes` under `TREG_OAUTH_REVIEW_PENDING`): the scopes (only the endpoint's own `required_scopes` when declared), and one sentence saying the pending review may be the reason. Body untouched; MCP puts the sentence in `hint`, both CLIs on stderr. |
 | `X-Treg-Smoothed` | `wait=`, `retry=1` or `share_wait=` when treg spaced or re-sent a platform call ([capacity](../ops/capacity.md)). Informational. |
@@ -300,9 +347,17 @@ the provider.
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
 | 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
+| 400 `sponsored_not_offered`, `sponsored_unsupported`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Each message says to call the endpoint without the variant to pay its normal price. |
+| 503 `sponsored_interrupted`; 504 `sponsored_timeout` | A sponsored call that may have run, so neither message suggests paying for it instead; both carry `Retry-After: 5`. `sponsored_interrupted`: the forward reached the sponsored service, then timed out or broke. `sponsored_timeout`: the call ran past its deadline and was stopped; it is not counted. |
+| 400 `unknown_call_variant` | A variant other than `free`, `quality` or `cheapest` after an endpoint id, or more than one; the message names the supported variants. Nothing is looked up. |
+| 400 `unrecognized_call_path` | A path routed as `/call/` whose raw form does not start with a literal `/call/` (`/%63all/`, `/call%2F`) and holds a `:` or `%3A`, which could carry a variant the forward never reads. Nothing is looked up. Without one, such a path is the paid call it always was. |
 
-The MCP `call` result mirrors these as fields (`upstream_failed`, `whose_error`, `hint`,
-`retry_after`); only treg's own `insufficient_balance` is ever described as the team's balance.
+The MCP call result mirrors these as fields (`result_state` and `call_template` on the team
+`/mcp/` surface, `routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`,
+`retry_after`, and on the team `/mcp/` surface `route_variant` from `X-Treg-Route-Variant` when
+a route variant was asked).
+An empty provider 4xx still carries `whose_error: provider`. Only treg's own
+`insufficient_balance` is described as the team's balance.
 
 ### `Idempotency-Key` on `/call/`
 
@@ -319,7 +374,7 @@ object with its keys in another order or other whitespace is the same request
 (`_canonical_json`, bodies up to `_CANONICAL_MAX_BYTES`). The 409 (`idempotency_in_progress`) carries `Retry-After` and names the first
 call in `detail.call_id`. Over MCP it is the `idempotency_key` argument and a replay carries
 `replayed: true`; `call_result` lists the team's recent calls and reads one's stored answer
-(`GET /calls`, `GET /calls/{id}/result`). Storage rules: [money](../architecture/money.md).
+(`GET /calls`, `GET /calls/{call_ref}`, `GET /calls/{id}/result`), and only one end user's with `X-Treg-End-User`. Storage rules: [money](../architecture/money.md).
 
 ### `X-Treg-Keep-Reported-Charge` on `/call/`
 
@@ -337,7 +392,9 @@ calls, streamed free fetches and spooled answers are relayed as before. The bill
 An idempotent replay hands back what the first call received, whatever the retry sends. A routed
 child is an ordinary call (it inherits the header), so `raw` carries its answer as received.
 `GET /calls/{id}/result` returns a metered answer by the same rule, read from the request's own
-header, and every stored answer with treg's own credentials for its provider masked. The answer
+header, and every stored answer with treg's own credentials for its provider masked. For a
+direct metered async submission it can return the stored terminal JSON after settlement, or
+a pending note while the task is still running. The answer
 is whole; `offset` and `limit` read a page of it in characters (`total_chars`, `next_offset`), cut
 after masking, and the MCP `call_result` always reads pages (`max_chars`, default
 `MCP_RESULT_PAGE_CHARS`) and names the next one first in its reply. Mechanism:
@@ -370,7 +427,9 @@ dashboard report session ([deploy](../ops/deploy.md), "Dashboard reports"): the 
 configured, and a full gate or a slow page answers `429 report_busy` with `Retry-After`. `/calls` never selects failure evidence, and `GET /calls/{call_ref}` defers those columns
 with lazy loading forbidden: failure evidence is admin-only. Async status and final charge come from
 `async_task_app.views_for`. `GET /calls/{id}/result` is described in
-[archive](../architecture/archive.md).
+[archive](../architecture/archive.md); in the people opt-out's enforce mode it can show an answer
+without some rows (`response.opted_out_rows`) or withhold it (`stored: false`, a `withheld:` note),
+see [suppression](../architecture/suppression.md#enforce-mode).
 
 ### Async tasks
 
@@ -378,9 +437,16 @@ with lazy loading forbidden: failure evidence is admin-only. Async status and fi
 follow the provider task an async call started, for the team and pin that made it: the first
 reads the submission without a provider call, the second makes one ordinary poll on the call
 road. Both answer one stable JSON shape (`state` pending, succeeded, failed or error, the
-terminal response, result or fetch command, resume line) with `Retry-After` from the
-descriptor's interval. Unknown and other teams' ids are 404 `task_not_found` with
+terminal response, result or structured `fetch` with `endpoint`, `name` and `value`, CLI
+`fetch_command`, resume line). Pending and retryable answers carry `Retry-After` from the
+poll or the descriptor's interval. Cap and quota refusals stop retries.
+Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
+
+Team MCP `call` and `call_media` expose pending submissions as `async_task`. For a catalog poll,
+wait the indicated interval and pass the submission's `call_id` to `task_status` for one poll.
+For stored answers, use `call_result` with the owning submission or routed child ID. See
+[MCP](../architecture/mcp-oauth.md).
 
 ## `402 payment_required` - a keyless call that can pay (off by default)
 
@@ -462,6 +528,10 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   anonymous): `own_key` from the caller's connections, `access` from the endpoint access use case,
   and a capability pin hides the providers it refuses in `catalog get`. Each is best-effort
   (`view.quietly`), as the extra requests the CLI made for them were.
+- A sponsored endpoint's `daily_free` is printed into a search row's price, a closing `daily_free`
+  line, and `catalog get`'s
+  `daily_free`, `access` and `call` lines
+  ([policy-extensions](../architecture/policy-extensions.md) "In the catalog").
 - What the CLI asked for in a second request, a view asks the router for in process (`view.get`:
   same headers, no view). `catalog get <job>` 404s as an endpoint; with the header it answers 200,
   as the job's routed endpoint (that route's body is `data`) or as every provider of the job
@@ -490,7 +560,8 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   `/media-files/`). `scripts/publish_page_media.py` uploads a new or edited video and records it;
   a test fails when a page names a video the manifest lacks.
 - `GET /meta` exposes only public configuration; empty third-party keys mean self-hosted pages
-  load neither PostHog nor Intercom. `intercom_secret` never leaves the server: `GET /auth/me`
+  load neither PostHog nor Intercom. It is also the hosting health check: with the opt-out request check on, it
+  answers 503 (same body) until the worker's list is trusted ([suppression](../architecture/suppression.md)). `intercom_secret` never leaves the server: `GET /auth/me`
   carries its HMAC of the email as `intercom_user_hash`.
 - `/sitetrack.js` sets the first-party `treg_utm` first-touch cookie read at team creation;
   `/click-id.js` is empty when conversion tracking is off, so unconfigured deployments set no
@@ -501,9 +572,11 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 
 ## OAuth and MCP
 
-treg is the OAuth authorization server for its own MCP endpoint
-([mcp-oauth](../architecture/mcp-oauth.md)). `/mcp/v2/` and its protected-resource metadata exist
-only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404, and new V2 grants are refused).
+treg is the OAuth authorization server for its MCP endpoints
+([mcp-oauth](../architecture/mcp-oauth.md)). Claude.ai custom connectors use `/mcp/`. The deprecated
+`/mcp/v2/` endpoint is kept in maintenance-only compatibility mode during migration. Its mount
+and protected-resource metadata exist only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404,
+and new V2 grants are refused).
 Approval at `/oauth/authorize` is a POST, never a GET.
 
 ## Referrals

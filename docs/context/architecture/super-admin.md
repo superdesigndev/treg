@@ -42,9 +42,9 @@ pool, `get_admin_session`). Read-only reports may use `get_admin_read_session` (
 else the admin pool); a reader failure never retries on the primary. Whole-window aggregates over
 `callrecord` and the ledger (`/admin/archive`, `/admin/reconcile/*`) use `get_admin_report_session`
 instead: the same reader choice, one report at a time per process (a second is refused at once),
-each statement capped by a server-side timeout, refusals and timeouts answered as a 429
-`report_busy`. The timeout is the only thing that stops such a query; a client giving up does not,
-and an uncapped one outlives the instance that started it. No admin path uses the API pool
+each statement capped by a server-side timeout. A full gate, timeout or replica recovery conflict
+returns `429 report_busy`. A client giving up does not cancel the query, so an uncapped one can
+outlive the instance that started it. No admin path uses the API pool
 (`ops/deploy.md`).
 
 `require_member` returns 403 for a suspended user or org; super-admin routes are unaffected.

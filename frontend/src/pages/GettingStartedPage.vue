@@ -118,7 +118,7 @@ export default {
             </div>
 
             <div v-show="buildTab==='platform'" class="rd-build-panel">
-              <p class="sub">Give <i>your</i> users {{toolCountText||'thousands of'}} tools without owning the keys — and bill each of your customers for what they used. Covers the call methods (HTTP, MCP, CLI), per-customer tagging, spend limits and invoicing. Paste the line into your coding agent, in your own repo.</p>
+              <p class="sub">Give <i>your</i> users {{toolCountText||'thousands of'}} tools without owning the keys — and bill each of your end users for what they used. Covers the call methods (HTTP, MCP, CLI), tags per end user, spend limits and invoicing. Paste the line into your coding agent, in your own repo.</p>
               <div class="lc-codewrap" style="margin-top:8px">
                 <button class="lc-cp" @click="copyStart('Read '+proxy+'/integrate.md and integrate treg into our product, including per-customer usage tracking and billing.','intg')">{{startCopied==='intg'?'✓ copied':'copy'}}</button>
                 <pre>Read <span class="hl-str">{{proxy}}/integrate.md</span> and integrate treg into our

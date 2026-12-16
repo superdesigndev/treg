@@ -279,6 +279,7 @@ endpoints:
     docs_url: https://docs.diffbot.com/reference/video
 
   - id: diffbot.x.extract-discussion
+    people_data: true
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -502,6 +503,7 @@ endpoints:
 
   - id: diffbot.x.crawl-data
     added: '2026-07-28'
+    kind: account
     tier: extended
     capability: web.scrape.job.results
     platform: web
@@ -560,6 +562,7 @@ endpoints:
 
   - id: diffbot.x.bulk-data
     added: '2026-07-28'
+    kind: account
     tier: extended
     capability: web.scrape.job.results
     platform: web

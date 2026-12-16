@@ -2,7 +2,7 @@
 
 Infra: this module knows the wire format and nothing about search. It returns probabilities in
 candidate order or a reason it could not, and it never raises — a judge that is down is a judge
-that abstains, and the caller (`application.search_experiment`) serves the baseline. The single
+that abstains, and the caller serves its keyword page. The single
 request carries every candidate as one `state` and one Noul question per row; the API scores
 them in parallel, so the page costs one round trip regardless of `len(candidates)`.
 

@@ -1,43 +1,46 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: step module: 1 null fields across 1 items",
-      "module: amazon-product: B0F5HSNDXF · Acer 10 Gbps USB C Hub, USBC Splitter with 4*USB C 3.2 and 100W PD Port"
-    ]
-  },
-  "recipe": "amazon-product",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 197,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: step module: 1 null fields across 1 items",
+        "module: amazon-product: B0F5HSNDXF · Acer 10 Gbps USB C Hub, USBC Splitter with 4*USB C 3.2 and 100W PD Port"
+      ]
     },
-    "units": 1
+    "recipe": "amazon-product",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 197,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "asin": "B0F5HSNDXF",
@@ -54,5 +57,10 @@
       "title": "Acer 10 Gbps USB C Hub, USBC Splitter with 4*USB C 3.2 and 100W PD Port",
       "url": "https://www.amazon.com/dp/B0F5HSNDXF"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "amazon-product",
+  "usage": {
+    "credits": 1.35
+  }
 }

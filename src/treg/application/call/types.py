@@ -10,7 +10,9 @@ from typing import (
 )
 
 if TYPE_CHECKING:
+    from ...domain.governance.access import DenyRuleView
     from ...models import Tool
+    from ...policy import CallAdmissionContext, SponsorGrant
 
 
 Blame = Literal["caller", "treg", "upstream", "org_connection"]
@@ -45,7 +47,6 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "admission_denied": ("caller", "treg_policy"),
     "daily_cap_reached": ("caller", "caller_balance_or_cap"),
     "org_endpoint_quota_exceeded": ("caller", "treg_policy"),
-    "public_demo_rate_limited": ("caller", "treg_policy"),
     "trial_allowance_unavailable": ("treg", "treg_capacity"),
     "trial_allowance_reached": ("caller", "caller_balance_or_cap"),
     "platform_cap_unavailable": ("treg", "treg_capacity"),
@@ -59,6 +60,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "tag_blocked": ("caller", "caller_policy"),
     "tag_call_cap_reached": ("caller", "caller_balance_or_cap"),
     "tag_spend_cap_reached": ("caller", "caller_balance_or_cap"),
+    "end_user_call_cap_reached": ("caller", "caller_balance_or_cap"),
+    "end_user_spend_cap_reached": ("caller", "caller_balance_or_cap"),
     "member_spend_cap_unavailable": ("treg", "treg_capacity"),
     "member_spend_cap_reached": ("caller", "caller_balance_or_cap"),
     "insufficient_balance": ("caller", "caller_balance_or_cap"),
@@ -103,6 +106,13 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "platform_key_missing": ("treg", "our_provider_account"),
     "authorization_required": ("org_connection", "caller_provider_account"),
     "method_mismatch": ("caller", "caller_input"),
+    # A call named one of the team's end users (X-Treg-End-User) who has not connected that provider.
+    "end_user_not_connected": ("org_connection", "caller_provider_account"),
+    "end_user_invalid": ("caller", "caller_input"),
+    "end_users_disabled": ("caller", "treg_policy"),
+    "end_user_own_account": ("caller", "treg_policy"),
+    "end_user_provider_off": ("caller", "treg_policy"),
+    "end_user_unsupported": ("caller", "caller_input"),
     "db_pool": ("treg", "treg_capacity"),
     "unexpected_exception": ("treg", "treg_error"),
     # The caller closed its connection before treg had read the request body: nothing was sent
@@ -111,14 +121,30 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "org_concurrency_limit": ("caller", "treg_policy"),
     "org_rate_limit": ("caller", "treg_policy"),
     "org_traffic_paused": ("caller", "treg_policy"),
+    # A sponsored call (`CallInput.sponsored`) this deployment does not pay for: the endpoint is
+    # not sponsored, or the request asks for something a sponsored call cannot carry.
+    "sponsored_not_offered": ("caller", "caller_input"),
+    "sponsored_unsupported": ("caller", "caller_input"),
+    # The policy extension's `sponsor_admission` refused it (a limit, a team rule), or could not
+    # decide (503).
+    "sponsored_refused": ("caller", "treg_policy"),
+    "sponsored_unavailable": ("treg", "treg_capacity"),
+    # It ran past `sponsored.deadline_s` and was stopped (an upstream that kept it open).
+    "sponsored_timeout": ("upstream", "timeout"),
     "opted_out": ("caller", "treg_policy"),
     "suppression_unavailable": ("treg", "treg_capacity"),
     "suppression_body_too_large": ("caller", "caller_input"),
     "suppression_body_compressed": ("caller", "caller_input"),
+    "opted_out_answer": ("caller", "treg_policy"),
+    "suppression_answer_unreadable": ("upstream", "upstream_error"),
+    "suppression_answer_error": ("treg", "treg_error"),
+    "suppression_answer_timeout": ("treg", "treg_capacity"),
+    "suppression_refusal_limit": ("caller", "treg_policy"),
 }
 
-SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable",
-                                  "suppression_body_too_large", "suppression_body_compressed"})
+SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable", "suppression_body_too_large",
+                                  "suppression_body_compressed", "opted_out_answer",
+                                  "suppression_refusal_limit"})
 
 
 class CallFailure(Exception):
@@ -139,6 +165,7 @@ class CallFailure(Exception):
         parameter: str | None = None,
         rule: str | None = None,
         log_kind: str | None = None,
+        sponsor_reason: str | None = None,
     ) -> None:
         super().__init__(str(detail))
         self.kind = kind
@@ -151,6 +178,7 @@ class CallFailure(Exception):
             named if isinstance(named, str) else None)
         self.rule = rule
         self.log_kind = log_kind
+        self.sponsor_reason = sponsor_reason
 
 
 class IntakeFailed(CallFailure):
@@ -162,7 +190,12 @@ class IdempotencyFailed(CallFailure):
 
 
 class ResolutionFailed(CallFailure):
-    """The requested tool or marketplace target cannot be resolved."""
+    """The requested tool or marketplace target cannot be resolved. `own_tool_names` are the
+    team's own tools, when the miss looked them up."""
+
+    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(), **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.own_tool_names = own_tool_names
 
 
 class AuthorizationFailed(CallFailure):
@@ -237,7 +270,6 @@ class OrgSnapshot:
     id: int | None
     slug: str
     demo: bool
-    public_demo: bool
     platform_overflow_disabled: bool
     budget_dims: list | None
     primary_dim: str
@@ -253,6 +285,11 @@ class OrgSnapshot:
     created_at: Any = None
     member_daily_spend_cap_micro: int | None = None
     own_key_fallback_disabled: bool = False
+    end_users_enabled: bool = False
+    end_user_providers: list[str] | None = None
+    end_user_providers_off: list[str] | None = None
+    end_user_daily_cap_micro: int | None = None
+    end_user_calls_per_day: int | None = None
     stripe_customer_id: str | None = None
 
 
@@ -303,7 +340,6 @@ class CallerSnapshot:
                 id=org.id,
                 slug=org.slug,
                 demo=org.demo,
-                public_demo=org.public_demo,
                 platform_overflow_disabled=bool(getattr(org, "platform_overflow_disabled", False)),
                 budget_dims=list(org.budget_dims) if org.budget_dims is not None else None,
                 primary_dim=org.primary_dim,
@@ -319,6 +355,11 @@ class CallerSnapshot:
                 created_at=getattr(org, "created_at", None),
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
                 own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),
+                end_users_enabled=bool(getattr(org, "end_users_enabled", False)),
+                end_user_providers=list(getattr(org, "end_user_providers", None) or []),
+                end_user_providers_off=list(getattr(org, "end_user_providers_off", None) or []),
+                end_user_daily_cap_micro=getattr(org, "end_user_daily_cap_micro", None),
+                end_user_calls_per_day=getattr(org, "end_user_calls_per_day", None),
                 stripe_customer_id=org.stripe_customer_id,
             ),
             api_key_id=key.id if key else None,
@@ -329,15 +370,77 @@ class CallerSnapshot:
 
 
 @dataclass(frozen=True)
+class SponsoredCall:
+    """What a sponsored call (`policy.on_sponsor`) knows of its caller beyond `CallerSnapshot`: the
+    deny rules that apply to them, the team's capability pins (capability -> provider) and the team
+    facts `CallAdmissionContext` carries. The entry point that serves sponsored calls reads them with
+    the caller and may keep both up to a minute, so the call itself reads no team table."""
+    owner_email: str | None
+    org_has_paid: bool
+    deny_rules: tuple[DenyRuleView, ...] = ()
+    pins: tuple[tuple[str, str], ...] = ()
+
+
+CONTROL_HEADER_PREFIX = b"x-treg-"
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where the call came from on the network, as the entry that received it resolved it from the
+    connection. An unresolved IP can be `?` from `client_ip.from_headers` or empty."""
+    ip: str = ""
+    asn: str = ""
+
+
+@dataclass(frozen=True)
+class ClientInfo:
+    """What the calling software says about itself: attribution, never authorization."""
+    name: str = ""
+    version: str = ""
+    session: str = ""
+    agent: str = ""
+    user_agent: str = ""
+    # The invitation kinds the client declared it shows (`hints.hints_header`); None when it
+    # declared nothing.
+    hints: str | None = None
+    mcp_client: str | None = None
+    mcp_user_agent: str | None = None
+    mcp_caller: str | None = None
+
+
+@dataclass(frozen=True)
+class CallOptions:
+    """What the caller asks of treg for this call, apart from the request it relays. Each entry
+    fills these from its own protocol; nothing past the entry reads a treg header."""
+    meta: str | None = None
+    idempotency_key: str | None = None
+    end_user: str | None = None
+    authorization_method: str = ""
+    # The routed call's options as (lower-case `x-treg-route-*` name, value) pairs, in the order
+    # sent; `x-treg-route-max-cost` also bounds a call that is not routed.
+    route: tuple[tuple[str, str], ...] = ()
+    run_max_cost: str | None = None
+    max_age: str | None = None
+    keep_reported_charge: str | None = None
+
+    def route_option(self, name: str) -> str | None:
+        wanted = name.lower()
+        return next((value for key, value in self.route if key == wanted), None)
+
+
+@dataclass(frozen=True)
 class CallInput:
     method: str
     raw_rest: str
+    # The headers relayed to the upstream; never a treg control header.
     raw_headers: tuple[tuple[bytes, bytes], ...]
     query_items: tuple[tuple[str, str], ...]
     raw_query: str
     body: RequestBody
     caller: CallerSnapshot
-    client_ip: str
+    origin: Origin = Origin()
+    client: ClientInfo = ClientInfo()
+    options: CallOptions = CallOptions()
     # The reviewed /catalog/call surface accepts only a catalog id — team tools never shadow it.
     catalog_only: bool = False
     # The surface the call came through when it is not `/call/`: "table" (recorded on its audit row).
@@ -349,6 +452,14 @@ class CallInput:
     routed_child: bool = False
     # Set on the one child an own-key fallback sends: it resolves on treg's key only.
     own_key_fallback: bool = False
+    # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
+    sponsored: SponsoredCall | None = None
+
+    def __post_init__(self) -> None:
+        for name, _ in self.raw_headers:
+            if name.lower().startswith(CONTROL_HEADER_PREFIX):
+                raise ValueError(f"{name!r} is a treg control header; its value belongs in CallOptions "
+                                 "or ClientInfo")
 
 
 class FinalizationState(Enum):
@@ -371,6 +482,8 @@ class CallContext:
     finalization: FinalizationState = FinalizationState.NONE
     # The settle decided the provider was paid nothing (`MarketplaceCall.settled_free`).
     settled_free: bool = False
+    # Classified 2xx body error (`results.classify` state == "error"), used to withhold invitations.
+    result_error: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None
@@ -387,6 +500,12 @@ class CallContext:
     routed_root: Any = None
     # The keyed routed root's in-flight mark, which every allowance charge under it keeps.
     allowance_mark: str | None = None
+    # On a routed root: some attempt under it was answered free from the archive or was not
+    # settled, so its charge is no evidence of what the job costs.
+    route_cost_unfit: bool = False
+    # On a routed root: every attempt under it, with the credential tier its plan gave it (None:
+    # read the attempt's own), so a request sent on the team's own key, failed or not, is known.
+    route_attempts: list = field(default_factory=list)
     quota_admissions: set[tuple[int, str]] = field(default_factory=set)
     quota_pending: tuple[tuple[int, str], ...] = ()
     # Scalar snapshots for root request logs; never resolve a target just for telemetry.
@@ -395,6 +514,10 @@ class CallContext:
     replay_of: str | None = None
     # Which review budget a review invitation took (`invite.invitation`): "main" or "extra".
     review_budget: str | None = None
+    # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
+    hint_campaign: tuple[str, str, str] | None = None
+    # The earlier days (epoch days) a `repeat_capability` campaign found, filling `{days}` and `{last_day}`.
+    hint_campaign_days: tuple[int, ...] = ()
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None
@@ -410,9 +533,17 @@ class CallContext:
     # archived answer was served.
     # A routed parent attributes its order only to children that did (route.py `_note_call`).
     reached_provider: bool = False
+    # The team's own tools, when resolution looked them up before falling through to the catalog.
+    own_tool_names: frozenset[str] = frozenset()
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False
+    # An overflow aggregator relayed the provider's own answer for this call, served or not
+    # (`OverflowOutcome.vendor_answered`): the provider was asked though treg never sent to it.
+    overflow_vendor_answered: bool = False
+    # A sponsored call the extension granted: what it was asked and its grant, until
+    # `sponsor_finish` takes them, once, on every path.
+    sponsorship: tuple[CallAdmissionContext, SponsorGrant] | None = None
 
 
 class TrialPlace(NamedTuple):
@@ -447,6 +578,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # The first answer's `X-Treg-Route-Variant`, restated on replay.
+    route_variant: str | None = None
 
 
 @dataclass(frozen=True)

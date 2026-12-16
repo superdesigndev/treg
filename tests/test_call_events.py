@@ -375,6 +375,8 @@ def test_calling_code(number, code):
     ("abc", (None, None, None)),
     ("abc:r2", ("abc", "r2", 2)),
     ("abc:v", ("abc", "v", None)),
+    ("abc:v2", ("abc", "v2", None)),
+    ("abc:v2:r0", ("abc:v2", "r0", 0)),
     ("abc:u", ("abc", "u", None)),
     ("abc:r0:p3", ("abc:r0", "p3", None)),
     ("abc:s2", ("abc", "s2", None)),
@@ -595,8 +597,11 @@ async def test_the_worker_emits_the_terminal_event_of_a_routed_child(
     monkeypatch.setattr(call_service, "relay", Upstream(VERIFYING))
     monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.05)
     result = await clients.post("/call/treg.people.email.verify",
-                                headers={"X-Treg-Route-Prefer": "bounceban"}, json={"email": EMAIL})
+                                headers={"X-Treg-Route-Prefer": "bounceban", "X-Treg-Route": "quality"},
+                                json={"email": EMAIL})
     assert result.status_code == 202, result.text
+    # The submitted job says which order it ran: Prefer replaced the asked variant's rule.
+    assert result.headers["x-treg-route-variant"] == "default"
     parent_ref = result.headers["x-treg-call-id"]
     [task] = await _tasks()
     from treg.infra.db import session_maker

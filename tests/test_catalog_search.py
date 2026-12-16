@@ -1,17 +1,22 @@
 """Catalog search for agents (application.catalog_search) in `v2` mode: the job-first answer laid
 out for an agent's page, the verdicts an agent sees (and the one it does not: "not a task" serves
-the lexical page), the holdouts, the per-caller judge cap, and what each search records.
+the lexical page), the switch, the per-caller judge cap, and what each search records.
 """
 from __future__ import annotations
+
+import dataclasses
+from collections import Counter
 
 from sqlmodel import select
 
 from tests.test_catalog_find import _abstain, _fake_v2, _on
+from tests.test_find_recall import _cat
+from tests.test_mcp import _rpc, mcp_session
 from treg import audit
 from treg import mcp as _mcp
 from treg.application import catalog_find as find
 from treg.application import catalog_search as cs
-from treg.application import search_experiment as se
+from treg.application import caller_keys
 from treg.config import get_settings
 from treg.domain.catalog import find_recall as fr
 from treg.domain.catalog import store as catalog_store
@@ -92,6 +97,44 @@ def test_a_page_holds_a_few_jobs_so_the_best_one_still_shows_vendors():
     assert cs.page_groups(8) == 4 and cs.page_groups(25) == 12 and cs.page_groups(1) == 1 and cs.page_groups(3) == 1
 
 
+def _own(ep, p):
+    return find.Group("", p, [{"ep": ep, "p": p, "fit_from": find.FIT_FROM_ENDPOINT}])
+
+
+def _uncatalogued(cat, n):
+    return [e for e in fr.shown_endpoints(cat) if not e["capability"]][:n]
+
+
+def test_an_uncatalogued_endpoint_comes_after_every_job_whatever_its_fit():
+    cat = catalog_store.load()
+    raw = _uncatalogued(cat, 2)
+    (g1, _), (g2, _) = _job(cat, JOB, 0.8), _job(cat, JOB2, 0.5)
+    groups = [_own(raw[0], 0.95), g1, _own(raw[1], 0.7), g2]
+    for verdict in (find.STRONG, find.CLOSEST):
+        page, _, jobs, hidden = cs.agent_page(_found(verdict, groups), cat, 8, hub=[], steer=True)
+        ids = [r["ep"]["id"] for r in page]
+        assert ids[0] == f"treg.{JOB}" and ids[3] == f"treg.{JOB2}"
+        assert [r["ep"]["capability"] for r in page] == [JOB] * 3 + [JOB2] * 3 + [""] * 2
+        assert ids[6:] == [e["id"] for e in raw]
+        assert [j.capability for j in jobs] == [JOB, JOB2] and set(hidden) == {ids[0], ids[3]}
+
+
+def test_a_catalogued_endpoint_judged_on_its_own_stays_among_the_jobs():
+    cat = catalog_store.load()
+    (raw,), (g, _) = _uncatalogued(cat, 1), _job(cat, JOB, 0.6)
+    alone = cat.by_id[fr.index(cat).units[fr.index(cat).job_pos[PLAIN]].members[0]]
+    page, *_ = cs.agent_page(_found(find.CLOSEST, [_own(raw, 0.9), _own(alone, 0.8), g]), cat, 8, hub=[], steer=True)
+    ids = [r["ep"]["id"] for r in page]
+    assert ids[:2] == [alone["id"], f"treg.{JOB}"] and ids[-1] == raw["id"]
+
+
+def test_uncatalogued_endpoints_are_the_page_when_no_job_fits():
+    cat = catalog_store.load()
+    raw = _uncatalogued(cat, 3)
+    page, total, jobs, _ = cs.agent_page(_found(find.STRONG, [_own(e, 0.9) for e in raw]), cat, 8, hub=[], steer=True)
+    assert [r["ep"]["id"] for r in page] == [e["id"] for e in raw] and total == 3 and jobs == []
+
+
 def test_a_member_the_judge_rated_on_its_own_leads_its_job():
     """The vendor whose own words matched the query's qualifier sits in the evidence order where
     the page cut would lose it; at or over high it leads the job instead."""
@@ -147,11 +190,12 @@ async def test_a_strong_answer_lists_the_job_by_vendor_with_a_verdict(clients, m
 
     logs, misses = await _rows()
     (row,) = logs
-    assert (row.mode, row.arm, row.engine, row.verdict, row.source) == ("v2", "v2", "v2", "strong", "mcp")
+    assert (row.engine, row.verdict, row.source) == ("v2", "strong", "mcp")
+    assert (row.mode, row.arm, row.baseline_ids, row.differs) == ("", "", None, False)   # legacy, left empty
     assert row.judged == [[JOB, 0.92]] and all(owner == "judged" for _, owner, _ in row.shown)
     assert all(job == JOB for _, _, job in row.shown)                     # the job, for the report's credit
     assert [eid for eid, _, _ in row.shown] == [r["endpoint_id"] for r in rows]
-    assert row.baseline_total == 0 and row.baseline_ids == []            # the lexical gate admitted nothing
+    assert row.baseline_total == 0                                        # the lexical gate admitted nothing
     assert misses == []                                                   # a found answer is not a miss
 
 
@@ -205,10 +249,10 @@ async def test_an_abstaining_judge_serves_the_lexical_page(clients, monkeypatch)
     out = await _search("backlinks", limit=3)
     assert out["verdict"] == "keyword" and out["count"] == 3 and "judge did not answer" in out["hint"]
     logs, _ = await _rows()
-    assert logs[0].judge_error == "timeout" and logs[0].verdict == "keyword:timeout" and logs[0].arm == "v2"
+    assert logs[0].judge_error == "timeout" and logs[0].verdict == "keyword:timeout" and logs[0].engine == "v2"
 
 
-async def test_a_name_answers_with_what_it_offers(clients, monkeypatch):
+async def test_a_provider_name_lists_its_own_tools_with_no_routed_row(clients, monkeypatch):
     _v2(monkeypatch)
     monkeypatch.setattr(judge_infra, "judge", _fake_v2({}, name=0.95, plat=("none", 0.2)))
     out = await _search("hunter", limit=6)
@@ -219,35 +263,139 @@ async def test_a_name_answers_with_what_it_offers(clients, monkeypatch):
     assert logs[0].verdict == "name" and all(o == "name" for _, o, _ in logs[0].shown)
 
 
-async def test_the_holdouts_keep_their_pages_and_the_lexical_one_still_records_v2(clients, monkeypatch):
+class _Calls:
+    """An observation reader that has seen `calls` per endpoint id."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    async def get_many(self, ids):
+        return {i: {"samples": self.calls[i], "decided": self.calls[i], "ok_rate": 1.0} for i in ids if i in self.calls}
+
+
+async def test_a_platform_name_leads_with_its_most_called_jobs_then_those_with_most_sellers(clients, monkeypatch):
     _v2(monkeypatch)
+    monkeypatch.setattr(judge_infra, "judge", _fake_v2({}, name=0.95, plat=("companies", 0.9)))
+    cat = catalog_store.load()
+    ix = fr.index(cat)
+
+    def members(cap):
+        return ix.units[ix.job_pos[cap]].members
+    similar, news = members("companies.similar"), members("companies.news")
+    monkeypatch.setattr(_mcp, "_endpoint_observation_reader", _Calls({similar[-1]: 900, news[-1]: 500}))
+    sellers = Counter()
+    for cap, i in ix.job_pos.items():
+        if ix.units[i].platform == "companies" and cap not in ("companies.similar", "companies.news"):
+            sellers[cap] = len({cat.by_id[m]["provider"] for m in members(cap) if catalog_store.browsable(cat.by_id[m])})
+    (third, _), (fourth, _) = sellers.most_common(2)
+    for q in ("companies", "company"):
+        out = await _search(q, limit=8)
+        rows = out["results"]
+        assert out["verdict"] == "name" and len(rows) == 8
+        jobs = ["companies.similar", "companies.news", third, fourth]
+        assert [(j["capability"], j["shown"]) for j in out["jobs"]] == [(cap, 1) for cap in jobs]
+        assert [r["endpoint_id"] for r in rows[::2]] == [f"treg.{cap}" for cap in jobs]
+        assert [r["job"] for r in rows[1::2]] == jobs and rows[1]["endpoint_id"] == similar[-1]
+        assert rows[0]["more_providers"] == len({cat.by_id[m]["provider"] for m in similar}) - 1
+    monkeypatch.setattr(get_settings(), "routed_discovery", "off")
+    out = await _search("companies", limit=8)
+    assert not any(r["endpoint_id"].startswith("treg.") for r in out["results"]) and len(out["jobs"]) == 4
+    logs, _ = await _rows()
+    assert logs[0].verdict == "name" and len(logs[0].shown) == 8
+
+
+async def test_only_an_agent_gets_a_platform_name_by_job():
+    """`/catalog/find` draws a platform name as platform cards and keeps its rows."""
+    cat = _cat()
+    hit = fr.name_of("tiktok", fr.build(cat))
+    for agent, rows in ((False, find.name_page(hit, cat)),
+                        (True, [r["ep"] for g in find.platform_groups(hit, cat, {}) for r in g.rows])):
+        found = _found(find.NAME, [])
+        found.name = hit
+        await find.lay_out(found, "tiktok", cat, agent=agent)
+        assert [r["ep"]["id"] for r in found.rows] == [e["id"] for e in rows]
+    assert rows[-1]["id"] == "scrapecreators.x.trending" and find.name_page(hit, cat)[-1]["platform"] == "tiktok-ads"
+
+
+def test_a_busier_sibling_platform_never_outranks_the_platform_named():
+    cat = _cat()
+    hit = fr.name_of("tiktok", fr.build(cat))
+    assert hit.keys == ("tiktok", "tiktok-ads")
+    busy = {"tiktok-ads.library.search": {"samples": 900, "decided": 900, "ok_rate": 1.0}}
+    ids = [g.rows[0]["ep"]["id"] for g in find.platform_groups(hit, cat, busy)]
+    assert ids == ["tt.tiktok.video.comments", "tiktok-ads.library.search", "scrapecreators.x.trending"]
+
+
+def test_rejected_and_thinly_decided_calls_count_as_demand_for_a_job():
+    cat = _cat()
+    hit = fr.name_of("people", fr.build(cat))
+    stats = {"hunter.people.email.find": {"samples": 100, "decided": 100, "ok_rate": 1.0},
+             "pdl.people.search": {"samples": 900, "decided": 3, "ok_rate": None}}
+    assert [g.capability for g in find.platform_groups(hit, cat, stats)] == ["people.search", "people.email.find"]
+
+
+async def test_a_platform_name_on_a_shelf_lists_only_that_shelf():
+    cat = _cat()
+    found = _found(find.NAME, [])
+    found.name = fr.name_of("tiktok", fr.build(cat))
+    read = []
+
+    async def evidence(ids):
+        read.extend(ids)
+        return {}
+    await find.lay_out(found, "tiktok", cat, platform="tiktok-ads", evidence=evidence, agent=True)
+    assert [r["ep"]["id"] for r in found.rows] == read == ["tiktok-ads.library.search"]
+
+
+def _platform_page(cat, query, limit):
+    hit = fr.name_of(query, fr.build(cat))
+    assert hit.kind == "platform"
+    found = _found(find.NAME, find.platform_groups(hit, cat, {}))
+    found.name = hit
+    return cs.agent_page(found, cat, limit, hub=[], steer=True)
+
+
+def test_a_platform_of_one_vendor_jobs_fills_the_page_with_more_jobs():
+    cat = catalog_store.load()
+    rows, _, jobs, _ = _platform_page(cat, "google ads", 25)
+    assert len(rows) == 25 and len(jobs) > cs.page_groups(25)
+    assert all(r["ep"]["platform"] == "google-ads" and r["ep"]["capability"] for r in rows)
+
+
+def test_uncatalogued_endpoints_join_a_platform_page_only_once_its_jobs_run_out():
+    base = _cat()
+    more = [{**base.by_id["falco.flux.pro"], "id": f"{p}.flux.pro", "provider": p} for p in ("acme", "zed")]
+    cat = dataclasses.replace(base, endpoints=[*base.endpoints, *more], by_id={**base.by_id, **{e["id"]: e for e in more}})
+    for limit, extra in ((4, 0), (5, 1), (8, 2)):
+        ids = [r["ep"]["id"] for r in _platform_page(cat, "image generation", limit)[0]]
+        assert sum(".flux." in i for i in ids[:4]) == 4 and len(ids) == 4 + extra
+        assert all(i.startswith("vox.tts") for i in ids[4:])
+
+
+async def test_the_answer_runs_only_at_v2_with_a_judge_key(clients, monkeypatch):
     calls = []
 
     async def judge(query, cands, **kw):
-        calls.append(sorted(kw.get("extra") or {}))
-        return await _fake_v2({JOB: 0.92}, plat=("people", 0.9))(query, cands, **kw)
+        calls.append(query)
+        return await _fake_v2({JOB: 0.92})(query, cands, **kw)
     monkeypatch.setattr(judge_infra, "judge", judge)
-
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_BASELINE)
-    out = await _search("work email", limit=5)
-    assert "verdict" not in out and all(r["score"] is not None for r in out["results"])
-    assert calls == [["name", "plat"]]                                  # v2 ran, for the record only
-    logs, _ = await _rows()
-    assert (logs[0].mode, logs[0].arm, logs[0].engine, logs[0].verdict) == ("v2", "baseline", "v2", "strong")
-    assert all(o == "baseline" for _, o, _ in logs[0].shown) and logs[0].judged == [[JOB, 0.92]]
-
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_JUDGED)
-    out = await _search("work email", limit=5)
-    assert "verdict" not in out and calls[-1] == []                     # the v1 judge: no extra questions
-    logs, _ = await _rows()
-    assert (logs[-1].mode, logs[-1].arm, logs[-1].engine) == ("v2", "judged", None)
+    for value in ("off", "shadow", "interleave", "banana"):     # the retired modes serve the lexical page
+        _on(monkeypatch, search_experiment=value)
+        assert not cs.v2_on()
+        out = await _search("backlinks", limit=3)
+        assert "verdict" not in out and "jobs" not in out and all(r["score"] is not None for r in out["results"])
+    _v2(monkeypatch, typesafe_api_key="")
+    assert not cs.v2_on()
+    assert calls == [] and (await _rows()) == ([], [])
+    _v2(monkeypatch)
+    assert cs.v2_on() and (await _search("work email", limit=3))["verdict"] == "strong"
 
 
-async def test_arms_are_dealt_by_identity_where_it_resolves():
-    k = se.identity_key(7, "Agent@Example.com")
-    assert k == se.identity_key(7, "agent@example.com ") and k is not None
-    assert se.identity_key(None, "a@b") is None and se.identity_key(7, None) is None
-    assert se.caller_key("tok") and se.caller_key("") is None
+async def test_the_cap_keys_a_caller_by_identity_where_it_resolves():
+    k = caller_keys.identity_key(7, "Agent@Example.com")
+    assert k == caller_keys.identity_key(7, "agent@example.com ") and k is not None
+    assert caller_keys.identity_key(None, "a@b") is None and caller_keys.identity_key(7, None) is None
+    assert caller_keys.caller_key("tok") and caller_keys.caller_key("") is None
 
 
 async def test_a_caller_past_the_judge_cap_gets_the_lexical_page(clients, monkeypatch):
@@ -259,8 +407,8 @@ async def test_a_caller_past_the_judge_cap_gets_the_lexical_page(clients, monkey
         return await _fake_v2({JOB: 0.92})(query, cands, **kw)
     monkeypatch.setattr(judge_infra, "judge", judge)
 
-    async def identity(ctx):
-        return "caller-1", 7, "agent@example.com"
+    async def identity(ctx, meta=None):
+        return 7, "agent@example.com"
     monkeypatch.setattr(_mcp, "_search_identity", identity)
     first = await _search("work email", limit=3)
     second = await _search("work email again", limit=3)
@@ -271,27 +419,42 @@ async def test_a_caller_past_the_judge_cap_gets_the_lexical_page(clients, monkey
         ("keyword:rate_limited", "rate_limited", 7, "agent@example.com")
 
 
-async def test_the_cap_guards_every_arm_before_any_judge(clients, monkeypatch):
-    """A holdout caller runs the judge too (the counterfactual, the v1 page), so the cap must
-    bound it as well: past it, no judge at all and the lexical page, whichever the arm."""
-    _v2(monkeypatch, search_judge_max_per_caller_hour=1)
-    judged = []
+async def test_unresolved_mcp_callers_have_separate_judge_caps_by_address(clients, monkeypatch):
+    _v2(monkeypatch, search_judge_max_per_caller_hour=1, client_ip_header="x-test-client-ip")
+    monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}))
+    results = []
+    async with mcp_session(clients) as c:
+        for ip, token in (
+            ("192.0.2.1", "unknown-token-a"),
+            ("192.0.2.1", "unknown-token-b"),
+            ("192.0.2.2", "unknown-token-b"),
+        ):
+            c.headers["X-Test-Client-IP"] = ip
+            r = await _rpc(c, "tools/call", {"name": "catalog_search", "arguments": {
+                "query": "work email", "limit": 3,
+            }}, token)
+            assert r.status_code == 200, r.text
+            results.append(r.json()["result"]["structuredContent"]["verdict"])
 
-    async def judge(query, cands, **kw):
-        judged.append(query)
-        return await _fake_v2({JOB: 0.92})(query, cands, **kw)
-    monkeypatch.setattr(judge_infra, "judge", judge)
-
-    async def identity(ctx):
-        return "caller-2", 8, "holdout@example.com"
-    monkeypatch.setattr(_mcp, "_search_identity", identity)
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_BASELINE)
-    await _search("work email", limit=3)
-    out = await _search("work email again", limit=3)
-    assert judged == ["work email"] and "verdict" not in out      # the holdout's page, unjudged either way
+    assert results == ["strong", "keyword", "strong"]
     logs, _ = await _rows()
-    assert [(r.arm, r.verdict, r.judge_error) for r in logs] == [("baseline", "strong", None),
-                                                                  ("baseline", "keyword:rate_limited", "rate_limited")]
+    assert [row.judge_error for row in logs] == [None, "rate_limited", None]
+    assert all(row.org_id is None and row.user_email is None for row in logs)
+
+
+async def test_unresolved_mcp_missing_address_shares_fallback_bucket(clients, monkeypatch):
+    _v2(monkeypatch, search_judge_max_per_caller_hour=1, client_ip_header="x-test-client-ip")
+    monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}))
+    async with mcp_session(clients) as c:
+        first = await _rpc(c, "tools/call", {"name": "catalog_search", "arguments": {
+            "query": "work email", "limit": 3,
+        }}, "unknown-token-a")
+    assert first.status_code == 200
+    assert first.json()["result"]["structuredContent"]["verdict"] == "strong"
+    second = await _search("work email again", limit=3)
+    assert second["verdict"] == "keyword"
+    logs, _ = await _rows()
+    assert [row.judge_error for row in logs] == [None, "rate_limited"]
 
 
 async def test_the_directory_surface_answers_the_same_way(clients, monkeypatch):
@@ -302,31 +465,6 @@ async def test_the_directory_surface_answers_the_same_way(clients, monkeypatch):
     assert "catalog_call_read" in out["next"]
     logs, _ = await _rows()
     assert logs[0].source == "claude-connector" and logs[0].verdict == "strong"
-
-
-async def test_off_and_v1_modes_are_untouched(clients, monkeypatch):
-    _on(monkeypatch, search_experiment="off")
-    out = await _search("backlinks", limit=3)
-    assert "verdict" not in out and "jobs" not in out and all(r["score"] is not None for r in out["results"])
-    assert (await _rows()) == ([], [])
-
-    # interleave (the rollback): every arm, the baseline holdout included, is the v1 experiment's;
-    # the v2 engine never runs and nothing is recorded as mode v2
-    _on(monkeypatch, search_experiment="interleave")
-    calls = []
-
-    async def judge(query, cands, **kw):
-        calls.append(sorted(kw.get("extra") or {}))
-        return await _fake_v2({JOB: 0.92})(query, cands, **kw)
-    monkeypatch.setattr(judge_infra, "judge", judge)
-    for arm in (se.ARM_BASELINE, se.ARM_JUDGED, se.ARM_INTERLEAVE):
-        monkeypatch.setattr(se, "arm_for", lambda key, arm=arm: arm)
-        out = await _search("work email", limit=3)
-        assert "verdict" not in out
-    assert calls == [[], [], []]                                     # the v1 judge, no v2 extras
-    logs, _ = await _rows()
-    assert [(r.mode, r.arm, r.engine, r.verdict) for r in logs] == [
-        ("interleave", "baseline", None, None), ("interleave", "judged", None, None), ("interleave", "interleave", None, None)]
 
 
 async def test_unresolved_callers_share_one_cap_bucket(clients, monkeypatch):
@@ -341,29 +479,25 @@ async def test_unresolved_callers_share_one_cap_bucket(clients, monkeypatch):
     monkeypatch.setattr(judge_infra, "judge", judge)
     tokens = iter(["made-up-1", "made-up-2"])
 
-    async def identity(ctx):
-        return se.caller_key(next(tokens)), None, None                 # a key per token, no identity
+    async def identity(ctx, meta=None):
+        next(tokens)
+        return None, None                                                       # a new token, no identity
     monkeypatch.setattr(_mcp, "_search_identity", identity)
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_V2)
     first = await _search("work email", limit=3)
     second = await _search("work email again", limit=3)
     assert first["verdict"] == "strong" and second["verdict"] == "keyword" and judged == ["work email"]
 
 
-async def test_a_failed_v2_leaves_a_holdout_page_as_it_was(clients, monkeypatch):
+async def test_a_failed_v2_serves_the_lexical_page(clients, monkeypatch):
     _v2(monkeypatch)
 
     async def boom(*a, **kw):
         raise RuntimeError("embedding exploded")
     monkeypatch.setattr(find, "recall_with_meaning", boom)
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_BASELINE)
-    out = await _search("backlinks", limit=3)
-    assert "verdict" not in out and out["count"] == 3
-    monkeypatch.setattr(se, "arm_for", lambda key: se.ARM_V2)
     out = await _search("backlinks", limit=3)
     assert out["verdict"] == "keyword" and out["count"] == 3
     logs, _ = await _rows()
-    assert [(r.arm, r.judge_error, r.verdict) for r in logs] == [("baseline", "error", "keyword:error"), ("v2", "error", "keyword:error")]
+    assert [(r.engine, r.judge_error, r.verdict) for r in logs] == [("v2", "error", "keyword:error")]
 
 
 def test_the_hint_names_a_row_of_the_job_it_speaks_of():
@@ -376,3 +510,13 @@ def test_the_hint_names_a_row_of_the_job_it_speaks_of():
                    steering=True, verdict=find.STRONG, jobs=[cs.Job(PLAIN, g.providers, 1)])
     hint = _mcp._verdict_hint(page, cat)
     assert f"catalog_get('{g.rows[0]['ep']['id']}')" in hint and other["id"] not in hint
+
+
+def test_the_search_experiment_is_gone():
+    import importlib.util
+
+    from treg.config import Settings
+    for module in ("treg.application.search_experiment", "treg.domain.catalog.interleave"):
+        assert importlib.util.find_spec(module) is None
+    assert not {"search_experiment_holdout_percent", "search_experiment_salt",
+                "search_experiment_candidates"} & set(Settings.model_fields)

@@ -716,6 +716,8 @@ endpoints:
     example_response: examples/companyenrich.people.email.json
 
   - id: companyenrich.people.search.async.start
+    status: retired
+    status_note: "Its result is a download link on the provider's server that treg cannot check against the people opt-out list. Search people with companyenrich.people.search instead."
     domain: people
     capability: people.export.start
     platform: people
@@ -808,6 +810,8 @@ endpoints:
     people_data: true
     resource_ownership:
       requires: {kind: batch, param: id}
+    # a people export's file opens without treg; read it through the results row
+    result_links: {paths: [resultsUrl, rawResultsUrl], read_with: companyenrich.people.search.async.results}
     input:
       pathParams:
         id: {type: string, required: true, note: "the id a job start answered", example: "661638be-5541-47e6-a63a-24f2036d8462"}
@@ -833,6 +837,8 @@ endpoints:
     people_data: true
     resource_ownership:
       requires: {kind: batch, param: id}
+    # a people export's file opens without treg; read it through the results row
+    result_links: {paths: [resultsUrl, rawResultsUrl], read_with: companyenrich.people.search.async.results}
     input:
       pathParams:
         id: {type: string, required: true, note: "the id a job start answered", example: "661638be-5541-47e6-a63a-24f2036d8462"}
@@ -856,6 +862,8 @@ endpoints:
     summary: "List bulk enrichment and export jobs, newest first, with status and credits charged"
     kind: utility
     people_data: true
+    # a people export's file opens without treg; read it through the results row
+    result_links: {paths: [items.resultsUrl, items.rawResultsUrl], read_with: companyenrich.people.search.async.results}
     input:
       queryParams:
         pageSize: {type: integer, required: false, min: 1, max: 100, note: "default 20", example: 2}

@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from treg import audit
 from treg.api import app
+from treg.application.call import run as call_run
 from treg.application.call import service
 from treg.application.call.types import UpstreamResponse
 from treg.config import Settings, get_settings
@@ -709,7 +710,6 @@ async def test_an_own_key_answer_that_fails_while_held_closes_its_upstream(clien
 
 async def test_send_disconnect_before_first_body_releases(gate):
     from starlette.requests import ClientDisconnect
-    from starlette.responses import StreamingResponse
 
     _, store = gate
     slot = await guard.acquire(1, limit=1, version=1)
@@ -721,7 +721,10 @@ async def test_send_disconnect_before_first_body_releases(gate):
     async def send(message):
         raise OSError("client gone")
 
-    response = routes._LeasedStreamingResponse(StreamingResponse(body()), slot, closed)
+    async def close():
+        await slot.finish(closed)
+
+    response = routes.AnswerResponse(UpstreamResponse(200, (), body(), guard.cleanup_once(close)))
     with pytest.raises(ClientDisconnect):
         await response({"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), send)
     closed.assert_awaited_once()
@@ -796,13 +799,13 @@ async def test_funded_cancellation_keeps_cleanup_inside_slot(
         await original_cleanup(*args, **kwargs)
 
     monkeypatch.setattr(service, "_finish_cancelled_call", cleanup)
-    original_execute = routes.execute_call
+    original_execute = call_run.execute_call
 
     async def gc_pause_then_execute(*args, **kwargs):
         time.sleep(0.2)
         return await original_execute(*args, **kwargs)
 
-    monkeypatch.setattr(routes, "execute_call", gc_pause_then_execute)
+    monkeypatch.setattr(call_run, "execute_call", gc_pause_then_execute)
     async with httpx.AsyncClient(transport=_BlockingProviderTransport(stream)) as http:
         monkeypatch.setattr(app.state, "http", http)
         task = asyncio.create_task(clients.get("/call/tikhub.tiktok.video.comments?aweme_id=test"))

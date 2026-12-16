@@ -98,6 +98,17 @@ async def _month_of_rows(org_id: int, other: int) -> None:
         # An open hold from the 3rd: its row is not settled and must count at its estimate.
         db.add(Hold(id="h-old", org_id=org_id, amount_micro=900, created_at=MONTH + timedelta(days=2)))
         rows.append(_row(org_id, MONTH + timedelta(days=2, hours=3), 900, settled=False, hold="h-old"))
+        # Another open hold from a rolled day, tagged with another key and another value too, and
+        # the team's allowance hold, which has no tag rows of its own: only c1's row counts.
+        db.add(Hold(id="h-two", org_id=org_id, amount_micro=60, created_at=MONTH + timedelta(days=5)))
+        rows += [_row(org_id, MONTH + timedelta(days=5, hours=1), 60, settled=False, hold="h-two"),
+                 _row(org_id, MONTH + timedelta(days=5, hours=1), 60, settled=False, hold="h-two",
+                      dim="project")]
+        db.add(Hold(id="h-two-c2", org_id=org_id, amount_micro=80, created_at=MONTH + timedelta(days=5)))
+        rows.append(_row(org_id, MONTH + timedelta(days=5, hours=1), 80, val="c2", settled=False,
+                         hold="h-two-c2"))
+        db.add(Hold(id="allowance", org_id=org_id, amount_micro=5_000, allowance=True,
+                    created_at=MONTH - timedelta(days=3)))
         db.add(Hold(id="h-today", org_id=org_id, amount_micro=40, created_at=NOW))
         rows.append(_row(org_id, NOW, 40, settled=False, hold="h-today"))
         # A queued allowance charge for the tag, its rows still to be written by the fold.

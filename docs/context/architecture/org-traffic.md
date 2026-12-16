@@ -8,6 +8,7 @@ sources:
   - src/treg/routers/call.py
   - src/treg/routers/table.py
   - src/treg/mcp.py
+  - src/treg/mcp_calls.py
   - src/treg/application/call/types.py
   - src/treg/application/call/service.py
   - tests/test_org_traffic.py
@@ -22,8 +23,10 @@ related:
 
 `org_traffic.RequestLogMiddleware` emits one application-owned `request` JSON line per `/call/`,
 `/catalog/call/` and `/table/` root, and each all/dataplane worker emits an `org_traffic_top`
-summary per window. The Uvicorn access log cannot replace it: it has no resolved Caller and never
-sees MCP, whose adapters reach these routes through an in-process HTTP client.
+summary per window. MCP's call tools and a hub tool's check run take the call road without a
+request to these routes, so `mcp_calls` emits the same line through `org_traffic.adapter_call`, with
+`surface` `call` or `catalog_call` and `adapter` the MCP tool (null for a check run). The Uvicorn access log cannot replace either: it has no
+resolved Caller and never sees an MCP call.
 
 ## Logging setup
 
@@ -49,14 +52,16 @@ bodies or exception text, and never add counter dimensions from these fields.
 
 `mcp_adapter` labels `_call_impl` and `_call_media_impl`; the underlying HTTP root owns the single
 request line and counter. Adapter preflight exits and eager MCP 401 challenges log a null org and
-are not aggregated. Children (routing, verification, overflow, hub steps) never count as roots;
+are not aggregated. A sponsored forward refused by the main service supplies its `failure_kind`
+to the MCP request line without a caller lookup. Children (routing, verification, overflow, hub
+steps) never count as roots;
 direct `/hub/run`, provider-resource, arena and background work are out of scope.
 
 ## Failed child attempts
 
 A child attempt has no request line of its own, so a vendor failing only behind a route would be
 invisible to anything that reads these logs. `service._audit` therefore emits one `call_child`
-line for a catalog child (any `call_ref` with a step: `:rN`, `:v`, `:pN`, `:sN`, `:sN.M` for a
+line for a catalog child (any `call_ref` with a step: `:rN`, `:v`, `:v2`, `:pN`, `:sN`, `:sN.M` for a
 `for_each` item) whose request left for the vendor and was not refused by treg, and that got 5xx,
 401, 402, 403, 418 or 429. "Left" is `CallContext.reached_provider`, set by the relay's `ON_SEND`,
 except after an `httpx.PoolTimeout`: `ON_SEND` fires before httpx takes a connection-pool slot,

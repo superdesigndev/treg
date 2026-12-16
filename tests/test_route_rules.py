@@ -40,6 +40,30 @@ def test_a_rule_set_parses_into_rules_and_a_canonical_form():
     assert parsed.canonical == R.parse(envelope(version=4)).canonical
 
 
+@pytest.mark.parametrize("max_hops", [1, 5, R.MAX_HOPS])
+def test_a_rule_may_cap_how_many_providers_are_asked(max_hops):
+    parsed = R.parse(envelope(rules=[_rule(max_hops=max_hops)]))
+    assert parsed.rules[0].max_hops == max_hops
+    assert R.parse(envelope(rules=[_rule()])).rules[0].max_hops is None
+    assert '"max_hops":' in parsed.canonical
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        parsed.rules[0].max_hops = 2  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("variant", R.VARIANTS)
+def test_a_rule_may_belong_to_a_route_variant_and_set_its_check(variant):
+    parsed = R.parse(envelope(rules=[_rule(variant=variant, verify="strict")]))
+    assert (parsed.rules[0].variant, parsed.rules[0].verify) == (variant, "strict")
+    default = R.parse(envelope(rules=[_rule()])).rules[0]
+    assert (default.variant, default.verify) == (None, None)
+
+
+def test_each_variant_counts_its_own_rules_toward_the_capability_limit():
+    many = [_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY)]
+    more = [_rule(id=f"q{i}", variant="quality") for i in range(R.MAX_RULES_PER_CAPABILITY)]
+    assert len(R.parse(envelope(rules=many + more)).rules) == 2 * R.MAX_RULES_PER_CAPABILITY
+
+
 def _rule(**overrides):
     return {"id": "r", "capability": "people.email.find", "match": {"tld": "fr"},
             "order": ["tomba"], **overrides}
@@ -58,6 +82,13 @@ def _rule(**overrides):
     envelope(rules=[_rule(order=[])]), envelope(rules=[_rule(order=["tomba", "tomba"])]),
     envelope(rules=[_rule(order=["Tomba"])]), envelope(rules=[_rule(order="tomba")]),
     envelope(rules=[_rule(reason="")]),
+    envelope(rules=[_rule(max_hops=0)]), envelope(rules=[_rule(max_hops=R.MAX_HOPS + 1)]),
+    envelope(rules=[_rule(max_hops=True)]), envelope(rules=[_rule(max_hops="3")]),
+    envelope(rules=[_rule(max_hops=2.0)]), envelope(rules=[_rule(max_hops=None)]),
+    envelope(rules=[_rule(variant="default")]), envelope(rules=[_rule(variant="Quality")]),
+    envelope(rules=[_rule(variant=None)]), envelope(rules=[_rule(verify=True)]),
+    envelope(rules=[_rule(verify="false", variant="quality")]), envelope(rules=[_rule(verify=None, variant="quality")]),
+    envelope(rules=[_rule(verify="strict")]),               # a check on a default rule would never run
     envelope(rules=[_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY + 1)]),
 ])
 def test_a_malformed_rule_set_is_refused(raw):
@@ -73,7 +104,16 @@ def test_a_rule_must_be_able_to_take_effect():
     # a call recorded as name + domain may also carry a LinkedIn URL, which this finder takes
     check(_rule(match={"input_type": "domain+full_name"}, order=["aviato"]))
     check(_rule(match={"tld": "中国"}))
+    check(_rule(max_hops=3))
+    check(_rule(variant="quality", verify="strict"))
+    check(_rule(capability="people.phone.find", match={"input_type": "linkedin_url"}, order=["surfe"],
+                variant="quality", verify="name"))
     for rule, why in (
+            # people.email.find has a check but no name check
+            (_rule(verify="name", variant="quality"), "has no check for verify name"),
+            (_rule(capability="people.search", match={"input_type": "q"}, order=["exa"], verify="true",
+                   variant="quality"),
+             "has no check for verify true"),
             (_rule(capability="no.such"), "no contract"),
             (_rule(match={"seniority": "vp"}), "records no seniority"),
             # a provider with an email finder in the catalog but no routed child for the capability
@@ -122,6 +162,19 @@ def test_the_most_specific_rule_wins_then_the_first_listed():
     assert R.match(parsed, "people.phone.find", {"tld": "fr"}) is None
     assert R.match(R.parse(envelope(enabled=False)), find, {"tld": "fr"}) is None
     assert R.match(None, find, {"tld": "fr"}) is None
+
+
+def test_a_variant_call_matches_only_its_variants_rules():
+    parsed = R.parse(envelope(rules=[
+        _rule(id="fr", order=["hunter"]),
+        _rule(id="fr-quality", order=["tomba"], variant="quality"),
+        _rule(id="any-quality", match={"input_type": "domain+full_name"}, order=["enrow"], variant="quality"),
+    ]))
+    find = "people.email.find"
+    assert R.match(parsed, find, {"tld": "fr"}).id == "fr"
+    assert R.match(parsed, find, {"tld": "fr"}, "quality").id == "fr-quality"
+    assert R.match(parsed, find, {"tld": "de", "input_type": "domain+full_name"}, "quality").id == "any-quality"
+    assert R.match(parsed, find, {"tld": "fr"}, "cheapest") is None
 
 
 # ---- the worker's snapshot ---------------------------------------------------------------------
@@ -302,6 +355,22 @@ async def test_people_search_rules_route_what_prefer_when_did(
     lead = [p for p in first or () if p in without]
     assert got == lead + [p for p in without if p not in lead]
     assert sorted(got) == sorted(without)
+
+
+async def test_leading_filter_applies_to_both_recorded_orders(clients, people_search_on, published):
+    from treg.application.call import route
+
+    await published(envelope(version=2, rules=[
+        {"id": "title", "capability": "people.search", "match": {"input_type": "title"}, "order": ["icypeas"]}]))
+    body = {"title": "Fitness Coach", "platform": "instagram"}
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    plan = await route.build_plan(catalog_store.load().by_id["treg.people.search"], body, caller,
+                                  route.RouteOptions.from_headers(lambda key: None))
+    actual = [c.endpoint["id"] for c in plan.candidates]
+    assert actual[0] == "exa.people.search" and "icypeas.people.search" in actual
+    assert plan.orders["default"][0] == actual[0]
+    assert plan.orders["rule"] == actual
+    assert await _first_providers("treg.people.search", body, header="icypeas", n=1) == ["icypeas"]
 
 
 async def test_a_domain_written_with_the_dns_root_matches_its_tld(clients, enrichment_on, published):
@@ -543,6 +612,101 @@ async def test_every_provider_refused_before_the_send_records_no_order(
     assert "route_order" not in meta and meta["route_rule"] == "r"
 
 
+# ---- max_hops: the walk stops after the rule's number of providers asked ------------------------
+
+async def _walk(clients, events_on, relay_answers, monkeypatch, headers=None, blocked=(), **extra):
+    """The routed call, the providers whose request left (in order, once each) and the parent's
+    `input_meta`. Every provider not scripted answers an empty miss."""
+    hosts = []
+    inner = _relay_blocking(set(blocked), relay_answers, [])
+
+    async def _relay(request, upstream_url, *args, **kwargs):
+        response = await inner(request, upstream_url, *args, **kwargs)
+        hosts.append(upstream_url)
+        return response
+    monkeypatch.setattr(call_service, "relay", _relay)
+    routed = await clients.post(f"/call/{ROUTED}", json={"full_name": "Jean Dupont", "domain": "acme.fr", **extra},
+                                headers=headers or {})
+    events = await _flushed(events_on)
+    meta = next(e for e in events if e["call_ref"] == routed.headers["x-treg-call-id"])["input_meta"]
+    tried = [t for t in routed.json()["_treg"]["tried"] if t["outcome"] != "skipped"]
+    asked = [t["provider"] for t in tried if any(_host_of(t["provider"], h) for h in hosts)]
+    return routed, list(dict.fromkeys(asked)), meta
+
+
+def _host_of(provider: str, url: str) -> bool:
+    return provider.replace("-", "") in url.replace("-", "")
+
+
+MISSES = {"*": [(200, {})] * 30}
+
+
+async def test_a_rules_max_hops_ends_the_walk_with_the_normal_miss(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"])]))
+    _, uncapped, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch)
+    assert len(uncapped) > 2 and "route_stop" not in meta and "route_max_hops" not in meta
+    await published(envelope(version=3, rules=[_rule(order=["leadmagic"], max_hops=2)]))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch)
+    assert asked == uncapped[:2]
+    assert routed.status_code == 200 and routed.headers["x-treg-route-outcome"] == "miss"
+    treg = routed.json()["_treg"]
+    assert treg["outcome"] == "miss" and treg["stopped_at_max_hops"] == 2
+    assert [t["provider"] for t in treg["tried"]] == asked, "providers past the cap are not attempts"
+    assert meta["route_max_hops"] == "2" and meta["route_stop"] == "max_hops" and meta["route_rule"] == "r"
+
+
+
+async def test_a_cap_reached_on_failures_says_so_in_route_failed(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"], max_hops=1)]))
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"leadmagic": [(503, {"error": "unavailable"})], "*": [(200, {})] * 30}, seen))
+    routed = await clients.post(f"/call/{ROUTED}", json={"full_name": "Jean Dupont", "domain": "acme.fr"})
+    assert [p for p, *_ in seen] == ["leadmagic"] and routed.status_code == 502, routed.text
+    assert '"stopped_at_max_hops":1' in routed.text.replace(" ", "")
+
+async def test_an_answer_within_the_cap_is_not_a_stop(clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["tomba"], max_hops=1)]))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(TOMBA_HIT), monkeypatch)
+    assert asked == ["tomba"] and routed.json()["_treg"]["outcome"] == "hit"
+    assert "stopped_at_max_hops" not in routed.json()["_treg"]
+    assert meta["route_max_hops"] == "1" and "route_stop" not in meta
+
+
+async def test_a_provider_refused_before_the_send_is_not_a_hop(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"], max_hops=1)]))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch, blocked={"leadmagic"})
+    assert len(asked) == 1 and asked != ["leadmagic"], "the refused pick left no request: the next provider is the hop"
+    tried = routed.json()["_treg"]["tried"]
+    assert tried[0]["provider"] == "leadmagic" and tried[0]["outcome"] != "miss"
+    assert meta["route_stop"] == "max_hops"
+
+
+async def test_more_endpoints_of_a_provider_already_asked_are_not_a_new_hop(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["tomba"], max_hops=1)]))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      linkedin_url="https://www.linkedin.com/in/jeandupont")
+    tried = routed.json()["_treg"]["tried"]
+    assert asked == ["tomba"] and {t["provider"] for t in tried} == {"tomba"}
+    assert len(tried) == len([e for e in catalog_store.load().by_id[ROUTED]["routed_children"]
+                              if e.startswith("tomba.")]) > 1, "every tomba endpoint the plan holds still runs"
+    assert meta["route_stop"] == "max_hops"
+
+
+async def test_a_caller_prefer_header_replaces_the_rule_and_its_cap(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"], max_hops=1)]))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route-Prefer": "leadmagic"})
+    assert asked[0] == "leadmagic" and len(asked) > 1
+    assert "stopped_at_max_hops" not in routed.json()["_treg"]
+    assert meta["route_rule"] == "r" and "route_max_hops" not in meta and "route_stop" not in meta
+
+
 async def test_a_caller_header_is_recorded_as_what_ordered_the_call(
         clients, enrichment_on, events_on, monkeypatch, published):
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(copy.deepcopy(TOMBA_HIT), []))
@@ -670,3 +834,126 @@ async def test_only_an_approved_version_can_be_published(rule_table):
         publish_status="published", published_by="agent", published_at=now))
     got = (await connection.execute(sa.select(table.c.config, table.c.publish_status))).one()
     assert got.publish_status == "published" and got.config["rules"][0]["id"] == "find-fr"
+
+
+# ---- route variants: `<endpoint_id>:quality`, or `X-Treg-Route: quality` -------------------------
+
+VARIANT_RULES = [_rule(order=["leadmagic"], max_hops=1),
+                 _rule(id="q", order=["tomba"], max_hops=1, variant="quality", verify="strict")]
+
+
+async def test_a_variant_call_is_ordered_by_its_variants_rule(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "quality", "X-Treg-Route-Verify": "false"})
+    assert asked == ["tomba"] and routed.headers["x-treg-route-variant"] == "quality"
+    assert meta["route_rule"] == "q" and meta["route_variant"] == "quality"
+    assert "route_variant_fallback" not in meta
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch)
+    assert asked == ["leadmagic"] and "x-treg-route-variant" not in routed.headers
+    assert meta["route_rule"] == "r" and "route_variant" not in meta
+
+
+async def test_the_variant_suffix_orders_the_call_as_the_header_does(
+        clients, enrichment_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
+    routed = await clients.post(f"/call/{ROUTED}:quality", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                headers={"X-Treg-Route-Verify": "false"})
+    assert routed.status_code == 200, routed.text
+    assert [t["provider"] for t in routed.json()["_treg"]["tried"]] == ["tomba"]
+    assert routed.headers["x-treg-route-variant"] == "quality"
+
+
+async def test_a_variant_with_no_rule_for_the_segment_takes_the_default_rule(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "cheapest"})
+    assert asked == ["leadmagic"] and routed.headers["x-treg-route-variant"] == "default"
+    assert meta["route_rule"] == "r" and meta["route_variant"] == "cheapest"
+    assert meta["route_variant_fallback"] == "default"
+
+
+async def test_an_unknown_route_variant_header_is_a_400(clients, enrichment_on, published):
+    routed = await clients.post(f"/call/{ROUTED}", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                headers={"X-Treg-Route": "fastest"})
+    assert routed.status_code == 400 and "X-Treg-Route must be one of quality, cheapest" in routed.text
+
+
+async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(published):
+    from treg.application.call import route as route_app
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    contract = catalog_store.load().contracts["people.email.find"]
+    given = {"full_name": "Jean Dupont", "domain": "acme.fr"}
+    options = route_app.RouteOptions.from_headers({"x-treg-route": "quality"}.get)
+    route_app._variant_verify(route_app.resolve_rules(contract, given, options), options)
+    assert (options.verify, options.verify_strict, options.verify_name) == (True, True, False)
+    default = route_app.RouteOptions.from_headers({"x-treg-route": "cheapest"}.get)
+    route_app._variant_verify(route_app.resolve_rules(contract, given, default), default)
+    assert not default.verify
+    sent = route_app.RouteOptions.from_headers({"x-treg-route": "quality", "x-treg-route-verify": "false"}.get)
+    assert sent.verify_sent and not sent.verify
+
+
+@pytest.mark.parametrize("before, after", [("quality", "none"), ("none", "quality")])
+async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolved(
+        clients, enrichment_on, events_on, monkeypatch, published, before, after):
+    """The check, the order, the header and the event come from one decision, even when a refresh
+    lands between resolving the rules and planning the call."""
+    from treg.application.call import route as route_app
+    sets = {"quality": envelope(version=2, rules=VARIANT_RULES),
+            "none": envelope(version=3, rules=[VARIANT_RULES[0]])}
+    await published(sets[before])
+    swapped = R.parse(sets[after])
+    real = route_app.resolve_rules
+
+    def resolve_then_swap(*args):
+        decision = real(*args)
+        reader_app._reader.snapshot = swapped
+        return decision
+    monkeypatch.setattr(route_app, "resolve_rules", resolve_then_swap)
+    verified = []
+    monkeypatch.setattr(route_app, "_variant_verify",
+                        lambda decision, options: verified.append(decision[0].rule.id if decision[0].rule else None))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "quality"})
+    if before == "quality":
+        assert asked == ["tomba"] and meta["route_rule"] == "q" and verified == ["q"]
+        assert routed.headers["x-treg-route-variant"] == "quality"
+    else:
+        assert asked == ["leadmagic"] and meta["route_rule"] == "r" and verified == ["r"]
+        assert routed.headers["x-treg-route-variant"] == "default"
+
+
+@pytest.mark.parametrize("variant, ran", [("quality", "quality"), ("cheapest", "default")])
+async def test_an_mcp_variant_call_names_the_order_that_ran_in_text_and_structured_results(
+        clients, enrichment_on, monkeypatch, published, variant, ran):
+    from test_sponsored_forward import _mcp_call
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
+    # `_call_tool` reads the text block through `mcp_text_result`, which fails when
+    # structuredContent drops a key the text carries.
+    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}:{variant}",
+                                    "params": {"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                    "headers": {"X-Treg-Route-Verify": "false"}})
+    assert out["status"] == 200, out
+    assert out["route_variant"] == ran and out["endpoint_id"] == ROUTED
+
+
+async def test_a_replay_restates_the_variant_that_ran_the_first_time(
+        clients, enrichment_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    asked: list = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, asked))
+    call = dict(json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+                headers={"X-Treg-Route-Verify": "false", "Idempotency-Key": "variant-replay-2"})
+    first = await clients.post(f"/call/{ROUTED}:quality", **call)
+    assert first.status_code == 200 and first.headers["x-treg-route-variant"] == "quality"
+    # The quality rule is withdrawn: a fresh call would now fall back to the default order.
+    await published(envelope(version=3, rules=[VARIANT_RULES[0]]))
+    seen = len(asked)
+    again = await clients.post(f"/call/{ROUTED}:quality", **call)
+    assert again.status_code == 200 and again.headers["x-treg-idempotent-replay"] == "true"
+    assert again.headers["x-treg-route-variant"] == "quality" and len(asked) == seen

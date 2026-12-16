@@ -5,8 +5,13 @@ sources:
   - src/treg/domain/catalog/routing/rules.py
   - src/treg/application/call/route_rules.py
   - src/treg/application/call/route.py
+  - src/treg/call_variant.py
+  - src/treg/routers/sponsored_forward.py
+  - src/treg/routers/call_request.py
   - src/treg/application/call_events.py
   - src/treg/domain/catalog/routing/segments.py
+  - src/treg/domain/catalog/routing/segment_lookup.py
+  - src/treg/application/call/segment_lookup.py
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
   - src/treg/infra/upstream/relay.py
@@ -28,8 +33,8 @@ A routed call's default provider order comes from its contract (`prefer`,
 rule, since contracts no longer carry `prefer_when`. Route rules add one more source an
 operator changes without a deploy: a rule set published to the shared Redis store, read by every
 worker. A rule says which providers a routed capability asks first for one segment of its calls.
-It only reorders: every other candidate still follows in the contract's order, and the waterfall
-falls through to them as before. Like the contract's `prefer`, it never lifts a provider that cannot
+Every other candidate still follows in the contract's order, and the waterfall falls through to
+them as before, unless the rule sets `max_hops` (below). Like the contract's `prefer`, it never lifts a provider that cannot
 express a filter the caller sent ([catalog.md](catalog.md), ranking).
 
 ## Where it applies
@@ -52,7 +57,95 @@ The segment is what the call event records for the call, computed by the same fu
 measured segment and a routed segment cannot disagree. `tld` is the last label of the company
 domain, so a French company on `.com` is not matched, as with `prefer_by_domain_suffix`.
 
+A segment lookup table maps a key the request carries to segment fields. Today's key kind is
+`company_domain`: the first 64 bits of a company domain's call-event key (HMAC under
+`TREG_CALL_EVENTS_HMAC_SECRET`), mapped to `company_country` (ISO2), `company_industry` (a sector
+word, `software_it`) and `company_size` (`1-10` to `5001+`), or `unknown` for a company the table
+lacks. The table names its own fields and their values, so a new value needs no treg release;
+treg records only the fields `segment_lookup.KINDS` lists for the kind and ignores the rest.
+treg-internal builds the company table from stored `companies.enrich` answers. A lookup is a binary
+search in memory, and no domain is stored.
+
+With `TREG_SEGMENT_LOOKUP_ENABLED` (off by default; it refuses to start without the HMAC secret,
+which must equal the builder's) each worker loads the tables the treg-internal admin publishes to
+the kv Redis: per key kind, base64 of the table under `treg:segment-lookup:v1:<kind>:table:<sha256>`,
+then the pointer `treg:segment-lookup:v1:<kind>:meta` naming that digest. A worker loads them before
+serving and re-reads the pointers every `segment_lookup_refresh_s` on a connection of its own,
+downloading only a new table; a failed read keeps the last table, and a read that finds no pointer
+drops it (a withdrawal; the next publication may restart at version 1). Nothing on the call path
+waits on Redis.
+
+Once a company table is loaded, a company domain's segment also records its fields, so a rule can
+send one country's or industry's calls to its own order; a worker without the table records none,
+so its calls keep the default order. A routed parent's event records the lookup fields its router
+decided on, not a later lookup.
+
 When several rules match, the one matching the most keys wins, then the earliest listed.
+
+## Stopping after `max_hops` providers
+
+A rule may also say how many providers a call may ask: `max_hops`, a whole number from 1 to 50.
+Once that many distinct providers have been asked for the call, the walk asks no new provider and
+ends as it ends when the candidates run out: the best answer kept so far, else the normal miss
+(`200`, `outcome: miss`) or, when every provider asked failed, `route_failed` (also when an asked
+provider's account was out, which `tried` shows as skipped: never `route_max_cost`, which a
+caller's ceiling alone causes). Nothing past the cap appears in `tried`. Without `max_hops` the
+rule only reorders.
+
+A hop is a provider the call actually asked (`route._asked`), whatever the outcome (hit, miss,
+error, timeout, the provider's 429): the transport began writing its request (`dispatched`, the
+relay's `ON_WRITE`), its archived answer was served, or an overflow aggregator relayed the
+provider's own answer (served, or the provider's refusal or empty account; the aggregator's own
+refusal is not a hop).
+So:
+
+- A candidate dropped from the plan (no credential, cannot serve the input variant, paused,
+  failing health) is never a hop; neither is one refused before its request left (cost ceiling,
+  treg's rate window, allowance, policy, the relay's address check), nor one whose request never
+  got a connection (a pool timeout, a refused connect).
+- A provider counts once per call: another of its endpoints, an async poll, a direct attempt and
+  the overflow after it, or a retry of it is not a new hop, and still runs after the cap.
+- A team's own key sorts first whatever the rule says, and its provider counts like any other.
+  `X-Treg-Route-Quality` and `X-Treg-Route-Decisive` reorder within each credential band (own
+  key, keyless free, treg's paid key), so they never put a paid row ahead of the team's key or a
+  free one.
+- `X-Treg-Route-Prefer` replaces the rule and with it the cap. Quality and Decisive reorder inside
+  the cap. Checks run by `X-Treg-Route-Verify` and the other follow-up lookups are not walk
+  candidates and do not count.
+- The walk's other stops still apply: the first good answer, the weak-answer bound of
+  `fill_limit_when` and min-results, and the cost ceiling. A provider's 4xx stays
+  `route_caller_fault` when no free-on-failure candidate within the cap is left to retry.
+
+## Route variants
+
+A caller may ask for another published order than the default: a route variant, `quality` or
+`cheapest`, written after the endpoint id (`/call/treg.people.email.find:quality`, the MCP `call` tool's
+`endpoint_id` the same way, `treg call treg.people.email.find:quality`) or sent as the header
+`X-Treg-Route: quality` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
+tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
+"Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
+any other header value but `free` ("Free only", below) is a 400 on a routed call. treg computes no variant order itself: both are rules the operator
+publishes with `variant` set, in the same set and version as the default rules.
+
+- The plan looks for a rule among the asked variant's rules only, most specific first as above.
+  When none matches the segment, the default rules order the call, as if no variant were asked.
+- A variant rule's `order` and `max_hops` act as a default rule's do; `X-Treg-Route-Prefer` still
+  replaces them.
+- A variant rule's `verify` runs the contract's check as `X-Treg-Route-Verify` with that value
+  would (`_variant_verify`), when the caller sent no `X-Treg-Route-Verify` of its own and the walk
+  is on. The check bills as that header's check does.
+- The answer carries `X-Treg-Route-Variant`: the asked variant when its rule ordered the call, else
+  `default`. The parent's event records `route_variant` (asked) and, when its rules did not order
+  the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
+
+## Free only
+
+`X-Treg-Route: free` (what `:free` becomes on an endpoint priced at $0, [policy-extensions](policy-extensions.md),
+"Forwarding") is a promise that the call charges nothing, not an order. It sets the cost ceiling to 0 over any
+`X-Treg-Route-Max-Cost`, because a row priced at $0 can still be billed by an overflow aggregator: such a call is
+the 402 `route_max_cost` instead. A routed call asks only its children priced at $0. The ceiling alone would not do:
+a team's own key counts as $0 to treg and would spend the team's credit at a paid provider. When none of them can
+serve the request, the refusal says to call without `:free`. Published rules order it as a default call.
 
 ## Publication contract
 
@@ -67,7 +160,10 @@ envelope:
     "enabled": true,
     "rules": [
       {"id": "find-fr", "capability": "people.email.find", "match": {"tld": "fr"},
-       "order": ["provider-a", "provider-b"], "reason": "optional, at most 500 characters"}
+       "order": ["provider-a", "provider-b"], "max_hops": 5,
+       "reason": "optional, at most 500 characters"},
+      {"id": "find-fr-quality", "capability": "people.email.find", "match": {"tld": "fr"},
+       "order": ["provider-b", "provider-a"], "variant": "quality", "verify": "strict"}
     ]
   }
 }
@@ -75,7 +171,14 @@ envelope:
 
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
-- At most 50 rules per capability, 200 in all, 32 KB.
+  `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused).
+- `variant` is optional: `quality` or `cheapest`. A rule with one is used only by calls that ask
+  for that route variant ("Route variants", below); a rule without one is the default order.
+  `verify` is optional: `true`, `strict` or `name`, the `X-Treg-Route-Verify` value the rule
+  applies, only on a rule with a `variant` (a default call never runs a rule's check), and only
+  where the contract has that check (`check`; `strict` also needs its `reject`;
+  `name` needs `check_name`).
+- At most 50 rules per capability and variant, 200 in all, 256 KB.
 - `enabled: false` publishes "no rules" as a version, the kill switch.
 - On read, every rule must be able to take effect: it names a routed contract; segment keys and
   values that contract's calls can record (`call_events.segment_checks`, built on the same
@@ -98,7 +201,8 @@ envelope:
 | Lower version, or different content at the same version | Keep the last valid snapshot. |
 
 Unlike [org admission](org-flow-control.md), a failure keeps the last rules instead of bypassing
-them: a rule only orders candidates, so a stale one costs ordering, never correctness.
+them: a rule orders candidates and, with `max_hops`, bounds how many are asked, so a stale one
+costs ordering or coverage, never correctness.
 
 ## Reading
 
@@ -144,6 +248,12 @@ not. So a rule whose pick was refused, skipped, excluded or already first is `de
   when a read found none published. Absent when the feature is off or the worker has not read yet,
   so "no rule under version 8" and "not read" stay distinct.
 - `route_rule`: the id of the rule that matched, even when a header or quality ordering overrode it.
+- `route_max_hops`: the matched rule's `max_hops`, when it applied to the call (not under
+  `X-Treg-Route-Prefer`).
+- `route_stop`: `max_hops` when the cap left a candidate unasked and the walk then ran out of
+  candidates; absent when it ended on an answer or another bound, even after the cap skipped one.
+  The caller sees the same as `stopped_at_max_hops` (the cap) in the answer's `_treg` on a hit or
+  a miss, and in the `route_failed` error.
 
 ## Storage
 

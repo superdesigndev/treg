@@ -32,6 +32,20 @@ class AddIn(Identifier):
     actor: str | None = None
 
 
+class RequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    values: list[Identifier]
+    note: str = ""
+    request_received_at: datetime | None = None
+    actor: str | None = None
+
+
+def _utc(received: datetime | None) -> datetime | None:
+    if received is not None and received.tzinfo is not None:
+        return received.astimezone(timezone.utc).replace(tzinfo=None)
+    return received
+
+
 def _private(body) -> JSONResponse:
     return JSONResponse(body, headers={"Cache-Control": "private, no-store"})
 
@@ -45,12 +59,16 @@ async def _run(awaitable):
 
 @router.post("/admin/suppression", include_in_schema=False)
 async def suppression_add(body: AddIn, principal: str = Depends(require_superadmin)):
-    received = body.request_received_at
-    if received is not None and received.tzinfo is not None:
-        received = received.astimezone(timezone.utc).replace(tzinfo=None)
     return await _run(suppression.add(body.kind, body.value, note=body.note,
                                       added_by=staff_actor(body.actor),
-                                      request_received_at=received))
+                                      request_received_at=_utc(body.request_received_at)))
+
+
+@router.post("/admin/suppression/request", include_in_schema=False)
+async def suppression_add_request(body: RequestIn, principal: str = Depends(require_superadmin)):
+    return await _run(suppression.add_request([(v.kind, v.value) for v in body.values], note=body.note,
+                                              added_by=staff_actor(body.actor),
+                                              request_received_at=_utc(body.request_received_at)))
 
 
 @router.post("/admin/suppression/check", include_in_schema=False)
@@ -62,6 +80,11 @@ async def suppression_check(body: Identifier, principal: str = Depends(require_s
 async def suppression_list(limit: int = 200, before_id: int | None = None,
                      principal: str = Depends(require_superadmin)):
     return await _run(suppression.entries(min(max(limit, 1), 500), before_id))
+
+
+@router.delete("/admin/suppression/request/{request_id}", include_in_schema=False)
+async def suppression_remove_request(request_id: str, principal: str = Depends(require_superadmin)):
+    return await _run(suppression.remove_request(request_id))
 
 
 @router.delete("/admin/suppression/{entry_id}", include_in_schema=False)
