@@ -227,6 +227,11 @@ allow_indirect_imports = true
 as_packages = true
 
 [[tool.importlinter.contracts]]
+name = "Adapters over application over domain: no import points back outward"
+type = "layers"
+layers = ["treg.routers : treg.mcp : treg.mcp_calls", "treg.application", "treg.domain"]
+
+[[tool.importlinter.contracts]]
 name = "Call application does not depend on HTTP adapters"
 type = "forbidden"
 source_modules = ["treg.application.call"]
