@@ -12,7 +12,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 import httpx
 
-from ... import analytics, archive, audit, jsontext, oauth, oauth_providers
+from ... import analytics, archive, audit, call_variant, jsontext, oauth, oauth_providers
 from ...application import hub as hub_app
 from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
@@ -1215,6 +1215,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             call_ref=call_ref,
             surface=request.context.input.surface,
             end_user=str(end_user[0]) if end_user else "",
+            # The route variant, as the router reads it; the suffix is already off `rest`.
+            variant=(options.route_option(call_variant.ROUTE_HEADER) or "").strip().lower() or None,
         )
     except CallFailure:
         raise

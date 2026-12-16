@@ -100,7 +100,8 @@ def _idem_display(key: str) -> str:
     return key.rsplit(_IDEM_SCOPE_SEP, 1)[-1]
 
 
-def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -> str:
+def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
+                         variant: str | None = None) -> str:
     """What the label was used FOR, so reusing it on a different request can be caught.
 
     A client that reuses one label for two different requests has a bug. Quietly returning the first
@@ -114,16 +115,21 @@ def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -
 
     The surface a label was taken on (`/call/` or `/table/`) is checked beside it, from
     `IdempotentCall.surface`, not hashed into it (`_replay_idempotent`).
+
+    The route variant (`:quality`, or `X-Treg-Route`, normalized) is hashed in: the suffix is gone
+    from `rest` by now, and a quality call must not be answered from a cheapest call's answer. A call
+    without one hashes as it always did, so labels taken before variants still replay.
     """
-    return _fingerprint(method, rest, _canonical_json(body), query)
+    return _fingerprint(method, rest, _canonical_json(body), query, variant)
 
 
-def _raw_request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -> str:
+def _raw_request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
+                             variant: str | None = None) -> str:
     """The fingerprint of the body's exact bytes, as labels taken before `_canonical_json` stored it."""
-    return _fingerprint(method, rest, body, query)
+    return _fingerprint(method, rest, body, query, variant)
 
 
-def _fingerprint(method: str, rest: str, body: bytes, query: str) -> str:
+def _fingerprint(method: str, rest: str, body: bytes, query: str, variant: str | None = None) -> str:
     h = hashlib.sha256()
     h.update(method.upper().encode())
     h.update(b"\0")
@@ -132,6 +138,9 @@ def _fingerprint(method: str, rest: str, body: bytes, query: str) -> str:
     h.update((query or "").encode())
     h.update(b"\0")
     h.update(body or b"")
+    if variant:
+        h.update(b"\0variant=")
+        h.update(variant.encode())
     return h.hexdigest()
 
 

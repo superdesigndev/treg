@@ -172,6 +172,7 @@ async def prepare_call_intake(
     call_ref: str,
     surface: str | None = None,
     end_user: str = "",
+    variant: str | None = None,
 ) -> IntakeResult:
     """Run the pre-resolve gates in their frozen order using bounded transactions."""
     # Blocked status and the per-tag call count, BEFORE the replay below: a blocked user must neither
@@ -194,9 +195,9 @@ async def prepare_call_intake(
         return IntakeResult("", "", None, None, meta)
 
     body = await read_body()
-    fingerprint = _request_fingerprint(method, rest, body, raw_query)
+    fingerprint = _request_fingerprint(method, rest, body, raw_query, variant)
     async with session_maker() as db:
-        raw_fingerprint = _raw_request_fingerprint(method, rest, body, raw_query)
+        raw_fingerprint = _raw_request_fingerprint(method, rest, body, raw_query, variant)
         replay = await _replay_idempotent(
             key, fingerprint, caller, db, raw_fingerprint=raw_fingerprint, surface=surface)
         if replay is None:

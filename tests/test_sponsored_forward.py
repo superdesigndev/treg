@@ -314,6 +314,18 @@ async def test_a_route_variant_is_the_paid_call_over_http(clients, target, platf
     assert target.seen == [] and sponsor["asked"] == []
 
 
+async def test_one_idempotency_key_replays_only_the_same_route_variant(clients, target, platform_on, sponsor):
+    key = {"Idempotency-Key": "variant-replay-1"}
+    first = await clients.get(f"/call/{EP}:cheapest", params=QUERY, headers=key)
+    assert first.status_code == 200, first.text
+    again = await clients.get(f"/call/{EP}", params=QUERY, headers={**key, "X-Treg-Route": "Cheapest"})
+    assert again.status_code == 200 and again.headers["X-Treg-Call-Id"] == first.headers["X-Treg-Call-Id"]
+    other = await clients.get(f"/call/{EP}:quality", params=QUERY, headers=key)
+    assert other.status_code == 422, other.text
+    plain = await clients.get(f"/call/{EP}", params=QUERY, headers=key)
+    assert plain.status_code == 422, plain.text
+
+
 async def test_an_mcp_route_variant_is_the_paid_call(clients, target, platform_on, sponsor):
     out = await _mcp_call(clients, {"endpoint_id": f"{EP}:cheapest", "params": QUERY})
     assert out["status"] == 200 and not SPONSORED_ID.match(out["call_id"])
