@@ -3627,6 +3627,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
     ("/local-business", "local-business.html", "0.8"),
+    ("/company-api", "company-api.html", "0.8"),
     ("/reviews", "reviews.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
@@ -4424,6 +4425,15 @@ async def local_business_page(request: Request):
     return _static_page("local-business.html", request)
 
 
+@app.get("/company-api", include_in_schema=False)
+async def company_api_page(request: Request):
+    """Landing page for the Company API launch, in the launch film's light look: an isometric city
+    over the title, then cards answering one question each about one company (Lovable, a dated
+    public snapshot), each naming the catalog tool and price behind it. Served like
+    /local-business: canonical, in the sitemap."""
+    return _static_page("company-api.html", request)
+
+
 @app.get("/reviews", include_in_schema=False)
 async def reviews_page(request: Request):
     """Landing page for the Jev × treg Reviews API launch: 2.5B+ public reviews across 16 live
@@ -4721,6 +4731,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/company-api", "treg Company API", "2026-12-16",
+     "Give your agent a domain and get the whole company: profile, funding, tech stack, social, reviews, people, open roles and competitors."),
     ("/local-business", "Jev × treg Local Business API", "2026-12-02",
      "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/reviews", "Jev × treg Reviews API", "2026-12-02",
