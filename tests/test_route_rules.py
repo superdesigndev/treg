@@ -888,10 +888,40 @@ async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(publishe
     contract = catalog_store.load().contracts["people.email.find"]
     given = {"full_name": "Jean Dupont", "domain": "acme.fr"}
     options = route_app.RouteOptions.from_headers({"x-treg-route": "quality"}.get)
-    route_app._variant_verify(contract, given, options)
+    route_app._variant_verify(route_app.resolve_rules(contract, given, options), options)
     assert (options.verify, options.verify_strict, options.verify_name) == (True, True, False)
     default = route_app.RouteOptions.from_headers({"x-treg-route": "cheapest"}.get)
-    route_app._variant_verify(contract, given, default)
+    route_app._variant_verify(route_app.resolve_rules(contract, given, default), default)
     assert not default.verify
     sent = route_app.RouteOptions.from_headers({"x-treg-route": "quality", "x-treg-route-verify": "false"}.get)
     assert sent.verify_sent and not sent.verify
+
+
+@pytest.mark.parametrize("before, after", [("quality", "none"), ("none", "quality")])
+async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolved(
+        clients, enrichment_on, events_on, monkeypatch, published, before, after):
+    """The check, the order, the header and the event come from one decision, even when a refresh
+    lands between resolving the rules and planning the call."""
+    from treg.application.call import route as route_app
+    sets = {"quality": envelope(version=2, rules=VARIANT_RULES),
+            "none": envelope(version=3, rules=[VARIANT_RULES[0]])}
+    await published(sets[before])
+    swapped = R.parse(sets[after])
+    real = route_app.resolve_rules
+
+    def resolve_then_swap(*args):
+        decision = real(*args)
+        reader_app._reader.snapshot = swapped
+        return decision
+    monkeypatch.setattr(route_app, "resolve_rules", resolve_then_swap)
+    verified = []
+    monkeypatch.setattr(route_app, "_variant_verify",
+                        lambda decision, options: verified.append(decision[0].rule.id if decision[0].rule else None))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "quality"})
+    if before == "quality":
+        assert asked == ["tomba"] and meta["route_rule"] == "q" and verified == ["q"]
+        assert routed.headers["x-treg-route-variant"] == "quality"
+    else:
+        assert asked == ["leadmagic"] and meta["route_rule"] == "r" and verified == ["r"]
+        assert routed.headers["x-treg-route-variant"] == "default"

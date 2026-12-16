@@ -1133,7 +1133,8 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
 
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
                      probe: bool = False, credentials: CatalogCredentials | None = None,
-                     sponsored: tuple[str, ...] | None = None) -> Plan:
+                     sponsored: tuple[str, ...] | None = None,
+                     rule_decision: "RuleDecision | None" = None) -> Plan:
     """Candidates for this org: adapters that accept the identity, own keys first, exhausted
     providers dropped, ranked by expected cost per hit. Reads only; nothing reserved. `probe`: this
     plan will be run, so it may take a failing child's probe turn (`route_health.probe`); a
@@ -1310,15 +1311,9 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                    for eid, found in would.items()]
     health = await _apply_health(cands, dropped, probe=probe, exclude=options.exclude,
                                  max_cost_micro=options.max_cost_micro)
-    decision = None
-    fallback = False
-    if route_rules_app.enabled():
-        input_type, meta, _ = call_events.segment(contract, identity_given)
-        segment = {**meta, "input_type": input_type}
-        decision = route_rules_app.decide(contract.capability, segment, options.route)
-        if options.route and decision is not None and decision.rule is None:
-            # No rule of the asked variant for this segment: the default rules order it.
-            decision, fallback = route_rules_app.decide(contract.capability, segment), True
+    # One decision per call: the run resolves it before planning (`rule_decision`), so its check,
+    # its order, its header and its event all come from the same snapshot of the rule set.
+    decision, fallback, meta = rule_decision or resolve_rules(contract, identity_given, options)
     rule = decision.rule if decision else None
     route_rule: dict[str, str] = {}
     if options.route:
@@ -1797,14 +1792,28 @@ def _variant_header(plan) -> dict[str, str]:
     return {"X-Treg-Route-Variant": "default" if plan.route_rule.get("route_variant_fallback") else asked}
 
 
-def _variant_verify(contract, given: dict, options: RouteOptions) -> None:
-    """The check the route variant's rule for this call asks for, as `X-Treg-Route-Verify` would set
-    it; the caller's own header, sent or not, is left alone by the caller (`verify_sent`)."""
+RuleDecision = tuple  # (route_rules Decision | None, fell back to the default rules, segment meta)
+
+
+def resolve_rules(contract, identity_given: dict, options: RouteOptions) -> RuleDecision:
+    """The published rule set's say on this call, read once: the asked variant's rule for its
+    segment, else (`fallback`) the default rules' rule. `(None, False, {})` with rules off."""
     if not route_rules_app.enabled():
-        return
-    input_type, meta, _ = call_events.segment(contract, given)
-    decision = route_rules_app.decide(contract.capability, {**meta, "input_type": input_type}, options.route)
-    verify = decision.rule.verify if decision and decision.rule else None
+        return None, False, {}
+    input_type, meta, _ = call_events.segment(contract, identity_given)
+    segment = {**meta, "input_type": input_type}
+    decision = route_rules_app.decide(contract.capability, segment, options.route)
+    if options.route and decision is not None and decision.rule is None:
+        # No rule of the asked variant for this segment: the default rules order it.
+        return route_rules_app.decide(contract.capability, segment), True, meta
+    return decision, False, meta
+
+
+def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
+    """The check the route variant's rule for this call asks for, as `X-Treg-Route-Verify` would set
+    it. Only a variant's own rule adds one, never the default rules it fell back to."""
+    rule = decision[0].rule if decision[0] and not decision[1] else None
+    verify = rule.verify if rule else None
     if verify:
         options.verify, options.verify_strict, options.verify_name = True, verify in ("strict", "name"), verify == "name"
 
@@ -1845,8 +1854,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
-    if options.route and contract and not options.verify_sent and options.waterfall:
-        _variant_verify(contract, given, options)
+    rule_decision = resolve_rules(contract, given, options) if contract else None
+    if options.route and rule_decision and not options.verify_sent and options.waterfall:
+        _variant_verify(rule_decision, options)
     sponsored = parent.input.sponsored
     if sponsored is not None:
         if options.verify or options.upgrade:
@@ -1939,7 +1949,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if get_settings().overflow_mode != "off":
         await overflow_routes_view.load()
     plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
-                            sponsored=sponsored_call.routed_children(ep, sponsored.pins) if sponsored else None)
+                            sponsored=sponsored_call.routed_children(ep, sponsored.pins) if sponsored else None,
+                            rule_decision=rule_decision)
     for drop in plan.would_drop:
         would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan")
     if resume:
