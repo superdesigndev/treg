@@ -2131,7 +2131,8 @@ def _capture_catalog_search(
             connected_shown=sum(1 for row in results if row.get("own_key") is True),
             daily_free_template_shown=sponsored_templates if results else 0,
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
-            judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"))
+            judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"),
+            scores=meta.get("judge_scores"))
         asker = _asker(token, surface, host, access_slug or meta.get("team_slug"), arms)
         discovery_events.capture(discovery_events.SEARCH_EVENT, token, asker, props)
     except Exception:  # noqa: BLE001
@@ -2471,7 +2472,8 @@ async def _catalog_search_impl(
     if meta is not None:
         meta.update(hidden=bool(withheld and not ranked), search_id=page.search_id,
                     judge_ms=page.log.get("judge_ms"), judge_error=page.log.get("judge_error"),
-                    baseline_empty=page.lexical_empty if page.log else None)
+                    baseline_empty=page.lexical_empty if page.log else None,
+                    judge_scores=discovery_events.judge_scores(page.log))
     results = []
     on_page = {ep["id"] for ep, _ in ranked}
     for ep, score in ranked:

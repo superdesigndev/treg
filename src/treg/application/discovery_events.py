@@ -87,13 +87,28 @@ def _elapsed_ms(started: float) -> int:
     return max(0, int((time.monotonic() - started) * 1000))
 
 
+def judge_scores(log: dict[str, Any]) -> dict[str, Any]:
+    """The judge's readings in a search's `SearchLog` fields, as the event's properties; empty when
+    no judge answered."""
+    if log.get("judged") is None:
+        return {}
+    scores = {
+        "judge_top_fit": max((p for _, _, p in log["units"]), default=None),
+        "judge_kept": len(log["judged"]),
+        "judge_name_p": log["name_p"],
+        "judge_platform": log["platform_choice"],
+        "judge_platform_conf": log["platform_conf"],
+    }
+    return {name: value for name, value in scores.items() if value is not None}
+
+
 def search_properties(
     *, outcome: str, search_id: str | None, rows: list[Shown], body: Any, started: float, query: str,
     total_matches: int | None, verdict: str | None = None, sort: str | None = None,
     added_within_days: int | None = None, free_only: bool = False, access_status: str | None = None,
     connected_shown: int | None = None, daily_free_template_shown: int | None = None,
     daily_free_unsupported: bool = False, judge_ms: int | None = None, judge_error: str | None = None,
-    baseline_empty: bool | None = None,
+    baseline_empty: bool | None = None, scores: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`catalog_search_called`'s properties for a page of `rows`, in the order shown."""
     jobs: list[str] = []
@@ -127,6 +142,7 @@ def search_properties(
         "judge_ms": judge_ms,
         "judge_error": judge_error,
         "baseline_empty": baseline_empty,
+        **(scores or {}),
         "response_bytes": _bytes(body),
         "duration_ms": _elapsed_ms(started),
     }

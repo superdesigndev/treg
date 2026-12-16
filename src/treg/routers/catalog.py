@@ -442,7 +442,7 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
-            baseline_empty=meta.get("baseline_empty"))
+            baseline_empty=meta.get("baseline_empty"), scores=meta.get("judge_scores"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
         discovery_events.capture(discovery_events.SEARCH_EVENT, who_reads.credential, asker, props)
     except Exception:
@@ -708,7 +708,8 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
         provider_display=_provider_display, client_ip=client_ip)
     meta.update(search_id=page.search_id, judge_ms=page.log.get("judge_ms"),
                 judge_error=page.log.get("judge_error"),
-                baseline_empty=page.lexical_empty if page.log else None)
+                baseline_empty=page.lexical_empty if page.log else None,
+                judge_scores=discovery_events.judge_scores(page.log))
     led = catalog_store.led_by(q, cat)
     results = [
         (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else

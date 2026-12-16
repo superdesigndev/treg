@@ -295,9 +295,9 @@ All rows are fire-and-forget through `audit`; a dropped row costs one sample.
   search files one on an empty lexical page when v2 is off, and on a gap or an empty keyword
   fallback when it runs.
 - Agent searches (MCP and the CLI) emit `catalog_search_called`, which carries the judge's
-  `judge_ms` and `judge_error`, `baseline_empty`, the caller's output experiment arms
-  ([data model](data-model.md), "Output experiments"), and the `search_id` its `SearchLog` row also
-  stores. PostHog is lossy by design. Decisions read the database.
+  `judge_ms` and `judge_error`, its scores when it answered, `baseline_empty`, the caller's output
+  experiment arms ([data model](data-model.md), "Output experiments"), and the `search_id` its
+  `SearchLog` row also stores. PostHog is lossy by design. Decisions read the database.
 
 ## Measuring it
 
