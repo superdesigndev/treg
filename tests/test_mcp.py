@@ -2428,17 +2428,66 @@ def test_catalog_get_builds_the_overflow_hint_from_billing_fields():
     ("ashby.companies.jobs", "no provider key required", "key injected server-side"),
     ("tikhub.tiktok.video.comments", "key injected server-side", "no provider key required"),
 ])
-async def test_catalog_get_explains_provider_auth_on_both_surfaces(clients, endpoint_id, auth_note, other_note):
+async def test_catalog_get_explains_provider_auth_on_both_surfaces(
+    clients, platform_on, endpoint_id, auth_note, other_note,
+):
     from test_mcp_directory import _call_tool as _directory_call, directory_session
 
     token = clients.headers["X-Treg-Token"]
     args = {"endpoint_id": endpoint_id}
+    rest = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
     async with mcp_session(clients) as client:
         team = await _call_tool(client, "catalog_get", args, token)
     async with directory_session() as client:
         directory = await _directory_call(client, "catalog_get", args, token)
-    for out in (team, directory):
+    for out in (team, directory, rest):
         assert auth_note in out["hints"][0] and other_note not in out["hints"][0]
+        assert "my_tools" not in out["hints"][0]
+
+
+@pytest.mark.parametrize(("endpoint_id", "disabled_setting"), [
+    ("village.people.email.find", None),
+    ("apollo.account.usage", None),
+    ("tikhub.tiktok.video.comments", "platform_key_tikhub"),
+    ("tikhub.tiktok.video.comments", "platform_providers"),
+])
+async def test_catalog_get_requires_a_connected_credential(
+    clients, platform_on, monkeypatch, endpoint_id, disabled_setting,
+):
+    from test_mcp_directory import _call_tool as call_tool, paired_mcp_session
+    from treg.config import get_settings
+
+    if disabled_setting:
+        monkeypatch.setattr(get_settings(), disabled_setting, "")
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": endpoint_id}
+    rest = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
+    provider = rest["endpoint"]["provider"]
+    async with paired_mcp_session() as client:
+        team = await call_tool(client, "catalog_get", args, token, path="/mcp/")
+        directory = await call_tool(client, "catalog_get", args, token)
+        end_user = await call_tool(client, "catalog_get", args, token, {"X-Treg-End-User": "user"}, path="/mcp/")
+    for out in (team, directory, rest, end_user):
+        hint = out["hints"][0]
+        assert f"own connected {provider} credential" in hint
+        assert "key injected server-side" not in hint and "no provider key required" not in hint
+        assert ("my_tools" in hint) == (out is team)
+    assert f"connect {provider}" in team["hints"][0]
+
+
+def test_catalog_auth_hint_checks_the_endpoint_even_with_a_provider_key(platform_on, monkeypatch):
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    ep = store.load().by_id["tikhub.tiktok.video.comments"]
+    for restriction in ({"scope": "own_account"}, {"platform_blocked": "plan"}, {"platform_account": "extra"}):
+        assert "own connected tikhub credential" in store.provider_auth_hint(ep | restriction)
+    monkeypatch.setattr(get_settings(), "platform_accounts", json.dumps({
+        "tikhub": {"extra": {"platform_key_tikhub": "test-extra"}},
+    }))
+    assert store.provider_auth_hint(ep | {"platform_account": "extra"}) == "key injected server-side"
+    assert "retired" in store.provider_auth_hint(ep | {"status": "retired"})
+    assert "selected provider" in store.provider_auth_hint(store.load().by_id["treg.people.email.find"])
 
 
 async def test_a_lone_surrogate_in_an_upstream_body_still_returns_the_paid_answer(clients, monkeypatch):

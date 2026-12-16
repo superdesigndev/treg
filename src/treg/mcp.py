@@ -1301,11 +1301,17 @@ class _ToolUsage:
     count: int | None = None
     result_source: str | None = None
     category: FeedbackCategory | None = None
+    failure_kind: str | None = None
+    http_status: int | None = None
 
     def capture(self, tool: str, token: str, surface: _SurfacePolicy, started: float,
                 host: tuple[str, str] | None = None) -> None:
         try:
             props = {"tool": tool, "outcome": self.outcome, "duration_ms": _elapsed_ms(started)}
+            if tool == "balance" and self.failure_kind is not None:
+                props["failure_kind"] = self.failure_kind
+                if self.http_status is not None:
+                    props["http_status"] = self.http_status
             if tool in ("my_tools", "resources_list"):
                 props["count"] = self.count
             if tool == "resources_list":
@@ -2939,11 +2945,14 @@ def _compact_routing(routing: dict[str, Any]) -> dict[str, Any]:
 
 
 def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: _SurfacePolicy) -> list[str]:
+    action = ""
     if surface is _TEAM_SURFACE:
         tool = "call_media" if surface.uses_call_media(raw_ep) else "call"
+        if _caller_end_user.get() is None:
+            action = f"check `my_tools` first and ask the user to connect {raw_ep['provider']} if needed"
     else:
         tool = "catalog_call_read" if raw_ep["method"] in _DIRECTORY_READ_METHODS else "catalog_call_write"
-    auth = catalog_store.provider_auth_hint(raw_ep)
+    auth = catalog_store.provider_auth_hint(raw_ep, own_credential_action=action)
     primary = f"Pass the JSON in `call_template` as arguments to `{tool}` ({auth})."
     if (out.get("routing") or {}).get("plan"):
         ceiling = "`max_cost_usd`" if tool == "call" else "`X-Treg-Route-Max-Cost` in `headers`"
@@ -5476,10 +5485,17 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
+            usage.failure_kind = _org_failure_kind(problem)
             return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
+            usage.http_status = exc.status_code
+            usage.failure_kind = {
+                400: "member_bad_request",
+                401: "member_unauthorized",
+                403: "member_forbidden",
+            }.get(exc.status_code, "member_lookup_failed")
             return {"error": "could not read the balance", "detail": _refusal(exc)}
         async with session_maker() as db:
             body = await billing.balance_of(db, caller)
