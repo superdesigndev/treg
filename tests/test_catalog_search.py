@@ -97,6 +97,44 @@ def test_a_page_holds_a_few_jobs_so_the_best_one_still_shows_vendors():
     assert cs.page_groups(8) == 4 and cs.page_groups(25) == 12 and cs.page_groups(1) == 1 and cs.page_groups(3) == 1
 
 
+def _own(ep, p):
+    return find.Group("", p, [{"ep": ep, "p": p, "fit_from": find.FIT_FROM_ENDPOINT}])
+
+
+def _uncatalogued(cat, n):
+    return [e for e in fr.shown_endpoints(cat) if not e["capability"]][:n]
+
+
+def test_an_uncatalogued_endpoint_comes_after_every_job_whatever_its_fit():
+    cat = catalog_store.load()
+    raw = _uncatalogued(cat, 2)
+    (g1, _), (g2, _) = _job(cat, JOB, 0.8), _job(cat, JOB2, 0.5)
+    groups = [_own(raw[0], 0.95), g1, _own(raw[1], 0.7), g2]
+    for verdict in (find.STRONG, find.CLOSEST):
+        page, _, jobs, hidden = cs.agent_page(_found(verdict, groups), cat, 8, hub=[], steer=True)
+        ids = [r["ep"]["id"] for r in page]
+        assert ids[0] == f"treg.{JOB}" and ids[3] == f"treg.{JOB2}"
+        assert [r["ep"]["capability"] for r in page] == [JOB] * 3 + [JOB2] * 3 + [""] * 2
+        assert ids[6:] == [e["id"] for e in raw]
+        assert [j.capability for j in jobs] == [JOB, JOB2] and set(hidden) == {ids[0], ids[3]}
+
+
+def test_a_catalogued_endpoint_judged_on_its_own_stays_among_the_jobs():
+    cat = catalog_store.load()
+    (raw,), (g, _) = _uncatalogued(cat, 1), _job(cat, JOB, 0.6)
+    alone = cat.by_id[fr.index(cat).units[fr.index(cat).job_pos[PLAIN]].members[0]]
+    page, *_ = cs.agent_page(_found(find.CLOSEST, [_own(raw, 0.9), _own(alone, 0.8), g]), cat, 8, hub=[], steer=True)
+    ids = [r["ep"]["id"] for r in page]
+    assert ids[:2] == [alone["id"], f"treg.{JOB}"] and ids[-1] == raw["id"]
+
+
+def test_uncatalogued_endpoints_are_the_page_when_no_job_fits():
+    cat = catalog_store.load()
+    raw = _uncatalogued(cat, 3)
+    page, total, jobs, _ = cs.agent_page(_found(find.STRONG, [_own(e, 0.9) for e in raw]), cat, 8, hub=[], steer=True)
+    assert [r["ep"]["id"] for r in page] == [e["id"] for e in raw] and total == 3 and jobs == []
+
+
 def test_a_member_the_judge_rated_on_its_own_leads_its_job():
     """The vendor whose own words matched the query's qualifier sits in the evidence order where
     the page cut would lose it; at or over high it leads the job instead."""

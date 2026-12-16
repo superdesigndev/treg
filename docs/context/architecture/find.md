@@ -221,10 +221,12 @@ ranker and runs nothing here. The values of the retired search experiment (`shad
 (`typesafe_timeout_s`, `find_embed_timeout_s`) and lays it out with `agent_page`:
 
 - A judged answer keeps its best `page_groups(limit)` jobs; the page deals rows round-robin across
-  groups up to `limit`, then lays them out job by job. Inside a job, members the judge rated at or
-  over high on their own lead, then evidence order. A routed parent (`store.routed_parent`) leads
-  its job when `routed_discovery` is on (strong, closest and a platform's name). A listed hub tool
-  whose capability is a kept job joins that group; none joins an empty page.
+  groups up to `limit`, then lays them out job by job. Uncatalogued endpoints keep the slots their
+  fit earned, since agents do call them, but come after every job. Inside a job, members the judge
+  rated at or over high on their own lead, then evidence order. A routed parent
+  (`store.routed_parent`) leads its job when `routed_discovery` is on (strong, closest and a
+  platform's name). A listed hub tool whose capability is a kept job joins that group; none joins an
+  empty page.
 - A platform's name is laid out the same way (`platform_groups`): platform by platform in `name_of`'s
   order, so a busier sibling ("tiktok" also matches TikTok Shop) never outranks the platform named;
   within one, its jobs by observed calls, then by sellers. Failed attempts count: the order
