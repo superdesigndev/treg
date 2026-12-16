@@ -940,3 +940,20 @@ async def test_an_mcp_variant_call_names_the_order_that_ran_in_text_and_structur
                                     "headers": {"X-Treg-Route-Verify": "false"}})
     assert out["status"] == 200, out
     assert out["route_variant"] == ran and out["endpoint_id"] == ROUTED
+
+
+async def test_a_replay_restates_the_variant_that_ran_the_first_time(
+        clients, enrichment_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    asked: list = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, asked))
+    call = dict(json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+                headers={"X-Treg-Route-Verify": "false", "Idempotency-Key": "variant-replay-2"})
+    first = await clients.post(f"/call/{ROUTED}:quality", **call)
+    assert first.status_code == 200 and first.headers["x-treg-route-variant"] == "quality"
+    # The quality rule is withdrawn: a fresh call would now fall back to the default order.
+    await published(envelope(version=3, rules=[VARIANT_RULES[0]]))
+    seen = len(asked)
+    again = await clients.post(f"/call/{ROUTED}:quality", **call)
+    assert again.status_code == 200 and again.headers["x-treg-idempotent-replay"] == "true"
+    assert again.headers["x-treg-route-variant"] == "quality" and len(asked) == seen

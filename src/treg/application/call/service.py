@@ -1252,6 +1252,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                      **({} if replayed.status_code == 410 and not replayed.charged_micro
                         else {"X-Treg-Original-Cost-Micro": str(replayed.charged_micro)}),
                      **({"X-Treg-Error": "1"} if replayed.status_code >= 400 else {}),
+                     # The order that ran the first time, not what the rules say now.
+                     **({"X-Treg-Route-Variant": replayed.route_variant} if replayed.route_variant else {}),
                      **({"X-Treg-Call-Id": replayed.call_ref} if replayed.call_ref else {})},
         )
     # Park it so a failure anywhere below can give the label back. Set AFTER the claim succeeds,
@@ -1467,7 +1469,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         charged_micro=charged,
                                         metered=True, call_ref=call_ref,
                                         response_retention_forbidden=_response_retention_forbidden(
-                                            (request.context.route_summary or {}).get("served_by")))
+                                            (request.context.route_summary or {}).get("served_by")),
+                                        route_variant=routed._header(response, "X-Treg-Route-Variant"))
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, None, call_ref)
                 raise

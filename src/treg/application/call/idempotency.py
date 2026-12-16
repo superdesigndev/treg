@@ -277,6 +277,7 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
         # The ORIGINAL call's id: a retry must resolve to the row that actually holds the
         # money, not to a fresh reference for work that never happened.
         call_ref=row.call_ref or "",
+        route_variant=row.route_variant,
     )
 
 
@@ -504,7 +505,8 @@ async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> Idempot
         body = None
     if body is not None:
         return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
-                                charged_micro=replay.charged_micro, call_ref=replay.call_ref)
+                                charged_micro=replay.charged_micro, call_ref=replay.call_ref,
+                                route_variant=replay.route_variant)
     detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
               "charged_micro": replay.charged_micro,
               "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
@@ -602,7 +604,7 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                             media_type: str, charged_micro: int, metered: bool,
                             call_ref: str, terminal: bool = False,
                             response_retention_forbidden: bool = False,
-                            free_failure: bool = False) -> None:
+                            free_failure: bool = False, route_variant: str | None = None) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
 
     Metered calls keep their answer. A team calling on its OWN key is billed by the provider, not
@@ -638,7 +640,7 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                 await db.execute(update(IdempotentCall).where(*owned).values(
                     status="done", response_status=status_code, response_body=body,
                     response_media_type=media_type or "application/json",
-                    charged_micro=charged_micro))
+                    charged_micro=charged_micro, route_variant=route_variant))
             await db.commit()
 
     try:
