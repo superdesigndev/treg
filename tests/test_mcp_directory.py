@@ -741,7 +741,7 @@ async def test_catalog_call_header_refusal_does_not_blame_body_slot(clients, mon
     assert "headers.x-webhook-url" in amf_team["hint"] and "does not take" in amf_team["hint"]
 
 
-async def test_catalog_call_body_refusal_omits_template_when_required_headers_missing(clients, monkeypatch):
+async def test_catalog_call_body_refusal_template_carries_required_headers(clients, monkeypatch):
     from treg.application.call import service
     from treg.domain.catalog import store
 
@@ -769,11 +769,15 @@ async def test_catalog_call_body_refusal_omits_template_when_required_headers_mi
     assert team["body"]["detail"]["parameter"] == "body.temperature"
     assert "params.temperature must be at most 1" in team["hint"]
     assert "params={...}" in team["hint"]
-    assert "call_template" not in team and "catalog_get(endpoint_id='fishaudio.tts.s2-1-pro')" in team["hint"]
-    # Optional headers alone must not block recovery templates, whereas platform_request header rules must.
+    # The recovery template carries the required header, so it is a call that works.
+    assert json.loads(team["call_template"])["headers"] == {"model": "s2.1-pro"}
+    assert "Use `call_template` for the retry arguments." in team["hint"]
+    # Optional headers alone do not block recovery templates, and a platform_request header rule
+    # is carried in the template.
     opt_hdr_ep = store.load().by_id["leadsforge.people.email.find.bulk"]
     assert mcp._recovery_call_template(opt_hdr_ep, "body") is not None
-    assert mcp._recovery_call_template({**opt_hdr_ep, "platform_request": {"headers.X-Mode": "strict"}}, "body") is None
+    pinned = mcp._recovery_call_template({**opt_hdr_ep, "platform_request": {"headers.X-Mode": "strict"}}, "body")
+    assert json.loads(pinned)["headers"] == {"X-Mode": "strict"}
 
 
 @pytest.mark.parametrize("endpoint,wrong_method,expected_method,params", [

@@ -2907,7 +2907,10 @@ def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = 
             ]
     elif body is not None and method not in ("GET", "HEAD"):
         args[body_slot] = catalog_store.unflatten_dotted(body)
-    if media and (headers := (ep.get("test_request") or {}).get("headers")):
+    headers = dict(template.headers)
+    if media and (tested := (ep.get("test_request") or {}).get("headers")):
+        headers = {**headers, **tested}
+    if headers:
         args["headers"] = headers
     return json.dumps(args, separators=(",", ":"), ensure_ascii=False)
 
