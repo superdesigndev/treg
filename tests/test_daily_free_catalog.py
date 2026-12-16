@@ -499,6 +499,17 @@ async def test_mcp_search_marks_rows_and_calls_them_with_free(clients, sponsor, 
     assert not second["properties"]["free_only"] and second["properties"]["daily_free_shown"] == 0
 
 
+async def test_mcp_daily_free_miss_keeps_the_filter_and_explains_how_to_retry(clients, sponsor):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_search", {"query": "tiktok", "free": True}, token, path="/mcp/")
+    assert out["daily_free_only"] is True and out["results"] == []
+    assert out["count"] == out["total_matches"] == 0 and "next" not in out
+    assert out["hint"] == ("no tool marked daily free matches 'tiktok'. "
+                           'Call catalog_search(query="", free=true) '
+                           "to list all daily-free tools, or omit free to search paid and team-key tools.")
+
+
 async def test_mcp_daily_free_search_preserves_an_own_key(clients, sponsor, posthog_events):
     from test_mcp_search_byok import _add_connected_tool
     from treg import oauth_providers
@@ -753,7 +764,11 @@ async def test_mcp_offers_nothing_to_a_caller_that_can_never_make_a_sponsored_ca
         get = await _call_tool(client, "catalog_get", {"endpoint_id": TEMPLATED}, token, headers, path="/mcp/")
     assert search["results"] and all("daily_free" not in row for row in search["results"])
     assert "daily_free_note" not in search
-    assert free["results"] == [] and free["total_matches"] == 0 and words in free["hint"]
+    assert free["daily_free_only"] is True and free["results"] == []
+    assert free["count"] == free["total_matches"] == 0
+    assert free["hint"].startswith("no daily free for this connection: ") and words in free["hint"]
+    assert free["hint"].endswith(". Omit free (or set free=false) to search the full catalog.")
+    assert ".." not in free["hint"]
     assert "daily_free_note" not in free and "next" not in free
     normal, filtered = await posthog_events("catalog_search_called")
     assert normal["properties"]["daily_free_unsupported"] and filtered["properties"]["daily_free_unsupported"]

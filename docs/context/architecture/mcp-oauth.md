@@ -157,8 +157,8 @@ for every such recovery. The hint uses MCP arguments (`params`, `query`, `body`,
 preserved, and the caller decides whether to retry. A `route_max_cost` refusal recommends the same
 ceiling control as `catalog_get` and suggests narrowing filters or result count when supported.
 
-When an endpoint id misses, `catalog_get` suggests nearby available catalog ids or points to
-`catalog_search(query=...)`. If the provider is paused, the hint names an available routed
+When an endpoint id misses, `call` and `catalog_get` suggest nearby available catalog ids
+when possible and point to `catalog_search`. If the provider is paused, `catalog_get` names an available routed
 endpoint or another visible provider for the same capability when one exists.
 
 When shared MCP code changes, verify compatibility on both surfaces. The V2 compatibility contract
@@ -496,8 +496,9 @@ cannot express:
   credentials always win server-side.
 - `form` scalar fields and base64 `uploads` (capped at 30 MiB before the internal request) build a
   multipart body without changing the JSON contract.
-- An inline `?a=b` in a passthrough URL is pulled out and merged: httpx drops a URL's query string
-  whenever `params=` is passed.
+- For catalog ids and passthrough paths, `call` separates an inline `?a=b` before reading the
+  variant or looking up the endpoint. It merges the pairs with the other query arguments because
+  httpx drops a URL's query string whenever `params=` is passed.
 - `params` claiming the same position as an explicit slot is refused loudly, never merged.
 - **Query values are spelled the way the wire spells them**: `true`/`false` (Python's `str(True)` is
   `"True"`, which upstreams documenting a boolean reject), nested values as compact JSON, `None`

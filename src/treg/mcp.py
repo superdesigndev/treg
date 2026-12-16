@@ -1789,7 +1789,7 @@ def _route_headers(endpoint_id: str, headers: dict | None,
                    variant: str | None) -> tuple[dict | None, str | None, str | None]:
     """A variant that stays on the paid path (`daily_free.as_route`) rides as `X-Treg-Route`, as `/call/`
     does it: (headers, the variant left for the sponsored road, a conflict message or None)."""
-    if not daily_free.as_route(endpoint_id.partition("?")[0], variant):
+    if not daily_free.as_route(endpoint_id, variant):
         return headers, variant, None
     sent = [str(v) for k, v in (headers or {}).items() if k.lower() == call_variant.ROUTE_HEADER]
     if conflict := next((c for v in sent if (c := call_variant.route_conflict(v, variant))), None):
@@ -1798,15 +1798,9 @@ def _route_headers(endpoint_id: str, headers: dict | None,
     return {**kept, "X-Treg-Route": variant}, None, None
 
 
-def _called_variant(endpoint_id: str, catalog_only: bool) -> tuple[str, str | None]:
-    """The call tools' `endpoint_id` without its call variant (an inline `?query` kept), and the
-    variant: read here once, so the call road gets it as an argument and never from the URL. The
-    catalog connector takes none. Raises `call_variant.UnknownVariant`."""
-    if catalog_only:
-        return endpoint_id, None
-    path, mark, inline = endpoint_id.partition("?")
-    path, variant = call_variant.split(path)
-    return path + mark + inline, variant
+def _called_variant(path: str, catalog_only: bool) -> tuple[str, str | None]:
+    """Read the variant from the path only. The catalog connector takes none."""
+    return (path, None) if catalog_only else call_variant.split(path)
 
 
 def _call_url(route: str, endpoint_id: str) -> str:
@@ -2114,7 +2108,8 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, s
 def _not_offered(out: TeamSearchOut, why: str) -> TeamSearchOut:
     """A `free=true` page for a caller that can never make a sponsored call: no rows, and why."""
     return {**{k: v for k, v in out.items() if k != "next"}, "count": 0, "total_matches": 0, "results": [],
-            "hint": f"no daily free for this connection: {why}"}
+            "hint": (f"no daily free for this connection: {why.removesuffix('.')}."
+                     " Omit free (or set free=false) to search the full catalog.")}
 
 
 async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: int, added_within_days: int | None,
@@ -2637,13 +2632,17 @@ async def _catalog_search_impl(
     if free:
         out["daily_free_only"] = True
     if free and not opts.active:
-        one = total == 1
-        out["hint"] = (f"{total} tool{'' if one else 's'} marked daily free"
-                       + (f" match{'es' if one else ''} {query!r}" if query.strip() else "")
-                       if results else f"no tool marked daily free matches {query!r}" if query.strip()
-                       else "this registry offers no tool marked daily free")
         if results:
+            one = total == 1
+            out["hint"] = (f"{total} tool{'' if one else 's'} marked daily free"
+                           + (f" match{'es' if one else ''} {query!r}" if query.strip() else ""))
             out["next"] = next_step
+        elif query.strip():
+            out["hint"] = (f"no tool marked daily free matches {query!r}. "
+                           'Call catalog_search(query="", free=true) to list all daily-free tools, '
+                           "or omit free to search paid and team-key tools.")
+        else:
+            out["hint"] = "this registry offers no tool marked daily free"
         return out
     if opts.active:
         out["sort"] = "newest" if opts.newest or not query.strip() else "best"
@@ -3205,10 +3204,10 @@ async def _catalog_get_impl(
     if status_code == 404:
         near = catalog_store.near_ids(base if team else endpoint_id, cat,
                                       keep=lambda ep: _catalog_recovery_visible(ep, surface))
+        search = 'catalog_search(query="<what you want to do>") to find the endpoint id.'
         return finish({
             "error": f"unknown endpoint {endpoint_id!r}",
-            "hints": ["did you mean " + ", ".join(near) + "?" if near else
-                      'Use catalog_search(query="<what you want to do>") to find the endpoint id.'],
+            "hints": [f"did you mean {', '.join(near)}? Otherwise use {search}" if near else f"Use {search}"],
             "did_you_mean": near,
         }, "unknown", 404 if out is not None else None)
     if status_code != 200:
@@ -3536,6 +3535,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if _leaves_route(endpoint_id):
         refused("unsafe_endpoint_id")
         return _UNSAFE_ID_ERROR | {"endpoint_id": endpoint_id}
+    endpoint_id, _, inline = endpoint_id.partition("?")
     try:
         endpoint_id, variant = _called_variant(endpoint_id, catalog_only)
     except call_variant.UnknownVariant as unknown:
@@ -3566,7 +3566,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         near = catalog_store.near_ids(endpoint_id, cat, keep=lambda ep: _catalog_recovery_visible(ep, surface))
         refused("unknown_endpoint", did_you_mean_count=len(near))
         return {"error": f"unknown endpoint {endpoint_id!r}",
-                "hint": ("did you mean " + ", ".join(near) + "?" if near else
+                "hint": (f"did you mean {', '.join(near)}? Otherwise use catalog_search to find the endpoint id."
+                         if near else
                          "use catalog_search for a catalog endpoint id" if catalog_only else
                          "use catalog_search for a catalog id, or my_tools then "
                          "'<tool-name>/<path>' for one of this team's own tools"),
@@ -3625,7 +3626,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out_err["hint"] = _MULTIPART_INPUT_HINT
         return out_err
 
-    endpoint_id, _, inline = endpoint_id.partition("?")
     query_pairs, the_body = _call_inputs(ep, inline, reads_query, params, query, body)
     # Caller headers relay to the upstream exactly as the CLI's --header does (Google Ads'
     # login-customer-id is the canonical need) — with treg's own auth/routing headers filtered so
@@ -3644,7 +3644,11 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if max_cost_usd is not None:
         if isinstance(max_cost_usd, bool) or not math.isfinite(max_cost_usd) or max_cost_usd <= 0:
             refused("invalid_max_cost")
-            return {"error": "max_cost_usd must be a finite positive number", "endpoint_id": endpoint_id}
+            out_err = {"error": "max_cost_usd must be a finite positive number", "endpoint_id": endpoint_id}
+            if surface is _TEAM_SURFACE:
+                out_err["hint"] = ("Omit `max_cost_usd` for no ceiling, or pass a positive USD amount "
+                                   "such as 0.05. Nothing was sent.")
+            return out_err
         ceiling = repr(float(max_cost_usd))
         ceiling_header = "X-Treg-Route-Max-Cost"
         for name, value in extra_headers.items():
@@ -4825,8 +4829,9 @@ async def _call_media_impl(
             content=[TextContent(type="text", text=json.dumps(problem))],
             structuredContent=problem, isError=True,
         )
+    path, mark, inline = endpoint_id.partition("?")
     try:
-        endpoint_id, variant = _called_variant(endpoint_id, catalog_only)
+        path, variant = _called_variant(path, catalog_only)
     except call_variant.UnknownVariant as unknown:
         refused("unknown_call_variant")
         problem = {"error": str(unknown), "endpoint_id": endpoint_id}
@@ -4834,7 +4839,8 @@ async def _call_media_impl(
             content=[TextContent(type="text", text=json.dumps(problem))],
             structuredContent=problem, isError=True,
         )
-    headers, variant, conflict = _route_headers(endpoint_id, headers, variant)
+    headers, variant, conflict = _route_headers(path, headers, variant)
+    endpoint_id = path + mark + inline
     if conflict:
         refused("route_variant_conflict")
         problem = {"error": conflict, "endpoint_id": endpoint_id}

@@ -821,9 +821,11 @@ their rows out of `_match` (search, candidates, near misses, rank band), `added_
 `_capability_alternatives` and routed plans. `by_id` keeps them, so a direct lookup or call answers
 `503 provider_paused` (`interface/api.md`). Lifting the pause restores them unchanged.
 
-`near_ids` matches within the requested provider, including `treg` for routed ids when routed
-discovery is enabled and at least one routed child is active, and skips retired, broken, and
-paused rows. MCP also filters out rows hidden on its surface before ranking the suggestions.
+`near_ids` stays within the requested provider. It ignores separators in an unknown provider
+name only when the spelling identifies exactly one provider. On routed ids, `treg.x.` names the
+X platform, so `x` stays in the match. Routed suggestions require discovery to be enabled and
+at least one active child. Suggestions skip retired, broken and paused rows, and MCP filters
+out rows hidden on its surface before ranking.
 
 ### `platform_blocked:` - works upstream, but not on treg's plan
 
