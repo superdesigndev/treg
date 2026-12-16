@@ -2245,9 +2245,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 else:
                     await admit_outbound()
                 force_identity = mk is not None and (
-                    on_treg_key or own_key_archivable or gives_end_user_job or bool(issued_token)
-                    or (own_key_masked and mk.kind == "action"))
-                if not force_identity and (own_key_masked or answer_checked):
+                    on_treg_key or own_key_archivable or gives_end_user_job or bool(issued_token))
+                # A provider compresses its error with whatever the caller offered; the credential
+                # scan reads only gzip and deflate, and replaces an error it cannot read whole.
+                if not force_identity and (
+                        answer_checked or _safe_secret_renderings(tool, secrets) != []):
                     upstream_request = dataclasses.replace(
                         upstream_request, raw_headers=readable_encodings_only(
                             upstream_request.raw_headers, READABLE_ENCODINGS))
