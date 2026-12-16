@@ -42,6 +42,12 @@ a former employer still counts as a hit and is billed; the flag discloses the mi
 on, at most two more off-domain hits, each attempt at its own price, and the first off-domain
 answer comes back unaltered only when no on-domain hit turns up.
 
+On `treg.companies.enrich` asked by `name` alone, `_treg.name_match` says whether the returned
+company name is the one asked (legal-form words, case, accents and punctuation aside). A hit naming
+another company is weak: the waterfall goes on, at most two more such hits, each attempt at its own
+price, and the first such answer comes back unaltered, marked, only when no hit names the company
+asked. With the waterfall off it stays a hit and is only marked.
+
 When the caller sent `limit` and the serving child (or a merge) returns more rows, every row stays
 and `_treg.limit_exceeded` / `X-Treg-Limit-Exceeded` say so — paid rows are never trimmed.
 
@@ -643,6 +649,50 @@ def _email_domain_match(identity: dict, output: dict | None) -> bool | None:
     if not asked_host or not got_host:
         return None
     return got_host == asked_host
+
+
+# Legal-form words a company name carries or drops without naming another company.
+_LEGAL_FORM_WORDS = frozenset({
+    "inc", "incorporated", "corp", "corporation", "co", "company", "llc", "lc", "llp", "lp", "pllc",
+    "ltd", "limited", "plc", "gmbh", "ug", "ag", "kg", "sa", "sas", "sarl", "srl", "spa", "bv", "nv", "ab", "as",
+    "asa", "oy", "oyj", "aps", "pte", "pty", "kk", "kft", "sro", "zoo",
+})
+
+
+def _company_name_key(value) -> tuple[str, ...]:
+    """A company name's distinctive words: `_words` (case, accents, punctuation folded) without a
+    leading `the` or trailing legal-form words; a dotted legal form (`L.L.C.`, `S.A.`) is read as
+    one word, and an apostrophe joins its word."""
+    text = re.sub(r"['\u2019]", "", str(value))   # McDonald's is McDonalds, O'Reilly is OReilly
+    text = re.sub(r"\b(?:[A-Za-z]\.){2,}", lambda m: m[0].replace(".", ""), text)
+    words = list(_words(text))
+    if len(words) > 1 and words[0] == "the":
+        words = words[1:]
+    while len(words) > 1 and words[-1] in _LEGAL_FORM_WORDS:
+        words.pop()
+    return tuple(words)
+
+
+def _company_name_match(contract, given: dict, identity: dict, core: dict | None) -> bool | None:
+    """`companies.enrich` asked by `name` alone: True when the returned name is the one asked, False
+    when it names another company, None when not judged.
+
+    A by-name child can answer with its best fuzzy match, a similarly named firm or a brand of a
+    group, and the contract's miss rule (`name == null`) counts any named record as a hit. Judged
+    only when `name` is the one identifier the caller sent: with a domain, website, LinkedIn page or
+    email the lookup is keyed by that, and the returned name may be a trading or legal name. Two
+    names match when their distinctive words are equal or one name's words start the other's and
+    every extra word is a legal-form word (`Stripe` / `Stripe Payments Company` match, `Berkshire
+    Hathaway` / `Berkshire Hathaway HomeServices` do not: the extra word names another firm)."""
+    if contract is None or contract.capability != "companies.enrich" or not core:
+        return None
+    sent = {k for k, v in (given or {}).items() if v not in (None, "") and v is not False}
+    if "name" not in sent or sent & {"domain", "website", "email", "linkedin_url", "linkedin_handle"}:
+        return None
+    asked, got = identity.get("name"), core.get("name")
+    if not isinstance(asked, str) or not isinstance(got, str) or not asked.strip() or not got.strip():
+        return None
+    return _company_name_key(asked) == _company_name_key(got)
 
 
 def _miss_status(endpoint: dict) -> int | None:
@@ -2015,6 +2065,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     sponsor_refusals: list[CallFailure] = []
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
+    other_name: list[tuple] = []   # companies.enrich by name: hits naming another company, the first kept as the fallback
     # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
     # The identity's own `full_name` may be derived from a first or last name alone.
     person = {**plan.identity, "full_name": _full_name(given)}
@@ -2575,6 +2626,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if len(off_domain) > MAX_WEAK_FALLBACKS:
                 break
             continue
+        if options.waterfall and _company_name_match(plan.contract, given, plan.identity, core) is False:
+            # Asked by name alone, a hit whose name is another company's does not end the route: it
+            # is weak, the walk goes on, at most MAX_WEAK_FALLBACKS more such hits, each attempt at
+            # its own price. The first comes back unaltered, marked, when no hit names the company asked.
+            tried[-1].outcome, tried[-1].detail = "weak", "names another company than the one asked"
+            other_name.append((cand, doc, core, raw))
+            if len(other_name) > MAX_WEAK_FALLBACKS:
+                break
+            continue
         if options.decisive:
             word = catalog_results.verdict(cand.endpoint["id"], response.status, raw)
             if word not in plan.contract.verdict_decisive:
@@ -2617,6 +2677,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         winner = best[1]          # nobody cleared min_results — the fullest answer we paid for wins
     if winner is None and off_domain:
         winner = off_domain[0]    # nothing on-domain: the first off-domain answer, already paid for, still flagged
+    if winner is None and other_name:
+        winner = other_name[0]    # no hit names the company asked: the first such answer, already paid for, marked
     if winner is None and strict_emptied:
         winner = strict_emptied[0]  # no row met the filters: the first such answer, paid for, its rows in `raw`
     if winner is None:
@@ -2807,6 +2869,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     if winner_outcome in ("hit", "weak") else None)
     if (domain_match is False and plan.contract.advice_domain_mismatch and not advice_locked):
         advice = plan.contract.advice_domain_mismatch
+    # companies.enrich asked by name alone: say whether the returned company is the one named.
+    name_match = (_company_name_match(plan.contract, given, plan.identity, output)
+                  if winner_outcome in ("hit", "weak") else None)
     ad_hashes_note = (_ad_hashes(output, plan.contract.ad_hashes, winner_outcome)
                       if options.ad_hashes else None)
     confirmation = ({"field": plan.contract.confirm, "confirmed": confirmed_by is not None, "confirmed_by": confirmed_by}
@@ -2856,6 +2921,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"paging": paging_note} if paging_note else {}),
                           **({"advice": advice} if advice else {}),
                           **({"domain_match": domain_match} if domain_match is not None else {}),
+                          **({"name_match": name_match} if name_match is not None else {}),
                           "outcome": winner_outcome, "tried": [t.view() for t in tried], "charged_micro": spent,
                           **({"incomplete": True} if incomplete else {}),
                           **({"verification": verification} if verification is not None else {}),

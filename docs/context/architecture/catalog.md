@@ -1131,7 +1131,10 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
 - **Subject identity** (`complete`, `confirm`): a domain or website is shared by a group's brands and
   a host's tenants, and a first or last name by many people, so neither alone confirms a subject; an
   answer about another subject waits for a second provider before it can win. A tenant page on a
-  hosting domain (a team on notion.so) is a miss for a company asked by its host.
+  hosting domain (a team on notion.so) is a miss for a company asked by its host. A
+  `companies.enrich` hit asked by name alone that names another company is weak; one asked by
+  domain, website, email or LinkedIn page is not judged by name, since its returned name may be a
+  trading or legal name.
 - **Walls** (`question_miss`, `wall_page`): extract providers often return the same wall page and
   some bill it. The contract's `question_miss` only moves the walk on. A wall counts against
   reliability and stays out of the archive only when each adapter's own `miss` calls `wall_page` or
