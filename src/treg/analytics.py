@@ -416,7 +416,7 @@ def capture_fault(exc: BaseException | None = None, *, component: str,
             return
         resolved_type = fault_type or (type(exc).__name__ if exc is not None else logger)
         resolved_type = resolved_type or "ServerFault"
-        resolved_value = str(exc) if exc is not None else (value or resolved_type)
+        resolved_value = value or (str(exc) if exc is not None else resolved_type)
         # Query injection puts credentials in URLs, and exception strings (notably httpx's)
         # can include the full request URL. Redact before truncation so no partial key survives.
         resolved_value = re.sub(r"\?\S*", "?[redacted]", resolved_value)

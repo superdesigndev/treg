@@ -320,7 +320,6 @@ async def test_slow_counter_does_not_hold_the_response_for_the_money_timeout(cli
     store = kv.RedisStore.__new__(kv.RedisStore)
     store._client = SimpleNamespace(pipeline=lambda **kwargs: pipe, aclose=AsyncMock())
     monkeypatch.setattr(kv, '_store', store)
-    monkeypatch.setattr(kv, '_note_fault', lambda exc: None)
     _platform_call(monkeypatch)
     monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
     monkeypatch.setattr(get_settings(), 'feedback_hint_rate', 1)
