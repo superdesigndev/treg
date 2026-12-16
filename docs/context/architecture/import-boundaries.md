@@ -30,6 +30,7 @@ sources:
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/__init__.py
+  - src/treg/domain/identity/access.py
   - src/treg/domain/connections/__init__.py
   - src/treg/domain/connections/authorization.py
   - src/treg/domain/connections/oauth_flow.py
@@ -45,6 +46,7 @@ sources:
   - src/treg/infra/upstream/limiter.py
   - tests/test_call_architecture.py
   - tests/test_import_lightness.py
+  - tests/test_router_queries.py
 related:
   - architecture/composition.md
   - architecture/money.md
@@ -86,12 +88,27 @@ domain edges. This fragment records only what the contracts and tests cannot say
 
 ## The layers contract
 
-- `routers`, `mcp` and `mcp_calls` are one layer joined by `:`, not `|`: the MCP server is an
-  adapter like the routes (AGENTS.md "Four layers") and shares their views and translation, so
-  they may import each other. What the contract forbids is `application` or `domain` importing any
-  of them.
-- `infra` is not in it: several `infra` modules import `domain` today (`infra.upstream.relay`,
-  `infra.catalog_observations`, `infra.route_quality`, among others), so a fourth layer would fail.
+`routers`, `mcp` and `mcp_calls` are one layer joined by `:`, not `|`: the MCP server is an adapter
+like the routes and shares their views and translation, so they may import each other. What the
+contract forbids is `application` or `domain` importing any of them.
+
+## Where older code still breaks the rules
+
+Each list below may shrink and must not grow.
+
+- **Domain edges.** The independence contract's `ignore_imports` holds the four sanctioned edges
+  (AGENTS.md) as package wildcards and every tolerated edge as one exact import, so a second import
+  between the same two domains still fails. Two tolerated edges run through top-level modules:
+  `identity.health` reaches `connections` through `treg.health`, and `tools.bindings` imports the
+  CLI's `treg.localrun`.
+- **A domain on FastAPI.** `identity.access` holds the request dependencies (`require_member` and
+  friends), the one domain module the web-framework contract excuses.
+- **Routers that query.** `tests/test_router_queries.py` lists the adapters that still build
+  queries; a router may take an `AsyncSession` to hand down, but anything else from `sqlalchemy` or
+  `sqlmodel` fails it.
+- **Infra importing inward.** `infra` is in no layers contract because `infra.upstream.relay`
+  imports `application.call.types`, and `infra.catalog_observations`, `infra.route_quality`,
+  `infra.imaging`, `infra.oauth_refresh` and `infra.upstream.aggregators` import a domain.
 
 ## Why some contracts look stricter than needed
 
