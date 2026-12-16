@@ -49,10 +49,30 @@ async def test_events_keep_only_the_vocabulary(clients, relay_on):
                      "agent": "claude-code", "cli_version": "1.0.0", "os": "Darwin", "arch": "arm64",
                      "tool": "tikhub.tiktok.user.profile", "status_class": "2xx", "options": ["--bogus"],
                      "in_command": "org", "missing_command": "org_budgets", "unknown_command": "frob-it",
+                     "sample_weight": 1.0,
                      "$process_person_profile": False, "$geoip_disable": True, "$lib": "treg-cli"}
-    assert second == {"$process_person_profile": False, "$geoip_disable": True, "$lib": "treg-cli"}
+    assert second == {"sample_weight": 1.0, "$process_person_profile": False, "$geoip_disable": True,
+                      "$lib": "treg-cli"}
     assert relay_on[0]["uuid"] == "11111111-2222-4333-8444-555555555555"
     assert relay_on[0]["distinct_id"] == INSTALL_ID
+
+
+async def test_successful_calls_are_sampled_and_every_other_command_is_kept(clients, relay_on, monkeypatch):
+    batch = {"events": [_event(command="call", exit_code=0, success=True),
+                        _event(command="call", exit_code=1, success=False),
+                        _event(command="balance", exit_code=0, success=True)]}
+    monkeypatch.setattr(get_settings(), "cli_call_event_sample_percent", 0.0, raising=False)
+    assert (await clients.post("/cli/events", json=batch)).status_code == 204
+    assert [(e["properties"]["command"], e["properties"]["sample_weight"]) for e in relay_on] == [
+        ("call", 1.0), ("balance", 1.0)]
+    assert relay_on[0]["properties"]["success"] is False
+
+    relay_on.clear()
+    monkeypatch.setattr(get_settings(), "cli_call_event_sample_percent", 10.0, raising=False)
+    monkeypatch.setattr(analytics.random, "random", lambda: 0.05)
+    assert (await clients.post("/cli/events", json=batch)).status_code == 204
+    assert [(e["properties"]["command"], e["properties"]["sample_weight"]) for e in relay_on] == [
+        ("call", 10.0), ("call", 1.0), ("balance", 1.0)]
 
 
 async def test_event_timestamp_far_from_now_is_replaced(clients, relay_on):
