@@ -391,8 +391,8 @@ endpoints:
     test_request: {body: {urls: ["https://example.com"], format: md}}
     cost:
       type: per_success
-      value: 6.25
-      fallback: {value: 6.25, note: "25 URLs at the 0.25 page price, when the stream ends without its summary line."}
+      value: 9.5
+      fallback: {value: 9.5, note: "25 URLs at the 0.38 page price, when the stream ends without its summary line."}
       currency: credit
       unit: call
       settle: usage
@@ -400,9 +400,9 @@ endpoints:
       worst_case: 92.5
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-12'
+      checked: '2026-12-16'
       confidence: verified
-      note: "Each URL costs like a scrape on treg's account (0.25 credits, 3.70 at the hard effort) and its line carries that cost; the closing summary line carries the total, which settles the call. The hold is 92.5 credits, 25 URLs at the hard effort; what the summary does not use goes back."
+      note: "Each URL costs like a scrape on treg's account (0.38 credits, 0.15 from the provider's stored copy, 3.70 at the hard effort) and its line carries that cost; the closing summary line carries the total, which settles the call. The hold is 92.5 credits, 25 URLs at the hard effort; what the summary does not use goes back."
     verified: '2026-10-05'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
@@ -429,18 +429,18 @@ endpoints:
     test_request: {body: {urls: ["https://example.com"]}}
     cost:
       type: per_success
-      value: 125
-      fallback: {value: 125, note: "500 URLs at the job's 0.25 credits per URL, when the finished job reports no usage.cost."}
+      value: 190
+      fallback: {value: 190, note: "500 URLs at the job's 0.38 credits per URL, when the finished job reports no usage.cost."}
       currency: credit
       unit: call
       settle: usage
       usage: {path: usage.cost, unit: credit}
       source: observed
       source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-11-12'
+      checked: '2026-12-16'
       confidence: verified
-      display: {unit: URL, value: 0.25}
-      note: "A job costs 0.25 credits per URL on treg's account, 3.70 for a URL that needs the hard effort; the finished job's usage.cost (after refunds for failed URLs) settles the call. The 125-credit hold is 500 URLs. Job ids may name their region (j_sin-…) and can be read from any region."
+      display: {unit: URL, value: 0.38}
+      note: "A job costs 0.38 credits per URL on treg's account, 0.15 from the provider's stored copy, 3.70 for a URL that needs the hard effort; the finished job's usage.cost (after refunds for failed URLs) settles the call. The 190-credit hold is 500 URLs at 0.38, so a job with hard URLs can settle above it. Job ids may name their region (j_sin-…) and can be read from any region."
     verified: '2026-10-05'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
@@ -519,12 +519,12 @@ endpoints:
         content: {type: string, required: false, enum: [md, html, none], default: md}
     test_request: {body: {url: "https://example.com/", depth: 1, max_pages: 3}}
     price:
-      value: '0.25'
-      base: '0.25'
+      value: '0.38'
+      base: '0.38'
       currency: credit
       unit: page
-      note: "treg's account price: 0.25 credits a crawl plus 0.25 a page, 3.70 for a page that needs the hard effort; a crawl that returns no page is free. The finished job's usage.cost settles the call. The hold is the crawl plus max_pages plain pages, so a crawl with hard pages settles above it."
-    provenance: {source: observed, source_url: "https://crawl4ai.com/llms.txt", checked: '2026-12-01', confidence: verified}
+      note: "treg's account price: 0.38 credits a crawl plus 0.38 a page, 0.15 from the provider's stored copy, 3.70 for a page that needs the hard effort; a crawl that returns no page is free. The finished job's usage.cost settles the call. The hold is the crawl plus max_pages plain pages, so a crawl with hard pages settles above it."
+    provenance: {source: observed, source_url: "https://crawl4ai.com/llms.txt", checked: '2026-12-16', confidence: verified}
     reserve: {rows: {param: body.max_pages, default: {value: 100, source: docs}, max: 500}}
     settle: {usage: {path: response.usage.cost, unit: credit}}
     miss:
