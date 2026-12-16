@@ -718,8 +718,22 @@ Feedback adds only the validated `category`. Unavailable fields are null. These 
 balances, list entries, resource filters, feedback text and references, and error details.
 
 `mcp_hint_rendered` records whether a hint header became an invitation
-in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
-call history and result reads, including paging. `mcp_alternatives_suggested` records the failed
+in the tool result, with a fixed drop reason when it did not.
+
+`mcp_call_projection` is off at a zero projection rate, including for refusals. At a positive
+rate it records nonempty selection attempts and large successful replies in the treatment and
+control groups. It carries the arm, exposure, selection and missing counts, outcome, replay flag,
+catalog endpoint, call ID, elapsed projection time and body sizes. Unchanged answers keep their
+original byte count. Projected answers use compact UTF-8 JSON. `request_fp` groups repeats by
+the same caller across selections and refusals where request inputs are available. It takes
+16 hex characters of an HMAC-SHA256 keyed with `session.derived_key("mcp-request-fp")` over the
+caller handle, method, endpoint ID, sorted query pairs and canonical body. Field paths and
+missing paths stay out of the event. Private tools have a null `endpoint_id`.
+
+`mcp_call_result_called` records call history and result reads, including paging. A successful
+read records the authorized result's `call_ref` as `call_id`, even for a lookup by row number.
+Lists, invalid requests, misses and errors record null. The caller's lookup string stays private.
+`mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
 `suggested_ids`. Outcomes and reasons use fixed values. These events omit caller argument text,
 private tool IDs, validation messages and response bodies.

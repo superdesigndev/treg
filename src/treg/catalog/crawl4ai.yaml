@@ -25,6 +25,9 @@ proposed_capabilities:
   booking.hotel.detail: One Booking.com hotel
   crunchbase.company.profile: One company on Crunchbase
   etsy.search.products: Etsy search results
+  g2.category.products: Top products of a G2 category
+  g2.product.detail: Overview of a G2 product
+  g2.search.products: Products a G2 search finds
   github.repo.files: Files of a GitHub repository
   github.repo.issues: Issues of a GitHub repository
   glassdoor.company.reviews: Reviews of a company on Glassdoor
@@ -1605,6 +1608,196 @@ endpoints:
     verified: '2026-12-07'
     example_response: examples/crawl4ai.facebook.user.profile.json
     added: '2026-10-11'
+  - id: crawl4ai.g2.category.products
+    async: false
+    capability: g2.category.products
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-category
+    name: Top products of a G2 category
+    summary: List the software products G2 ranks in one category, with position, star rating, review count, price
+      range and logo.
+    note: Returns at most 15 products, page one of the category. A parent category (sales-tools) lists subcategories,
+      not products, and gives no rows.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        category:
+          type: string
+          required: true
+          note: the category's G2 slug (crm) or its URL
+          example: crm
+        limit:
+          type: integer
+          required: false
+          note: keeps the first N, at most 15; default 15
+          example: 10
+        order:
+          type: string
+          required: false
+          note: g2_score (G2's own ranking), popular (Most Popular) or top_shelf (highest satisfaction first); default
+            g2_score
+          example: popular
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        category: crm
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.category.products.json
+    added: '2026-12-15'
+  - id: crawl4ai.g2.product.detail
+    async: false
+    capability: g2.product.detail
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-product
+    name: Overview of a G2 product
+    summary: 'Get one software product''s G2 overview: star rating, review count, categories, pricing plans, G2''s
+      top pros and cons, vendor and logo.'
+    note: Numbers come from G2's structured data. Some products list fewer pricing plans there than on the page.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        product:
+          type: string
+          required: true
+          note: the product's G2 slug (slack) or any G2 product URL
+          example: hubspot-sales-hub
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        product: hubspot-sales-hub
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.product.detail.json
+    added: '2026-12-15'
+  - id: crawl4ai.g2.product.reviews
+    async: false
+    capability: g2.product.reviews
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-reviews
+    name: Reviews of a G2 product
+    summary: List a software product's G2 reviews with star rating, title, full text, reviewer role, company size
+      and date.
+    note: The liked and disliked fields read 'Show More' instead of the reviewer's text; the full text is in `text`.
+      Returns at most 50 reviews, at most 40 with one star level.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        limit:
+          type: integer
+          required: false
+          note: at most 50; past the first 10, more come from other orders and star levels, repeats removed; default
+            10
+          example: 10
+        order:
+          type: string
+          required: false
+          note: 'sorts the first 10: most_recent, highest_rated, lowest_rated or most_helpful; default most_recent'
+          example: most_recent
+        product:
+          type: string
+          required: true
+          note: the product's G2 slug (hubspot-sales-hub) or a G2 product URL
+          example: hubspot-sales-hub
+        stars:
+          type: string
+          required: false
+          note: 1 to 5 keeps one star level (5 = 4.5 to 5 stars); all keeps every level; default all
+          example: all
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        product: hubspot-sales-hub
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.product.reviews.json
+    added: '2026-12-15'
+  - id: crawl4ai.g2.search.products
+    async: false
+    capability: g2.search.products
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /tools/g2-search
+    name: Products a G2 search finds
+    summary: Search G2 for software products and service providers, in G2's order, with vendor, star rating, review
+      count, category and description.
+    note: 'G2 drops some characters from a search: C++ searches for c, AT&T for att.'
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        limit:
+          type: integer
+          required: false
+          note: at most 100; default 20
+          example: 20
+        query:
+          type: string
+          required: true
+          note: the search text (crm)
+          example: crm
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-15'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        query: crm
+    verified: '2026-12-15'
+    example_response: examples/crawl4ai.g2.search.products.json
+    added: '2026-12-15'
   - id: crawl4ai.github.repo.files
     async: false
     capability: github.repo.files

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from conftest import verified_signup, funded_user, mcp_text_result, stub_mcp_calls
 from test_archive import platform_on as platform_on, shadow as shadow
+from test_instagram_oauth_architecture import instagram_apps as instagram_apps
 
 import json
 from contextlib import asynccontextmanager
@@ -354,6 +355,24 @@ async def test_audio_catalog_template_returns_native_audio_with_structured_metad
         assert result["structuredContent"]["endpoint_id"] == "fishaudio.tts.s2-1-pro"
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("argument", ["params", "query"])
+async def test_call_media_unknown_argument_points_only_to_body(clients, argument):
+    endpoint = "fishaudio.tts.s2-1-pro"
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {
+            "name": "call_media", "arguments": {"endpoint_id": endpoint, argument: {"text": "hello"}},
+        }, token)
+    result = response.json()["result"]
+    assert result["isError"] is True
+    out = result["structuredContent"]
+    assert json.loads(result["content"][0]["text"]) == out
+    assert out["endpoint_id"] == endpoint
+    assert out["error"] == f"call_media does not take '{argument}'; nothing was sent"
+    assert out["hint"].startswith("arguments are endpoint_id, body, headers, idempotency_key. ")
+    assert "`body`" in out["hint"] and "params" not in out["hint"] and "query" not in out["hint"]
 
 
 async def test_call_media_error_places_guidance_before_body(clients, monkeypatch):
@@ -1859,6 +1878,31 @@ async def test_call_inline_query_in_a_passthrough_path_is_not_dropped(clients):
     q = dict(seen["query_multi"])
     assert q.get("fields") == "id,name", "the inline query must reach the upstream"
     assert q.get("limit") == "5"
+
+
+@pytest.mark.parametrize(("endpoint", "argument", "slots"), [
+    ("tikhub.tiktok.video.comments:free?tag=private", "parameters", ["params={...}"]),
+    ("exa.web.search.deep%3Afree", "data", ["params={...}"]),
+    ("forager.people.enrich", "data", ["params={...}"]),
+    ("dataforseo.google.serp.organic", "json", ["params=[...]"]),
+    ("tikhub.x.douyin-web-fetch-query-user", "data", ['body="..."']),
+    ("openmart.businesses.lookup.openmart", "args", ["body=[...]"]),
+    ("brightdata.instagram.user.profile", "payload", ["query={...}", "body=[...]"]),
+    ("anyapi.x.user.profile", "payload", ["query={...}", "body={...}"]),
+    ("google-business-profile.review.reply", "data", ["query={...}", "body={...}"]),
+    ("crawl4ai.watch.update", "data", ["query={...}", "body={...}"]),
+    ("perplexity.web.research.cancel", "args", ["query={...}"]),
+    ("facebook.x.comment-reply", "data", ["query={...}"]),
+    ("fishaudio.voices.create", "data", ["form={...}", "uploads=[...]"]),
+])
+async def test_unknown_argument_names_the_catalog_input_slots(clients, endpoint, argument, slots):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "call", {"endpoint_id": endpoint, argument: {}}, token)
+    assert out["endpoint_id"] == endpoint
+    assert out["error"] == f"call does not take '{argument}'; nothing was sent"
+    assert [part for part in out["hint"].split("`") if "=" in part] == slots
+    assert "private" not in out["hint"]
 
 
 async def test_call_refuses_ambiguous_params_plus_explicit_slot(clients):
@@ -3593,6 +3637,128 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
                                     f"for its inputs, then call {routed} for automatic fallback.")
 
 
+@pytest.mark.parametrize("endpoint,args,expected", [
+    ("tikhub.x.bilibili-web-fetch-comment-reply", {}, ("Required", "params.bv_id", "params.rpid")),
+    ("perplexity.web.research.status", {"params": {"id": "%2e%2e"}}, ("params.id", "path segment")),
+    ("branddev.web.map", {}, ("Required", "params.domain", "params.maxLinks")),
+    ("branddev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
+     ("params.maxLinks", "10, 25, 50, 100")),
+    ("branddev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
+     ("params.domain", "once")),
+    ("branddev.web.map", {"params": {"unknown": "private-input"}},
+     ("Undeclared", "params.unknown", "Accepted", "params.domain", "params.maxLinks")),
+    ("branddev.web.map", {"params": {"--query private-input": "private-input"}},
+     ("Undeclared", "Accepted", "params.domain")),
+    ("litescrape.web.fetch", {"params": {"unknown": "private-input"}},
+     ("params.unknown", "Accepted", "params.engine", "…")),
+    ("justoneapi.x.douyin-hot-search-v1", {"params": {"contentType": "private-input"}},
+     ("params.contentType", "ALL", "FASHION")),
+    ("apollo.people.phone.find", {"query": {"poll_only": "private-input"}},
+     ("query.poll_only", "true")),
+    ("apollo.people.phone.find", {"params": {"poll_only": "private-input"}},
+     ("query={...}", "not a request body")),
+    ("filtrat-finder.companies.enrich", {}, ("Required", "params.mode", "params.url")),
+    ("filtrat-finder.companies.enrich", {"body": '["private-input"]'}, ("JSON object", "params")),
+    ("companyenrich.companies.similar", {"params": {"domains": ["private-input"]}},
+     ("Undeclared", "Move params.domains to params.lookalike.domains", "Required", "Accepted", "params.filter")),
+    ("companyenrich.companies.similar", {}, ("Required", "params.lookalike.domains")),
+    ("companyenrich.companies.search", {"params": {"expand": ["private-input"]}},
+     ("params.expand", "financial", "technologies", "workforce")),
+    ("companyenrich.companies.search", {"params": {"pageSize": "private-input"}},
+     ("params.pageSize", "whole number")),
+    ("dropcontact.people.email.find", {"params": {"data": "private-input"}}, ("params.data", "an array")),
+    ("dropcontact.people.email.find", {"params": {"data": []}}, ("params.data", "exactly 1")),
+    ("dropcontact.people.email.find", {"params": {"data": [{"other": "private-input"}]}},
+     ("params.data.0", "at least one of", "first_name", "last_name", "full_name")),
+    ("instagram.x.user-messages", {"authorization_method": "private-input"},
+     ("authorization_method", "instagram-login", "facebook-page")),
+    ("tikhub.tiktok.video.comments", {"authorization_method": "private-input"}, ("Omit authorization_method",)),
+    ("treg.people.email.find", {"headers": {"X-Treg-Route-Max-Cost": "private-input"}},
+     ("headers.x-treg-route-max-cost", "USD number")),
+    ("treg.people.email.find", {"headers": {"X-Treg-Route-Min-Results": "private-input"}},
+     ("headers.x-treg-route-min-results", "whole number")),
+    ("treg.people.email.find", {"headers": {"X-Treg-Route-Domain-Match": "private-input"}},
+     ("headers.x-treg-route-domain-match", "strict", "off")),
+])
+async def test_parameter_recovery_leads_with_the_catalog_constraint(clients, monkeypatch, endpoint, args, expected):
+    from treg.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "param_check", "refuse")
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, **args}, token)
+
+    assert out["status"] == 400 and out["whose_error"] == "treg", out
+    assert "private-input" not in json.dumps(out) and "%2e%2e" not in json.dumps(out)
+    hint = out["hint"]
+    assert len(hint) <= 500 and not any(cli in hint for cli in ("--query", "--method", "queryParams.", "pathParams."))
+    assert all(part in hint.partition("Use ")[0] for part in expected), (hint, out["body"])
+
+
+async def test_parameter_recovery_for_duplicate_fields_in_a_raw_json_body(clients):
+    from types import SimpleNamespace
+
+    from treg import mcp
+
+    # The transport may parse a JSON string as a dict before the tool sees its duplicate keys.
+    ctx = SimpleNamespace(headers={"authorization": "Bearer " + clients.headers["X-Treg-Token"]})
+    out = await mcp.call("filtrat-finder.companies.enrich", body='{"mode":"private-input","mode":"json"}', ctx=ctx)
+    assert out["status"] == 400 and "private-input" not in json.dumps(out)
+    assert "params.mode" in out["hint"] and "once" in out["hint"]
+
+
+async def test_parameter_recovery_uses_the_verified_email_and_the_declared_quantity(clients, monkeypatch):
+    from treg.application.call.resolve import team_label
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    get_settings.cache_clear()
+    token = clients.headers["X-Treg-Token"]
+    me = (await clients.get("/auth/me")).json()
+    label = team_label(me["org_id"])
+    try:
+        async with mcp_session(clients) as client:
+            email = await _call_tool(client, "call", {
+                "endpoint_id": "crawl4ai.watch.create",
+                "params": {"agent": label, "url": "https://example.org", "notify": {"email": "private-input"}},
+            }, token)
+            quantity = await _call_tool(client, "call", {
+                "endpoint_id": "crawl4ai.watch.budget.add", "query": {"label": label},
+                "body": {"credits": 987654, "ref": "private-input"},
+            }, token)
+    finally:
+        get_settings.cache_clear()
+    for out in (email, quantity):
+        assert out["status"] == 400 and "call_template" not in out and "catalog_get" in out["hint"], out
+        assert "private-input" not in json.dumps(out) and "987654" not in json.dumps(out)
+    assert "params.notify.email" in email["hint"] and me["email"] in email["hint"]
+    assert "body.credits" in quantity["hint"] and "1 to 100000" in quantity["hint"]
+
+
+async def test_parameter_recovery_names_method_specific_fields(clients, instagram_apps):
+    from test_instagram_oauth_architecture import _complete
+
+    await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {
+            "endpoint_id": "instagram.x.user-messages", "authorization_method": "instagram-login",
+            "params": {"ig_user_id": "17841400000000000", "page_id": "private-input"},
+        }, token)
+    assert out["status"] == 400 and "private-input" not in json.dumps(out)
+    assert all(word in out["hint"] for word in ("params.page_id", "authorization_method", "facebook-page"))
+
+
+async def test_replayed_parameter_refusal_keeps_the_replay_hint(call_with_routed_reply):
+    import httpx
+
+    response = httpx.Response(400, json={"detail": "tikhub.tiktok.video.comments requires --query aweme_id=<value>"},
+                              headers={"X-Treg-Error": "1", "X-Treg-Idempotent-Replay": "true"})
+    result = await call_with_routed_reply(response, endpoint_id="tikhub.tiktok.video.comments")
+    assert "stored answer" in result["hint"] and "call_template" not in result
+
+
 async def test_routed_call_template_preserves_parameter_recovery(call_with_routed_reply):
     import httpx
 
@@ -3750,7 +3916,8 @@ async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate
         (False, True, 0, None), (False, False, 0, None), (True, False, 1, 1),
     ]
     encoded = json.dumps(events)
-    assert all(word not in encoded for word in (call_id, "call_id", "private_field", "private_value"))
+    assert all(event["call_id"] == call_id for event in events)
+    assert all(word not in encoded for word in ("private_field", "private_value"))
 
 
 async def test_call_result_projects_fields_limits_arrays_and_pages_the_same_projection(clients, shadow, monkeypatch):

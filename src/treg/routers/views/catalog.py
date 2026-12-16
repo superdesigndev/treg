@@ -430,10 +430,16 @@ def example_view(example, endpoint_id: str, base_url: str) -> dict:
                             f"{base}/catalog/examples/{endpoint_id}" if leaves(clipped) < total else None}
 
 
+def required_sets(routing: dict | None) -> list[list[str]]:
+    """The identity variants that are enough on their own: one that only adds fields to another is
+    for choosing a provider, not a requirement."""
+    sets = [s for s in ((routing or {}).get("contract") or {}).get("identity") or [] if s]
+    return [s for s in sets if not any(set(other) < set(s) for other in sets)]
+
+
 def requires(routing: dict | None) -> str | None:
-    sets = ((routing or {}).get("contract") or {}).get("identity") or []
-    names = [" + ".join(s) for s in sets if s]
-    return None if not names else names[0] if len(names) == 1 else "one of " + " | ".join(names)
+    names = [" + ".join(s) for s in required_sets(routing)]
+    return None if not names else names[0] if len(names) == 1 else "at least one of " + " | ".join(names)
 
 
 def answer_view(routing: dict | None) -> dict:
@@ -448,11 +454,12 @@ def answer_view(routing: dict | None) -> dict:
 
 def routed_params(e: dict, routing: dict | None) -> dict:
     """The params table of a routed id, left out when `requires` already says all of it: every
-    param is an identity string with no constraint and no note of its own."""
+    param is one of its strings with no constraint and no note of its own."""
     identity = {k for s in ((routing or {}).get("contract") or {}).get("identity") or [] for k in s}
+    required = {k for s in required_sets(routing) for k in s}
     body = {k: {**spec, "note": re.sub(r"^(identity|filter)(; |$)", "", spec.get("note") or "")}
             for k, spec in ((e.get("input") or {}).get("body") or {}).items()}
-    if all(k in identity and spec.get("type") == "string" and not spec["note"]
+    if all(k in required and spec.get("type") == "string" and not spec["note"]
            and not set(spec) - {"type", "required", "note"} for k, spec in body.items()):
         return {}
     view = params_view({"body": body})

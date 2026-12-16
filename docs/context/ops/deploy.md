@@ -118,9 +118,12 @@ opens no pool and make one `:free` call through the main service with a member's
 | 503 `sponsored_unavailable` | The sponsored service could not be reached at the URL. |
 | 400 `sponsored_not_offered` with no call id | The main service did not forward: the URL is unset or no extension registered a sponsor. |
 
-`TREG_DATABASE_APPLICATION_NAME` sets `application_name` on every PostgreSQL connection, also
-through PgBouncer, so `pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the
-two services' queries apart. `pg_stat_statements` keys by database role, not by application name: it
+Every PostgreSQL connection sends `application_name` as `TREG_DATABASE_APPLICATION_NAME` (unset:
+`treg`). A direct connection adds a colon and the pool or connection it belongs to (`api`, `admin`,
+`background`, `read`, `own`, `run-lock`); one through PgBouncer sends the service name alone, since
+PgBouncer resets a server connection's `application_name` whenever the next client's differs. So
+`pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the two services apart,
+and each direct pool. `pg_stat_statements` keys by database role, not by application name: it
 cannot split them while both use one role.
 
 ## Schema upgrade safety
@@ -288,24 +291,32 @@ hold back `CREATE INDEX CONCURRENTLY`; for a build that waits, look for conflict
 table or a session with an old `backend_xmin`. `tests/test_db_cancelled_close.py` pins the abort
 against a real server.
 
-`TREG_BACKGROUND_DATABASE_URL` sends the background pool through a transaction-pooling PgBouncer
-in front of the same database. The API and admin pools, the read pool, migrations (`maintenance.py`
-reads `_db_url`) and startup checks keep `TREG_DATABASE_URL`. Only the background pool may go
-there: PgBouncer reports a full server pool only by closing the client connection after
-`query_wait_timeout`, which asyncpg raises as `ConnectionDoesNotExistError`, the same error as a
-dropped connection and far later than `pool_timeout`, so a request pool would wait instead of
-answering the typed 503; and PgBouncer refuses the read pool's `default_transaction_read_only`
-startup parameter. Startup (`verify_background_database`) refuses the URL when it reaches another
-database, role, schema or server, or when asyncpg's prepared statements reach the server under
-their own names: asyncpg prepares every statement, so the pooler must track prepared statements
-(PgBouncer 1.21 or later, `max_prepared_statements` above 0). Behind it the pool's retained
-connections are held by PgBouncer, so `connection_budget()` leaves the pool out: the database sees
-the transactions in flight plus the server connections PgBouncer keeps until its idle timeout,
-which count against the ceiling together with the direct pools. Keep the background cap times
-every process that can run at once, both deploy generations included, below the pooler's server
-pool, so a background checkout never waits there for a server. Nothing survives a transaction
-there: session-level state (session advisory locks, a plain `SET`, `LISTEN`, temporary tables) is
-allowed only where `tests/test_db_pooler.py` lists it.
+`TREG_API_DATABASE_URL` and `TREG_BACKGROUND_DATABASE_URL` send the API and background pools
+through a transaction-pooling PgBouncer in front of the same database. The admin pool, the read
+pool (PgBouncer refuses its `default_transaction_read_only` startup parameter), migrations
+(`maintenance.py` reads `_db_url`) and a job's run lock (`only_one_run`) keep `TREG_DATABASE_URL`;
+`own_connection_session` follows the API pool's URL. Startup (`verify_pooler_databases`) refuses
+either URL when it reaches another database, role, schema or server, or when asyncpg's prepared
+statements reach the server under their own names: asyncpg prepares every statement, so the pooler
+must track prepared statements (PgBouncer 1.21 or later, `max_prepared_statements` above 0).
+
+PgBouncer hands a client connection out at once and queues its first statement until a server
+connection is free, for up to its `query_wait_timeout`, and then closes the client connection,
+which asyncpg reports like any dropped connection. So a pool behind it does not pre-ping: each
+checkout makes one round trip bounded like `pool_timeout`
+(`_wait_for_a_server_on_checkout`), which raises the pool's own `TimeoutError`, hence the same 503,
+when no server is free in time, and replaces a dropped connection as a pre-ping would. On a timeout
+the connection is terminated, not closed: asyncpg's close waits for the cancel of the queued
+statement, which PgBouncer answers only once a server is free. A statement after the checkout can
+still wait for a server; only `query_wait_timeout` bounds it.
+
+Behind PgBouncer a pool's retained connections are held by PgBouncer, so `connection_budget()`
+leaves the pool out: the database sees the transactions in flight plus the server connections
+PgBouncer keeps until its idle timeout, which count against the ceiling together with the direct
+connections. PgBouncer's own server pool limit counts against that ceiling too: what it leaves
+below `max_connections` is all the direct connections have. Nothing survives a transaction there:
+session-level state (session advisory locks, a plain `SET`, `LISTEN`, temporary tables) is allowed
+only where `tests/test_db_pooler.py` lists it.
 
 A request that gets no slot within `pool_timeout` receives `503 {"treg_saturated": true}` with
 `Retry-After: 2` (`bootstrap_handlers._pool_saturated`). The database refusing a new connection

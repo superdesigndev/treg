@@ -531,4 +531,4 @@ async def test_a_tenant_answer_is_a_miss_its_provider_still_bills(clients, platf
         assert r.json()["_treg"]["charged_micro"] == tried[0]["charged_micro"] + tried[1]["charged_micro"], r.text
     get_settings.cache_clear()
     from treg.domain.catalog import store as catalog_store
-    assert "is a miss its provider still bills" in catalog_store.load().by_id["treg.companies.enrich"]["cost"]["note"]
+    assert "counts as not found but is still charged" in catalog_store.load().by_id["treg.companies.enrich"]["cost"]["note"]

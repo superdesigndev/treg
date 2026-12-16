@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from httpx import AsyncClient
@@ -177,8 +178,19 @@ async def test_a_routed_page_says_what_to_send_what_comes_back_and_the_price_not
         sent = e["input"]["body"]
         told = {row["name"] for row in page.get("params", [])}
         assert told == set(sent) or (not told and not contract.filters
-                                     and all(k in page["requires"] for k in sent)), e["id"]
+                                     and set(sent) <= set(re.findall(r"\w+", page["requires"]))), e["id"]
         assert ("params_note" in page) == any(s.get("format") == "url" for s in contract.identity_specs.values()), e["id"]
+
+
+async def test_requires_lists_every_way_to_be_accepted_and_no_optional_field(clients: AsyncClient):
+    cat = catalog_store.load()
+    for e in _routed():
+        line = decode((await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"])["requires"]
+        sets = [set(s.split(" + ")) for s in line.removeprefix("at least one of ").split(" | ")]
+        assert (len(sets) > 1) == line.startswith("at least one of "), e["id"]
+        assert not any(a < b for a in sets for b in sets), e["id"]
+        variants = [set(v) for v in cat.contracts[e["capability"]].identity]
+        assert all(s in variants for s in sets) and all(any(s <= v for s in sets) for v in variants), e["id"]
 
 
 async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: AsyncClient):

@@ -2571,7 +2571,7 @@ adapters:
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
-    out: {videos: data.aweme_list, next_cursor: data.cursor, has_more: data.has_more}
+    out: {videos: "coalesce(data.search_item_list, data.aweme_list)", next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
   scrapecreators.tiktok.search.videos:
     accepts: [[q]]
@@ -4610,6 +4610,15 @@ adapters:
             body.sortOrder: most_recent}
     max: {limit: 200}
     out: {reviews: ".", count: "len(.)"}
+  crawl4ai.g2.product.reviews:
+    # the recipe sorts only its first 10 reviews; more come from other orders and star levels
+    accepts: [[product]]
+    in: {product: body.product}
+    in_expr: {body.limit: limit}
+    const: {body.order: most_recent}
+    max: {limit: 10}
+    out: {reviews: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
   apify.capterra.product.reviews:
     # the actor returns at least 10 reviews a run and bills each one
     accepts: [[url]]

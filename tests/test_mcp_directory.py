@@ -361,6 +361,36 @@ async def test_v2_call_tools_enforce_catalog_method_class_before_calling_api():
     assert arbitrary["error"].startswith("unknown endpoint")
 
 
+@pytest.mark.parametrize(("tool", "endpoint"), [
+    ("catalog_call_read", "tikhub.tiktok.video.comments"),
+    ("catalog_call_write", "exa.web.search.deep"),
+    ("catalog_call_write", "fishaudio.voices.create"),
+])
+async def test_directory_unknown_argument_and_slot_conflicts_stay_frozen(tool, endpoint):
+    async with directory_session() as client:
+        unknown = await _call_tool(client, tool, {"endpoint_id": endpoint, "data": {}}, "opaque-test-token")
+        conflict_args = (
+            {"endpoint_id": "tikhub.tiktok.video.comments", "params": {}, "query": {}}
+            if tool == "catalog_call_read"
+            else {"endpoint_id": "exa.web.search.deep", "params": {}, "body": {}}
+        )
+        conflict = await _call_tool(client, tool, conflict_args, "opaque-test-token")
+    assert unknown["error"] == f"{tool} does not take 'data'; nothing was sent"
+    assert ("The request body goes in `body` (or `params` for a POST), "
+            "the query string in `query` (or `params` for a GET)") in unknown["hint"]
+    assert "hint" not in conflict
+
+
+async def test_team_unknown_argument_fallback_respects_explicit_method():
+    args = {"endpoint_id": "not.a.catalog.endpoint", "payload": {}}
+    async with paired_mcp_session() as client:
+        team = await _call_tool(client, "call", args, "opaque-test-token", path="/mcp/")
+        own = await _call_tool(client, "call", dict(args, endpoint_id="edge/items", method="head"),
+                               "opaque-test-token", path="/mcp/")
+    assert "GET" in team["hint"] and "params={...}" in team["hint"] and "body={...}" in team["hint"]
+    assert "params={...}" in own["hint"] and "body={...}" not in own["hint"]
+
+
 async def test_v1_and_v2_access_tokens_are_not_interchangeable():
     v1_aud = mcp_oauth.mcp_resource_url("v1")
     v2_aud = mcp_oauth.mcp_resource_url("v2")
@@ -595,7 +625,10 @@ async def test_team_and_directory_catalog_call_errors_match_or_keep_the_document
         team_unknown = await _call_tool(client, "call", unknown, token, path="/mcp/")
         directory_unknown = await _call_tool(client, "catalog_call_read", unknown, token)
 
+    team_ambiguous_hint = team_ambiguous.pop("hint")
     assert team_ambiguous == directory_ambiguous
+    assert "params={...}" in team_ambiguous_hint and "omit `query`" in team_ambiguous_hint.lower()
+    assert "hint" not in directory_ambiguous
     assert "query string" in team_ambiguous["error"]
     assert team_unknown["error"] == directory_unknown["error"]
     assert team_unknown["did_you_mean"] == directory_unknown["did_you_mean"]
@@ -604,31 +637,33 @@ async def test_team_and_directory_catalog_call_errors_match_or_keep_the_document
     assert "catalog endpoint id" in directory_unknown["hint"]
 
 
-@pytest.mark.parametrize("endpoint,method,args,slot,reason", [
+@pytest.mark.parametrize("endpoint,method,args,slot,reason,correction", [
     ("filtrat-finder.companies.enrich", "POST",
      {"params": {"url": "https://www.linkedin.com/company/example", "mode": "invalid-private-mode"}},
-     "params={...}", "body.mode must be one of json"),
+     "params={...}", "body.mode must be one of json", "params.mode must be one of json"),
     ("filtrat-finder.companies.enrich", "POST",
      {"body": "not-json"},
-     "params={...}", "requires a JSON request body"),
+     "params={...}", "requires a JSON request body", "`params` requires a JSON request body"),
     ("perplexity.web.search", "POST",
      {"params": {"query": "example", "search_type": "web", "max_results": 99}},
-     "params={...}", "body.max_results must be at most 20"),
+     "params={...}", "body.max_results must be at most 20", "params.max_results must be at most 20"),
     ("dataforseo.google.serp.organic", "POST",
      {"params": [{"keyword": "coffee", "location_code": "invalid-private-loc", "language_code": "en"}]},
-     "params=[...]", "body.0.location_code must be a whole number"),
+     "params=[...]", "body.0.location_code must be a whole number", "params.0.location_code must be a whole number"),
     ("apify.linkedin.search.jobs", "POST",
      {"query": {"timeout": 90}, "body": "not-json"},
-     "query={...}` and the request body in `body={...}", "requires a JSON request body"),
+     "query={...}` and the request body in `body={...}", "requires a JSON request body", "`body` requires a JSON request body"),
     ("brightdata.instagram.user.profile", "POST",
      {"query": {"dataset_id": "gd_l1vikfch901nx3by4"}, "body": {"input": "invalid-private-list"}},
-     "query={...}` and the request body in `body=[...]", "body.input must be an array"),
-    ("perplexity.web.research.status", "GET", {}, "params={...}", "needs --query id=<value>"),
-    ("perplexity.web.research.cancel", "POST", {}, "query={...}", "needs --query id=<value>"),
+     "query={...}` and the request body in `body=[...]", "body.input must be an array", "body.input must be an array"),
+    ("perplexity.web.research.status", "GET", {}, "params={...}", "needs --query id=<value>", "Required: params.id"),
+    ("perplexity.web.research.cancel", "POST", {}, "query={...}", "needs --query id=<value>", "Required: query.id"),
     ("hunter.companies.emails", "GET", {"params": {"domain": "example.com", "limit": "invalid-private-count"}},
-     "params={...}", "queryParams.limit must be a whole number"),
+     "params={...}", "queryParams.limit must be a whole number", "params.limit must be a whole number"),
 ])
-async def test_catalog_call_parameter_recovery_on_both_surfaces(clients, monkeypatch, endpoint, method, args, slot, reason):
+async def test_catalog_call_parameter_recovery_on_both_surfaces(
+    clients, monkeypatch, endpoint, method, args, slot, reason, correction,
+):
     from treg.application.call import service
 
     async def no_relay(*args, **kwargs):
@@ -661,6 +696,9 @@ async def test_catalog_call_parameter_recovery_on_both_surfaces(clients, monkeyp
         assert result["status"] == 400 and result["whose_error"] == "treg"
         assert result["body"] == raw.json()
         assert slot in result["hint"] and "--query" not in result["hint"]
+        assert "--method" not in result["hint"] and "invalid-private-" not in result["hint"]
+    assert team["hint"].startswith(correction)
+    assert directory["hint"].startswith("Send ")
     assert "call_template" in team["hint"] and team["call_template"] == catalog["call_template"]
     assert "call_template" not in directory and f"catalog_get(endpoint_id={endpoint!r})" in directory["hint"]
 
@@ -691,13 +729,16 @@ async def test_catalog_call_header_refusal_does_not_blame_body_slot(clients, mon
 
     assert fish_team["status"] == 400 and fish_team["whose_error"] == "treg"
     assert fish_team["body"]["detail"]["parameter"] == "headers.model"
+    assert "headers.model" in fish_team["hint"] and "s2.1-pro" in fish_team["hint"].split("catalog_get")[0]
     assert "headers={...}" in fish_team["hint"] and "params={...}" not in fish_team["hint"]
     assert "call_template" not in fish_team and "catalog_get(endpoint_id='fishaudio.tts.s2-1-pro')" in fish_team["hint"]
     for result in (amf_team, amf_dir):
         assert result["status"] == 400 and result["whose_error"] == "treg"
         assert result["body"]["detail"]["parameter"] == "headers.x-webhook-url"
         assert "headers={...}" in result["hint"] and "params={...}" not in result["hint"]
+        assert "example.com/hook" not in json.dumps(result)
         assert "call_template" not in result
+    assert "headers.x-webhook-url" in amf_team["hint"] and "does not take" in amf_team["hint"]
 
 
 async def test_catalog_call_body_refusal_omits_template_when_required_headers_missing(clients, monkeypatch):
@@ -726,6 +767,7 @@ async def test_catalog_call_body_refusal_omits_template_when_required_headers_mi
 
     assert team["status"] == 400 and team["whose_error"] == "treg"
     assert team["body"]["detail"]["parameter"] == "body.temperature"
+    assert "params.temperature must be at most 1" in team["hint"]
     assert "params={...}" in team["hint"]
     assert "call_template" not in team and "catalog_get(endpoint_id='fishaudio.tts.s2-1-pro')" in team["hint"]
     # Optional headers alone must not block recovery templates, whereas platform_request header rules must.
@@ -785,11 +827,14 @@ async def test_team_parameter_recovery_omits_incomplete_and_team_scoped_template
         get_settings.cache_clear()
 
     assert watch["status"] == 400 and "call_template" not in watch
+    assert "params.agent" in watch["hint"] and watch["body"]["detail"]["expected"] in watch["hint"]
     assert "catalog_get(endpoint_id='crawl4ai.watch.create')" in watch["hint"]
     assert loc["status"] == 400 and "call_template" not in loc
+    assert "params.country" in loc["hint"] and "--query" not in loc["hint"]
     assert "params={...}" in loc["hint"]
     assert "catalog_get(endpoint_id='dataforseo.x.serp-bing-locations-country')" in loc["hint"]
     assert strict_get["status"] == 400
+    assert strict_get["body"]["detail"]["constraint"] == {"parameter": "body", "rule": "undeclared"}
     assert "takes query parameters in `params={...}`, not a request body" in strict_get["hint"]
     assert "Send the request body" not in strict_get["hint"]
 
@@ -830,9 +875,14 @@ async def test_catalog_call_cost_ceiling_refusal_names_the_available_controls(cl
         async with paired_mcp_session() as client:
             team = await _call_tool(client, "call", request, token, path="/mcp/")
             directory = await _call_tool(client, "catalog_call_read", request, token)
+            invalid = await _call_tool(client, "call", {
+                **request, "headers": {"X-Treg-Route-Max-Cost": "private-input"},
+            }, token, path="/mcp/")
     finally:
         get_settings.cache_clear()
 
+    assert invalid["status"] == 400 and "private-input" not in json.dumps(invalid)
+    assert "headers.x-treg-route-max-cost must be a USD number" in invalid["hint"]
     for result in (team, directory):
         assert result["status"] == 402 and result["whose_error"] == "treg"
         assert result["body"]["detail"]["error"] == "route_max_cost"

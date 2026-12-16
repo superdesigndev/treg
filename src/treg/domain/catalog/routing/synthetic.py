@@ -121,8 +121,8 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                  # as "free". Quote nothing.
                  **({"varies": True} if billed_miss else {}),
                  "note": (_miss_note(len(billed_miss), len(kids), max_usd) if lo is not None else "price unavailable")
-                         + (". An answer about a tenant of the site asked (its website a page on that host, "
-                            "such as a team page on notion.so) is a miss its provider still bills"
+                         + (". An answer about a company that only has a page on that domain (such as a team "
+                            "page on notion.so) counts as not found but is still charged"
                             if lo is not None and _judges_tenants(contract) else "")},
         "miss_billed_by": billed_miss,
         "cost_range_usd": [lo, hi],
