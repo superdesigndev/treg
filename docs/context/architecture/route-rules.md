@@ -124,7 +124,7 @@ A caller may ask for another published order than the default: a route variant, 
 `X-Treg-Route: quality` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
 tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
 "Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
-any other header value is a 400. treg computes no variant order itself: both are rules the operator
+any other header value but `free` ("Free only", below) is a 400 on a routed call. treg computes no variant order itself: both are rules the operator
 publishes with `variant` set, in the same set and version as the default rules.
 
 - The plan looks for a rule among the asked variant's rules only, most specific first as above.
@@ -137,6 +137,15 @@ publishes with `variant` set, in the same set and version as the default rules.
 - The answer carries `X-Treg-Route-Variant`: the asked variant when its rule ordered the call, else
   `default`. The parent's event records `route_variant` (asked) and, when its rules did not order
   the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
+
+## Free only
+
+`X-Treg-Route: free` (what `:free` becomes on an endpoint priced at $0, [policy-extensions](policy-extensions.md),
+"Forwarding") is a promise that the call charges nothing, not an order. It sets the cost ceiling to 0 over any
+`X-Treg-Route-Max-Cost`, because a row priced at $0 can still be billed by an overflow aggregator: such a call is
+the 402 `route_max_cost` instead. A routed call asks only its children priced at $0. The ceiling alone would not do:
+a team's own key counts as $0 to treg and would spend the team's credit at a paid provider. When none of them can
+serve the request, the refusal says to call without `:free`. Published rules order it as a default call.
 
 ## Publication contract
 

@@ -7,11 +7,13 @@ import pytest
 
 from treg import policy
 from treg.application.call import service as call_service
+from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import CapabilityPin
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_route_verify import _bb, _relay, verifiers_on  # noqa: F401
+from test_routing import _relay_by_provider
 from test_sponsored_call import (SPONSORED_ID, _nothing_recorded, _org_id, forwarding, free,  # noqa: F401
                                  sponsor)
 from test_sponsored_forward import _mcp_call, _no_call_record, sponsored_service  # noqa: F401
@@ -129,3 +131,47 @@ async def test_the_main_service_forwards_it_and_mcp_names_it_the_same_way(
     assert seen == ["tomba-verify", "tomba-verify"]
     assert [ctx.endpoint_id for ctx in sponsor["asked"]] == [TOMBA, TOMBA]
     await _no_call_record()
+
+
+JOBS = "treg.companies.jobs"
+BOARD, PAID_JOBS = "greenhouse.companies.jobs", "hirebase.jobs.search"
+
+
+@pytest.fixture
+def jobs_on(monkeypatch):
+    """A keyless job board priced at $0, and treg's key for a paid job search."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HIREBASE", "PLATFORM-HIREBASE-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,hirebase")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("sponsor", [[PAID_JOBS]], indirect=True)
+@pytest.mark.parametrize(("identity", "provider", "counted"), [
+    ({"ats": "greenhouse", "board": "stripe"}, "greenhouse", []),
+    ({"domain": "stripe.com"}, "hirebase", [PAID_JOBS]),
+])
+async def test_it_also_asks_children_priced_at_zero_and_counts_only_the_pools(
+        clients, free, jobs_on, sponsor, monkeypatch, identity, provider, counted):
+    jobs = {"jobs": [{"id": 1, "title": "Engineer", "job_title": "Engineer", "absolute_url": "https://example.com/1"}],
+            "total_count": 1}
+    seen: list = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, jobs)] * 3}, seen))
+    r = await free.post(f"/call/{JOBS}", json=identity)
+    assert r.status_code == 200, r.text
+    assert r.json()["_treg"]["provider"] == provider and r.headers["X-Treg-Cost-Micro"] == "0"
+    assert [ctx.endpoint_id for ctx in sponsor["asked"]] == counted
+    assert len(sponsor["finished"]) == len(counted)
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [[PAID_JOBS]], indirect=True)
+async def test_a_child_priced_at_zero_still_answers_when_no_sponsored_call_is_left(
+        clients, free, jobs_on, sponsor, monkeypatch):
+    sponsor["answer"] = policy.SponsorRefusal(status=429, reason="org_daily", message="Used up for today.")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {"jobs": [{"id": 1}]})]}, []))
+    r = await free.post(f"/call/{JOBS}", json={"ats": "greenhouse", "board": "stripe"})
+    assert r.status_code == 200, r.text
+    r = await free.post(f"/call/{JOBS}", json={"domain": "stripe.com"})
+    assert r.status_code == 429 and r.headers["X-Treg-Error-Code"] == "sponsored_refused"

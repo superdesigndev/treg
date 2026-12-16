@@ -162,12 +162,12 @@ class SponsoredForwardMiddleware:
                                  Refused(400, "unknown_call_variant", call_variant.unknown(rest), rest))
         if variant is None:
             return await self.app(scope, receive, send)
-        if call_variant.is_route(variant):
+        if daily_free.as_route(unquote(endpoint_id), variant):
             return await self._route(scope, receive, send, endpoint_id, variant, rest)
         await _forward(scope, receive, send, endpoint_id)
 
     async def _route(self, scope, receive, send, endpoint_id: str, variant: str, rest: str):
-        """A route variant stays on the paid path: the endpoint id alone, and `X-Treg-Route`."""
+        """A variant that stays on the paid path: the endpoint id alone, and `X-Treg-Route`."""
         name = call_variant.ROUTE_HEADER.encode()
         sent = [value.decode("latin-1") for key, value in scope["headers"] if key.lower() == name]
         if conflict := next((c for v in sent if (c := call_variant.route_conflict(v, variant))), None):

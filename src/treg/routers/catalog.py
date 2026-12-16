@@ -46,8 +46,8 @@ def _provider_display(service: str) -> str:
     return p.display_name if p else service
 
 
-def _run_hint(ep: dict) -> str:
-    return f"{catalog_store.call_template(ep)}   # run it — {catalog_store.provider_auth_hint(ep)}"
+def _run_hint(ep: dict, variant: str = "") -> str:
+    return f"{catalog_store.call_template(ep, variant)}   # run it — {catalog_store.provider_auth_hint(ep)}"
 
 
 def _platform_rows() -> list[dict]:
@@ -469,7 +469,8 @@ def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str,
             outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
             raw_ep=raw_ep, variant=variant,
             call_template_variant=(call_variant.SPONSORED if outcome == "ok" and raw_ep is not None
-                                   and catalog_views.calls_sponsored(body) else None))
+                                   and (catalog_views.calls_sponsored(body) or variant == call_variant.SPONSORED
+                                        and daily_free.priced_at_zero(raw_ep)) else None))
         asker = _cli_asker(request, who_reads, None)
         discovery_events.capture(discovery_events.GET_EVENT, who_reads.credential, asker, props)
     except Exception:
@@ -999,13 +1000,13 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
             cv = cat.cost_view(k.get("cost"), k["provider"])
             # Tiered as `route.build_plan` tiers it for a team with no own key: keyless rows first, free.
             anonymous = anonymous_served(k) is not None
-            variant = ad.accepts[0] if ad and ad.accepts else ()
+            accepted = ad.accepts[0] if ad and ad.accepts else ()
             # A price table the adapter's `const` always resolves to one row is quoted at that row,
             # as `route.build_plan` ranks it; the fallback ceiling would misplace it in the order.
-            fixed = (const_table_price(cat, k, ad, dict(getattr(ad, "test_identity", None) or {}), variant)
+            fixed = (const_table_price(cat, k, ad, dict(getattr(ad, "test_identity", None) or {}), accepted)
                      if ad is not None and not anonymous else None)
             price = 0 if anonymous else fixed if fixed is not None else cost_at(cv, {}, ad)
-            cands.append(Candidate(k, ad, variant,
+            cands.append(Candidate(k, ad, accepted,
                                    "anonymous" if anonymous else "platform",
                                    price, st.get("hit_rate"),
                                    st.get("ok_rate"), st.get("p50_ms"), st.get("last_ok_days"),
@@ -1055,6 +1056,11 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                 offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
             if variant == call_variant.SPONSORED and not daily_free.used_up(offer):
                 template = view["daily_free"]["call_template"]
+        elif variant == call_variant.SPONSORED and daily_free.priced_at_zero(ep):
+            callable_ep = catalog_store.zero_price_example(ep)
+            template = catalog_store.call_template(callable_ep, variant)
+            hints[0] = _run_hint(callable_ep, variant)
+            hints.append(daily_free.zero_price_hint(ep))
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
@@ -1244,7 +1250,9 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
                                               base_url=get_settings().public_url, arms=arms,
                                               routed_costs=await _routed_costs(request, arms, routed))
     if endpoint_id != e["id"] and "daily_free" not in e:
-        help_lines.insert(0, daily_free.not_offered_hint(e["id"]))
+        ep = catalog_store.load().by_id[e["id"]]
+        help_lines.insert(0, daily_free.zero_price_hint(ep) if daily_free.priced_at_zero(ep)
+                          else daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)
 
 

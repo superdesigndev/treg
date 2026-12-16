@@ -1666,10 +1666,11 @@ _UNSAFE_ID_ERROR = {"error": "endpoint_id may not contain a '.' or '..' path seg
                     "hint": "pass a catalog id or '<tool-name>/<path>' exactly"}
 
 
-def _route_headers(headers: dict | None, variant: str | None) -> tuple[dict | None, str | None, str | None]:
-    """A route variant (`:quality`) rides as `X-Treg-Route` on the paid call, as `/call/` does it:
-    (headers, the variant left for the sponsored road, a conflict message or None)."""
-    if not call_variant.is_route(variant):
+def _route_headers(endpoint_id: str, headers: dict | None,
+                   variant: str | None) -> tuple[dict | None, str | None, str | None]:
+    """A variant that stays on the paid path (`daily_free.as_route`) rides as `X-Treg-Route`, as `/call/`
+    does it: (headers, the variant left for the sponsored road, a conflict message or None)."""
+    if not daily_free.as_route(endpoint_id.partition("?")[0], variant):
         return headers, variant, None
     sent = [str(v) for k, v in (headers or {}).items() if k.lower() == call_variant.ROUTE_HEADER]
     if conflict := next((c for v in sent if (c := call_variant.route_conflict(v, variant))), None):
@@ -3133,10 +3134,13 @@ async def _catalog_get_impl(
     if isinstance(out, dict):
         out.pop("siblings_ranked", None)
         if raw_ep is not None:
-            if isinstance(offer, dict) and not daily_free.used_up(offer):
-                template_variant = call_variant.SPONSORED
+            shown_ep = raw_ep
+            if isinstance(offer, dict):
+                template_variant = None if daily_free.used_up(offer) else call_variant.SPONSORED
+            elif variant == call_variant.SPONSORED and daily_free.priced_at_zero(raw_ep):
+                template_variant, shown_ep = call_variant.SPONSORED, catalog_store.zero_price_example(raw_ep)
             out["call_template"] = _mcp_call_template(
-                raw_ep, ep.get("your_values") if isinstance(ep, dict) else None,
+                shown_ep, ep.get("your_values") if isinstance(ep, dict) else None,
                 media=surface.uses_call_media(raw_ep), variant=template_variant or "",
             )
         if (out.get("routing") or {}).get("plan"):
@@ -3152,7 +3156,7 @@ async def _catalog_get_impl(
             hints.append(f'Its call_template says endpoint_id "{raw_ep["id"]}:free": a few calls a day at no '
                          "cost. Once used up, call the same id without :free at its listed price.")
         elif variant == call_variant.SPONSORED:
-            hints.append(daily_free.not_offered_hint(base))
+            hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]
@@ -3389,7 +3393,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     except call_variant.UnknownVariant as unknown:
         refused("unknown_call_variant")
         return {"error": str(unknown), "endpoint_id": endpoint_id}
-    headers, variant, conflict = _route_headers(headers, variant)
+    asked_variant = variant
+    headers, variant, conflict = _route_headers(endpoint_id, headers, variant)
     if conflict:
         refused("route_variant_conflict")
         return {"error": conflict, "endpoint_id": endpoint_id}
@@ -3699,7 +3704,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep, surface)
-    _call_recovery_guidance(out, r, ep, surface, variant=variant)
+    _call_recovery_guidance(out, r, ep, surface, variant=asked_variant)
     if (surface is _TEAM_SURFACE and out.get("routed_tool") and "call_template" not in out
             and (out.get("result_state") == "empty" or r.status_code >= 400 or upstream_failed)
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
@@ -4645,7 +4650,7 @@ async def _call_media_impl(
             content=[TextContent(type="text", text=json.dumps(problem))],
             structuredContent=problem, isError=True,
         )
-    headers, variant, conflict = _route_headers(headers, variant)
+    headers, variant, conflict = _route_headers(endpoint_id, headers, variant)
     if conflict:
         refused("route_variant_conflict")
         problem = {"error": conflict, "endpoint_id": endpoint_id}

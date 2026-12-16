@@ -415,6 +415,9 @@ async def _await_before_reserve(awaitable, request: _ApplicationRequest, call_re
 
 def _set_caller_max_cost(request, mk: MarketplaceCall) -> None:
     """Carry the caller's ceiling to the common reservation gate, including overflow."""
+    if routed.free_only(request.context.input.options.route_option):
+        mk.max_cost_micro = 0
+        return
     raw = request.context.input.options.route_option(routed.MAX_COST_HEADER)
     if raw is None or not str(raw).strip():
         return

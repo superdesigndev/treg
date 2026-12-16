@@ -576,6 +576,12 @@ class MarketplaceCall:
     sponsored_cost_micro: int | None = None
 
     @property
+    def held_micro(self) -> int:
+        """What a paid call of this request holds, RAW: its estimate, never below the row's
+        declared worst case."""
+        return max(self.estimate_micro, self.worst_case_micro)
+
+    @property
     def free_owned_poll(self) -> bool:
         """A free status read authorized against this org's durable submission."""
         return (self.tier == "platform" and self.async_owner_call_id is not None
@@ -2850,7 +2856,7 @@ async def _resolve_catalog_tier(
             "catalog_parameter_invalid", status_code=400, rule="authorization_method",
             detail=str(exc),
         ) from None
-    if sponsored and sponsored_refusal(ep) is not None:
+    if sponsored and anonymous_served(ep) is None and sponsored_refusal(ep) is not None:
         raise _sponsored_unserved(ep)
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
@@ -2966,7 +2972,7 @@ async def _resolve_catalog_tier(
     # still wins, and before tier 4 because no treg provider credential or money is needed. The
     # empty binding list is the whole behavior: the normal faithful relay sends the caller's
     # request without inventing an Authorization or provider-key header.
-    anonymous_cost = None if sponsored else _anonymous_offer(ep, caller.org)
+    anonymous_cost = _anonymous_offer(ep, caller.org)
     if anonymous_cost is not None:
         _enforce_platform_request(ep, body, request_headers, query)
         virtual = Tool(

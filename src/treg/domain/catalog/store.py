@@ -2090,6 +2090,28 @@ def call_template_parts(
     )
 
 
+def zero_price(ep: dict) -> bool:
+    """Whether a direct row's own catalog price is $0 (`cost.type: free`)."""
+    return ep.get("kind") != "routed" and (ep.get("cost") or {}).get("type") == "free"
+
+
+def zero_price_children(ep: dict) -> tuple[str, ...]:
+    """The children of a routed `ep` priced at $0; empty for any other row."""
+    by_id = load().by_id
+    return tuple(i for i in ep.get("routed_children") or () if i in by_id and zero_price(by_id[i]))
+
+
+def zero_price_example(ep: dict) -> dict:
+    """`ep` with an example request its children priced at $0 can serve: a routed row's own example may
+    name an identity only a paid child takes."""
+    adapters = [a for i in zero_price_children(ep) if (a := load().adapters.get(i)) is not None]
+    body = (ep.get("test_request") or {}).get("body") or {}
+    if any(set(accepted) <= body.keys() for a in adapters for accepted in a.accepts):
+        return ep
+    example = next((a.test_identity for a in adapters if a.test_identity), None)
+    return {**ep, "test_request": {"body": dict(example)}} if example else ep
+
+
 def call_template(ep: dict, variant: str = "") -> str:
     """A paste-ready `treg call …` line for this endpoint, or for its call `variant` (`<id>:free`).
 

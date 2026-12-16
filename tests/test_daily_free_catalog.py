@@ -16,6 +16,7 @@ from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import mcp, policy
 from treg.application import daily_free
+from treg.application.call import sponsored as sponsored_call
 from treg.config import get_settings
 from treg.domain.catalog import sponsored as sponsored_scope
 from treg.domain.catalog import store
@@ -35,11 +36,13 @@ INIT = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"nam
 
 
 def _deep() -> str:
-    """An endpoint in the sponsored scope that `QUERY` ranks past the 30th row."""
+    """An endpoint a sponsored call can reach that `QUERY` ranks past the 30 rows of a page, however
+    the page groups them."""
     cat = store.load()
     rows, _ = store.search(QUERY, cat, 200)
-    return next(ep["id"] for ep, _ in rows[30:]
-                if sponsored_scope.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools)
+    return next(ep["id"] for ep, _ in rows[100:]
+                if sponsored_scope.in_scope(ep) and sponsored_call.unservable(ep) is None
+                and ep["provider"] not in cat.trial_pools)
 
 
 DEEP = _deep()
@@ -267,6 +270,8 @@ async def test_get_of_a_routed_row_calls_it_with_free(clients, sponsor):
     offer = data["endpoint"]["daily_free"]
     assert (offer["left"], offer["limit"]) == (221, 300)
     assert offer["call_template"].startswith(f"treg call {JOB}:free ")
+    asked = (await clients.get(f"/catalog/endpoints/{JOB}:free")).json()
+    assert asked["call_template"].startswith(f"treg call {JOB}:free ")
 
 
 def test_a_row_over_two_pools_counts_both_and_names_no_one_sponsor():
