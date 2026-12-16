@@ -1,0 +1,161 @@
+# Geonode Scraper API: web pages as Markdown or HTML, web search, site maps and crawls.
+# Auth is `X-Api-Key`; GET /v1/usage/concurrency is the free registry probe.
+# Billing is per request: one page, search or map call is one request.
+provider: geonode
+source:
+  docs: https://docs.geonode.com/docs/scraper-api/v1/reference
+  openapi: null
+  curated: '2026-12-11'
+pricing_url: https://geonode.com/pricing/scraper-api
+limits: "Concurrent requests depend on the plan: 1 on Free, 100 on pay-as-you-go. A request over the limit answers 429."
+
+defaults:
+  platform_blocked: "treg holds no Geonode key yet; connect your own."
+  price: {value: '0.00036', currency: USD, unit: call, note: "Pay-as-you-go entry rate, $0.36 per 1,000 requests; larger top-ups go down to $0.27. Free plan available."}
+  provenance: {source: docs, source_url: 'https://geonode.com/pricing/scraper-api', checked: '2026-12-11', confidence: documented}
+
+endpoints:
+  - id: geonode.web.scrape
+    added: '2026-12-11'
+    verified: '2026-12-11'
+    example_response: examples/geonode.web.scrape.json
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v1/extract
+    body_allowlist: true
+    name: Scrape a web page as Markdown or HTML
+    summary: "Scrape one URL into clean Markdown or HTML, with optional JavaScript rendering."
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+        formats: {type: array, items: {type: string, enum: [markdown, html]}, required: false, minItems: 1, maxItems: 2, note: "HTML when omitted", example: [markdown]}
+        render_js: {type: boolean, required: false, default: false, note: "render the page in a headless browser; same price, slower"}
+        timeout: {type: integer, required: false, min: 1000, note: "milliseconds; a request that runs out of time is not billed", example: 60000}
+    test_request: {body: {url: "https://example.com", formats: [markdown]}}
+    price: {value: '0.00036', currency: USD, unit: call, note: "One request per page, with or without JavaScript rendering. Failed requests are free; a page that answers 404 or 410 is billed."}
+    docs_url: https://docs.geonode.com/docs/scraper-api/v1/extraction/extract-content
+
+  - id: geonode.web.search
+    added: '2026-12-11'
+    verified: '2026-12-11'
+    example_response: examples/geonode.web.search.json
+    capability: web.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search
+    body_allowlist: true
+    name: Search the web by query
+    summary: "Live web search: each result has a position, title, URL and snippet."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 1000, example: "IANA reserved domains"}
+        locale: {type: string, required: false, note: "language ('en'), language-region ('en-US') or 'all'"}
+        page: {type: integer, required: false, default: 1, min: 1, max: 9, note: "the deepest page depends on the engine"}
+        safe: {type: string, required: false, default: "off", enum: ["off", moderate, strict]}
+        time_range: {type: string, required: false, enum: [day, week, month, year]}
+        engine: {type: string, required: false, enum: [duckduckgo, yahoo, naver], note: "pins one engine with no fallback"}
+    test_request: {body: {query: "IANA reserved domains"}}
+    price: {value: '0.00036', currency: USD, unit: call, note: "One request per search. A search with no results is free."}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://docs.geonode.com/docs/scraper-api/v1/search/start-search-job
+
+  - id: geonode.web.map
+    added: '2026-12-11'
+    verified: '2026-12-11'
+    example_response: examples/geonode.web.map.json
+    capability: web.map
+    platform: web
+    domain: map
+    scope: any_account
+    method: POST
+    path: /v1/map
+    body_allowlist: true
+    name: Map the URLs on a website
+    summary: "Discover a website's URLs from its sitemap and page links."
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+        search: {type: string, required: false, note: "keeps URLs that contain this text"}
+        include_subdomains: {type: boolean, required: false, default: false}
+        ignore_query_parameters: {type: boolean, required: false, default: true}
+    test_request: {body: {url: "https://example.com"}}
+    price: {value: '0.00036', currency: USD, unit: call, note: "One request per call, however many URLs it returns."}
+    docs_url: https://docs.geonode.com/docs/scraper-api/v1/map/map-urls
+
+  - id: geonode.web.crawl
+    added: '2026-12-11'
+    verified: '2026-12-11'
+    example_response: examples/geonode.web.crawl.json
+    capability: web.crawl
+    platform: web
+    domain: crawl
+    scope: any_account
+    method: POST
+    path: /v1/crawl
+    body_allowlist: true
+    name: Crawl a website into Markdown or HTML pages
+    summary: "Start a crawl from one URL and collect each page as Markdown or HTML."
+    resource_ownership:
+      produces:
+        - {kind: "poll:geonode.web.crawl.status", path: job_id}
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+        limit: {type: integer, required: true, min: 1, max: 100, note: "most pages to crawl, up to 100 here", example: 3}
+        depth: {type: integer, required: false, default: 2, min: 1, max: 10, note: "1 is the start page only"}
+        formats: {type: array, items: {type: string, enum: [markdown, html]}, required: false, minItems: 1, maxItems: 2, example: [markdown]}
+        render_js: {type: boolean, required: false, default: false}
+        same_domain_only: {type: boolean, required: false, default: true}
+        include_subdomains: {type: boolean, required: false, default: false}
+    test_request: {body: {url: "https://example.com", limit: 1, depth: 1, formats: [markdown]}}
+    price: {value: '0.00036', currency: USD, unit: page, note: "One request per crawled page; failed pages are free, a page that answers 404 or 410 is billed. The hold covers `limit` pages."}
+    reserve: {rows: {param: body.limit, max: 100}}
+    settle: {usage: {terms: [{path: response.completed_pages, rate: '0.00036'}], unit: usd}, worst_case: '0.036'}
+    expect: {path: response.job_id, op: present}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: geonode.web.crawl.status
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [completed]
+        failure: []
+        billed_failure: [failed, cancelled]
+      result: {path: results}
+      interval: 5
+    docs_url: https://docs.geonode.com/docs/scraper-api/v1/crawl/start-crawl-job
+
+  - id: geonode.web.crawl.status
+    added: '2026-12-11'
+    verified: '2026-12-11'
+    example_response: examples/geonode.web.crawl.status.json
+    kind: utility
+    capability: web.crawl.status
+    platform: web
+    scope: any_account
+    method: GET
+    path: /v1/crawl/{job_id}
+    name: Check a website crawl
+    summary: "Read a crawl's status and its pages."
+    resource_ownership:
+      requires: {kind: "poll:geonode.web.crawl.status", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, example: "01a26497-dbad-70df-9788-26b2a6d05c0c"}
+      queryParams:
+        page: {type: integer, required: false, default: 1, min: 1}
+        page_size: {type: integer, required: false, default: 10, min: 1, max: 50}
+    test_request: {pathParams: {job_id: "01a26497-dbad-70df-9788-26b2a6d05c0c"}}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    docs_url: https://docs.geonode.com/docs/scraper-api/v1/crawl/get-crawl-job-status

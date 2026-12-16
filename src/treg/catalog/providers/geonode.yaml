@@ -1,0 +1,20 @@
+provider: geonode
+display:
+  name: Geonode
+  category: SEO
+  summary: "Web data for AI agents. Search the web and turn pages into usable content."
+  docs_url: https://docs.geonode.com/docs/scraper-api/v1/reference
+  pricing_url: https://geonode.com/pricing/scraper-api
+connect:
+  setup_url: https://app.geonode.com/scraper-api
+  action: Get your Geonode API key
+  steps:
+    - Sign in at app.geonode.com and open Scraper API.
+    - Click Get Code, then Copy API Key.
+  note: "Free plan available. Connecting checks a free usage endpoint."
+auth:
+  kind: key
+  base_url: https://scraper.geonode.io
+  credential: {in: header, name: X-Api-Key}
+probe:
+  request: {path: /v1/usage/concurrency}
