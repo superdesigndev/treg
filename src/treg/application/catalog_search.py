@@ -334,12 +334,17 @@ def _kept(found: find.Found, groups: list[find.Group], limit: int) -> list[find.
     return kept
 
 
+def _catalogued(g: find.Group) -> bool:
+    return bool(g.capability or g.rows[0]["ep"].get("capability"))
+
+
 def agent_page(found: find.Found, cat: catalog_store.Catalog, limit: int, *, hub: Rows,
                steer: bool) -> tuple[list[dict], int, list[Job], dict[str, int]]:
     """A v2 answer cut to an agent's page. The rows of the groups `_kept` keeps are picked
     round-robin (the first row of every job, then the second, ...), so a page of eight holds four
     jobs as 2+2+2+2 rather than eight vendors of the first, and laid out job by job, each job's rows
-    contiguous, the way the CLI and the routed copy read a page. Returns the rows, the count before
+    contiguous, the way the CLI and the routed copy read a page; uncatalogued endpoints come after
+    every job, whatever their fit. Returns the rows, the count before
     the cut, the jobs on the page, and per job (on its first row) the vendors left out."""
     groups = _groups(found, cat, hub, steer)
     kept = _kept(found, groups, limit)
@@ -348,7 +353,7 @@ def agent_page(found: find.Found, cat: catalog_store.Catalog, limit: int, *, hub
     rows: list[dict] = []
     jobs: list[Job] = []
     hidden: dict[str, int] = {}
-    for gi, g in enumerate(kept):
+    for gi, g in sorted(enumerate(kept), key=lambda t: not _catalogued(t[1])):
         take = g.rows[:taken[gi]]
         if not take:
             continue
