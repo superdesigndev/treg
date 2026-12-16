@@ -11,7 +11,7 @@ from test_catalog_find import _abstain, _fake_v2
 from test_mcp_directory import paired_mcp_session
 
 from treg.api import app
-from treg.application import output_experiments
+from treg.application import catalog_find, discovery_events, output_experiments
 from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
@@ -101,17 +101,17 @@ def _judge_with(monkeypatch, judge, **settings):
 
 
 @pytest.mark.parametrize("fits,platform,verdict,top_fit,kept", [
-    ({"people.email.find": 0.92346, "companies.emails.list": 0.4, "people.enrich": 0.39996}, "people", "strong", 0.923, 2),
-    ({"people.email.find": 0.31}, "none", "none", 0.31, 0),
+    ({"people.email.find": 0.92346, "companies.emails.list": 0.4, "people.enrich": 0.39996}, "people", "strong", 0.92346, 2),
+    ({"people.email.find": 0.39996}, "none", "none", 0.39996, 0),
 ])
 async def test_a_judged_search_carries_the_judges_scores(
     clients, monkeypatch, posthog_events, fits, platform, verdict, top_fit, kept,
 ):
-    _judge_with(monkeypatch, _fake_v2(fits, name=0.12345, plat=(platform, 0.87654)))
+    _judge_with(monkeypatch, _fake_v2(fits, name=0.79996, plat=(platform, 0.87654)))
     for props in await _search_on_both(clients, posthog_events):
         assert props["verdict"] == verdict and props["judge_error"] is None
         assert {name: props.get(name) for name in SCORES} == {
-            "judge_top_fit": top_fit, "judge_kept": kept, "judge_name_p": 0.123,
+            "judge_top_fit": top_fit, "judge_kept": kept, "judge_name_p": 0.79996,
             "judge_platform": platform, "judge_platform_conf": 0.877}
 
 
@@ -119,6 +119,30 @@ async def test_a_judge_given_no_unit_reports_no_top_fit(clients, monkeypatch, po
     _judge_with(monkeypatch, _fake_v2({}, plat=("none", 0.9)))
     for props in await _search_on_both(clients, posthog_events, "zzqqxxvvttrr"):
         assert props["judge_kept"] == 0 and SCORES - props.keys() == {"judge_top_fit"}
+
+
+async def test_a_failure_reading_the_scores_never_fails_the_search(clients, monkeypatch, posthog_events):
+    def fail(*_args):
+        raise RuntimeError("no scores")
+
+    _judge_with(monkeypatch, _fake_v2({"people.email.find": 0.9}))
+    monkeypatch.setattr(discovery_events, "judge_scores", fail)
+    cli = await clients.get("/catalog/search", params={"q": QUERY, "engine": "agent"}, headers=CLI)
+    assert cli.status_code == 200 and cli.json()["verdict"] == "strong" and cli.json()["results"]
+    async with paired_mcp_session() as client:
+        out, _ = await _tool(client, "/mcp/", clients.headers["X-Treg-Token"], "catalog_search", {"query": QUERY})
+    assert out["verdict"] == "strong" and out["results"]
+    assert await posthog_events("catalog_search_called") == []
+
+
+@pytest.mark.parametrize("probs,scores", [
+    ([None, 0.5], {"judge_top_fit": 0.5, "judge_kept": 0}),
+    ([None], {"judge_kept": 0}),
+    (None, {}),
+])
+def test_scores_leave_out_what_the_judge_did_not_give(probs, scores):
+    found = catalog_find.Found(catalog_find.NONE, judge_infra.Judgement(probs=probs, ms=1), [])
+    assert discovery_events.judge_scores(found) == scores
 
 
 @pytest.mark.parametrize("settings,judge_error", [
