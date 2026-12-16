@@ -118,23 +118,23 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 
 ### Four layers
 
-`routers/` -> `application/` -> `domain/` -> `infra/`. Imports point inward only.
+`routers/` (and `mcp*.py`) -> `application/` -> `domain/` -> `infra/`.
+Imports point inward only; import-linter enforces this above `infra/` in CI.
 
 | Layer | Owns | Never |
 |---|---|---|
-| `routers/` | HTTP and MCP translation in, response shape out | business rules, query orchestration, money |
+| `routers/` | HTTP and MCP translation in, response shape out | business rules, queries, money |
 | `application/` | use-case sequencing, transaction boundaries, compensation, cross-domain composition | empty wrappers around one-domain CRUD |
-| `domain/` | rules explainable and testable alone, by subsystem under `src/treg/domain/` | routers, application, concrete SDKs |
+| `domain/` | one subsystem's rules and its tables' reads and writes | routers, application, web frameworks |
 | `infra/` | DB engine and sessions, crypto, upstream relay and SSRF, ratestore, the shared key-value store, email, Stripe | decisions |
 
 - Domains do not import each other, with four sanctioned edges: `governance -> identity`,
-  `tools -> connections`, `capacity -> catalog` (read-only), `catalog -> plugins` (the functions its
-  rows name). `identity` and `money` are leaves.
-  import-linter enforces the layering (`[tool.importlinter]` in `pyproject.toml`, run by CI);
-  `docs/context/architecture/import-boundaries.md` explains each contract.
-- `bootstrap.py` alone knows concrete implementations. `api.py` is the legacy `all`-role
-  entrypoint, not where logic goes. `audit.py` is best-effort and drops rows under load, so nothing
-  that must persist goes through it; `analytics` is read-only.
+  `tools -> connections`, `capacity -> catalog` (read-only), `catalog -> plugins`.
+- `docs/context/architecture/import-boundaries.md` explains each contract and lists where older
+  code still breaks these rules: fix one when you touch it, add none.
+- Inner code gets an outer implementation through a `configure_*` hook `bootstrap*` sets.
+  `api.py` is the legacy `all`-role entrypoint, not where logic goes. `audit.py` is best-effort and
+  drops rows under load, so nothing that must persist goes through it; `analytics` is read-only.
 
 ### Writes
 
