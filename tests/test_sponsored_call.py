@@ -262,10 +262,10 @@ def crawl4ai_on(monkeypatch):
 @pytest.mark.parametrize("sponsor", [[REPORTED]], indirect=True)
 @pytest.mark.parametrize("margin", ["0", "0.5"])
 @pytest.mark.parametrize(("charged", "expected_cost", "logged"), [
-    ("0.150", 150, []),
+    ("0.990", 990, []),
     ("0.100", 100, []),
-    ("0.300", 300, [
-        f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=300 price_micro=150"]),
+    ("1.300", 1300, [
+        f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=1300 price_micro=990"]),
 ])
 async def test_a_charge_above_the_price_is_logged(
         clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, margin, charged, expected_cost, logged):

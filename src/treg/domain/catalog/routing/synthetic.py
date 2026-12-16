@@ -22,6 +22,14 @@ def _judges_tenants(contract) -> bool:
     return "website" in contract.output and any({"domain", "website"} & set(v) for v in contract.identity)
 
 
+def _miss_note(billing: int, providers: int, max_usd: float) -> str:
+    if not billing:
+        return "a call that finds nothing is free"
+    who = ("every provider also charges" if billing == providers
+           else f"{billing} of {providers} providers also charge{'s' if billing == 1 else ''}")
+    return f"{who} when nothing is found; a call is capped at ${max_usd:g}"
+
+
 def _placeholder(declared: object) -> object:
     types = declared if isinstance(declared, list) else [declared]
     return "…" if "string" in types else next((_PLACEHOLDERS[t] for t in types if t in _PLACEHOLDERS), "…")
@@ -56,7 +64,6 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
     billed_miss = sorted(e["id"] for e in kids if bills_miss(e.get("cost")))
     max_usd = contract.default_max_cost_usd or 1.00
     body = {}
-    variants = " | ".join("{" + ", ".join(v) + "}" for v in contract.identity)
     for variant in contract.identity:
         for k in variant:
             body.setdefault(k, {**_declared(contract.identity_specs.get(k)), "required": False,
@@ -80,18 +87,14 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
         "kind": ROUTED_KIND,
         "method": "POST",
         "path": f"/{cap}",
-        "name": f"{cap} — routed: best of {len(kids)} providers, own keys first",
+        "name": f"routed: best of {len(kids)} providers",
         "summary": contract.summary,
         "input": {"bodyType": "json", "body": body,
-                  "note": ("Send what you know; treg sends each provider only the fields it accepts "
-                           f"({variants})"
-                           + (f" and fills {', '.join(sorted(contract.derive))} from the rest" if contract.derive else "")
-                           + (". Omit a field you don't have: a url field holding something else, such as N/A, "
-                              "is refused (422 invalid_identity)"
+                  "note": ("Response: {output, raw, _treg}; X-Treg-Served-By identifies the provider. "
+                           "Routing options use X-Treg-Route-* headers."
+                           + (f" Derives {', '.join(sorted(contract.derive))} from the supplied fields." if contract.derive else "")
+                           + (" Omit unknown URLs; placeholders such as N/A return 422 invalid_identity."
                               if any(s.get("format") == "url" for s in contract.identity_specs.values()) else "")
-                           + ". On a miss it tries the next provider, cheapest first. Options are "
-                           "X-Treg-Route-* headers, never body fields. The answer is {output, raw, _treg}; "
-                           "X-Treg-Served-By names the provider."
                            + (" When you sent a domain, _treg.domain_match says whether the hit's mailbox domain "
                               "matches it; X-Treg-Route-Domain-Match: strict keeps looking past an off-domain hit, "
                               "each attempt at its own price." if contract.advice_domain_mismatch else "")
@@ -117,15 +120,9 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                  # No single quote is honest when children bill their misses: a $0 floor reads
                  # as "free". Quote nothing.
                  **({"varies": True} if billed_miss else {}),
-                 "note": (("Not free: " if billed_miss else "")
-                          + f"${lo:g}–${hi:g} per hit across {len(kids)} providers, 0% markup"
-                          + (f". A call also pays each provider tried before the hit that bills a miss "
-                             f"({len(billed_miss)} of {len(kids)} do), up to X-Treg-Route-Max-Cost (default "
-                             f"${max_usd:g}); X-Treg-Route-Waterfall: 0 pays for one provider only"
-                             if billed_miss else "; misses are free")
-                          if lo is not None else "children unpriced")
-                         + (". An answer about a tenant of the site asked (its website a page on that host, "
-                            "such as a team page on notion.so) is a miss its provider still bills"
+                 "note": (_miss_note(len(billed_miss), len(kids), max_usd) if lo is not None else "price unavailable")
+                         + (". An answer about a company that only has a page on that domain (such as a team "
+                            "page on notion.so) counts as not found but is still charged"
                             if lo is not None and _judges_tenants(contract) else "")},
         "miss_billed_by": billed_miss,
         "cost_range_usd": [lo, hi],

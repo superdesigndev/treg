@@ -28,6 +28,7 @@ from ...models import (
     ApiKeyEvent,
     ApiKeySpendDay,
     CallUsageDay,
+    RoutedCostDay,
     ArchiveEndpointStat,
     ArchiveKey,
     ArchiveKeyOrg,
@@ -329,6 +330,7 @@ ORG_SCOPED_MODELS = (
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it
     CallUsageDay,  # the call usage rollup, likewise
+    RoutedCostDay,  # the routed cost fold, likewise
     ShowcaseWeek, ShowcaseCursor,  # the /showcase activity rows: a deleted team's go with it
     CapabilityPin,
     OrgFlowControlVersion,  # configuration history belongs to the deleted team
@@ -361,7 +363,7 @@ ORG_SCOPED_MODELS = (
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
 ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
-                                CallComparison, TrialUsage)
+                                CallComparison, TrialUsage, RoutedCostDay)
 # Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
 # the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
 # would take the two locks in the opposite order and could deadlock with them.

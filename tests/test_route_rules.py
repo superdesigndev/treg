@@ -318,6 +318,22 @@ async def test_people_search_rules_route_what_prefer_when_did(
     assert sorted(got) == sorted(without)
 
 
+async def test_leading_filter_applies_to_both_recorded_orders(clients, people_search_on, published):
+    from treg.application.call import route
+
+    await published(envelope(version=2, rules=[
+        {"id": "title", "capability": "people.search", "match": {"input_type": "title"}, "order": ["icypeas"]}]))
+    body = {"title": "Fitness Coach", "platform": "instagram"}
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    plan = await route.build_plan(catalog_store.load().by_id["treg.people.search"], body, caller,
+                                  route.RouteOptions.from_headers(lambda key: None))
+    actual = [c.endpoint["id"] for c in plan.candidates]
+    assert actual[0] == "exa.people.search" and "icypeas.people.search" in actual
+    assert plan.orders["default"][0] == actual[0]
+    assert plan.orders["rule"] == actual
+    assert await _first_providers("treg.people.search", body, header="icypeas", n=1) == ["icypeas"]
+
+
 async def test_a_domain_written_with_the_dns_root_matches_its_tld(clients, enrichment_on, published):
     await published(envelope(version=2, rules=[_rule(order=["leadmagic"])]))
     contract = catalog_store.load().contracts["people.email.find"]

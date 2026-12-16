@@ -340,6 +340,7 @@ async def test_a_refused_check_says_why_and_costs_nothing(kind, reason):
     parent.quota_admissions = set()
     parent.quota_pending = ()
     parent.routed_allowance = parent.routed_root = None
+    parent.route_attempts = []
     parent.input = CallInput(method="POST", raw_rest="x", raw_headers=(), query_items=(), raw_query="",
                              body=None, caller=None)
     v, cost = await call_route._run_check(parent, Check(endpoint=VERIFY, field="email", prefer=("bounceban",)),

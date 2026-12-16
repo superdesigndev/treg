@@ -95,6 +95,8 @@ platforms:
   google-play: {label: "Google Play", category: "Reviews & Apps", featured: 2, summary: "App listings, rankings and reviews from Google Play."}
   apple-maps: {label: "Apple Maps", category: "Reviews & Apps", summary: "Public Apple Maps places, ratings and reviews."}
   trustpilot: {label: "Trustpilot", category: "Reviews & Apps", featured: 3, summary: "Company profiles and reviews from Trustpilot."}
+  g2: {label: "G2", category: "Reviews & Apps", summary: "Software product reviews and ratings from G2."}
+  capterra: {label: "Capterra", category: "Reviews & Apps", summary: "Software product reviews and ratings from Capterra."}
   imdb: {label: "IMDb", category: "Reviews & Apps", featured: 4, summary: "Titles, ratings, cast, box office and reviews from IMDb."}
   tripadvisor: {label: "Tripadvisor", category: "Reviews & Apps", summary: "Hotels, restaurants and reviews from Tripadvisor."}
   douban: {label: "Douban (film, TV and book reviews)", category: "Reviews & Apps", summary: "Movie, TV and book ratings and reviews from Douban."}
@@ -950,6 +952,9 @@ capabilities:
   bluesky.user.posts: "List a user's recent posts"
   bluesky.user.profile: "Get a user's public profile"
 
+  # capterra
+  capterra.product.reviews: "List a software product's reviews"
+
   # dewu
   dewu.search.items: "Search products by keyword"
 
@@ -1011,6 +1016,9 @@ capabilities:
   github.user.profile: "Get a user's public profile"
   github.user.pull_requests: "Search a user's pull requests"
   github.user.repos: "List a user's public repositories"
+
+  # g2
+  g2.product.reviews: "List a software product's reviews"
 
   # google-ads
   google-ads.account.assets: "List account-level assets"
@@ -1716,6 +1724,8 @@ capability_people_data:
   tiktok.video.detail: false
   tripadvisor.business.reviews: false
   trustpilot.business.reviews: false
+  g2.product.reviews: false
+  capterra.product.reviews: false
   twitch.clip.detail: false
   walmart.product.reviews: false
   wechat-channels.live.detail: false

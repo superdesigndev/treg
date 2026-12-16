@@ -229,7 +229,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -3628,6 +3628,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
     ("/local-business", "local-business.html", "0.8"),
+    ("/company-api", "company-api.html", "0.8"),
     ("/reviews", "reviews.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
@@ -3638,7 +3639,6 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/ugc", "ugc.html", "0.8"),
     ("/aigc", "aigc.html", "0.8"),
     ("/aeo", "aeo.html", "0.8"),
-    ("/rankings", "rankings.html", "0.8"),
     ("/rea-growth", "rea-growth.html", "0.8"),
     ("/rea-marketing", "rea-marketing.html", "0.8"),
     ("/rea-seo", "rea-seo.html", "0.8"),
@@ -4055,6 +4055,34 @@ async def feedback_md():
     return _serve_md("feedback.md")
 
 
+@app.get("/calling.md", include_in_schema=False)
+async def calling_md():
+    return _serve_md("calling.md")
+
+
+@app.get("/hub.md", include_in_schema=False)
+async def hub_md():
+    """Open to every reader while the hub is on, even when a team list limits it: an agent follows
+    the skill's link without a token, and the page names no team's tools."""
+    if not get_settings().hub_enabled:
+        raise HTTPException(status_code=404, detail="hub.md not served")
+    return _serve_md("hub.md")
+
+
+@app.get("/routing.md", include_in_schema=False)
+async def routing_md():
+    if not routed_discovery_on():
+        raise HTTPException(status_code=404, detail="routing.md not served")
+    return _serve_md("routing.md")
+
+
+@app.get("/agent-payments.md", include_in_schema=False)
+async def agent_payments_md():
+    if not agent_payments.enabled():
+        raise HTTPException(status_code=404, detail="agent-payments.md not served")
+    return _serve_md("agent-payments.md")
+
+
 @app.get("/favicon.svg", include_in_schema=False)
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
@@ -4398,6 +4426,15 @@ async def local_business_page(request: Request):
     return _static_page("local-business.html", request)
 
 
+@app.get("/company-api", include_in_schema=False)
+async def company_api_page(request: Request):
+    """Landing page for the Company API launch, in the launch film's light look: an isometric city
+    over the title, then cards answering one question each about one company (Lovable, a dated
+    public snapshot), each naming the catalog tool and price behind it. Served like
+    /local-business: canonical, in the sitemap."""
+    return _static_page("company-api.html", request)
+
+
 @app.get("/reviews", include_in_schema=False)
 async def reviews_page(request: Request):
     """Landing page for the Jev × treg Reviews API launch: 2.5B+ public reviews across 16 live
@@ -4695,6 +4732,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/company-api", "treg Company API", "2026-12-16",
+     "Give your agent a domain and get the whole company: profile, funding, tech stack, social, reviews, people, open roles and competitors."),
     ("/local-business", "Jev × treg Local Business API", "2026-12-02",
      "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/reviews", "Jev × treg Reviews API", "2026-12-02",

@@ -28,7 +28,7 @@
   "mcpServers": {
     "treg": {
       "type": "http",
-      "url": "https://treg.to/mcp/v2"
+      "url": "https://treg.to/mcp/"
     }
   }
 }

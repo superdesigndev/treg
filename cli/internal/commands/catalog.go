@@ -55,18 +55,35 @@ func catalogCmd(env *Env) *cobra.Command {
 		// keeps working and a query needs no quoting; `--new` takes an optional number.
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, argv []string) error {
-			a, help, err := parseCatalogArgs(argv)
-			if err != nil {
-				return err
-			}
-			if help {
-				outf("%s", catalogUsage)
-				return nil
-			}
-			return env.catalog(a)
+			return env.runCatalog(argv)
 		},
 	}
 	return cmd
+}
+
+func searchCmd(env *Env) *cobra.Command {
+	return &cobra.Command{
+		Use:                "search",
+		Short:              "Same as `treg catalog search`.",
+		Hidden:             true,
+		DisableFlagParsing: true,
+		RunE: func(_ *cobra.Command, argv []string) error {
+			env.Note("alias", "search")
+			return env.runCatalog(append([]string{"search"}, argv...))
+		},
+	}
+}
+
+func (e *Env) runCatalog(argv []string) error {
+	a, help, err := parseCatalogArgs(argv)
+	if err != nil {
+		return err
+	}
+	if help {
+		outf("%s", catalogUsage)
+		return nil
+	}
+	return e.catalog(a)
 }
 
 // parseCatalogArgs reads the arguments as argparse did: `--new` consumes the next word only when

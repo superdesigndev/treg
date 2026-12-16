@@ -135,10 +135,16 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "suppression_unavailable": ("treg", "treg_capacity"),
     "suppression_body_too_large": ("caller", "caller_input"),
     "suppression_body_compressed": ("caller", "caller_input"),
+    "opted_out_answer": ("caller", "treg_policy"),
+    "suppression_answer_unreadable": ("upstream", "upstream_error"),
+    "suppression_answer_error": ("treg", "treg_error"),
+    "suppression_answer_timeout": ("treg", "treg_capacity"),
+    "suppression_refusal_limit": ("caller", "treg_policy"),
 }
 
-SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable",
-                                  "suppression_body_too_large", "suppression_body_compressed"})
+SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable", "suppression_body_too_large",
+                                  "suppression_body_compressed", "opted_out_answer",
+                                  "suppression_refusal_limit"})
 
 
 class CallFailure(Exception):
@@ -494,6 +500,12 @@ class CallContext:
     routed_root: Any = None
     # The keyed routed root's in-flight mark, which every allowance charge under it keeps.
     allowance_mark: str | None = None
+    # On a routed root: some attempt under it was answered free from the archive or was not
+    # settled, so its charge is no evidence of what the job costs.
+    route_cost_unfit: bool = False
+    # On a routed root: every attempt under it, with the credential tier its plan gave it (None:
+    # read the attempt's own), so a request sent on the team's own key, failed or not, is known.
+    route_attempts: list = field(default_factory=list)
     quota_admissions: set[tuple[int, str]] = field(default_factory=set)
     quota_pending: tuple[tuple[int, str], ...] = ()
     # Scalar snapshots for root request logs; never resolve a target just for telemetry.
@@ -502,6 +514,10 @@ class CallContext:
     replay_of: str | None = None
     # Which review budget a review invitation took (`invite.invitation`): "main" or "extra".
     review_budget: str | None = None
+    # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
+    hint_campaign: tuple[str, str, str] | None = None
+    # The earlier days (epoch days) a `repeat_capability` campaign found, filling `{days}` and `{last_day}`.
+    hint_campaign_days: tuple[int, ...] = ()
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None

@@ -133,6 +133,10 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
 
 The byte-identical claim is checked by the catalog dump in [replay](replay.md).
 
+Both spellings accept the optional provider fact `raw_response: audio` on a row whose successful
+response is an audio stream. The loader omits the key when absent. [Team MCP](mcp-oauth.md)
+uses it to choose the call tool.
+
 v2 paths are one syntax (`response.tasks.0.status_code`, `body.limit`, `query.q`, `*`, `[k=v]`)
 and one predicate (`{path, op, value}`, a list for all, `{any: [...]}`), parsed and evaluated by
 `schema/paths.py`. A path's location must be one its reader allows: request paths in price tables
@@ -209,7 +213,8 @@ fallback prices that request. A
 
 **The worst case a hold covers.** A row whose provider-reported figure settles the call may declare
 the most one call can cost: `cost.worst_case` (a number in the cost's currency, beside `settle:
-usage` or `reported_charge`) or `settle.worst_case` (money in the price's currency, beside
+usage` or `reported_charge`, or on a provider whose charge rides a response header,
+`settle._CREDIT_HEADERS`) or `settle.worst_case` (money in the price's currency, beside
 `settle.usage` or `settle.reported`; the model refuses it elsewhere, since a count or plugin settle is
 already capped). The hold is the higher of the estimate and the worst case
 ([money](money.md)); a missing figure still settles at the estimate. The validator refuses a worst
@@ -231,7 +236,12 @@ write their email, phone or LinkedIn on purpose (profiles, bios, contact and bus
 enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
 read any caller-given URL, contact lists), not where one would only appear by accident (lists or
 details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
-QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
+QR codes, analytics), even when each item repeats the author's bio. One exception, written
+`people_data: false` on the row: a tool that returns only the team's own first-party contacts on
+its own account, namely the submissions to its own lead forms and its own direct messages. Those
+people contacted the team; treg shares nothing about them, so the opt-out checks do not run there.
+Every other direct-message or contact tool is labelled.
+It is not a cost key, so
 both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail
@@ -265,6 +275,20 @@ object and no person is not read so. `tests/test_suppression_catalog_coverage.py
 made-up listed person in each identity input of every labelled row, and in its example answer, and
 fails when the request check or the answer prefilter misses them
 ([suppression](suppression.md)).
+
+The rows that read an async people tool's job read the same person: the `async.poll.endpoint` and
+`async.result.fetch` rows of a row that resolves `people_data: true` must resolve it too, and a
+`people_data` row may not declare `spooled_response`, whose answer goes to disk and cannot be
+checked (`people_job_errors`).
+
+`result_links: {paths: [...], read_with: <id>}` is a provider fact on a `people_data` row (`RowBase`,
+both spellings) whose answer holds a job's direct download links to its result on the provider's
+own server, which a caller opens without treg. `paths` are dotted JSON paths (a list on the way is
+read item by item); `read_with`, optional, names the row that reads the same result through treg.
+In the opt-out's enforce mode each link becomes a note naming `read_with`, unless the job is known
+to come from a row that is not `people_data` ([suppression](suppression.md)). The validator
+requires each path to hold text in the row's example answer (`check_result_links`), and the row to
+be `people_data` with `read_with` a `people_data` row of the same provider (`result_link_errors`).
 
 A catalog that does not load fails the validator with these checks skipped.
 

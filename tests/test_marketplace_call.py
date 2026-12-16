@@ -867,13 +867,13 @@ def test_fiber_ai_people_search_does_not_add_the_interpretation_fee():
     assert (estimate, unit) == (5 * credit, credit)
 
 
-async def test_unmetered_call_keeps_the_callers_encoding(clients: AsyncClient):
-    """Tier 2 (org's own key) still streams and must keep the relay contract: the caller's own
-    compression choice travels upstream untouched."""
+async def test_unmetered_call_keeps_the_callers_readable_encodings(clients: AsyncClient):
+    """Tier 2 (org's own key) still streams, and keeps the caller's compression choice minus the
+    codings the error scan cannot read."""
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})
     r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"accept-encoding": "gzip, br"})
     assert r.status_code == 200, r.text
-    assert r.json()["headers"]["accept-encoding"] == "gzip, br"
+    assert r.json()["headers"]["accept-encoding"] == "gzip"
 
 
 def _mk(provider: str, **kw) -> call_resolution.MarketplaceCall:

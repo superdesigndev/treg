@@ -36,6 +36,7 @@ _LEASE_RETRY_BUDGET_S = 2.5
 _LOCAL_MAX_KEYS = 10_000
 _FLOW_CONTROL_MAX_BYTES = 32768
 ROUTE_RULES_KEY = "treg:route-rules:v1"
+_ROUTE_RULES_MAX_BYTES = 262144
 # `take_first`: one use of the first window with room, in order, in one round trip. Each key
 # counts like `take` (INCR, the window starting at its first use); a key with limit 0 is skipped.
 _TAKE_FIRST = """
@@ -53,7 +54,8 @@ _READ_ORG_FLOW_CONTROL = """
 local kind = redis.call('TYPE', KEYS[1]).ok
 if kind == 'none' then return false end
 if kind ~= 'string' then return -1 end
-return redis.call('GETRANGE', KEYS[1], 0, 32768)
+-- One byte past the cap, so an oversize value reads as invalid instead of cut short.
+return redis.call('GETRANGE', KEYS[1], 0, tonumber(ARGV[1]))
 """
 log = logging.getLogger("treg.kv")
 _clock = time.monotonic
@@ -1038,18 +1040,19 @@ class RedisStore:
     async def read_org_flow_control(self, org_id: int) -> FlowControlReadResult:
         if type(org_id) is not int or not 0 < org_id <= 2147483647:
             return FlowControlReadFailure.INVALID
-        return await self._read_published(f"treg:traffic-control:org:{org_id}")
+        return await self._read_published(f"treg:traffic-control:org:{org_id}",
+                                          _FLOW_CONTROL_MAX_BYTES)
 
     async def read_route_rules(self) -> FlowControlReadResult:
-        return await self._read_published(ROUTE_RULES_KEY)
+        return await self._read_published(ROUTE_RULES_KEY, _ROUTE_RULES_MAX_BYTES)
 
-    async def _read_published(self, key: str) -> FlowControlReadResult:
+    async def _read_published(self, key: str, max_bytes: int) -> FlowControlReadResult:
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
-                value = await self._client.eval(_READ_ORG_FLOW_CONTROL, 1, key)
+                value = await self._client.eval(_READ_ORG_FLOW_CONTROL, 1, key, max_bytes)
             if value is None:
                 return None
-            if not isinstance(value, str) or len(value.encode("utf-8")) > _FLOW_CONTROL_MAX_BYTES:
+            if not isinstance(value, str) or len(value.encode("utf-8")) > max_bytes:
                 return FlowControlReadFailure.INVALID
             return value
         except UnicodeError:

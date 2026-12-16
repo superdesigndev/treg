@@ -136,6 +136,31 @@ async def test_fully_consumed_relay_closes_the_upstream_response_once(clients: A
         await tracked.aclose()
 
 
+@pytest.mark.parametrize("value", [
+    'OAuth "Facebook Platform" "invalid_token" "La sesión caducó’"'.encode(),
+    b'Bearer error="invalid_token", error_description="d\xe9j\xe0 expir\xe9"',
+])
+async def test_non_ascii_upstream_header_is_relayed_byte_for_byte(clients: AsyncClient, value: bytes):
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, headers=[(b"WWW-Authenticate", value),
+                                            (b"Content-Type", b"application/json")],
+                              stream=_CloseTrackingStream(chunks=1), request=request)
+
+    upstream = AsyncClient(transport=httpx.MockTransport(answer), base_url="http://utf8-upstream")
+    original = app.state.http
+    app.state.http = upstream
+    try:
+        await _register(clients, "utf8-upstream", "http://utf8-upstream")
+        r = await clients.get("/call/utf8-upstream/me")
+
+        assert r.status_code == 401, r.text
+        assert r.content == b"chunk"
+        assert [v for k, v in r.headers.raw if k.lower() == b"www-authenticate"] == [value]
+    finally:
+        app.state.http = original
+        await upstream.aclose()
+
+
 async def test_interrupted_relay_closes_the_upstream_response_once(clients: AsyncClient):
     class InterruptedStream(_CloseTrackingStream):
         async def __aiter__(self):

@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from .. import audit, call_variant, client_ip, client_notice, oauth_providers
+from .. import analytics, audit, call_variant, client_ip, client_notice, oauth_providers
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import agent_payments
 from ..application import catalog_find as find
 from ..application import daily_free
+from ..application import discovery_events
+from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import view_context
 from ..application.catalog_reader import CatalogReader
@@ -26,6 +29,7 @@ from ..domain.catalog import stats as endpoint_stats
 from . import view
 from .views import account as account_views
 from .views import catalog as catalog_views
+from .views import prices as price_arms
 from .views import toon
 
 
@@ -252,9 +256,8 @@ def _route_max_cost(contract) -> float:
 
 
 def _plan_row(c, cat) -> dict:
-    """One quote line, token-frugal: what an agent needs to pick or set a ceiling. Measured rates
-    ride only when they exist; the unmeasured case says nothing rather than four nulls. `cost` says
-    per what the child bills, so a per-success one reads as billing no miss."""
+    """One quote line for picking a child or setting a ceiling. Rates and latency appear only
+    when measured. `cost` says per what the child bills, so a per-success one reads as billing no miss."""
     row = {"endpoint_id": c.endpoint["id"], "accepts": [list(v) for v in c.adapter.accepts],
            "usd": (c.price_micro / 1_000_000) if c.price_micro is not None else None,
            "cost": catalog_store.quote_cost(catalog_store.cost_row(c.endpoint, cat))}
@@ -263,6 +266,8 @@ def _plan_row(c, cat) -> dict:
         row["usd_per_hit"] = c.expected_cost_per_hit / 1_000_000
     if c.ok_rate is not None:
         row["works"] = c.ok_rate
+    if c.p50_ms is not None:
+        row["p50_ms"] = c.p50_ms
     if c.exhausted:
         row["exhausted"] = True
     return row
@@ -308,6 +313,19 @@ async def _observed_or_empty(
         return {}
 
 
+async def _routed_costs(request: Request, arms: output_experiments.Arms,
+                        endpoint_ids: list[str]) -> endpoint_stats.RoutedCostSnapshot:
+    """The routed costs a price arm shows, from the cache only, or `{}` when no arm shows them or
+    they are unavailable."""
+    if not endpoint_ids or not price_arms.wants_routed_costs(arms):
+        return {}
+    try:
+        return await _endpoint_observation_reader(request).routed_costs(endpoint_ids)
+    except Exception:
+        logging.getLogger("treg.catalog").warning("routed costs unavailable", exc_info=True)
+        return {}
+
+
 def _observation_pending(reader: endpoint_stats.EndpointObservationReader, endpoint_ids: list[str]) -> bool:
     try:
         return reader.pending(endpoint_ids)
@@ -341,6 +359,84 @@ def _wallet(ep: dict) -> dict:
     return {"wallet": view} if view is not None else {}
 
 
+def _from_cli(request: Request) -> bool:
+    """A request from either treg CLI, which names its version on every request."""
+    return bool(request.headers.get("x-treg-client-version"))
+
+
+def _arms(request: Request) -> output_experiments.Arms:
+    """The caller's output experiment arms, dealt once per request so the route, its event and its
+    view read the same ones. Only a request for the rendered view is dealt (the binary CLI asks for
+    it on every catalog page): the Python CLI renders its own text, so it stays in no factor."""
+    if (arms := getattr(request.state, "output_arms", None)) is None:
+        arms = (output_experiments.arms(_reader(request).credential) if view.wants_view(request.scope)
+                else output_experiments.CONTROL)
+        request.state.output_arms = arms
+    return arms
+
+
+def _cli_asker(request: Request, who_reads: CatalogReader, team: str | None) -> discovery_events.Asker:
+    """The CLI caller as the discovery events name it. The team only where the request already
+    holds it (the search's identity, a team-pinned token, a caller the sponsored cache kept): telemetry
+    never reads for it."""
+    from .sponsored import already_known, callers_of   # sponsored imports call, which imports this module
+
+    kind, pinned = discovery_events.auth_kind(who_reads.credential)
+    team = team or pinned
+    if not team and (known := already_known(who_reads, callers_of(request.app))) is not None:
+        team = known[0].org.slug
+    return discovery_events.Asker(source="cli", auth_kind=kind, team=team,
+                                  session=request.headers.get("x-treg-session"), arms=_arms(request))
+
+
+def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | None, meta: dict, *,
+                      started: float, q: str, sort: str, added_within_days: int | None, free: bool,
+                      outcome: str) -> None:
+    if not (analytics.enabled() and _from_cli(request)):
+        return
+    try:
+        rows = (out or {}).get("results") or []
+        props = discovery_events.search_properties(
+            outcome=outcome, search_id=meta.get("search_id"), started=started, query=q, body=out,
+            rows=discovery_events.shown_rows(rows, catalog_store.load(), id_key="id"),
+            total_matches=out.get("total") if out else None,
+            verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
+            free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
+            judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
+            baseline_empty=meta.get("baseline_empty"))
+        asker = _cli_asker(request, who_reads, meta.get("team"))
+        discovery_events.capture(discovery_events.SEARCH_EVENT, who_reads.credential, asker, props)
+    except Exception:
+        logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
+
+
+def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str, body, status_code: int,
+                   started: float) -> None:
+    if not (analytics.enabled() and _from_cli(request)):
+        return
+    try:
+        cat = catalog_store.load()
+        base, variant = call_variant.read(endpoint_id)
+        if status_code == 200:
+            outcome = "ok"
+        elif status_code == 404:
+            outcome = "unknown"
+        elif isinstance(body, dict) and body.get("error") == "provider_paused":
+            outcome = "paused"
+        else:
+            outcome = "error"
+        raw_ep = cat.by_id.get(base)
+        props = discovery_events.get_properties(
+            outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
+            raw_ep=raw_ep, variant=variant,
+            call_template_variant=(call_variant.SPONSORED if outcome == "ok" and raw_ep is not None
+                                   and catalog_views.calls_sponsored(body) else None))
+        asker = _cli_asker(request, who_reads, None)
+        discovery_events.capture(discovery_events.GET_EVENT, who_reads.credential, asker, props)
+    except Exception:
+        logging.getLogger("treg.catalog").warning("get event not captured", exc_info=True)
+
+
 @app.get("/catalog/search")
 async def catalog_search(request: Request, response: Response, q: str = "", limit: int = 25,
                          added_within_days: int | None = None, sort: str = "", engine: str = "",
@@ -368,10 +464,19 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     (`daily_free.offers`)."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
-    out, private = await search_answer(_reader(request), client_ip.of(request), q, limit, added_within_days, sort,
-                                       engine, free, observations, db, callers_of(request.app))
+    started, who_reads, meta = time.monotonic(), _reader(request), {}
+    try:
+        out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
+                                           engine, free, observations, db, callers_of(request.app), meta=meta)
+    except HTTPException as exc:
+        _cli_search_event(request, who_reads, None, meta, started=started, q=q, sort=sort,
+                          added_within_days=added_within_days, free=free,
+                          outcome="invalid_option" if exc.status_code == 400 else "error")
+        raise
     if private:
         _private(response)
+    _cli_search_event(request, who_reads, out, meta, started=started, q=q, sort=sort,
+                      added_within_days=added_within_days, free=free, outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")
     if out["results"] and (row := client_notice.legacy_search_row(
             request.headers, token or client_ip.of(request),
@@ -383,9 +488,10 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
 async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit: int,
                         added_within_days: int | None, sort: str, engine: str, free: bool,
                         observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
-                        callers) -> tuple[dict, bool]:
+                        callers, *, meta: dict | None = None) -> tuple[dict, bool]:
     """`GET /catalog/search`'s answer for `who_reads` asking from `client_ip`, and whether it is
-    that reader's own (`_private`). Raises the route's `HTTPException`."""
+    that reader's own (`_private`). Raises the route's `HTTPException`. `meta`, when given, gets
+    what the answer's event needs and the answer does not show (`_agent_search`)."""
     cat = catalog_store.load()
     limit = max(1, min(limit, 100))
     try:
@@ -410,7 +516,8 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
         if opts.active:
             out = await _added_search(who_reads, q, limit, opts, cat, observations, db, only=None)
         elif engine == "agent" and q.strip():
-            out = await _agent_search(who_reads, client_ip, q, limit, cat, observations)
+            out = await _agent_search(who_reads, client_ip, q, limit, cat, observations,
+                                      {} if meta is None else meta)
         else:
             out = await _keyword_search(who_reads, q, limit, cat, observations, db)
         offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
@@ -499,7 +606,7 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
         routed_row = next((r for r in results if r.get("kind") == "routed"), None)
         if routed_row is not None:
             hints.insert(1, f"{routed_row['id']} is ROUTED: treg picks among {len(routed_row.get('routed_children') or [])} "
-                            f"providers (own keys first, then cheapest per hit) and names the one that served; "
+                            f"providers and names the one that served; "
                             f"call a child id to choose the provider yourself")
         if total > len(results):
             hints.append(f"{total - len(results)} more matches — raise limit (max 100)")
@@ -525,7 +632,7 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
 
 
 async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit: int, cat,
-                        observations: endpoint_stats.EndpointObservationReader) -> dict:
+                        observations: endpoint_stats.EndpointObservationReader, meta: dict) -> dict:
     """`/catalog/search?engine=agent`: `application.catalog_search.search`, the use case behind an
     agent's `catalog_search`, shaped as this route's rows plus the answer's verdict and jobs.
 
@@ -534,24 +641,24 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
     of their own, closed at once, and the route's session is never touched. A caller who is not
     signed in (or whose token does not resolve) is capped by address, not in one shared bucket."""
     from ..application import catalog_search as search_app
-    from ..application import search_experiment
     from ..domain.identity import access
     from ..infra.db import session_maker
     from .hub_gate import reader_of
 
     token = who_reads.credential
 
-    async def identify() -> tuple[str | None, int | None, str | None]:
-        key = search_experiment.caller_key(token)
+    async def identify() -> tuple[int | None, str | None]:
         if not token:
-            return key, None, None
+            return None, None
         try:
             async with session_maker() as s:
                 member = await access.require_member(None, x_treg_token=token, treg_session="", db=s,
                                                      x_treg_org=who_reads.org)
         except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
-            return key, None, None
-        return key, (member.org.id if member.org is not None else None), member.email
+            return None, None
+        if member.org is not None:
+            meta["team"] = member.org.slug
+        return (member.org.id if member.org is not None else None), member.email
 
     async with session_maker() as s:
         slug, email = await reader_of(who_reads, s)
@@ -559,6 +666,9 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
         q, limit, cat=cat, source="cli", caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), identify=identify,
         provider_display=_provider_display, client_ip=client_ip)
+    meta.update(search_id=page.search_id, judge_ms=page.log.get("judge_ms"),
+                judge_error=page.log.get("judge_error"),
+                baseline_empty=page.lexical_empty if page.log else None)
     led = catalog_store.led_by(q, cat)
     results = [
         (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
@@ -751,10 +861,16 @@ async def catalog_endpoint(
     the response shape it is about to parse."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
-    answer, private = await endpoint_answer(endpoint_id, _reader(request), observations, db,
-                                            callers_of(request.app))
+    started, who_reads = time.monotonic(), _reader(request)
+    try:
+        answer, private = await endpoint_answer(endpoint_id, who_reads, observations, db,
+                                                callers_of(request.app))
+    except HTTPException as exc:
+        _cli_get_event(request, who_reads, endpoint_id, exc.detail, exc.status_code, started)
+        raise
     if private:
         _private(response)
+    _cli_get_event(request, who_reads, endpoint_id, answer, 200, started)
     return answer
 
 
@@ -767,13 +883,9 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     cat = catalog_store.load()
     variant = None
     if include_daily_free:
-        try:
-            base, variant = call_variant.split(endpoint_id)
-        except call_variant.UnknownVariant:
-            pass
-        else:
-            if variant == call_variant.SPONSORED and base in cat.by_id:
-                endpoint_id = base
+        base, variant = call_variant.read(endpoint_id)
+        if variant == call_variant.SPONSORED and base in cat.by_id:
+            endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
@@ -881,11 +993,17 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
             "also": [{"endpoint_id": s["id"], "usd": ((s.get("cost") or {}).get("usd")), "cost": catalog_store.quote_cost(s.get("cost"))}
                      for s in siblings if s["id"] not in set(ep.get("routed_children") or [])],
             "max_cost_usd": _route_max_cost(contract),
-            "headers": {"X-Treg-Route-Waterfall": "on by default: a miss tries the next provider; 0 = stop at the first miss",
+            "headers": {"X-Treg-Route-Waterfall": "1 (default) = try the next provider on a miss; 0 = stop",
                         "X-Treg-Route-Max-Cost": f"USD ceiling for the whole call (default {_route_max_cost(contract):.2f})",
-                        "X-Treg-Route-Prefer": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Exclude": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged), and leave out of output the rows whose own field clearly breaks one (_treg.strict_filtered counts them, raw keeps them; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; Max-Cost caps the total; off by default — the answer names what was ignored in X-Treg-Ignored-Filters",
+                        "X-Treg-Route-Prefer": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        "X-Treg-Route-Exclude": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        **({"X-Treg-Route-Strict-Filters":
+                            "1 = skip providers that cannot apply every filter you sent; 422, uncharged, when none can. "
+                            + ("Removes mismatching output rows (raw is unchanged); unchecked rows remain. "
+                               "If empty, tries up to 2 more providers, each billed within Max-Cost. "
+                               if contract.row_filters else "")
+                            + "Default 0; ignored filters appear in X-Treg-Ignored-Filters."}
+                           if contract and contract.filters else {}),
                         **({"X-Treg-Route-Complete": "1 = keep going until an answer fills every field in "
                                                      "routing.contract.complete, asking pricier providers if needed; "
                                                      "the fullest answer wins if none does"}
@@ -894,7 +1012,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                                    "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
                                                    "{verdict, checked, served_by, cost_micro}; when the check is still "
                                                    "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"
+                                                   "cost_micro is then a hold settled later (GET /calls/{call_id})"
                                                    + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
                                                       "it is a miss, the next provider is asked (at most two more such hits), each find and "
                                                       "check at its own price, and the call is a miss when none passes"
@@ -1083,8 +1201,12 @@ async def _search_view(answer: view.Answer) -> str:
     params, body = answer.request.query_params, answer.object()
     days = params.get("added_within_days")
     held = await _held(answer.request) if body.get("results") else set()
+    arms = _arms(answer.request)
+    costs = await _routed_costs(answer.request, arms, [e["id"] for e in body.get("results") or ()
+                                                       if e.get("kind") == "routed"])
     return toon.printed(*catalog_views.search(body, query=params.get("q", ""), days=None if days is None else int(days),
-                                              sort=params.get("sort") or "best", connected=lambda: held))
+                                              sort=params.get("sort") or "best", connected=lambda: held,
+                                              arms=arms, routed_costs=costs))
 
 
 @view.renders(catalog_endpoint)
@@ -1110,8 +1232,12 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
         return access, await view.quietly(view_context.pinned_provider(db, caller, e.get("capability")))
 
     access, pin = await view.quietly(view.with_caller(request, facts)) or (None, None)
+    arms = _arms(request)
+    routed = [e["id"]] if e.get("kind") == "routed" else \
+        [s["id"] for s in body.get("siblings") or () if s.get("kind") == "routed"]
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
-                                              base_url=get_settings().public_url)
+                                              base_url=get_settings().public_url, arms=arms,
+                                              routed_costs=await _routed_costs(request, arms, routed))
     if endpoint_id != e["id"] and "daily_free" not in e:
         help_lines.insert(0, daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)

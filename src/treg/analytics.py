@@ -38,6 +38,7 @@ from contextvars import ContextVar
 import hashlib
 import json
 import os
+import random
 from collections import OrderedDict
 from datetime import datetime, timezone
 from importlib import metadata as _metadata
@@ -124,6 +125,16 @@ _installed_fault_handler_users = 0
 def enabled() -> bool:
     """Empty posthog_key = OFF (self-hosters and tests send nothing)."""
     return bool(get_settings().posthog_key)
+
+
+def sample_weight(percent: float) -> float | None:
+    """Keep an event with probability `percent`: None drops it, else the `sample_weight` it carries
+    so that summing the property estimates the true count."""
+    if percent >= 100:
+        return 1.0
+    if percent <= 0 or random.random() * 100 >= percent:
+        return None
+    return 100 / percent
 
 
 async def flag_variant(key: str, distinct_id: str, timeout_s: float = 0.8) -> str | None:

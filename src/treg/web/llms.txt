@@ -97,7 +97,9 @@ skill's "Pay with a wallet" section has the rules.
 
 Over MCP, use a `catalog_search` row's `call_template` with `call` when the price is fixed or
 capped via `max_cost_usd`. Use `catalog_get` when the row has no template or you need pricing
-details, optional parameters or the full provider ranking. Over HTTP a catalog tool is
+details, optional parameters or the full provider ranking. When present, a row's `price` (a
+sentence, as `treg catalog` prints it) is the cost to plan with; `usd_per_call` stays the list
+quote. Over HTTP a catalog tool is
 `GET {BASE}/call/<id>?key=value` with the header `X-Treg-Token: <token>`, and one of your own
 tools is `{BASE}/call/<tool-name>/<path>`, or its upstream URL behind the prefix:
 `{BASE}/call/https://api.stripe.com/v1/charges`. A team token (an agent token or a dashboard API
@@ -129,7 +131,7 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 **Rules.**
 
 - Before your first real call, read `{BASE}/skill.md`: the operating guide (choosing providers,
-  money, every error and what to do about it). The installer puts the same file in your skills
+  money, what to do when a call fails). The installer puts the same file in your skills
   folder, and later sessions load it on their own.
 - Search by the job you want done. When the catalog has no tool for it (`verdict: none`), file the
   need with `treg catalog request "<what you need>"` (MCP `catalog_request`) instead of rephrasing
@@ -173,6 +175,17 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` before
   anything is charged: do not retry a 451 with another provider. A 413 or 415 there means treg could
   not read the body: split it into smaller requests, or send it uncompressed as UTF-8, then retry.
+  Where it checks people tools' answers too, a list that names an opted-out person comes back
+  without that person's rows, with `X-Treg-Opted-Out-Rows: <n>` (`opted_out_rows` in an MCP call result) and the normal charge. Totals, counts
+  and paging keys stay the provider's: a page can be shorter than its size without being the last,
+  so follow the provider's `next`, `cursor` or `has_more` and step offsets by the page size. An
+  answer that cannot be cut is withheld, not charged: 451 `opted_out_answer` (do not ask another
+  provider for the same person), 502 `suppression_answer_unreadable` (treg could not read it), 503
+  `suppression_answer_timeout` (retry shortly). An async job's result is checked the same way when
+  it is polled; if the job was already charged, that charge stays and the 451 says so. 429
+  `suppression_refusal_limit` pauses the team's
+  people tools on treg's key for up to an hour; its own keys still work. There, an answer on the
+  team's own key is read whole before it is sent (over 8 MiB: 502) and does not stream.
 - A found email or phone number is the provider's best match, not a confirmed one: verify it before
   anyone sends to it. For a phone, `X-Treg-Route-Verify` checks only that the line is live; its
   `name` value looks past a +1 number on record under another name (send `full_name` too; a match can
@@ -197,8 +210,8 @@ dev@treg.to; that is optional.
 <!--hub-->
 
 **Publishing a tool made of tools** (the hub): `treg hub init <name>`
-writes the files, `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
-catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
+writes the files (Python CLI only), `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
+catalog search. Over MCP: `hub_create`. `{BASE}/hub.md` has the whole guide.
 <!--/hub-->
 
 ## Docs

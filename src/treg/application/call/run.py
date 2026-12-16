@@ -24,7 +24,7 @@ from . import reserve as call_reserve
 from . import sponsored as sponsored_call
 from .controls import Control, Entry
 from .idempotency import _release_idempotent_claim
-from .invite import catalog_endpoint, invitation, review_endpoint
+from .invite import campaign_words, catalog_endpoint, invitation, review_endpoint
 from .service import _refusal_kind, _tool_called_props, create_call_context, execute_call
 from .types import (
     SUPPRESSION_REFUSALS,
@@ -250,7 +250,8 @@ class _Exit:
                              endpoint_id=endpoint_id, provider=provider, refused_by=refused_by,
                              failure=failure, kind=failure_kind, answered=False)
             props = _tool_called_props(call.method, call.client, tool_name=endpoint_id or "-",
-                                       status_code=status_code, call_ref=call_ref, own_tool=False,
+                                       status_code=status_code, call_ref=call_ref, team=caller.org.slug,
+                                       own_tool=False,
                                        refused_by=refused_by, answered=False)
             props |= {"funding": "sponsored", "endpoint_id": endpoint_id, "provider": provider,
                       "failure_kind": getattr(failure, "log_kind", None) or kind or failure_kind}
@@ -287,7 +288,7 @@ def capture_exceptional_call(method: str, client: ClientInfo, rest: str, context
         or "-"
     )
     props = _tool_called_props(
-        method, client, tool_name=tool_name, status_code=status_code, call_ref=call_ref,
+        method, client, tool_name=tool_name, status_code=status_code, call_ref=call_ref, team=team_slug,
         own_tool=False if marketplace is not None else True if target is not None else None,
         refused_by=None, answered=False,
     ) | {"failure_kind": failure_kind, "provider": None, "endpoint_id": None}
@@ -404,9 +405,11 @@ async def offer_hint(result: CallResult) -> Hint | None:
         if kind is None:
             return None
         text = variant = None
+        if kind == "custom":
+            variant, text = campaign_words(context)
         # Words only for a client that declared what it shows: an older one prints its own line,
         # and these name flags (`--rows`) its release may not have.
-        if kind == "mark" or client.hints is not None:
+        elif kind == "mark" or client.hints is not None:
             variant, text = hints.header_text(kind, context.call_ref)
         _capture_hint(context, kind, variant)
         return Hint(kind, text)
@@ -420,9 +423,11 @@ def _capture_hint(context: CallContext, kind: str, variant: int | None) -> None:
     slug = context.input.caller.org.slug
     client = context.input.client
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
-        "kind": kind, "call_id": context.call_ref, "client": client.name, **mcp_host_of(client),
+        "kind": kind, "call_ref": context.call_ref, "client": client.name, **mcp_host_of(client),
         "endpoint_id": catalog_endpoint(context),
         **({"variant": variant} if variant is not None else {}),
         **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}
            if kind == "review" else {}),
+        **(dict(zip(("campaign", "host", "capability"), context.hint_campaign, strict=True))
+           if kind == "custom" else {}),
     }, groups={"team": slug} if slug else None)
