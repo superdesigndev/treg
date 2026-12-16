@@ -4510,6 +4510,35 @@ TIINGO = OAuthProvider(
 )
 
 
+RESELLPRO = OAuthProvider(
+    service="resellpro",
+    display_name="Resell Pro",
+    auth_kind="key",
+    token_label="Personal API key",
+    token_placeholder="your Resell Pro API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://resellpro.com/settings",
+    setup_action_label="Get your Resell Pro API key",
+    setup_steps=(
+        "Sign in to Resell Pro with an active Max or Business subscription.",
+        "Open Settings, generate a personal API key and copy it.",
+    ),
+    setup_note=(
+        "Use your own account. Connecting checks the filter dictionary and uses one call "
+        "from your shared API and MCP allowance. Listing searches also use your row allowance."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary="Compare observed Vinted sales with active listings, track brands and spot demand trends.",
+    base_url="https://resellpro.com/api/v1",
+    docs_url="https://resellpro.com/vinted-sold-data-api",
+    probe_path="/filters",
+)
+
+
 FINANCIALDATASETS = OAuthProvider(
     service="financialdatasets",
     display_name="Financial Datasets",
@@ -4955,7 +4984,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, RESELLPRO,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
