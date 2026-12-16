@@ -652,6 +652,31 @@ def test_call_template_unflattens_dotted_body_keys_and_drops_parent_placeholder(
     }
 
 
+def test_call_template_and_params_carry_required_request_headers():
+    """A required request header is part of the shortest call that works: the paste-ready line
+    sends it with --header, and the params table lists declared headers beside path, query and body."""
+    from treg.routers.views import catalog as catalog_views
+
+    ep = {
+        "id": "demo.voice.speak", "method": "POST",
+        "input": {
+            "headers": {
+                "model": {"type": "string", "required": True, "enum": ["v1"], "example": "v1"},
+                "X-Trace": {"type": "string", "required": False},
+            },
+            "body": {"text": {"type": "string", "required": True, "example": "hello"}},
+        },
+        "test_request": {"headers": {"model": "v1"}, "body": {"text": "hello"}},
+    }
+    argv = shlex.split(cs.call_template(ep))
+    assert argv[argv.index("--header") + 1] == "model: v1"
+    assert "--header" not in shlex.split(cs.call_template({**ep, "input": {"body": ep["input"]["body"]},
+                                                           "test_request": {"body": {"text": "hello"}}}))
+    rows = catalog_views.params_view(ep["input"])["params"]
+    assert [(r["in"], r["name"], r["required"]) for r in rows if r["in"] == "header"] == [
+        ("header", "model", True), ("header", "X-Trace", False)]
+
+
 def test_call_template_falls_back_to_documented_examples(tmp_path):
     """No test_request (an unverified endpoint) still yields a usable line: required params only,
     valued by their documented example, or a typed placeholder when even that is missing."""

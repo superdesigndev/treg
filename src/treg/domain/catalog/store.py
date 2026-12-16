@@ -2048,6 +2048,7 @@ class CallTemplateParts:
     body: Any
     body_type: str | None
     files: dict
+    headers: dict = field(default_factory=dict)
 
 
 def call_template_parts(
@@ -2087,7 +2088,37 @@ def call_template_parts(
         body=body,
         body_type=test.get("bodyType") or inp.get("bodyType"),
         files=test.get("files") or {},
+        headers=_required_headers(ep, auth),
     )
+
+
+def _required_headers(ep: dict, authorization_method: str = "") -> dict:
+    """Headers a call must send: declared required `input.headers`, plus headers a
+    `platform_request` pin requires on treg's key. Valued by `test_request.headers` first, then the
+    documented example, then the pinned value. Optional headers are left out, as for other slots."""
+    inp = ep.get("input") or {}
+    declared = inp.get("headers") if isinstance(inp.get("headers"), dict) else {}
+    tested = (ep.get("test_request") or {}).get("headers")
+    tested = {str(k).lower(): v for k, v in tested.items()} if isinstance(tested, dict) else {}
+    out: dict = {}
+    for name, spec in declared.items():
+        if not isinstance(spec, dict) or not spec.get("required"):
+            continue
+        if spec.get("authorization_methods") and authorization_method not in spec["authorization_methods"]:
+            continue
+        value = tested.get(str(name).lower())
+        out[name] = value if value is not None else _placeholder(spec)
+    for path, expected in (ep.get("platform_request") or {}).items():
+        if not str(path).startswith("headers.") or expected is None:
+            continue
+        name = str(path).split(".", 1)[1]
+        if any(str(k).lower() == name.lower() for k in out):
+            continue
+        value = tested.get(name.lower())
+        if value is None:
+            value = expected[0] if isinstance(expected, list) and expected else expected
+        out[name] = value
+    return out
 
 
 def call_template(ep: dict, variant: str = "") -> str:
@@ -2116,6 +2147,9 @@ def call_template(ep: dict, variant: str = "") -> str:
             # `name=two words` split into two arguments. shlex.quote makes the printed command the
             # same request the structured MCP path sends.
             parts += ["--query", shlex.quote(f"{name}={encoded}")]
+
+    for name, value in template.headers.items():
+        parts += ["--header", shlex.quote(f"{name}: {wire_value(value)}")]
 
     body = template.body
     # `is not None`, not truthiness: `body: {}` is a real stored test request — a POST that takes no

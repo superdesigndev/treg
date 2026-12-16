@@ -509,7 +509,8 @@ def params_view(inp: dict) -> dict:
                          "required": bool(spec.get("required")), "_prose": (spec.get("note") or "").strip(),
                          "_spec": spec})
 
-    for where, key in (("path", "pathParams"), ("query", "queryParams"), ("body", "body")):
+    for where, key in (("path", "pathParams"), ("query", "queryParams"), ("body", "body"),
+                       ("header", "headers")):
         if isinstance(inp.get(key), dict):
             walk(inp[key], where, "")
     rows.sort(key=lambda r: not r["required"])
