@@ -939,7 +939,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
     """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
     a tool built and returns the `httpx.Response` the road would have answered, or a
     `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
-    attribution it ran with, its `slug` and `catalog_only`."""
+    attribution it ran with, its `slug`, `catalog_only` and the call `variant`."""
     import inspect
     from types import SimpleNamespace
 
@@ -947,8 +947,8 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, catalog_only, client_name, invites=False):
-        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only,
+    async def run(token, grant, request, *, catalog_only, client_name, invites=False, variant=None):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
         if inspect.isawaitable(answer):

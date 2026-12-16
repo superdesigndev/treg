@@ -299,7 +299,16 @@ def hub(e: dict) -> dict:
 
 def call_line(body: dict) -> str:
     """The `treg call` line `catalog get` prints: the sponsored one while the offer has calls left."""
-    return (body["endpoint"].get("daily_free") or {}).get("call_template") or body["call_template"]
+    return _sponsored_line(body) or body["call_template"]
+
+
+def calls_sponsored(body: dict) -> bool:
+    """Whether `call_line` is the sponsored call."""
+    return bool(_sponsored_line(body))
+
+
+def _sponsored_line(body: dict) -> str | None:
+    return (body["endpoint"].get("daily_free") or {}).get("call_template")
 
 
 def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], str | None],
