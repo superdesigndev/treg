@@ -354,7 +354,8 @@ the provider.
 
 The MCP call result mirrors these as fields (`result_state` and `call_template` on the team
 `/mcp/` surface, `routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`,
-`retry_after`, and `route_variant` from `X-Treg-Route-Variant` when a route variant was asked).
+`retry_after`, and on the team `/mcp/` surface `route_variant` from `X-Treg-Route-Variant` when
+a route variant was asked).
 An empty provider 4xx still carries `whose_error: provider`. Only treg's own
 `insufficient_balance` is described as the team's balance.
 

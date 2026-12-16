@@ -4250,12 +4250,14 @@ def test_the_call_receipt_names_the_route_variant_that_ordered_the_call():
 
     from types import SimpleNamespace
 
-    def receipt(headers):
+    def receipt(headers, surface=mcp._TEAM_SURFACE):
         reply = SimpleNamespace(response=httpx.Response(200, headers=headers), outcome={})
-        return mcp._call_receipt("treg.people.email.find", reply, mcp._TEAM_SURFACE)
+        return mcp._call_receipt("treg.people.email.find", reply, surface)
     assert receipt({"X-Treg-Route-Variant": "default"})["route_variant"] == "default"
     assert receipt({"X-Treg-Route-Variant": "quality"})["route_variant"] == "quality"
     assert "route_variant" not in receipt({})
+    # The directory surface (`/mcp/v2/`) keeps its receipt schema: it never declared the field.
+    assert "route_variant" not in receipt({"X-Treg-Route-Variant": "quality"}, mcp._DIRECTORY_SURFACE)
 
 
 def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():
