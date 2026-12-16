@@ -102,6 +102,8 @@ sources:
   - src/treg/audit.py
   - src/treg/application/evidence_retention.py
   - src/treg/analytics.py
+  - src/treg/mcp.py
+  - tests/test_mcp_refusal_and_read_analytics.py
   - src/treg/application/discovery_events.py
   - src/treg/application/output_experiments.py
   - tests/test_output_experiments.py
@@ -715,6 +717,12 @@ discovery events and `_capture_mcp_event` carry the bearer's assignments, includ
 These properties record assignment even if a host cached its tool list. CLI and `/mcp/v2/`
 discovery events omit both tool-list factors and retain their other experiment properties.
 
+`mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
+It requires a bearer enrolled in either tool-list factor or the projection experiment, including
+controls. Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
+`control` or null outside the experiment), `tool_count` and whether the returned `call` input
+schema contained `response_fields` (`response_fields_exposed`). It carries no schema content.
+
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
 `routed_price=typical_p90` shows a routed row's typical and p90 cost per
 successful call across teams (`stats.routed_costs`, only where its rows cover the whole window it
@@ -729,9 +737,24 @@ Every event about one call names it `call_ref`.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
-suggestion count for unknown endpoints. For `unknown_argument`, `unknown_arguments` holds up to
+suggestion count for unknown endpoints. Only `unknown_endpoint` with a string ID adds
+`unknown_segments` (dot-separated count, zero for an empty path, capped at ten),
+`unknown_known_provider` (including `treg` and catalog names ignoring case and separators),
+`unknown_has_routed_prefix` (`treg.`), `unknown_has_upper` and `unknown_has_slash` from the trimmed
+path before any query or fragment. `unknown_has_query` checks for `?` anywhere in the ID.
+No part of an unresolved ID is recorded.
+For `unknown_argument`, `unknown_arguments` holds up to
 ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
 It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
+
+`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`, `catalog_call_read` and
+`catalog_call_write`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
+`provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
+`rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
+`slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`
+indicate whether recovery supplied a template and prepended a specific parameter reason.
+The event omits parameter names and values, error text, templates and bodies.
+
 Sponsored calls report `funding=sponsored` on `tool_called`,
 including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the
 sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` label.

@@ -719,11 +719,11 @@ class _LeanSchemaGate:
             return result
         headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
         raw = headers.get("authorization") or headers.get("Authorization") or ""
-        arms = output_experiments.arms(raw.removeprefix("Bearer ").removeprefix("bearer ").strip())
+        scheme, _, rest = raw.strip().partition(" ")
+        token = rest.strip() if scheme.lower() == "bearer" else ""
+        arms = output_experiments.arms(token)
         lean = arms.get("mcp_call_desc") == "lean"
         strip = arms.get("mcp_schema_titles") == "strip"
-        if not lean and not strip:
-            return result
 
         def shape(tool: Any) -> Any:
             wire = isinstance(tool, dict)
@@ -743,10 +743,39 @@ class _LeanSchemaGate:
         tools = result.get("tools") if isinstance(result, dict) else getattr(result, "tools", None)
         if not isinstance(tools, list):
             return result
-        shown = [shape(tool) for tool in tools]
-        if isinstance(result, dict):
-            return {**result, "tools": shown}
-        return result.model_copy(update={"tools": shown})
+        if lean or strip:
+            tools = [shape(tool) for tool in tools]
+            result = ({**result, "tools": tools} if isinstance(result, dict)
+                      else result.model_copy(update={"tools": tools}))
+        if token:
+            _capture_tools_list_served(ctx, headers, token, arms, tools)
+        return result
+
+
+def _capture_tools_list_served(ctx: ServerRequestContext[Any, Any], headers: Any, token: str,
+                               arms: output_experiments.Arms, tools: list) -> None:
+    try:
+        if not analytics.enabled():
+            return
+        arm = _call_projection_arm(token)
+        if arm not in ("treatment", "control"):
+            if "mcp_call_desc" not in arms and "mcp_schema_titles" not in arms:
+                return
+            arm = None
+        exposed = False
+        for tool in tools:
+            wire = isinstance(tool, dict)
+            if (tool.get("name") if wire else tool.name) == "call":
+                schema = tool.get("inputSchema", tool.get("input_schema")) if wire else tool.input_schema
+                exposed = "response_fields" in (schema or {}).get("properties", {})
+                break
+        _capture_mcp_event("mcp_tools_list_served", token, {
+            "projection_arm": arm,
+            "response_fields_exposed": exposed,
+            "tool_count": len(tools),
+        }, host=_host_of(ctx, headers))
+    except Exception:  # noqa: BLE001 - telemetry must not interrupt tools/list
+        pass
 
 
 # The catalog's size, quoted in the listing text a human reads in a connector directory. Generated,
@@ -1415,6 +1444,27 @@ def _unknown_argument_names(names: list[str]) -> list[str]:
     return cleaned
 
 
+def _unknown_endpoint_shape(raw: str) -> dict[str, int | bool]:
+    path = raw.partition("?")[0].partition("#")[0].strip()
+    first, dot, _ = path.partition(".")
+    provider = first.lower()
+    providers = catalog_store.load().provider_meta
+    known = provider == "treg" or provider in providers
+    if not known:
+        normalized = re.sub(r"[\W_]+", "", provider)
+        known = bool(normalized) and any(
+            re.sub(r"[\W_]+", "", name.lower()) == normalized for name in providers
+        )
+    return {
+        "unknown_segments": min(10, path.count(".") + 1) if path else 0,
+        "unknown_known_provider": known,
+        "unknown_has_routed_prefix": provider == "treg" and bool(dot),
+        "unknown_has_query": "?" in raw,
+        "unknown_has_upper": any(c.isupper() for c in path),
+        "unknown_has_slash": "/" in path,
+    }
+
+
 def _capture_call_refused(
     failure_kind: str, *, surface: _SurfacePolicy, tool: Any, started: float,
     token: str = "", raw_endpoint_id: Any = None, did_you_mean_count: int | None = None,
@@ -1446,13 +1496,16 @@ def _capture_call_refused(
             unknown_arguments = [name for name in unknown_arguments if name != token[:64]]
         ep = variant = base = None
         inline = ""
+        shape = {}
         if isinstance(raw_endpoint_id, str):
             path, _, inline = raw_endpoint_id.partition("?")
             try:
                 base, variant = call_variant.split(path)
             except call_variant.UnknownVariant:
                 pass
-            else:
+            if failure_kind == "unknown_endpoint":
+                shape = _unknown_endpoint_shape(raw_endpoint_id)
+            elif base is not None:
                 ep = catalog_store.load().by_id.get(base)
         _capture_mcp_event("mcp_call_refused", token, {
             "tool": tool,
@@ -1464,6 +1517,7 @@ def _capture_call_refused(
             "did_you_mean_count": did_you_mean_count,
             "unknown_arguments": unknown_arguments or None,
             "duration_ms": _elapsed_ms(started),
+            **shape,
         }, source=surface.event_source, team_slug=team_slug, host=host)
         if (tool == "call" and get_settings().mcp_call_projection_rate > 0
                 and isinstance(arguments, dict)
@@ -3798,7 +3852,24 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep, surface)
-    _call_recovery_guidance(out, r, ep, surface, variant=asked_variant)
+    recovery = _call_recovery_guidance(out, r, ep, surface, variant=asked_variant)
+    if recovery is not None and ep is not None:
+        error_code, slot_kind, has_reason = recovery
+        try:
+            _capture_mcp_event("mcp_call_recovery_shown", token, {
+                "tool": tool_name,
+                "call_ref": out.get("call_id"),
+                "endpoint_id": ep["id"],
+                "provider": ep.get("provider"),
+                "capability": ep.get("capability"),
+                "error_code": error_code,
+                "rule": _recovery_rule(error_code, out["body"]["detail"]),
+                "slot_kind": slot_kind,
+                "has_call_template": "call_template" in out,
+                "has_reason": has_reason,
+            }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
+        except Exception:  # noqa: BLE001 - telemetry must preserve the recovery hint
+            pass
     if (surface is _TEAM_SURFACE and out.get("routed_tool") and "call_template" not in out
             and (out.get("result_state") == "empty" or r.status_code >= 400 or upstream_failed)
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
@@ -4632,8 +4703,25 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
     return kind, message
 
 
+def _recovery_rule(error_code: str, detail: str | dict) -> str:
+    if error_code == "method_mismatch":
+        return "method_mismatch"
+    if isinstance(detail, str):
+        return "text"
+    fields = detail.get("constraint") or detail
+    rule = fields.get("rule") or detail.get("rule")
+    for kind in ("move", "undeclared", "missing"):
+        if fields.get(kind) or rule == kind:
+            return kind
+    if isinstance(rule, str) and rule.startswith("items:"):
+        return "items"
+    return rule if rule in ("fixed", "enum", "type", "format", "range", "pattern", "mutually_exclusive",
+                            "required_any", "schema", "required", "repeat", "length", "array_length",
+                            "json", "authorization_method", "platform") else "other"
+
+
 def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
-                            surface: _SurfacePolicy, *, variant: str | None = None) -> None:
+                            surface: _SurfacePolicy, *, variant: str | None = None) -> tuple[str, str, bool] | None:
     if (r.status_code not in (400, 402) or out.get("whose_error") != "treg"
             or r.headers.get("X-Treg-Idempotent-Replay")):
         return
@@ -4662,7 +4750,7 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
             if surface is _TEAM_SURFACE
             else f"Use catalog_get(endpoint_id={ep['id']!r}) to confirm the HTTP method."
         )
-        return
+        return error, "other", False
 
     try:
         parts = catalog_store.call_template_parts(ep, merge_path_params=True)
@@ -4702,10 +4790,12 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         else:
             kind = "JSON array" if is_array else "JSON object"
             hint = f"Send the {kind} body in `params={shape}`. {hint}"
-    if surface is _TEAM_SURFACE and reason and "--query" not in reason and "--method" not in reason:
+    has_reason = bool(surface is _TEAM_SURFACE and reason and "--query" not in reason and "--method" not in reason)
+    if has_reason:
         reason = reason[:280].rstrip() + "…" if len(reason) > 280 else reason.removesuffix(".") + "."
         hint = f"{reason} {hint}"
     out["hint"] = hint
+    return error, slot_kind, has_reason
 
 
 @org_traffic.mcp_adapter("call_media")
