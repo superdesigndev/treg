@@ -131,15 +131,15 @@ Inside `relay()`:
    browser (a `Sec-Fetch-Site`/`Sec-Fetch-Mode` header, or a `treg_` cookie in it): that jar is
    treg's own site's (the session, analytics and support-chat ids, which carry the user's email),
    never the upstream's. A Cookie an agent writes itself is relayed as sent.
-3. **`Accept-Encoding`** becomes `identity` when the caller sent none (the body is relayed raw with
-   `aiter_raw`, and httpx would otherwise add its own `gzip`). With `force_identity` it is
-   overridden to `identity` wherever the application will parse the body: metered settlement, an
-   owned free poll and an archivable own-key answer. An own-key call to a catalog row marked
-   `echoes_credential` that the archive does not record ([below](#answers-that-quote-a-credential))
-   keeps the caller's codings save the ones the search cannot decode
-   (`relay.readable_encodings_only` with `evidence.READABLE_ENCODINGS`: gzip and deflate;
-   `identity` when nothing is left), so a clean answer keeps its compression. Every other request
-   carries the caller's value as sent.
+3. **`Accept-Encoding`** defaults to `identity` when absent because the relay uses `aiter_raw`
+   and httpx would otherwise request compression. The application sets `force_identity` for
+   metered settlement, an owned free poll, an archivable own-key answer and an own-key
+   `action` marked [`echoes_credential`](#answers-that-quote-a-credential). Graph writes can
+   return compressed errors the credential scan cannot read, and retrying a write could repeat
+   its effects. When identity is not forced, marked own-key calls and calls subject to the
+   [people answer check](suppression.md) keep only the caller's decodable encodings
+   (`relay.readable_encodings_only` with `evidence.READABLE_ENCODINGS`), falling back to
+   `identity` when none remain. Every other request carries the caller's value as sent.
 4. **Query pairs consumed into catalog path placeholders** (`drop_params`) are not also sent as
    query.
 5. **The injected credential(s).** Each binding overwrites only its target header, query parameter
@@ -248,10 +248,10 @@ reaches `relay()`; see [ads-conversions](ads-conversions.md).
 ### Error bodies and evidence
 
 Before a 4xx/5xx body reaches the caller, an idempotent replay or the evidence row,
-`evidence.redact_error_response` decodes it (gzip/deflate, bounded; own-key calls mirror the
-caller's `Accept-Encoding`) and replaces every spelling of every injected credential
-(`_secret_renderings`, every account's value of a platform setting) with `***`. Masking is exact
-only: the admin-log pattern nets would rewrite ordinary fields like `"key": "uniqueId"`. A
+`evidence.redact_error_response` decodes it (gzip/deflate, bounded) and replaces every spelling
+of every injected credential (`_secret_renderings`, every account's value of a platform setting)
+with `***`. Masking uses exact matches because the admin-log patterns would rewrite ordinary
+fields like `"key": "uniqueId"`. A
 normalized re-check that still finds a credential, a credential that cannot be rendered, or a body
 that cannot be decoded replaces the whole body with a `response_redacted` error. An unchanged body
 keeps its bytes and encoding; a masked one is re-sent identity-encoded with a fresh
@@ -288,9 +288,8 @@ idempotent replay, a task record or the archive sees it:
   for identity. Where the archive does not (recording off, a licence or row kind it may not store,
   a team's opt-out), the answer is held whatever its type, up to the larger of
   `archive_max_body_bytes` and `_TASK_ANSWER_MAX` when it names a task: a Graph page is JSON its
-  client reads whole anyway, so holding it costs only the time to the last byte. The request keeps
-  the caller's gzip or deflate there (relay rule 3 above), and a clean held answer goes out as it
-  came, compressed bytes and `Content-Encoding` alike. The archive's own recording is gated
+  client reads whole anyway, so holding it costs only the time to the last byte. A clean held
+  answer goes out as it came, compressed bytes and `Content-Encoding` alike. Recording is gated
   exactly as before and stores an own-key answer as received, which is safe because an answer
   quoting the team's own credential is never recorded (`_echoes_own_credential`);
 - an archive hit, masked where it is materialized with the call's spellings and treg's own for

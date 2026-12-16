@@ -50,7 +50,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    - To the request: the injected credential (on treg's shared key, one of treg's accounts for the
      provider, among those serving the endpoint and fixed for anything that account created; with companions such as Meta's
      `appsecret_proof` or a credential path segment); the transport headers listed in
-     `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
+     `src/treg/infra/upstream/relay.py` (including `Accept-Encoding: identity` for own-key catalog
+     actions marked `echoes_credential`); on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
      the provider file names; the `ceiling_param` query pair, never over a caller's own value; and
      a keyless agent payment's credential, consumed and removed (a request carrying any treg

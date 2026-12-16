@@ -412,27 +412,51 @@ class TestEvidenceModuleDirectly:
         assert not was_redacted
 
 
-# ---- answers that are not errors ----------------------------------------------------------------
 META_EP = "meta-ad-library.meta-ads.library.search"
 META_TOKEN = "EAAGm0PX4ZCpsBAteamOwnAdLibraryToken42"
 META_QUERY = {"search_terms": "coffee", "ad_reached_countries": '["US"]', "fields": "id,page_name"}
 
 
-def _vendor(monkeypatch, answer, *, content_type: str = "application/json",
+def _vendor(monkeypatch, answer, *, status: int = 200, content_type: str = "application/json",
             headers: dict | None = None) -> list[httpx.Request]:
     """The real relay against a stand-in vendor: treg injects the credential the way it does in
-    production, and `answer(request)` builds the 200 body from the request the vendor received."""
+    production, and `answer(request)` builds the response body from the request the vendor received."""
     seen: list[httpx.Request] = []
 
     def upstream(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, stream=httpx.ByteStream(answer(request)),
+        return httpx.Response(status, stream=httpx.ByteStream(answer(request)),
                               headers={"content-type": content_type, **(headers or {})})
 
     monkeypatch.setattr(A.app.state, "http", AsyncClient(transport=httpx.MockTransport(upstream)))
     return seen
 
 
+@pytest.mark.parametrize("endpoint", ["meta-ads.x.campaign-create", "meta-ads.x.adset-create"])
+@pytest.mark.parametrize("accept_encoding", ["gzip, deflate, br, zstd", "identity"])
+async def test_meta_ads_writes_request_identity_and_preserve_the_masked_error(
+    clients: AsyncClient, monkeypatch, endpoint, accept_encoding,
+):
+    secret = await clients.post("/secrets", json={
+        "name": "meta-ads", "kind": "oauth", "value": json.dumps({"access_token": META_TOKEN}),
+    })
+    assert secret.status_code == 200, secret.text
+
+    def rejected(request: httpx.Request) -> bytes:
+        return json.dumps({"error": {"message": "Invalid parameter", "code": 100,
+                                     "echo": request.headers["authorization"]}}).encode()
+
+    seen = _vendor(monkeypatch, rejected, status=400)
+    r = await clients.post(f"/call/{endpoint}", params={"ad_account_id": "act_123"},
+                           json={"name": "test"}, headers={"accept-encoding": accept_encoding})
+    (sent,) = seen
+    assert sent.headers["authorization"] == f"Bearer {META_TOKEN}"
+    assert sent.headers["accept-encoding"] == "identity"
+    assert r.status_code == 400
+    assert r.json() == {"error": {"message": "Invalid parameter", "code": 100, "echo": "***"}}
+
+
+# ---- answers that are not errors ----------------------------------------------------------------
 def _json_escaped(document: dict) -> bytes:
     """JSON the way Graph writes it: every `/` escaped as `\\/`."""
     return json.dumps(document).replace("/", "\\/").encode()

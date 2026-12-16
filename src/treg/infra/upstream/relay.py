@@ -33,12 +33,11 @@ Faithfulness contract — it alters ONLY these, everything else is relayed verba
      split usage, errors and cost per customer on treg's one account without learning who the
      customer is, and two providers' codes for one team do not match. Any value the caller sent
      under that name is replaced. A team's own key relays the caller's headers verbatim.
-  7. `Accept-Encoding`, a transport header: `identity` when the caller sent none or the application
-     parses the answer (`force_identity`); and, on a team's own credential to a catalog row marked
-     `echoes_credential` that the archive does not record, only the codings the application can
-     decode (`readable_encodings_only`), since it reads that answer whole to mask the credential
-     the provider writes into it: a caller offering br gets gzip there, or no compression from a
-     provider that offers only br. Every other request carries the caller's value as sent.
+  7. `Accept-Encoding` defaults to `identity` when absent. The application forces `identity`
+     for bodies it needs to parse or archive and for own-key catalog actions marked
+     `echoes_credential`. Other own-key calls on marked rows keep only the encodings the
+     application can decode (`readable_encodings_only`), as do calls checked for people opt-outs.
+     Every other request carries the caller's value as sent.
   8. on treg's SHARED key only, when the provider's catalog file names a `partner_header` and the
      deployment holds a partner name for the account the call uses (`TREG_PLATFORM_PARTNERS`),
      that header carries the name (`tag_partner`): the provider attributes the account's traffic to
