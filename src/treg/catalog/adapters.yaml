@@ -2482,7 +2482,8 @@ adapters:
       body.days_ago: posted_within_days
       body.limit: limit
     max: {limit: 100}
-    out: {jobs: jobs, count: total_count}
+    out: {jobs: jobs, count: total_count, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
   theirstack.jobs.search:
     additional_capabilities: [companies.jobs]
     accepts: [[title, domain], [title, name], [title], [domain], [name]]
