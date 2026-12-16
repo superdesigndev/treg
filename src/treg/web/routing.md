@@ -50,7 +50,7 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
 - A routed call ends on the first answer that found something (`not_found_when` in
   `treg catalog get` says what counts as nothing), even a thin one. When you need more, send
   `X-Treg-Route-Complete: 1`: it keeps going until an answer fills every `complete` field
-  (`routing.contract.complete` in `catalog_get`); the fullest so far wins if none does.
+  (`catalog_get` names them under that option); the fullest so far wins if none does.
 - Choose who answers with `X-Treg-Route-Prefer` or `X-Treg-Route-Exclude`: comma-separated
   provider names, the part of an id before its first dot. `X-Treg-Route-Confirm: true` on
   `treg.people.email.find` counts a hit only once a second provider returns the same address, each
@@ -58,8 +58,8 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
 - An asynchronous provider is polled for up to 60 seconds. If it is still running you get HTTP 202
   with `_treg.outcome: pending`, its poll descriptor, `reserved_micro` and `charged_micro: null`. Do
   not retry or start another provider: the task may still finish and charge.
-- `catalog_get` on a routed id shows the ranked plan and its prices before you spend;
-  `treg catalog get` prints the first few providers, and `--limit` more of them.
+- `catalog_get` (`treg catalog get`) on a routed id shows its price, the first few providers and the
+  options only that job has; `limit` (`--limit`) lists more providers.
 
 ## Checking a found contact
 
@@ -68,7 +68,8 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
   `_treg.verification.verdict` (it wins over the provider's own `output.verified`) and follow
   `_treg.advice`. Send `strict` instead of `true` to never get an address the check calls `invalid`
   (a phone: `dead`): the next provider is asked, each find and check billed at its own price, and the
-  call is a miss when none passes. For a phone, that check is a live-line lookup: it does not show whose number
+  call is a miss when none passes. While a check is still running, `_treg.verification` is `pending`
+  with its `call_id`, and its `cost_micro` is a hold settled later (`GET /calls/{call_id}`). For a phone, that check is a live-line lookup: it does not show whose number
   it is. Send `name` instead to look past a +1 number on record under another name, asking the next provider
   (send `full_name` too, or it is looked up at its own price; a match can still be a relative on the same plan). To check a number yourself, call `millionphones.people.contact.verify`
   (`social_url` = their LinkedIn profile, `phone_number`) or, for a US number,

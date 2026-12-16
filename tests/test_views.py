@@ -162,14 +162,28 @@ def _routed() -> list[dict]:
     return [e for e in catalog_store.load().by_id.values() if e.get("kind") == "routed"]
 
 
+def _job_options(contract) -> set[str]:
+    return {f"X-Treg-Route-{name}" for name, has in {
+        "Complete": contract.complete, "Verify": contract.check, "Ad-Hashes": contract.ad_hashes,
+        "Domain-Match": contract.advice_domain_mismatch, "Confirm": contract.confirm,
+        "Decisive": contract.verdict_decisive}.items() if has}
+
+
 async def test_a_routed_page_says_what_to_send_what_comes_back_and_the_price_not_how_to_route(clients: AsyncClient):
-    """Every routed id: a header explained here costs each reader attention before it matters."""
+    """Every routed id: a header every routed tool takes costs each reader attention before it matters;
+    one only this job has, or a filter a provider may ignore, is nowhere else an agent would look."""
     cat = catalog_store.load()
     for e in _routed():
         contract = cat.contracts[e["capability"]]
         text = (await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"]
         page = decode(text)
-        assert "X-Treg-" not in text and "--method" not in page["call"], e["id"]
+        assert "--method" not in page["call"], e["id"]
+        assert set(page.get("options", {})) == _job_options(contract), e["id"]
+        assert ("X-Treg-Route-Strict-Filters: 1" in page.get("filters", "")) == bool(contract.filters), e["id"]
+        assert not any("X-Treg-" in str(v) for k, v in page.items() if k not in ("options", "filters")), e["id"]
+        assert page.get("response_notes", {}) == {
+            k: v["note"] for k, v in contract.output.items()
+            if v.get("note") and v["type"] in ("number", "integer")}, e["id"]
         assert page["response"] == "{output: {" + ", ".join(contract.output) + "}, raw, _treg}", e["id"]
         assert page["not_found_when"].startswith("output.") and "== null" not in page["not_found_when"], e["id"]
         assert page["price_note"] and page["requires"] and "verified" not in page, e["id"]
@@ -191,6 +205,43 @@ async def test_requires_lists_every_way_to_be_accepted_and_no_optional_field(cli
         assert not any(a < b for a in sets for b in sets), e["id"]
         variants = [set(v) for v in cat.contracts[e["capability"]].identity]
         assert all(s in variants for s in sets) and all(any(s <= v for s in sets) for v in variants), e["id"]
+
+
+async def test_a_daily_allowance_is_never_shown_as_free(clients: AsyncClient):
+    """A $0 provider on a trial key serves a team a few calls a day; `free` alone read as unlimited."""
+    cat = catalog_store.load()
+    trials = {i for i, e in cat.by_id.items()
+              if (cat.cost_view(e.get("cost"), e["provider"]) or {}).get("trial_calls_per_team_day")}
+    seen = set()
+    for e in _routed():
+        if not trials & set(e["routed_children"]):
+            continue
+        page = decode((await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100"))["text"])
+        assert "$0–$0 " not in page["price"], e["id"]
+        for row in page["routes"]:
+            if row["id"] in trials:
+                assert re.fullmatch(r"free trial, \d+ calls/day per team", row["price"]), row
+                seen.add(row["id"])
+    assert seen
+    child = decode((await _view(clients, f"/catalog/endpoints/{min(seen)}"))["text"])
+    assert "calls/day per team" in child["price"]
+
+
+async def test_a_provider_that_charges_nothing_is_not_counted_as_charging_for_a_miss(clients: AsyncClient):
+    cat = catalog_store.load()
+    for e in _routed():
+        paid = [i for i in e["miss_billed_by"]
+                if (cat.cost_view(cat.by_id[i]["cost"], cat.by_id[i]["provider"]) or {}).get("usd")]
+        note = decode((await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"])["price_note"]
+        said = len(e["routed_children"]) if note.startswith("every provider") else int((re.match(r"\d+", note) or [0])[0])
+        assert said == len(paid), (e["id"], note)
+
+
+async def test_a_provider_accepts_lists_no_input_set_that_only_adds_to_another(clients: AsyncClient):
+    for e in _routed():
+        for row in decode((await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100"))["text"])["routes"]:
+            sets = [set(s.split("+")) for s in row["accepts"].split(" | ")]
+            assert not any(a < b for a in sets for b in sets), row
 
 
 async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: AsyncClient):

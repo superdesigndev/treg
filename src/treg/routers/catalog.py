@@ -26,6 +26,7 @@ from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
+from ..domain.catalog.routing.contracts import Contract
 from . import view
 from .views import account as account_views
 from .views import catalog as catalog_views
@@ -246,6 +247,44 @@ def _quote_skip(ep: dict, cat) -> str | None:
     if not get_settings().platform_key_for(ep["provider"]):
         return f"no {ep['provider']} key on this deployment and no own key"
     return None
+
+
+def _job_options(contract: Contract | None) -> dict[str, str]:
+    """The route options only some jobs have, each in the words every surface shows."""
+    if contract is None:
+        return {}
+    out = {}
+    if contract.complete:
+        out["X-Treg-Route-Complete"] = (
+            f"1 = keep going until an answer has {', '.join(contract.complete)}, each try at its own price; "
+            "the fullest answer wins if none does")
+    if check := contract.check:
+        strict = (f"strict = check the {check.field} and never return one the check calls {' or '.join(check.reject)}; "
+                  if check.reject else "")
+        named = ""
+        if by_name := contract.check_name:
+            named = (f" name = look past a {by_name.field} on record under another person's name"
+                     + (f"; send full_name too, or {by_name.name_from} looks it up at its own price."
+                        if by_name.name_from else "."))
+        out["X-Treg-Route-Verify"] = (
+            f"{strict}true = check it and report _treg.verification.verdict. Each check ({check.endpoint}) and "
+            f"each further find has its own price.{named}")
+    if contract.ad_hashes:
+        out["X-Treg-Route-Ad-Hashes"] = (f"true = add the {contract.ad_hashes}'s LinkedIn, Meta and Google "
+                                         "audience-upload hashes as _treg.ad_hashes, free")
+    if contract.advice_domain_mismatch:
+        out["X-Treg-Route-Domain-Match"] = (
+            "strict = keep looking when the email is not at the domain you sent (up to 2 more such finds, each at "
+            "its own price); an off-domain email comes back only when nothing on-domain turns up")
+    if contract.confirm:
+        out["X-Treg-Route-Confirm"] = (f"true = keep looking until a second provider returns the same "
+                                       f"{contract.confirm}, each try at its own price; _treg.confirmation says "
+                                       "whether one did")
+    if contract.verdict_decisive:
+        out["X-Treg-Route-Decisive"] = (
+            f"true = when the verdict is not {' or '.join(contract.verdict_decisive)}, ask up to 2 more providers, "
+            "each at its own price; _treg.decision says whether one decided")
+    return out
 
 
 def _route_max_cost(contract) -> float:
@@ -1004,41 +1043,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
                                if contract.row_filters else "")
                             + "Default 0; ignored filters appear in X-Treg-Ignored-Filters."}
                            if contract and contract.filters else {}),
-                        **({"X-Treg-Route-Complete": "1 = keep going until an answer fills every field in "
-                                                     "routing.contract.complete, asking pricier providers if needed; "
-                                                     "the fullest answer wins if none does"}
-                           if contract and contract.complete else {}),
-                        **({"X-Treg-Route-Verify": f"true = check a hit with {contract.check.endpoint} in the same call, at its own price, "
-                                                   "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
-                                                   "{verdict, checked, served_by, cost_micro}; when the check is still "
-                                                   "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{call_id})"
-                                                   + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
-                                                      "it is a miss, the next provider is asked (at most two more such hits), each find and "
-                                                      "check at its own price, and the call is a miss when none passes"
-                                                      if contract.check.reject else "")
-                                                   + (f". name = as strict, but checks that the person's name is on the {contract.check_name.field} with "
-                                                      f"{contract.check_name.endpoint} and looks past a {' or '.join(contract.check_name.reject)}; "
-                                                      f"send full_name too, or {contract.check_name.name_from} looks it up at its own price"
-                                                      if contract.check_name else "")}
-                           if contract and contract.check else {}),
-                        **({"X-Treg-Route-Ad-Hashes": f"true = add the hit's {contract.ad_hashes} as SHA-256 hashes ready for "
-                                                      "LinkedIn, Meta and Google audience uploads, at no extra charge; the answer "
-                                                      "is _treg.ad_hashes {hashed, linkedin, meta, google}, or {hashed: false, "
-                                                      "reason} (no_hit, no_email)"}
-                           if contract and contract.ad_hashes else {}),
-                        **({"X-Treg-Route-Domain-Match": "strict (or true) = when you sent a domain, an email hit at another domain does not "
-                                                         "end the call: the waterfall goes on (at most two more such hits), each "
-                                                         "attempt at its own price, inside X-Treg-Route-Max-Cost; the first "
-                                                         "off-domain answer comes back (outcome weak, domain_match false) only when "
-                                                         "nothing on-domain turns up"} if contract and contract.advice_domain_mismatch else {}),
-                        **({"X-Treg-Route-Confirm": f"true = a hit counts only once a second provider returns the same {contract.confirm}; "
-                                                    "each attempt at its own price, inside X-Treg-Route-Max-Cost; the answer is "
-                                                    "_treg.confirmation {field, confirmed, confirmed_by}"} if contract and contract.confirm else {}),
-                        **({"X-Treg-Route-Decisive": "true = an answer counts only when its verdict decides ("
-                                                     + ", ".join(contract.verdict_decisive) + "); otherwise up to two more providers, "
-                                                     "best measured quality first, each at its own price; the answer is "
-                                                     "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
+                        **_job_options(contract)},
         }
     template = catalog_store.call_template(ep)
     hints = [_run_hint(ep)]

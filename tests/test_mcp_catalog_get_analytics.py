@@ -122,9 +122,8 @@ async def test_direct_catalog_get(clients, posthog_events, path, source, endpoin
 async def test_routed_catalog_get(clients, posthog_events):
     async with paired_mcp_session() as client:
         out, _ = await _get(client, clients.headers["X-Treg-Token"], ROUTED_ID)
-    assert "siblings" not in out
-    plan_count = len(out["routing"]["plan"])
-    assert plan_count > 0
+    plan_count = len(store.load().by_id[ROUTED_ID]["routed_children"])
+    assert plan_count > len(out["endpoint"]["routes"])
     props = await _props(posthog_events)
     assert props["endpoint_id"] == ROUTED_ID
     assert props["kind"] == "routed" and props["provider"] == "treg"

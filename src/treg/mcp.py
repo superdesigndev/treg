@@ -2874,8 +2874,12 @@ async def _catalog_request_impl(
     annotations=_READS,
     structured_output=True
 )
-async def catalog_get(endpoint_id: str, ctx: Context) -> TeamCatalogGetOut:
-    return await _catalog_get_impl(endpoint_id, ctx, surface=_TEAM_SURFACE)
+async def catalog_get(
+    endpoint_id: str, ctx: Context,
+    limit: Annotated[int | None, Field(ge=1, le=200, description=(
+        "For a routed `treg.` tool: how many providers to list. Default: the first few."))] = None,
+) -> TeamCatalogGetOut:
+    return await _catalog_get_impl(endpoint_id, ctx, surface=_TEAM_SURFACE, limit=limit)
 
 
 def _mcp_argument_slots(template: catalog_store.CallTemplateParts, *, media: bool = False) -> tuple[str, str]:
@@ -2967,7 +2971,7 @@ def _capture_catalog_get(
     out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
-    arms: output_experiments.Arms, call_template_variant: str | None = None,
+    arms: output_experiments.Arms, call_template_variant: str | None = None, plan_count: int | None = None,
 ) -> None:
     if not analytics.enabled():
         return
@@ -2975,6 +2979,8 @@ def _capture_catalog_get(
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
             variant=variant, call_template_variant=call_template_variant if out and raw_ep else None)
+        if plan_count is not None:
+            props["routing_plan_count"] = plan_count
         discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug, arms),
                                  props)
     except Exception:  # noqa: BLE001
@@ -3019,7 +3025,7 @@ async def _endpoint_answer(endpoint_id: str, reader: CatalogReader, *,
 
 @_db_tool
 async def _catalog_get_impl(
-    endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy
+    endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy, limit: int | None = None
 ) -> CatalogGetOut:
     """The endpoint route's answer (`routers.catalog.endpoint_answer`) rather than the store's
     record: that answer carries the observed reliability figures and the capability siblings, and
@@ -3032,13 +3038,13 @@ async def _catalog_get_impl(
     base, variant = call_variant.read(endpoint_id)
     team = surface is _TEAM_SURFACE
     raw_ep = cat.by_id.get(base if team else endpoint_id)
-    team_slug = template_variant = None
+    team_slug = template_variant = plan_count = None
 
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
             out, outcome=outcome, status_code=status_code, started=started, surface=surface,
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
-            call_template_variant=template_variant,
+            call_template_variant=template_variant, plan_count=plan_count,
         )
         return out
 
@@ -3104,9 +3110,10 @@ async def _catalog_get_impl(
     offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
     if surface is not _TEAM_SURFACE:
         offer = None
-    shown = price_arms.CONTROL
+    shown, routed_costs = price_arms.CONTROL, None
     if surface is _TEAM_SURFACE and isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
-        shown = price_arms.prices(arms, await _routed_costs(arms, [ep["id"]] if ep.get("kind") == "routed" else []))
+        routed_costs = await _routed_costs(arms, [ep["id"]] if ep.get("kind") == "routed" else [])
+        shown = price_arms.prices(arms, routed_costs)
     if isinstance(offer, dict):
         ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
         out["daily_free"] = catalog_views.daily_free_terms(
@@ -3156,7 +3163,30 @@ async def _catalog_get_impl(
                 hints.append(f"Top alternative: catalog_get(endpoint_id={top['id']!r}) ({top.get('provider', '')})")
         if hints:
             out["hints"] = hints
+        if surface is _TEAM_SURFACE and (plan := (out.get("routing") or {}).get("plan")):
+            plan_count = len(plan)
+            out = _routed_page(out, limit=limit, arms=arms, routed_costs=routed_costs)
     return finish(out, "ok", status_code)
+
+
+def _routed_page(out: dict[str, Any], *, limit: int | None, arms: output_experiments.Arms,
+                 routed_costs: Mapping[str, Mapping] | None) -> CatalogGetOut:
+    """A routed tool as `treg catalog get` prints it, in the fields of this tool's schema: what to
+    send, what comes back and the price, without the plan's workings."""
+    page, _ = catalog_views.endpoint(out, access=None, pinned=lambda _: None, limit=limit, base_url="",
+                                     arms=arms, routed_costs=routed_costs)
+    endpoint = {key: [{k: v for k, v in row.items() if v is not None} for row in value]
+                if key in ("params", "routes", "not_routed") else value
+                for key, value in page.items() if value is not None and key not in ("call", "daily_free")}
+    if offer := out["endpoint"].get("daily_free"):
+        endpoint["daily_free"] = offer
+    routing, hints = out["routing"], list(out.get("hints") or [])
+    total = len(routing["plan"]) + len(routing.get("also") or [])
+    if total > len(endpoint["routes"]) + len(endpoint.get("not_routed") or []):
+        hints.append(f"catalog_get(endpoint_id={endpoint['id']!r}, limit={total}) lists all {total} providers.")
+    hints.append(f"Routing headers, such as choosing providers: {get_settings().public_url.rstrip('/')}/routing.md")
+    return {"endpoint": endpoint, "call_template": out["call_template"], "hints": hints,
+            **({"daily_free": out["daily_free"]} if out.get("daily_free") else {})}
 
 
 

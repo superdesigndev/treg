@@ -706,7 +706,8 @@ successful call across teams (`stats.routed_costs`, only where its rows cover th
 names) and `price_units=per_1k` a price under $0.1 per 1K of its one-word billing unit. In either
 non-control arm every MCP search row, and `catalog_get`'s `endpoint`, gains one field, `price`: the
 text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`, `usd_range` and
-`cost` stay as in control. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
+`cost` stay as in control. A routed id's team `catalog_get` is the CLI's page, so it carries `price`, and a
+price on each of its `routes`, in every arm. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
 top-level field as null in control.
 
 Every event about one call names it `call_ref`.

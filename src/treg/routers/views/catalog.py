@@ -18,6 +18,10 @@ COMPARE_NOTE = ("answered = share of calls without an error; found = share that 
 COMPARE_FIELDS = ("id", "price", "answered", "calls", "found", "typical_time", "last_ok_days", "verified")
 ROUTE_FIELDS = ("id", "price", "accepts", "answered", "found", "typical_time", "skipped")
 ROUTES_SHOWN = 3
+GENERAL_OPTIONS = frozenset(f"X-Treg-Route-{name}" for name in (
+    "Waterfall", "Max-Cost", "Prefer", "Exclude", "Strict-Filters"))
+FILTERS_NOTE = ("best effort: a provider may ignore one, and _treg.ignored_filters in the answer names it. "
+                "If a filter must hold, send the header X-Treg-Route-Strict-Filters: 1")
 URL_NOTE = "leave out a URL you don't have; a placeholder such as N/A is refused (422)"
 EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
@@ -27,7 +31,8 @@ DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to ca
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
     ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access"),
-    ("call", "requires", "response", "not_found_when"),
+    ("call", "requires", "filters", "options"),
+    ("response", "response_notes", "not_found_when"),
     ("params_note", "params_shared", "params", "param_examples"),
     ("price_table", "async"),
     ("example_response", "example_more"),
@@ -87,7 +92,8 @@ def cost_usd(cost: dict | None) -> str:
     unit = {"per_call": "call", "per_result": "result", "per_success": "success",
             "per call": "call", "per result": "result", "per success": "success"}.get(cost.get("type"), "call")
     if not usd:
-        return "free"
+        trial = cost.get("trial_calls_per_team_day")
+        return f"free trial, {trial} calls/day per team" if trial else "free"
     rate = cost.get("rate_usd")
     if isinstance(rate, (int, float)) and cost.get("rate_unit"):
         low = cost.get("rate_usd_min")
@@ -343,6 +349,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         if access and (offer or {}).get("call_template") else access,
         "call": template.replace(" --method POST", "", 1) if routed_id else template,
         "requires": requires(body.get("routing")),
+        **options_view(body.get("routing")),
         **answer_view(body.get("routing")),
         **(routed_params(e, body.get("routing")) if routed_id else params_view(e.get("input") or {})),
         **price_table_view(cost),
@@ -439,11 +446,14 @@ def example_view(example, endpoint_id: str, base_url: str) -> dict:
                             f"{base}/catalog/examples/{endpoint_id}" if leaves(clipped) < total else None}
 
 
+def minimal(sets: list[list[str]]) -> list[list[str]]:
+    """The input sets that are enough on their own: one that only adds fields to another is for
+    choosing a provider, not a requirement."""
+    return [s for s in sets if s and not any(set(other) < set(s) for other in sets if other)]
+
+
 def required_sets(routing: dict | None) -> list[list[str]]:
-    """The identity variants that are enough on their own: one that only adds fields to another is
-    for choosing a provider, not a requirement."""
-    sets = [s for s in ((routing or {}).get("contract") or {}).get("identity") or [] if s]
-    return [s for s in sets if not any(set(other) < set(s) for other in sets)]
+    return minimal(((routing or {}).get("contract") or {}).get("identity") or [])
 
 
 def requires(routing: dict | None) -> str | None:
@@ -451,14 +461,27 @@ def requires(routing: dict | None) -> str | None:
     return None if not names else names[0] if len(names) == 1 else "at least one of " + " | ".join(names)
 
 
+def options_view(routing: dict | None) -> dict:
+    """What a caller would not know to ask for: that a filter can be ignored, and the options only
+    this job has. The options every routed tool shares are in `routing.md`."""
+    headers = (routing or {}).get("headers") or {}
+    return {"filters": FILTERS_NOTE if "X-Treg-Route-Strict-Filters" in headers else None,
+            "options": {k: v for k, v in headers.items() if k not in GENERAL_OPTIONS} or None}
+
+
 def answer_view(routing: dict | None) -> dict:
-    """What a routed call answers: the shape of its body, and how it says nothing was found."""
+    """What a routed call answers: the shape of its body, what its numbers mean (a unit cannot be
+    read off the value), and how it says nothing was found."""
     contract = (routing or {}).get("contract") or {}
     miss = contract.get("miss")
     if miss:
         miss = "output." + miss.replace(" == null", " is null").replace(" == []", " is empty")
-    fields = ", ".join(contract.get("output") or {})
-    return {"response": f"{{output: {{{fields}}}, raw, _treg}}" if fields else None, "not_found_when": miss or None}
+    output = contract.get("output") or {}
+    fields = ", ".join(output)
+    return {"response": f"{{output: {{{fields}}}, raw, _treg}}" if fields else None,
+            "response_notes": {k: spec["note"] for k, spec in output.items()
+                               if spec.get("note") and spec.get("type") in ("number", "integer")} or None,
+            "not_found_when": miss or None}
 
 
 def routed_params(e: dict, routing: dict | None) -> dict:
@@ -614,7 +637,7 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
     routing = body.get("routing") or {}
     if routing.get("plan"):
         plan = [{"id": c["endpoint_id"], "price": plan_price(c, shown),
-                 "accepts": " | ".join("+".join(v) for v in (c.get("accepts") or [])) or None,
+                 "accepts": " | ".join("+".join(v) for v in minimal(c.get("accepts") or [])) or None,
                  "answered": pct(c.get("works")), "found": pct(c.get("hit_rate")),
                  "typical_time": duration(c.get("p50_ms")),
                  "skipped": c.get("skipped") or ("exhausted" if c.get("exhausted") else None)}
@@ -654,8 +677,11 @@ def endpoint_price(body: dict, shown: price_arms.Prices = price_arms.CONTROL) ->
 
 
 def routed_price(body: dict) -> str:
-    usd = [u for row in (body.get("routing") or {}).get("plan") or []
-           if isinstance(u := (row.get("cost") or {}).get("usd", row.get("usd")), (int, float))]
+    plan = (body.get("routing") or {}).get("plan") or []
+    usd = [u for row in plan if isinstance(u := (row.get("cost") or {}).get("usd", row.get("usd")), (int, float))]
+    if usd and not max(usd):
+        trial = any((row.get("cost") or {}).get("trial_calls_per_team_day") for row in plan)
+        return "free trial, limited per provider per day" if trial else "free"
     return f"variable, ${min(usd):.3g}–${max(usd):.3g} per hit" if usd else "variable"
 
 

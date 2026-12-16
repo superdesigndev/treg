@@ -94,7 +94,9 @@ V2 directs callers to `catalog_call_read` (GET, HEAD, OPTIONS) or `catalog_call_
 (POST, PUT, PATCH, DELETE). Both say whether the provider needs a key and format any overflow
 disclosure from the quoted price, unit and relay. For a routed endpoint, the hint recommends
 `max_cost_usd` on team MCP and `headers["X-Treg-Route-Max-Cost"]` on V2 for the USD ceiling.
-Both put other routing controls in `headers`. Multipart templates put fields in `form`
+Both put other routing controls in `headers`. On team MCP a routed id's `endpoint` holds the fields
+`treg catalog get` prints for it (`routers.views.catalog.endpoint`), and `limit` lists more of its providers
+as `--limit` does; V2 keeps the full `endpoint` and `routing` it was submitted with. Multipart templates put fields in `form`
 and name the files to supply in `uploads`. Hub tools keep the example in `endpoint.call_template`.
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
 including any trial limit, all available observations and the team count and shares when reviews

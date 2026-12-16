@@ -2547,7 +2547,7 @@ async def test_catalog_get_gives_the_caller_its_own_team_values(clients, monkeyp
 
 async def test_catalog_get_stays_within_an_mcp_client_output_limit(clients):
     """Hosts cap a tool result (Claude Code at about 25k tokens) and read `structuredContent`; a job
-    with dozens of providers returned 150k+ characters, and a routed row lost its plan to the schema."""
+    with dozens of providers returned 150k+ characters."""
     token = (await verified_signup(clients, json={"email": "size@superdesign.dev"})).json()["token"]
     results = {}
     async with mcp_session(clients) as c:
@@ -2558,7 +2558,8 @@ async def test_catalog_get_stays_within_an_mcp_client_output_limit(clients):
             results[endpoint_id] = r.json()["result"]
     routed = results["treg.people.search"]["structuredContent"]
     crowded = results["aiark.people.search"]["structuredContent"]
-    assert routed["routing"]["plan"] and routed["related_capabilities"] and not routed["siblings"]
+    assert routed["endpoint"]["routes"] and not routed["routing"] and not routed["siblings"]
+    assert len(json.dumps(routed)) < 10_000
     assert len(crowded["siblings"]) > 20
     assert not any({"reserve", "reported_charge", "settle", "table"} & set(s["cost"] or {})
                    for s in crowded["siblings"])           # a sibling shows its price, not its settle
