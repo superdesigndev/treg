@@ -1259,16 +1259,32 @@ def _unit_rate(provider: str | None, unit: object) -> object:
 _CEILING_PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
-def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str) -> None:
-    """A caller ceiling forwarded upstream: query name, USD, and nothing else.
+def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str,
+                        cost: dict | None = None, input_schema: object = None) -> None:
+    """A call's ceiling forwarded upstream. A file header declares the caller's ceiling as a USD
+    query pair and nothing else. A row (`cost`) may also place it in the JSON body, state it in the
+    provider's credits and fill it with the call's hold (`value: hold`).
 
     `in: header` is refused so a declaration the relay cannot honour is not silently ignored.
     """
-    if (not isinstance(rule, dict) or set(rule) != {"in", "name", "unit"}
-            or rule.get("in") != "query" or rule.get("unit") != "usd"
+    row = cost is not None
+    shape = "{in: query | body, name: <identifier>, unit: usd | credit, value: hold?}" if row \
+        else "{in: query, name: <identifier>, unit: usd}"
+    if (not isinstance(rule, dict) or not {"in", "name", "unit"} <= set(rule) <= {"in", "name", "unit", "value"}
+            or rule.get("in") not in (("query", "body") if row else ("query",))
+            or rule.get("unit") not in (("usd", "credit") if row else ("usd",))
+            or ("value" in rule and (not row or rule["value"] != "hold"))
             or not isinstance(rule.get("name"), str)
             or not _CEILING_PARAM_NAME.fullmatch(rule["name"])):
-        fail(errors, where, f"{prefix} must be {{in: query, name: <identifier>, unit: usd}}")
+        fail(errors, where, f"{prefix} must be {shape}")
+        return
+    if rule["unit"] == "credit" and cost.get("currency") != "credit":
+        fail(errors, where, f"{prefix} unit credit needs a cost priced in credits")
+    if rule["in"] == "body":
+        spec = input_schema if isinstance(input_schema, dict) else {}
+        body = spec.get("body") if isinstance(spec.get("body"), dict) else {}
+        if spec.get("bodyType") != "json" or rule["name"] not in body:
+            fail(errors, where, f"{prefix} in: body needs a JSON body that declares {rule['name']}")
 
 
 _CLIENT_HEADER_NAME = re.compile(r"x-[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -1351,7 +1367,8 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
     if "reserve" in cost:
         check_cost_reserve(cost, input_schema, where, errors)
     if "ceiling_param" in cost:
-        check_ceiling_param(cost.get("ceiling_param"), where, errors, prefix="cost.ceiling_param")
+        check_ceiling_param(cost.get("ceiling_param"), where, errors, prefix="cost.ceiling_param",
+                            cost=cost, input_schema=input_schema)
     if "call_fee" in cost:
         fee = cost["call_fee"]
         if (provider != "apify" or cost.get("type") != "per_result"

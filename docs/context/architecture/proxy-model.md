@@ -175,8 +175,24 @@ Before `relay()`, on the platform tier only (`service`):
    primary's name on another account. The provider attributes that account's traffic to the
    deployment. The name is configuration, not catalog data, so a deployment without it sends
    nothing. No name or no declaration: nothing changes.
-10. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
-   `relay()` forwards it like any other pair.
+10. A catalog `ceiling_param` (see non-negotiable 4) tells the provider the most the call may cost.
+   - **Value.** The caller's remaining ceiling (`X-Treg-Route-Max-Cost`, net of margin), when one
+     was sent. A row that says `value: hold` sends, on treg's key, what the call holds
+     (`MarketplaceCall.held_micro`: the estimate, never below the declared worst case), lowered
+     to the caller's ceiling when that is smaller. `unit: usd` writes dollars; `unit: credit`
+     writes the provider's credits at the rate frozen for the call
+     (`reported_charge_unit_micro`), rounded down, on treg's key only. With neither a caller
+     ceiling nor a hold, nothing is sent.
+   - **`in: query`.** The pair is appended to `UpstreamRequest.query_items`; `relay()` forwards it
+     like any other pair. A caller who sent the parameter keeps their value.
+   - **`in: body`.** The member is added at the end of the top-level JSON object
+     (`service.ceiling_body`): every other byte stays as the caller sent it, and
+     `Content-Length` is restated. Nothing is added when the caller's body already has the member
+     (any value, `null` included), is not a JSON object, was not read whole before the reserve,
+     or carries a `Content-Encoding`. Never declare it for an upstream that signs or hashes the
+     raw body.
+   - Either way only the upstream copy changes: the inbound request, and so `params_hash`, the
+     archive key and the `Idempotency-Key` claim, never contain it.
 
 A team's own key relays `Idempotency-Key`, `User-Agent` and the client header verbatim.
 

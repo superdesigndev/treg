@@ -2335,7 +2335,9 @@ ceiling it moves no money.
 
 With a `ceiling_param` declared (AGENTS.md non-negotiable 4), the appended USD figure is the largest
 provider charge that still settles within the ceiling after `with_margin` (which rounds up); at margin
-0 it is the ceiling. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
+0 it is the ceiling. A row whose rule says `value: hold` sends the raw amount its hold covers even
+when the caller sent no ceiling, so where the provider enforces it the settle cannot exceed the
+hold; the reserve, the settle and the release are unchanged. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
 routed waterfall treats as a failed attempt. For every other provider the ceiling is a
 pre-reservation guard only: provider-reported settlement can still exceed the estimate it checked.
 

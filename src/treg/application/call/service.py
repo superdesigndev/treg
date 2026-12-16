@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+from decimal import ROUND_DOWN, Decimal
 import json
 import logging
 import time
@@ -455,22 +456,8 @@ def _format_ceiling_usd(micro: int) -> str:
     return f"{sign}{whole}.{frac:06d}".rstrip("0")
 
 
-def _ceiling_query(mk: MarketplaceCall | None, query_items: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
-    """The catalog ceiling parameter to append, or nothing.
-
-    A caller who already sent the parameter keeps their value. The pair is absent from the
-    inbound query, so it does not enter params_hash or the archive key.
-    """
-    if mk is None:
-        return ()
-    return ceiling_query(mk.endpoint_id, mk.provider, mk.max_cost_micro, query_items)
-
-
-def ceiling_query(endpoint_id: str, provider: str | None, max_cost_micro: int | None,
-                  query_items: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
-    """`_ceiling_query` for one endpoint and ceiling, without a resolved call."""
-    if max_cost_micro is None or max_cost_micro < 0:
-        return ()
+def _ceiling_rule(endpoint_id: str, provider: str | None) -> dict | None:
+    """The `ceiling_param` rule of an endpoint: its row's, else its provider file's."""
     cat = catalog_store.load()
     ep = cat.by_id.get(endpoint_id) or {}
     cost = ep.get("cost") if isinstance(ep.get("cost"), dict) else {}
@@ -478,12 +465,114 @@ def ceiling_query(endpoint_id: str, provider: str | None, max_cost_micro: int | 
     if not isinstance(rule, dict):
         rule = cat.ceiling_params.get(str(ep.get("provider") or provider or ""))
     name = rule.get("name") if isinstance(rule, dict) else None
-    if (not isinstance(rule, dict) or rule.get("in") != "query" or rule.get("unit") != "usd"
-            or not isinstance(name, str) or not name):
+    if (not isinstance(rule, dict) or rule.get("in") not in ("query", "body")
+            or rule.get("unit") not in ("usd", "credit") or not isinstance(name, str) or not name):
+        return None
+    return rule
+
+
+def _ceiling_text(rule: dict, *, caller_micro: int | None, held_micro: int | None = None,
+                  credit_micro: int = 0) -> str | None:
+    """The ceiling value to send, as a number in the rule's unit, or None for nothing.
+
+    The caller's own ceiling when one was sent; on a rule that says `value: hold`, what the call
+    holds (`held_micro`), lowered to the caller's ceiling when that is smaller. A credit amount is
+    rounded down, so it never stands for more than the micro-USD it came from.
+    """
+    amounts = []
+    if caller_micro is not None and caller_micro >= 0:
+        amounts.append(_provider_ceiling_micro(caller_micro))
+    if rule.get("value") == "hold" and held_micro is not None and held_micro > 0:
+        amounts.append(held_micro)
+    if not amounts:
+        return None
+    micro = min(amounts)
+    if rule["unit"] == "usd":
+        return _format_ceiling_usd(micro)
+    if credit_micro <= 0:
+        return None
+    credits = (Decimal(micro) / Decimal(credit_micro)).quantize(Decimal("0.000001"), rounding=ROUND_DOWN)
+    return format(credits.normalize(), "f")
+
+
+def _call_ceiling(mk: MarketplaceCall | None, where: str) -> tuple[str, str] | None:
+    """(name, value) of the ceiling this call sends in `where` (`query` or `body`), or None.
+
+    The hold and the credit rate are treg's, so both apply on treg's key only."""
+    if mk is None:
+        return None
+    rule = _ceiling_rule(mk.endpoint_id, mk.provider)
+    if rule is None or rule["in"] != where:
+        return None
+    on_platform = getattr(mk, "tier", None) == "platform"
+    text = _ceiling_text(
+        rule, caller_micro=mk.max_cost_micro,
+        held_micro=getattr(mk, "held_micro", None) if on_platform else None,
+        credit_micro=getattr(mk, "reported_charge_unit_micro", 0) if on_platform else 0)
+    return None if text is None else (rule["name"], text)
+
+
+def _ceiling_query(mk: MarketplaceCall | None, query_items: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """The catalog ceiling parameter to append, or nothing.
+
+    A caller who already sent the parameter keeps their value. The pair is absent from the
+    inbound query, so it does not enter params_hash or the archive key.
+    """
+    pair = _call_ceiling(mk, "query")
+    if pair is None or any(key == pair[0] for key, _ in query_items):
         return ()
-    if any(key == name for key, _ in query_items):
+    return (pair,)
+
+
+def ceiling_query(endpoint_id: str, provider: str | None, max_cost_micro: int | None,
+                  query_items: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """`_ceiling_query` for one endpoint and a caller's ceiling, without a resolved call."""
+    rule = _ceiling_rule(endpoint_id, provider)
+    if rule is None or rule["in"] != "query" or any(key == rule["name"] for key, _ in query_items):
         return ()
-    return ((name, _format_ceiling_usd(_provider_ceiling_micro(max_cost_micro))),)
+    text = _ceiling_text(rule, caller_micro=max_cost_micro)
+    return () if text is None else ((rule["name"], text),)
+
+
+def ceiling_body(body: bytes, name: str, value: str) -> bytes | None:
+    """`body` with the top-level member `name: value` added, every other byte as the caller sent
+    it; None when nothing is added: the body is not a JSON object, or it already has the member."""
+    try:
+        parsed = json.loads(body)
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return None
+    if not isinstance(parsed, dict) or name in parsed:
+        return None
+    text = body.rstrip()
+    member = json.dumps(name).encode() + b":" + value.encode()
+    return text[:-1] + (b"," if parsed else b"") + member + b"}"
+
+
+def _with_ceiling_body(upstream: UpstreamRequest, mk: MarketplaceCall | None, body: bytes,
+                       body_read: bool) -> UpstreamRequest:
+    """`upstream` carrying the row's body ceiling, or `upstream` itself. Only a body the call
+    already read whole and that is sent as written (no Content-Encoding) can take it. The inbound
+    request is untouched, so params_hash, the archive key and the idempotency claim never see it."""
+    pair = _call_ceiling(mk, "body")
+    if pair is None or not body_read or not body:
+        return upstream
+    if any(k.lower() == b"content-encoding" for k, _ in upstream.raw_headers):
+        return upstream
+    capped = ceiling_body(body, *pair)
+    if capped is None:
+        return upstream
+
+    async def stream():
+        yield capped
+
+    async def read() -> bytes:
+        return capped
+
+    headers = tuple((k, v) for k, v in upstream.raw_headers
+                    if k.lower() not in (b"content-length", b"transfer-encoding"))
+    return dataclasses.replace(
+        upstream, body_stream=stream, body_read=read,
+        raw_headers=(*headers, (b"content-length", str(len(capped)).encode())))
 
 
 def _client_name(request: _ApplicationRequest) -> str:
@@ -2062,6 +2151,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 has_body=request.has_body,
                 body_read=request.body,
             )
+            upstream_request = _with_ceiling_body(upstream_request, mk, caller_body, caller_body_read)
             if platform_tier:
                 # Burst smoothing, half one: many callers share treg's key, so a call that would exceed the
                 # provider's published rate waits briefly (in-process, no DB) instead of being relayed into a

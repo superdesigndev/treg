@@ -52,7 +52,7 @@ Everything else in this file is guidance; these are the contract, and they win o
      `appsecret_proof` or a credential path segment); the transport headers listed in
      `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
-     the provider file names; the `ceiling_param` query pair, never over a caller's own value; and
+     the provider file names; the `ceiling_param` query/body pair, never over a caller's value; and
      a keyless agent payment's credential, consumed and removed (a request carrying any treg
      credential is never read for a payment). A credential binding with `location: "json"`
      reserializes the body: never use it with an upstream that signs or hashes the raw body.
