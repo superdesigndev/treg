@@ -832,3 +832,64 @@ async def test_only_an_approved_version_can_be_published(rule_table):
         publish_status="published", published_by="agent", published_at=now))
     got = (await connection.execute(sa.select(table.c.config, table.c.publish_status))).one()
     assert got.publish_status == "published" and got.config["rules"][0]["id"] == "find-fr"
+
+
+# ---- route variants: `<endpoint_id>:quality`, or `X-Treg-Route: quality` -------------------------
+
+VARIANT_RULES = [_rule(order=["leadmagic"], max_hops=1),
+                 _rule(id="q", order=["tomba"], max_hops=1, variant="quality", verify="strict")]
+
+
+async def test_a_variant_call_is_ordered_by_its_variants_rule(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "quality", "X-Treg-Route-Verify": "false"})
+    assert asked == ["tomba"] and routed.headers["x-treg-route-variant"] == "quality"
+    assert meta["route_rule"] == "q" and meta["route_variant"] == "quality"
+    assert "route_variant_fallback" not in meta
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch)
+    assert asked == ["leadmagic"] and "x-treg-route-variant" not in routed.headers
+    assert meta["route_rule"] == "r" and "route_variant" not in meta
+
+
+async def test_the_variant_suffix_orders_the_call_as_the_header_does(
+        clients, enrichment_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
+    routed = await clients.post(f"/call/{ROUTED}:quality", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                headers={"X-Treg-Route-Verify": "false"})
+    assert routed.status_code == 200, routed.text
+    assert [t["provider"] for t in routed.json()["_treg"]["tried"]] == ["tomba"]
+    assert routed.headers["x-treg-route-variant"] == "quality"
+
+
+async def test_a_variant_with_no_rule_for_the_segment_takes_the_default_rule(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "cheapest"})
+    assert asked == ["leadmagic"] and routed.headers["x-treg-route-variant"] == "default"
+    assert meta["route_rule"] == "r" and meta["route_variant"] == "cheapest"
+    assert meta["route_variant_fallback"] == "default"
+
+
+async def test_an_unknown_route_variant_header_is_a_400(clients, enrichment_on, published):
+    routed = await clients.post(f"/call/{ROUTED}", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                headers={"X-Treg-Route": "fastest"})
+    assert routed.status_code == 400 and "X-Treg-Route must be one of quality, cheapest" in routed.text
+
+
+async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(published):
+    from treg.application.call import route as route_app
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    contract = catalog_store.load().contracts["people.email.find"]
+    given = {"full_name": "Jean Dupont", "domain": "acme.fr"}
+    options = route_app.RouteOptions.from_headers({"x-treg-route": "quality"}.get)
+    route_app._variant_verify(contract, given, options)
+    assert (options.verify, options.verify_strict, options.verify_name) == (True, True, False)
+    default = route_app.RouteOptions.from_headers({"x-treg-route": "cheapest"}.get)
+    route_app._variant_verify(contract, given, default)
+    assert not default.verify
+    sent = route_app.RouteOptions.from_headers({"x-treg-route": "quality", "x-treg-route-verify": "false"}.get)
+    assert sent.verify_sent and not sent.verify

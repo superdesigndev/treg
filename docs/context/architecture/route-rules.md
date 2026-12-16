@@ -5,6 +5,9 @@ sources:
   - src/treg/domain/catalog/routing/rules.py
   - src/treg/application/call/route_rules.py
   - src/treg/application/call/route.py
+  - src/treg/call_variant.py
+  - src/treg/routers/sponsored_forward.py
+  - src/treg/routers/call_request.py
   - src/treg/application/call_events.py
   - src/treg/domain/catalog/routing/segments.py
   - src/treg/domain/catalog/routing/segment_lookup.py
@@ -112,6 +115,28 @@ So:
 - The walk's other stops still apply: the first good answer, the weak-answer bound of
   `fill_limit_when` and min-results, and the cost ceiling. A provider's 4xx stays
   `route_caller_fault` when no free-on-failure candidate within the cap is left to retry.
+
+## Route variants
+
+A caller may ask for another published order than the default: a route variant, `quality` or
+`cheapest`, written after the endpoint id (`/call/people.email.find:quality`, the MCP `call` tool's
+`endpoint_id` the same way, `treg call people.email.find:quality`) or sent as the header
+`X-Treg-Route: quality` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
+tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
+"Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
+any other header value is a 400. treg computes no variant order itself: both are rules the operator
+publishes with `variant` set, in the same set and version as the default rules.
+
+- The plan looks for a rule among the asked variant's rules only, most specific first as above.
+  When none matches the segment, the default rules order the call, as if no variant were asked.
+- A variant rule's `order` and `max_hops` act as a default rule's do; `X-Treg-Route-Prefer` still
+  replaces them.
+- A variant rule's `verify` runs the contract's check as `X-Treg-Route-Verify` with that value
+  would (`_variant_verify`), when the caller sent no `X-Treg-Route-Verify` of its own and the walk
+  is on. The check bills as that header's check does.
+- The answer carries `X-Treg-Route-Variant`: the asked variant when its rule ordered the call, else
+  `default`. The parent's event records `route_variant` (asked) and, when its rules did not order
+  the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
 
 ## Publication contract
 

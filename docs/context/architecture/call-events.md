@@ -129,7 +129,8 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   offset, `page` on a later page (a cursor is opaque and not recorded). A routed
   parent also carries `route_order` and `route_retry_order` (what decided its order) and, with published rules on,
   `route_rules_version` and `route_rule`, plus `route_max_hops` and `route_stop` when the rule caps
-  the walk ([route-rules.md](route-rules.md)). A sponsored call carries
+  the walk, and `route_variant` (with `route_variant_fallback` when the default order ran) when the
+  call asked for a route variant ([route-rules.md](route-rules.md)). A sponsored call carries
   `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)
   ([policy-extensions.md](policy-extensions.md)).
 - `answer_keys`: `{field: hmac}` for output fields declared `analytics: key`.

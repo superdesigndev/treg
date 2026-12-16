@@ -1092,6 +1092,7 @@ Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
 
 | Header | Asks for |
 |---|---|
+| `X-Treg-Route: quality` (or `<id>:quality`; `cheapest`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
 | `X-Treg-Route-Prefer` / `-Exclude` | providers first / providers left out |
 | `X-Treg-Route-Max-Cost` | a ceiling on the whole call; each child gets what is left |
 | `X-Treg-Route-Waterfall: 0` | stop at the first miss |

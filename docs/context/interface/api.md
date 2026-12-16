@@ -295,9 +295,10 @@ endpoint (by id, or by vendor path `<provider>/<path>`), then only when both mis
 per-team slot; [hub](../architecture/hub.md)). `* /catalog/call/{rest}` (hidden from public
 OpenAPI) requires an exact catalog id and skips own-tool resolution, so a same-named team tool
 cannot shadow the catalog endpoint; from the credential ladder on it is the same call.
-`/call/<endpoint_id>:<variant>` (`:free`, or `%3Afree`) never reaches this route: the main service
+`/call/<endpoint_id>:free` (or `%3Afree`) never reaches this route: the main service
 forwards it before authentication ([policy-extensions](../architecture/policy-extensions.md),
-"Forwarding"). The internal sponsored outcome header never reaches HTTP or MCP callers.
+"Forwarding"). A route variant (`:quality`, `:cheapest`) reaches it as `/call/<endpoint_id>` with
+`X-Treg-Route` set ([route-rules](../architecture/route-rules.md), "Route variants"). The internal sponsored outcome header never reaches HTTP or MCP callers.
 
 A pool with no slot within 5 s, or a database that refuses a new connection (`DB_BUSY_ERRORS`),
 answers `503 {"treg_saturated": true}` with `Retry-After: 2` (`_pool_saturated`), still captured as a `db_pool` fault and a `tool_called` event, and releases an
