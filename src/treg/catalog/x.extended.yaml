@@ -1443,7 +1443,7 @@ endpoints:
         required: true
   capability: x.dm.media.download
 - id: x.x.get-direct-messages-events-by-participant-id
-  people_data: true
+  people_data: false
   added: '2026-07-28'
   tier: extended
   platform: x

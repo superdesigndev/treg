@@ -236,7 +236,12 @@ write their email, phone or LinkedIn on purpose (profiles, bios, contact and bus
 enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
 read any caller-given URL, contact lists), not where one would only appear by accident (lists or
 details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
-QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
+QR codes, analytics), even when each item repeats the author's bio. One exception, written
+`people_data: false` on the row: a tool that returns only the team's own first-party contacts on
+its own account, namely the submissions to its own lead forms and its own direct messages. Those
+people contacted the team; treg shares nothing about them, so the opt-out checks do not run there.
+Every other direct-message or contact tool is labelled.
+It is not a cost key, so
 both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail

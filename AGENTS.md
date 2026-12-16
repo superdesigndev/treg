@@ -273,9 +273,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   reason and nothing more. The evidence (traffic, byte sizes, change observations, bodies read)
   goes in the PR body, never into a fragment or a comment. No dated per-provider sections in
   `docs/context/architecture/catalog.md`: a provider's quirk lives on its row, in the most
-  specific note. A tool that takes or returns a person's data says
-  `people_data` (on the row, or on its capability). Write and review every summary and note against
-  `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
+  specific note. A tool that takes or returns a person's data says `people_data` (row or
+  capability, one exception) per `docs/context/architecture/catalog-schema.md`; write and review
+  every summary and note by its "Summary and note". No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test
   that restates a list of declarations is deleted, not extended. Code a data change needs ships in
   the same PR as its first rows.
