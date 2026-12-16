@@ -1,0 +1,69 @@
+{
+  "search_metadata": {
+    "id": "search_8A9g6Ov07XHYZWo2q4JlbW2m",
+    "status": "Success",
+    "created_at": "2026-12-13T23:58:50Z",
+    "request_time_taken": 1.22,
+    "parsing_time_taken": 0.04,
+    "total_time_taken": 1.26,
+    "request_url": "https://www.google.com/search?q=coffee+shops&oq=coffee+shops&gl=us&hl=en&udm=1",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_8A9g6Ov07XHYZWo2q4JlbW2m.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_8A9g6Ov07XHYZWo2q4JlbW2m"
+  },
+  "search_parameters": {
+    "engine": "google_local",
+    "q": "coffee shops",
+    "device": "desktop",
+    "hl": "en",
+    "gl": "us"
+  },
+  "local_results": [
+    {
+      "position": 1,
+      "title": "Midnight Coffee Roasting",
+      "link": "https://www.google.com/searchviewer/10?sca_esv=e742c7cdb244b111&hl=en&udm=1&gl=us&output=search&svid=CCYSESoPCg0vZy8xMXZyNHJ0bmptGAo",
+      "place_id": "ChIJ-4IRW8lBmYAR7nGlRWdB_Ec",
+      "data_id": "0x809941c95b1182fb:0x47fc416745a571ee",
+      "ludocid": "5187092782629876206",
+      "kgmid": "/g/11vr4rtnjm",
+      "rating": 4.7,
+      "reviews": 225,
+      "price": "$1–10",
+      "extracted_price": {
+        "min": 1,
+        "max": 10
+      },
+      "type": "Coffee store",
+      "address": "Reno, NV",
+      "gps_coordinates": {
+        "latitude": 39.510483,
+        "longitude": -119.80587
+      },
+      "image": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAgGBhISEBITExITExIWFhcYFhYXFxcdFxgeGhsfHhofJhsdGyIdGh4gHyEYHisfICsxKCkoFx05MS0mMCInKCYBCQkJDQwNGQ4OGS8iHSInJy0vLScrJi0nLSYnKC0nJicnLS0nLS0tJyctJycnJyctJycnJy0tJycmJycnJicnJv/AABEIAFoAWgMBEQACEQEDEQH/xAAbAAACAwEBAQAAAAAAAAAAAAAFBgMEBwIBAP/EADwQAAIBAgQEBAMGBAUFAQAAAAECEQMhAAQSMQUGQVETImFxMoGRFCNCUqGxBzNioiRy0eHwksHC0tMV/8QAGgEAAgMBAQAAAAAAAAAAAAAAAgMAAQQFBv/EADERAAICAQMCBAUDAwUAAAAAAAABAhEDEiExQVEiYXGRBDKBwfATobHR4fEzNFJywv/aAAwDAQACEQMRAD8AK… [5451 chars total]"
+    },
+    {
+      "position": 2,
+      "title": "The Mill on Leavenworth",
+      "link": "https://www.google.com/searchviewer/10?sca_esv=e742c7cdb244b111&hl=en&udm=1&gl=us&output=search&svid=CCYSESoPCg0vZy8xMWtjOHg4NXhsGAo",
+      "place_id": "ChIJh_YAngOPk4cRDX6OdQSFLYw",
+      "data_id": "0x87938f039e00f687:0x8c2d8504758e7e0d",
+      "ludocid": "10100875793460526605",
+      "kgmid": "/g/11kc8x85xl",
+      "rating": 4.6,
+      "reviews": 526,
+      "price": "$1–10",
+      "extracted_price": {
+        "min": 1,
+        "max": 10
+      },
+      "type": "Coffee shop",
+      "address": "Omaha, NE",
+      "gps_coordinates": {
+        "latitude": 41.25222,
+        "longitude": -95.9591
+      },
+      "image": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4QAqRXhpZgAASUkqAAgAAAABADEBAgAHAAAAGgAAAAAAAABQaWNhc2EAAP/bAIQACAYGExIRExESExUTFBYXGRcWExUXGRoaGh0jGxogGiAaGhkYIhsWGiAYHRklKx4gJDEpLSgbGy0xLCgwJCcpJwEJCQkNDA0ZDg4ZKyIdIicrLScmLS0tJzAtJy0mJyYtKScnLS0tJy0nJyYmJycnLScoLScmJycmJy0nJycnJicn/8AAEQgAWgBaAwERAAIRAQMRAf/EABwAAAICAwEBAAAAAAAAAAAAAAQFAwYBAgcIAP/EAEMQAAIBAgQEAwUGAgQPAAAAAAECEQMhAAQSMQUiQVEGE2EUMnGBkSNCYqGxwTNSJKKy8AcXU1RVY3KSk5TC0dLT4f/EABkBAAMBAQEAAAAAAAAAAAAAAAIDBAEABf/EADERAAEDAwIDBgUFA… [5887 chars total]"
+    },
+    "… 18 more item(s) truncated"
+  ]
+}

@@ -1212,6 +1212,17 @@
    }
   },
   {
+   "provider": "SearchApi",
+   "tokens": [
+    "SEARCHAPI"
+   ],
+   "base_url": "https://www.searchapi.io/api/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "me"
+  },
+  {
    "provider": "SerpAPI",
    "tokens": [
     "SERPAPI"

@@ -39,7 +39,8 @@ def _deep() -> str:
     cat = store.load()
     rows, _ = store.search(QUERY, cat, 200)
     return next(ep["id"] for ep, _ in rows[30:]
-                if sponsored_scope.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools)
+                if sponsored_scope.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools
+                and ep["provider"] == "serpapi")  # `SEARCH` names serpapi, so it finds DEEP too
 
 
 DEEP = _deep()
