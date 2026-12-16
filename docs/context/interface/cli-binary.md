@@ -189,6 +189,13 @@ again, on the channel its config names, and never falls back to the Python CLI.
   `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
   (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
+- **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
+  agent with no copy or an old one: an installed copy is refreshed only by the installer, `treg update`
+  or `skill bootstrap`. It sends the key and team as `bootstrap` does, and under `--json` prints
+  `{"skill": <text>}`. The binary itself prints the lines that name it, never the registry, whose text
+  also reaches CLIs without the flag: bare `treg`, `--help`, every usage error, and a call treg refused
+  as a 400, 404 or 422. Other refusals say what to do in their body, and a provider's error is not
+  treg's to explain. `normalize` drops those lines from the parity comparison.
 - **Crashes.** Where the Python CLI dies with a traceback (a `--file` that does not exist), the
   binary prints the exception's last line and exits 1.
 - **Parity suite.** `tests/cli_go` runs both CLIs against a fake registry (canned status, headers

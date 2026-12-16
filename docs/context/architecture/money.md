@@ -1918,6 +1918,22 @@ upstream retry or extra ledger operation is introduced.
 - **A platform-tier 4xx that `signatures.classify` reads as OUR account running dry** releases as
   `capacity_<kind>`, whatever its status; otherwise the caller would pay for treg's exhausted account,
   and pay twice once overflow serves it (`tests/test_capacity_overflow.py`).
+- **An answer withheld for the people opt-out** (enforce mode, [suppression](suppression.md#enforce-mode)):
+  451 `opted_out_answer`, 502 `suppression_answer_unreadable` or 503 `suppression_answer_timeout`
+  is a `CallFailure` raised before the settle, so the hold is released once and treg absorbs what
+  the provider charged its key. A team past its hourly count of such withheld answers on treg's key is
+  paused for an hour (429, before any hold). An answer with rows removed settles from the provider's
+  own bytes, at the normal price. On overflow the aggregator's answer is checked before the child's
+  settle: withheld, the child hold is released and the aggregator's spend is still recorded once
+  (the budget claim's close); cut, the child settles from the aggregator's own bytes. A routed call
+  that ends on an `opted_out_answer` releases every child hold it kept open, an overflow child's
+  included (in enforce mode an upgrade's holds wait there too), so nothing is charged. In enforce
+  mode a child's async task waits there too (`asynctasks.JobHold`): its finished poll does not
+  settle it; the routed call settles it when it answers and releases it when it fails. An async
+  job's result withheld on a poll or by the worker releases the task's hold (`async_task_opted_out`)
+  once, under the task row's lock; a job already settled (at submission, or before the person was
+  listed) stays charged, since there is no refund entry, and the 451 says so. A hub script whose output names a listed person releases its price hold;
+  its steps stay charged.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
   rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
   but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`
@@ -2330,6 +2346,12 @@ The overflow child (`application.call.overflow`) is an ordinary metered cycle on
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
 ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
 the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+In a routed call the overflow child is a routed child like any other: its settle is deferred
+(`DeferredSettle`, at the aggregator's charge, with `cost_source: "aggregator"` and `served_via`
+in its meta) and the router settles or releases it with the rest (`close_deferred`), so a routed
+call that fails or ends on an `opted_out_answer` charges nothing for it. The budget claim's
+correction does not wait for that close: treg paid the aggregator either way. `route._unbill`
+releases a child's `{call_ref}:overflow` hold with the child's own.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 
@@ -2381,6 +2403,9 @@ An authorized, explicitly free final result GET, or a free `utility` reference l
 ownership rule, has no body-evidence consumers and streams unbuffered
 (`MarketplaceCall.streamable_free_result`), closing its settlement with an explicit zero before
 returning the stream (a no-op for a holdless call, above). It is not stored for idempotent replay. MIME type never decides billability.
+In the people opt-out's enforce mode a people row's is read whole up to the 8 MiB buffer and
+checked instead of streamed ([suppression](suppression.md#enforce-mode)), still settled at zero
+and kept nowhere.
 
 A metered 2xx on a `spooled_response` endpoint settles in `_spool_response` from the paths its row
 reads before headers go out, so `X-Treg-Cost-Micro` stays exact. A completed answer whose evidence is

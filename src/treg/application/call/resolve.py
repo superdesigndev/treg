@@ -38,7 +38,7 @@ from ...infra.db import session_maker
 from ...infra.upstream import pathsegment
 from ...domain.governance.access import pinned_tag_predicates
 from ...timeutil import utcnow_naive
-from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
+from ...models import AsyncResourceRecord, AsyncTaskRecord, CallTask, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
@@ -331,7 +331,7 @@ def vendor_path_endpoint(
     if clash := [name for name, _ in params if query.get(name) is not None]:
         raise ResolutionFailed(
             "catalog_parameter_invalid", status_code=400, parameter=f"pathParams.{clash[0]}",
-            rule="repeat", detail=f"{clash[0]} is already given by the path {target}")
+            rule="repeat", detail=f"{clash[0]} is already given by the path")
     return ep, params
 
 
@@ -527,6 +527,12 @@ class MarketplaceCall:
     # A platform-key utility poll was authorized against this org-owned submission. The buffered
     # response may teach the same row its provider result/file id before the background worker runs.
     async_owner_call_id: str | None = None
+    # The call that started the job this call reads by id (a poll, a result read or download), when
+    # its ownership record names it: the people opt-out tells the caller what became of that job.
+    job_call_id: str | None = None
+    # The row that started that job, read only on a row declaring `result_links`: the people
+    # opt-out keeps a job's direct result links only when this is known and not a people row.
+    job_endpoint_id: str | None = None
     # Reserved with no hold (`holdless_eligible`, no tag that needs one): settle has nothing to close.
     holdless: bool = False
     # (call_ref, caller tags) of a tagged holdless call: a billable settle writes its $0 tag rows.
@@ -1437,7 +1443,7 @@ def _marketplace_upstream(
         if pathsegment.is_dot_segment(value):
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400, parameter=f"pathParams.{name}",
-                rule="type", detail=f"{ep['id']} does not accept {name}={value!r} (a path segment)")
+                rule="type", detail=f"{ep['id']} requires a non-dot path segment for {name}")
         rendered = pathsegment.encode(value)
         path = path.replace("{%s}" % name, rendered)
         consumed.add(name)
@@ -1453,6 +1459,11 @@ def _marketplace_upstream(
                 f"{ep['id']} requires --query "
                 + " --query ".join(f"{k}=<value>" for k in required)))
     return provider.base_url.rstrip("/") + "/" + path.lstrip("/"), consumed
+
+
+def _refused_key(name: str) -> str:
+    """An undeclared or repeated key may itself contain pasted data."""
+    return name if re.fullmatch(r"[\w][\w.\[\]-]{0,31}", name) else "<unknown>"
 
 
 class _DuplicateJsonKey(ValueError):
@@ -1487,7 +1498,7 @@ def _strict_json(body: bytes, ep_id: str) -> object:
         result = {}
         for name, value in pairs:
             if name in result:
-                raise _DuplicateJsonKey(str(name))
+                raise _DuplicateJsonKey(_refused_key(name))
             result[name] = value
         return result
 
@@ -1553,22 +1564,41 @@ def _enforce_catalog_query(ep: dict, query: QueryValues, has_body: bool) -> None
         spec = fields.get(name)
         where = "pathParams" if name in (inputs.get("pathParams") or {}) else "queryParams"
         if not isinstance(spec, dict):
-            invalid = invalid or (f"queryParams.{name}", "undeclared")
+            invalid = invalid or (f"queryParams.{_refused_key(name)}", "undeclared")
         elif name in values:
             invalid = invalid or (f"{where}.{name}", "repeat")
         elif spec.get("enum") is not None and value not in [params.wire(e) for e in spec["enum"]]:
             invalid = invalid or (f"{where}.{name}", "enum")
         values[name] = value
-    for name, spec in fields.items():
-        if spec.get("required") and not values.get(name):
-            where = "pathParams" if name in (inputs.get("pathParams") or {}) else "queryParams"
-            invalid = invalid or (f"{where}.{name}", "required")
+    missing = [name for name, spec in fields.items() if spec.get("required") and not values.get(name)]
+    if missing and not invalid:
+        where = "pathParams" if missing[0] in (inputs.get("pathParams") or {}) else "queryParams"
+        invalid = (f"{where}.{missing[0]}", "required")
     if invalid:
+        parameter, rule = invalid
+        constraint: dict = {"parameter": parameter, "rule": rule}
+        if parameter == "body":
+            message = "This endpoint takes only URL parameters. Omit the request body."
+        elif rule == "undeclared":
+            unknown = sorted({_refused_key(key) for key in values.keys() - fields.keys()})
+            accepted = sorted(fields)
+            constraint.update(undeclared=unknown, accepted=accepted)
+            if missing:
+                constraint["missing"] = missing
+            message = f"Undeclared query parameters: {', '.join(unknown)}. Accepted: {', '.join(accepted)}."
+        elif rule == "required":
+            constraint["missing"] = missing
+            message = f"Missing required URL parameters: {', '.join(missing)}."
+        elif rule == "enum":
+            allowed = fields[parameter.partition(".")[2]]["enum"]
+            constraint["allowed"] = allowed
+            message = f"{parameter} {params.enum_reason(allowed)}."
+        else:
+            message = f"{parameter} must be sent once."
         raise ResolutionFailed(
-            "catalog_parameter_invalid", status_code=400, parameter=invalid[0], rule=invalid[1],
+            "catalog_parameter_invalid", status_code=400, parameter=parameter, rule=rule,
             detail={"error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "message": "Use only the declared query parameters and allowed values, once each; "
-                               "include required parameters and omit the request body."},
+                    "message": message, "constraint": constraint},
         )
 
 
@@ -1577,7 +1607,7 @@ def _parameter_refused(ep: dict, parameter: str, rule: str, reason: str) -> Reso
     return ResolutionFailed(
         "catalog_parameter_invalid", status_code=400, rule=rule, detail={
             "error": "catalog_parameter_invalid", "endpoint_id": ep["id"], "parameter": parameter,
-            "message": f"{ep['id']}: {parameter} {reason}. Nothing was charged.",
+            "rule": rule, "message": f"{ep['id']}: {parameter} {reason}. Nothing was charged.",
         },
     )
 
@@ -1595,7 +1625,7 @@ def _query_refusal(ep: dict, query: QueryValues) -> tuple[str, str, str] | None:
     for name, values in sent.items():
         location, spec = declared.get(name, (None, None))
         if isinstance(spec, dict) and (
-                found := params.check(spec, values[0] if len(values) == 1 else values, text=True)):
+                found := params.check(spec, values[0] if len(values) == 1 else values, text=True, enum_examples=True)):
             return f"{location}.{name}", *found
     return None
 
@@ -1680,7 +1710,7 @@ def _body_refusal(ep: dict, body: bytes) -> tuple[str, str, str] | None:
         except (ValueError, UnicodeDecodeError, RecursionError):
             return None
         if whole is not None:
-            found = params.check(whole, parsed)
+            found = params.check(whole, parsed, enum_examples=True)
             return ("body", *found) if found else None
     tasks = isinstance(parsed, list)
     for index, document in enumerate(parsed if tasks else [parsed]):
@@ -1692,7 +1722,7 @@ def _body_refusal(ep: dict, body: bytes) -> tuple[str, str, str] | None:
             if not isinstance(spec, dict) or not values:
                 continue
             for value in values:
-                if found := params.check(spec, value, text=text):
+                if found := params.check(spec, value, text=text, enum_examples=True):
                     return prefix + name, *found
     return None
 
@@ -1746,6 +1776,7 @@ def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: li
         if isinstance(fields.get(name), dict) and isinstance(fields[name].get("properties"), dict)
     }
     children = {name: props for name, props in children.items() if props}
+    unknown = [_refused_key(key) for key in unknown]
     parts = []
     if unknown:
         parts.append(f"{ep_id} does not take body field{'s' if len(unknown) > 1 else ''} "
@@ -1822,7 +1853,8 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                     invalid = "range"
             if invalid:
                 # Strict JSON types also reject numeric strings and explicit nulls.
-                violation = params.check({**spec, "required": True}, None if invalid == "type" else value)
+                violation = params.check({**spec, "required": True}, None if invalid == "type" else value,
+                                         enum_examples=True)
                 reason = violation[1] if violation else f"must meet the declared {invalid} constraint"
                 raise _parameter_refused(ep, f"body.{name}", invalid, reason)
     for name, spec in fields.items():
@@ -1840,21 +1872,24 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                            or (isinstance(maximum, int) and len(value) > maximum)):
             broken = "range"
         if broken:
-            bounded = isinstance(minimum, int), isinstance(maximum, int)
-            expected = (
-                (f"between {minimum} and {maximum}" if minimum != maximum else f"exactly {minimum}")
-                if bounded == (True, True)
-                else f"at least {minimum}" if bounded[0]
-                else f"at most {maximum}" if bounded[1]
-                else None
-            )
+            if broken == "enum":
+                message = f"Each item in body.{name} {params.enum_reason(allowed)}"
+            elif broken == "range":
+                if isinstance(minimum, int) and isinstance(maximum, int):
+                    expected = f"between {minimum} and {maximum}" if minimum != maximum else f"exactly {minimum}"
+                else:
+                    expected = f"at least {minimum}" if isinstance(minimum, int) else f"at most {maximum}"
+                message = f"{ep['id']} requires {expected} item in body.{name}"
+            else:
+                message = f"{ep['id']} requires an array in body.{name}"
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400, rule=broken, detail={
                     "error": "catalog_parameter_invalid",
                     "endpoint_id": ep["id"],
                     "parameter": f"body.{name}",
-                    "message": (f"{ep['id']} requires {expected} item in body.{name}" if expected
-                                else f"{ep['id']} requires an array in body.{name}"),
+                    "rule": broken,
+                    "message": message,
+                    **({"allowed": allowed} if broken == "enum" else {}),
                 },
             )
         if ep.get("body_allowlist") and isinstance(value, list):
@@ -1865,12 +1900,19 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                     break
                 present = ({field for field, field_value in item.items()
                             if field_value not in (None, "", [])} if isinstance(item, dict) else set())
-                if not set(required_all) <= present or (required_any and not set(required_any) & present):
+                missing = [field for field in required_all if field not in present]
+                needs_any = required_any and not set(required_any) & present
+                if missing or needs_any:
+                    needs = []
+                    if missing:
+                        needs.append(", ".join(missing))
+                    if needs_any:
+                        needs.append("at least one of " + ", ".join(required_any))
                     raise ResolutionFailed(
                         "catalog_parameter_invalid", status_code=400, rule="required", detail={
                             "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
                             "parameter": f"body.{name}.{index}",
-                            "message": f"{ep['id']} requires the declared contact fields in body.{name}.{index}",
+                            "message": f"body.{name}.{index} requires " + " and ".join(needs),
                         },
                     )
 
@@ -1991,13 +2033,14 @@ def _enforce_platform_query(ep: dict, query) -> None:
     inputs = ep.get("input") or {}
     declared = set(inputs.get("queryParams") or {}) | set(inputs.get("pathParams") or {})
     names = [name for name, _ in query.multi_items()] if query is not None else []
-    if any(name not in declared for name in names):
+    if unknown := sorted({_refused_key(name) for name in names if name not in declared}):
         expected = "only " + ", ".join(sorted(declared)) if declared else "no query options"
         raise ResolutionFailed(
             "catalog_parameter_invalid", status_code=400, rule="platform", detail={
                 "error": "catalog_parameter_invalid",
                 "endpoint_id": ep["id"],
                 "parameter": "queryParams",
+                "undeclared": unknown, "accepted": sorted(declared),
                 "expected": expected,
                 "message": f"Platform calls to {ep['id']} take {expected}. "
                            "Connect your own key for other options",
@@ -2308,10 +2351,11 @@ def _one_resource_value(ep: dict, query: QueryValues, refs: list[tuple[str, dict
             supplied.extend(value for key, value in query.items if key == name)
     values = set(supplied)
     if len(values) != 1:
+        fields = dict.fromkeys(f"{param.get('in') or 'queryParams'}.{param['name']}" for _, param in refs)
         raise ResolutionFailed(
             "catalog_parameter_invalid", status_code=400,
             rule="repeat" if values else "required",
-            detail=f"{ep['id']} requires exactly one unambiguous async resource id",
+            detail=f"{ep['id']} requires exactly one unambiguous async resource id in " + " or ".join(fields),
         )
     return values.pop()
 
@@ -2340,31 +2384,34 @@ def _required_resource(ep: dict, query: QueryValues, body: bytes) -> dict:
 
 async def _enforce_platform_async_ownership(
     ep: dict, query: QueryValues, body: bytes, caller: Caller, db: AsyncSession,
-) -> tuple[str | None, tuple[str | None, ...]]:
+) -> tuple[str | None, tuple[str | None, ...], str | None]:
     """Authorize shared-key task/result utilities through the caller org's durable submission.
     Returns (the owning submission when this is its poll, the key slot of the row that authorized
-    the call; empty when nothing had to)."""
+    the call; empty when nothing had to, the call that started the job this reads, when known)."""
     required = _required_resource(ep, query, body)
     resource_slot: tuple[str | None, ...] = ()  # (the owning row's key slot,) when it exists
+    source = None
     if required:
         value = _one_resource_value(
             ep, query,
             [("resource", {"name": required.get("param"), "in": required.get("in")})],
             body,
         )
-        resource_slot = tuple((await db.execute(select(AsyncResourceRecord.key_slot).where(
+        found = (await db.execute(select(AsyncResourceRecord.key_slot, AsyncResourceRecord.source_call_id).where(
             AsyncResourceRecord.org_id == caller.org_id,
             *pinned_tag_predicates(AsyncResourceRecord.tags, caller.membership.pinned_tags),
             AsyncResourceRecord.provider == ep["provider"],
             AsyncResourceRecord.resource_kind == required.get("kind"),
             AsyncResourceRecord.resource_id == value,
-        ))).first() or ())
+        ))).first()
+        if found is not None:
+            resource_slot, source = (found[0],), found[1]
 
     refs = _async_resource_refs(ep)
     if not refs:
         if required and not resource_slot:
             raise _async_resource_denied(caller)
-        return None, resource_slot
+        return None, resource_slot, source
     value = _one_resource_value(ep, query, refs, body)
     candidates = (await db.execute(select(AsyncTaskRecord).where(
         AsyncTaskRecord.org_id == caller.org_id,
@@ -2378,7 +2425,7 @@ async def _enforce_platform_async_ownership(
             if endpoint_id != ep["id"] or frozen_param != current_param:
                 continue
             if kind == "poll" and row.task_id == value:
-                return row.call_id, (row.key_slot, *resource_slot)
+                return row.call_id, (row.key_slot, *resource_slot), row.call_id
             if kind == "fetch":
                 result = (row.descriptor or {}).get("result") or {}
                 same_as_task = (
@@ -2387,10 +2434,20 @@ async def _enforce_platform_async_ownership(
                     == (row.descriptor or {}).get("id_from")
                 )
                 if row.result_id == value or same_as_task:
-                    return None, (row.key_slot, *resource_slot)
+                    return None, (row.key_slot, *resource_slot), row.call_id
     if resource_slot:
-        return None, resource_slot
+        return None, resource_slot, source
     raise _async_resource_denied(caller)
+
+
+async def _job_endpoint(call_id: str, db: AsyncSession) -> str | None:
+    """The catalog row of the call that started a job, from treg's own records of that call."""
+    for column, key in ((AsyncTaskRecord.endpoint_id, AsyncTaskRecord.call_id),
+                        (CallTask.endpoint_id, CallTask.call_id)):
+        found = (await db.execute(select(column).where(key == call_id))).scalar_one_or_none()
+        if found:
+            return found
+    return None
 
 
 async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_id: int,
@@ -2926,7 +2983,7 @@ async def _resolve_catalog_tier(
     # an org that brought its own credential is billed by the provider, not by us. Only a failed
     # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
     cost = _platform_offer(ep, provider, caller.org)
-    async_owner_call_id = None
+    async_owner_call_id = job_call_id = job_endpoint_id = None
     async_owners: tuple[str | None, ...] = ()
     resource_owners: tuple[str | None, ...] = ()
     if cost is not None:
@@ -2964,8 +3021,10 @@ async def _resolve_catalog_tier(
                         "parameter": name, "expected": expected,
                         "message": f"{ep['id']} requires {name}={expected!r}; use the matching catalog tool.",
                     })
-        async_owner_call_id, async_owners = await _enforce_platform_async_ownership(
+        async_owner_call_id, async_owners, job_call_id = await _enforce_platform_async_ownership(
             ep, query, body, caller, db)
+        if job_call_id and ep.get("result_links"):
+            job_endpoint_id = await _job_endpoint(job_call_id, db)
         public_resource_ids, resource_owners = await _enforce_platform_managed_ownership(
             ep, query, body, request_headers, caller, db)
     skip_direct = False
@@ -3006,7 +3065,8 @@ async def _resolve_catalog_tier(
             bindings=oauth_providers.platform_bindings(provider, key_slot),
         )
         return MarketplaceCall(tool=virtual, tier="platform", skip_direct=skip_direct,
-                               async_owner_call_id=async_owner_call_id,
+                               async_owner_call_id=async_owner_call_id, job_call_id=job_call_id,
+                               job_endpoint_id=job_endpoint_id,
                                public_resource_ids=public_resource_ids,
                                probe_lock_id=probe_lock_id,
                                key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{

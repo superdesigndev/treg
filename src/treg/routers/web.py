@@ -229,7 +229,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -3637,7 +3637,6 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/ugc", "ugc.html", "0.8"),
     ("/aigc", "aigc.html", "0.8"),
     ("/aeo", "aeo.html", "0.8"),
-    ("/rankings", "rankings.html", "0.8"),
     ("/rea-growth", "rea-growth.html", "0.8"),
     ("/rea-marketing", "rea-marketing.html", "0.8"),
     ("/rea-seo", "rea-seo.html", "0.8"),
@@ -4052,6 +4051,34 @@ async def ai_ugc_video_skill_md():
 @app.get("/feedback.md", include_in_schema=False)
 async def feedback_md():
     return _serve_md("feedback.md")
+
+
+@app.get("/calling.md", include_in_schema=False)
+async def calling_md():
+    return _serve_md("calling.md")
+
+
+@app.get("/hub.md", include_in_schema=False)
+async def hub_md():
+    """Open to every reader while the hub is on, even when a team list limits it: an agent follows
+    the skill's link without a token, and the page names no team's tools."""
+    if not get_settings().hub_enabled:
+        raise HTTPException(status_code=404, detail="hub.md not served")
+    return _serve_md("hub.md")
+
+
+@app.get("/routing.md", include_in_schema=False)
+async def routing_md():
+    if not routed_discovery_on():
+        raise HTTPException(status_code=404, detail="routing.md not served")
+    return _serve_md("routing.md")
+
+
+@app.get("/agent-payments.md", include_in_schema=False)
+async def agent_payments_md():
+    if not agent_payments.enabled():
+        raise HTTPException(status_code=404, detail="agent-payments.md not served")
+    return _serve_md("agent-payments.md")
 
 
 @app.get("/favicon.svg", include_in_schema=False)

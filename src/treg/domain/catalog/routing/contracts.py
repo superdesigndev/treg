@@ -968,10 +968,17 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
     bad = []
     flags = [(k, "bool") for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "boolean"]
     days = [(k, "YYYY-MM-DD date") for k, spec in (contract.filters or {}).items() if (spec or {}).get("format") == "date"]
-    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days]:
+    # A closed (or strict) filter's value outside its declared values asks nothing the providers can
+    # answer: without this the parameter check's `log` mode let `platform: twitter` pass unread.
+    picks = [(k, "one of " + ", ".join(map(str, spec["enum"]))) for k, spec in (contract.filters or {}).items()
+             if ((spec or {}).get("strict") or (spec or {}).get("closed")) and isinstance((spec or {}).get("enum"), list)]
+    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days, *picks]:
         v = given.get(k)
         spec = contract.identity_specs.get(k) or {}
-        if kind == "bool":
+        if (k, kind) in picks:
+            # Exact, as the parameter check reads an enum: `X` is refused here as it is there
+            wrong = _sent(v) and v not in contract.filters[k]["enum"]
+        elif kind == "bool":
             wrong = v is not None and not isinstance(v, bool)
         elif (k, kind) in days:
             wrong = v not in (None, "") and not _is_day(v)

@@ -381,3 +381,48 @@ def test_a_bare_linkedin_slug_input_must_be_marked(spec, platform, flagged):
     row = {"id": "demo.x", "platform": platform, "input": {"body": {"identifier": spec}}}
     expected = ["demo.x: parameter identifier takes a bare LinkedIn profile slug; mark it linkedin: true"]
     assert validator.linkedin_mark_errors(row) == (expected if flagged else [])
+
+
+def test_an_async_people_rows_poll_and_result_rows_are_people_rows_too():
+    cat = cs.load()
+    assert validator.people_job_errors(cat) == []
+    submit = next(e for e in cat.by_id.values()
+                  if e["people_data"] and (e.get("async") or {}).get("poll", {}).get("endpoint"))
+    poll_id = submit["async"]["poll"]["endpoint"]
+    by_id = {**cat.by_id, poll_id: {**cat.by_id[poll_id], "people_data": False}}
+    assert f"{poll_id}: the poll row of people_data row {submit['id']} must be people_data: true" in \
+        validator.people_job_errors(dataclasses.replace(cat, by_id=by_id))
+
+
+def test_a_people_row_may_not_be_relayed_from_disk():
+    cat = cs.load()
+    row = next(e for e in cat.by_id.values() if e["people_data"] and not e.get("async"))
+    by_id = {**cat.by_id, row["id"]: {**row, "spooled_response": True}}
+    assert validator.people_job_errors(dataclasses.replace(cat, by_id=by_id)) == [
+        f"{row['id']}: a people_data row cannot declare spooled_response"]
+
+
+def test_result_links_are_read_only_on_a_people_row_and_name_a_people_reader():
+    cat = cs.load()
+    jobs = cat.by_id["companyenrich.jobs.get"]
+    rule = {"paths": ["resultsUrl"], "read_with": "companyenrich.people.search.async.results"}
+    by_id = {**cat.by_id, jobs["id"]: {**jobs, "result_links": rule}}
+    assert validator.result_link_errors(dataclasses.replace(cat, by_id=by_id)) == []
+    wrong = {**rule, "read_with": "companyenrich.companies.enrich.bulk.results"}
+    by_id = {**cat.by_id, jobs["id"]: {**jobs, "people_data": False, "result_links": wrong}}
+    assert validator.result_link_errors(dataclasses.replace(cat, by_id=by_id)) == [
+        f"{jobs['id']}: result_links is read only on a people_data row",
+        f"{jobs['id']}: result_links.read_with must name a people_data row of companyenrich, "
+        "not companyenrich.companies.enrich.bulk.results"]
+
+
+@pytest.mark.parametrize("rule, error", [
+    ({"paths": ["resultsUrl", "rawResultsUrl"]}, None),
+    ({"paths": ["missingUrl"]}, "result_links path 'missingUrl' holds no text in the example answer"),
+    ({"paths": []}, "result_links needs paths"),
+    ({"paths": ["resultsUrl"], "other": 1}, "result_links needs paths"),
+])
+def test_result_links_paths_must_hold_text_in_the_example(rule, error):
+    errors: list[str] = []
+    validator.check_result_links(rule, "row", "examples/companyenrich.jobs.get.json", errors)
+    assert (errors == []) if error is None else any(error in e for e in errors)

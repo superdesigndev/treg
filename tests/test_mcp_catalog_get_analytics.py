@@ -9,16 +9,18 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import event
 
-from conftest import mcp_text_result, seed_teams, verified_signup
+from conftest import OUTPUT_AA as AA, mcp_text_result, seed_teams, verified_signup
+from test_catalog_find import _abstain
 from test_mcp_directory import _rpc, paired_mcp_session
 
 from treg import analytics, mcp
 from treg.api import app
-from treg.application import search_experiment
+from treg.application import output_experiments
+from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.identity import mcp_oauth, session
-from treg.infra import db
+from treg.infra import db, judge as judge_infra
 from treg.models import HubListing, HubTool
 from treg.routers import catalog as catalog_routes
 from treg.timeutil import utcnow_naive
@@ -79,6 +81,8 @@ async def _warm_catalog(clients, endpoint_id):
 @pytest.mark.parametrize("endpoint_id,alternative", [(DIRECT_ID, False), (CHILD_ID, True)])
 async def test_direct_catalog_get(clients, posthog_events, path, source, endpoint_id, alternative):
     token = clients.headers["X-Treg-Token"]
+    (team,) = (await clients.get("/orgs")).json()
+    team_slug = team["slug"]
     await _warm_catalog(clients, endpoint_id)
     async with paired_mcp_session() as client:
         legacy, structured = await _get(client, token, endpoint_id, path=path)
@@ -95,13 +99,13 @@ async def test_direct_catalog_get(clients, posthog_events, path, source, endpoin
     for captured, host in zip(events, (None, MODERN_NAME[:64]), strict=True):
         props = captured["properties"].copy()
         assert props.pop("$lib") == "treg-server"
-        for key in ("$groups", "build", "archive_config"):
+        for key in ("build", "archive_config"):
             props.pop(key, None)
         duration = props.pop("duration_ms")
         assert type(duration) is int and duration >= 0
         assert props == {
             "source": source, "mcp_client": host, "mcp_user_agent": LEGACY_UA[:100],
-            "mcp_caller": search_experiment.caller_key(token),
+            "mcp_caller": caller_key(token), "team": team_slug, "session": None,
             "$process_person_profile": False, "$geoip_disable": True,
             "auth_kind": "identity", "outcome": "ok", "status_code": 200,
             "endpoint_id": endpoint_id, "capability": ep["capability"], "provider": ep["provider"],
@@ -206,8 +210,8 @@ async def test_hidden_catalog_get_keeps_signed_in_attribution(clients, posthog_e
     assert mcp._DIRECTORY_HIDDEN_NOTE in out["error"]
     (captured,) = await posthog_events(EVENT)
     props = captured["properties"]
-    assert captured["distinct_id"] == search_experiment.caller_key(token)
-    assert props["$groups"] == {"team": team["slug"]}
+    assert captured["distinct_id"] == caller_key(token)
+    assert props["team"] == team["slug"] and "$groups" not in props
     assert props["auth_kind"] == "identity" and props["mcp_user_agent"] == LEGACY_UA[:100]
     assert props["outcome"] == "hidden" and props["status_code"] is None
     assert props["source"] == "claude-connector" and props["endpoint_id"] == ep["id"]
@@ -260,7 +264,7 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
         assert created.is_success, created.text
         tokens["token"] = created.json()["secret"]
     token = tokens[auth_kind]
-    expected_group = {"team": account["org"]} if auth_kind in ("identity", "oauth") else None
+    expected_team = account["org"] if auth_kind in ("identity", "oauth") else None
     settings = get_settings()
     http_calls, statements = [], []
     original_send = httpx.AsyncClient.send
@@ -297,6 +301,7 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
                         without_capture.setattr(mcp, "_capture_catalog_get", lambda *args, **kwargs: None)
                         baseline = await measured_lookup()
                     assert await measured_lookup() == baseline
+                monkeypatch.setattr(settings, "output_experiments", AA)   # dealing the arms reads nothing either
                 assert await measured_lookup() == baseline
                 assert http_calls == ([] if auth_kind == "anonymous" else [("localhost", "/mcp/")])
                 if auth_kind == "oauth":
@@ -304,24 +309,25 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
             finally:
                 for engine in engines:
                     event.remove(engine, "before_cursor_execute", record_sql)
-        monkeypatch.setattr(settings, "search_experiment", "shadow")
-        monkeypatch.setattr(settings, "typesafe_api_key", "unused-with-no-candidates")
+        monkeypatch.setattr(settings, "search_experiment", "v2")
+        monkeypatch.setattr(settings, "typesafe_api_key", "test-key")
+        monkeypatch.setattr(judge_infra, "judge", _abstain)
         query = "zzqqxxvvttrr"
         assert not store.candidates(query, store.load(), 1)
-        if auth_kind == "anonymous":
-            await mcp._catalog_search_impl(query, 1, surface=mcp._TEAM_SURFACE)
-        else:
+        if auth_kind != "anonymous":
             await _tool(client, "/mcp/", token, "catalog_search", {"query": query}, modern=True)
 
     (lookup,) = await posthog_events(EVENT)
-    (search,) = await posthog_events("catalog_search_judged")
-    assert lookup["distinct_id"] == search["distinct_id"] == (search_experiment.caller_key(token) or "anonymous")
+    searches = await posthog_events("catalog_search_called")
+    assert [search["distinct_id"] for search in searches] == ([] if auth_kind == "anonymous" else [lookup["distinct_id"]])
+    dealt = output_experiments.properties(output_experiments.arms(token))
+    assert dealt == ({} if auth_kind == "anonymous" else {"exp_aa": dealt.get("exp_aa")}) and None not in dealt.values()
+    assert {k: v for k, v in lookup["properties"].items() if k.startswith("exp_")} == dealt
+    assert all({k: v for k, v in search["properties"].items() if k.startswith("exp_")} == dealt for search in searches)
+    assert lookup["distinct_id"] == (caller_key(token) or "anonymous")
     props = lookup["properties"]
     assert props["auth_kind"] == auth_kind
-    if expected_group is None:
-        assert "$groups" not in props
-    else:
-        assert props["$groups"] == expected_group
+    assert props["team"] == expected_team and "$groups" not in props
     if auth_kind == "anonymous":
         assert props["mcp_client"] is None and props["mcp_user_agent"] is None
 
@@ -334,7 +340,7 @@ async def test_catalog_get_reuses_personalized_team_header(clients, posthog_even
         out, _ = await _get(client, token, "crawl4ai.watch.list")
     assert out["endpoint"]["your_values"]
     props = await _props(posthog_events)
-    assert props["$groups"] == {"team": account["org"]}
+    assert props["team"] == account["org"]
 
 
 @pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
@@ -391,5 +397,4 @@ async def test_catalog_get_captures_error_when_lookup_raises(clients, monkeypatc
     assert props["endpoint_id"] == CHILD_ID
     assert props["response_bytes"] is None
     assert type(props["duration_ms"]) is int and props["duration_ms"] >= 0
-    if stage == "client_get":
-        assert props["$groups"] == {"team": account["org"]}
+    assert props["team"] == (account["org"] if stage == "answer" else None)

@@ -62,6 +62,10 @@ CAPABILITY = {
     "facebook-page-posts": "facebook.user.posts",
     "facebook-post": "facebook.post.detail",
     "facebook-profile": "facebook.user.profile",
+    "g2-category": "g2.category.products",
+    "g2-product": "g2.product.detail",
+    "g2-reviews": "g2.product.reviews",
+    "g2-search": "g2.search.products",
     "github-file": "github.repo.files",
     "github-issues": "github.repo.issues",
     "github-repo": "github.repo.profile",
@@ -302,6 +306,40 @@ TEXT: dict[str, dict] = {
         "summary": "Get one public Facebook profile or page: name, category, intro, followers, contact details, "
                    "rating and verified badge.",
         "input": {"profile": "the name after facebook.com/, a profile.php?id= number, or the URL"},
+    },
+    "g2-category": {
+        "summary": "List the software products G2 ranks in one category, with position, star rating, review "
+                   "count, price range and logo.",
+        "note": "Returns at most 15 products, page one of the category. A parent category (sales-tools) lists "
+                "subcategories, not products, and gives no rows.",
+        "input": {"category": "the category's G2 slug (crm) or its URL",
+                  "order": "g2_score (G2's own ranking), popular (Most Popular) or top_shelf (highest "
+                           "satisfaction first)",
+                  "limit": "keeps the first N, at most 15"},
+    },
+    "g2-product": {
+        "summary": "Get one software product's G2 overview: star rating, review count, categories, pricing "
+                   "plans, G2's top pros and cons, vendor and logo.",
+        "note": "Numbers come from G2's structured data. Some products list fewer pricing plans there than on "
+                "the page.",
+        "input": {"product": "the product's G2 slug (slack) or any G2 product URL"},
+    },
+    "g2-reviews": {
+        "summary": "List a software product's G2 reviews with star rating, title, full text, reviewer role, "
+                   "company size and date.",
+        "note": "The liked and disliked fields read 'Show More' instead of the reviewer's text; the full text "
+                "is in `text`. Returns at most 50 reviews, at most 40 with one star level.",
+        "input": {"product": "the product's G2 slug (hubspot-sales-hub) or a G2 product URL",
+                  "order": "sorts the first 10: most_recent, highest_rated, lowest_rated or most_helpful",
+                  "stars": "1 to 5 keeps one star level (5 = 4.5 to 5 stars); all keeps every level",
+                  "limit": "at most 50; past the first 10, more come from other orders and star levels, "
+                           "repeats removed"},
+    },
+    "g2-search": {
+        "summary": "Search G2 for software products and service providers, in G2's order, with vendor, star "
+                   "rating, review count, category and description.",
+        "note": "G2 drops some characters from a search: C++ searches for c, AT&T for att.",
+        "input": {"query": "the search text (crm)", "limit": "at most 100"},
     },
     "github-file": {
         "summary": "Read files from a public GitHub repository, one file or every file under a folder, with path, "

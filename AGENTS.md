@@ -29,7 +29,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of out-of-credit answers on one own key for one
    endpoint, treg answers that key's next calls there itself with a typed 402, before sending. The
    people opt-out refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`,
-   [suppression](docs/context/architecture/suppression.md)). Their exact conditions live in
+   [suppression](docs/context/architecture/suppression.md)); an answer on such a tool is checked
+   too (rule 4). Their exact conditions live in
    [proxy-model](docs/context/architecture/proxy-model.md). An operator's exact org/endpoint call
    allowance applies to every credential tier and counts admitted logical calls, not money
    ([org-endpoint-quota](docs/context/architecture/org-endpoint-quota.md)).
@@ -65,12 +66,23 @@ Everything else in this file is guidance; these are the contract, and they win o
      `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
      is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.
+   - On a `people_data` row, only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce`: an answer
+     naming someone on the people opt-out list is changed or withheld before a caller, replay or
+     archive sees it. A listed row in a list of people is removed, every other byte as sent, and
+     `X-Treg-Opted-Out-Rows` counts them. Any other case is withheld whole (451 `opted_out_answer`,
+     or a typed 502/503) and the hold is released. A job's direct result link (`result_links`)
+     becomes a note unless a known non-people row started it. A changed answer costs the normal
+     price; no total or paging key is rewritten. An own-key answer there is read whole up to 8 MiB.
+     Overflow answers, hub script output and async results are checked; a withheld child ends a
+     routed call, free; an uncharged job is released
+     ([suppression](docs/context/architecture/suppression.md)).
    - An answer treg must read for settlement or ownership evidence is read whole up to a bound; one
      past it fails uncharged, never a successful prefix.
    - Routed endpoints and overflow wrap a child's answer and say so; they never alter it. They are
      the only two cases where treg chooses a provider. Routing headers live in
      [catalog](docs/context/architecture/catalog.md).
-   - `/table/`, `/tasks/{call_id}` and the people opt-out check never change what `/call/` returns.
+   - `/table/` and `/tasks/{call_id}` never change what `/call/` returns; only enforce mode's
+     people opt-out check does, as above.
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
@@ -90,8 +102,10 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
   `src/treg/*` sources in frontmatter; `docs/context/README.md` is the generated index and the
   start. Read the fragment before changing an area (the `tools-registry-context` skill in
   `.agents/skills/` loads it).
-- **Before pushing:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` maps changed
-  sources to fragments. Update them and commit the docs **in the same commit as the code**.
+- **Before pushing:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` lists the
+  fragments naming the sources you changed. Fix what your change made false, in the same commit.
+  Add a sentence only if the next person would otherwise change the code wrongly; code and tests
+  show the rest.
 - **Agent-facing files are the product's front door**, not documentation: `src/treg/web/llms.txt`
   and `src/treg/web/skill.md` (installed into every agent by `install.sh`). They, `README.md` and
   this file must agree on how treg works; a behavior change asks whether all four move.
@@ -257,10 +271,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 - **A catalog data PR is a few rows and a PR body.** Cache admission, comparison declarations,
   adapters and contracts are rows in `src/treg/catalog/`; each declaration carries a one-line
   reason and nothing more. The evidence (traffic, byte sizes, change observations, bodies read)
-  goes in the PR body, never into a fragment or a comment. A fragment moves only when a mechanism
-  changes; `drift.sh` naming one is a prompt to check it, not an obligation to write. No dated
-  per-provider sections in `docs/context/architecture/catalog.md`: a provider's quirk lives on
-  its row, in the most specific note. A tool that takes or returns a person's data says
+  goes in the PR body, never into a fragment or a comment. No dated per-provider sections in
+  `docs/context/architecture/catalog.md`: a provider's quirk lives on its row, in the most
+  specific note. A tool that takes or returns a person's data says
   `people_data` (on the row, or on its capability). Write and review every summary and note against
   `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test

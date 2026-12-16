@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-MAX_BYTES = 32768
+MAX_BYTES = 262144
 MAX_RULES = 200
 MAX_RULES_PER_CAPABILITY = 50
 MAX_HOPS = 50

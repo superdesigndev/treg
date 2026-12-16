@@ -2586,9 +2586,8 @@ async def test_cache_reports_miss_hit_bypass_and_lookup_failure(clients, serve, 
     assert props[1]["cache_window_s"] == 3600
     for p in props:
         assert p["cache_lookup_ms"] >= 0
-        assert p["cache_comparison_mode"] == "json"
-        assert p["cache_ttl_policy"] == "adaptive"
-        assert not any(k in p for k in ("key_hash", "volatile_paths", "body", "request_headers"))
+        assert not any(k in p for k in ("key_hash", "volatile_paths", "body", "request_headers",
+                                        "cache_comparison_mode", "cache_ttl_policy", "cache_rollout_percent"))
 
 
 @pytest.mark.parametrize("learned,cap,wanted,age,window,outcome", [
