@@ -288,8 +288,9 @@ idempotent replay, a task record or the archive sees it:
   for identity. Where the archive does not (recording off, a licence or row kind it may not store,
   a team's opt-out), the answer is held whatever its type, up to the larger of
   `archive_max_body_bytes` and `_TASK_ANSWER_MAX` when it names a task: a Graph page is JSON its
-  client reads whole anyway, so holding it costs only the time to the last byte. A clean held
-  answer goes out as it came, compressed bytes and `Content-Encoding` alike. Recording is gated
+  client reads whole anyway, so holding it costs only the time to the last byte. A read keeps
+  the caller's gzip or deflate there (relay rule 3 above); an action asks for identity. A clean
+  held answer goes out as it came, compressed bytes and `Content-Encoding` alike. Recording is gated
   exactly as before and stores an own-key answer as received, which is safe because an answer
   quoting the team's own credential is never recorded (`_echoes_own_credential`);
 - an archive hit, masked where it is materialized with the call's spellings and treg's own for
