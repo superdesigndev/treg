@@ -1581,6 +1581,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "blog_job_hunt_agent",
+    "path": "/blog/job-hunt-agent"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "blog_work_email_finding_bench",
     "path": "/blog/work-email-finding-bench"
   },

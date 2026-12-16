@@ -3616,6 +3616,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/blog", "", "0.7"),
     ("/blog/work-email-finding-bench", "", "0.6"),
     ("/blog/jobspipe-and-treg", "", "0.6"),
+    ("/blog/job-hunt-agent", "", "0.6"),
     ("/blog/people-search-bench", "", "0.6"),
     ("/blog/security-incident-2026-10-23", "", "0.6"),
     ("/vendor-listing", "vendor-listing.md", "0.5"),
@@ -4755,6 +4756,14 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Give your agent 1B+ contacts. The destination the launch film points at."),
 ]
 
+# How-to guides under /blog/, each built on a custom workflow skill in `examples/skills/` (not one of
+# treg's official skills). Not launches, which stay in `_BLOG_LAUNCHES`. Newest first.
+_BLOG_HOWTOS: list[tuple[str, str, str, str]] = [
+    # (slug under /blog/, title, date, one-line blurb)
+    ("job-hunt-agent", "How to Build a 24/7 Job Hunt Agent", "2026-12-14",
+     "One skill, six steps: your agent interviews you, finds and scores jobs with Jev, tailors the CV and preps the interview. You submit."),
+]
+
 # Identity/receipt posts: thin announcements that live under /blog/. These are not launches (which
 # have their own top-level routes), but they sit prominently on the /blog index above launches.
 _BLOG_POSTS: list[tuple[str, str, str, str]] = [
@@ -4771,15 +4780,16 @@ _BLOG_POSTS: list[tuple[str, str, str, str]] = [
 ]
 
 
-def _blog_posting_ld(slug: str, base: str) -> dict:
-    """BlogPosting schema for one entry of `_BLOG_POSTS`: a dated, bylined article. The posts are
+def _blog_posting_ld(slug: str, base: str, *, author: tuple[str, str] = (
+        "Jason Zhou", "https://github.com/JayZeeDesign")) -> dict:
+    """BlogPosting schema for one entry of `_BLOG_POSTS` or `_BLOG_HOWTOS`: a dated, bylined article. The posts are
     first-party measurements, and a named author with a visible date is what earns the validation
     click and the AI citation; breadcrumbs alone describe a page, not a piece of writing."""
-    _, title, date, blurb = next(p for p in _BLOG_POSTS if p[0] == slug)
+    _, title, date, blurb = next(p for p in _BLOG_POSTS + _BLOG_HOWTOS if p[0] == slug)
     return {"@context": "https://schema.org", "@type": "BlogPosting", "headline": title,
             "description": blurb, "datePublished": date, "dateModified": date,
             "mainEntityOfPage": f"{base}/blog/{slug}", "url": f"{base}/blog/{slug}",
-            "author": {"@type": "Person", "name": "Jason Zhou", "url": "https://github.com/JayZeeDesign"},
+            "author": {"@type": "Person", "name": author[0], "url": author[1]},
             "publisher": {"@type": "Organization", "name": "treg.to", "url": base + "/"}}
 
 
@@ -4809,6 +4819,14 @@ async def blog_index():
         for slug, title, date, blurb in _BLOG_LAUNCHES
     )
 
+    howto_cards = "".join(
+        f'<a class="pcard" href="/blog/{_esc_html(slug)}">'
+        f'<h3>{_esc_html(title)}</h3>'
+        f'<p>{_esc_html(blurb)}</p>'
+        f'<div class="meta">{_esc_html(date)}</div></a>'
+        for slug, title, date, blurb in _BLOG_HOWTOS
+    )
+
     body = (
         '<main class="wrap"><div class="phead">'
         '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a></div>'
@@ -4818,6 +4836,8 @@ async def blog_index():
         '</div>'
         + (f'<section class="cat"><h2>Posts</h2><div class="grid">{post_cards}</div></section>'
            if _BLOG_POSTS else '')
+        + (f'<section class="cat"><h2>How-to</h2><div class="grid">{howto_cards}</div></section>'
+           if _BLOG_HOWTOS else '')
         + '<section class="cat"><h2>Launches</h2>'
         f'<div class="grid">{launch_cards}</div></section>'
         '</main>'
@@ -4934,6 +4954,28 @@ async def blog_jobspipe_and_treg():
                  "Hiring signals from JobsPipe and people search, emails and company data from treg. "
                  "Prompts for sales, recruiting and job search, with what each run costs.",
                  f"/blog/{slug}", body, ld)
+
+
+@app.get("/blog/job-hunt-agent", include_in_schema=False)
+async def blog_job_hunt_agent():
+    """How-to: the six-step job hunt loop, with one copy box that sets up treg and the job-hunt
+    skill from `examples/skills/job-hunt`. The body is its own HTML file."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    base = get_settings().public_url.rstrip("/")
+    slug = "job-hunt-agent"
+    path = f"/blog/{slug}"
+    title = next(p[1] for p in _BLOG_HOWTOS if p[0] == slug)
+    body = (_WEB_DIR / f"blog-{slug}.html").read_text(encoding="utf-8")
+    ld = [_blog_posting_ld(slug, base, author=("Chia", "https://x.com/withchiay")),
+          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
+        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
+        {"@type": "ListItem", "position": 3, "name": title, "item": base + path}]}]
+    return _page(f"{title} | treg.to",
+                 "An agent that interviews you, finds new jobs every morning, scores them against your "
+                 "profile, tailors your CV and preps the interview. You approve every application.",
+                 path, body, ld)
 
 
 @app.get("/blog/work-email-finding-bench", include_in_schema=False)
