@@ -724,15 +724,15 @@ identities, an agent cannot tell a plausible slug from the intended team.
 Lifecycle rules:
 
 - **Family authority is separate from token provenance.** `OAuthGrant.current_org_id` is the one
-  mutable answer that `_family_org`, listing and refresh read; `OAuthRefresh.org_id` never changes, so
+  mutable answer that `family_org`, listing and refresh read; `OAuthRefresh.org_id` never changes, so
   a retired-token replay is audited against the team that token named. `OAuthGrant.granted_at` is the
   consent time, so rotation never makes an old authorization look new. A refresh racing a move cannot
   revert it.
-- **Live means non-retired and non-expired** (`_refresh_is_live`) for refresh, listing and moves.
+- **Live means non-retired and non-expired** (`refresh_is_live`) for refresh, listing and moves.
 - **A grant dies with the membership it was consented under**; otherwise it would keep minting tokens
   and spring back if the membership were restored.
 - **A rolling deploy cannot strand a family without authority.** An old binary can still issue only
-  `OAuthRefresh` rows, so `_ensure_grant` reconstructs a missing `OAuthGrant` from the oldest refresh
+  `OAuthRefresh` rows, so `ensure_grant` reconstructs a missing `OAuthGrant` from the oldest refresh
   token (concurrency-safe upsert, oldest consent time) before refresh, listing and moves.
 - **Deleting any team in a family's history revokes the whole family.**
   `cascade_delete_org` (`domain/governance/teams.py`) collects families through both

@@ -1762,7 +1762,7 @@ session the hold is then written on, so a database that cannot answer them canno
 either. A holdless $0 call (`_holdless_reserve`) is the exception: it spends nothing, so it is
 admitted and logged as `limit_check_unavailable_admitted`.
 
-`budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
+`budget_policy.effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
 through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `GET`
 (`platform_default_micro` beside it). Nothing is clamped.

@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 
 from ..domain.governance import teams
-from ..domain.identity.access import _is_machine_email, _norm_email
+from ..domain.identity.access import is_machine_email, norm_email
 from ..infra import workos
 from ..infra.db import session_maker
 from ..models import (EnterpriseDirectoryUser, EnterpriseSSO, EnterpriseSSOAudit, EnterpriseSSOBlock, EnterpriseSSOEvent,
@@ -126,8 +126,8 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
             raise EnterpriseSSOError("SSO response is missing identity fields")
         if config.connection_id and config.connection_id != connection:
             raise EnterpriseSSOError("SSO response came from another connection")
-        email = _norm_email(email)
-        if _is_machine_email(email):
+        email = norm_email(email)
+        if is_machine_email(email):
             raise EnterpriseSSOError("machine identity cannot sign in")
         # A manual removal belongs to the team and treg account, not to one WorkOS
         # connection. Check before a replacement connection can create a new identity.
@@ -368,7 +368,7 @@ async def apply_directory_event(event: dict) -> bool:
             idp_id = data.get("idp_id")
             if not all(isinstance(v, str) and v for v in (directory_user_id, email, idp_id)):
                 raise EnterpriseSSOError("directory event is missing identity fields")
-            email = _norm_email(email)
+            email = norm_email(email)
             record = (await db.execute(select(EnterpriseDirectoryUser).where(
                 EnterpriseDirectoryUser.org_id == config.org_id,
                 EnterpriseDirectoryUser.directory_user_id == directory_user_id,
@@ -456,7 +456,7 @@ async def reconcile_directory(org_id: int, directory_id: str, users: list[dict],
         user_id, idp_id, email = item.get("id"), item.get("idp_id"), item.get("email")
         if not all(isinstance(v, str) and v for v in (user_id, idp_id, email)) or user_id in roster:
             raise EnterpriseSSOError("invalid or duplicate directory user")
-        roster[user_id] = (idp_id, _norm_email(email), item.get("state") == "active")
+        roster[user_id] = (idp_id, norm_email(email), item.get("state") == "active")
     if len({idp_id for idp_id, _, _ in roster.values()}) != len(roster):
         raise EnterpriseSSOError("duplicate IdP identity in directory roster")
     async with session_maker() as db:

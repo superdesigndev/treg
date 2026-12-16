@@ -35,7 +35,7 @@ from ..domain.catalog import stats as endpoint_stats
 from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platform_rows,
                       _provider_display, catalog_platform,
                       _platforms_payload)
-from ..domain.identity.access import _user_from_session
+from ..domain.identity.access import user_from_session
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
 from .signup_cookies import _remember_affiliate_click, _remember_referral
 
@@ -3414,7 +3414,7 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         page = _WEB_DIR / _HOME_PAGES[arm]
         if not page.exists():
             return await dashboard(request, treg_session, db)
-        signed_in = bool(treg_session and await _user_from_session(treg_session, db))
+        signed_in = bool(treg_session and await user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
         if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3478,7 +3478,7 @@ async def dashboard(
     an account. Only reachable when `single_user_ok` holds (local sqlite + loopback URL), so this
     can never hand a session to a stranger on a real deploy.
     """
-    signed_in = await _user_from_session(treg_session, db)
+    signed_in = await user_from_session(treg_session, db)
     # A parked authorization resumes here, but ONLY once the user is actually signed in — otherwise
     # this would bounce them back to /oauth/authorize, which would bounce them here again.
     if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -4604,7 +4604,7 @@ async def follower_board_save(
 
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-site request")
-    user = await _user_from_session(treg_session, db) if treg_session else None
+    user = await user_from_session(treg_session, db) if treg_session else None
     if user is None:
         raise HTTPException(status_code=401, detail="sign in to save an analysis")
     try:

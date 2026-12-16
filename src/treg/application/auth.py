@@ -32,21 +32,21 @@ from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
-    _is_machine_email,
-    _membership_by_token,
+    is_machine_email,
+    membership_by_token,
     is_plain_address,
-    _norm_email,
-    _resolve_org,
+    norm_email,
+    resolve_org,
     sso_team_allowed,
-    _user_from_identity_token,
-    _user_from_session,
+    user_from_identity_token,
+    user_from_session,
 )
 from ..domain.identity.mcp_oauth import (
-    _ensure_grant,
-    _family_org,
-    _issue_refresh,
-    _refresh_is_live,
-    _revoke_refresh_family,
+    ensure_grant,
+    family_org,
+    issue_refresh,
+    refresh_is_live,
+    revoke_refresh_family,
 )
 from ..models import Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthRefresh, Org, Tool, User
 from ..timeutil import as_naive as _as_naive
@@ -264,12 +264,12 @@ async def start_email_login(
     email: str, client_ip: str, *, captcha_token: str = "", client: str = "browser",
 ) -> dict:
     """Issue and deliver an email OTP, committing its rate and one-time state atomically."""
-    email = _norm_email(email)
+    email = norm_email(email)
     if not is_plain_address(email):
         raise EmailAuthError("invalid_email")
     if email.endswith("@" + demo_seed.DEMO_DOMAIN):
         raise EmailAuthError("demo_address")
-    if _is_machine_email(email):
+    if is_machine_email(email):
         raise EmailAuthError("machine_identity")
     if signup.blocked_email(email, "otp_start"):  # refuse early: no code, no mail, no rate window
         raise EmailAuthError("blocked_domain")
@@ -318,7 +318,7 @@ async def verify_email_login(
     email: str, code: str, *, entry_surface: str = "", client: str = "browser",
 ) -> VerifiedEmail:
     """Consume an email OTP and return both CLI and browser credentials for the proven identity."""
-    email = _norm_email(email)
+    email = norm_email(email)
     async with database.session_maker() as db:
         # Like approve_cli_login: UPDATE serializes on PostgreSQL and SQLite (where FOR UPDATE is
         # ignored). Keep the lock through the compare and the attempt decrement.
@@ -440,7 +440,7 @@ async def _orgs_brief(user: User, db: AsyncSession, sso_org_id: int | None = Non
 
 async def cli_orgs(session_cookie: str) -> dict:
     async with database.session_maker() as db:
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             return {"email": None, "orgs": []}
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
@@ -452,12 +452,12 @@ async def approve_cli_login(
     session_cookie: str, login_id: str, code: str | None, requested_org: str | None,
 ) -> dict:
     async with _cli_store_session() as db:
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             raise CliPairingError("no_session")
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
         if sso_org_id is not None:
-            requested = await _resolve_org(requested_org or "", db)
+            requested = await resolve_org(requested_org or "", db)
             if requested is None or requested.id != sso_org_id:
                 raise CliPairingError("not_member")
         # The pairing code proves the approver is the same person who ran `treg login` (the code is
@@ -484,7 +484,7 @@ async def approve_cli_login(
         active_org: str | None = None
         default = None
         if requested_org:
-            org = await _resolve_org(requested_org, db)
+            org = await resolve_org(requested_org, db)
             membership = (await db.execute(select(Membership).where(
                 Membership.user_id == user.id,
                 Membership.org_id == org.id,
@@ -516,7 +516,7 @@ async def approve_cli_login(
 
 async def cli_session_email(session_cookie: str) -> str | None:
     async with database.session_maker() as db:
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         return user.email if user else None
 
 
@@ -526,12 +526,12 @@ async def issue_cli_token(
 ) -> dict:
     async with database.session_maker() as db:
         if sso_org_id is not None:
-            scoped_org = await _resolve_org(org_ref, db)
+            scoped_org = await resolve_org(org_ref, db)
             if scoped_org is None or scoped_org.id != sso_org_id:
                 raise IdentityLookupError("sign in separately for this team")
         org_slug = None
         if org_ref:
-            org = await _resolve_org(org_ref, db)
+            org = await resolve_org(org_ref, db)
             if org is not None:
                 membership = (await db.execute(select(Membership).where(
                     Membership.user_id == user_id,
@@ -585,7 +585,7 @@ async def revoke_identity_tokens(user_id: int, *, sso_org_id: int | None = None)
 
 async def end_session(session_cookie: str) -> None:
     """Sign out this one browser session on the server. Its jti is recorded until the cookie's own
-    expiry and `_user_from_session` refuses it from then on, so a copy of the cookie dies with it.
+    expiry and `user_from_session` refuses it from then on, so a copy of the cookie dies with it.
     The user's other sessions and identity keys are untouched; `revoke_identity_tokens` ends those.
     Only a validly signed, unexpired session is recorded, so a caller cannot grow the table."""
     claims = sess.read_session_claims(session_cookie)
@@ -655,7 +655,7 @@ async def _social_identity_proven(
     if turnstile.enabled() and get_settings().turnstile_social:
         async with database.session_maker() as db:
             verified = (await db.execute(select(User.email_verified_at).where(
-                User.email == _norm_email(email)))).scalar_one_or_none()
+                User.email == norm_email(email)))).scalar_one_or_none()
             if verified is None:
                 nonce = crypto.new_token()
                 await ratestore.sweep(db, SOCIAL_CHECK_NS)
@@ -968,9 +968,9 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
     async with database.session_maker() as db:
         membership = None
         if x_treg_token:
-            membership = await _membership_by_token(x_treg_token, db)
+            membership = await membership_by_token(x_treg_token, db)
             user = (await db.get(User, membership.user_id) if membership
-                    else await _user_from_identity_token(x_treg_token, db))
+                    else await user_from_identity_token(x_treg_token, db))
             if user is not None and user.suspended:
                 user = None
             # A team-pinned signed identity credential is the membership's default key. `/auth/me`
@@ -983,7 +983,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
                 and claims.get("exp") is not None
             )
             if membership is None and user is not None and claims and claims.get("org") and not oauth_bridge:
-                org = await _resolve_org(claims["org"], db)
+                org = await resolve_org(claims["org"], db)
                 if org is not None:
                     membership = (await db.execute(select(Membership).where(
                         Membership.user_id == user.id, Membership.org_id == org.id,
@@ -995,7 +995,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
                         await db.commit()
                         managed_keys.touch(key)
         else:
-            user = await _user_from_session(session_cookie, db)
+            user = await user_from_session(session_cookie, db)
         if user is None:
             raise IdentityLookupError
         org_id = None
@@ -1150,7 +1150,7 @@ async def _resolve_oauth_client(client_id: str, db: AsyncSession) -> OAuthClient
     fresh_enough = row is not None and (
         row.kind != "cimd" or (row.refreshed_at is not None and
                                (datetime.now(timezone.utc).replace(tzinfo=None) - row.refreshed_at
-                                ).total_seconds() < mcp_oauth._CIMD_REFRESH_S))
+                                ).total_seconds() < mcp_oauth.CIMD_REFRESH_S))
     if fresh_enough:
         return row
     if not client_id.startswith("https://"):
@@ -1314,7 +1314,7 @@ async def prepare_oauth_authorization(
             )
         granted = _granted_scope(client, _client_resource(client, resource, scope), scope)
 
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             return None
 
@@ -1381,7 +1381,7 @@ async def approve_oauth_authorization(
                 "invalid_request", "PKCE with code_challenge_method=S256 is required",
             )
 
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             raise OAuthServerError("access_denied", "not signed in", status=401)
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
@@ -1453,7 +1453,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
             # Already spent. Either a client retried after a dropped response, or someone else has a
             # copy — indistinguishable from here, so assume the worse one and end the whole family. The
             # cost of being wrong is one sign-in; the cost of the other mistake is somebody's balance.
-            killed = await _revoke_refresh_family(row.family_id, "reuse detected", db)
+            killed = await revoke_refresh_family(row.family_id, "reuse detected", db)
             await db.commit()
             # `CallRecord` has no column for the family or the kill count; audit drops unknown
             # telemetry keys with a warning on every occurrence, so they go to the log instead.
@@ -1467,7 +1467,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
                 "this refresh token was already used — the grant has been revoked, sign in again",
             )
 
-        if not _refresh_is_live(row):
+        if not refresh_is_live(row):
             raise OAuthServerError("invalid_grant", "refresh token expired")
         if client_id and client_id != row.client_id:
             raise OAuthServerError("invalid_grant", "refresh token was issued to a different client")
@@ -1481,7 +1481,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
             raise OAuthServerError(
                 "invalid_grant", "the account behind this grant is no longer active",
             )
-        live_org_id = await _family_org(row.family_id, db) or row.org_id
+        live_org_id = await family_org(row.family_id, db) or row.org_id
         org = await db.get(Org, live_org_id)
         if org is None or org.suspended:
             raise OAuthServerError(
@@ -1492,7 +1492,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
         # grant would spring back to life - with no new consent - the day the membership was restored.
         still_in = (await db.execute(select(Membership).where(
             Membership.user_id == row.user_id, Membership.org_id == live_org_id))).scalar_one_or_none()
-        grant = await _ensure_grant(row.family_id, db)
+        grant = await ensure_grant(row.family_id, db)
         sso_org_id = grant.sso_org_id if grant is not None else None
         if still_in is None and mcp_oauth.is_sheets_resource(row.resource):
             # A Sheets grant is the person's, across their teams: losing the DEFAULT team moves the
@@ -1507,21 +1507,21 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
                 live_org_id = still_in.org_id
                 org = await db.get(Org, live_org_id)
         if still_in is None:
-            await _revoke_refresh_family(row.family_id, "membership ended", db)
+            await revoke_refresh_family(row.family_id, "membership ended", db)
             await db.commit()
             raise OAuthServerError(
                 "invalid_grant",
                 "the account behind this grant is no longer a member of its team — sign in again",
             )
         if not await sso_team_allowed(db, still_in, sso_org_id):
-            await _revoke_refresh_family(row.family_id, "SSO policy", db)
+            await revoke_refresh_family(row.family_id, "SSO policy", db)
             await db.commit()
             raise OAuthServerError("invalid_grant", "sign in through this team's SSO again")
 
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         row.retired_at, row.retired_reason = now, "rotated"
         db.add(row)
-        replacement = await _issue_refresh(family_id=row.family_id, client_id=row.client_id,
+        replacement = await issue_refresh(family_id=row.family_id, client_id=row.client_id,
                                            user_id=row.user_id, org_id=live_org_id,
                                            resource=row.resource, scope=row.scope, db=db)
         access = mcp_oauth.make_access_token(
@@ -1595,7 +1595,7 @@ async def exchange_oauth_token(
             # It reads the identity once and keeps its own session: no grant is left behind.
             return {"access_token": token, "token_type": "Bearer",
                     "expires_in": mcp_oauth.ACCESS_TTL_SECONDS, "scope": row.scope}
-        refresh = await _issue_refresh(family_id=_secrets.token_urlsafe(16), client_id=row.client_id,
+        refresh = await issue_refresh(family_id=_secrets.token_urlsafe(16), client_id=row.client_id,
                                        user_id=row.user_id, org_id=row.org_id, resource=row.resource,
                                        scope=row.scope, db=db, sso_org_id=row.sso_org_id)
         await db.commit()
@@ -1632,7 +1632,7 @@ async def revoke_oauth_token(token: str) -> None:
             row = (await db.execute(select(OAuthRefresh).where(
                 OAuthRefresh.token_hash == crypto.hash_token(token)))).scalar_one_or_none()
             if row is not None:
-                await _revoke_refresh_family(row.family_id, "revoked by client", db)
+                await revoke_refresh_family(row.family_id, "revoked by client", db)
                 await db.commit()
 
 
@@ -1641,7 +1641,7 @@ async def list_oauth_grants(user_id: int) -> list[dict]:
         rows = (await db.execute(select(OAuthRefresh).where(
             OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None)
         ).order_by(OAuthRefresh.created_at.desc()))).scalars().all()
-        rows = [row for row in rows if _refresh_is_live(row)]
+        rows = [row for row in rows if refresh_is_live(row)]
         seen: set[str] = set()
         out: list[dict] = []
         for row in rows:                      # one entry per GRANT, not per rotation of its token
@@ -1650,7 +1650,7 @@ async def list_oauth_grants(user_id: int) -> list[dict]:
             seen.add(row.family_id)
             # Listing and refresh must read the SAME family authority. A token row's org_id is immutable
             # issue provenance and may legitimately name the team used before a later move.
-            grant = await _ensure_grant(row.family_id, db)
+            grant = await ensure_grant(row.family_id, db)
             org_id = grant.current_org_id if grant is not None else None
             org = await db.get(Org, org_id) if org_id is not None else None
             client = (await db.execute(select(OAuthClient).where(
@@ -1675,10 +1675,10 @@ async def move_oauth_grant(*, user_id: int, family_id: str, team: str) -> dict:
         rows = (await db.execute(select(OAuthRefresh).where(
             OAuthRefresh.family_id == family_id, OAuthRefresh.user_id == user_id,
             OAuthRefresh.retired_at.is_(None)))).scalars().all()
-        rows = [row for row in rows if _refresh_is_live(row)]
+        rows = [row for row in rows if refresh_is_live(row)]
         if not rows:
             raise OAuthGrantError(f"no live grant {family_id!r} on this account")
-        org = await _resolve_org(team, db)
+        org = await resolve_org(team, db)
         member = (await db.execute(select(Membership).where(
             Membership.user_id == user_id, Membership.org_id == org.id))).scalar_one_or_none() if org else None
         # ONE answer for "no such team" and "a team that isn't yours". Told apart, this route reports
@@ -1691,7 +1691,7 @@ async def move_oauth_grant(*, user_id: int, family_id: str, team: str) -> dict:
             )
         # Change only family authority. Token rows are evidence of where each historical bearer was
         # issued and must stay immutable, especially retired rows kept for reuse detection.
-        grant = await _ensure_grant(family_id, db)
+        grant = await ensure_grant(family_id, db)
         if grant is None:  # the live-row check above makes this defensive, not a normal outcome
             raise OAuthGrantError(f"no live grant {family_id!r} on this account")
         if not await sso_team_allowed(db, member, grant.sso_org_id):

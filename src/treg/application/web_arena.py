@@ -18,7 +18,7 @@ from sqlmodel import select
 from ..config import get_settings
 from ..domain import money, web_arena as rules
 from ..domain.catalog.routing.contracts import declared_miss
-from ..domain.catalog.routing.plan import _used_keys, candidates_for, unscoped
+from ..domain.catalog.routing.plan import used_keys, candidates_for, unscoped
 from ..domain.catalog import store as catalog_store
 from ..infra.db import session_maker
 from ..models import LedgerEntry, User, WebArenaRun
@@ -52,7 +52,7 @@ ARENA_EXCLUDED = {"bravesearch.web.search", "bravesearch.web.search.news"}
 
 
 def _supports_result_limit(task: str, endpoint_id: str, adapter) -> bool:
-    return task not in {"search", "news", "papers", "sitemap"} or "limit" in _used_keys(adapter) or (
+    return task not in {"search", "news", "papers", "sitemap"} or "limit" in used_keys(adapter) or (
         task in {"search", "news"} and endpoint_id in FIXED_PAGE_SEARCH) or (
         task == "news" and endpoint_id in NEWS_ENDPOINTS) or (
         task == "papers" and endpoint_id in {"tinyfish.web.search.publications", "serper.google.serp.scholar"}) or (

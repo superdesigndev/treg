@@ -135,7 +135,7 @@ class AnswerResponse(StreamingResponse):
 
 def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
     try:
-        access_policy._require_tool_use(caller, tool)
+        access_policy.require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 

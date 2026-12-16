@@ -1636,7 +1636,7 @@ async def test_cimd_refresh_failure_keeps_the_stale_copy(clients, monkeypatch):
     async with session_maker() as db:
         db.add(OAuthClient(client_id=url, kind="cimd", client_name="Stale copy",
                            redirect_uris=["https://client.test/cb"],
-                           refreshed_at=utcnow_naive() - timedelta(seconds=mcp_oauth._CIMD_REFRESH_S + 60)))
+                           refreshed_at=utcnow_naive() - timedelta(seconds=mcp_oauth.CIMD_REFRESH_S + 60)))
         await db.commit()
 
     async def fetch(client_id):
