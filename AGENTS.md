@@ -42,9 +42,11 @@ Everything else in this file is guidance; these are the contract, and they win o
    (chain or facilitator) I/O is in flight. Keep `reserve` and `settle` separate; read archive
    pointers, close the session, then fetch bytes; verify or settle a payment, then open the session;
    end the transaction before a credential is opened or sealed.
-4. Plain `/call/` faithfully relays the caller's request and the upstream's answer. Never model
-   an upstream API. Only the changes below are allowed. Name new cases here and document their
-   rules, bounds and switches in [proxy-model](docs/context/architecture/proxy-model.md).
+4. Plain `/call/` is a faithful relay of the caller's real request and the upstream's real answer.
+   Never add upstream-specific modeling. Every change treg makes is one of the cases below; each
+   case's exact rules, bounds and switches live in
+   [proxy-model](docs/context/architecture/proxy-model.md), and a new case goes there and is named
+   here.
    - To the request: the injected credential (on treg's shared key, one of treg's accounts for the
      provider, among those serving the endpoint and fixed for anything that account created; with companions such as Meta's
      `appsecret_proof` or a credential path segment); transport headers including `Accept-Encoding`
