@@ -193,7 +193,8 @@ between keep and high is folded to its first few providers, with `children_hidde
 so "4 of 30 providers" adds up to the vendor count the judge saw. An endpoint unit at or over keep
 is its own row (`fit_from: endpoint`); a member judged on its own keeps its own fit and is left out
 under keep. A name's page (`name_page`) is unjudged. Measured success is read by the route's
-`EndpointObservationReader` only for strong or closest answers, after the judge.
+`EndpointObservationReader` only for strong or closest answers and an agent's platform name, after
+the judge.
 
 **Events.** The first `candidates` event is the lexical recall, sent before embedding; a second
 carries the fused units when the vector changes them. `judged` adds `reason`, `platform: {choice,
@@ -222,8 +223,14 @@ ranker and runs nothing here. The values of the retired search experiment (`shad
 - A judged answer keeps its best `page_groups(limit)` jobs; the page deals rows round-robin across
   groups up to `limit`, then lays them out job by job. Inside a job, members the judge rated at or
   over high on their own lead, then evidence order. A routed parent (`store.routed_parent`) leads
-  its job when `routed_discovery` is on (strong and closest only). A listed hub tool whose
-  capability is a kept job joins that group; none joins an empty page.
+  its job when `routed_discovery` is on (strong, closest and a platform's name). A listed hub tool
+  whose capability is a kept job joins that group; none joins an empty page.
+- A platform's name is laid out the same way (`platform_groups`): its jobs by observed calls, then
+  by sellers, over every platform the name matches (calls, not teams: `EndpointDayStat` names no
+  team, so one heavy team can move a job). `_kept` takes jobs past `page_groups` while rows
+  are left empty, since many platforms sell most jobs through one vendor, and uncatalogued endpoints
+  only once the jobs run out. A provider's or product's name lists what it offers, with no routed
+  row: the caller already chose.
 - Rows carry `job` and, on a job's first row, `more_providers` (folded plus cut); `score` is null;
   `jobs` lists the page's jobs with vendor counts and rows shown.
 - Verdicts: `strong`, `closest` and `name` with a `hint` saying only what to do next (`catalog_get`

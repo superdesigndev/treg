@@ -4,9 +4,13 @@ the lexical page), the switch, the per-caller judge cap, and what each search re
 """
 from __future__ import annotations
 
+import dataclasses
+from collections import Counter
+
 from sqlmodel import select
 
 from tests.test_catalog_find import _abstain, _fake_v2, _on
+from tests.test_find_recall import _cat
 from tests.test_mcp import _rpc, mcp_session
 from treg import audit
 from treg import mcp as _mcp
@@ -215,10 +219,90 @@ async def test_a_name_answers_with_what_it_offers(clients, monkeypatch):
     monkeypatch.setattr(judge_infra, "judge", _fake_v2({}, name=0.95, plat=("none", 0.2)))
     out = await _search("hunter", limit=6)
     assert out["verdict"] == "name" and out["count"] == 6
-    assert all(r["provider"] == "hunter" and r["score"] is None for r in out["results"])
+    assert all(r["provider"] == "hunter" and r["score"] is None for r in out["results"])   # no routed row: the caller chose
     assert len(out["jobs"]) >= 2 and all(j["providers"] == 1 for j in out["jobs"]) and "search by the job" in out["hint"]
     logs, _ = await _rows()
     assert logs[0].verdict == "name" and all(o == "name" for _, o, _ in logs[0].shown)
+
+
+class _Calls:
+    """An observation reader that has seen `calls` per endpoint id."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    async def get_many(self, ids):
+        return {i: {"samples": self.calls[i], "decided": self.calls[i], "ok_rate": 1.0} for i in ids if i in self.calls}
+
+
+async def test_a_platform_name_is_laid_out_by_job_the_most_called_first(clients, monkeypatch):
+    _v2(monkeypatch)
+    monkeypatch.setattr(judge_infra, "judge", _fake_v2({}, name=0.95, plat=("companies", 0.9)))
+    cat = catalog_store.load()
+    ix = fr.index(cat)
+
+    def members(cap):
+        return ix.units[ix.job_pos[cap]].members
+    similar, news = members("companies.similar"), members("companies.news")
+    monkeypatch.setattr(_mcp, "_endpoint_observation_reader", _Calls({similar[-1]: 900, news[-1]: 500}))
+    sellers = Counter()
+    for cap, i in ix.job_pos.items():
+        if ix.units[i].platform == "companies" and cap not in ("companies.similar", "companies.news"):
+            sellers[cap] = len({cat.by_id[m]["provider"] for m in members(cap) if catalog_store.browsable(cat.by_id[m])})
+    (third, _), (fourth, _) = sellers.most_common(2)
+    for q in ("companies", "company"):
+        out = await _search(q, limit=8)
+        rows = out["results"]
+        assert out["verdict"] == "name" and len(rows) == 8
+        # the two called jobs, then the two with the most sellers; no job crowds out the others
+        jobs = ["companies.similar", "companies.news", third, fourth]
+        assert [(j["capability"], j["shown"]) for j in out["jobs"]] == [(cap, 1) for cap in jobs]
+        assert [r["endpoint_id"] for r in rows[::2]] == [f"treg.{cap}" for cap in jobs]
+        assert [r["job"] for r in rows[1::2]] == jobs and rows[1]["endpoint_id"] == similar[-1]   # the measured vendor
+        assert rows[0]["more_providers"] == len({cat.by_id[m]["provider"] for m in similar}) - 1
+    monkeypatch.setattr(get_settings(), "routed_discovery", "off")
+    out = await _search("companies", limit=8)
+    assert not any(r["endpoint_id"].startswith("treg.") for r in out["results"]) and len(out["jobs"]) == 4
+    logs, _ = await _rows()
+    assert logs[0].verdict == "name" and len(logs[0].shown) == 8
+
+
+async def test_only_an_agent_gets_a_platform_name_by_job():
+    """`/catalog/find` draws a platform name as platform cards and keeps its rows."""
+    cat = _cat()
+    hit = fr.name_of("tiktok", fr.build(cat))
+    for agent, rows in ((False, find.name_page(hit, cat)),
+                        (True, [r["ep"] for g in find.platform_groups(hit, cat, {}) for r in g.rows])):
+        found = _found(find.NAME, [])
+        found.name = hit
+        await find.lay_out(found, "tiktok", cat, agent=agent)
+        assert [r["ep"]["id"] for r in found.rows] == [e["id"] for e in rows]
+    assert rows[-1]["id"] == "scrapecreators.x.trending" and find.name_page(hit, cat)[-1]["platform"] == "tiktok-ads"
+
+
+def _platform_page(cat, query, limit):
+    hit = fr.name_of(query, fr.build(cat))
+    assert hit.kind == "platform"
+    found = _found(find.NAME, find.platform_groups(hit, cat, {}))
+    found.name = hit
+    return cs.agent_page(found, cat, limit, hub=[], steer=True)
+
+
+def test_a_platform_of_one_vendor_jobs_fills_the_page_with_more_jobs():
+    cat = catalog_store.load()
+    rows, _, jobs, _ = _platform_page(cat, "google ads", 25)
+    assert len(rows) == 25 and len(jobs) > cs.page_groups(25)
+    assert all(r["ep"]["platform"] == "google-ads" and r["ep"]["capability"] for r in rows)
+
+
+def test_a_platform_page_shows_uncatalogued_endpoints_only_where_its_jobs_run_out():
+    base = _cat()      # image-gen: one job with two vendors (four here), two uncatalogued endpoints
+    more = [{**base.by_id["falco.flux.pro"], "id": f"{p}.flux.pro", "provider": p} for p in ("acme", "zed")]
+    cat = dataclasses.replace(base, endpoints=[*base.endpoints, *more], by_id={**base.by_id, **{e["id"]: e for e in more}})
+    for limit, extra in ((4, 0), (5, 1), (8, 2)):      # a page of four has room for two jobs, not for a stray row
+        ids = [r["ep"]["id"] for r in _platform_page(cat, "image generation", limit)[0]]
+        assert sum(".flux." in i for i in ids[:4]) == 4 and len(ids) == 4 + extra
+        assert all(i.startswith("vox.tts") for i in ids[4:])
 
 
 async def test_the_answer_runs_only_at_v2_with_a_judge_key(clients, monkeypatch):

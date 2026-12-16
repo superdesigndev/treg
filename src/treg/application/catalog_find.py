@@ -585,6 +585,38 @@ def name_groups(rows: list[dict]) -> list[Group]:
     return list(by.values())
 
 
+def _on_platforms(hit: find_recall.NameHit, cat: catalog_store.Catalog) -> list[dict]:
+    """The endpoints on the platforms a name matches, platforms in `name_of`'s order."""
+    on: dict[str, list[dict]] = {slug: [] for slug in hit.keys[:MAX_NAME_PLATFORMS]}
+    for e in find_recall.shown_endpoints(cat):
+        if e["platform"] in on:
+            on[e["platform"]].append(e)
+    return [e for eps in on.values() for e in eps]
+
+
+def platform_groups(hit: find_recall.NameHit, cat: catalog_store.Catalog, stats: dict) -> list[Group]:
+    """What a platform's name offers an agent, by job: the jobs on the platforms it matches, most
+    called first (`samples` over the observation window, summed over a job's vendors), then most
+    sellers, each with every vendor in the evidence rerank's order; after them the uncatalogued
+    endpoints, one group each."""
+    shown = _on_platforms(hit, cat)
+    ranked = catalog_store.rerank([(e, 0.0) for e in shown], stats, cat)
+    groups = {e["capability"]: Group(e["capability"], None, []) for e in shown if e["capability"]}
+    rest = []
+    for ep, _ in ranked:
+        row = {"ep": ep, "p": None}
+        if ep["capability"]:
+            groups[ep["capability"]].rows.append(row)
+        else:
+            rest.append(Group("", None, [row]))
+    for g in groups.values():
+        g.providers = len({r["ep"]["provider"] for r in g.rows})
+
+    def calls(g: Group) -> int:
+        return sum((stats.get(r["ep"]["id"]) or {}).get("samples") or 0 for r in g.rows)
+    return sorted(groups.values(), key=lambda g: (-calls(g), -g.providers)) + rest
+
+
 def name_page(hit: find_recall.NameHit, cat: catalog_store.Catalog, platform: str | None = None) -> list[dict]:
     """What a name offers, jobs first: a platform's endpoints (the platforms the name matches, in
     `name_of`'s order, `MAX_NAME_PLATFORMS` at most, each cut at `MAX_NAME_ROWS_PER_PLATFORM`); a
@@ -616,14 +648,19 @@ async def judge_and_decide(query: str, cands: list[find_recall.Candidate], cat: 
 
 
 async def lay_out(found: Found, query: str, cat: catalog_store.Catalog, platform: str | None = None,
-                  evidence: Evidence | None = None, keyword_rows: bool = True) -> Found:
-    """The rows of a decided answer (and, for a judged one, the same rows by job in `groups`). A
-    keyword verdict's rows are the keyword page, read here only for a consumer that shows it
-    (`keyword_rows`; an agent's search already holds its own lexical page)."""
+                  evidence: Evidence | None = None, agent: bool = False) -> Found:
+    """The rows of a decided answer (and, for a judged one, the same rows by job in `groups`). An
+    `agent` gets a platform's name by job (`platform_groups`), and no rows on a keyword verdict: its
+    search already holds its own lexical page."""
     if found.verdict == KEYWORD:
-        if keyword_rows:
+        if not agent:
             page, _, _ = catalog_store.rank_band(query, cat, 25, platform)
             found.rows = [{"ep": ep, "p": None} for ep, _ in page[:25]]
+    elif found.verdict == NAME and found.name and found.name.kind == "platform" and agent:
+        ids = [e["id"] for e in _on_platforms(found.name, cat)]
+        stats = await evidence(ids) if evidence is not None and ids else {}
+        found.groups = platform_groups(found.name, cat, stats)
+        found.rows = flatten(found.groups)
     elif found.verdict == NAME and found.name:
         found.rows = [{"ep": ep, "p": None} for ep in name_page(found.name, cat, platform)]
         found.groups = name_groups(found.rows)
@@ -638,10 +675,10 @@ async def lay_out(found: Found, query: str, cat: catalog_store.Catalog, platform
 async def answer_v2(query: str, cands: list[find_recall.Candidate], cat: catalog_store.Catalog,
                     provider_display, platform: str | None = None,
                     evidence: Evidence | None = None, timeout_s: float | None = None,
-                    not_task: str = NONE, keyword_rows: bool = True, focus: Focus | None = None) -> Found:
+                    not_task: str = NONE, agent: bool = False, focus: Focus | None = None) -> Found:
     """Judge the units, decide, and lay out the rows. Never raises."""
     found = await judge_and_decide(query, cands, cat, provider_display, platform, timeout_s, not_task, focus)
-    return await lay_out(found, query, cat, platform, evidence, keyword_rows)
+    return await lay_out(found, query, cat, platform, evidence, agent)
 
 
 def _candidate_endpoints(cands: list[find_recall.Candidate], cat: catalog_store.Catalog) -> list[dict]:
