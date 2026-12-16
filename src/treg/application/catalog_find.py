@@ -317,13 +317,13 @@ Evidence = Callable[[list[str]], Awaitable[dict]]
 
 
 def platform_question(ix: find_recall.Index) -> dict:
-    """Which platform the task most needs, or none: a `none` with confidence marks a catalog gap."""
-    options = {slug: f"{p.get('label', slug)}: {p.get('summary', '')}" for slug, p in ix.platforms.items()}
+    """Which platform the task most needs, or none: a `none` with confidence marks a catalog gap. The
+    platforms go by slug alone: a description adds tokens, not accuracy."""
     return {
         "type": "choice",
         "instructions": "Which platform or data source does `task` most need? Pick `none` when no "
                         "listed platform provides the data or action, or when `task` is not a task.",
-        "criteria": {**options, "none": "nothing listed covers this, or the text is not a task"},
+        "criteria": {**dict.fromkeys(ix.platforms), "none": "nothing listed covers this, or the text is not a task"},
     }
 
 
