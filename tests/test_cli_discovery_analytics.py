@@ -7,7 +7,7 @@ from sqlalchemy import event as sql_event, select
 
 from conftest import OUTPUT_AA as AA, drain_background_writes, verified_signup
 from test_mcp_catalog_get_analytics import CHILD_ID, _get, _tool
-from test_catalog_find import _abstain
+from test_catalog_find import _abstain, _fake_v2
 from test_mcp_directory import paired_mcp_session
 
 from treg.api import app
@@ -80,6 +80,58 @@ async def test_cli_search_id_matches_its_searchlog_row(clients, monkeypatch, pos
     assert props["outcome"] == "empty" and props["baseline_empty"] is True and props["team"] == team["slug"]
     assert (props["judge_ms"], props["judge_error"]) == (row.judge_ms, row.judge_error)
     assert await posthog_events("catalog_search_judged") == []
+
+
+SCORES = {"judge_top_fit", "judge_kept", "judge_name_p", "judge_platform", "judge_platform_conf"}
+
+
+async def _search_on_both(clients, posthog_events, query: str = QUERY) -> list[dict]:
+    """The event properties of one search on the CLI and one on MCP."""
+    found = await clients.get("/catalog/search", params={"q": query, "engine": "agent"}, headers=CLI)
+    assert found.status_code == 200
+    async with paired_mcp_session() as client:
+        await _tool(client, "/mcp/", clients.headers["X-Treg-Token"], "catalog_search", {"query": query})
+    return [(await _only(posthog_events, "catalog_search_called", source))["properties"] for source in ("cli", "mcp")]
+
+
+def _judge_with(monkeypatch, judge, **settings):
+    for name, value in {"search_experiment": "v2", "typesafe_api_key": "test-key", **settings}.items():
+        monkeypatch.setattr(get_settings(), name, value)
+    monkeypatch.setattr(judge_infra, "judge", judge)
+
+
+@pytest.mark.parametrize("fits,platform,verdict,top_fit,kept", [
+    ({"people.email.find": 0.92346, "companies.emails.list": 0.4, "people.enrich": 0.39996}, "people", "strong", 0.923, 2),
+    ({"people.email.find": 0.31}, "none", "none", 0.31, 0),
+])
+async def test_a_judged_search_carries_the_judges_scores(
+    clients, monkeypatch, posthog_events, fits, platform, verdict, top_fit, kept,
+):
+    _judge_with(monkeypatch, _fake_v2(fits, name=0.12345, plat=(platform, 0.87654)))
+    for props in await _search_on_both(clients, posthog_events):
+        assert props["verdict"] == verdict and props["judge_error"] is None
+        assert {name: props.get(name) for name in SCORES} == {
+            "judge_top_fit": top_fit, "judge_kept": kept, "judge_name_p": 0.123,
+            "judge_platform": platform, "judge_platform_conf": 0.877}
+
+
+async def test_a_judge_given_no_unit_reports_no_top_fit(clients, monkeypatch, posthog_events):
+    _judge_with(monkeypatch, _fake_v2({}, plat=("none", 0.9)))
+    for props in await _search_on_both(clients, posthog_events, "zzqqxxvvttrr"):
+        assert props["judge_kept"] == 0 and SCORES - props.keys() == {"judge_top_fit"}
+
+
+@pytest.mark.parametrize("settings,judge_error", [
+    ({"search_experiment": "off"}, None),
+    ({"search_judge_max_per_caller_hour": 0}, "rate_limited"),
+    ({}, "timeout"),
+])
+async def test_a_search_no_judge_answered_carries_no_scores(
+    clients, monkeypatch, posthog_events, settings, judge_error,
+):
+    _judge_with(monkeypatch, _abstain if judge_error == "timeout" else _fake_v2({"people.email.find": 0.9}), **settings)
+    for props in await _search_on_both(clients, posthog_events):
+        assert props["judge_error"] == judge_error and not SCORES & props.keys()
 
 
 @pytest.mark.parametrize("path,outcome,status", [

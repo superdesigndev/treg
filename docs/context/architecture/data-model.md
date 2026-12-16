@@ -655,7 +655,13 @@ is present only when the first result is in the public catalog. It carries no qu
 `search_id` is random per answer, stored on the answer's `SearchLog` row too, and never shown to the
 agent. `shown_endpoint_ids` and `shown_jobs` are the first 25 endpoint ids and capabilities on the
 page, a hub tool's id only while the hub is not limited. The job-first answer's `judge_ms`,
-`judge_error` and `baseline_empty` ride on the same event, set only where it ran.
+`judge_error` and `baseline_empty` ride on the same event, set only where it ran. Where the judge
+answered, the event also carries its scores: `judge_top_fit` (the highest fit over every unit it
+read), `judge_kept` (how many units reached `search_judge_keep`), `judge_name_p` (the probability
+that the query is only a name), and `judge_platform` (a catalog platform slug, or `none`) with
+`judge_platform_conf`. They are absent, not null, when no judge answered (v2 did not run, the
+caller was rate limited, the judge timed out or failed), and `judge_top_fit` is also absent when
+the recall gave the judge no unit.
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
 rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
