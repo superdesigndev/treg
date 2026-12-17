@@ -352,6 +352,7 @@ def board_body(b: bp.Board) -> str:
   <div class="row hd"><span>#</span><span>Vendor</span><span>Net</span><span>100 questions, graded</span>
   <span>{e(b.cost_label.replace("Cost ", "", 1).replace("treg price ", ""))}</span><span>Time</span></div>
   {shown}{more}
+  <p class="none" data-none hidden>No vendor matches <q data-q></q>.</p>
   <div class="key"><span><i class="r"></i>right</span><span><i class="w"></i>wrong</span><span><i></i>no answer</span>
   <span class="mono">Net score: right minus wrong per 100 questions.</span></div>
 </div>

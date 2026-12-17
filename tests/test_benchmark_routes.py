@@ -283,3 +283,8 @@ async def test_platform_table_shows_both_router_rows():
 async def test_platform_table_has_no_time_column():
     plat = (await _get("/benchmark/work-email")).text.split('<section class="plat">')[1].split("</section>")[0]
     assert "<span>Time</span>" not in plat and 'class="t num"' not in plat
+
+
+async def test_vendor_search_has_a_hidden_empty_state():
+    html = (await _get("/benchmark/work-email")).text
+    assert '<p class="none" data-none hidden>No vendor matches <q data-q></q>.</p>' in html

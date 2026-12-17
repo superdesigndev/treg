@@ -16,9 +16,16 @@
     var q = find.value.trim().toLowerCase();
     var rest = document.querySelector('.rest');
     if (q && rest) rest.open = true;
+    var seen = 0;
     document.querySelectorAll('.tbl .row[data-v]').forEach(function (r) {
       r.hidden = !!q && r.getAttribute('data-v').indexOf(q) < 0;
+      if (!r.hidden) seen++;
     });
+    var none = document.querySelector('[data-none]');
+    if (none) {
+      none.hidden = seen > 0;
+      none.querySelector('[data-q]').textContent = find.value.trim();
+    }
   });
 
   function flash(btn, text) {
