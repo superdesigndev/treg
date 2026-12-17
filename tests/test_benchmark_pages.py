@@ -1,0 +1,69 @@
+"""The benchmark model: boards in page order, ranks read from the published labels, awards that skip
+missing numbers, and one badge per vendor per board."""
+
+from __future__ import annotations
+
+from treg import benchmark_pages as bp
+
+
+def test_board_order():
+    assert list(bp.BOARDS) == ["work-email", "personal-email", "phone", "people-search", "people-enrich",
+                               "company-search", "company-enrich"]
+
+
+def test_default_input_is_site_order():
+    assert bp.board("phone").input_label == "LinkedIn URL"
+    assert bp.board("work-email").input_label == "Name + company domain"
+    assert bp.board("phone", "name-company-domain").input_label == "Name + company domain"
+
+
+def test_rank_parsing():
+    assert bp.parse_rank("=1") == (1, True)
+    assert bp.parse_rank("4") == (4, False)
+    assert bp.parse_rank(None) == (None, False)
+
+
+def test_badge_rank():
+    assert bp.badge_for("anymailfinder", "work-email").headline == "#1"
+    assert bp.badge_for("surfe", "phone").headline == "#1 (joint)"
+
+
+def test_awards_skip_missing():
+    assert bp.awards(bp.board("company-search"))["fastest"] is None
+    for slug in bp.BOARDS:
+        for b in bp.boards(slug):
+            cheap = bp.awards(b)["cheapest"]
+            assert cheap is None or cheap.cost not in (None, 0)
+
+
+def test_one_badge_row_per_vendor_with_two_rows():
+    b = bp.board("people-enrich", "name-company-domain")
+    vendors = [r.vendor for r in b.rows]
+    twice = {v for v in vendors if vendors.count(v) > 1}
+    assert twice
+    best = bp.best_rows(b)
+    for v in twice:
+        assert len([r for r in best if r.vendor == v]) == 1
+
+
+def test_grid():
+    assert bp.grid(58.8, 3.1) == (59, 3)
+    assert bp.grid(99.6, 0.6) == (99, 1)
+    assert bp.grid(None, None) == (0, 0)
+
+
+def test_unknown():
+    assert bp.board("nope") is None
+    assert bp.board("work-email", "nope") is None
+    assert bp.badge_for("nope", "work-email") is None
+
+
+def test_vendor_results_cover_every_row():
+    res = bp.vendor_results("anymailfinder")
+    assert {b.slug for b, _ in res} == {"work-email"}
+    assert len(res) == 2
+
+
+def test_month_and_names():
+    assert bp.month() == "Dec 2026"
+    assert bp.name("anymailfinder") == "Anymail Finder"

@@ -1,0 +1,197 @@
+"""The /benchmark data, read from `web/media/benchmark/benchmarks.json` (built by
+`scripts/benchmark_export.py`). Every number is the published one; this module only selects,
+groups and names. Ranks come from the published rank label (`=1` is joint first), never from sorting."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+DATA = Path(__file__).parent / "web" / "media" / "benchmark" / "benchmarks.json"
+
+# Page slug -> capability, in page order. Slugs are public URLs and never change once shipped.
+BOARDS = {
+    "work-email": "people.email.find",
+    "personal-email": "people.email.find.personal",
+    "phone": "people.phone.find",
+    "people-search": "people.search",
+    "people-enrich": "people.enrich",
+    "company-search": "companies.search",
+    "company-enrich": "companies.enrich",
+}
+
+
+@dataclass(frozen=True)
+class Row:
+    vendor: str
+    endpoint: str
+    net: float
+    cost: float | None
+    latency: float | None
+    cases: int | None
+    right: float | None
+    wrong: float | None
+    rank_label: str | None
+    rank_num: int | None
+    joint: bool
+
+
+@dataclass(frozen=True)
+class Board:
+    slug: str
+    cap: str
+    name: str
+    desc: str
+    win: str
+    cost_label: str
+    input_label: str
+    input_slug: str
+    segment: str
+    cases: int | None
+    rows: tuple[Row, ...]
+
+
+@dataclass(frozen=True)
+class Badge:
+    vendor: str
+    board: Board
+    row: Row
+    kind: Literal["rank", "award", "tested"]
+    headline: str
+
+
+@lru_cache(maxsize=1)
+def data() -> dict:
+    return json.loads(DATA.read_text(encoding="utf-8"))
+
+
+def slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def name(vendor: str) -> str:
+    return data()["names"].get(vendor, vendor)
+
+
+def month() -> str:
+    return data()["round"]["month"]
+
+
+def built() -> str:
+    return data()["round"]["built"]
+
+
+def parse_rank(label: str | None) -> tuple[int | None, bool]:
+    m = re.fullmatch(r"\s*(=?)\s*(\d+)\s*", label or "")
+    return (int(m.group(2)), m.group(1) == "=") if m else (None, False)
+
+
+def _row(r: dict) -> Row:
+    num, joint = parse_rank(r.get("rank"))
+    return Row(vendor=r["v"], endpoint=r["e"], net=r["s"], cost=r.get("c"), latency=r.get("l"), cases=r.get("n"),
+               right=r.get("r"), wrong=r.get("w"), rank_label=r.get("rank"), rank_num=num, joint=joint)
+
+
+@lru_cache(maxsize=1)
+def _all() -> dict[str, list[Board]]:
+    by_cap = {j["cap"]: j for j in data()["jobs"]}
+    out: dict[str, list[Board]] = {}
+    for slug, cap in BOARDS.items():
+        j = by_cap[cap]
+        out[slug] = [Board(slug=slug, cap=cap, name=j["name"], desc=j["desc"], win=j.get("win", ""),
+                           cost_label=j.get("costLabel", "Cost per right answer"), input_label=b["label"],
+                           input_slug=slugify(b["label"]), segment=b.get("segment") or "", cases=b.get("cases"),
+                           rows=tuple(_row(r) for r in b["rows"]))
+                     for b in j["boards"]]
+    return out
+
+
+def boards(slug: str) -> list[Board]:
+    """The overall boards of a test, one per input, in the published order."""
+    return [b for b in _all().get(slug, []) if not b.segment]
+
+
+def board(slug: str, input_slug: str | None = None) -> Board | None:
+    bs = boards(slug)
+    if not bs:
+        return None
+    if input_slug is None:
+        return bs[0]
+    return next((b for b in bs if b.input_slug == input_slug), None)
+
+
+def segments(slug: str, input_slug: str) -> list[Board]:
+    return [b for b in _all().get(slug, []) if b.segment and b.input_slug == input_slug]
+
+
+def segment(slug: str, input_slug: str, segment_slug: str) -> Board | None:
+    return next((b for b in segments(slug, input_slug) if slugify(b.segment) == segment_slug), None)
+
+
+def best_rows(b: Board) -> list[Row]:
+    """One row per vendor: its best net score (a better rank breaks a tie), in board order."""
+    best: dict[str, Row] = {}
+    for r in b.rows:
+        cur = best.get(r.vendor)
+        if cur is None or (r.net, -(r.rank_num or 999)) > (cur.net, -(cur.rank_num or 999)):
+            best[r.vendor] = r
+    keep = set(map(id, best.values()))
+    return [r for r in b.rows if id(r) in keep]
+
+
+def awards(b: Board) -> dict[str, Row | None]:
+    rows = best_rows(b)
+    priced = [r for r in rows if r.cost]
+    timed = [r for r in rows if r.latency is not None]
+    return {
+        "quality": max(rows, key=lambda r: r.net, default=None),
+        "cheapest": min(priced, key=lambda r: (r.cost, -r.net), default=None),
+        "fastest": min(timed, key=lambda r: (r.latency, -r.net), default=None),
+    }
+
+
+def vendors() -> list[str]:
+    return sorted({r.vendor for bs in _all().values() for b in bs if not b.segment for r in b.rows})
+
+
+def vendor_results(vendor: str) -> list[tuple[Board, Row]]:
+    return [(b, r) for slug in BOARDS for b in boards(slug) for r in b.rows if r.vendor == vendor]
+
+
+_AWARD_HEADLINES = {"quality": "Best quality", "cheapest": "Cheapest", "fastest": "Fastest"}
+
+
+def badge_for(vendor: str, slug: str, input_slug: str | None = None) -> Badge | None:
+    b = board(slug, input_slug)
+    if b is None:
+        return None
+    row = next((r for r in best_rows(b) if r.vendor == vendor), None)
+    if row is None:
+        return None
+    if row.rank_num is not None and row.rank_num <= 10:
+        if row.rank_num == 1:
+            head = "#1 (joint)" if row.joint else "#1"
+        else:
+            head = "Top 3" if row.rank_num <= 3 else "Top 10"
+        return Badge(vendor, b, row, "rank", head)
+    won = [k for k, r in awards(b).items() if r is not None and r.vendor == vendor]
+    if won:
+        return Badge(vendor, b, row, "award", _AWARD_HEADLINES[won[0]])
+    return Badge(vendor, b, row, "tested", f"{row.net:.1f}")
+
+
+def grid(right_pct: float | None, wrong_pct: float | None) -> tuple[int, int]:
+    """The 100-square grid: right squares, wrong squares; never more than 100 together. Wrong
+    squares are kept first when rounding would overflow, so a vendor's wrong answers never vanish."""
+    wrong = max(0, min(100, round(wrong_pct or 0)))
+    right = max(0, min(100 - wrong, round(right_pct or 0)))
+    return right, wrong
+
+
+def platforms(slug: str, input_label: str) -> dict | None:
+    cap = BOARDS.get(slug)
+    return (data().get("platforms") or {}).get(cap or "", {}).get(input_label)
