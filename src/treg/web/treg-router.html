@@ -88,25 +88,39 @@
       </div>
     </section>
     <main>
-      <section id="platforms" aria-labelledby="platform-title" hidden>
-        <div class="study-top">
-          <h2 id="platform-title">Compare enrichment platforms</h2>
+      <section id="platforms" aria-label="Compare enrichment platforms" hidden>
+        <div id="study-tasks" role="tablist" aria-label="Enrichment task"></div>
+        <div id="study-panel" role="tabpanel">
+          <div class="study-heading">
+            <h2 id="platform-title">
+              Treg Router <span>vs</span>
+              <span class="study-picker">
+                <span id="study-vendor-name" aria-hidden="true"></span>
+                <i data-icon="down"></i>
+                <select id="study-vendor" aria-label="Compare Treg Router with"></select>
+              </span>
+            </h2>
+            <p id="platform-summary" aria-live="polite" aria-atomic="true"></p>
+          </div>
+          <div class="study-controls">
+            <div id="study-inputs" role="group" aria-label="Input type"></div>
+            <label>Route
+              <select id="study-route" aria-label="Treg routing strategy">
+                <option value="best">Best tested</option>
+                <option value="default">Default</option>
+                <option value="single" disabled>Single replay</option>
+              </select>
+            </label>
+          </div>
+          <div id="study-chart" role="table"></div>
+          <div class="study-route" id="study-path"></div>
+        </div>
+        <div class="study-foot">
           <span>Offline replay by Treg · Dec 16, 2026</span>
-        </div>
-        <p id="platform-summary" aria-live="polite"></p>
-        <p class="study-guide">Dots show quality. Bars show US dollars per correct result. Each chart has its own scale. The dashed line marks the first platform in the legend.</p>
-        <div class="study-controls">
-          <span>Compare two</span>
-          <select id="study-first" aria-label="First vendor"><option value="">First vendor</option></select>
-          <span>vs</span>
-          <select id="study-second" aria-label="Second vendor"><option value="">Second vendor</option></select>
-          <button id="study-reset" class="btn">Show all</button>
-        </div>
-        <div id="study-legend"></div>
-        <div id="study-grid"></div>
-        <div class="study-actions">
-          <button id="export-study"><i data-icon="desc"></i>Download CSV</button>
-          <button id="share-comparison" aria-live="polite"><i data-icon="link"></i>Copy link</button>
+          <div class="study-actions">
+            <button id="export-study"><i data-icon="desc"></i>Download CSV</button>
+            <button id="share-comparison" aria-live="polite"><i data-icon="link"></i>Copy link</button>
+          </div>
         </div>
         <input id="share-manual" aria-label="Copy link manually" readonly hidden />
         <details class="study-details" id="study-method">
@@ -115,7 +129,7 @@
             <div>
               <h3>Quality</h3>
               <p>Treg replayed provider responses offline and compared platforms on the same cases. For email, phone and company enrichment, the score is the percentage correct minus the percentage wrong. Misses score zero. People enrichment scores job title, employer and location.</p>
-              <p>The top competitor is the highest-scoring non-Treg platform for each input. The comparison uses the displayed scores. Small differences may reflect sampling variation. Each quality axis zooms in on the scores for that input. A hollow dot marks a score below the displayed range.</p>
+              <p>The headline compares Treg with the selected platform in quality points and cost per correct result. The dashed line marks Treg’s score. The comparison uses the displayed scores. Small differences may reflect sampling variation. Each quality axis zooms in on the scores for that input. A hollow dot marks a score below the displayed range.</p>
             </div>
             <div>
               <h3>Cost</h3>
