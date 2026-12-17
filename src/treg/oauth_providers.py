@@ -3387,7 +3387,8 @@ CLORO = OAuthProvider(
         "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
         "ChatGPT 7, each including the +2 sync surcharge; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
-        "month. Connecting spends nothing — the probe is the free credit-balance route."
+        "month, and up to 3,000 a month with the free-credit rewards. Connecting spends "
+        "nothing — the probe is the free credit-balance route."
     ),
     auth_uri="", token_uri="",
     scopes={},
