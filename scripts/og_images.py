@@ -116,7 +116,53 @@ def _brand(_card: dict) -> str:
     return template.replace("{ENDPOINTS}", endpoints)
 
 
-LAYOUTS = {"vs": _vs, "page": _page, "brand": _brand}
+BENCH_CSS = """
+body { background: #fff; }
+.frame { padding: 60px 72px; }
+.mid { flex-direction: row; align-items: center; justify-content: space-between; gap: 48px; }
+.copy { min-width: 0; }
+.kick { display: flex; align-items: center; gap: 18px; margin-bottom: 26px; font: 500 30px Inter, sans-serif; color: #3F3D3A; }
+.kick .tile { width: 88px; height: 88px; border-radius: 22px; }
+h1 { color: #101010; }
+h1.g { color: #05764e; }
+.sub { font-size: 26px; max-width: 760px; }
+.matrix { display: grid; grid-template-columns: repeat(10, 26px); gap: 6px; flex: none; padding: 22px;
+  background: #f5f4f1; border-radius: 26px; }
+.matrix i { width: 26px; height: 26px; border-radius: 6px; background: #e4e2dd; }
+.matrix i.r { background: #05764e; }
+.matrix i.w { background: #c4302b; }
+.strip { display: flex; gap: 14px; }
+.strip .tile { width: 92px; height: 92px; border-radius: 22px; }
+.foot b { color: #05764e; }
+"""
+
+
+def _matrix(right: int, wrong: int) -> str:
+    cells = ["r"] * right + ["n"] * (100 - right - wrong) + ["w"] * wrong
+    return '<div class="matrix">' + "".join(f'<i class="{c}"></i>' for c in cells) + "</div>"
+
+
+def _bench(card: dict) -> str:
+    kick = ""
+    if card.get("logo"):
+        kick = (f'<div class="kick"><div class="tile pad"><img src="{_logo_uri(card["logo"])}"/></div>'
+                f'{html.escape(card.get("kicker", ""))}</div>')
+    side = _matrix(*card["grid"]) if card.get("grid") else ""
+    if card.get("logos"):
+        side = '<div class="strip">' + "".join(
+            f'<div class="tile pad"><img src="{_logo_uri(lg)}"/></div>' for lg in card["logos"]) + "</div>"
+    body = f"""<div class="frame">
+  <div class="top">{TREG_MARK}treg benchmark<span class="path">{html.escape(card["path_label"])}</span></div>
+  <div class="mid"><div class="copy">{kick}
+    <h1 class="{card.get("tone", "")}" style="font-size:{card.get("size", 96)}px">{html.escape(card["title"])}</h1>
+    <p class="sub">{html.escape(card["sub"])}</p></div>{side}
+  </div>
+  <div class="foot"><b>●</b> {html.escape(card["foot"])}</div>
+</div>"""
+    return _document(card, body).replace("</style>", BENCH_CSS + "</style>", 1)
+
+
+LAYOUTS = {"vs": _vs, "page": _page, "brand": _brand, "bench": _bench}
 
 
 def _compare_cards() -> list[dict]:
@@ -145,8 +191,53 @@ def _launch_cards() -> list[dict]:
              "them": "rgba(17,132,83,.14)", "path_label": "treg.to/aigc"}]
 
 
+def _benchmark_cards() -> list[dict]:
+    from treg import benchmark_pages as bp
+    foot = f"Real questions · every answer checked · {bp.month()} round"
+    leaders = []
+    for slug in bp.BOARDS:
+        top = bp.best_rows(bp.board(slug))[0].vendor
+        if top not in leaders:
+            leaders.append(top)
+    cards = [{"path": "/benchmark", "layout": "bench", "size": 84, "path_label": "treg.to/benchmark",
+              "title": "Same questions. Every vendor.",
+              "sub": f"Independent tests of data APIs: {len(bp.vendors())} vendors, {len(bp.BOARDS)} tests.",
+              "logos": [f"/logos/{v}.svg" for v in leaders[:4]], "foot": foot}]
+    for slug in bp.BOARDS:
+        b = bp.board(slug)
+        top = bp.best_rows(b)[0]
+        cards.append({"path": f"/benchmark/{slug}", "layout": "bench", "size": 104,
+                      "path_label": f"treg.to/benchmark/{slug}", "title": b.name,
+                      "sub": f"{len(bp.best_rows(b))} vendors, {b.cases or 0:,} real questions. "
+                             f"Leader: {bp.name(top.vendor)}, net {top.net:.1f}.",
+                      "logo": f"/logos/{top.vendor}.svg", "kicker": "API benchmark",
+                      "grid": bp.grid(top.right, top.wrong), "foot": foot})
+    for v in bp.vendors():
+        badge = _best_badge(bp, v)
+        if badge is None:
+            continue
+        title = f"{badge.headline} {badge.board.name}" if badge.kind == "rank" else badge.headline
+        r, w = bp.grid(badge.row.right, badge.row.wrong)
+        cards.append({"path": f"/benchmark/vendors/{v}", "layout": "bench",
+                      "path_label": f"treg.to/benchmark/vendors/{v}",
+                      "size": 96 if len(title) <= 14 else 76, "title": title,
+                      "tone": "g" if badge.kind != "tested" else "",
+                      "sub": f"{badge.board.input_label} · net {badge.row.net:.1f} · {r} right, {w} wrong",
+                      "logo": f"/logos/{v}.svg", "kicker": bp.name(v),
+                      "grid": bp.grid(badge.row.right, badge.row.wrong), "foot": foot})
+    return cards
+
+
+def _best_badge(bp, vendor: str):
+    badges = [b for b, _ in bp.vendor_results(vendor)]
+    found = [x for x in (bp.badge_for(vendor, b.slug, b.input_slug) for b in badges) if x]
+    order = {"rank": 0, "award": 1, "tested": 2}
+    return min(found, key=lambda x: (order[x.kind], x.row.rank_num or 99, -x.row.net), default=None)
+
+
 # Each group lists its pages; add a function here to give another set of pages its own cards.
 GROUPS = {
+    "benchmark": _benchmark_cards,
     "compare": _compare_cards,
     "launches": _launch_cards,
     "site": lambda: [{"path": "/", "layout": "brand"}],

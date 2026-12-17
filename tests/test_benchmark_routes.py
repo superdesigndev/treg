@@ -38,6 +38,14 @@ async def test_pages_render():
         assert "/sitetrack.js" in html and "/click-id.js" in html, path
 
 
+async def test_pages_have_their_own_share_card():
+    for path, card in (("/benchmark", "/media/og/benchmark.jpg"),
+                       ("/benchmark/work-email", "/media/og/benchmark/work-email.jpg"),
+                       ("/benchmark/vendors/anymailfinder", "/media/og/benchmark/vendors/anymailfinder.jpg")):
+        html = (await _get(path)).text
+        assert re.search(r'property="og:image" content="[^"]*' + re.escape(card) + '"', html), path
+
+
 async def test_board_numbers_match_data():
     html = (await _get("/benchmark/work-email")).text
     assert "55.7" in html and "$0.0086" in html and "1,331" in html
