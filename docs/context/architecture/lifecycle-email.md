@@ -22,7 +22,7 @@ mark.
 
 ## Words
 
-- **Free credit**: credit blocks of kind `promotional`, `referral` or `bonus`. Spent before purchased
+- **Free credit**: credit blocks of kind `promotional`, `referral`, `bonus` or `campaign`. Spent before purchased
   credit and never refunded.
 - **Never paid**: the team has no `purchased` credit block.
 - **Out of free credit**: never paid, had free credit, balance under `EMPTY_BELOW_MICRO`, not

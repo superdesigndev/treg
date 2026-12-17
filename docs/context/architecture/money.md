@@ -958,7 +958,7 @@ waited for against the snapshot it began with, so the queue could be older than 
 letting a reserve spend a refund that a queued overrun already owes, or refusing one because a
 fold was counted in both. A charge queued after the read is one the reserve was ahead of.
 
-**Block consumption order** follows `_KIND_ORDER`: the free kinds (promotional, referral, bonus)
+**Block consumption order** follows `_KIND_ORDER`: the free kinds (promotional, referral, bonus, campaign)
 first, then `earned`, then purchased, oldest first within a kind. Promo
 credit is marketing spend and never refundable; purchased credit is a refundable, disputable
 liability, so spending promo first keeps the refundable pool small.
@@ -1319,7 +1319,7 @@ take more than `cap`. A team made before its owner's inbox is proven is funded l
 
 `campaign` credit burns with the other free kinds and never counts as a payment: every "has this team
 paid" check (referral qualification, call admission, lifecycle email, the partner offer) still reads
-`kind == "purchased"`. Its campaign's `video_allowed` is the one difference: it is read live by the
+`kind == "purchased"`, and the lifecycle email's free-credit check counts it as free credit. Its campaign's `video_allowed` is the one difference: it is read live by the
 purchased-only gate and draw, so switching it off also stops credit already granted from paying for a
 purchased-only platform.
 
