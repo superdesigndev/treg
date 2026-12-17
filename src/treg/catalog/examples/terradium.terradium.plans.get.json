@@ -1,0 +1,14 @@
+{
+  "result": {
+    "createdAt": "2026-12-14T12:44:09.016687Z",
+    "endDate": "2027-01-18",
+    "id": "3e7edd06-8b20-4931-8936-c3057b2367e3",
+    "importSource": "mcp",
+    "name": "January coffee guides",
+    "planType": "14-day",
+    "projectId": "3b8e7c41-92d5-4f0a-b6e1-57c9a2d8f310",
+    "startDate": "2027-01-04",
+    "status": "draft",
+    "updatedAt": "2026-12-14T12:44:09.016687Z"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "result": {
+    "count": 2,
+    "items": [
+      {
+        "contentType": "blog",
+        "createdAt": "2026-12-14T12:44:09.075053Z",
+        "date": "2027-01-04",
+        "id": "b1bf382b-4e30-4daf-b1bb-bc62aaa05b81",
+        "language": "en",
+        "planId": "3e7edd06-8b20-4931-8936-c3057b2367e3",
+        "primaryKeyword": "pour over vs french press",
+        "secondaryKeywords": [
+          "french press ratio",
+          "pour over taste"
+        ],
+        "status": "planned",
+        "title": "Pour-Over vs French Press: Which Brew Method Suits You?"
+      },
+      {
+        "contentType": "guide",
+        "createdAt": "2026-12-14T12:44:09.078012Z",
+        "date": "2027-01-05",
+        "id": "1a7dcd4b-d873-4758-83cd-107f05d1311b",
+        "language": "en",
+        "planId": "3e7edd06-8b20-4931-8936-c3057b2367e3",
+        "primaryKeyword": "how to store coffee beans",
+        "secondaryKeywords": [],
+        "status": "planned",
+        "title": "How to Store Coffee Beans So They Stay Fresh"
+      }
+    ],
+    "plan": {
+      "createdAt": "2026-12-14T12:44:09.016687Z",
+      "endDate": "2027-01-18",
+      "id": "3e7edd06-8b20-4931-8936-c3057b2367e3",
+      "importSource": "mcp",
+      "name": "January coffee guides",
+      "planType": "14-day",
+      "projectId": "3b8e7c41-92d5-4f0a-b6e1-57c9a2d8f310",
+      "startDate": "2027-01-04",
+      "status": "draft",
+      "updatedAt": "2026-12-14T12:44:09.016687Z"
+    }
+  }
+}

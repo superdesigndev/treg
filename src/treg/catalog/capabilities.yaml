@@ -24,6 +24,7 @@ platforms:
 
   # --- AI Search: answer engines (GEO / AEO visibility) ----------------------------------------
   ai-search: {label: "AI Visibility / AEO", category: "SEO/AEO", featured: 6, summary: "Aggregated brand-mention and keyword data across AI answer engines."}
+  terradium: {label: "Terradium", category: "SEO/AEO", summary: "Autopilot blog posting: plan a content calendar, have articles researched and written for search and AI answers, and publish them to your site on schedule."}
 
   # --- AI judgment: a typed decision over evidence, not text generation ---------------------------
   ai-judge: {label: "AI judgment", category: "AI generation", summary: "A label, a score or a yes/no probability over evidence you supply. A judge, not a writer: classify, route, verify, rank."}
