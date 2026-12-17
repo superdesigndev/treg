@@ -1229,7 +1229,7 @@ class CreditBlock(SQLModel, table=True):
 
     id: str = Field(primary_key=True)  # 32 hex characters (ids.new_id)
     org_id: int = Field(foreign_key="org.id", index=True)
-    kind: str = Field(default="promotional", index=True)  # promotional | purchased
+    kind: str = Field(default="promotional", index=True)  # promotional | purchased | campaign | …
     amount_micro: int = Field(sa_type=BigInteger)  # granted amount, micro-USD (1e-6 USD) — never mutated
     remaining_micro: int = Field(sa_type=BigInteger)  # what's left to spend from this block
     currency: str = Field(default="USD")
@@ -1243,6 +1243,34 @@ class CreditBlock(SQLModel, table=True):
     stripe_payment_intent: str | None = Field(
         default=None, index=True, sa_column_kwargs={"unique": True})
     created_at: NaiveUTC = Field(default_factory=_now)
+    # The promo campaign a `campaign` block came from (`PromoCampaign.id`); NULL for every other kind.
+    # No foreign key: the video gate reads the campaign's switch live through it.
+    campaign_id: int | None = Field(default=None)
+
+
+class PromoCampaign(SQLModel, table=True):
+    """A promo link (`/?promo=<code>`): the first team of a new verified user who came through it gets
+    `amount_micro` in place of the signup gift, while spots last (docs/context/architecture/money.md
+    "Promo campaigns").
+
+    `claimed` counts spots taken. It only grows, through one conditional UPDATE that also checks
+    `cap`, `active` and `ends_at`, so two signups can never both take the last spot. `video_allowed`
+    is read when credit is spent, not when it is granted: switching it off also stops credit
+    already granted from paying for purchased-only platforms. Written only by
+    `domain.identity.promotions`.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    code: str = Field(sa_column_kwargs={"unique": True})
+    amount_micro: int = Field(sa_type=BigInteger)
+    cap: int
+    claimed: int = Field(default=0)
+    ends_at: NaiveUTC | None = Field(default=None)
+    video_allowed: bool = Field(default=False)
+    active: bool = Field(default=True)
+    note: str = Field(default="")
+    created_at: NaiveUTC = Field(default_factory=_now)
+    updated_at: NaiveUTC = Field(default_factory=_now)
 
 
 class AgentPayer(SQLModel, table=True):

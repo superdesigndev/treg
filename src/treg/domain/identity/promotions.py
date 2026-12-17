@@ -1,9 +1,14 @@
-"""Identity eligibility for the one-time signup gift. Money is moved by the application."""
-from sqlalchemy import select, update
+"""Identity eligibility for the one-time signup gift, and the promo campaigns that can replace its
+amount. Money is moved by the application."""
+import re
+from datetime import datetime
+from typing import NamedTuple
+
+from sqlalchemy import or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...models import SignupPromoClaim, User
+from ...models import PromoCampaign, SignupPromoClaim, User
 from ...timeutil import utcnow_naive
 from .access import norm_email
 
@@ -60,3 +65,103 @@ async def claim_signup_promo(db: AsyncSession, user_id: int) -> bool:
         .on_conflict_do_nothing(index_elements=[SignupPromoClaim.inbox])
     )
     return claimed.rowcount == 1
+
+
+# A campaign code as it appears in `/?promo=<code>`: lowercase letters, digits and inner hyphens.
+_CAMPAIGN_CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
+# The largest amount one campaign may give a team, a guard against a typo in an admin call.
+MAX_CAMPAIGN_AMOUNT_MICRO = 1_000 * 1_000_000
+_CHANGEABLE = frozenset({"amount_micro", "cap", "ends_at", "video_allowed", "active", "note"})
+
+
+class CampaignSpot(NamedTuple):
+    id: int
+    amount_micro: int
+
+
+class CampaignError(ValueError):
+    """A campaign change that cannot be made: a bad code or value, or a code already in use."""
+
+
+class CampaignNotFound(LookupError):
+    pass
+
+
+def campaign_code(raw: str | None) -> str:
+    """A code as it arrived (query string, cookie, admin call) in canonical form, or "" when it could
+    never be one. Called on every read, so a junk cookie is dropped rather than queried."""
+    code = (raw or "").strip().strip('"').lower()
+    return code if _CAMPAIGN_CODE_RE.match(code) else ""
+
+
+def _live(now: datetime) -> tuple:
+    return (PromoCampaign.active.is_(True), PromoCampaign.claimed < PromoCampaign.cap,
+            or_(PromoCampaign.ends_at.is_(None), PromoCampaign.ends_at > now))
+
+
+async def open_campaign(db: AsyncSession, code: str) -> PromoCampaign | None:
+    """The campaign behind `code` while it still has a spot to give, else None. Read-only: what the
+    landing page shows. `take_campaign_spot` stays the only guard."""
+    code = campaign_code(code)
+    if not code:
+        return None
+    return (await db.execute(select(PromoCampaign).where(
+        PromoCampaign.code == code, *_live(utcnow_naive())))).scalar_one_or_none()
+
+
+async def take_campaign_spot(db: AsyncSession, code: str) -> CampaignSpot | None:
+    """Stage one spot of the campaign behind `code`, or None when there is none to take. One
+    conditional UPDATE, so concurrent signups never take more than `cap` spots. The caller commits
+    it with the grant; a rollback gives the spot back."""
+    code = campaign_code(code)
+    if not code:
+        return None
+    now = utcnow_naive()
+    row = (await db.execute(
+        update(PromoCampaign).where(PromoCampaign.code == code, *_live(now))
+        .values(claimed=PromoCampaign.claimed + 1, updated_at=now)
+        .returning(PromoCampaign.id, PromoCampaign.amount_micro))).first()
+    return CampaignSpot(int(row[0]), int(row[1])) if row else None
+
+
+def _check(values: dict) -> None:
+    amount = values.get("amount_micro")
+    if amount is not None and not 0 < int(amount) <= MAX_CAMPAIGN_AMOUNT_MICRO:
+        raise CampaignError(f"amount must be above 0 and at most {MAX_CAMPAIGN_AMOUNT_MICRO // 1_000_000} USD")
+    cap = values.get("cap")
+    if cap is not None and int(cap) < 0:
+        raise CampaignError("cap must not be negative")
+
+
+async def create_campaign(db: AsyncSession, *, code: str, amount_micro: int, cap: int,
+                          ends_at: datetime | None = None, video_allowed: bool = False,
+                          note: str = "") -> PromoCampaign:
+    """Stage a new campaign. The caller commits."""
+    canonical = campaign_code(code)
+    if not canonical or canonical != (code or "").strip().lower():
+        raise CampaignError("code must be 1-40 lowercase letters, digits or inner hyphens")
+    _check({"amount_micro": amount_micro, "cap": cap})
+    if (await db.execute(select(PromoCampaign.id).where(PromoCampaign.code == canonical))).first():
+        raise CampaignError(f"campaign {canonical!r} already exists")
+    campaign = PromoCampaign(code=canonical, amount_micro=int(amount_micro), cap=int(cap),
+                             ends_at=ends_at, video_allowed=video_allowed, note=note)
+    db.add(campaign)
+    return campaign
+
+
+async def change_campaign(db: AsyncSession, code: str, changes: dict) -> PromoCampaign:
+    """Stage new settings on an existing campaign; `claimed` is never set by hand. The caller commits.
+    A lower `amount_micro` or `cap` applies to spots taken from now on; granted credit stays."""
+    unknown = set(changes) - _CHANGEABLE
+    if unknown:
+        raise CampaignError(f"cannot change {', '.join(sorted(unknown))}")
+    _check(changes)
+    campaign = (await db.execute(select(PromoCampaign).where(
+        PromoCampaign.code == campaign_code(code)).with_for_update())).scalar_one_or_none()
+    if campaign is None:
+        raise CampaignNotFound(f"no campaign {code!r}")
+    for key, value in changes.items():
+        setattr(campaign, key, value)
+    campaign.updated_at = utcnow_naive()
+    db.add(campaign)
+    return campaign
