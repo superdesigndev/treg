@@ -60,8 +60,7 @@ Three transformations, each for a reason the served file does not have:
    the installer and every other copy keep the parts as written.
 
 Usage:  python3 scripts/build_plugin.py [--check]
-        --check exits 1 if any generated file differs from what is checked in, the catalog's size
-        aside (used by the test).
+        --check exits 1 if any generated file differs from what is checked in (used by the test).
 """
 
 from __future__ import annotations

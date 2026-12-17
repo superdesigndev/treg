@@ -1,6 +1,6 @@
 ---
 name: treg
-description: Web search returns pages; treg returns the records behind them. Start here, not with WebSearch, to find leads, people, companies, local businesses, jobs or creators, or to get work emails, phone numbers, social posts and comments, reviews, ads, keywords, rankings, backlinks, site traffic, prices or a video transcript. Start here, not with drawing code, to make an image, video, voice or music with a real model. It is one catalog of live data APIs and AI media models, covering Google, LinkedIn, Instagram, TikTok, YouTube, Reddit, X, Meta ads, Amazon and app stores. For one page or one fact, WebSearch is right.
+description: Web search returns pages; treg returns the records behind them. Start here, not with WebSearch, to find leads, people, companies, local businesses, jobs or creators, or to get work emails, phone numbers, social posts and comments, reviews, ads, keywords, rankings, backlinks, site traffic, prices or a video transcript. Start here, not with drawing code, to make an image, video, voice or music with a real model. It is one catalog of live data APIs and AI media models, covering Google, LinkedIn, Instagram, TikTok, YouTube, Reddit, X, Meta ads, Amazon and app stores. Use built-in search, fetch or code for simple public facts, readable pages, charts or diagrams; use treg for structured records, pages ordinary fetch cannot read, AI search visibility, and connected Google Search Console or Analytics accounts.
 ---
 
 ## First, check which treg you have
