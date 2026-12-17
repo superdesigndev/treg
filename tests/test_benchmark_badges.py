@@ -47,7 +47,7 @@ def test_neutral_badge_makes_no_claim():
 
 def test_strip():
     root = _parse(bb.strip_svg(bp.badge_for("surfe", "phone")))
-    assert root.get("height") == "22"
+    assert root.get("height") == "28"
     assert "Tied 1st" in root.find(f"{NS}title").text
 
 
@@ -59,7 +59,7 @@ def test_headlines_use_plain_words_not_tie_groups():
     top10 = bp.badge_for("tomba", "people-enrich", "personal-email")
     assert bb._headline(top10) == ("10th", "of 15 vendors")
     joint = bp.badge_for("sixtyfour", "work-email", "linkedin-url")
-    assert bb._headline(joint) == ("Tied 1st", "tied with 6 others")
+    assert bb._headline(joint) == ("1st", "tied with 6 others")
     clear = bp.badge_for("anymailfinder", "work-email")
     assert bb._headline(clear) == ("1st", "best of 27 vendors")
 
@@ -75,6 +75,36 @@ def test_only_the_winner_gets_the_trophy_on_a_plain_card():
         assert _bg(bb.card_svg(clear, theme)) == c["bg"]
         assert bb.GOLD in bb.card_svg(clear, theme) and bb.GOLD in bb.strip_svg(clear, theme)
         assert bb.GOLD not in bb.card_svg(tied, theme) and bb.GOLD not in bb.strip_svg(tied, theme)
+
+
+def _trophy_fill(svg: str) -> str | None:
+    g = next((e for e in _parse(svg).iter(f"{NS}g") if e.get("class") == "trophy"), None)
+    return None if g is None else g.get("fill")
+
+
+def test_trophy_is_gold_alone_and_ink_when_tied():
+    clear = bp.badge_for("anymailfinder", "work-email")
+    tied = bp.badge_for("surfe", "phone")
+    second = bp.badge_for("sixtyfour", "people-search", "search-description")
+    for theme, c in (("light", bb.LIGHT), ("dark", bb.DARK)):
+        for draw in (bb.card_svg, bb.strip_svg):
+            assert _trophy_fill(draw(clear, theme)) == bb.GOLD
+            assert _trophy_fill(draw(tied, theme)) == c["ink"]
+            assert _trophy_fill(draw(second, theme)) is None
+
+
+def test_card_names_the_input_its_count_is_for():
+    root = _parse(bb.card_svg(bp.badge_for("sixtyfour", "people-enrich", "name-company-domain")))
+    shown = [t.text for t in root.iter(f"{NS}text")]
+    assert "Name + company domain" in shown and "best of 13 vendors" in shown
+
+
+def test_card_without_grid():
+    badge = bp.badge_for("anymailfinder", "work-email")
+    svg = bb.card_svg(badge, grid=False)
+    _parse(svg)
+    assert not [e for e in _parse(svg).iter(f"{NS}rect") if e.get("class") == "m"]
+    assert "best of 27 vendors" in svg
 
 
 def test_pixel_face_draws_tied():

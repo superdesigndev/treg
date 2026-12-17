@@ -77,7 +77,7 @@ async def test_badge_svg():
     ET.fromstring(r.text)
     assert "#101010" in (await _get("/benchmark/badge/surfe/phone.svg?theme=dark")).text
     strip = ET.fromstring((await _get("/benchmark/badge/anymailfinder/work-email.svg?style=strip")).text)
-    assert strip.get("height") == "22"
+    assert strip.get("height") == "28"
 
 
 async def test_unknowns():
@@ -164,3 +164,10 @@ async def test_share_panel_gives_code_for_the_strip_too():
     panel = html.split('<details class="share" open>')[1].split("</details>")[0]
     assert 'data-style="strip"' in panel
     assert "work-email.svg?style=strip" in panel.split('data-strip="')[1].split('"')[0]
+
+
+async def test_badge_without_grid_and_share_toggle():
+    svg = (await _get("/benchmark/badge/anymailfinder/work-email.svg?grid=0")).text
+    assert 'class="m"' not in svg
+    html = (await _get("/benchmark/vendors/anymailfinder")).text
+    assert 'data-grid="off"' in html.split('<details class="share" open>')[1]

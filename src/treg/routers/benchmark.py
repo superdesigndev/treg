@@ -350,7 +350,7 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
     html_code = f'<a href="{page}">\n  <img src="{light}"\n       alt="{alt}" width="250">\n</a>'
     md_code = f"[![{alt}]({light})]({page})"
     strip_dark = _badge_url(vendor, b, "dark", style="strip")
-    html_strip = f'<a href="{page}">\n  <img src="{strip}"\n       alt="{alt}" height="22">\n</a>'
+    html_strip = f'<a href="{page}">\n  <img src="{strip}"\n       alt="{alt}" height="28">\n</a>'
     md_strip = f"[![{alt}]({strip})]({page})"
     claim = {"rank": _post_claim(badge),
              "award": f"We won {badge.headline.lower()} on treg's {b.name.lower()} benchmark"}.get(
@@ -363,10 +363,12 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
 <summary><b>{e(b.name)}</b> <span class="mono">{e(b.input_label)} · {e(badge.headline)}</span></summary>
 <div class="share-in">
   <div class="stage">
-    <img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="250" height="120">
-    <img class="strip-img" src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="" height="22">
+    <img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="250" height="146">
+    <img class="strip-img" src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="" height="28">
     <div><div class="seg small" role="group" aria-label="Badge style"><button aria-pressed="true" data-style="card">Card</button>
     <button aria-pressed="false" data-style="strip">Strip</button></div>
+    <div class="seg small" role="group" aria-label="Answer grid"><button aria-pressed="true" data-grid="on">Grid</button>
+    <button aria-pressed="false" data-grid="off">No grid</button></div>
     <div class="seg small" role="group" aria-label="Badge colour"><button aria-pressed="true" data-theme="light">Light</button>
     <button aria-pressed="false" data-theme="dark">Dark</button></div></div>
   </div>
@@ -452,7 +454,7 @@ def vendor_body(vendor: str) -> str:
     if top:
         r, w = bp.grid(top.row.right, top.row.wrong)
         hero = f"""<section class="best">
-  <img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="250" height="120">
+  <img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="250" height="146">
   <div><span class="mono">Best result</span><h2>{e(bp.claim(top))}</h2>
   <p class="note">{e(_first_note(top))}</p>
   <p class="mono">{e(top.board.input_label)}{e(_when(top))} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
@@ -558,13 +560,13 @@ async def benchmark_vendor(vendor: str, request: Request):
 
 @router.get("/benchmark/badge/{vendor}/{badge_file}", include_in_schema=False)
 async def benchmark_badge(vendor: str, badge_file: str, input: str | None = None, theme: str = "light",
-                          style: str = ""):
+                          style: str = "", grid: str = ""):
     _need_hosted()
     if not badge_file.endswith(".svg"):
         raise HTTPException(status_code=404, detail="not found")
     badge = bp.badge_for(vendor, badge_file.removesuffix(".svg"), input)
     theme = "dark" if theme == "dark" else "light"
-    svg = bb.strip_svg(badge, theme) if style == "strip" else bb.card_svg(badge, theme)
+    svg = bb.strip_svg(badge, theme) if style == "strip" else bb.card_svg(badge, theme, grid != "0")
     return Response(svg, media_type="image/svg+xml; charset=utf-8",
                     headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff",
                              "Access-Control-Allow-Origin": "*"})

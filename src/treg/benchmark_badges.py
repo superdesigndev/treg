@@ -110,33 +110,41 @@ def describe(badge: bp.Badge | None) -> str:
 
 
 def _headline(badge: bp.Badge) -> tuple[str, str]:
-    """The pixel headline and the line under it."""
+    """The pixel headline and the result line under it."""
     if badge.kind == "rank":
         pos, n = bp.badge_place(badge)
         if badge.headline == bp.WIN:
             return bp.WIN, f"best of {n} vendors"
         if badge.headline == bp.TIED:
             k = bp.tied(badge)
-            return bp.TIED, (f"tied with {k - 1} others" if k and k > 1 else "tied for first place")
+            return bp.WIN, (f"tied with {k - 1} others" if k and k > 1 else "tied for first place")
         return badge.headline, f"of {n} vendors"
     if badge.kind == "award":
         return bp.WIN, f"{badge.headline.lower()} of {bp.badge_place(badge)[1]} vendors"
     return badge.headline, "net score"
 
 
-def _trophy(x: float, y: float, s: float) -> str:
+def _trophy_colour(badge: bp.Badge | None, c: dict) -> str | None:
+    """Gold for a vendor first alone; the text colour for one tied for first; none otherwise."""
+    if badge is None or badge.kind != "rank":
+        return None
+    return GOLD if badge.headline == bp.WIN else c["ink"] if badge.headline == bp.TIED else None
+
+
+def _trophy(x: float, y: float, s: float, fill: str) -> str:
     cells = "".join(f'<rect x="{x + c * s:.1f}" y="{y + r * s:.1f}" width="{s}" height="{s}"/>'
                     for r, line in enumerate(TROPHY) for c, px in enumerate(line) if px == "#")
-    return f'<g fill="{GOLD}" shape-rendering="crispEdges">{cells}</g>'
+    return f'<g class="trophy" fill="{fill}" shape-rendering="crispEdges">{cells}</g>'
 
 
-def _clear(badge: bp.Badge | None) -> bool:
-    return badge is not None and badge.kind == "rank" and badge.headline == bp.WIN
+def _text_width(text: str, size: float) -> float:
+    return len(text) * size * 0.56
 
 
-def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
+def card_svg(badge: bp.Badge | None, theme: str = "light", grid: bool = True) -> str:
+    """The card badge. With `grid`, the 100 answers sit on the right; without, the text is centred."""
     c = DARK if theme == "dark" else LIGHT
-    w, h = 250, 120
+    w, h = 250, 146
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">',
              f"<title>{esc(describe(badge))}</title>",
              f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="14" fill="{c["bg"]}" stroke="{c["edge"]}"/>',
@@ -144,28 +152,38 @@ def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
              f'<text x="35" y="25" font-family="{MONO}" font-size="11" font-weight="500" fill="{c["ink"]}">treg benchmark</text>',
              f'<text x="{w - 14}" y="25" text-anchor="end" font-family="{MONO}" font-size="11" fill="{c["mut"]}">{esc(bp.badge_month(badge) if badge else bp.month())}</text>']
     if badge is None:
-        parts.append(f'<text x="14" y="70" font-family="{SANS}" font-size="15" font-weight="700" fill="{c["ink"]}">Independent tests</text>'
-                     f'<text x="14" y="90" font-family="{SANS}" font-size="12" fill="{c["mut"]}">of data APIs for agents</text>')
-    else:
-        big, under = _headline(badge)
-        x, room = 14, 128
-        if _clear(badge):
-            parts.append(_trophy(14, 37, 3.4))
-            x, room = 14 + 9 * 3.4 + 8, 128 - 9 * 3.4 - 8
-        scale = 4.0 if pixel_width(big, 4.0) <= room else room / max(1, pixel_width(big, 1))
-        parts.append(pixel_text(big, x, 37, scale, c["head"]))
-        parts.append(f'<text x="14" y="81" font-family="{SANS}" font-size="13" font-weight="700" fill="{c["ink"]}">'
-                     f'{esc(badge.board.name)}</text>'
-                     f'<text x="14" y="96" font-family="{SANS}" font-size="11" fill="{c["mut"]}">{esc(under)}</text>')
-        logo = _logo_uri(badge.vendor)
-        tx = 14
-        if logo:
-            parts.append(f'<image x="14" y="102" width="12" height="12" href="{logo}"/>')
-            tx = 31
-        parts.append(f'<text x="{tx}" y="112" font-family="{SANS}" font-size="11.5" font-weight="500" fill="{c["mut"]}">'
-                     f"{esc(bp.name(badge.vendor))}</text>")
+        parts.append(f'<text x="14" y="80" font-family="{SANS}" font-size="15" font-weight="700" fill="{c["ink"]}">Independent tests</text>'
+                     f'<text x="14" y="100" font-family="{SANS}" font-size="12" fill="{c["mut"]}">of data APIs for agents</text>')
+        parts.append("</svg>")
+        return "".join(parts)
+    big, under = _headline(badge)
+    trophy = _trophy_colour(badge, c)
+    icon = 9 * 3.4 + 8 if trophy else 0
+    room = (128 if grid else 210) - icon
+    scale = 4.0 if pixel_width(big, 4.0) <= room else room / max(1, pixel_width(big, 1))
+    head_w = icon + pixel_width(big, scale)
+    x0 = 14 if grid else (w - head_w) / 2
+    if trophy:
+        parts.append(_trophy(x0, 41, 3.4, trophy))
+    parts.append(pixel_text(big, x0 + icon, 40, scale, c["head"]))
+    tx, anchor = (14, "start") if grid else (w / 2, "middle")
+    parts.append(f'<text x="{tx}" y="90" text-anchor="{anchor}" font-family="{SANS}" font-size="13.5" font-weight="700" fill="{c["ink"]}">'
+                 f"{esc(badge.board.name)}</text>"
+                 f'<text x="{tx}" y="105" text-anchor="{anchor}" font-family="{SANS}" font-size="11" fill="{c["mut"]}">'
+                 f"{esc(badge.board.input_label)}</text>"
+                 f'<text x="{tx}" y="120" text-anchor="{anchor}" font-family="{SANS}" font-size="11" font-weight="600" fill="{c["ink"]}">'
+                 f"{esc(under)}</text>")
+    logo = _logo_uri(badge.vendor)
+    who = bp.name(badge.vendor)
+    lw = 17 if logo else 0
+    vx = 14 if grid else (w - lw - _text_width(who, 11.5)) / 2
+    if logo:
+        parts.append(f'<image x="{vx:.1f}" y="127" width="12" height="12" href="{logo}"/>')
+    parts.append(f'<text x="{vx + lw:.1f}" y="137" font-family="{SANS}" font-size="11.5" font-weight="500" fill="{c["mut"]}">'
+                 f"{esc(who)}</text>")
+    if grid:
         right, wrong = bp.grid(badge.row.right, badge.row.wrong)
-        parts.append(_matrix(right, wrong, 166, 40, 6, 1.4, c))
+        parts.append(_matrix(right, wrong, 166, 52, 6, 1.4, c))
     parts.append("</svg>")
     return "".join(parts)
 
@@ -174,20 +192,19 @@ def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
     c = DARK if theme == "dark" else LIGHT
     inv = DARK if c is LIGHT else LIGHT
     left = "treg benchmark"
-    if badge is None:
-        right = "independent tests of data APIs"
-    else:
-        right = f"{bp.claim(badge)} · {bp.badge_month(badge)}"
-    lw = 22 + len(left) * 6.7 + 8
-    icon = 17 if _clear(badge) else 0
-    rw = len(right) * 6.1 + 16 + icon
-    w, h = round(lw + rw), 22
+    right = "independent tests of data APIs" if badge is None else f"{bp.claim(badge)} · {bp.badge_month(badge)}"
+    trophy = _trophy_colour(badge, c)
+    h = 28
+    lw = 28 + len(left) * 7.3 + 10
+    icon = 21 if trophy else 0
+    rw = _text_width(right, 13) * 1.02 + 20 + icon
+    w = round(lw + rw)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">'
             f"<title>{esc(describe(badge))}</title>"
-            f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="6" fill="{c["bg"]}" stroke="{c["edge"]}"/>'
-            f'<path d="M6 .5H{lw:.1f}V{h - .5}H6A5.5 5.5 0 0 1 .5 {h - 6}V6A5.5 5.5 0 0 1 6 .5Z" fill="{inv["bg"]}"/>'
-            + _mark(6, 5, 12, inv["mark_bg"], inv["mark_fg"])
-            + f'<text x="22" y="15" font-family="{MONO}" font-size="11" fill="{inv["ink"]}">{left}</text>'
-            + (_trophy(lw + 8, 5.4, 1.4) if icon else "")
-            + f'<text x="{lw + 8 + icon:.1f}" y="15" font-family="{SANS}" font-size="11.5" font-weight="600" fill="{c["ink"]}">'
+            f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="7" fill="{c["bg"]}" stroke="{c["edge"]}"/>'
+            f'<path d="M7 .5H{lw:.1f}V{h - .5}H7A6.5 6.5 0 0 1 .5 {h - 7}V7A6.5 6.5 0 0 1 7 .5Z" fill="{inv["bg"]}"/>'
+            + _mark(7, 6, 16, inv["mark_bg"], inv["mark_fg"])
+            + f'<text x="29" y="18.5" font-family="{MONO}" font-size="12" fill="{inv["ink"]}">{left}</text>'
+            + (_trophy(lw + 10, 7.2, 1.7, trophy) if trophy else "")
+            + f'<text x="{lw + 10 + icon:.1f}" y="18.5" font-family="{SANS}" font-size="13" font-weight="600" fill="{c["ink"]}">'
             f"{esc(right)}</text></svg>")
