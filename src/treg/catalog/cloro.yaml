@@ -514,11 +514,12 @@ endpoints:
       per: 1
       unit: call
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-05'
+      source_url: 'https://cloro.com/docs/guides/providers'
+      checked: '2026-12-17'
       confidence: documented
-      note: "5 = 3 base + the 2-credit sync surcharge, for one page. include.aioverview or paaAioverview adds 2, which the X-Credits-Charged header bills. html and googleGoto are free. Each page past the first adds 2. `pages` is capped at 3, or at 10 with infiniteScroll on a phone, so 23 is the ceiling. A failed extraction is not charged."
-    docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-google
+      worst_case: 25
+      note: "5 = 3 base + the 2-credit sync surcharge, for one page. include.aioverview or paaAioverview adds 2. html and googleGoto are free. Each page past the first adds 2. `pages` is capped at 3, or at 10 with infiniteScroll on a phone, so one call costs at most 25, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
+    docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-google
 
   - id: cloro.google.serp.news
     domain: serp
