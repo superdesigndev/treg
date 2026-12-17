@@ -179,7 +179,7 @@ async def publish(
     hub_ids = {
         tid for (tid,) in (await db.execute(select(HubTool.tool_id).distinct())).all()
     }
-    v = validate(manifest, catalog_ids=set(catalog_store.load().by_id), capabilities=set(catalog_store.load().capabilities),
+    v = validate(manifest, catalog_ids=catalog_store.load().by_id, capabilities=set(catalog_store.load().capabilities),
                  own_tools=own_tools, hub_ids=hub_ids)
     if v.kind == "script":
         if not isinstance(script, str) or not script.strip():
@@ -372,7 +372,7 @@ async def transient(db: AsyncSession, *, org: Org, maker_email: str,
     folder from the maker's machine. Version 0 marks it in every trace."""
     own_tools = {name for (name,) in (await db.execute(select(Tool.name).where(Tool.org_id == org.id))).all()}
     hub_ids = {tid for (tid,) in (await db.execute(select(HubTool.tool_id).distinct())).all()}
-    v = validate(manifest, catalog_ids=set(catalog_store.load().by_id), capabilities=set(catalog_store.load().capabilities), own_tools=own_tools, hub_ids=hub_ids)
+    v = validate(manifest, catalog_ids=catalog_store.load().by_id, capabilities=set(catalog_store.load().capabilities), own_tools=own_tools, hub_ids=hub_ids)
     if v.kind == "script" and not (isinstance(script, str) and script.strip()):
         raise ManifestError("script", "the manifest names run.js; send its contents as `script`")
     output_fields = (v.output["fields"] if v.kind == "script" else list(v.output))

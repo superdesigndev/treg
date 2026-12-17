@@ -1696,7 +1696,7 @@ def test_a_respelt_row_fails_unless_the_migration_label_allows_it(tmp_path, monk
     (catalog / "fx.yaml").write_text("credit_rates_usd: {}\n")
     (catalog / "tikhub.extended.yaml").write_text(
         "provider: tikhub\nsource: {spec_urls: [https://example.com/openapi.json]}\nendpoints:\n"
-        "  - id: tikhub.x.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
+        "  - id: tikhub.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
         "    summary: Public TikTok profile\n    added: '2026-09-01'\n")
     monkeypatch.setattr(validator, "CATALOG", catalog)
     line = "example.one: written in the legacy spelling on main, now v2"

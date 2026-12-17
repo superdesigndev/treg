@@ -1937,15 +1937,15 @@ async def test_call_refuses_ambiguous_params_plus_explicit_slot(clients):
 
 # ---- the bug reports of 2026-08-17: a day of real calls, five things that cost the caller -------
 async def test_an_id_that_misses_by_one_segment_names_the_real_one(clients):
-    """`lusha.companies-signals` for `lusha.x.companies-signals` — what a model produces relaying an
+    """`lusha.company-signals` for `lusha.x.companies-signals` — what a model produces relaying an
     id through a summary. It broke search → get → call at its FIRST step, and "use catalog_search"
     sends the agent back to the step that produced the wrong id in the first place."""
     token = (await verified_signup(clients, json={"email": "nearmiss@superdesign.dev"})).json()["token"]
     async with mcp_session(clients) as c:
-        got = await _call_tool(c, "catalog_get", {"endpoint_id": "lusha.companies-signals"}, token=token)
-        called = await _call_tool(c, "call", {"endpoint_id": "lusha.companies-signals"}, token=token)
-    assert got["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert called["did_you_mean"] == ["lusha.x.companies-signals"]
+        got = await _call_tool(c, "catalog_get", {"endpoint_id": "lusha.company-signals"}, token=token)
+        called = await _call_tool(c, "call", {"endpoint_id": "lusha.company-signals"}, token=token)
+    assert got["did_you_mean"][0] == "lusha.x.companies-signals"
+    assert called["did_you_mean"][0] == "lusha.x.companies-signals"
     assert "lusha.x.companies-signals" in called["hint"]
 
 

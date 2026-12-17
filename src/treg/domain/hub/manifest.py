@@ -14,6 +14,7 @@ an `example` or a `default`, so the first run and the gallery both work; an `int
 from __future__ import annotations
 
 import re
+from collections.abc import Container
 from dataclasses import dataclass
 from typing import Any
 
@@ -95,7 +96,7 @@ def _is_number(v: Any) -> bool:
 def validate(
     raw: Any,
     *,
-    catalog_ids: set[str],
+    catalog_ids: Container[str],
     own_tools: set[str],
     hub_ids: frozenset[str] | set[str] = frozenset(),
     capabilities: frozenset[str] | set[str] | None = None,
@@ -219,7 +220,7 @@ def _validate_inputs(raw: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _validate_uses(raw: Any, catalog_ids: set[str], own_tools: set[str],
+def _validate_uses(raw: Any, catalog_ids: Container[str], own_tools: set[str],
                    hub_ids: frozenset[str] | set[str], allow_empty: bool = False) -> list[str]:
     if not isinstance(raw, list) or (not raw and not allow_empty):
         raise _fail("uses", "a non-empty list of the tools this recipe may call")
