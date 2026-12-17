@@ -19,7 +19,7 @@ import json
 import math
 import re
 import shlex
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -83,9 +83,9 @@ PLATFORM_INELIGIBLE_KINDS = frozenset({"account"})
 
 
 class EndpointIndex(dict):
-    """Endpoint rows by id. A lookup also finds a row by any alias of its id; iterating yields each
-    row once, under its own id. The id to record, price or limit by is the row's `id`, never the
-    text that found it."""
+    """A map keyed by endpoint id (`by_id`, `adapters`). A lookup also finds an entry by any alias of
+    its id; iterating yields each entry once, under its own id. The id to record, price or limit by
+    is the row's `id`, never the text that found it."""
 
     def __init__(self, rows: dict[str, dict], aliases: dict[str, str]):
         super().__init__(rows)
@@ -95,7 +95,7 @@ class EndpointIndex(dict):
         return super().__getitem__(self._aliases[key])
 
     def __contains__(self, key: object) -> bool:
-        return super().__contains__(key) or key in self._aliases
+        return super().__contains__(key) or super().__contains__(self._aliases.get(key))
 
     def get(self, key, default=None):
         row = super().get(key)
@@ -151,6 +151,16 @@ class Catalog:
     partner_headers: dict[str, str] = field(default_factory=dict)
     contracts: dict = field(default_factory=dict)   # capability -> routing.Contract
     adapters: dict = field(default_factory=dict)    # endpoint id -> routing.Adapter (verified flag set)
+    id_aliases: dict[str, str] = field(default_factory=dict)  # another id a tool answers to -> its id
+
+    def id_of(self, recorded: str) -> str:
+        """The tool's id today, for an id a stored row was written with before a rename."""
+        return self.id_aliases.get(recorded, recorded)
+
+    def recorded_as(self, endpoint_ids: Iterable[str]) -> list[str]:
+        """Every id rows of these tools may be stored under: their ids and all their aliases."""
+        ids = set(endpoint_ids)
+        return [*ids, *(alias for alias, endpoint_id in self.id_aliases.items() if endpoint_id in ids)]
 
     def for_capability(self, capability: str) -> list[dict]:
         return [e for e in self.endpoints if capability and (
@@ -663,7 +673,8 @@ def _parse(directory: Path) -> Catalog:
     # Routing: contracts + adapters, each adapter verified against its endpoint's fixtures, then one
     # GENERATED `treg.<capability>` row per capability with ≥ 2 verified children (routing/synthetic).
     contracts, adapters = _load_routing(directory, by_id)
-    by_id = EndpointIndex(by_id, _read_id_aliases(directory, by_id))
+    id_aliases = _read_id_aliases(directory, by_id)
+    by_id, adapters = EndpointIndex(by_id, id_aliases), EndpointIndex(adapters, id_aliases)
     aliases = {
         str(k).lower(): [str(v).lower() for v in (vals if isinstance(vals, list) else [vals])]
         for k, vals in (_read_yaml(directory / ALIASES_FILE).get("aliases") or {}).items()
@@ -704,7 +715,7 @@ def _parse(directory: Path) -> Catalog:
                   capabilities=capabilities, capability_titles=capability_titles,
                   capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
                   provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
-                  contracts=contracts, adapters=adapters)
+                  contracts=contracts, adapters=adapters, id_aliases=id_aliases)
     from .routing.synthetic import routed_endpoint
     for cap, contract in contracts.items():
         if not contract.routed:  # admission-only contract: never a treg.<capability> row
@@ -1336,7 +1347,7 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
 
     An id is not free text: an agent that has one and is told only "no endpoint 'x'" has hit a dead
     end mid-plan, and the usual next move is to invent another id and fail again. Almost every real
-    miss is a singular/plural slip (`lusha.company-signals` for `lusha.x.companies-signals`) or a
+    miss is a singular/plural slip (`lusha.company-signals` for `lusha.companies-signals`) or a
     stale id we retired, and both are one comparison away from the right answer.
 
     Deliberately cheap and predictable, in this order: same provider and the same remaining segments

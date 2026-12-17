@@ -660,7 +660,7 @@ async def test_catalog_call_unknown_suggests_ids_and_search_on_both_surfaces(cli
         directory = await _call_tool(client, "catalog_call_read", args, token)
     assert team == directory
     assert team["error"] == "unknown endpoint 'lusha.company-signals'"
-    assert team["did_you_mean"][0] == "lusha.x.companies-signals"
+    assert team["did_you_mean"][0] == "lusha.companies-signals"
     assert team["hint"] == (f"did you mean {', '.join(team['did_you_mean'])}? Otherwise use catalog_search "
                             "to find the endpoint id.")
 

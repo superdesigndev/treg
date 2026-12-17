@@ -66,9 +66,9 @@ import yaml
 from pydantic import ValidationError
 
 try:  # Running as a script puts `scripts/` on sys.path; importing in tests puts the repo root there.
-    from catalog_added import base_texts  # type: ignore[import-not-found]
+    from catalog_added import base_texts, id_today  # type: ignore[import-not-found]
 except ModuleNotFoundError:
-    from scripts.catalog_added import base_texts
+    from scripts.catalog_added import base_texts, id_today
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
@@ -312,7 +312,8 @@ def _catalog_rows(texts) -> dict[str, tuple[dict, str]]:
 def compare_with_base(base: str) -> tuple[set[str], list[str]]:
     """The ids of the rows added or changed against `base`, wherever in the catalog they moved, and
     one line per row whose spelling (today's `cost` or v2) differs from its spelling on `base`."""
-    before = _catalog_rows(base_texts(base, CATALOG).values())
+    today = id_today(CATALOG)
+    before = {today(eid): row for eid, row in _catalog_rows(base_texts(base, CATALOG).values()).items()}
     after = _catalog_rows(p.read_text() for p in sorted(CATALOG.glob("*.yaml")))
     changed = {eid for eid, (ep, _) in after.items() if eid not in before or before[eid][0] != ep}
     respelt = [f"{eid}: written in the {before[eid][1]} spelling on {base}, now {spelt}"

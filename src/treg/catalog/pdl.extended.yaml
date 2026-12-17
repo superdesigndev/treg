@@ -24,7 +24,7 @@ source:
 # the current OpenAPI spec either.
 
 endpoints:
-  - id: pdl.x.person-enrich-preview
+  - id: pdl.person-enrich-preview
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -66,7 +66,7 @@ endpoints:
     unverified: "http 402 — payment_required: \"You have hit your account maximum for person_enrich_preview (all matches used)\". This account's Preview allotment is exhausted; the route itself was reached and answered, not a broken endpoint."
     capability: people.enrich
 
-  - id: pdl.x.person-identify
+  - id: pdl.person-identify
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: contacts
@@ -107,10 +107,10 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-identify-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.person-identify.json
+    example_response: examples/pdl.person-identify.json
     capability: people.identity.resolve
 
-  - id: pdl.x.person-retrieve-by-id
+  - id: pdl.person-retrieve-by-id
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -133,7 +133,7 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-retrieve-api
     capability: people.enrich
 
-  - id: pdl.x.person-retrieve-bulk
+  - id: pdl.person-retrieve-bulk
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -157,7 +157,7 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-retrieve-api
     capability: people.enrich
 
-  - id: pdl.x.person-search-post
+  - id: pdl.person-search-post
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: contacts
@@ -185,9 +185,9 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-search-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.person-search-post.json
+    example_response: examples/pdl.person-search-post.json
 
-  - id: pdl.x.company-search-post
+  - id: pdl.company-search-post
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: companies
@@ -214,9 +214,9 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-company-search-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.company-search-post.json
+    example_response: examples/pdl.company-search-post.json
 
-  - id: pdl.x.job-title-enrich
+  - id: pdl.job-title-enrich
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
@@ -236,10 +236,10 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-job-title-enrichment-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.job-title-enrich.json
+    example_response: examples/pdl.job-title-enrich.json
     capability: people.title.enrich
 
-  - id: pdl.x.ip-enrich
+  - id: pdl.ip-enrich
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     tier: extended
@@ -264,9 +264,9 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-ip-enrichment-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.ip-enrich.json
+    example_response: examples/pdl.ip-enrich.json
 
-  - id: pdl.x.company-clean
+  - id: pdl.company-clean
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
@@ -289,9 +289,9 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.company-clean.json
+    example_response: examples/pdl.company-clean.json
 
-  - id: pdl.x.location-clean
+  - id: pdl.location-clean
     people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
@@ -312,9 +312,9 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.location-clean.json
+    example_response: examples/pdl.location-clean.json
 
-  - id: pdl.x.school-clean
+  - id: pdl.school-clean
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
@@ -337,10 +337,10 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.school-clean.json
+    example_response: examples/pdl.school-clean.json
     capability: people.school.clean
 
-  - id: pdl.x.subscription-list
+  - id: pdl.subscription-list
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -360,7 +360,7 @@ endpoints:
       the same way. It clears with a plan that enables subscriptions, not with a fix."
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-create
+  - id: pdl.subscription-create
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -374,7 +374,7 @@ endpoints:
     untestable: "creating a subscription has ongoing billing/webhook side effects; not a safe smoke test"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-get
+  - id: pdl.subscription-get
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -391,7 +391,7 @@ endpoints:
     untestable: "requires a real subscription_id from a prior /subscription create call"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-update
+  - id: pdl.subscription-update
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -408,7 +408,7 @@ endpoints:
     untestable: "requires a real subscription_id; mutates account state"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-delete
+  - id: pdl.subscription-delete
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
@@ -425,7 +425,7 @@ endpoints:
     untestable: "requires a real subscription_id; destructive, would delete a live subscription"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.person-subjectrequest
+  - id: pdl.person-subjectrequest
     people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."

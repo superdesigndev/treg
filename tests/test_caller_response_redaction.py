@@ -512,7 +512,7 @@ async def test_unmarked_catalog_own_key_asks_only_for_codings_the_error_scan_rea
     assert r.json() == {"error": {"message": "Invalid parameter", "echo": "***"}}
 
 
-@pytest.mark.parametrize("endpoint", ["meta-ads.x.campaign-create", "meta-ads.x.adset-create"])
+@pytest.mark.parametrize("endpoint", ["meta-ads.campaign-create", "meta-ads.adset-create"])
 async def test_catalog_own_key_asks_only_for_codings_the_error_scan_reads(
     clients: AsyncClient, monkeypatch, endpoint,
 ):

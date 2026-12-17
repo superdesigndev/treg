@@ -242,14 +242,26 @@ Callers keep ids in scripts, so an id never stops working: a renamed row takes t
 old one becomes an alias, for good. `Catalog.by_id` (`EndpointIndex`) finds a row by either and
 iterates each row once, so search and browse show ids only.
 
-- **Record, price and limit by the row's `id`**, never by the text that found it. A comparison with
-  the caller's text, or a lookup in any other map keyed by id (`adapters`, a quota, a setting),
-  misses an alias.
+- **Record, price and limit by the row's `id`**, never by the text that found it. `adapters` is the
+  same kind of map; a comparison with the caller's text, or a lookup in any other map keyed by id (a
+  quota, a setting), misses an alias.
 - A team's own tool named like an alias still wins on `/call/`.
 - **Ship an alias before the rename that needs it.** During a rolling deploy an instance without it
   answers 404 to the id another instance just showed.
-- Rows already stored keep the id they were written with. A rename must also cover what compares
-  stored ids: the observation window (`EndpointDayStat`), quotas and settings that list ids.
+- **Rows already stored keep the id they were written with; the reader joins them.** Ask for
+  `Catalog.recorded_as(ids)` and file each row under `Catalog.id_of(row.endpoint_id)`, as the
+  observation window, `/rankings`, the Web Arena's call numbers and the endpoint quota rules do. Nothing is rewritten, so a
+  rename can be undone.
+- **Before renaming a tool that an `async` block polls or fetches from**, or that a
+  `resource_ownership` kind names: a started job stores that id in its descriptor and its
+  `AsyncResourceRecord` / `EndUserJob` kind, and the ownership checks compare it as text. They do
+  not read aliases yet.
+- The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
+  so a renamed tool's earlier calls leave its window.
+
+The `.x.` marker generated tools used to carry is being dropped provider by provider. The CI checks
+that compare with the base branch (`added:` dates, spelling, the shrink-only list) follow a rename
+through this file.
 
 ### Domain sections - grouping endpoints for browse
 

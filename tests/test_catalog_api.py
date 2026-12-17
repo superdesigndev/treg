@@ -1033,8 +1033,8 @@ async def test_an_unknown_id_names_the_ids_it_nearly_matched(clients: AsyncClien
     r = await clients.get("/catalog/endpoints/lusha.company-signals")
     assert r.status_code == 404
     detail = r.json()["detail"]
-    assert detail["did_you_mean"][0] == "lusha.x.companies-signals"
-    assert "lusha.x.companies-signals" in detail["hint"]
+    assert detail["did_you_mean"][0] == "lusha.companies-signals"
+    assert "lusha.companies-signals" in detail["hint"]
 
 
 async def test_an_id_that_resembles_nothing_is_sent_to_search(clients: AsyncClient):
