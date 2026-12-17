@@ -374,7 +374,9 @@ those headers unchanged.
 ### Direct call result guidance
 
 The metered hand-off in `service._execute_call` sets `X-Treg-Result-State: empty` when the
-catalog result's `hit` is false. This includes a declared HTTP miss and a 2xx error with an empty
+catalog result's `hit` is false, or when a v2 row's own outcome declaration judges the answer a
+miss and the result's `hit` is not true (a v2 row without a verified adapter leaves `hit`
+undecided). This includes a declared HTTP miss and a 2xx error with an empty
 result. Deferred tasks, spooled or unread streaming bodies, and overflow replies skip this
 classification header. Both direct exits replace or remove upstream copies of the header.
 

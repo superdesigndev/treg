@@ -2914,7 +2914,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         _set_response_header(response, "X-Treg-Reserved-Micro", str(charged) if (deferred and not served_via) else None)
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
         empty = (not served_via and not deferred and not partial and spooled_bytes is None
-                 and result is not None and result.hit is False)
+                 and ((result is not None and result.hit is False)
+                      # A v2 row's own declaration judges a miss even where no verified adapter
+                      # opts the endpoint into result-aware classification (`result` stays unknown).
+                      or (judged == "miss" and (result is None or result.hit is not True))))
         _set_response_header(response, "X-Treg-Result-State", "empty" if empty else None)
         request.context.result_error = (
             not served_via and not deferred and not partial
