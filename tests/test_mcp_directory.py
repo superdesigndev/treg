@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi import FastAPI
@@ -1169,9 +1171,11 @@ async def test_v2_write_call_and_insufficient_balance_errors_use_shared_behavior
             refused = await _call_tool(client, "catalog_call_read", args, token)
             team = await _call_tool(client, "call", args, token, path="/mcp/")
         for answer in (refused, team):
-            blob = json.dumps(answer)
+            # The team surface's one link is the caller's own referral link; the directory has none.
+            blob = json.dumps({k: v for k, v in answer.items() if k != "referral"})
             assert answer["status"] == 402
             assert "topup_url" not in blob and "http://" not in blob and "https://" not in blob
+        assert "referral" not in refused and "/?ref=" in team["referral"]["link"]
         assert refused["hint"] == "the team's prepaid balance is not enough for this call"
         assert refused["retry_after"] == "5"
         assert "retry_after" not in team
@@ -1205,7 +1209,11 @@ async def test_own_key_credit_hold_stops_only_team_retries(clients, monkeypatch,
         assert reply["status"] == 402 and reply["whose_error"] == "treg"
         assert reply["body"]["detail"]["error"] == "own_key_out_of_credit"
         assert reply["retry_after"]
-        assert not any(term in json.dumps(reply) for term in ("http://", "https://", "topup_url"))
+        assert "topup_url" not in json.dumps(reply) and "#billing" not in json.dumps(reply)
+    # The directory keeps no link; team MCP keeps only treg's own pages that sell nothing.
+    assert "http://" not in json.dumps(directory) and "https://" not in json.dumps(directory)
+    own_host = urlsplit(get_settings().public_url).hostname
+    assert all(urlsplit(u).hostname == own_host for u in re.findall(r"https?://[^\s\"]+", json.dumps(team)))
     assert "hint" not in directory
     assert team["hint"].startswith("Do not retry with this team key.")
     assert "Ask a team admin to top up that provider account" in team["hint"]

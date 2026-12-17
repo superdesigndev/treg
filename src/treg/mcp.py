@@ -1140,6 +1140,7 @@ class TeamCallOut(CallOut, total=False):
     reserved_usd: float | None
     async_task: dict[str, Any] | None
     route_variant: str | None       # the order that ran for `<id>:max` (`default`: a fallback)
+    referral: dict[str, Any] | None  # out of credit: the caller's own referral link and its terms
     projection: dict[str, Any] | None
 
 
@@ -1203,6 +1204,7 @@ class BalanceOut(TypedDict, total=False):
     balance_usd: float | None
     balance_micro: int | None
     holds_micro: int | None
+    referral: dict[str, Any] | None  # at no balance: the caller's own referral link and its terms
     error: str | None
     detail: str | None
     teams: list[str] | None         # when a person is in several and none is active
@@ -1262,28 +1264,39 @@ def _bearer(ctx: Context) -> str:
     return raw.removeprefix("Bearer ").removeprefix("bearer ").strip()
 
 
-def _without_purchase_pointers(body: Any) -> Any:
+_URL = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
+_PURCHASE_URL_MARKERS = ("billing", "topup", "top-up", "checkout", "pricing", "stripe")
+
+
+def _allowed_link(url: str) -> bool:
+    """A URL the team MCP surface may show: on treg's own host, and not a page to buy credit."""
+    parts = urlsplit(url)
+    s = get_settings()
+    own = {(urlsplit(s.public_url).hostname or "").lower(), *s.public_host_aliases} - {""}
+    where = f"{parts.path}?{parts.query}#{parts.fragment}".lower()
+    return (parts.hostname or "").lower() in own and not any(m in where for m in _PURCHASE_URL_MARKERS)
+
+
+def _without_purchase_pointers(body: Any, *, own_links: bool = False) -> Any:
     """Strip anything that points at a payment page out of a relayed 402.
 
-    The first attempt popped a top-level `topup_url` and a test asserted on the SOURCE TEXT of this
-    module — so it passed while production still returned the link, because the real body nests
-    everything under `detail` AND repeats the URL inside a prose `message` ("add funds:
-    https://…/app#billing"). Checking the code instead of the response is the exact failure this
-    codebase keeps finding, and I wrote one.
-
-    So: walk the structure, drop the key wherever it appears, and remove the URL from any string. The
-    remaining sentence still says what is wrong and how much was needed — the diagnosis survives, the
-    invitation to pay does not.
+    The real body nests everything under `detail` and repeats the top-up URL inside a prose
+    `message` ("add funds: https://…/app#billing"), so this walks the structure, drops `topup_url`
+    wherever it appears, and removes every line carrying a URL that is not allowed. The diagnosis
+    survives; the invitation to pay does not. With `own_links` (team MCP), a line whose every URL is
+    on treg's own host and is not a purchase page (`_allowed_link`) stays; otherwise no URL stays.
     """
+    def kept(line: str) -> bool:
+        urls = _URL.findall(line)
+        return not urls or (own_links and all(_allowed_link(u) for u in urls))
+
     def scrub(v: Any) -> Any:
         if isinstance(v, dict):
             return {k: scrub(x) for k, x in v.items() if k != "topup_url"}
         if isinstance(v, list):
             return [scrub(x) for x in v]
-        if isinstance(v, str) and ("http://" in v or "https://" in v):
-            # Any URL, not just ours: the property is "no link out", whichever host we run as.
-            kept = [ln for ln in v.splitlines() if "http://" not in ln and "https://" not in ln]
-            return "\n".join(kept).rstrip()
+        if isinstance(v, str) and _URL.search(v):
+            return "\n".join(ln for ln in v.splitlines() if kept(ln)).rstrip()
         return v
 
     return scrub(body)
@@ -1310,7 +1323,7 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
     if status != 402 and not admitted_no:
         return body, None
     # The MCP surface cannot link to purchases of digital goods.
-    body = _without_purchase_pointers(body)
+    body = _without_purchase_pointers(body, own_links=surface is _TEAM_SURFACE)
     if is_balance_refusal(headers, body):
         if surface is _TEAM_SURFACE and _balance_autotopup_on(body):
             return body, ("the team's prepaid balance is not enough for this call. Auto top-up is enabled, "
@@ -1325,6 +1338,46 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
     if admitted_no:
         return body, "treg won't pay for this call on this team; the body names the way around it"
     return body, None
+
+
+async def _referral_offer(user_id: int, ctx: Context | None) -> dict | None:
+    """The caller's own referral link and its terms, for a team out of credit; None for an end user's
+    session, a person a referral would pay nothing, or any lookup failure."""
+    if ctx is not None and _inbound_end_user(ctx) is not None:
+        return None
+    try:
+        from .application import referrals
+
+        offer = await referrals.share_offer(user_id)
+    except Exception:
+        logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
+        return None
+    if offer is None or not _allowed_link(offer["link"]):
+        return None
+
+    def usd(micro: int) -> str:
+        return f"${micro / 1_000_000:,.2f}".replace(".00", "")
+
+    return {
+        "link": offer["link"],
+        "message": (f"Out of credit? Share your referral link {offer['link']}: when a friend signs up "
+                    f"through it and tops up at least {usd(offer['min_topup_micro'])}, you get "
+                    f"{usd(offer['referrer_micro'])} in credit and they get {usd(offer['referred_micro'])}."),
+    }
+
+
+async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapping[str, str],
+                                 grant: "_Grant", ctx: Context | None, surface: _SurfacePolicy) -> None:
+    if not (surface is _TEAM_SURFACE and status == 402 and is_balance_refusal(headers, out.get("body"))
+            and not _balance_autotopup_on(out.get("body"))):
+        return
+    try:
+        user_id = (await _member(grant)).user.id
+    except Exception:
+        logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
+        return
+    if (offer := await _referral_offer(user_id, ctx)) is not None:
+        out["referral"] = offer
 
 
 def _qs_value(v: Any) -> str:
@@ -3972,6 +4025,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     "reason": None if rendered else (reason or "error"),
                 }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep, surface)
+    await _attach_referral_offer(out, r.status_code, r.headers, grant, ctx, surface)
     recovery = _call_recovery_guidance(out, r, ep, surface, variant=asked_variant)
     if recovery is not None and ep is not None:
         error_code, slot_kind, has_reason = recovery
@@ -5085,6 +5139,7 @@ async def _call_media_impl(
         _apply_opted_out_receipt(metadata, response)
     metadata["body"] = document
     _call_refusal_guidance(metadata, reply, ep, surface)
+    await _attach_referral_offer(metadata, response.status_code, response.headers, grant, ctx, surface)
     metadata["body"] = metadata.pop("body")
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False, default=str))],
@@ -5914,6 +5969,10 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
             "balance_micro": body.get("balance_micro"),
             "holds_micro": sum(int(h.get("amount_micro") or 0) for h in body.get("holds") or []),
         }
+        if (surface is _TEAM_SURFACE and (body.get("balance_micro") or 0) <= 0
+                and not caller.org.autotopup_enabled
+                and (offer := await _referral_offer(caller.user.id, ctx)) is not None):
+            out["referral"] = offer
         usage.outcome = "ok"
         return out
 
