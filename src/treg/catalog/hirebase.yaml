@@ -240,7 +240,7 @@ endpoints:
 
   # --- Tech stack ---------------------------------------------------------------------------
   - id: hirebase.companies.tech_stack
-    added: '2026-11-22'
+    added: '2026-12-17'
     capability: companies.tech_stack
     platform: companies
     domain: companies
@@ -265,7 +265,7 @@ endpoints:
     docs_url: https://www.hirebase.org/docs/api-reference/technologies/lookup
 
   - id: hirebase.technologies.search
-    added: '2026-11-22'
+    added: '2026-12-17'
     kind: utility
     capability: companies.tech_stack.taxonomy
     platform: companies
