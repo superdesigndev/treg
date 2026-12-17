@@ -277,6 +277,18 @@ def _row(r: bp.Row, b: bp.Board, dup: set[str]) -> str:
             f'<span class="c num">{e(money(r.cost))}</span><span class="t num">{e(secs(r.latency))}</span></div>')
 
 
+_PLATFORM_LOGOS = {"Apollo": "/logos/apollo.svg", "Clay": "/media/home-v2/v/clay.png",
+                   "Composio": "/media/home-v2/b/composio.png", "Deepline": "/media/home-v2/b/deepline.png",
+                   "Exa": "/logos/exa.svg", "Firecrawl": "/logos/firecrawl.svg",
+                   "FullEnrich": "/media/treg-router/fullenrich.svg"}
+
+
+def _platform_logo(name: str) -> str:
+    src = _PLATFORM_LOGOS.get(name)
+    return (f'<img class="lg" src="{src}" alt="" width="20" height="20" loading="lazy" decoding="async">'
+            if src else '<span class="lg"></span>')
+
+
 def _platforms(b: bp.Board) -> str:
     p = bp.platforms(b.slug, b.input_label)
     if not p or b.segment:
@@ -284,7 +296,7 @@ def _platforms(b: bp.Board) -> str:
     rows = sorted(p["rows"], key=lambda r: -r["s"])
     body = "".join(
         f'<div class="row{" me" if r["treg"] else ""}"><span class="vn">'
-        f'{"<span class=mk>" + _MARK + "</span>" if r["treg"] else ""}<span>{e("treg, default route" if r["treg"] else r["name"])}'
+        f'{"<span class=mk>" + _MARK + "</span>" if r["treg"] else _platform_logo(r["name"])}<span>{e("treg, default route" if r["treg"] else r["name"])}'
         f'{"<span class=ep>" + e(r["sub"]) + "</span>" if r.get("sub") else ""}</span></span>'
         f'<span class="sc">{r["s"]:.1f}</span><span class="c num">{e(money(r["c"]))} <span class="mono">{e(p["unit"])}</span></span>'
         f'<span class="t num">{e(secs(r["l"]))}</span></div>' for r in rows)

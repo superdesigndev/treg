@@ -131,6 +131,9 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .plat h2{font-size:21px}
 .plat .row{grid-template-columns:minmax(160px,1.5fr) 64px minmax(120px,1fr) 60px;border-top:1px solid #e1e1dc}
 .plat .row.me{background:#fff;border-radius:12px;border-top:0;box-shadow:0 1px 2px #0000000f;margin:6px 0}
+.plat .row.me+.row{border-top:0}
+.plat span.lg{width:22px;flex:none}
+.plat .mk svg{width:22px;height:22px}
 .mk svg{width:20px;height:20px;flex:none;display:block}
 
 /* vendor */

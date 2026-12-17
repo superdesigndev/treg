@@ -249,3 +249,11 @@ async def test_tied_first_carries_the_muted_gold_trophy_on_every_page():
 async def test_vendor_table_says_it_shows_the_best_result():
     html = (await _get("/benchmark/vendors/aiark")).text
     assert "<h2>Results by test</h2>" in html and "Best per test" in html
+
+
+async def test_platform_rows_show_each_platform_logo():
+    html = (await _get("/benchmark/company-enrich")).text
+    plat = html.split('<section class="plat">')[1].split("</section>")[0]
+    for src in ("/media/home-v2/v/clay.png", "/media/home-v2/b/composio.png", "/media/home-v2/b/deepline.png",
+                "/logos/firecrawl.svg", "/media/treg-router/fullenrich.svg", "/logos/apollo.svg", "/logos/exa.svg"):
+        assert f'src="{src}"' in plat
