@@ -449,7 +449,7 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   the 422 mismatch, since `/table/` returns a reshaped answer. NULL on labels stored before 0128,
   which replay on either surface as before rather than becoming a new paid call; they expire
   within the window.
-- `request_fingerprint` also hashes the route variant (`:quality`, `X-Treg-Route`) when one was
+- `request_fingerprint` also hashes the route variant (`:max`, `X-Treg-Route`) when one was
   asked; `route_variant` (Alembic 0156) keeps the first answer's `X-Treg-Route-Variant`, which a
   replay restates rather than recomputing from rules published since. NULL on rows before 0156.
 - A `pending` row is a lease owned by one call's `call_ref`: the owner renews `created_at` every
