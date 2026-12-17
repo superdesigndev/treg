@@ -928,9 +928,9 @@ adapters:
           company: "coalesce(get(flagged(roles, 'is_current'), 'organization.name'), get(flagged(roles, 'is_current'), 'organization_name'))",
           company_domain: "get(flagged(roles, 'is_current'), 'organization.domain')",
           linkedin_url: linkedin_info.public_profile_url, location: location.name}
-  # Not a router candidate: almost no email it is sent matches a person, so it only adds a wait.
+  # Few emails match a person, so its cost per hit ranks it late by default; a miss (404) is free.
+  # A route rule may still put it first for the inputs it answers best (personal email).
   forager.people.enrich.by_email:
-    route: false
     accepts: [[email]]
     in: {email: body.email}
     test_identity: {email: jane.doe@example.com}

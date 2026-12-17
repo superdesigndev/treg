@@ -899,6 +899,30 @@ async def test_a_retired_variant_name_is_refused(clients, enrichment_on, publish
         R.parse(envelope(rules=[_rule(variant=gone)]))
 
 
+async def test_a_personal_email_rule_can_ask_forager_first(clients, monkeypatch, published):
+    """Forager serves an email through its by-email lookup, so a rule that names it for a personal
+    email is not left with a provider no child of the call can be."""
+    from treg.application.call import route as route_app
+    from treg.config import get_settings
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER", "PLATFORM-FORAGER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER_ACCOUNT", "1234")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "forager,tomba")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "PLATFORM-TOMBA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "PLATFORM-TOMBA-SECRET")
+    get_settings.cache_clear()
+    await published(envelope(version=2, rules=[
+        {"id": "q", "capability": "people.enrich", "match": {"input_type": "email", "domain_class": "webmail"},
+         "order": ["forager"], "variant": "max"}]))
+    cat = catalog_store.load()
+    ask = {"email": "jane.doe@gmail.com"}
+    options = route_app.RouteOptions.from_headers({"x-treg-route": "max"}.get)
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    plan = await route_app.build_plan(cat.by_id["treg.people.enrich"], ask, caller, options,
+                                      rule_decision=route_app.resolve_rules(cat.contracts["people.enrich"], ask, options))
+    assert plan.candidates[0].endpoint["id"] == "forager.people.enrich.by_email"
+    get_settings.cache_clear()
+
+
 async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(published):
     from treg.application.call import route as route_app
     await published(envelope(version=2, rules=VARIANT_RULES))
