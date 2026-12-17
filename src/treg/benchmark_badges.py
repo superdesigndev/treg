@@ -106,7 +106,7 @@ def _headline(badge: bp.Badge) -> tuple[str, str]:
             return bp.WIN, f"best of {n} vendors"
         if badge.headline == bp.TIED:
             k = bp.tied(badge)
-            return bp.WIN, (f"tied with {k - 1} others" if k and k > 1 else "tied for first place")
+            return bp.WIN, (f"tied with {bp.others(k - 1)}" if k and k > 1 else "tied for first place")
         return badge.headline, f"of {n} vendors"
     if badge.kind == "award":
         return bp.WIN, f"{badge.headline.lower()} of {bp.badge_place(badge)[1]} vendors"
@@ -114,7 +114,7 @@ def _headline(badge: bp.Badge) -> tuple[str, str]:
 
 
 def _trophy_kind(badge: bp.Badge | None) -> str | None:
-    """Gold for a vendor first alone (outside the margin of error); grey for one tied for first."""
+    """Gold for a vendor first alone; grey for one on the same top score as another."""
     if badge is None or badge.kind != "rank":
         return None
     return "gold" if badge.headline == bp.WIN else "tied" if badge.headline == bp.TIED else None

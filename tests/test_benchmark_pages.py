@@ -25,8 +25,19 @@ def test_rank_parsing():
 
 def test_badge_rank():
     assert bp.badge_for("anymailfinder", "work-email").headline == "1st"
-    assert bp.badge_for("surfe", "phone").headline == "Tied 1st"
-    assert bp.tied(bp.badge_for("surfe", "phone")) == 11
+    assert bp.badge_for("surfe", "phone").headline == "1st"
+    tie = bp.badge_for("aiark", "people-search", "job-title-no-company")
+    assert tie.headline == "Tied 1st" and bp.tied(tie) == 2
+
+
+def test_only_the_same_score_ties():
+    for slug in bp.BOARDS:
+        for b in bp.boards(slug):
+            rows = bp.best_rows(b)
+            for r in rows:
+                higher = {o.vendor for o in rows if o.vendor != r.vendor and round(o.net, 1) > round(r.net, 1)}
+                same = any(o.vendor != r.vendor and round(o.net, 1) == round(r.net, 1) for o in rows)
+                assert (r.rank_num, r.joint) == (1 + len(higher), same)
 
 
 def test_awards_skip_missing():

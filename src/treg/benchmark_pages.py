@@ -7,7 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -108,6 +108,21 @@ def _row(r: dict) -> Row:
                right=r.get("r"), wrong=r.get("w"), rank_label=r.get("rank"), rank_num=num, joint=joint)
 
 
+def _ranked(rows: list[Row]) -> tuple[Row, ...]:
+    """Ranks each row against every other vendor's best net score: 1 + the vendors scoring higher,
+    tied only with a vendor on the same score as shown (one decimal). The export's rank label, which
+    groups scores inside a margin of error, is not used."""
+    best: dict[str, float] = {}
+    for r in rows:
+        best[r.vendor] = max(best.get(r.vendor, round(r.net, 1)), round(r.net, 1))
+    out = []
+    for r in rows:
+        net, others = round(r.net, 1), [n for v, n in best.items() if v != r.vendor]
+        num, joint = 1 + sum(n > net for n in others), net in others
+        out.append(replace(r, rank_num=num, joint=joint, rank_label=f"{'=' if joint else ''}{num}"))
+    return tuple(out)
+
+
 @lru_cache(maxsize=1)
 def _all() -> dict[str, list[Board]]:
     by_cap = {j["cap"]: j for j in data()["jobs"]}
@@ -117,7 +132,7 @@ def _all() -> dict[str, list[Board]]:
         out[slug] = [Board(slug=slug, cap=cap, name=j["name"], desc=j["desc"], win=j.get("win", ""),
                            cost_label=j.get("costLabel", "Cost per right answer"), input_label=b["label"],
                            input_slug=slugify(b["label"]), segment=b.get("segment") or "", cases=b.get("cases"),
-                           rows=tuple(_row(r) for r in b["rows"]))
+                           rows=_ranked([_row(r) for r in b["rows"]]))
                      for b in j["boards"]]
     return out
 
@@ -237,6 +252,10 @@ def place(b: Board, row: Row) -> tuple[int, int]:
     vendors on the board. The board's own rank label is a tie group, not a place."""
     rows = best_rows(b)
     return 1 + sum(o.net > row.net for o in rows if o.vendor != row.vendor), len(rows)
+
+
+def others(k: int) -> str:
+    return f"{k} other{'' if k == 1 else 's'}"
 
 
 def ordinal(n: int) -> str:

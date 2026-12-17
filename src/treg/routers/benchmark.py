@@ -228,7 +228,7 @@ def home_body() -> str:
 </section>
 <section>
   <h2>The leaders, test by test</h2>
-  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. 🏆 1st: first alone, ahead by more than the margin of error. Tied for 1st place: the top scores are too close to call.</p>
+  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. 🏆 1st: the highest net score, alone. Tied for 1st place: two or more vendors on the same top score.</p>
   <div class="boards">{cards}</div>
 </section>
 <section class="how" id="how">
@@ -239,8 +239,8 @@ def home_body() -> str:
     <li><b>Same day, same questions.</b> Every vendor gets every question, live, through its own API.</li>
     <li><b>Checked answers.</b> Answers are judged against confirmed facts. Uncertain and missing answers
       score zero; wrong answers count against.</li>
-    <li><b>Net score.</b> Right minus wrong, per 100 questions. Vendors close enough to be within the
-      margin of error share a rank, shown with =.</li>
+    <li><b>Net score.</b> Right minus wrong, per 100 questions. Vendors on the same score share a
+      rank, shown with =.</li>
   </ol>
 </section>"""
 
@@ -346,7 +346,7 @@ def board_body(b: bp.Board) -> str:
   <p>{e(b.desc)}</p>
   <p class="mono">{e(b.win)}</p>
   <p class="mono">Cost is the cost per right answer at each vendor's list price, paid misses included. Current
-  prices may differ. Vendors within the margin of error share a rank, shown with =.</p>
+  prices may differ. Vendors on the same score share a rank, shown with =.</p>
 </section>"""
 
 
@@ -436,11 +436,11 @@ def _first_note(badge: bp.Badge) -> str:
     if badge.kind != "rank":
         return ""
     if badge.headline == bp.WIN:
-        return f"First alone: best of {bp.badge_place(badge)[1]} vendors, ahead by more than the margin of error. "
+        return f"First alone: the highest net score of {bp.badge_place(badge)[1]} vendors. "
     if badge.headline == bp.TIED:
         k = bp.tied(badge)
-        who = f"{k - 1} others" if k and k > 1 else "others"
-        return f"Shares first place with {who}: the top scores are too close to call. "
+        who = bp.others(k - 1) if k and k > 1 else "others"
+        return f"Shares first place with {who}: the same top score. "
     return ""
 
 
@@ -494,7 +494,7 @@ def vendor_body(vendor: str) -> str:
 {hero}
 <h2>Results by test</h2>
 <div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>
-<p class="mono legend">🏆 1st: first alone, ahead by more than the margin of error. Tied 1st: the top scores are too close to call, so they share first place.</p>
+<p class="mono legend">🏆 1st: the highest net score, alone. Tied 1st: the same top score as another vendor, so they share first place.</p>
 <details class="all"><summary>All inputs and endpoints ({len(res)})</summary>
 <div class="dt"><div class="dh mono"><span>Test</span><span>Input</span><span>Endpoint</span><span>Place</span><span>Net</span></div>{detail}</div>
 </details>

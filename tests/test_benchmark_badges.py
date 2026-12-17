@@ -51,7 +51,7 @@ def test_neutral_badge_makes_no_claim():
 
 
 def test_strip():
-    root = _parse(bb.strip_svg(bp.badge_for("surfe", "phone")))
+    root = _parse(bb.strip_svg(bp.badge_for("aiark", "people-search", "job-title-no-company")))
     assert root.get("height") == "34"
     assert "Tied 1st" in root.find(f"{NS}title").text
 
@@ -63,8 +63,8 @@ def test_text_is_escaped():
 def test_headlines_use_plain_words_not_tie_groups():
     top10 = bp.badge_for("tomba", "people-enrich", "personal-email")
     assert bb._headline(top10) == ("10th", "of 15 vendors")
-    joint = bp.badge_for("sixtyfour", "work-email", "linkedin-url")
-    assert bb._headline(joint) == ("1st", "tied with 6 others")
+    joint = bp.badge_for("aiark", "people-search", "job-title-no-company")
+    assert bb._headline(joint) == ("1st", "tied with 1 other")
     clear = bp.badge_for("anymailfinder", "work-email")
     assert bb._headline(clear) == ("1st", "best of 27 vendors")
 
@@ -91,7 +91,7 @@ def _trophy_kind(svg: str) -> str | None:
 
 def test_trophy_is_gold_alone_and_grey_when_tied():
     clear = bp.badge_for("anymailfinder", "work-email")
-    tied = bp.badge_for("surfe", "phone")
+    tied = bp.badge_for("aiark", "people-search", "job-title-no-company")
     second = bp.badge_for("sixtyfour", "people-search", "search-description")
     for theme in ("light", "dark"):
         for draw in (bb.card_svg, bb.strip_svg):

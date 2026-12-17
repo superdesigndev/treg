@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from treg import benchmark_pages as bp
 from treg.api import app
 from treg.config import get_settings
+from treg.routers import benchmark as route
 
 PAGES = ["/benchmark", *(f"/benchmark/{s}" for s in bp.BOARDS), "/benchmark/vendors/anymailfinder"]
 
@@ -130,16 +131,18 @@ async def test_vendor_page_leads_with_the_best_result():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
     best = html.split('class="best"')[1].split("</section>")[0]
     assert "1st in People enrich" in best
-    assert "best of 13 vendors" in best
+    assert "the highest net score of 13 vendors" in best
     assert f'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain&amp;v={bp.version()}"' in best
     assert 'href="#share"' in best
 
 
 async def test_tied_first_says_what_tied_means():
-    html = (await _get("/benchmark/vendors/surfe")).text
-    assert "Tied 1st in Phone" in html
+    html = (await _get("/benchmark/vendors/aiark")).text
+    tie = bp.badge_for("aiark", "people-search", "job-title-no-company")
+    assert route._first_note(tie) == "Shares first place with 1 other: the same top score. "
+    assert "Tied 1st" in html
     assert "of 4 vendors" in (await _get("/benchmark/vendors/sixtyfour")).text
-    assert "too close to call" in html
+    assert "margin of error" not in html and "too close to call" not in html
 
 
 async def test_vendor_results_one_row_per_test_with_details_hidden():
@@ -176,14 +179,21 @@ async def test_home_podiums_say_places_in_words():
     html = (await _get("/benchmark")).text
     pods = re.findall(r'<div class="podium">(.*?)</div>', html, re.S)
     assert pods and not any(re.search(r'class="blk[^"]*">=', p) for p in pods)
-    assert "Ties are marked =" not in html and "too close to call" in html
+    assert "Ties are marked =" not in html and "the same top score" in html
     phone = next(p for p in pods if "surfe" in p)
-    assert phone.count('class="step t ') == 3 and "Tied 1st" not in phone
-    assert phone.count('class="bridge') == 1
-    bridge = phone.split('class="bridge')[1]
-    assert "Tied for" in bridge and "1st place" in bridge and "trophy-tied.png" in bridge
+    assert 'class="bridge' not in html and "margin of error" not in html
+    assert phone.count('src="/media/benchmark/trophy.png"') == 1 and ">2nd<" in phone
     work = next(p for p in pods if "anymailfinder" in p)
     assert work.count('src="/media/benchmark/trophy.png"') == 1 and ">2nd<" in work and ">3rd<" in work
+
+
+def test_a_podium_bridges_the_steps_that_share_first(monkeypatch):
+    tie = bp.board("people-search", "job-title-no-company")
+    monkeypatch.setattr(bp, "board", lambda slug, input_slug=None: tie)
+    pod = route._podium("people-search")
+    assert pod.count('class="step t ') == 2 and ">3rd<" in pod
+    bridge = pod.split('class="bridge')[1]
+    assert "Tied for" in bridge and "1st place" in bridge and "trophy-tied.png" in bridge
 
 
 async def test_home_cards_name_the_vendor_count_without_a_see_all_link():
