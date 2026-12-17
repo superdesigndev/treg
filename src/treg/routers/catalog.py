@@ -1250,11 +1250,10 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
 
     access, pin = await view.quietly(view.with_caller(request, facts)) or (None, None)
     arms = _arms(request)
-    routed = [e["id"]] if e.get("kind") == "routed" else \
-        [s["id"] for s in body.get("siblings") or () if s.get("kind") == "routed"]
-    page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
-                                              base_url=get_settings().public_url, arms=arms,
-                                              routed_costs=await _routed_costs(request, arms, routed))
+    costs = await _routed_costs(request, arms, catalog_views.priced_routed_ids(body))
+    shown = catalog_views.endpoint_prices(body, arms, costs, limit=limit, pinned=lambda _: pin)
+    page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda _: pin, limit=limit,
+                                              base_url=get_settings().public_url, shown=shown)
     if call_variant.read(endpoint_id)[1] and "daily_free" not in e:
         ep = catalog_store.load().by_id[e["id"]]
         help_lines.insert(0, daily_free.zero_price_hint(ep) if daily_free.priced_at_zero(ep)
