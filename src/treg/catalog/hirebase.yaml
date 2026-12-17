@@ -17,6 +17,7 @@ proposed_capabilities:
   jobs.match: "Find open jobs that match a resume or candidate profile"
   companies.jobs.expired: "List job postings that closed since a date"
   jobs.task.status: "Read an asynchronous job-data task's state and result"
+  companies.jobs.new: "New job postings for a saved search since the last check"
 defaults:
   provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-11-14', confidence: verified}
 
@@ -68,6 +69,38 @@ endpoints:
     settle: {count: {path: response.jobs}}
     miss: {when: {path: response.jobs, op: empty}}
     docs_url: https://www.hirebase.org/docs/api-reference/jobs/search-post
+
+  - id: hirebase.jobs.new
+    added: '2026-12-17'
+    capability: companies.jobs.new
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: POST
+    path: /jobs/search
+    name: New job postings since the last check
+    summary: "Poll a saved job search for jobs Hirebase first saw in a time window, so each new job comes back once. The next poll starts where this one's window ended."
+    input:
+      bodyType: json
+      body:
+        ingested_after: {type: string, required: true, note: "ISO-8601; where the previous poll's window ended (its ingested_before). First poll: when the saved search started, or a few days back", example: "2026-12-15T00:00:00Z"}
+        ingested_before: {type: string, required: false, note: "ISO-8601; end the window 2 hours ago (now minus 2 h) and save it as the next poll's ingested_after. first_ingested is the scrape time and a job can take up to 90 minutes to become searchable, so a window that ended 2 hours ago is complete, and back-to-back windows return and bill each job once", example: "2026-12-15T01:00:00Z"}
+        sort_by: {type: string, required: false, enum: [relevance, date_posted, first_ingested, salary, yoe], note: "send first_ingested, with sort_order asc"}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, note: "send asc"}
+        job_titles: {type: array, items: {type: string}, required: false, note: "send the same filters on every poll of a saved search; every hirebase.jobs.search filter is accepted", example: ["data engineer"]}
+        keywords: {type: array, items: {type: string}, required: false}
+        geo_locations: {type: array, items: {type: object}, required: false, example: [{country: "United States"}]}
+        location_types: {type: array, items: {type: string}, required: false, note: "Remote, Hybrid or In-Person"}
+        company_domains: {type: array, items: {type: string}, required: false}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, note: "jobs per page, and the price: each job returned is charged", example: 1}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page of this poll; send it with the same body. The poll is done when next_cursor is null"}
+      note: "The same endpoint as hirebase.jobs.search, read as a feed: jobs first saved in [ingested_after, ingested_before). Upsert by _id. A job that briefly drops off its board and comes back keeps its _id and is not returned again; one that fully closed and is posted again gets a new _id. Closed jobs: hirebase.jobs.expired."
+    test_request: {body: {ingested_after: "2026-12-15T00:00:00Z", ingested_before: "2026-12-15T01:00:00Z", sort_by: first_ingested, sort_order: asc, limit: 1}}
+    price: {value: '1', currency: credit, unit: record, note: "One credit per job returned; a poll with nothing new is free. treg holds limit jobs (10 when omitted)."}
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {count: {path: response.jobs}}
+    miss: {when: {path: response.jobs, op: empty}}
+    docs_url: https://www.hirebase.org/docs/guides/keep-a-copy-in-sync
 
   - id: hirebase.jobs.search.count
     added: '2026-11-14'
