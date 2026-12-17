@@ -205,9 +205,19 @@ installer, `npx skills` and the plugins copy only that. A skill that needs code 
 as a fenced block the agent saves and runs (`doomscroll`'s merge script);
 `tests/test_skill_md.py` extracts and runs its self-test so the copy that ships is the one tested.
 
-The installer only overwrites a SKILL.md it owns: a missing one, one whose sha256 matches its
-ledger (`~/.treg/skills.json`), or an unledgered copy that names the skill and links this registry.
-Anything else is left alone and reported.
+`skill bootstrap`, `treg update` and the daily check bring every copy to the served text, whether or
+not the CLI itself had an update. `~/.treg/skills.json` holds the sha256 treg last wrote to each path:
+
+- A copy that matches it was never edited and is replaced.
+- Any other copy of the treg skill is saved to `~/.treg/skill-backups/` and replaced: an agent with an
+  old one calls treg wrongly.
+- Any other copy of a workflow skill is the user's and is kept, unless `--skills <name> --force`. One
+  with no record that names the skill and links this registry came from `npx skills add`: it is saved
+  and replaced.
+- A missing copy is written by `skill bootstrap`. `treg update` and the daily check write the treg
+  skill only for an agent it was never written for, so one the user deleted stays deleted.
+
+A copy that cannot be written never stops the others; the command then exits 1.
 
 ## `/integrate.md` - the builder skill
 

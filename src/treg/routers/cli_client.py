@@ -110,6 +110,13 @@ _VOCABULARY: dict[str, dict[str, Any]] = {
         "from_version": _VERSION_FIELD,
         "to_version": _VERSION_FIELD,
     },
+    "cli_skills_synced": _COMMON | {
+        "trigger": _text(r"install|update|daily"),
+        "outcome": _text(r"ok|partial|failed"),
+        "reason": _text(r"[a-z_]{1,32}"),
+        "skills": _text(r"[a-z0-9-]{1,64}(,[a-z0-9-]{1,64}){0,31}"),
+        "cli_version": _cli_version,
+    } | {k: _int(0, 10_000) for k in ("installed", "updated", "current", "kept", "backed_up", "failed")},
     "cli_telemetry_cleanup": _COMMON | {
         "cli_version": _cli_version,
         "files": _int(0, 10**9),

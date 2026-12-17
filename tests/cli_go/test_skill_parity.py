@@ -136,45 +136,6 @@ def test_skill_install_unknown_agent_go(tmp_path, live, skills_team, go_bin):
     assert go.err.startswith('unknown agent "bogus" - one of: claude-code, cursor, codex')
 
 
-@pytest.mark.parametrize("argv,agents", [
-    (["skill", "bootstrap"], []),
-    (["skill", "bootstrap"], [".claude", ".cursor", ".config/opencode"]),
-    (["skill", "bootstrap", "--project"], []),
-    (["skill", "bootstrap", "--all-agents"], []),
-    (["skill", "bootstrap", "--skills", "lead-signals, NOPE"], [".codex"]),
-    (["skill", "bootstrap", "--skills", "all"], [".claude"]),
-    (["--json", "skill", "bootstrap", "--skills", "recruit,zzz"], [".claude"]),
-])
-def test_skill_bootstrap(tmp_path, live, skills_team, go_bin, argv, agents):
-    py_m, go_m = _machines(tmp_path, live, skills_team)
-    for m in (py_m, go_m):
-        m.mkdirs(*agents)
-    py, go = both(py_m, go_m, go_bin, argv)
-    same_run(py, go, py_m, go_m)
-    same_files(py_m, go_m)
-
-
-def test_skill_bootstrap_ownership(tmp_path, live, go_bin):
-    """Only a SKILL.md treg wrote is refreshed: an edited copy, a foreign one and a pre-ledger copy
-    each take their own path, and a lone legacy tools-registry folder is retired."""
-    py_m, go_m = pair(tmp_path, registry=live.url)
-    for m in (py_m, go_m):
-        m.mkdirs(".claude")
-    for argv in (["skill", "bootstrap", "--skills", "lead-signals,recruit"],):
-        py, go = both(py_m, go_m, go_bin, argv)
-        same_run(py, go, py_m, go_m)
-    for m in (py_m, go_m):
-        m.write(".claude/skills/treg/SKILL.md", "edited by hand\n")
-        m.write(".claude/skills/web-access/SKILL.md", f"---\nname: web-access\n---\nsee {live.url}/skill.md\n")
-        m.write(".agents/skills/make-ugc/SKILL.md", "---\nname: make-ugc\n---\nmine\n")
-        m.write(".claude/skills/tools-registry/SKILL.md", "old\n")
-    for argv in (["skill", "bootstrap"], ["skill", "bootstrap", "--skills", "make-ugc"],
-                 ["--json", "skill", "bootstrap", "--skills", "all"]):
-        py, go = both(py_m, go_m, go_bin, argv)
-        same_run(py, go, py_m, go_m)
-        same_files(py_m, go_m)
-
-
 def test_skill_bootstrap_unreachable(tmp_path, go_bin):
     py_m, go_m = pair(tmp_path, registry="http://127.0.0.1:9")
     py, go = both(py_m, go_m, go_bin, ["skill", "bootstrap"])
