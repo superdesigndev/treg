@@ -120,3 +120,15 @@ def test_place_counts_other_vendors_ahead():
                 assert n == len(rows)
                 assert pos == 1 + sum(o.net > r.net for o in rows if o.vendor != r.vendor)
                 assert 1 <= pos <= n
+
+
+def test_a_rank_claim_needs_the_top_ten_and_the_top_half():
+    assert bp.good_place(1, 1) and bp.good_place(1, 3)
+    assert bp.good_place(2, 4) and not bp.good_place(3, 4) and not bp.good_place(4, 4)
+    assert not bp.good_place(2, 3)
+    assert bp.good_place(10, 20) and not bp.good_place(11, 30)
+    for x in bp.vendor_badges("companyenrich"):
+        if x.kind == "rank":
+            assert bp.good_place(*bp.badge_place(x))
+    last = next(x for x in bp.vendor_badges("companyenrich") if x.board.slug == "people-search")
+    assert last.kind != "rank"

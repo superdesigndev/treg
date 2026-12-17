@@ -512,7 +512,7 @@ def vendor_body(vendor: str) -> str:
     rows = []
     for x in best_per_test.values():
         rows.append(tr(x.board, x.row, _badge_place(x), x.kind == "rank", True, _when(x)))
-        rows += [tr(b, r, _place(b, r), bp.place(b, r)[0] <= 10, False) for b, r in res
+        rows += [tr(b, r, _place(b, r), bp.good_place(*bp.place(b, r)), False) for b, r in res
                  if b.slug == x.board.slug and not (b.input_slug == x.board.input_slug and r == x.row)]
     shares = [_share(vendor, x) for x in shareable.values()]
     current = len({b.slug for b, _ in res})

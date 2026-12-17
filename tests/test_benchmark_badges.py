@@ -61,8 +61,10 @@ def test_text_is_escaped():
 
 
 def test_headlines_use_plain_words_not_tie_groups():
-    top10 = bp.badge_for("tomba", "people-enrich", "personal-email")
-    assert bb._headline(top10) == ("10th", "of 15 vendors")
+    top10 = bp.badge_for("leadmagic", "work-email")
+    assert bb._headline(top10) == ("8th", "of 27 vendors")
+    bottom_half = bp.badge_for("tomba", "people-enrich", "personal-email")
+    assert bottom_half.kind != "rank"
     joint = bp.badge_for("aiark", "people-search", "job-title-no-company")
     assert bb._headline(joint) == ("1st", "tied with 1 other")
     clear = bp.badge_for("anymailfinder", "work-email")

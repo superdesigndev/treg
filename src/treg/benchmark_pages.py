@@ -195,10 +195,15 @@ WIN, TIED = "1st", "Tied 1st"
 _AWARD_HEADLINES = {"quality": "Best quality", "cheapest": "Cheapest", "fastest": "Fastest"}
 
 
-def _rank_headline(row: Row, pos: int) -> str | None:
+def good_place(pos: int, field: int) -> bool:
+    """A place worth claiming: first, or in the top ten and the top half of the vendors."""
+    return pos == 1 or (pos <= 10 and 2 * pos <= field)
+
+
+def _rank_headline(row: Row, pos: int, field: int) -> str | None:
     if row.rank_num == 1:
         return TIED if row.joint or pos > 1 else WIN
-    return ordinal(pos) if pos <= 10 else None
+    return ordinal(pos) if good_place(pos, field) else None
 
 
 @lru_cache(maxsize=1)
@@ -214,7 +219,7 @@ def _past() -> tuple[Badge, ...]:
         b = Board(slug=slug, cap=p["cap"], name=p["test"], desc="", win="", cost_label="", input_label=p["label"],
                   input_slug=slugify(p["label"]), segment="", cases=p.get("cases"), rows=(row,))
         pos = (p["ahead"] + 1, p["field"])
-        head = _rank_headline(row, pos[0])
+        head = _rank_headline(row, *pos)
         out.append(Badge(p["v"], b, row, "rank" if head else "tested", head or f"{row.net:.1f}", p["month"], pos))
     return tuple(out)
 
@@ -238,7 +243,7 @@ def badge_for(vendor: str, slug: str, input_slug: str | None = None) -> Badge | 
     if row is None:
         return _past_badge(vendor, slug, input_slug)
     rows = best_rows(b)
-    head = _rank_headline(row, 1 + sum(o.net > row.net for o in rows))
+    head = _rank_headline(row, 1 + sum(o.net > row.net for o in rows), len(rows))
     if head:
         return Badge(vendor, b, row, "rank", head)
     won = [k for k, r in awards(b).items() if r is not None and r.vendor == vendor]
