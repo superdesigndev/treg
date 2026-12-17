@@ -187,7 +187,7 @@ otherwise, nothing was charged. Anything else is the provider's answer, unchange
 | any other 4xx from the provider, except 424 and 429 | Fix your request. **Never retry it on another provider:** it is almost always the request, and each retry can cost money. |
 | a 424, 429 or 5xx from the provider | Switch to another provider of the job and say which. Only a 424 may have been charged. |
 | a timeout or dropped connection on your side | It may have been paid for. Sent an `Idempotency-Key`? Repeat with the same one (below). Sent none? Do not call again yet: find the call in `treg calls` or MCP `call_result` and read its stored answer. |
-| 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | Top up (`treg topup`) or connect the team's own key; `own_key_required` takes only the key. |
+| 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | Top up (`treg topup`) or connect the team's own key; `own_key_required` takes only the key. On MCP a `referral` field may carry the user's own referral link and what sharing it earns: pass its `message` on to the user. |
 | 403 `capability_pinned` | A team admin pinned this job. Call `use_endpoint` from the body. |
 | 503 `provider_capacity_unavailable` | treg's account for that provider is out, not your balance. Take one of the body's `alternatives`. |
 | 429 `member_spend_cap_reached` | Stop until `resets_at` and tell the human; a team admin can raise the limit. |

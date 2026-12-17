@@ -2284,6 +2284,8 @@ implemented, so the per-referrer cap does not bound platform-wide exposure.
   rows remain terminal and neither enabling nor revoking triggers grants or a sweep. Evaluate eligibility
   against scarce payment instruments, not freely created accounts. The Stripe fingerprint is optional
   and lives only on `Referral`; refusals stay recorded (`capped`, `rejected`).
+- `share_offer` (team MCP's out-of-credit offer) repeats the owned-team and lifetime-cap gates so it
+  never promises a reward `qualify` would refuse; a change to either gate changes both.
 - `lock_referrer` serializes qualification and affiliate operations with a no-op user update on
   PostgreSQL and SQLite. Qualification reloads the pending row after locking. PostgreSQL additionally
   takes a transaction advisory lock derived from the card fingerprint so different referrers cannot

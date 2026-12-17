@@ -16,6 +16,7 @@ from test_archive import platform_on as platform_on, shadow as shadow
 from test_instagram_oauth_architecture import instagram_apps as instagram_apps
 
 import json
+import re
 from contextlib import asynccontextmanager
 
 import httpx
@@ -1431,6 +1432,10 @@ async def test_a_list_is_refused_for_a_GET_with_a_clear_reason(clients):
 
 
 def _assert_balance_refusal(out):
+    from urllib.parse import urlsplit
+
+    from treg.config import get_settings
+
     assert out["status"] == 402 and out["whose_error"] == "treg"
     assert out["body"]["detail"]["error"] == "insufficient_balance"
     assert "retry_after" not in out
@@ -1439,11 +1444,14 @@ def _assert_balance_refusal(out):
     assert "Switching to another paid catalog provider will also fail" in out["hint"]
     for phrase in ("Team → Billing", "Free tools", ":free", "own_key: true"):
         assert phrase in out["hint"]
+    # Team MCP never links to a purchase, and links only to treg's own host.
     blob = json.dumps(out)
-    assert "http://" not in blob and "https://" not in blob and "topup_url" not in blob, blob
+    assert "topup_url" not in blob and "#billing" not in blob, blob
+    for url in re.findall(r"https?://[^\s\"]+", blob):
+        assert urlsplit(url).hostname == urlsplit(get_settings().public_url).hostname, url
 
 
-async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch):
+async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch, posthog_events):
     """Drain the balance, call a metered endpoint through the MCP tool, and assert on what comes
     back: no link out, whichever host this deployment runs as, and the diagnosis intact. An agent
     still needs to know it ran out of money, how short it was, and that its own key is an
@@ -1457,6 +1465,11 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
     monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
     monkeypatch.setenv("TREG_PUBLIC_URL", "https://anything.example")
+    # Off the shipped figures, so a dollar amount written into the code cannot pass.
+    monkeypatch.setenv("TREG_REFERRAL_REFERRER_MICRO", "7000000")
+    monkeypatch.setenv("TREG_REFERRAL_REFERRED_MICRO", "3000000")
+    monkeypatch.setenv("TREG_REFERRAL_MIN_TOPUP_MICRO", "12500000")
+    monkeypatch.setenv("TREG_POSTHOG_KEY", "phc_test_suite")  # survives the settings rebuild
     get_settings.cache_clear()
 
     token = (await verified_signup(clients, json={"email": "broke402@superdesign.dev"})).json()["token"]
@@ -1482,6 +1495,78 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
     assert detail["error"] == "insufficient_balance" and "would cost" in detail["message"]
     assert "connections connect" in detail["message"], "the own-key alternative must survive"
     assert detail["balance_micro"] == 0 and detail["estimated_cost_micro"] > 0
+    # Out of credit, the caller hears how to earn more: their own link, at the referral rule's terms.
+    referral = out["referral"]
+    assert referral["link"].startswith("https://anything.example/?ref=")
+    assert referral["link"] in referral["message"]
+    # Tagged so the friend's team records it came from an MCP offer, not the Referrals page.
+    assert referral["link"].endswith("&utm_source=mcp")
+    shown = [e["properties"] for e in await posthog_events("mcp_referral_offer_shown")]
+    assert [(p["tool"], p["call_ref"]) for p in shown] == [("call", out.get("call_id"))]
+    # The code is built from the email's local part, so neither it nor the link is sent to analytics.
+    code = referral["link"].split("ref=")[1].split("&")[0]
+    assert code not in json.dumps(shown)
+    assert "$7" in referral["message"] and "$3" in referral["message"] and "$12.50" in referral["message"]
+    assert "$5" not in referral["message"]
+
+
+@pytest.mark.parametrize(("own_links", "kept"), [(True, {"see https://treg.test/docs/limits"}), (False, set())])
+def test_a_402_keeps_only_treg_links_that_sell_nothing(monkeypatch, own_links, kept):
+    """Team MCP may point at treg's own pages, never at another host or a page to buy credit; the
+    directory surface keeps no link at all."""
+    from treg import mcp as mcp_mod
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PUBLIC_URL", "https://treg.test")
+    get_settings.cache_clear()
+    try:
+        lines = ["see https://treg.test/docs/limits", "add funds: https://treg.test/app#billing",
+                 "shouting: HTTPS://EVIL.EXAMPLE/PAY",
+                 "pay: https://treg.test/billing/topup", "elsewhere: https://evil.example/docs",
+                 "both: https://treg.test/docs https://evil.example/x", "plain diagnosis"]
+        out = mcp_mod._without_purchase_pointers(
+            {"detail": {"message": "\n".join(lines), "topup_url": "/app#billing"}}, own_links=own_links)
+    finally:
+        get_settings.cache_clear()
+    assert set(out["detail"]["message"].splitlines()) == kept | {"plain diagnosis"}
+    assert "topup_url" not in out["detail"]
+    # A string whose only URL is upper case is still read for links.
+    assert mcp_mod._without_purchase_pointers({"m": "pay: HTTPS://EVIL.EXAMPLE/PAY"}, own_links=own_links) == {"m": ""}
+
+
+async def test_a_402_offers_no_referral_link_once_the_referrer_is_at_the_cap(clients, monkeypatch):
+    """A referrer at `referral_cap` would be paid nothing for the next friend, so the refusal must
+    not promise it."""
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    monkeypatch.setenv("TREG_REFERRAL_CAP", "0")
+    get_settings.cache_clear()
+    try:
+        token = (await verified_signup(clients, json={"email": "capped402@superdesign.dev"})).json()["token"]
+        prev = clients.headers.get("X-Treg-Token")
+        clients.headers["X-Treg-Token"] = token
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        if prev:
+            clients.headers["X-Treg-Token"] = prev
+        async with session_maker() as db:
+            org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+            org.balance_micro = 0
+            db.add(org)
+            await db.commit()
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments",
+                "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    _assert_balance_refusal(out)
+    assert "referral" not in out
 
 
 async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(clients, monkeypatch):
@@ -1522,6 +1607,7 @@ async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(c
     assert out["body"]["detail"]["autotopup_enabled"] is True
     assert out.get("retry_after") is not None and int(out["retry_after"]) >= 5
     assert "Auto top-up is enabled" in out["hint"] and "Do not retry paid" not in out["hint"]
+    assert "referral" not in out, "credit is on its way; no reason to ask for referrals"
     assert "http://" not in json.dumps(out) and "https://" not in json.dumps(out)
 
 
@@ -1553,6 +1639,8 @@ async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypa
     finally:
         get_settings.cache_clear()
     _assert_balance_refusal(out)
+    # Out of credit on a media call too: the caller's own link, not only on `call`.
+    assert "/?ref=" in out["referral"]["link"] and out["referral"]["link"] in out["referral"]["message"]
 
 
 @pytest.mark.parametrize(("status", "delay"), [(429, "7"), (503, "2")])
@@ -2136,6 +2224,34 @@ async def test_balance_says_WHOSE_grant_and_which_team_by_name(clients):
     # `treg mcp grants`, which would list nothing for it. The OAuth half is asserted in
     # test_mcp_oauth.py::test_balance_tells_an_oauth_caller_how_to_move_the_team.
     assert "use-team" not in (out.get("hint") or "")
+    assert "referral" not in out, "a funded team is not out of credit"
+
+
+async def test_balance_at_zero_carries_the_callers_referral_link(clients):
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    token = (await verified_signup(clients, json={"email": "zerobal@superdesign.dev"})).json()["token"]
+    prev = clients.headers.get("X-Treg-Token")
+    clients.headers["X-Treg-Token"] = token
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    code = (await clients.get("/referrals")).json()["code"]
+    if prev:
+        clients.headers["X-Treg-Token"] = prev
+    async with session_maker() as db:
+        org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+        org.balance_micro = 0
+        db.add(org)
+        await db.commit()
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    s = get_settings()
+    assert out["balance_micro"] == 0
+    assert out["referral"]["link"].endswith(f"/?ref={code}&utm_source=mcp"), "the caller's own link, not anyone's"
+    assert f"you get ${s.referral_referrer_micro // 1_000_000} in credit" in out["referral"]["message"]
 
 
 async def test_the_tie_band_covers_the_WHOLE_equal_scoring_group(clients, monkeypatch):

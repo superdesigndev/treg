@@ -51,6 +51,11 @@ async def mint_code(user_id: int) -> str:
         return await referrals.ensure_code(db, user)
 
 
+async def share_offer(user_id: int) -> dict | None:
+    async with session_maker() as db:
+        return await referrals.share_offer(db, await _user(db, user_id))
+
+
 async def get_affiliate(*, user_id: int | None = None, email: str | None = None) -> dict:
     async with admin_session_maker() as db:
         return await referrals.affiliate_state(db, user_id=user_id, email=email)

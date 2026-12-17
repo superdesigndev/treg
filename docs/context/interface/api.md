@@ -600,6 +600,18 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
+**Team `/mcp/` offers the caller's own link when the team is out of credit.** A 402
+`insufficient_balance` from `call`/`call_media` (not while auto top-up is on) and a `balance` at zero
+carry `referral` (`link`, `message`) from
+`referrals.share_offer`: the live `referral_*` settings, never a figure in code. The link adds
+`utm_source=mcp` and each offer queues `mcp_referral_offer_shown`
+([analytics fields](../architecture/data-model.md#product-analytics-writer-analyticspy)). Absent for an end
+user's session, a person with no owned team, a non-affiliate at `referral_cap`, any lookup failure,
+and on the directory surface (`/mcp/v2/`). A team MCP 402 keeps a URL only on treg's own host
+(`public_url`, `public_host_aliases`) and never a page to buy credit (`mcp._allowed_link`); the line
+carrying any other URL and `topup_url` are removed. This is the ChatGPT listing's "no link out to buy
+a digital good" answer. The directory surface keeps no URL at all.
+
 **`GET /referrals` returns the referred person's full email**, so it is scoped in the query itself
 (`referrer_user_id == caller.id`), never filtered afterwards, and pinned by a test. `privacy.html`
 discloses this.
