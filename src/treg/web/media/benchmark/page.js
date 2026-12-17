@@ -52,10 +52,9 @@
     var img = box.querySelector('.badge-img');
     var stripImg = box.querySelector('.strip-img');
     var panes = box.querySelectorAll('[data-pane]');
-    var state = { dark: false, strip: false, grid: true };
+    var state = { dark: false, strip: false };
     var target = function (el) {
       var u = new URL(el.getAttribute(state.dark ? 'data-dark' : 'data-light'), location.href);
-      if (el === img && !state.grid) u.searchParams.set('grid', '0');
       return u;
     };
     panes.forEach(function (p) {
@@ -88,7 +87,6 @@
     };
     group('data-theme', function (v) { state.dark = v === 'dark'; });
     group('data-style', function (v) { state.strip = v === 'strip'; });
-    group('data-grid', function (v) { state.grid = v === 'on'; });
     box.querySelectorAll('[data-tab]').forEach(function (b) {
       b.addEventListener('click', function () {
         box.querySelectorAll('[data-tab]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });

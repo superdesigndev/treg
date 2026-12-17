@@ -22,12 +22,17 @@ def test_card_says_who_what_when():
     assert "Anymail Finder" in title and "Dec 2026" in title and "1st" in title and "Work email" in title
 
 
-def test_card_draws_the_vendors_grid():
-    svg = bb.card_svg(bp.badge_for("anymailfinder", "work-email"))
-    cells = [e for e in _parse(svg).iter(f"{NS}rect") if e.get("class") == "m"]
-    assert len(cells) == 100
-    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["right"]) == 59
-    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["wrong"]) == 3
+def test_card_is_a_short_ribbon_without_answer_grid():
+    root = _parse(bb.card_svg(bp.badge_for("anymailfinder", "work-email")))
+    assert (root.get("width"), root.get("height")) == ("336", "92")
+    assert not [e for e in root.iter(f"{NS}rect") if e.get("class") == "m"]
+
+
+def test_vendor_logo_has_round_corners():
+    root = _parse(bb.card_svg(bp.badge_for("anymailfinder", "work-email")))
+    image = next(root.iter(f"{NS}image"))
+    clip = image.get("clip-path")
+    assert clip and next(root.iter(f"{NS}clipPath")).find(f"{NS}rect").get("rx")
 
 
 def test_no_remote_references():
@@ -47,7 +52,7 @@ def test_neutral_badge_makes_no_claim():
 
 def test_strip():
     root = _parse(bb.strip_svg(bp.badge_for("surfe", "phone")))
-    assert root.get("height") == "28"
+    assert root.get("height") == "34"
     assert "Tied 1st" in root.find(f"{NS}title").text
 
 
@@ -97,14 +102,6 @@ def test_card_names_the_input_its_count_is_for():
     root = _parse(bb.card_svg(bp.badge_for("sixtyfour", "people-enrich", "name-company-domain")))
     shown = [t.text for t in root.iter(f"{NS}text")]
     assert "Name + company domain" in shown and "best of 13 vendors" in shown
-
-
-def test_card_without_grid():
-    badge = bp.badge_for("anymailfinder", "work-email")
-    svg = bb.card_svg(badge, grid=False)
-    _parse(svg)
-    assert not [e for e in _parse(svg).iter(f"{NS}rect") if e.get("class") == "m"]
-    assert "best of 27 vendors" in svg
 
 
 def test_pixel_face_draws_tied():
