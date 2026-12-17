@@ -184,6 +184,17 @@ def badge_for(vendor: str, slug: str, input_slug: str | None = None) -> Badge | 
     return Badge(vendor, b, row, "tested", f"{row.net:.1f}")
 
 
+def place(b: Board, row: Row) -> tuple[int, int]:
+    """Where a row stands on its board: 1 + the other vendors with a higher net score, out of the
+    vendors on the board. The board's own rank label is a tie group, not a place."""
+    rows = best_rows(b)
+    return 1 + sum(o.net > row.net for o in rows if o.vendor != row.vendor), len(rows)
+
+
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 _STRENGTH = ("#1", "#1 (joint)", "Top 3", "Top 10")
 
 

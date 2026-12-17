@@ -100,8 +100,9 @@ def _headline(badge: bp.Badge) -> tuple[str, str]:
     """The pixel headline and the line under it."""
     if badge.kind == "rank":
         if badge.headline.startswith("#1"):
-            return ("=1" if badge.row.joint else "#1"), ("joint first" if badge.row.joint else "first place")
-        return badge.headline, f"rank {badge.row.rank_label}"
+            return "#1", ("joint first" if badge.row.joint else "first place")
+        pos, n = bp.place(badge.board, badge.row)
+        return badge.headline, f"{bp.ordinal(pos)} of {n}"
     if badge.kind == "award":
         return "#1", badge.headline.lower()
     return badge.headline, "net score"

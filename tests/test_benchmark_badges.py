@@ -53,3 +53,10 @@ def test_strip():
 
 def test_text_is_escaped():
     assert "&amp;" in bb.esc("A & B") and "&lt;" in bb.esc("<x>")
+
+
+def test_headlines_use_plain_words_not_tie_groups():
+    top10 = bp.badge_for("tomba", "people-enrich", "personal-email")
+    assert bb._headline(top10) == ("Top 10", "10th of 15")
+    joint = bp.badge_for("sixtyfour", "work-email", "linkedin-url")
+    assert bb._headline(joint) == ("#1", "joint first")

@@ -112,13 +112,6 @@ async def test_sitemap_lists_benchmark():
     assert "/benchmark/work-email<" in xml and "/benchmark/vendors/anymailfinder<" in xml
 
 
-async def test_vendor_cards_name_the_endpoint_when_a_vendor_has_several():
-    html = (await _get("/benchmark/vendors/datalegion")).text
-    assert "people.search.base-contact" in html and "people.search.premium-no-contact" in html
-    single = (await _get("/benchmark/vendors/anymailfinder")).text
-    assert 'class="ep' not in single.split('<div class="report">')[1].split("</div>\n<h2>")[0]
-
-
 async def test_home_example_names_no_real_vendor():
     html = (await _get("/benchmark")).text
     exam = html.split('class="exam"')[1].split("</section>")[0]
@@ -130,3 +123,28 @@ async def test_first_share_panel_is_the_best_result():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
     first = html.split('<details class="share" open>')[1].split("</summary>")[0]
     assert "· #1</span>" in first
+
+
+async def test_vendor_page_leads_with_the_best_result():
+    html = (await _get("/benchmark/vendors/sixtyfour")).text
+    best = html.split('class="best"')[1].split("</section>")[0]
+    assert "#1 in People enrich" in best
+    assert 'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain"' in best
+    assert 'href="#share"' in best
+
+
+async def test_vendor_results_one_row_per_test_with_details_hidden():
+    html = (await _get("/benchmark/vendors/sixtyfour")).text
+    tests = {b.slug for b, _ in bp.vendor_results("sixtyfour")}
+    assert html.count('class="tr"') == len(tests)
+    details = html.split('<details class="all">')[1].split("</details>")[0]
+    assert details.count('class="dr"') == len(bp.vendor_results("sixtyfour"))
+    assert "people.intelligence.start" in details
+    assert "people.intelligence.start" not in html.split('<details class="all">')[0]
+
+
+async def test_place_never_exceeds_the_field():
+    for v in bp.vendors():
+        html = (await _get(f"/benchmark/vendors/{v}")).text
+        for pos, n in re.findall(r"(\d+)(?:st|nd|rd|th) of (\d+)", html):
+            assert int(pos) <= int(n), (v, pos, n)

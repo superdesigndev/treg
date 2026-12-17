@@ -8,7 +8,6 @@ per address and kept in memory."""
 from __future__ import annotations
 
 import json
-from collections import Counter
 from functools import lru_cache
 from html import escape
 from urllib.parse import quote, urlencode
@@ -383,27 +382,63 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
 </details>"""
 
 
+def _place(b: bp.Board, r: bp.Row) -> str:
+    if r.rank_num == 1:
+        return "Joint #1" if r.joint else "#1"
+    pos, n = bp.place(b, r)
+    return f"{bp.ordinal(pos)} of {n}"
+
+
+def _claim(badge: bp.Badge) -> str:
+    name = badge.board.name
+    if badge.kind == "rank":
+        return f"{'Joint #1' if badge.headline == '#1 (joint)' else badge.headline} in {name}"
+    if badge.kind == "award":
+        return f"{badge.headline} in {name}"
+    return f"Tested in {name}"
+
+
+def _href(b: bp.Board) -> str:
+    return _board_href(b.slug, None if bp.board(b.slug).input_slug == b.input_slug else b.input_slug)
+
+
 def vendor_body(vendor: str) -> str:
     res = bp.vendor_results(vendor)
-    per_board = Counter((b.slug, b.input_slug) for b, _ in res)
-
-    def ep(b: bp.Board, r: bp.Row) -> str:
-        if per_board[(b.slug, b.input_slug)] < 2:
-            return ""
-        return f'<span class="ep mono">{e(r.endpoint.split(".", 1)[-1])}</span>'
-
-    cards = "".join(
-        f'<a class="rc" href="{_board_href(b.slug, None if bp.board(b.slug).input_slug == b.input_slug else b.input_slug)}">'
-        f'<div><div class="big{" g" if (r.rank_num or 99) <= 3 else ""}">{_rank(r)}</div><strong>{e(b.name)}</strong>'
-        f'{ep(b, r)}<div class="mono">{e(b.input_label)} · net {r.net:.1f} · of {len(bp.best_rows(b))}</div></div>'
-        f'{_cells(r.right, r.wrong, "matrix")}</a>' for b, r in res)
-    shares = [_share(vendor, badge, i == 0) for i, badge in enumerate(bp.vendor_badges(vendor))]
-    tests = len({b.slug for b, _ in res})
+    badges = bp.vendor_badges(vendor)
+    best_per_test: dict[str, bp.Badge] = {}
+    for badge in badges:
+        best_per_test.setdefault(badge.board.slug, badge)
+    top = badges[0] if badges else None
+    hero = ""
+    if top:
+        r, w = bp.grid(top.row.right, top.row.wrong)
+        hero = f"""<section class="best">
+  <img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="250" height="120">
+  <div><span class="mono">Best result</span><h2>{e(_claim(top))}</h2>
+  <p class="mono">{e(top.board.input_label)} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
+  <div class="btns"><a class="btn dk" href="#share">Share this badge</a><a class="btn" href="{_href(top.board)}">See the full test</a></div></div>
+</section>"""
+    rows = "".join(
+        f'<a class="tr" href="{_href(x.board)}"><span><strong>{e(x.board.name)}</strong>'
+        f'<span class="mono">{e(x.board.input_label)}</span></span>'
+        f'<span class="pl{" g" if x.kind == "rank" else ""}">{e(_place(x.board, x.row))}</span>'
+        f'<span class="nt">{x.row.net:.1f}</span>{_cells(x.row.right, x.row.wrong, "matrix sm")}</a>'
+        for x in best_per_test.values())
+    detail = "".join(
+        f'<a class="dr" href="{_href(b)}"><span>{e(b.name)}</span><span class="mono">{e(b.input_label)}</span>'
+        f'<span class="mono ep">{e(r.endpoint.split(".", 1)[-1])}</span><span>{e(_place(b, r))}</span>'
+        f'<span class="nt">{r.net:.1f}</span></a>' for b, r in res)
+    shares = [_share(vendor, badge, i == 0) for i, badge in enumerate(badges)]
     subject = quote(f"Benchmark details for {bp.name(vendor)}")
     return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
-<span class="mono">Tested on {tests} of {len(bp.BOARDS)} tests · {e(bp.month())} round</span></div></header>
-<div class="report">{cards}</div>
-<h2>Share your result</h2>
+<span class="mono">Tested on {len(best_per_test)} of {len(bp.BOARDS)} tests · {e(bp.month())} round</span></div></header>
+{hero}
+<h2>Results by test</h2>
+<div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>
+<details class="all"><summary>All inputs and endpoints ({len(res)})</summary>
+<div class="dt"><div class="dh mono"><span>Test</span><span>Input</span><span>Endpoint</span><span>Place</span><span>Net</span></div>{detail}</div>
+</details>
+<h2 id="share">Share your result</h2>
 {"".join(shares)}
 <div class="mail"><span>Want to see the questions you missed?</span>
 <a class="btn" href="mailto:{CONTACT}?subject={subject}">Email the benchmark team</a></div>"""

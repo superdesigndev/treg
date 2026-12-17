@@ -96,3 +96,14 @@ def test_vendor_badges_strongest_first():
         assert got == sorted(got, key=key), v
         assert len({(x.board.slug, x.board.input_slug) for x in got}) == len(got), v
     assert bp.vendor_badges("sixtyfour")[0].headline == "#1"
+
+
+def test_place_counts_other_vendors_ahead():
+    for slug in bp.BOARDS:
+        for b in bp.boards(slug):
+            rows = bp.best_rows(b)
+            for r in b.rows:
+                pos, n = bp.place(b, r)
+                assert n == len(rows)
+                assert pos == 1 + sum(o.net > r.net for o in rows if o.vendor != r.vendor)
+                assert 1 <= pos <= n
