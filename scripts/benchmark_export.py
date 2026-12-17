@@ -1,0 +1,87 @@
+"""Build `src/treg/web/media/benchmark/benchmarks.json`, the data behind the /benchmark pages.
+
+The boards come from the benchmark team's public export, which reads the published rankings site
+and copies its numbers (none are computed). This script adds what the pages need on top of it, all
+copied from the same site file: each test's sampling sentence and cost label, and the data platforms
+measured on the same questions. Only allowlisted fields leave; call volumes, paid rates, tokens and
+test cases stay behind.
+
+    account.sh pull <site-slug> <site-dir>                      # a fresh copy of the site
+    python3 -I <export.py> <site-dir> <site-dir>/base.json      # the benchmark team's export
+    uv run --frozen python scripts/benchmark_export.py <site-dir> <site-dir>/base.json \
+        src/treg/web/media/benchmark/benchmarks.json [--drop-platform=<name> ...]
+
+`--drop-platform` leaves a data platform's rows out of the comparison blocks.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+
+# The page's names for the site's input labels: the same map as the benchmark team's export.
+LABELS = {
+    "people.email.find": {"Name + domain": "Name + company domain", "LinkedIn": "LinkedIn URL"},
+    "people.email.find.personal": {"": "LinkedIn URL"},
+    "people.phone.find": {"Name + domain": "Name + company domain", "LinkedIn": "LinkedIn URL"},
+    "people.search": {"Job titles at a company": "Job title + company domain", "Anyone at a company": "Company domain",
+                      "Job titles, no company": "Job title, no company", "Plain sentence": "Search description"},
+    "people.enrich": {"Name + domain": "Name + company domain"},
+    "companies.search": {"": "Structured filters"},
+    "companies.enrich": {"": "Company domain"},
+}
+UNITS = {"people.search": "per right person", "companies.enrich": "per right company"}
+
+
+def _label(cap: str, inp: str) -> str:
+    return LABELS.get(cap, {}).get(inp or "", inp or "")
+
+
+def _platform_row(r: dict) -> dict:
+    lat = r.get("lat")
+    return {"name": r["name"], "treg": bool(r.get("treg")), "s": r["q"], "ci": r.get("ci"), "n": r.get("n"),
+            "c": r.get("cost"), "l": lat[0] if lat else None, "sub": r.get("sub")}
+
+
+def platforms(site: dict, drop: frozenset[str] = frozenset()) -> dict:
+    out: dict = {}
+    for cap, by_input in (site.get("comp") or {}).items():
+        for inp, block in by_input.items():
+            src_rows = [r for r in block["rows"] if r["name"].lower() not in drop]
+            rows = [_platform_row(r) for r in src_rows]
+            for r, src in zip(rows, src_rows):
+                assert r["s"] == src["q"] and r["c"] == src.get("cost"), (cap, inp, r)
+            out.setdefault(cap, {})[_label(cap, inp)] = {
+                "unit": UNITS.get(cap, "per right answer"), "ref": block.get("ref"), "rows": rows}
+    return out
+
+
+def build(site: dict, base: dict, built: dt.date, drop: frozenset[str] = frozenset()) -> dict:
+    jobs = []
+    for j in base["jobs"]:
+        c = site["caps"][j["cap"]]
+        jobs.append({"name": j["name"], "cap": j["cap"], "desc": j["desc"], "win": c.get("win", ""),
+                     "costLabel": c.get("cl") or "Cost per right answer", "boards": j["boards"]})
+    return {"names": base["names"], "jobs": jobs,
+            "round": {"month": built.strftime("%b %Y"), "built": built.isoformat()},
+            "platforms": platforms(site, drop)}
+
+
+def main(site_dir: str, base_path: str, out_path: str, drop: frozenset[str] = frozenset()) -> int:
+    site = json.loads((Path(site_dir) / "site.json").read_text())
+    base = json.loads(Path(base_path).read_text())
+    out = build(site, base, dt.date.today(), drop)
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(out_path).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
+    print(f"{out_path}: {len(out['jobs'])} tests, {sum(len(j['boards']) for j in out['jobs'])} boards, "
+          f"{len(out['names'])} vendors, {sum(len(v) for v in out['platforms'].values())} platform blocks")
+    return 0
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if not a.startswith("--drop-platform=")]
+    drops = frozenset(a.split("=", 1)[1].lower() for a in sys.argv[1:] if a.startswith("--drop-platform="))
+    if len(args) != 3:
+        sys.exit(__doc__)
+    raise SystemExit(main(*args, drop=drops))
