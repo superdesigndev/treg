@@ -178,9 +178,11 @@ def _podium(slug: str) -> str:
     b = bp.board(slug)
     top = bp.best_rows(b)[:3]
     order = [1, 0, 2] if len(top) == 3 else list(range(len(top)))
+    labels = [_place(b, r).removesuffix(f" of {len(bp.best_rows(b))} vendors") for r in top]
     steps = "".join(
-        f'<a class="step p{i + 1}" href="/benchmark/vendors/{e(top[i].vendor)}">{_logo(top[i].vendor, "pl")}'
-        f'<small>{e(bp.name(top[i].vendor))}<br><b>{top[i].net:.1f}</b></small><span class="blk">{_rank(top[i])}</span></a>'
+        f'<a class="step{" t" if labels[i] == bp.TIED else ""} p{i + 1}" href="/benchmark/vendors/{e(top[i].vendor)}">'
+        f'{_logo(top[i].vendor, "pl")}<small>{e(bp.name(top[i].vendor))}<br><b>{top[i].net:.1f}</b></small>'
+        f'<span class="blk">{e(labels[i])}</span></a>'
         for i in order)
     count = len(bp.best_rows(b))
     return (f'<article class="bd"><h3><a href="/benchmark/{slug}">{e(b.name)}</a></h3>'
@@ -212,7 +214,7 @@ def home_body() -> str:
 </section>
 <section>
   <h2>The leaders, test by test</h2>
-  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. Ties are marked =.</p>
+  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. 🏆 1st: first alone, ahead by more than the margin of error. Tied 1st: the top scores are too close to call.</p>
   <div class="boards">{cards}</div>
 </section>
 <section class="how" id="how">

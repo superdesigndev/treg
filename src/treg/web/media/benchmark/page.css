@@ -78,6 +78,7 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .step small b{font:400 14px var(--px)}
 .blk{width:100%;border-radius:9px 9px 3px 3px;background:var(--card);display:grid;place-items:center;font:400 21px var(--px)}
 .p1 .blk{height:60px;background:var(--mint);color:var(--g)}.p2 .blk{height:44px}.p3 .blk{height:30px}
+.step.t .blk{height:52px;background:var(--mint);color:var(--g);font-size:16px}
 .more{margin-top:auto;color:var(--ink)}
 .how{margin-top:54px;max-width:760px}
 .steps{padding-left:20px}

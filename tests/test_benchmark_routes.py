@@ -170,3 +170,14 @@ async def test_share_panel_has_no_grid_switch():
     html = (await _get("/benchmark/vendors/anymailfinder")).text
     panel = html.split('<details class="share" open>')[1].split("</details>")[0]
     assert "data-grid" not in panel and 'width="336"' in panel
+
+
+async def test_home_podiums_say_places_in_words():
+    html = (await _get("/benchmark")).text
+    pods = re.findall(r'<div class="podium">(.*?)</div>', html, re.S)
+    assert pods and not any(re.search(r'class="blk[^"]*">=', p) for p in pods)
+    assert "Ties are marked =" not in html and "too close to call" in html
+    phone = next(p for p in pods if "surfe" in p)
+    assert phone.count("Tied 1st") == 3 and phone.count('class="step t ') == 3
+    work = next(p for p in pods if "anymailfinder" in p)
+    assert "🏆 1st" in work and ">2nd<" in work and ">3rd<" in work
