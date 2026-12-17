@@ -299,7 +299,7 @@ def _platforms(b: bp.Board) -> str:
         f'{"<span class=mk>" + _MARK + "</span>" if r["treg"] else _platform_logo(r["name"])}<span>{e("treg, default route" if r["treg"] and not r["name"].startswith("treg Router") else r["name"])}'
         f'{"<span class=ep>" + e(r["sub"]) + "</span>" if r.get("sub") else ""}</span></span>'
         f'<span class="sc">{r["s"]:.1f}</span><span class="c num">{e(money(r["c"]))} <span class="mono">{e(p["unit"])}</span></span>'
-        f'<span class="t num">{e(secs(r["l"]))}</span></div>' for r in rows)
+        '</div>' for r in rows)
     n = max((r["n"] or 0) for r in rows) if rows else 0
     ref = ""
     if p.get("ref"):
@@ -310,7 +310,7 @@ def _platforms(b: bp.Board) -> str:
   <h2>Data platforms on the same questions</h2>
   <p class="mono">Same questions, same judge, each platform set up the way it recommends. Compared here,
   not ranked with the vendors above.</p>{ref}
-  <div class="row hd"><span>Platform</span><span>Net</span><span>Cost</span><span>Time</span></div>
+  <div class="row hd"><span>Platform</span><span>Net</span><span>Cost</span></div>
   {body}
 </section>"""
 

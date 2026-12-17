@@ -278,3 +278,8 @@ async def test_platform_table_shows_both_router_rows():
     assert "Best route found on these questions: CompanyEnrich" in plat
     other = (await _get("/benchmark/company-search")).text.split('<section class="plat">')[1]
     assert "treg, default route" in other and "Router" not in other.split("</section>")[0]
+
+
+async def test_platform_table_has_no_time_column():
+    plat = (await _get("/benchmark/work-email")).text.split('<section class="plat">')[1].split("</section>")[0]
+    assert "<span>Time</span>" not in plat and 'class="t num"' not in plat
