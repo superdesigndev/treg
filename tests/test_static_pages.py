@@ -200,12 +200,17 @@ async def test_claude_connector_and_plugin_pages_point_new_setups_at_team_mcp(cl
 
 
 async def test_smart_router_landing(clients: AsyncClient):
-    page = await clients.get("/treg-router")
+    page = await clients.get("/smart-router")
     assert page.status_code == 200
     base = get_settings().public_url.rstrip("/")
-    assert f'rel="canonical" href="{base}/treg-router"' in page.text
-    assert f'property="og:url" content="{base}/treg-router"' in page.text
-    assert "/treg-router<" in (await clients.get("/sitemap.xml")).text
+    assert f'rel="canonical" href="{base}/smart-router"' in page.text
+    assert f'property="og:url" content="{base}/smart-router"' in page.text
+    sitemap = (await clients.get("/sitemap.xml")).text
+    assert "/smart-router<" in sitemap
+    assert "/treg-router<" not in sitemap
+    legacy = await clients.get("/treg-router?case=phone-linkedin&ref=a%2Bb", follow_redirects=False)
+    assert legacy.status_code == 308
+    assert legacy.headers["location"] == "/smart-router?case=phone-linkedin&ref=a%2Bb"
     assert "Treg Smart Router" in page.text
     assert "Routing based on <em>real-time benchmark</em>" in page.text
     assert 'id="rail"' in page.text and 'id="board"' in page.text
@@ -242,7 +247,7 @@ async def test_smart_router_landing(clients: AsyncClient):
     assert "data:image" not in page.text
     for asset in set(re.findall(r'(?:src|href)="(/media/[^"]+)"', page.text)):
         assert (await clients.get(asset)).status_code == 200, asset
-    cached = await clients.get("/treg-router", headers={"If-None-Match": page.headers["etag"]})
+    cached = await clients.get("/smart-router", headers={"If-None-Match": page.headers["etag"]})
     assert cached.status_code == 304
 
 
@@ -253,11 +258,11 @@ async def test_smart_router_header_follows_session(clients: AsyncClient, monkeyp
         return object() if token == "signed-in" else None
 
     monkeypatch.setattr(web, "user_from_session", signed_in)
-    anonymous = await clients.get("/treg-router")
+    anonymous = await clients.get("/smart-router")
     assert ">Sign in</a>" in anonymous.text and ">Setup</a>" in anonymous.text
     assert anonymous.text.count('class="btn dark agent-setup" href="/app?ref=treg-router"') == 1
     assert 'class="btn dark vendor-cta" href="/app?ref=treg-router"' in anonymous.text
-    page = await clients.get("/treg-router", headers={
+    page = await clients.get("/smart-router", headers={
         "Cookie": "treg_session=signed-in", "If-None-Match": anonymous.headers["etag"],
     })
     assert page.status_code == 200 and 'href="/app">Open dashboard</a>' in page.text
@@ -314,7 +319,7 @@ def test_smart_router_platform_comparison():
     assert sum(row["best"]["cost"] < row["competitors"]["Clay"]["cost"] for row in rows) == 6
     for row in rows:
         assert set(row["competitors"]) == {
-            "Apollo", "Clay", "Composio", "Deepline", "Exa", "Firecrawl", "FullEnrich", "Monid",
+            "Apollo", "Clay", "Composio", "Deepline", "Exa", "Firecrawl", "FullEnrich",
         }
         assert row["route"]
         assert ("default" in row) == bool(row.get("defaultRoute"))

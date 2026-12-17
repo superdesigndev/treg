@@ -1340,8 +1340,17 @@
       "GET",
       "HEAD"
     ],
-    "name": "treg_router_page",
+    "name": "legacy_treg_router_page",
     "path": "/treg-router"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "treg_router_page",
+    "path": "/smart-router"
   },
   {
     "kind": "APIRoute",

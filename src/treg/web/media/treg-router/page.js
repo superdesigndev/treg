@@ -278,7 +278,6 @@ function showPlatforms(inputs) {
     Composio: "/media/home-v2/b/composio.png",
     Deepline: "/media/home-v2/b/deepline.png",
     Firecrawl: "/logos/firecrawl.svg",
-    Monid: "/media/compare/logos/monid.svg",
     FullEnrich: "/media/treg-router/fullenrich.svg",
   };
   const vendors = Object.keys(inputs[0].competitors)
@@ -482,7 +481,7 @@ function showPlatforms(inputs) {
   const share = $("share-comparison");
   let feedback;
   share.onclick = async () => {
-    const url = new URL("/treg-router", registry);
+    const url = new URL("/smart-router", registry);
     url.search = new URLSearchParams({ case: active.selected.id, route: strategy, vs: vendor.value });
     url.hash = "platforms";
     try {
@@ -520,7 +519,7 @@ async function loadComparison() {
     $("board").textContent = "The vendor benchmark is unavailable.";
     $("load-status").hidden = false;
     $("load-status").innerHTML =
-      'The comparison is unavailable. <a href="/treg-router">Retry</a> or <a href="/catalog">browse the catalog</a>.';
+      'The comparison is unavailable. <a href="/smart-router">Retry</a> or <a href="/catalog">browse the catalog</a>.';
     console.error(error);
   }
 }

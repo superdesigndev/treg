@@ -3624,7 +3624,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/connectors/claude", "claude-connector.html", "0.6"),
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
-    ("/treg-router", "treg-router.html", "0.8"),
+    ("/smart-router", "treg-router.html", "0.8"),
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
@@ -4384,6 +4384,12 @@ async def showcase_page(request: Request):
 
 
 @app.get("/treg-router", include_in_schema=False)
+async def legacy_treg_router_page(request: Request):
+    query = request.url.query
+    return RedirectResponse("/smart-router" + (f"?{query}" if query else ""), status_code=308)
+
+
+@app.get("/smart-router", include_in_schema=False)
 async def treg_router_page(
     request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
 ):

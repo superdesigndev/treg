@@ -4454,10 +4454,6 @@
           "score": 32.3,
           "cost": 0.046
         },
-        "Monid": {
-          "score": 25.6,
-          "cost": 0.119
-        },
         "Exa": {
           "score": 10.9,
           "cost": 0.018
@@ -4508,10 +4504,6 @@
           "score": 32.2,
           "cost": 0.047
         },
-        "Monid": {
-          "score": 24.7,
-          "cost": 0.08
-        },
         "Exa": {
           "score": -5.3,
           "cost": 0.042
@@ -4546,10 +4538,6 @@
         "Firecrawl": {
           "score": 46.7,
           "cost": 0.64
-        },
-        "Monid": {
-          "score": 44.7,
-          "cost": 0.352
         },
         "Deepline": {
           "score": 26.0,
@@ -4605,10 +4593,6 @@
           "score": 65.0,
           "cost": 0.499
         },
-        "Monid": {
-          "score": 64.5,
-          "cost": 0.187
-        },
         "Clay": {
           "score": 58.0,
           "cost": 0.91
@@ -4658,10 +4642,6 @@
         "Deepline": {
           "score": 69.0,
           "cost": 0.21
-        },
-        "Monid": {
-          "score": 50.8,
-          "cost": 0.164
         },
         "Apollo": {
           "score": 39.1,
@@ -4732,10 +4712,6 @@
           "score": 53.3,
           "cost": 0.011
         },
-        "Monid": {
-          "score": 50.9,
-          "cost": 0.068
-        },
         "Clay": {
           "score": 44.1,
           "cost": 0.052
@@ -4783,10 +4759,6 @@
           "score": 85.3,
           "cost": 0.25
         },
-        "Monid": {
-          "score": 84.7,
-          "cost": 0.113
-        },
         "Exa": {
           "score": 59.7,
           "cost": 0.009
@@ -4827,10 +4799,6 @@
         "Exa": {
           "score": 74.0,
           "cost": 0.008
-        },
-        "Monid": {
-          "score": 67.0,
-          "cost": 0.061
         },
         "Clay": {
           "score": 63.3,
@@ -4884,10 +4852,6 @@
         "Clay": {
           "score": 85.6,
           "cost": 0.053
-        },
-        "Monid": {
-          "score": 84.5,
-          "cost": 0.011
         },
         "Deepline": {
           "score": 82.8,

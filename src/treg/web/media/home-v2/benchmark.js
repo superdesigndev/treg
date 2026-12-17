@@ -21,14 +21,17 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
         ? "$0"
         : "$" + (v < 0.01 ? parseFloat(v.toPrecision(3)) : v.toFixed(v < 1 ? 3 : 2));
   };
+  // Snapshot strings can appear in text and double-quoted attributes.
+  const escapeHTML = (value) =>
+    String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const tile = (p) => {
     if (p === "treg")
       return '<span class="tile full"><img src="/media/home-v2/logos/treg.svg" alt=""></span>';
     const src = onTry ? "/logos/" + p + ".svg" : logos[p] && "/media/home-v2/b/" + logos[p];
-    return `<span class="tile">${src ? `<img src="${src}" alt="">` : names[p][0]}</span>`;
+    return `<span class="tile">${src ? `<img src="${escapeHTML(src)}" alt="">` : escapeHTML(names[p][0])}</span>`;
   };
   const strip = (ok, no, score = false) =>
-    `<span class="strip${score ? " q" : ""}" style="--ok:${ok};--no:${no}"></span>`;
+    `<span class="strip${score ? " q" : ""}" style="--ok:${escapeHTML(ok)};--no:${escapeHTML(no)}"></span>`;
   const countries = {
     Spain: "ES",
     Australia: "AU",
@@ -71,7 +74,7 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
 
   function vendorRow(vendor, k, classes, cells) {
     const tag = onTry ? "button" : "div";
-    const attrs = onTry ? `type="button" data-vendor="${vendor}" aria-haspopup="dialog"` : "";
+    const attrs = onTry ? `type="button" data-vendor="${escapeHTML(vendor)}" aria-haspopup="dialog"` : "";
     return `<${tag} ${attrs} class="${classes}${vendor === "treg" ? " me" : ""}${k >= 10 ? " extra" : ""}" style="--k:${Math.min(k, 14)}">${cells}</${tag}>`;
   }
 
@@ -88,7 +91,7 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
           ((dim.segs.length > 10 || (onTry && dim.segs.length >= 10)) && countries[s.l]) ||
           sectors[s.l] ||
           s.l;
-        return `<em title="${s.l}">${label}${s.n ? `<small>n=${s.n}</small>` : ""}</em>`;
+        return `<em title="${escapeHTML(s.l)}">${escapeHTML(label)}${s.n ? `<small>n=${escapeHTML(s.n)}</small>` : ""}</em>`;
       })
       .join("");
     const rows = vendors
@@ -99,10 +102,10 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
             const [, score, price, judged] = column.get(p);
             const extra = judged == null ? "" : `, ${money(price)} per right answer, ${judged} judged`;
             const title = `${names[p]}, ${dim.segs[i].l}: ${score.toFixed(1)}${extra}`;
-            return `<i class="hc${score === best[i] ? " best" : ""}" style="--a:${(Math.max(0, score) / max) * 0.42}" title="${title}">${onTry ? score.toFixed(1) : Math.round(score)}</i>`;
+            return `<i class="hc${score === best[i] ? " best" : ""}" style="--a:${(Math.max(0, score) / max) * 0.42}" title="${escapeHTML(title)}">${onTry ? score.toFixed(1) : Math.round(score)}</i>`;
           })
           .join("");
-        return vendorRow(p, k, "mr", `${tile(p)}<span class="nm">${names[p]}</span>${cells}`);
+        return vendorRow(p, k, "mr", `${tile(p)}<span class="nm">${escapeHTML(names[p])}</span>${cells}`);
       })
       .join("");
     return [
@@ -119,8 +122,8 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
     const arrow = active ? (direction === 1 ? "↑" : "↓") : "↕";
     const next = active ? -direction : key === "score" ? -1 : 1;
     return `<button type="button" data-sort="${key}" aria-pressed="${active}"
-      aria-label="Sort by ${label}, ${next === 1 ? "ascending" : "descending"}">
-      ${label}<span aria-hidden="true">${arrow}</span></button>`;
+      aria-label="Sort by ${escapeHTML(label)}, ${next === 1 ? "ascending" : "descending"}">
+      ${escapeHTML(label)}<span aria-hidden="true">${arrow}</span></button>`;
   }
 
   function overall(j) {
@@ -129,7 +132,7 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
       ${
         onTry
           ? sortButton("score", "Score") + sortButton("cost", j.cost)
-          : `<b>${j.ys ? "Net per 100" : j.metric}</b><em>Cost per right answer</em><em>Judged</em>`
+          : `<b>${j.ys ? "Net per 100" : escapeHTML(j.metric)}</b><em>Cost per right answer</em><em>Judged</em>`
       }</div>`;
     const col = sortBy === "score" ? 1 : 2;
     const ordered = onTry
@@ -145,9 +148,9 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
           i,
           i ? "tr" : "tr top",
           `<span class="num">${String(i + 1).padStart(2, "0")}</span>
-        ${tile(p)}<span class="nm">${names[p]}</span>
+        ${tile(p)}<span class="nm">${escapeHTML(names[p])}</span>
         ${j.ys ? strip(right, wrong) : strip(Math.max(0, score), 0, true)}
-        <b>${score.toFixed(1)}${j.ys || onTry ? "" : "%"}</b><em>${money(price)}</em>${onTry ? "" : `<em>${n}</em>`}`,
+        <b>${score.toFixed(1)}${j.ys || onTry ? "" : "%"}</b><em>${money(price)}</em>${onTry ? "" : `<em>${escapeHTML(n)}</em>`}`,
         ),
       )
       .join("");
@@ -167,7 +170,7 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
        <span><i style="background:rgba(16,17,15,.14)"></i>${onTry ? "other" : "no answer"}</span>`
         : "";
     const options = j.boards?.map(
-      (b, i) => `<option value="${i}" ${i === j.input ? "selected" : ""}>${b.label}</option>`,
+      (b, i) => `<option value="${i}" ${i === j.input ? "selected" : ""}>${escapeHTML(b.label)}</option>`,
     );
     const input = !options
       ? ""
@@ -177,7 +180,7 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
     const filters = j.dims.length
       ? `<div class="tabs" role="tablist" aria-label="Breakdown">
       ${["Overall", ...j.dims.map((d) => "By " + d.l)]
-        .map((label, i) => `<button role="tab" data-t="${i}" aria-selected="${i === tab}">${label}</button>`)
+        .map((label, i) => `<button role="tab" data-t="${i}" aria-selected="${i === tab}">${escapeHTML(label)}</button>`)
         .join("")}</div>`
       : "";
     const count = !onTry
@@ -185,15 +188,22 @@ function mountBenchmark({ jobs, names, logos }, onTry) {
       : j.tested > n
         ? `Top ${n} of ${j.tested} vendors`
         : `${n} vendors tested`;
-    board.innerHTML = `<div class="tt"><div><b>${j.name}</b><span class="lab">${count} · ${j.win}</span></div>${input}
+    board.innerHTML = `<div class="tt"><div><b>${escapeHTML(j.name)}</b><span class="lab">${escapeHTML(count)} · ${escapeHTML(j.win)}</span></div>${input}
       ${key ? `<span class="key">${key}</span>` : ""}</div>${filters}${body}
-      <div class="end"><p class="ft">${j.metric}${j.ys && !dim ? " · net = right minus wrong" : ""}${onTry && !dim && j.rows.some((r) => r[2] === 0) ? " · $0 reflects test pricing" : ""}</p>
-      ${onTry ? '<span class="ft try-hint">Select a vendor to try it →</span>' : n > 10 ? `<button class="more" id="more">${all ? "Show the top 10" : `Show all ${n} vendors`}</button>` : ""}</div>`;
+      <div class="end"><p class="ft">${escapeHTML(j.metric)}${j.ys && !dim ? " · net = right minus wrong" : ""}${onTry && !dim && j.rows.some((r) => r[2] === 0) ? " · $0 reflects test pricing" : ""}</p>
+      ${onTry ? '<span class="ft try-hint">Select a vendor to try it →</span>' : n > 10 ? `<button class="more" id="more">${all ? "Show the top 10" : `Show all ${escapeHTML(n)} vendors`}</button>` : ""}</div>`;
   }
 
   jobs.forEach((j, i) => {
     const button = document.createElement("button");
-    button.innerHTML = `<span>${j.name}<span>${names[j.rows[0][0]]} · ${j.rows[0][1].toFixed(1)}</span></span><small>${j.tested || j.rows.length}</small>`;
+    const name = document.createElement("span");
+    const leader = document.createElement("span");
+    const count = document.createElement("small");
+    name.textContent = j.name;
+    leader.textContent = `${names[j.rows[0][0]]} · ${j.rows[0][1].toFixed(1)}`;
+    count.textContent = j.tested || j.rows.length;
+    name.append(leader);
+    button.append(name, count);
     button.setAttribute("role", "tab");
     button.onclick = () => {
       jobIndex = i;
