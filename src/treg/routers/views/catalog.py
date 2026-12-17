@@ -233,7 +233,7 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
                 ["treg catalog search \"<other task words>\"",
                  f"treg catalog request \"{query}\"   # requests steer what gets added next"])
     held = connected()
-    shown = price_arms.prices(arms, routed_costs)
+    shown = price_arms.prices(arms, [(e["id"], cost_usd(e.get("cost"))) for e in rows], routed_costs)
     own_key = any(e["provider"] in held for e in rows)
     fields = ("id", "job", "price") + (("added",) if added else ()) + (("own_key",) if own_key else ()) + ("name",)
     out_rows, help_lines = [], []
@@ -318,12 +318,11 @@ def _sponsored_line(body: dict) -> str | None:
 
 
 def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], str | None],
-             limit: int | None, base_url: str, arms: Mapping[str, str] = CONTROL,
-             routed_costs: Mapping[str, Mapping] | None = None) -> tuple[dict, list[str]]:
+             limit: int | None, base_url: str,
+             shown: price_arms.Prices = price_arms.CONTROL) -> tuple[dict, list[str]]:
     """One catalog endpoint, everything about it. `access` is which credential would serve this
     caller; `pinned(capability)` is the provider its team pinned, asked only where it matters;
-    `arms` are the caller's output experiment arms, `routed_costs` those of the routed ids on the
-    page (`stats.routed_costs`)."""
+    `shown` is how its prices read for this caller (`endpoint_prices`)."""
     e, prov = body["endpoint"], body.get("provider") or {}
     cost = e.get("cost") or {}
     offer = e.get("daily_free")
@@ -331,7 +330,6 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     if e.get("async") and "--await" not in template:
         template += " --await --timeout 900"
     routed_id = e.get("kind") == "routed"
-    shown = price_arms.prices(arms, routed_costs)
     h = head(e)
     view = h | {
         "name": None if routed_id or h.get("summary") else h.get("name"),
@@ -341,7 +339,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "native_price": native_amount(cost["value"], cost["currency"])
         if cost.get("currency", "USD") != "USD" and cost.get("value") is not None and cost.get("usd") is not None else None,
         "price_note": cost.get("note"),
-        "overflow_price": shown.text(f"${e['overflow_price_usd']:g}/{e.get('overflow_price_unit') or 'call'}")
+        "overflow_price": shown.text(overflow_price(e))
                           + f" through {e.get('overflow_via')} when treg's own account for it is out"
         if e.get("overflow_price_usd") is not None else None,
         "daily_free": daily_free_terms(offer, shown.row_price(e["id"], cost_usd(cost))) if offer else None,
@@ -629,6 +627,47 @@ def async_view(desc) -> dict | None:
             "lifetime": f"{result['ttl_note']}; download promptly, treg never stores media" if result.get("ttl_note") else None}
 
 
+def overflow_price(e: dict) -> str | None:
+    usd = e.get("overflow_price_usd")
+    return None if usd is None else f"${usd:g}/{e.get('overflow_price_unit') or 'call'}"
+
+
+def priced_routed_ids(body: dict) -> list[str]:
+    """The routed ids whose price one `catalog get` answer may show."""
+    e = body["endpoint"]
+    if e.get("kind") == "routed":
+        return [e["id"]]
+    return [s["id"] for s in body.get("siblings") or () if s.get("kind") == "routed"]
+
+
+def endpoint_prices(body: dict, arms: Mapping[str, str], routed_costs: Mapping[str, Mapping] | None, *,
+                    limit: int | None,
+                    pinned: Callable[[str | None], str | None] = lambda _: None) -> price_arms.Prices:
+    """How the prices of one `catalog get` answer read for this caller, from each price it shows: its
+    own, the overflow one, and those of its routes or of the job's other providers. A routed id's list
+    price shows only beside its daily free calls."""
+    e, routing = body["endpoint"], body.get("routing") or {}
+    if routing.get("plan"):
+        routes, not_routed = _routed_rows(routing["plan"], routing.get("also") or [], limit)
+        others = [(None, cost_usd(c.get("cost"))) for c in (*routes, *not_routed)]
+    else:
+        rows, _ = _compared(e, body, limit, pinned(e.get("capability")))
+        others = [(x["id"], cost_usd(x.get("cost"))) for x in rows[1:]]
+    own = cost_usd(e.get("cost")) if e.get("kind") != "routed" or e.get("daily_free") else None
+    return price_arms.prices(arms, [(e["id"], own), (None, overflow_price(e)), *others], routed_costs)
+
+
+def _compared(e: dict, body: dict, limit: int | None, pin: str | None) -> tuple[list[dict], list[dict]]:
+    """The rows `compare` shows, `e` first, and every other provider of the job the team may use."""
+    others = [s for s in body.get("siblings") or [] if not pin or s["provider"] == pin]
+    if not body.get("siblings_ranked"):
+        others.sort(key=compare_rank)  # Older servers send the rows in ID order.
+    # The routed id rides second, under any limit: it is the other way to do this job.
+    routed = [s for s in others if s.get("kind") == "routed"]
+    return ([e, *routed, *(s for s in others if s.get("kind") != "routed")][:max(limit or 10, 1 + len(routed))],
+            others)
+
+
 def _routed_rows(plan: list, also: list, limit: int | None) -> tuple[list, list]:
     return plan[:limit or ROUTES_SHOWN], also[:max(0, (limit or 0) - len(plan))]
 
@@ -666,16 +705,11 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
         return {"routes_note": "; ".join(notes) or None,
                 "routes": toon.table(shown_rows, ROUTE_FIELDS),
                 "not_routed": toon.table(not_routed, ("id", "price")) or None}
-    sibs = body.get("siblings") or []
-    if not sibs:
+    if not body.get("siblings"):
         return {"compare": f"no other provider does {e['capability']}"} if e.get("capability") else {}
     pin = pinned(e.get("capability"))
-    others = [s for s in sibs if not pin or s["provider"] == pin]
-    if not body.get("siblings_ranked"):
-        others.sort(key=compare_rank)  # Older servers send the rows in ID order.
-    # The routed id rides second, under any limit: it is the other way to do this job.
+    rows, others = _compared(e, body, limit, pin)
     routed = [s for s in others if s.get("kind") == "routed"]
-    rows = [e, *routed, *(s for s in others if s.get("kind") != "routed")][:max(limit or 10, 1 + len(routed))]
     return {"compare_total": len(others) + 1 if len(others) + 1 > len(rows) else None,
             "routed": f"{routed[0]['id']} {ROUTED_NOTE}" if routed else None,
             "compare_note": COMPARE_NOTE, "compare": compare_rows(rows, shown),

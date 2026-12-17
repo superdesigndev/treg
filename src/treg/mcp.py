@@ -2259,8 +2259,7 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         if not pools or (looked_up and row["endpoint_id"] not in offered.rows):
             continue
         offer = offered.rows.get(row["endpoint_id"]) or daily_free.terms(pools)
-        row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(
-            ep["id"], catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider")))))
+        row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(ep["id"], _list_price(cat, ep)))
         marked = True
         if daily_free.used_up(offer):
             if free:
@@ -2290,9 +2289,14 @@ async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) 
 async def _search_prices(out: TeamSearchOut, arms: output_experiments.Arms) -> price_arms.Prices:
     """The caller's price arms over this page (`routers.views.prices`)."""
     cat = catalog_store.load()
-    routed = [row["endpoint_id"] for row in out.get("results") or ()
-              if row.get("kind") != "hub" and (cat.by_id.get(row.get("endpoint_id")) or {}).get("kind") == "routed"]
-    return price_arms.prices(arms, await _routed_costs(arms, routed))
+    eps = [ep for row in out.get("results") or ()
+           if row.get("kind") != "hub" and (ep := cat.by_id.get(row.get("endpoint_id"))) is not None]
+    costs = await _routed_costs(arms, [ep["id"] for ep in eps if ep.get("kind") == "routed"])
+    return price_arms.prices(arms, [(ep["id"], _list_price(cat, ep)) for ep in eps], costs)
+
+
+def _list_price(cat: catalog_store.Catalog, ep: dict) -> str:
+    return catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider")))
 
 
 def _show_search_prices(out: TeamSearchOut, shown: price_arms.Prices) -> None:
@@ -2304,8 +2308,7 @@ def _show_search_prices(out: TeamSearchOut, shown: price_arms.Prices) -> None:
     for i, row in enumerate(rows):
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row.get("endpoint_id"))
         if ep is not None:
-            price = shown.row_price(ep["id"], catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
-            rows[i] = price_arms.with_price(row, price, after="usd_per_call")
+            rows[i] = price_arms.with_price(row, shown.row_price(ep["id"], _list_price(cat, ep)), after="usd_per_call")
 
 
 def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None,
@@ -3333,14 +3336,14 @@ async def _catalog_get_impl(
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
     if isinstance(ep, dict) and not surface.endpoint_note:
         ep.pop("note", None)
+    shown = price_arms.CONTROL
+    if surface is _TEAM_SURFACE and isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
+        costs = await _routed_costs(arms, catalog_views.priced_routed_ids(out))
+        shown = catalog_views.endpoint_prices(out, arms, costs, limit=limit)
     # The route's `daily_free` carries the CLI's call line; MCP says it as `call_template` instead.
     offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
     if surface is not _TEAM_SURFACE:
         offer = None
-    shown, routed_costs = price_arms.CONTROL, None
-    if surface is _TEAM_SURFACE and isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
-        routed_costs = await _routed_costs(arms, [ep["id"]] if ep.get("kind") == "routed" else [])
-        shown = price_arms.prices(arms, routed_costs)
     if isinstance(offer, dict):
         ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
         out["daily_free"] = catalog_views.daily_free_terms(
@@ -3395,16 +3398,16 @@ async def _catalog_get_impl(
             out["hints"] = hints
         if surface is _TEAM_SURFACE and (plan := (out.get("routing") or {}).get("plan")):
             plan_count = len(plan)
-            out, routed_truncated = _routed_page(out, limit=limit, arms=arms, routed_costs=routed_costs)
+            out, routed_truncated = _routed_page(out, limit=limit, shown=shown)
     return finish(out, "ok", status_code)
 
 
-def _routed_page(out: dict[str, Any], *, limit: int | None, arms: output_experiments.Arms,
-                 routed_costs: Mapping[str, Mapping] | None) -> tuple[CatalogGetOut, bool]:
+def _routed_page(out: dict[str, Any], *, limit: int | None,
+                 shown: price_arms.Prices) -> tuple[CatalogGetOut, bool]:
     """A routed tool as `treg catalog get` prints it, in the fields of this tool's schema: what to
     send, what comes back and the price, without the plan's workings."""
     page, _ = catalog_views.endpoint(out, access=None, pinned=lambda _: None, limit=limit, base_url="",
-                                     arms=arms, routed_costs=routed_costs)
+                                     shown=shown)
     endpoint = {key: [{k: v for k, v in row.items() if v is not None} for row in value]
                 if key in ("params", "routes", "not_routed") else value
                 for key, value in page.items() if value is not None and key not in ("call", "daily_free")}
