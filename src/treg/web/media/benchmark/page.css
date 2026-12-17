@@ -164,7 +164,7 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .dr .ep{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .share{background:var(--card);border-radius:18px;padding:4px 14px;margin:10px 0}
 .share summary{cursor:pointer;padding:11px 2px;font-size:14px}
-.share-in{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:16px;padding-bottom:14px}
+.share-in{display:grid;grid-template-columns:minmax(0,450px) minmax(0,1fr);gap:16px;padding-bottom:14px}
 .stage{background:#fff;border-radius:14px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:14px;align-self:start;
   background-image:radial-gradient(#e6e8e6 1px,transparent 1px);background-size:12px 12px}
 .badge-img{filter:drop-shadow(0 6px 10px #0000001f)}

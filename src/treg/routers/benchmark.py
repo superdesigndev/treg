@@ -364,7 +364,7 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
 <div class="share-in">
   <div class="stage">
     <img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="250" height="146">
-    <img class="strip-img" src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="" height="28">
+    <img class="strip-img" hidden src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="" height="28">
     <div><div class="seg small" role="group" aria-label="Badge style"><button aria-pressed="true" data-style="card">Card</button>
     <button aria-pressed="false" data-style="strip">Strip</button></div>
     <div class="seg small" role="group" aria-label="Answer grid"><button aria-pressed="true" data-grid="on">Grid</button>

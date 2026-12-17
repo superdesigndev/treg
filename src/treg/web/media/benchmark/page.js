@@ -70,6 +70,8 @@
     };
     var render = function () {
       [img, stripImg].forEach(function (el) { if (el) swap(el); });
+      img.hidden = state.strip && !!stripImg;
+      if (stripImg) stripImg.hidden = !state.strip;
       panes.forEach(function (p) {
         var el = state.strip && stripImg ? stripImg : img;
         var t = state.strip ? p.stripText : p.cardText;
