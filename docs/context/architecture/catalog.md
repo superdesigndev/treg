@@ -250,7 +250,7 @@ iterates each row once, so search and browse show ids only.
   answers 404 to the id another instance just showed.
 - **Rows already stored keep the id they were written with; the reader joins them.** Ask for
   `Catalog.recorded_as(ids)` and file each row under `Catalog.id_of(row.endpoint_id)`, as the
-  observation window, `/rankings` and the Web Arena's call numbers do. Nothing is rewritten, so a
+  observation window, `/rankings`, the Web Arena's call numbers and the endpoint quota rules do. Nothing is rewritten, so a
   rename can be undone.
 - **Before renaming a tool that an `async` block polls or fetches from**, or that a
   `resource_ownership` kind names: a started job stores that id in its descriptor and its
