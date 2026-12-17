@@ -887,30 +887,16 @@ async def test_an_unknown_route_variant_header_is_a_400(clients, enrichment_on, 
     assert routed.status_code == 400 and "X-Treg-Route must be one of max, free" in routed.text
 
 
-async def test_quality_the_old_name_still_reads_as_max(clients, enrichment_on, monkeypatch, published):
-    """`quality` was renamed `max` on 2026-12-17: a rule, a suffix and the header that still say it
-    run the max order and answer with the new name."""
-    old = [VARIANT_RULES[0], {**VARIANT_RULES[1], "variant": "quality"}]
-    assert R.parse(envelope(rules=old)).rules[1].variant == "max"
-    await published(envelope(version=2, rules=old))
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
-    call = dict(json={"full_name": "Jean Dupont", "domain": "acme.fr"}, headers={"X-Treg-Route-Verify": "false"})
-    for path, headers in ((f"/call/{ROUTED}:quality", {}), (f"/call/{ROUTED}", {"X-Treg-Route": "quality"}),
-                          (f"/call/{ROUTED}:quality", {"X-Treg-Route": "max"})):
-        routed = await clients.post(path, json=call["json"], headers={**call["headers"], **headers})
-        assert routed.status_code == 200, routed.text
-        assert [t["provider"] for t in routed.json()["_treg"]["tried"]] == ["tomba"]
-        assert routed.headers["x-treg-route-variant"] == "max"
-
-
-async def test_cheapest_is_no_longer_a_route_variant(clients, enrichment_on, published):
+@pytest.mark.parametrize("gone", ["quality", "cheapest"])
+async def test_a_retired_variant_name_is_refused(clients, enrichment_on, published, gone):
+    """`quality` became `max` and `cheapest` was taken down: neither orders a call or a rule."""
     body = {"full_name": "Jean Dupont", "domain": "acme.fr"}
-    suffix = await clients.post(f"/call/{ROUTED}:cheapest", json=body)
+    suffix = await clients.post(f"/call/{ROUTED}:{gone}", json=body)
     assert suffix.status_code == 400 and suffix.json()["detail"]["error"] == "unknown_call_variant"
-    header = await clients.post(f"/call/{ROUTED}", json=body, headers={"X-Treg-Route": "cheapest"})
+    header = await clients.post(f"/call/{ROUTED}", json=body, headers={"X-Treg-Route": gone})
     assert header.status_code == 400
     with pytest.raises(ValueError, match="variant is one of max"):
-        R.parse(envelope(rules=[_rule(variant="cheapest")]))
+        R.parse(envelope(rules=[_rule(variant=gone)]))
 
 
 async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(published):

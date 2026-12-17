@@ -829,7 +829,7 @@ class RouteOptions:
         cp = str(get(COMPLETE_HEADER) or "").strip().lower()
         dm = str(get(DOMAIN_MATCH_HEADER) or "").strip().lower()
         ah = str(get(AD_HASHES_HEADER) or "").strip().lower()
-        rv = call_variant.canonical(str(get(ROUTE_HEADER) or "").strip().lower())
+        rv = str(get(ROUTE_HEADER) or "").strip().lower()
         if rv not in ("", *call_variant.ROUTE_VALUES):
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
                                    detail=f"X-Treg-Route must be one of {', '.join(call_variant.ROUTE_VALUES)}")

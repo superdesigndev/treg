@@ -1880,7 +1880,7 @@ async def test_call_inline_query_in_a_passthrough_path_is_not_dropped(clients):
     assert q.get("limit") == "5"
 
 
-@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":max", None, "max"), (":quality", None, "max")])
+@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":max", None, "max")])
 async def test_catalog_inline_query_preserves_call_variant(clients, monkeypatch, suffix, variant, route):
     seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
     endpoint_id = "serpapi.google.serp.organic"
