@@ -243,8 +243,7 @@ def test_a_reserve_plugin_is_priced_at_the_frozen_rates_and_capped(monkeypatch):
     module = types.ModuleType("treg.domain.plugins.demo")
     module.hold = lambda request: {"result": request.body["n"], "start": 1}
     monkeypatch.setitem(sys.modules, "treg.domain.plugins.demo", module)
-    ep = row(price={"rates": {"result": "0.01", "start": "0.1"}, "currency": "USD",
-                    "display": {"unit": "result", "value": "0.01"}},
+    ep = row(price={"rates": {"result": "0.01", "start": "0.1"}, "currency": "USD"},
              reserve={"plugin": "demo.hold", "max": "0.5"}, settle={"plugin": "demo.hold"})
     assert call(ep, {"n": 3})[0] == 130000 and call(ep, {"n": 100})[0] == 500000
 
@@ -254,7 +253,7 @@ def test_a_rates_plugin_that_returns_a_plain_number_is_missing_evidence(monkeypa
     module.hold = lambda request: {"result": 2}
     module.used = lambda request, answer: 1
     monkeypatch.setitem(sys.modules, "treg.domain.plugins.demo", module)
-    ep = row(price={"rates": {"result": "0.01"}, "currency": "USD", "display": {"unit": "result", "value": "0.01"}},
+    ep = row(price={"rates": {"result": "0.01"}, "currency": "USD"},
              reserve={"plugin": "demo.hold", "max": "0.5"}, settle={"plugin": "demo.used"})
     hold, decision = call(ep)
     assert hold == 20000 and decision.actual_micro == 20000

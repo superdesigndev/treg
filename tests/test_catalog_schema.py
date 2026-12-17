@@ -75,7 +75,6 @@ def _v2(**keys) -> dict:
 
 PROVENANCE = {"source": "docs", "source_url": "https://example.com/pricing", "checked": "2026-10-01",
               "confidence": "documented"}
-RATES = {"rates": {"a": "1"}, "display": {"unit": "item", "value": "1"}}
 
 
 @pytest.mark.parametrize("keys,message", [
@@ -98,16 +97,12 @@ RATES = {"rates": {"a": "1"}, "display": {"unit": "item", "value": "1"}}
     ({"settle": {"reported": {"path": "response.cost", "header": "x-cost", "unit": "usd"}},
       "price": {"value": "0"}}, "exactly one of path, header"),
     ({"settle": {"count": {"path": "body.items"}}, "price": {"value": "0"}}, "body path"),
-    ({"price": RATES, "provenance": PROVENANCE, "settle": {"count": {"path": "response.a"}}},
+    ({"price": {"rates": {"a": "1"}}, "provenance": PROVENANCE, "settle": {"count": {"path": "response.a"}}},
      "price.rates stands only beside plugins"),
-    ({"price": RATES, "provenance": PROVENANCE, "settle": {"plugin": "demo.used"}},
+    ({"price": {"rates": {"a": "1"}}, "provenance": PROVENANCE, "settle": {"plugin": "demo.used"}},
      "price.rates stands only beside plugins"),
-    ({"price": RATES, "provenance": PROVENANCE, "reserve": {"plugin": "demo.hold", "max": "1"},
+    ({"price": {"rates": {"a": "1"}}, "provenance": PROVENANCE, "reserve": {"plugin": "demo.hold", "max": "1"},
       "bill": {"miss": 2}}, "bill.miss in units needs a unit price"),
-    ({"price": {"rates": {"a": "1"}}, "provenance": PROVENANCE, "reserve": {"plugin": "demo.hold", "max": "9"}},
-     "price.rates needs display"),
-    ({"price": {"rates": {"a": "1"}, "display": {"unit": "item"}}, "provenance": PROVENANCE,
-      "reserve": {"plugin": "demo.hold", "max": "9"}}, "price.rates needs display"),
     ({"miss": {"status": [200]}}, "greater than or equal to 400"),
     ({"miss": {"means": "nothing"}}, "needs status, when or plugin"),
     ({"error": {"when": {"path": "response.e", "op": "present"}, "plugin": "demo.err"}}, "exactly one of when"),

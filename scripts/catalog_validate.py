@@ -1986,6 +1986,9 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
         fail(errors, where, f"price.currency {price.currency}"
                             f"{f' (unit {price.unit})' if price.currency == 'unit' else ''} has no "
                             f"fx.yaml rate for '{provider}'")
+    if price is not None and price.rates is not None and (price.display is None or price.display.value is None):
+        fail(errors, where, "price.rates needs display: {unit, value}, the most one item costs; "
+                            "without it the hold (reserve.max) shows as the unit price")
     for name, rule in (("settle.reported", settle and settle.reported), ("settle.usage", settle and settle.usage)):
         if rule is not None and not _v2_rated(provider, rule.unit if rule.unit in ("usd", "credit") else "unit",
                                               rule.unit):
