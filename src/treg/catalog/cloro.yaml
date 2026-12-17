@@ -159,7 +159,7 @@ endpoints:
     example_response: examples/cloro.ai-search.chatgpt.shopping.json
     cost:
       type: per_success
-      value: 7
+      value: 9
       currency: credit
       per: 1
       unit: call
@@ -169,7 +169,7 @@ endpoints:
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "7 = 5 base + the 2-credit sync surcharge. Each product whose offers load adds 0.5, which the X-Credits-Charged header bills; an answer with no products costs 7. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
+      note: "9 = 5 base + the 2-credit sync surcharge + 0.5 for each of 4 products whose offers load. The X-Credits-Charged header bills the products that load; an answer with none costs 7. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.scrape.task
