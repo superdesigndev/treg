@@ -743,8 +743,10 @@ discovery events omit both tool-list factors and retain their other experiment p
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
 It requires a bearer enrolled in either tool-list factor or the projection experiment, including
 controls. Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
-`control` or null outside the experiment), `tool_count` and whether the returned `call` input
-schema contained `response_fields` (`response_fields_exposed`). It carries no schema content.
+`control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
+`call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
+`TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT` (default 1; 100 turns sampling off) and carries no
+schema content.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
 `routed_price=typical_p90` shows a routed row's typical and p90 cost per
@@ -787,11 +789,15 @@ record `tool`, a fixed `outcome` and `duration_ms` with the anonymous MCP caller
 The two lists add the returned `count`, and resources add `result_source` (`platform` or `byok`).
 Feedback adds only the validated `category`. Unavailable list and feedback fields are null.
 Balance includes a fixed `failure_kind` only when team selection or membership lookup fails,
-and `http_status` only for membership refusals. These events omit balances, list entries,
+and `http_status` only for membership refusals; successful (`outcome="ok"`) balance calls are
+sampled at `TREG_MCP_BALANCE_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`, while
+refusals and errors stay in full (`sample_weight = 1.0`). These events omit balances, list entries,
 resource filters, feedback text and references, and raw error details.
 
 `mcp_hint_rendered` records whether a hint header became an invitation
-in the tool result, with a fixed drop reason when it did not.
+in the tool result, with a fixed drop reason when it did not. Rendered `review` and `feedback`
+events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`; `mark`,
+`custom` and suppressed (`rendered=false`) events stay in full (`sample_weight = 1.0`).
 
 `mcp_call_projection` is off at a zero projection rate, including for refusals. At a positive
 rate it records nonempty selection attempts and large successful replies in the treatment and

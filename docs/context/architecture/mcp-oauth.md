@@ -222,7 +222,8 @@ shadowed by a same-named team tool.
   literal JSON values and tool annotations survive. Both changes apply to the current response
   only. The SDK keeps the original schemas for validation. For bearers in either experiment or
   the projection treatment or control group, `mcp_tools_list_served` measures the final list
-  sent by the server. A host can reuse a cached list without requesting another one.
+  sent by the server (sampled at `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT`, default 1, with
+  `sample_weight`). A host can reuse a cached list without requesting another one.
 - `call_media`, `resources_list`, `task_status` and `call_result` exist only on `/mcp/`. `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
@@ -460,7 +461,9 @@ method guidance queues `mcp_call_recovery_shown` with the call reference and fix
 A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
-showed the invitation and why it was dropped if suppressed. With a positive projection rate,
+showed the invitation and why it was dropped if suppressed (rendered `review` and `feedback`
+events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` with `sample_weight`; `mark`, `custom` and
+suppressed events stay in full). With a positive projection rate,
 team `call` queues `mcp_call_projection` for nonempty selections (including refusals) and for
 treatment and control 2xx answers of at least 32 KiB. A zero rate suppresses the event entirely.
 Explicit `call_result` calls queue `mcp_call_result_called` with mode, outcome, projection use,
@@ -469,7 +472,8 @@ stored `call_ref` as `call_id`. When a call suggests alternative providers, `mcp
 `endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
 `balance` on either surface and the team tools `my_tools`, `resources_list` and `feedback` each
 queue one `mcp_<tool>_called` event per attempt, including authentication, scope and validation
-refusals. `_CallValidationTelemetry` counts SDK validation failures only before the tool runs.
+refusals (successful `balance` calls are sampled at `TREG_MCP_BALANCE_EVENT_SAMPLE_PERCENT` with
+`sample_weight`; refusals and errors stay in full). `_CallValidationTelemetry` counts SDK validation failures only before the tool runs.
 Once the tool starts, `_tool_usage` records its outcome even if it raises.
 These events reuse the same caller attribution and can use a team slug the tool already resolved.
 Refusals take team attribution from the identity claim when available and endpoint details from the

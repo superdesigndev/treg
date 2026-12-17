@@ -464,7 +464,7 @@ async def test_disabled_capture_does_not_inspect_auth_or_catalog(monkeypatch):
 
 
 @pytest.mark.parametrize(("tool", "args", "extra"), [
-    ("balance", {}, {}),
+    ("balance", {}, {"sample_weight": 1.0}),
     ("my_tools", {}, {"count": 0}),
     ("resources_list", {"provider": "caller-value", "kind": "private-filter"},
      {"result_source": "platform", "count": 0}),
@@ -878,3 +878,83 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
     _assert_refusal(media["properties"], "unknown_argument", "call_media")
     for item in await posthog_events(RESULT):
         assert item["properties"]["$groups"] == {"team": team["slug"]}
+
+
+async def test_balance_sampling_samples_only_ok_and_keeps_errors(clients, monkeypatch, posthog_events):
+    token = clients.headers["X-Treg-Token"]
+    monkeypatch.setattr(get_settings(), "mcp_balance_event_sample_percent", 0.0)
+    ok = await mcp.balance(_context(token))
+    assert "balance_usd" in ok
+    missing = await mcp.balance(_context())
+    assert "error" in missing
+    with monkeypatch.context() as err:
+        async def refuse(grant, slug):
+            raise HTTPException(503, "unavailable")
+
+        err.setattr(mcp, "_member", refuse)
+        failed = await mcp.balance(_context(token))
+        assert failed["error"] == "could not read the balance"
+
+    monkeypatch.setattr(get_settings(), "mcp_balance_event_sample_percent", 10.0)
+    draws = iter([0.05, 0.5])
+    monkeypatch.setattr(analytics.random, "random", lambda: next(draws))
+    assert "balance_usd" in await mcp.balance(_context(token))
+    assert "balance_usd" in await mcp.balance(_context(token))
+
+    events = await posthog_events("mcp_balance_called")
+    assert [(e["properties"]["outcome"], e["properties"]["sample_weight"]) for e in events] == [
+        ("missing_token", 1.0),
+        ("error", 1.0),
+        ("ok", 10.0),
+    ]
+
+
+@pytest.mark.parametrize(("kind", "draw", "weights"), [
+    ("review", 0.05, [10.0]),
+    ("review", 0.5, []),
+    ("feedback", 0.05, [10.0]),
+    ("feedback", 0.5, []),
+])
+async def test_rendered_routine_hints_are_sampled_while_still_shown(
+    clients, monkeypatch, posthog_events, kind, draw, weights,
+):
+    token = clients.headers["X-Treg-Token"]
+    monkeypatch.setattr(get_settings(), "hint_event_sample_percent", 10.0)
+    monkeypatch.setattr(analytics.random, "random", lambda: draw)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(
+        200, json={"ok": True}, headers={"X-Treg-Hint": kind, "X-Treg-Call-Id": CALL_ID},
+    ))
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", {"endpoint_id": READ_ID}, token, {"User-Agent": UA}, path="/mcp/")
+    assert out["hint"]
+    events = await posthog_events(HINT)
+    assert [(e["properties"]["kind"], e["properties"]["sample_weight"]) for e in events] == (
+        [(kind, w) for w in weights]
+    )
+
+
+async def test_non_routine_and_suppressed_hints_are_never_sampled_out(clients, monkeypatch, posthog_events):
+    token = clients.headers["X-Treg-Token"]
+    monkeypatch.setattr(get_settings(), "hint_event_sample_percent", 0.0)
+    responses = iter([
+        httpx.Response(200, json={"ok": True},
+                       headers={"X-Treg-Hint": "mark", "X-Treg-Hint-Text": "mark text", "X-Treg-Call-Id": CALL_ID}),
+        httpx.Response(200, json={"ok": True},
+                       headers={"X-Treg-Hint": "custom", "X-Treg-Hint-Text": "custom text", "X-Treg-Call-Id": CALL_ID}),
+        httpx.Response(400, json={"error": "bad"},
+                       headers={"X-Treg-Hint": "review", "X-Treg-Call-Id": CALL_ID}),
+    ])
+    stub_mcp_calls(monkeypatch, lambda _: next(responses))
+    async with paired_mcp_session() as client:
+        mark_out = await _call_tool(client, "call", {"endpoint_id": READ_ID}, token, {"User-Agent": UA}, path="/mcp/")
+        custom_out = await _call_tool(client, "call", {"endpoint_id": READ_ID}, token, {"User-Agent": UA}, path="/mcp/")
+        suppressed_out = await _call_tool(client, "call", {"endpoint_id": READ_ID}, token, {"User-Agent": UA}, path="/mcp/")
+    assert "mark text" in mark_out["hint"] and "custom text" in custom_out["hint"]
+    assert "hint" not in suppressed_out
+    events = await posthog_events(HINT)
+    assert [(e["properties"]["kind"], e["properties"]["rendered"], e["properties"]["sample_weight"])
+            for e in events] == [
+        ("mark", True, 1.0),
+        ("custom", True, 1.0),
+        ("review", False, 1.0),
+    ]
