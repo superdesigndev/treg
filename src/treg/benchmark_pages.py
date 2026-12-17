@@ -151,7 +151,12 @@ def board(slug: str, input_slug: str | None = None) -> Board | None:
     return next((b for b in bs if b.input_slug == input_slug), None)
 
 
+SEGMENTS = False
+
+
 def segments(slug: str, input_slug: str) -> list[Board]:
+    if not SEGMENTS:
+        return []
     return [b for b in _all().get(slug, []) if b.segment and b.input_slug == input_slug]
 
 

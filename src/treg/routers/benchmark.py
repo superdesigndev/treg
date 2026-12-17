@@ -13,7 +13,7 @@ from html import escape
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 
 from .. import benchmark_badges as bb
 from .. import benchmark_pages as bp
@@ -616,6 +616,8 @@ async def benchmark_badge(vendor: str, badge_file: str, input: str | None = None
 @router.get("/benchmark/{board}", include_in_schema=False)
 async def benchmark_board(board: str, request: Request, input: str | None = None, segment: str | None = None):
     _need_hosted()
+    if segment and not bp.SEGMENTS:
+        return RedirectResponse(_board_href(board, input), status_code=302)
     html = _render("board", board, input or "", segment or "")
     if html is None:
         raise HTTPException(status_code=404, detail="not found")

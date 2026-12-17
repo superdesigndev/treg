@@ -257,3 +257,13 @@ async def test_platform_rows_show_each_platform_logo():
     for src in ("/media/home-v2/v/clay.png", "/media/home-v2/b/composio.png", "/media/home-v2/b/deepline.png",
                 "/logos/firecrawl.svg", "/media/treg-router/fullenrich.svg", "/logos/apollo.svg", "/logos/exa.svg"):
         assert f'src="{src}"' in plat
+
+
+async def test_segments_are_hidden_for_now():
+    assert bp.segments("company-enrich", bp.boards("company-enrich")[0].input_slug) == []
+    r = await _get("/benchmark/company-enrich")
+    assert "Segment:" not in r.text and "?segment=" not in r.text
+    r = await _get("/benchmark/company-enrich?segment=australia")
+    assert r.status_code == 302 and r.headers["location"] == "/benchmark/company-enrich"
+    r = await _get("/benchmark/people-search?input=job-title-no-company&segment=united-states")
+    assert r.status_code == 302 and r.headers["location"] == "/benchmark/people-search?input=job-title-no-company"
