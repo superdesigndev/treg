@@ -82,6 +82,12 @@ def _rank(r: bp.Row) -> str:
     return e(r.rank_label or "–")
 
 
+_ICON = ('<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" '
+         'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{}</svg>')
+_INFO = _ICON.format('<circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4"/><path d="M8 4.8h.01"/>')
+_DOWNLOAD = _ICON.format('<path d="M8 2.5v8"/><path d="M4.5 7.5 8 11l3.5-3.5"/><path d="M2.5 13.5h11"/>')
+
+
 def _board_href(slug: str, input_slug: str | None = None, segment: str | None = None) -> str:
     q = {k: v for k, v in (("input", input_slug), ("segment", segment)) if v}
     return f"/benchmark/{slug}" + (f"?{urlencode(q)}" if q else "")
@@ -342,13 +348,13 @@ def board_body(b: bp.Board) -> str:
     return f"""<header class="bhead">
   <div><h1>{e(b.name)}</h1><p class="lede">{e(ASKS.get(b.slug, b.desc))}</p>
   <span class="mono">{b.cases or 0:,} questions{(" · " + e(b.segment)) if b.segment else ""}. {e(b.win)}</span></div>
-  <div class="acts"><a class="btn" href="#method">Method</a><button class="btn" data-csv="{e(b.slug)}">CSV</button>
-  <button class="btn" data-copy-link>Copy link</button></div>
+  <div class="acts"><a class="btn" href="#method">{_INFO}Method</a></div>
 </header>
 <nav class="seg" aria-label="Input">{tabs}</nav>{seg_links}
 {_awards(b)}
 <div class="tbl">
-  <div class="tools"><input type="search" placeholder="Find a vendor" aria-label="Find a vendor" data-find></div>
+  <div class="tools"><input type="search" placeholder="Find a vendor" aria-label="Find a vendor" data-find>
+  <button class="btn" data-csv="{e(b.slug)}">{_DOWNLOAD}CSV</button></div>
   <div class="row hd"><span>#</span><span>Vendor</span><span>Net</span><span>100 questions, graded</span>
   <span>{e(b.cost_label.replace("Cost ", "", 1).replace("treg price ", ""))}</span><span>Time</span></div>
   {shown}{more}

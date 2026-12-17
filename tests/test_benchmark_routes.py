@@ -288,3 +288,12 @@ async def test_platform_table_has_no_time_column():
 async def test_vendor_search_has_a_hidden_empty_state():
     html = (await _get("/benchmark/work-email")).text
     assert '<p class="none" data-none hidden>No vendor matches <q data-q></q>.</p>' in html
+
+
+async def test_board_tools_csv_by_the_search_and_no_copy_link():
+    html = (await _get("/benchmark/work-email")).text
+    assert "data-copy-link" not in html
+    tools = html.split('<div class="tools">')[1].split("</div>")[0]
+    assert 'data-find' in tools and 'data-csv="work-email"' in tools and "<svg" in tools
+    head = html.split('<div class="acts">')[1].split("</div>")[0]
+    assert 'href="#method"' in head and "<svg" in head and "data-csv" not in head

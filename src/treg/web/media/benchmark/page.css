@@ -3,7 +3,9 @@
   --cell:#e9ebe9;--card:#f5f4f1;--px:"Geist Pixel",Georgia,serif;--sans:Inter,system-ui,sans-serif;
   --mono:"Geist Mono",ui-monospace,monospace;--ease:cubic-bezier(.2,.74,.22,1)}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+#method{scroll-margin-top:84px}
 body{margin:0;background:#fff;color:var(--ink);font:400 15px/1.55 var(--sans)}
 a{color:inherit}
 :focus-visible{outline:2px solid var(--g);outline-offset:2px;border-radius:6px}
@@ -108,7 +110,7 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .aw small{font:400 11.5px var(--mono);color:var(--mut)}
 .aw strong{font-size:14px}
 .tbl{border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.tools{padding:10px 12px;border-bottom:1px solid var(--line)}
+.tools{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
 .tools input{width:100%;max-width:280px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font:400 13px var(--sans)}
 .row[hidden]{display:none}
 .tbl .none{margin:0;padding:22px 14px;color:var(--mut);font-size:14px;text-align:center}

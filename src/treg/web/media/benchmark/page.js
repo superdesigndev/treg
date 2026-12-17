@@ -52,9 +52,6 @@
       document.querySelector('.tests[data-rows]').classList.toggle('all', b.dataset.rows === 'all');
     });
   });
-  document.querySelectorAll('[data-copy-link]').forEach(function (b) {
-    b.addEventListener('click', function () { copy(location.href, b); });
-  });
 
   document.querySelectorAll('[data-csv]').forEach(function (b) {
     b.addEventListener('click', function () {
