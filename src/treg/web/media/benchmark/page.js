@@ -5,6 +5,198 @@
   document.addEventListener('pointerdown', () => root.classList.add('pointer'), true);
   document.addEventListener('keydown', () => root.classList.remove('pointer'), true);
 
+  // The work-email example is complete in HTML. Reuse its keys for the other six prompts.
+  const exam = document.querySelector('.exam');
+  if (exam) {
+    const replay = exam.querySelector('.replay');
+    const questions = exam.querySelectorAll('.question');
+    const controls = exam.querySelector('.example-controls');
+    const steps = controls.querySelectorAll('.example-step');
+    const autoplay = controls.querySelector('.autoplay');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const keys = Array.from(exam.querySelectorAll('.vendor-key'));
+    const signals = exam.querySelectorAll('.signal');
+    const rows = exam.querySelectorAll('.answer');
+    const answer = key => document.getElementById(key.getAttribute('aria-controls'));
+    const ease = getComputedStyle(exam).getPropertyValue('--ease-out').trim();
+    let current = 0;
+    let cycling = !reduced.matches;
+    let inView = false;
+    let progress;
+    let exit;
+
+    function show(index) {
+      questions[current].setAttribute('aria-hidden', 'true');
+      steps[current].setAttribute('aria-current', 'false');
+      current = index;
+      questions[current].setAttribute('aria-hidden', 'false');
+      steps[current].setAttribute('aria-current', 'true');
+      const groups = JSON.parse(questions[current].dataset.groups);
+      rows.forEach((row, i) => {
+        const [names, reply] = groups[i];
+        row.querySelector('.respondents').textContent = [...names].join(' ');
+        row.querySelector('.reply span').textContent = reply;
+        const grade = row.dataset.grade;
+        const label = grade === 'miss' ? (names.length === 1 ? 'no answer' : 'unanswered') : grade;
+        row.querySelector('.verdict').textContent = names.length + ' ' + label;
+      });
+      keys.forEach((key, i) => {
+        const letter = key.querySelector('.vendor-letter').textContent;
+        const row = rows[groups.findIndex(([names]) => names.includes(letter))];
+        const { grade, points } = row.dataset;
+        key.className = 'vendor-key ' + grade;
+        signals[i].setAttribute('class', 'signal ' + grade);
+        key.setAttribute('aria-label', 'Vendor ' + letter + ', ' + points + (points === '0' ? ' points' : ' point'));
+        key.setAttribute('aria-controls', row.id);
+        key.setAttribute('aria-describedby', row.id);
+        key.querySelector('use').setAttribute('href', '#mark-' + grade);
+        key.querySelector('.points').textContent = points;
+      });
+    }
+
+    function select(selected) {
+      keys.forEach(key => key.setAttribute('aria-pressed', String(key === selected)));
+      rows.forEach(row => row.classList.toggle('lit', !!selected && row === answer(selected)));
+      signals.forEach((path, i) => path.classList.toggle('lit', selected === keys[i]));
+    }
+
+    function grade(key, i, hit) {
+      // Shorter inner traces launch later so the switches strike in reading order.
+      const travel = 260 + Math.abs(i - 2) * 125;
+      signals[i].animate([
+        { strokeDashoffset: .12, opacity: 0 },
+        { opacity: 1, offset: .12 },
+        { opacity: 1, offset: .9 },
+        { strokeDashoffset: -1, opacity: 0 }
+      ], { delay: hit - travel, duration: travel, easing: 'ease-in-out' });
+      key.querySelector('.cap-face').animate([
+        { transform: 'translateY(0)' },
+        { transform: 'translateY(9%)', offset: .25, easing: ease },
+        { transform: 'translateY(0)' }
+      ], { delay: hit, duration: 290 });
+      key.querySelector('.cap-face i').animate([{opacity: .12}, {opacity: 1}],
+        { delay: hit + 35, duration: 80, fill: 'backwards' });
+      key.querySelector('.cap-face svg').animate([
+        { transform: 'scale(.82)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }
+      ], { delay: hit + 45, duration: 210, easing: ease, fill: 'backwards' });
+      key.querySelector('.points').animate([
+        { transform: 'translateY(7px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }
+      ], { delay: hit + 90, duration: 270, easing: ease, fill: 'backwards' });
+      answer(key).querySelector('.strike')?.animate([{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}],
+        { delay: hit + 80, duration: 240, easing: ease, fill: 'backwards' });
+    }
+
+    function stop() {
+      if (progress) progress.onfinish = null;
+      if (exit) exit.onfinish = null;
+      progress = null;
+      exit = null;
+      exam.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+    }
+    function play() {
+      questions[current].querySelector('.spark').animate([{transform: 'scale(.5) rotate(-45deg)'}, {transform: 'none'}],
+        { duration: 460, easing: ease });
+      const hit = i => 720 + i * 235;
+      keys.forEach((key, i) => grade(key, i, hit(i)));
+      rows.forEach((row, i) => {
+        const first = keys.findIndex(key => answer(key) === row);
+        row.querySelector('.respondents').animate([{color: 'var(--mut)'}, {color: 'var(--grade)'}],
+          { delay: hit(first), duration: 180, fill: 'backwards' });
+        row.querySelector('.verdict').animate([{opacity: 0}, {opacity: 1}],
+          { delay: hit(keys.length - 1) + 90 + i * 70, duration: 220, fill: 'backwards' });
+      });
+    }
+
+    // Grading takes 2.1s. Hold the complete result for another 640ms.
+    function schedule() {
+      if (exit || !cycling || !inView || document.hidden) return;
+      progress = steps[current].querySelector('i').animate(
+        [{ transform: 'scaleX(.15)' }, { transform: 'scaleX(1)' }], 2750);
+      progress.onfinish = () => change((current + 1) % steps.length);
+    }
+    function change(index) {
+      stop();
+      select(null);
+      if (reduced.matches) {
+        show(index);
+        return;
+      }
+      // Keep the wiring and switch housings stationary as the example changes.
+      const values = exam.querySelectorAll('.answer, .points, .cap-face svg, .cap-face i');
+      const fade = { duration: 150, fill: 'forwards' };
+      values.forEach(el => el.animate([{opacity: 1}, {opacity: 0}], fade));
+      exit = questions[current].animate([
+        { opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-5px)' }
+      ], fade);
+      exit.onfinish = () => {
+        stop();
+        show(index);
+        [questions[current], ...rows].forEach(el => el.animate([
+          { opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }
+        ], { duration: 260, easing: ease }));
+        play();
+        schedule();
+      };
+    }
+    function setCycling(on) {
+      cycling = on;
+      autoplay.classList.toggle('paused', !on);
+      autoplay.title = on ? 'Pause examples' : 'Play examples';
+      autoplay.setAttribute('aria-label', autoplay.title);
+      if (!on) stop();
+      else schedule();
+    }
+    function visibility() {
+      if (!cycling || exit) return;
+      if (!inView || document.hidden) {
+        progress?.pause();
+      } else if (progress) {
+        progress.play();
+      } else {
+        play();
+        schedule();
+      }
+    }
+
+    keys.forEach(key => {
+      key.disabled = false;
+      key.addEventListener('click', () => {
+        setCycling(false);
+        select(key.getAttribute('aria-pressed') === 'true' ? null : key);
+      });
+    });
+    steps.forEach((step, i) => step.addEventListener('click', () => {
+      setCycling(false);
+      change(i);
+    }));
+    autoplay.addEventListener('click', () => setCycling(!cycling));
+    replay.addEventListener('click', () => {
+      stop();
+      select(null);
+      play();
+      schedule();
+    });
+    controls.hidden = false;
+    function preferences() {
+      replay.hidden = autoplay.hidden = reduced.matches;
+      if (reduced.matches) setCycling(false);
+    }
+    preferences();
+    reduced.addEventListener('change', preferences);
+    exam.addEventListener('focusin', event => {
+      if (event.target !== autoplay && event.target.matches(':focus-visible') && cycling) setCycling(false);
+    });
+    document.addEventListener('visibilitychange', visibility);
+    const middle = exam.getBoundingClientRect().top + exam.offsetHeight / 2;
+    inView = middle > 0 && middle < innerHeight;
+    visibility();
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.intersectionRatio >= .5;
+      visibility();
+    }, { threshold: .5 });
+    observer.observe(exam);
+  }
+
   const jump = document.querySelector('.jump');
   const finder = document.querySelector('.finder');
   const list = finder?.querySelector('#vendors');

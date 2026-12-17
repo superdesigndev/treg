@@ -92,8 +92,7 @@ _DOWN = _ICON.format('<path d="m3.5 6 4.5 4.5L12.5 6"/>')
 _SEARCH = _ICON.format('<circle cx="7" cy="7" r="5"/><path d="m11 11 3 3"/>')
 _SHARE = _ICON.format('<path d="M8 10V1.5m-3 3 3-3 3 3M3 7H2v7h12V7h-1"/>')
 _CLOSE = _ICON.format('<path d="M3 3l10 10M13 3 3 13"/>')
-_CHECK = _ICON.format('<path d="m2 8 4 4 8-8"/>')
-_MISS = _ICON.format('<path d="M3 8h10"/>')
+_REPLAY = _ICON.format('<path d="M2 3v4h4"/><path d="M2.2 7a6 6 0 1 1 1.1 4.6"/>')
 
 
 def _board_href(slug: str, input_slug: str | None = None, segment: str | None = None) -> str:
@@ -190,11 +189,131 @@ def _crumbs(trail: list[tuple[str, str]]) -> dict:
 
 # ---------------------------------------------------------------- overview
 
-_EXAMPLE = [("A", "maya.ortiz@northwind.io", "ok", "right"),
-            ("B", "maya.ortiz@northwind.io", "ok", "right"),
-            ("C", "<s>mortiz@northwind.io</s>", "no", "wrong"),
-            ("D", "no email found", "na", "no answer"),
-            ("E", "maya.ortiz@northwind.io", "ok", "right")]
+# The illustrations use a 24px grid and share the envelope's registration spark.
+_EXAMPLE_ICONS = {
+    "work-email": """  <path fill="#cef1d9" d="M1 7h18v14H1z"/>
+  <path fill="#fff" d="M2 8h16v2h-3v2h-3v2H8v-2H5v-2H2z"/>
+  <path fill="#80cea1" d="M2 19h16v2H2zM3 17h2v2H3zm2-2h2v2H5zm8 0h2v2h-2zm2 2h2v2h-2z"/>
+  <path fill="#16281f" d="M0 7h2v13H0zM2 6h11v2H2zM2 20h16v2H2zm16-9h2v9h-2zM2 8h2v2H2zm2 2h3v2H4zm3 2h2v2H7zm2 2h2v2H9zm2-2h2v2h-2zm2-2h3v2h-3z"/>""",
+    "personal-email": """
+      <path fill="#cef1d9" d="M1 8h20v13H1z"/>
+      <path fill="#fff" d="M2 9h17v2h-3v2h-3v2H8v-2H5v-2H2z"/>
+      <path fill="#16281f" d="M0 7h12v2H2v11h17v-9h2v11H0zM2 9h3v2H2zm3 2h3v2H5zm11 0h3v2h-3z"/>
+      <path fill="#118453" d="M7 12h3v1h1v-1h3v1h1v2h-1v1h-1v1h-1v1H9v-1H8v-1H7v-1H6v-2h1z"/>""",
+    "phone": """
+      <path fill="#16281f" d="M5 1h9v2h2v18h-2v2H5v-2H3V3h2z"/>
+      <path fill="#cef1d9" d="M5 3h9v15H5z"/>
+      <path fill="#fff" d="M5 3h7v2h-2v2H8v2H5zm3 17h3v1H8z"/>
+      <path fill="#118453" d="M6 7h3v3H8v1h1v1h1v1h1v-1h2v3h-3v-1H8v-2H7v-1H6z"/>""",
+    "people-search": """
+      <path fill="#16281f" d="M4 3h8v2h2v6h-2v2h-2v2h3v2h3v5H0v-5h2v-2h4v-2H4v-2H2V5h2z"/>
+      <path fill="#cef1d9" d="M4 7h8v4h-2v2H6v-2H4zM2 17h11v3H2z"/>
+      <path fill="#118453" d="M13 11h6v2h2v6h-1v1h2v2h2v2h-4v-2h-2v-1h-5v-2h-2v-6h2z"/>
+      <path fill="#fff" d="M13 13h6v6h-6z"/>""",
+    "people-enrich": """
+      <path fill="#16281f" d="M0 6h13v2H2v12h18v-9h2v11H0z"/>
+      <path fill="#cef1d9" d="M2 8h12v3h6v9H2z"/>
+      <path fill="#118453" d="M5 10h4v4H5zm0 5h4v1h2v3H3v-3h2z"/>
+      <path fill="#16281f" d="M12 12h6v2h-6zm0 4h5v2h-5z"/>""",
+    "company-search": """
+      <path fill="#16281f" d="M1 3h12v9h2v10H0v-2h1z"/>
+      <path fill="#cef1d9" d="M3 5h8v15H3z"/>
+      <path fill="#118453" d="M4 7h2v2H4zm4 0h2v2H8zm-4 4h2v2H4zm4 0h2v2H8zm-4 4h2v2H4zm9-4h6v2h2v6h-1v1h2v2h2v2h-4v-2h-2v-1h-5v-2h-2v-6h2z"/>
+      <path fill="#fff" d="M13 13h6v6h-6z"/>""",
+    "company-enrich": """
+      <path fill="#16281f" d="M0 20h2V3h11v8h8v9h2v2H0z"/>
+      <path fill="#cef1d9" d="M4 5h7v15H4zm9 8h6v7h-6z"/>
+      <path fill="#118453" d="M5 7h2v2H5zm3 0h2v2H8zm-3 4h2v2H5zm3 0h2v2H8zm6 3h4v2h-4zm0 3h4v2h-4z"/>
+      <path fill="#16281f" d="M6 16h3v4H6z"/>""",
+}
+
+# Fictional examples only. Each group holds the vendors that returned the same answer.
+_EXAMPLES = {
+    "work-email": ("Find Maya Ortiz’s email at northwind.io",
+                   ("ABE", "maya.ortiz@northwind.io"), ("C", "mortiz@northwind.io"), ("D", "No email found")),
+    "personal-email": ("Find Maya Ortiz’s personal email",
+                       ("BD", "maya.ortiz@example.com"), ("A", "m.ortiz@example.com"), ("CE", "No email found")),
+    "phone": ("Find Maya Ortiz’s mobile number",
+              ("AC", "+1 (415) 555-0142"), ("E", "+1 (415) 555-0116"), ("BD", "No number found")),
+    "people-search": ("Who leads design at Northwind?",
+                      ("BCE", "Maya Ortiz"), ("D", "Leo Chen"), ("A", "No match found")),
+    "people-enrich": ("What’s Maya Ortiz’s job title?",
+                      ("ACD", "Head of Design"), ("B", "Product Designer"), ("E", "No title found")),
+    "company-search": ("Find a bike maker in Seattle",
+                       ("DE", "Northwind · Seattle"), ("AC", "Hilltop · Austin"), ("B", "No match found")),
+    "company-enrich": ("Where is northwind.io based?",
+                       ("ABD", "Seattle, WA"), ("E", "Portland, OR"), ("C", "No location found")),
+}
+
+
+def _grading_example() -> str:
+    # Stack the prompts so the longest one sets the height even on narrow screens.
+    prompts, steps = [], []
+    for i, (slug, (question, *groups)) in enumerate(_EXAMPLES.items()):
+        name = "Personal email" if slug == "personal-email" else bp.board(slug).name
+        prompts.append(f"""<div class="question" data-groups="{e(json.dumps(groups))}" aria-hidden="{'true' if i else 'false'}">
+          <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" shape-rendering="crispEdges">
+            {_EXAMPLE_ICONS[slug]}
+            <path class="spark" fill="#118453" d="M18 0h2v3h1v1h3v2h-3v1h-1v3h-2V7h-1V6h-3V4h3V3h1z"/>
+          </svg>
+          <div><span class="mono">Example · {e(name)}</span><strong>{e(question)}</strong></div>
+        </div>""")
+        steps.append(f'<button class="example-step" aria-label="Show {e(name)} example" '
+                     f'title="{e(name)}" aria-current="{"false" if i else "true"}"><i></i></button>')
+
+    # The first view is fully graded without JS. All seven examples share one set of controls.
+    _, *first = _EXAMPLES["work-email"]
+    grades = {
+        "right": ("+1", "M1 6h2v2h2v2h2V8h2V6h2V4h2V2h2v4h-2v2h-2v2H9v2H7v2H5v-2H3v-2H1z"),
+        "wrong": ("−1", "M2 2h3v2h2v2h2V4h2V2h3v3h-2v2h-2v2h2v2h2v3h-3v-2H9v-2H7v2H5v2H2v-3h2V9h2V7H4V5H2z"),
+        "miss": ("0", "M2 7h12v3H2z"),
+    }
+    traces = [
+        "M230 0V8Q230 20 218 20H66Q50 20 50 36V64",
+        "M240 0V17Q240 33 224 33H166Q150 33 150 49V64",
+        "M250 0V64",
+        "M260 0V17Q260 33 276 33H334Q350 33 350 49V64",
+        "M270 0V8Q270 20 282 20H434Q450 20 450 36V64",
+    ]
+    marks = "".join(f'<path id="mark-{grade}" d="{glyph}"/>' for grade, (_, glyph) in grades.items())
+    wires, keys, answers = [], [], []
+    for name, wire in zip("ABCDE", traces, strict=True):
+        grade = next(g for g, (names, _) in zip(grades, first, strict=True) if name in names)
+        points, _ = grades[grade]
+        wires.append(f'<path d="{wire}"/><path class="signal {grade}" pathLength="1" d="{wire}"/>')
+        keys.append(f"""<button class="vendor-key {grade}" disabled aria-pressed="false"
+            aria-label="Vendor {name}, {points} {'points' if points == '0' else 'point'}"
+            aria-controls="answer-{grade}" aria-describedby="answer-{grade}">
+          <span class="cap"><span class="cap-face"><span class="vendor-letter">{name}</span><i></i>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><use href="#mark-{grade}"/></svg>
+          </span></span>
+          <span class="points">{points}</span>
+        </button>""")
+    for grade, (names, answer) in zip(grades, first, strict=True):
+        label = "no answer" if grade == "miss" else grade
+        strike = '<i class="strike"></i>' if grade == "wrong" else ""
+        answers.append(f"""<div class="answer {grade}" id="answer-{grade}" data-grade="{grade}" data-points="{grades[grade][0]}">
+          <span class="respondents" aria-hidden="true">{' '.join(names)}</span>
+          <span class="reply"><span>{e(answer)}</span>{strike}</span>
+          <span class="verdict">{len(names)} {label}</span></div>""")
+    return f"""<div class="exam" role="group" aria-label="An example question, graded">
+    <div class="qcard">
+      {''.join(prompts)}
+      <button class="replay" hidden aria-label="Replay grading" title="Replay grading">{_REPLAY}</button>
+    </div>
+    <svg class="traces" viewBox="0 0 500 64" preserveAspectRatio="none" aria-hidden="true"><defs>{marks}</defs>{''.join(wires)}</svg>
+    <div class="keys">{''.join(keys)}</div>
+    <div class="answers">{''.join(answers)}</div>
+    <div class="example-controls" role="group" aria-label="Grading examples" hidden>
+      {''.join(steps)}
+      <button class="autoplay" aria-label="Pause examples" title="Pause examples">
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+          <path class="pause-icon" d="M4 2h3v12H4zm5 0h3v12H9z"/>
+          <path class="play-icon" d="M4 2l10 6-10 6z"/>
+        </svg>
+      </button>
+    </div>
+  </div>"""
 
 
 _TROPHY = '<img class="tro" src="/media/benchmark/trophy.png" width="20" height="20" alt="">'
@@ -245,9 +364,6 @@ def _vendor_finder() -> str:
 
 
 def home_body() -> str:
-    icons = {"ok": _CHECK, "no": _CLOSE, "na": _MISS}
-    ans = "".join(f'<div class="ans"><span class="who mono" title="Vendor {v}">{v}</span><span>{t}</span>'
-                  f'<span class="v {k}">{icons[k]}{lab}</span></div>' for v, t, k, lab in _EXAMPLE)
     cards = "".join(_podium(s) for s in bp.BOARDS)
     return f"""<section class="hero">
   <div class="intro">
@@ -258,12 +374,7 @@ def home_body() -> str:
     <div class="stats"><span><b>{len(bp.vendors())}</b> vendors</span><span><b>{len(bp.BOARDS)}</b> tests</span>
       <span>{e(bp.month())} round</span></div>
   </div>
-  <div class="exam" aria-label="An example question, graded">
-    <div class="qcard"><span class="mono">Example · Work email</span>
-      <strong>Find the work email of Maya Ortiz at northwind.io</strong></div>
-    {ans}
-    <div class="tally mono" title="Graded against the confirmed address"><span>3 right</span><span>1 wrong</span><span>1 no answer</span></div>
-  </div>
+  {_grading_example()}
 </section>
 <section class="leaders" id="leaders">
   <div class="rh"><h2>The leaders, test by test</h2>{_vendor_finder()}</div>
