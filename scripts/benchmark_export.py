@@ -11,7 +11,9 @@ test cases stay behind.
     uv run --frozen python scripts/benchmark_export.py <site-dir> <site-dir>/base.json \
         src/treg/web/media/benchmark/benchmarks.json [--drop-platform=<name> ...]
 
-`--drop-platform` leaves a data platform's rows out of the comparison blocks. The file it replaces
+The treg rows of the comparison blocks come from the router page's file
+(`src/treg/web/media/treg-router/benchmarks.json`) wherever it measured the same block, so the two
+pages agree. `--drop-platform` leaves a data platform's rows out of the comparison blocks. The file it replaces
 supplies `past`: the last result of every vendor the new round no longer lists, so embedded badges
 keep working.
 """
@@ -56,6 +58,40 @@ def platforms(site: dict, drop: frozenset[str] = frozenset()) -> dict:
                 assert r["s"] == src["q"] and r["c"] == src.get("cost"), (cap, inp, r)
             out.setdefault(cap, {})[_label(cap, inp)] = {
                 "unit": UNITS.get(cap, "per right answer"), "ref": block.get("ref"), "rows": rows}
+    return out
+
+
+# The router page's test ids for the comparison blocks it shares with these pages.
+ROUTER_TESTS = {
+    "work-domain": ("people.email.find", "Name + company domain"),
+    "work-linkedin": ("people.email.find", "LinkedIn URL"),
+    "personal-linkedin": ("people.email.find.personal", "LinkedIn URL"),
+    "phone-linkedin": ("people.phone.find", "LinkedIn URL"),
+    "phone-domain": ("people.phone.find", "Name + company domain"),
+    "company-domain": ("companies.enrich", "Company domain"),
+}
+ROUTER = Path(__file__).resolve().parent.parent / "src" / "treg" / "web" / "media" / "treg-router" / "benchmarks.json"
+
+
+def _router_row(name: str, result: dict, sub: str) -> dict:
+    return {"name": name, "treg": True, "s": result["score"], "ci": None, "n": None, "c": result["cost"],
+            "l": None, "sub": sub}
+
+
+def with_router(plats: dict, router: dict) -> dict:
+    """Swap the site's treg row for the router page's two, Pro and Flash, wherever that page measured
+    the same block, so both pages show the same treg numbers. The other platforms' rows stay."""
+    out = json.loads(json.dumps(plats))
+    for c in router.get("comparison") or []:
+        cap, label = ROUTER_TESTS.get(c["id"], (None, None))
+        block = out.get(cap, {}).get(label)
+        if block is None:
+            continue
+        rows = [_router_row("treg Router Pro", c["best"],
+                            "Best route found on these questions: " + " → ".join(c["route"]))]
+        if c.get("default"):
+            rows.append(_router_row("treg Router Flash", c["default"], " → ".join(c.get("defaultRoute") or [])))
+        block["rows"] = sorted(rows + [r for r in block["rows"] if not r["treg"]], key=lambda r: -r["s"])
     return out
 
 
@@ -121,6 +157,7 @@ def main(site_dir: str, base_path: str, out_path: str, drop: frozenset[str] = fr
     base = json.loads(Path(base_path).read_text())
     previous = json.loads(Path(out_path).read_text()) if Path(out_path).exists() else None
     out = build(site, base, dt.date.today(), drop)
+    out["platforms"] = with_router(out["platforms"], json.loads(ROUTER.read_text()))
     out["past"] = carry(previous, out)
     for p in out["past"]:
         out["names"].setdefault(p["v"], (previous or {}).get("names", {}).get(p["v"], p["v"]))

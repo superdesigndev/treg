@@ -296,7 +296,7 @@ def _platforms(b: bp.Board) -> str:
     rows = sorted(p["rows"], key=lambda r: -r["s"])
     body = "".join(
         f'<div class="row{" me" if r["treg"] else ""}"><span class="vn">'
-        f'{"<span class=mk>" + _MARK + "</span>" if r["treg"] else _platform_logo(r["name"])}<span>{e("treg, default route" if r["treg"] else r["name"])}'
+        f'{"<span class=mk>" + _MARK + "</span>" if r["treg"] else _platform_logo(r["name"])}<span>{e("treg, default route" if r["treg"] and not r["name"].startswith("treg Router") else r["name"])}'
         f'{"<span class=ep>" + e(r["sub"]) + "</span>" if r.get("sub") else ""}</span></span>'
         f'<span class="sc">{r["s"]:.1f}</span><span class="c num">{e(money(r["c"]))} <span class="mono">{e(p["unit"])}</span></span>'
         f'<span class="t num">{e(secs(r["l"]))}</span></div>' for r in rows)

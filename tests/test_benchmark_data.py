@@ -50,9 +50,38 @@ def test_known_numbers():
     assert (r["v"], r["s"], r["c"], r["n"], r["rank"]) == ("anymailfinder", 55.7, 0.0086, 1330, "1")
 
 
-def test_platform_treg_row():
-    rows = _d()["platforms"]["people.email.find"]["Name + company domain"]["rows"]
-    assert any(r["treg"] is True and r["s"] == 52.8 for r in rows)
+def test_platform_treg_rows_match_the_router_page():
+    router = json.loads((DATA.parent.parent / "treg-router" / "benchmarks.json").read_text())
+    company = next(c for c in router["comparison"] if c["id"] == "company-domain")
+    rows = _d()["platforms"]["companies.enrich"]["Company domain"]["rows"]
+    treg = [(r["name"], r["s"], r["c"]) for r in rows if r["treg"]]
+    assert treg == [("treg Router Pro", company["best"]["score"], company["best"]["cost"]),
+                    ("treg Router Flash", company["default"]["score"], company["default"]["cost"])]
+    assert [r["name"] for r in rows] == [r["name"] for r in sorted(rows, key=lambda r: -r["s"])]
+    others = {r["name"]: r["s"] for r in rows if not r["treg"]}
+    assert others == {k: v["score"] for k, v in company["competitors"].items()}
+
+
+def test_router_rows_replace_the_site_treg_row():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bx", DATA.parents[5] / "scripts" / "benchmark_export.py")
+    bx = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bx)
+    plat = {"companies.enrich": {"Company domain": {"unit": "u", "ref": None, "rows": [
+        {"name": "treg · Best value (default)", "treg": True, "s": 81.8, "ci": None, "n": 98, "c": 0.001, "l": None, "sub": "x"},
+        {"name": "Exa", "treg": False, "s": 59.1, "ci": None, "n": 98, "c": 0.009, "l": 7.0, "sub": None}]}},
+        "companies.search": {"Structured filters": {"unit": "u", "ref": None, "rows": [
+            {"name": "treg · Best value (default)", "treg": True, "s": 93.0, "ci": None, "n": 1, "c": 0.0, "l": None, "sub": "y"}]}}}
+    router = {"comparison": [{"id": "company-domain", "route": ["CompanyEnrich"], "defaultRoute": ["First match from 19 providers"],
+                              "best": {"score": 94.5, "cost": 0.01}, "default": {"score": 82.2, "cost": 0.001}, "competitors": {}}]}
+    out = bx.with_router(plat, router)
+    rows = out["companies.enrich"]["Company domain"]["rows"]
+    assert [(r["name"], r["s"], r["sub"]) for r in rows] == [
+        ("treg Router Pro", 94.5, "Best route found on these questions: CompanyEnrich"),
+        ("treg Router Flash", 82.2, "First match from 19 providers"),
+        ("Exa", 59.1, None)]
+    assert all(set(r) == set(rows[2]) for r in rows)
+    assert out["companies.search"] == plat["companies.search"]
 
 
 def _round(month: str, rows: list[dict], past: list | None = None) -> dict:
