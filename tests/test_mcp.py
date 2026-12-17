@@ -3725,8 +3725,9 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
 
 @pytest.mark.parametrize("endpoint,args,expected", [
     ("tikhub.x.bilibili-web-fetch-comment-reply", {}, ("Required", "params.bv_id", "params.rpid")),
+    ("perplexity.web.research.status", {}, ("Required: params.id.",)),
     ("perplexity.web.research.status", {"params": {"id": "%2e%2e"}}, ("params.id", "path segment")),
-    ("branddev.web.map", {}, ("Required", "params.domain", "params.maxLinks")),
+    ("branddev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),
     ("branddev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
      ("params.maxLinks", "10, 25, 50, 100")),
     ("branddev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
@@ -3735,8 +3736,6 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
      ("Undeclared", "params.unknown", "Accepted", "params.domain", "params.maxLinks")),
     ("branddev.web.map", {"params": {"--query private-input": "private-input"}},
      ("Undeclared", "Accepted", "params.domain")),
-    ("litescrape.web.fetch", {"params": {"unknown": "private-input"}},
-     ("params.unknown", "Accepted", "params.engine", "…")),
     ("justoneapi.x.douyin-hot-search-v1", {"params": {"contentType": "private-input"}},
      ("params.contentType", "ALL", "FASHION")),
     ("apollo.people.phone.find", {"query": {"poll_only": "private-input"}},
@@ -3779,6 +3778,121 @@ async def test_parameter_recovery_leads_with_the_catalog_constraint(clients, mon
     hint = out["hint"]
     assert len(hint) <= 500 and not any(cli in hint for cli in ("--query", "--method", "queryParams.", "pathParams."))
     assert all(part in hint.partition("Use ")[0] for part in expected), (hint, out["body"])
+
+
+@pytest.mark.parametrize("endpoint,params,required", [
+    ("filtrat.people.email.verify", {"email": "private-input"}, "resolve_catchall=false"),
+    ("filtrat.people.email.verify.resolve_catchall", {"email": "private-input"}, "resolve_catchall=true"),
+    ("harvestapi.linkedin.user.profile.main", {"publicIdentifier": "private-input"}, 'main="true"'),
+    ("firecrawl.web.scrape", {"url": "private-input"}, "parsers=[]"),
+    ("firecrawl.web.crawl", {"url": "private-input", "limit": 1}, 'scrapeOptions={"parsers":[]}'),
+])
+async def test_parameter_recovery_supplies_only_the_missing_catalog_literal(clients, endpoint, params, required):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, "params": params}, token)
+
+    assert out["status"] == 400 and out["whose_error"] == "treg"
+    assert out["hint"].startswith(f"Required: params.{required}. ")
+    assert "Keep your original input values. Use `call_template` for the retry arguments." in out["hint"]
+    assert "call_template" in out and "private-input" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("selector", [{}, {"enrich_mobile": False}], ids=["missing", "wrong"])
+async def test_parameter_recovery_uses_json_for_platform_selectors(clients, monkeypatch, selector):
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_PROSPEO", "test-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "prospeo")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "log")
+    get_settings.cache_clear()
+    endpoint = "prospeo.people.phone.find"
+    params = {"data": {"full_name": "private-input"}, "only_verified_email": False,
+              "only_verified_mobile": True, **selector}
+    token = clients.headers["X-Treg-Token"]
+    try:
+        raw = await clients.post(f"/call/{endpoint}", json=params)
+        async with mcp_session(clients) as client:
+            out = await _call_tool(client, "call", {"endpoint_id": endpoint, "params": params}, token)
+    finally:
+        get_settings.cache_clear()
+
+    assert raw.status_code == out["status"] == 400 and raw.json() == out["body"]
+    assert "fixes body.enrich_mobile to true;" in raw.json()["detail"]["message"]
+    assert "fixes params.enrich_mobile to true;" in out["hint"]
+    assert "True" not in out["hint"] and "private-input" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("endpoint,key", [
+    ("litescrape.google.serp.maps", "query"),
+    ("litescrape.web.fetch", "unknown"),
+])
+async def test_parameter_recovery_keeps_accepted_keys_visible(clients, endpoint, key):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, "params": {key: "private-input"}}, token)
+
+    assert out["status"] == 400 and "private-input" not in json.dumps(out)
+    reason = out["hint"].partition(" Send ")[0]
+    assert len(reason) <= 480 and f"Undeclared: params.{key}." in reason
+    accepted = reason.split("Accepted: ")[1]
+    if endpoint == "litescrape.google.serp.maps":
+        assert "params.q," in accepted and accepted.endswith("params.z.") and "…" not in accepted
+    else:
+        assert accepted.startswith("params.url, ") and "params.engine," in accepted and accepted.endswith(", …")
+
+
+def test_parameter_recovery_uses_catalog_constraints_in_the_refused_slot():
+    from treg import mcp
+
+    ep = {
+        "id": "test",
+        "fixed_inputs": {"pathParams.id": "true", "body.mode": False},
+        "input": {
+            "queryParams": {"mode": {"enum": ["簡"]}, "choice": {"enum": [1, 2], "default": 1}},
+            "body": {"type": "object", "properties": {
+                "id": {"example": 123}, "mode": {"default": True},
+                "options": {"properties": {"enabled": {"enum": [True]}}},
+                "mixed": {"type": ["array", "string"], "maxItems": 0},
+            }},
+        },
+    }
+    message = "requires --query id=<value> --query mode=<value> --query choice=<value>"
+    assert mcp._text_parameter_guidance(ep, message, "query", "body") == (
+        "url", 'Required: query.id="true", query.mode="簡", query.choice.')
+    fields = {"missing": ["id", "mode", "options", "mixed"], "requires": {"options": ["options.enabled"]}}
+    assert mcp._refused_fields(fields, "body", ep=ep, slot_kind="body") == (
+        "Required: body.id, body.mode=false, body.options.enabled=true, body.mixed.")
+
+
+def test_parameter_recovery_caps_accepted_keys_after_prioritizing_required_fields():
+    from treg import mcp
+
+    optional = [f"k{i}" for i in range(24)]
+    accepted = [*optional, "z", "a"]
+    ep = {"input": {"body": {key: {"required": key in ("z", "a")} for key in accepted}}}
+    fields = {"undeclared": ["other"], "accepted": accepted}
+    reason = mcp._refused_fields(fields, "params", ep=ep, slot_kind="body")
+    assert reason == ("Undeclared: params.other. Accepted: params.z, params.a, "
+                      + ", ".join(f"params.{key}" for key in optional[:23]) + ", ….")
+
+
+@pytest.mark.parametrize("parameter,value,message,reason", [
+    ("body.mode", True, "", "params.mode: Expected true"),
+    ("body.mode", False, "", "params.mode: Expected false"),
+    ("body.mode", "true", "", 'params.mode: Expected "true"'),
+    ("body.mode", [], "", "params.mode: Expected []"),
+    ("body.mode", True, "fixes body.mode to True; retry", "This endpoint fixes params.mode to true; retry"),
+    ("mode", "true", "requires mode='true'; retry", 'params.mode: requires mode="true"; retry'),
+    ("queryParams.mode", "true", "requires query parameter mode=true", 'query.mode: Expected "true"'),
+])
+def test_parameter_recovery_formats_expected_as_json(parameter, value, message, reason):
+    from treg import mcp
+
+    ep = {"id": "test", "method": "POST"}
+    detail = {"parameter": parameter, "expected": value, "message": message}
+    parts = mcp.catalog_store.call_template_parts(ep, merge_path_params=True)
+    assert mcp._parameter_guidance(ep, detail, parts)[1] == reason
 
 
 async def test_parameter_recovery_for_duplicate_fields_in_a_raw_json_body(clients):

@@ -694,6 +694,8 @@ async def test_team_and_directory_catalog_call_errors_match_or_keep_the_document
 
 
 @pytest.mark.parametrize("endpoint,method,args,slot,reason,correction", [
+    ("filtrat.people.email.verify", "POST", {"params": {"email": "invalid-private-email"}},
+     "params={...}", "requires body field resolve_catchall", "Required: params.resolve_catchall=false."),
     ("filtrat-finder.companies.enrich", "POST",
      {"params": {"url": "https://www.linkedin.com/company/example", "mode": "invalid-private-mode"}},
      "params={...}", "body.mode must be one of json", "params.mode must be one of json"),
@@ -755,6 +757,9 @@ async def test_catalog_call_parameter_recovery_on_both_surfaces(
         assert "--method" not in result["hint"] and "invalid-private-" not in result["hint"]
     assert team["hint"].startswith(correction)
     assert directory["hint"].startswith("Send ")
+    if endpoint == "filtrat.people.email.verify":
+        assert directory["hint"] == ("Send the JSON object body in `params={...}`. "
+                                     f"Use catalog_get(endpoint_id={endpoint!r}) for the retry arguments.")
     assert "call_template" in team["hint"] and team["call_template"] == catalog["call_template"]
     assert "call_template" not in directory and f"catalog_get(endpoint_id={endpoint!r})" in directory["hint"]
 
