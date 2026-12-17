@@ -478,16 +478,18 @@ def vendor_body(vendor: str) -> str:
   <p class="mono">{e(top.board.input_label)}{e(_when(top))} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
   <div class="btns"><a class="btn dk" href="#share">Share this badge</a><a class="btn" href="{_href(top.board)}">See the full test</a></div></div>
 </section>"""
-    rows = "".join(
-        f'<a class="tr" href="{_href(x.board)}"><span><strong>{e(x.board.name)}</strong>'
-        f'<span class="mono">{e(x.board.input_label)}{e(_when(x))}</span></span>'
-        f'<span class="pl{" g" if x.kind == "rank" else ""}">{e(_badge_place(x))}</span>'
-        f'<span class="nt">{x.row.net:.1f}</span>{_cells(x.row.right, x.row.wrong, "matrix sm")}</a>'
-        for x in best_per_test.values())
-    detail = "".join(
-        f'<a class="dr" href="{_href(b)}"><span>{e(b.name)}</span><span class="mono">{e(b.input_label)}</span>'
-        f'<span class="mono ep">{e(r.endpoint.split(".", 1)[-1])}</span><span>{e(_place(b, r))}</span>'
-        f'<span class="nt">{r.net:.1f}</span></a>' for b, r in res)
+    def tr(b: bp.Board, r: bp.Row, place: str, green: bool, lead: bool, when: str = "") -> str:
+        return (f'<a class="tr{"" if lead else " x"}" href="{_href(b)}"><span><strong>{e(b.name)}</strong>'
+                f'<span class="mono">{e(b.input_label)}{e(when)}'
+                f'<span class="ep"> · {e(r.endpoint.split(".", 1)[-1])}</span></span></span>'
+                f'<span class="pl{" g" if green else ""}">{e(place)}</span>'
+                f'<span class="nt">{r.net:.1f}</span>{_cells(r.right, r.wrong, "matrix sm")}</a>')
+
+    rows = []
+    for x in best_per_test.values():
+        rows.append(tr(x.board, x.row, _badge_place(x), x.kind == "rank", True, _when(x)))
+        rows += [tr(b, r, _place(b, r), bp.place(b, r)[0] <= 10, False) for b, r in res
+                 if b.slug == x.board.slug and not (b.input_slug == x.board.input_slug and r == x.row)]
     shares = [_share(vendor, badge, i == 0) for i, badge in enumerate(badges)]
     current = len({b.slug for b, _ in res})
     tested = (f"Tested on {current} of {len(bp.BOARDS)} tests · {bp.month()} round" if current else
@@ -496,12 +498,10 @@ def vendor_body(vendor: str) -> str:
     return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
 <span class="mono">{e(tested)}</span></div></header>
 {hero}
-<h2>Best result in each test</h2>
-<div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>
+<div class="rh"><h2>Results by test</h2>
+<div class="seg small rows"><button type="button" data-rows="best" aria-pressed="true">Best per test</button><button type="button" data-rows="all" aria-pressed="false">All results ({len(res)})</button></div></div>
+<div class="tests" data-rows><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{"".join(rows)}</div>
 <p class="mono legend">🏆 1st: the highest net score, alone. \U0001F3C5 Tied 1st: the same top score as another vendor, so they share first place.</p>
-<details class="all"><summary>All inputs and endpoints ({len(res)})</summary>
-<div class="dt"><div class="dh mono"><span>Test</span><span>Input</span><span>Endpoint</span><span>Place</span><span>Net</span></div>{detail}</div>
-</details>
 <h2 id="share">Share your result</h2>
 {"".join(shares)}
 <div class="mail"><span>Want to see the questions you missed?</span>

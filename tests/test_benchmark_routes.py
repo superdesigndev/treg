@@ -145,14 +145,18 @@ async def test_tied_first_says_what_tied_means():
     assert "margin of error" not in html and "too close to call" not in html
 
 
-async def test_vendor_results_one_row_per_test_with_details_hidden():
+async def test_vendor_results_one_table_best_per_test_or_all():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
-    tests = {b.slug for b, _ in bp.vendor_results("sixtyfour")}
-    assert html.count('class="tr"') == len(tests)
-    details = html.split('<details class="all">')[1].split("</details>")[0]
-    assert details.count('class="dr"') == len(bp.vendor_results("sixtyfour"))
-    assert "people.intelligence.start" in details
-    assert "people.intelligence.start" not in html.split('<details class="all">')[0]
+    res = bp.vendor_results("sixtyfour")
+    table = html.split('<div class="tests" data-rows>')[1].split('<p class="mono legend">')[0]
+    assert table.count('class="tr"') == len({b.slug for b, _ in res})
+    assert table.count('class="tr"') + table.count('class="tr x"') == len(res)
+    assert "people.intelligence.start" in table
+    assert '<details class="all">' not in html
+    seg = html.split('class="seg small rows"')[1].split("</div>")[0]
+    assert 'data-rows="best" aria-pressed="true">Best per test<' in seg
+    assert f'data-rows="all" aria-pressed="false">All results ({len(res)})<' in seg
+    assert "<h2>Results by test</h2>" in html
 
 
 async def test_place_never_exceeds_the_field():
@@ -219,4 +223,4 @@ async def test_tied_first_carries_the_muted_gold_trophy_on_every_page():
 
 async def test_vendor_table_says_it_shows_the_best_result():
     html = (await _get("/benchmark/vendors/aiark")).text
-    assert "<h2>Best result in each test</h2>" in html and "Results by test" not in html
+    assert "<h2>Results by test</h2>" in html and "Best per test" in html

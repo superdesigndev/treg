@@ -30,6 +30,12 @@
     navigator.clipboard.writeText(text).then(function () { flash(btn, 'Copied'); });
   }
 
+  document.querySelectorAll('.rows [data-rows]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      b.parentNode.querySelectorAll('[data-rows]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+      document.querySelector('.tests[data-rows]').classList.toggle('all', b.dataset.rows === 'all');
+    });
+  });
   document.querySelectorAll('[data-copy-link]').forEach(function (b) {
     b.addEventListener('click', function () { copy(location.href, b); });
   });
