@@ -1,0 +1,55 @@
+"""Vendor badges are self-contained SVG: they parse, say who and what and when, draw the vendor's own
+100-square grid, and load nothing from the network (an <img> SVG could not)."""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+
+from treg import benchmark_badges as bb
+from treg import benchmark_pages as bp
+
+NS = "{http://www.w3.org/2000/svg}"
+
+
+def _parse(svg: str) -> ET.Element:
+    return ET.fromstring(svg)
+
+
+def test_card_says_who_what_when():
+    root = _parse(bb.card_svg(bp.badge_for("anymailfinder", "work-email")))
+    title = root.find(f"{NS}title").text
+    assert "Anymail Finder" in title and "Dec 2026" in title and "#1" in title and "Work email" in title
+
+
+def test_card_draws_the_vendors_grid():
+    svg = bb.card_svg(bp.badge_for("anymailfinder", "work-email"))
+    cells = [e for e in _parse(svg).iter(f"{NS}rect") if e.get("class") == "m"]
+    assert len(cells) == 100
+    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["right"]) == 59
+    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["wrong"]) == 3
+
+
+def test_no_remote_references():
+    svg = bb.card_svg(bp.badge_for("anymailfinder", "work-email"))
+    assert not re.search(r"https?://(?!www\.w3\.org/)", svg)
+
+
+def test_dark_theme():
+    assert bb.DARK["bg"] in bb.card_svg(bp.badge_for("anymailfinder", "work-email"), "dark")
+
+
+def test_neutral_badge_makes_no_claim():
+    svg = bb.card_svg(None)
+    _parse(svg)
+    assert "#" not in svg.split("<title>")[1].split("</title>")[0]
+
+
+def test_strip():
+    root = _parse(bb.strip_svg(bp.badge_for("surfe", "phone")))
+    assert root.get("height") == "22"
+    assert "joint" in root.find(f"{NS}title").text
+
+
+def test_text_is_escaped():
+    assert "&amp;" in bb.esc("A & B") and "&lt;" in bb.esc("<x>")
