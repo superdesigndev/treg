@@ -4604,6 +4604,29 @@ APIFY = OAuthProvider(
     probe_path="/users/me",  # free; 401 on bad token
 )
 
+PARSEFORGE = OAuthProvider(
+    service="parseforge",
+    display_name="ParseForge",
+    auth_kind="key",
+    token_label="Apify API token",
+    token_placeholder="your Apify API token",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://console.apify.com/settings/integrations",
+    setup_action_label="Get your Apify API token",
+    setup_steps=("Sign in to Apify Console and open Settings, then API & Integrations.",
+                 "Create a token limited to Actors Read and Run, and copy it."),
+    setup_note="ParseForge scrapers run on Apify and are billed per result row by Apify; the token check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Zillow listings, Telegram message search, Facebook groups, UK company records, sanctions screening, BBB ratings and Copart auctions.",
+    base_url="https://api.apify.com/v2",
+    docs_url="https://apify.com/parseforge",
+    probe_path="/acts?limit=1",  # free; 200 with a valid token, 401 with an invalid one
+)
+
 META_AD_LIBRARY = OAuthProvider(
     service="meta-ad-library",
     display_name="Meta Ad Library",
@@ -4946,7 +4969,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, PARSEFORGE,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
