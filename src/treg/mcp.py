@@ -4604,10 +4604,56 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
     return template
 
 
-def _refused_fields(fields: dict, slot: str) -> str:
+def _json_literal(value: Any) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def _recovery_sections(ep: dict, slot_kind: str) -> dict[str, dict]:
+    inp = ep.get("input") or {}
+    if slot_kind == "url":
+        return {key: inp.get(key) or {} for key in ("queryParams", "pathParams")}
+    if slot_kind == "body":
+        return {"body": catalog_params.body_fields(inp.get("body"))[0]}
+    return {}
+
+
+def _deterministic_catalog_value(ep: dict, slot_kind: str, path: str) -> tuple[bool, Any]:
+    """Only an exact catalog constraint can supply a missing argument."""
+    sections = _recovery_sections(ep, slot_kind)
+    fixed = ep.get("fixed_inputs") or {}
+    for section in sections:
+        key = f"{section}.{path}"
+        if key in fixed:
+            return True, fixed[key]
+    for fields in sections.values():
+        root, *nested = path.split(".") if slot_kind == "body" and path not in fields else [path]
+        spec = fields.get(root)
+        for part in nested:
+            if not isinstance(spec, dict):
+                return False, None
+            spec = (spec.get("properties") or {}).get(part)
+        if not isinstance(spec, dict):
+            continue
+        enum = spec.get("enum")
+        if isinstance(enum, list) and len(enum) == 1:
+            return True, enum[0]
+        if catalog_params.list_only(spec) and spec.get("maxItems") == 0 and spec.get("minItems") in (None, 0):
+            return True, []
+    return False, None
+
+
+def _refused_fields(fields: dict, slot: str, *, ep: dict | None = None, slot_kind: str = "") -> str:
     """Prioritize corrections over the full schema and notes in the HTTP refusal."""
-    def names(keys) -> str:
-        return ", ".join(f"{slot}.{key}" for key in keys[:6]) + (", …" if len(keys) > 6 else "")
+    def names(keys, *, limit: int = 6, with_values: bool = False) -> str:
+        entries = []
+        for key in keys[:limit]:
+            entry = f"{slot}.{key}"
+            if with_values and ep is not None:
+                known, value = _deterministic_catalog_value(ep, slot_kind, key)
+                if known:
+                    entry += "=" + _json_literal(value)
+            entries.append(entry)
+        return ", ".join(entries) + (", …" if len(keys) > limit else "")
 
     parts = []
     if unknown := fields.get("undeclared"):
@@ -4617,17 +4663,21 @@ def _refused_fields(fields: dict, slot: str) -> str:
     if missing := fields.get("missing"):
         required = fields.get("requires") or {}
         paths = [path for key in missing for path in required.get(key, [key])]
-        parts.append(f"Required: {names(paths)}.")
+        parts.append(f"Required: {names(paths, with_values=True)}.")
     if unknown and "accepted" in fields:
         accepted = list(fields["accepted"])
-        parts.append(f"Accepted: {names(accepted)}." if accepted else f"Omit `{slot}`.")
+        if ep is not None:
+            required_keys = {key for section in _recovery_sections(ep, slot_kind).values()
+                             for key, spec in section.items() if isinstance(spec, dict) and spec.get("required")}
+            accepted.sort(key=lambda key: key not in required_keys)
+        parts.append(f"Accepted: {names(accepted, limit=25)}." if accepted else f"Omit `{slot}`.")
     return " ".join(parts)
 
 
-def _text_parameter_guidance(message: str, url: str, body: str) -> tuple[str, str]:
+def _text_parameter_guidance(ep: dict, message: str, url: str, body: str) -> tuple[str, str]:
     """The HTTP string refusals keep their CLI spelling for existing clients."""
     if missing := re.findall(r"--query ([^\s=]+)=<value>", message):
-        return "url", _refused_fields({"missing": missing}, url)
+        return "url", _refused_fields({"missing": missing}, url, ep=ep, slot_kind="url")
     if match := re.fullmatch(r"does not accept (\S+) with (\S+); choose (.+) or remove \S+", message):
         name, method, allowed = match.groups()
         return "url", (f"{url}.{name} is incompatible with authorization_method={method}. "
@@ -4661,7 +4711,7 @@ def _text_parameter_guidance(message: str, url: str, body: str) -> tuple[str, st
 def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallTemplateParts) -> tuple[str, str]:
     url, body = _mcp_argument_slots(parts)
     if isinstance(detail, str):
-        return _text_parameter_guidance(detail.removeprefix(ep["id"] + " "), url, body)
+        return _text_parameter_guidance(ep, detail.removeprefix(ep["id"] + " "), url, body)
 
     fields = detail.get("constraint") or detail
     parameter = fields.get("parameter") or ""
@@ -4683,7 +4733,7 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
         kind, slot = "other", parameter
 
     if fields.get("undeclared") or fields.get("missing"):
-        return kind, _refused_fields(fields, slot)
+        return kind, _refused_fields(fields, slot, ep=ep, slot_kind=kind)
     if parameter == "body" and fields.get("rule") == "undeclared":
         return "query_only", ""
 
@@ -4696,8 +4746,13 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
         return kind, f"Set {field} to your team label {detail['expected']}."
     if "expected" in detail and parameter in (ep.get("caller_email") or ()):
         return kind, f"Use your verified email {detail['expected']} for {field} or omit it."
-    if not message and "expected" in detail:
-        message = "Expected " + catalog_params.wire(detail["expected"])
+    if "expected" in detail:
+        expected = detail["expected"]
+        if not message or message in (f"requires query parameter {name}={expected}",
+                                      f"requires header {name}: {expected}"):
+            message = "Expected " + _json_literal(expected)
+        elif message.startswith((f"requires {parameter}=", f"fixes {parameter} to ")):
+            message = message.replace(f"{expected!r};", f"{_json_literal(expected)};", 1)
     if parameter and parameter in message and ("." in parameter or message.startswith(parameter + " ")):
         message = message.replace(parameter, field, 1)
         if message.startswith(("requires ", "fixes ", "needs ")):
@@ -4763,7 +4818,7 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         return
     if surface is _TEAM_SURFACE and (template := _recovery_call_template(ep, slot_kind, variant=variant)):
         out["call_template"] = template
-        hint = "Use `call_template` for the retry arguments."
+        hint = "Keep your original input values. Use `call_template` for the retry arguments."
     else:
         retry_id = call_variant.spell(ep["id"], variant)
         hint = f"Use catalog_get(endpoint_id={retry_id!r}) for the retry arguments."
@@ -4796,7 +4851,10 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
             hint = f"Send the {kind} body in `params={shape}`. {hint}"
     has_reason = bool(surface is _TEAM_SURFACE and reason and "--query" not in reason and "--method" not in reason)
     if has_reason:
-        reason = reason[:280].rstrip() + "…" if len(reason) > 280 else reason.removesuffix(".") + "."
+        reason = reason.removesuffix(".") + "."
+        if len(reason) > 480:
+            head = reason[:477].rpartition(", ")[0]
+            reason = head + ", …" if "Accepted: " in head else reason[:479].rstrip() + "…"
         hint = f"{reason} {hint}"
     out["hint"] = hint
     return error, slot_kind, has_reason
