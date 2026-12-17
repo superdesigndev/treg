@@ -467,7 +467,7 @@ def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str,
         raw_ep = cat.by_id.get(base)
         limit = _limit(request)
         truncated = None
-        if outcome == "ok" and view.wants_view(request.scope) and isinstance(body, dict):
+        if outcome == "ok" and view.is_rendered(request.scope) and isinstance(body, dict):
             truncated = catalog_views.routed_providers_truncated(body.get("routing"), limit)
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
@@ -1271,7 +1271,8 @@ async def _job_view(request: Request, job_id: str, limit: int | None) -> view.Re
     if not cap or not cap.get("endpoints"):
         return None
     if routed := catalog_views.routed_member(cap):
-        status, raw = await view.get(request, f"/catalog/endpoints/{routed}")
+        query = f"limit={limit}" if limit is not None else ""
+        status, raw = await view.get(request, f"/catalog/endpoints/{routed}", query, rendered=True)
         if status != 200:
             return None
         return view.Rendered(await _endpoint_text(request, json.loads(raw), routed, limit), raw, 200)

@@ -92,6 +92,29 @@ async def test_cli_routed_get_records_the_rendered_limit_hint(clients, posthog_e
         assert props["requested_limit"] == requested and props["routed_providers_truncated"] is truncated
 
 
+async def test_cli_capability_view_records_routed_limit_and_truncation(clients, posthog_events):
+    raw = await clients.get("/catalog/endpoints/treg.x.user.profile", headers=CLI)
+    assert raw.status_code == 200
+    routing = raw.json()["routing"]
+    total = len(routing["plan"]) + len(routing["also"])
+    cases = [(None, None, True), (1, 1, True), (total, total, False), (9999, None, False)]
+    for limit, _, truncated in cases:
+        params = {} if limit is None else {"limit": limit}
+        response = await clients.get("/catalog/endpoints/x.user.profile", params=params,
+                                     headers=CLI | {"X-Treg-View": "1"})
+        assert response.status_code == 200
+        page = response.json()
+        assert page["data"]["endpoint"]["id"] == "treg.x.user.profile"
+        assert (f"--limit {total} " in page["text"]) is truncated
+
+    events = [event["properties"] for event in (await posthog_events("catalog_get_called"))[1:]]
+    ok_events = [props for props in events if props["outcome"] == "ok"]
+    assert len(ok_events) == len(cases)
+    for props, (_, requested, truncated) in zip(ok_events, cases, strict=True):
+        assert props["endpoint_id"] == "treg.x.user.profile"
+        assert props["requested_limit"] == requested and props["routed_providers_truncated"] is truncated
+
+
 async def test_cli_search_id_matches_its_searchlog_row(clients, monkeypatch, posthog_events):
     settings = get_settings()
     monkeypatch.setattr(settings, "search_experiment", "v2")
