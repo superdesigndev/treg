@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from .. import analytics
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
+from ..infra import call_event_quota
 from . import daily_free, output_experiments
 from .caller_keys import caller_key
 
@@ -80,7 +81,10 @@ class Shown:
 
 
 def capture(event: str, token: str, asker: Asker, properties: dict[str, Any]) -> None:
-    analytics.capture(caller_key(token) or "anonymous", event, {**_PERSONLESS, **asker.properties(), **properties})
+    props = {**_PERSONLESS, **asker.properties(), **properties}
+    analytics.capture(caller_key(token) or "anonymous", event, props)
+    if event == SEARCH_EVENT:
+        call_event_quota.searched(props)
 
 
 def _bytes(body: Any) -> int | None:

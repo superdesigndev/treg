@@ -120,7 +120,7 @@ its latest successful attempt's endpoint/provider (`<call>:r<n>`; an async attem
 asked; read within the parent's run, as `/calls/{id}/result` reads its children, see
 [archive](archive.md)), keeping the parent as `routed_via`. `invited` is recomputed
 at submission from a 2xx, non-cached, `platform`-tier record and the current sampling rate, so it
-means "sampled, hence eligible"; the true count of invitations sent is the `hint_attached` event.
+means "sampled, hence eligible"; the invitations sent are the `sample_weight` sum of `hint_attached`.
 Volunteered reviews are accepted with `invited=false` and count through the team vote below. Retries
 return the original id with `already_reviewed`; a unique index arbitrates races, and the savepoint
 stays open until the application commit (SQLite deferred BEGIN). The sole writer is
@@ -240,7 +240,8 @@ no-match guidance ahead of the rendered invitation text.
   budget's. Such a call tries both budgets in one store operation (`kv.take_first`, one Lua
   script under the one 200 ms optional deadline), so a slow store delays its response once. `invited`
   on a review recomputes with the snapshot of its moment, so near an endpoint's target it can
-  disagree with the invitation sent; `hint_attached` is the exact record.
+  disagree with the invitation sent. `hint_attached` records what was sent: `mark` and `custom` in
+  full, `review` and `feedback` at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`.
 - **Mark**: a successful, non-replayed, non-cached catalog call on any credential tier, a routed
   parent (`treg.<capability>`, which has no marketplace target) included, never an own tool, whose endpoint id equals or ends in `.<capability>` for one of `mark_hint_capabilities`
   (empty: every catalog call), sampled at `mark_hint_rate` and capped by
@@ -293,6 +294,8 @@ writes; a fault can only lose the header. Sampling rates default to 0.
   observed. The local store reports leases unavailable rather than claim cross-process exclusion.
   Lease failure diagnostics are bounded in-memory counts drained by the money diagnostic runner; they
   never retain exception messages, keys, owner tokens or store URLs.
+- Call event sampling (`count_call_events`, `restart_call_events`): best-effort counts; a fault
+  samples the calls ([data model](data-model.md), "Call sampling").
 - Org admission and quotas: [org-flow-control](org-flow-control.md),
   [org-endpoint-quota](org-endpoint-quota.md).
 - Routed child health (`note_route_health`, `read_route_health`, and a `take` for the probe turn):

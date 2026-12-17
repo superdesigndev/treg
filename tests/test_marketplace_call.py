@@ -738,6 +738,10 @@ async def test_a_balance_refusal_is_a_treg_refused_event_not_a_vendor_402(
     d = r.json()["detail"]
     assert d["autotopup_enabled"] is False
     (e,) = await posthog_events()
+    (minute,) = await posthog_events("provider_call_minute")
+    (row,) = minute["properties"]["rows"]
+    assert (row["endpoint_id"], row["status_code"], row["calls"]) == (
+        e["properties"]["endpoint_id"], e["properties"]["status_code"], 1)
     p = e["properties"]
     assert p["status_code"] == 402
     assert p["outcome"] == "treg_refused" and p["refused_by"] == "balance"
