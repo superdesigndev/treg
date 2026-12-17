@@ -26,8 +26,6 @@ _VALUE_MAX = 100
 _FIELDS = frozenset({"id", "capability", "match", "order", "reason", "max_hops", "variant", "verify"})
 # Route variants a caller may ask for (`call_variant.ROUTE_VARIANTS`); a rule without one is the default order.
 VARIANTS = ("max",)
-# A rule written with an old variant name reads as the current one (`call_variant.ALIASES`).
-_ALIASES = {"quality": "max"}
 # `X-Treg-Route-Verify` values a rule may set: the contract's check, strict, or its name check.
 VERIFY = ("true", "strict", "name")
 
@@ -103,7 +101,6 @@ def parse(raw: str) -> RuleSet:
         if "max_hops" in raw_rule and (type(max_hops) is not int or not 1 <= max_hops <= MAX_HOPS):
             raise ValueError(f"rule {rid}: max_hops is a whole number from 1 to {MAX_HOPS}")
         variant = raw_rule.get("variant")
-        variant = _ALIASES.get(variant, variant) if isinstance(variant, str) else variant
         if "variant" in raw_rule and variant not in VARIANTS:
             raise ValueError(f"rule {rid}: variant is one of {', '.join(VARIANTS)}")
         verify = raw_rule.get("verify")

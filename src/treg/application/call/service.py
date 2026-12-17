@@ -1308,8 +1308,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             surface=request.context.input.surface,
             end_user=str(end_user[0]) if end_user else "",
             # The route variant, as the router reads it; the suffix is already off `rest`.
-            variant=call_variant.canonical(
-                (options.route_option(call_variant.ROUTE_HEADER) or "").strip().lower() or None),
+            variant=(options.route_option(call_variant.ROUTE_HEADER) or "").strip().lower() or None,
         )
     except CallFailure:
         raise

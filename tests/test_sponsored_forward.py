@@ -320,9 +320,6 @@ async def test_one_idempotency_key_replays_only_the_same_route_variant(clients, 
     assert first.status_code == 200, first.text
     again = await clients.get(f"/call/{EP}", params=QUERY, headers={**key, "X-Treg-Route": "Max"})
     assert again.status_code == 200 and again.headers["X-Treg-Call-Id"] == first.headers["X-Treg-Call-Id"]
-    # `quality`, the old name, is the same variant, so the same call.
-    old = await clients.get(f"/call/{EP}:quality", params=QUERY, headers=key)
-    assert old.status_code == 200 and old.headers["X-Treg-Call-Id"] == first.headers["X-Treg-Call-Id"]
     plain = await clients.get(f"/call/{EP}", params=QUERY, headers=key)
     assert plain.status_code == 422, plain.text
 
