@@ -629,6 +629,21 @@ def async_view(desc) -> dict | None:
             "lifetime": f"{result['ttl_note']}; download promptly, treg never stores media" if result.get("ttl_note") else None}
 
 
+def _routed_rows(plan: list, also: list, limit: int | None) -> tuple[list, list]:
+    return plan[:limit or ROUTES_SHOWN], also[:max(0, (limit or 0) - len(plan))]
+
+
+def routed_providers_truncated(routing: Mapping | None, limit: int | None) -> bool | None:
+    """Whether the routed view offers to list more providers with `--limit`."""
+    routing = routing or {}
+    plan = routing.get("plan")
+    if not isinstance(plan, list) or not plan:
+        return None
+    also = routing.get("also") or []
+    routes, not_routed = _routed_rows(plan, also, limit)
+    return len(plan) + len(also) > len(routes) + len(not_routed)
+
+
 def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str | None], str | None],
                  shown: price_arms.Prices = price_arms.CONTROL) -> dict:
     """The other ways to do this job. A routed id gets the first `ROUTES_SHOWN` of its plan, or on
@@ -644,13 +659,13 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
                 for c in routing["plan"]]
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
                 for a in routing.get("also") or []]
-        shown_rows = plan[:limit or ROUTES_SHOWN]
+        shown_rows, not_routed = _routed_rows(plan, also, limit)
         notes = [f"first {len(shown_rows)} of {len(plan)}, in default order"] if len(shown_rows) < len(plan) else []
         if any("~$" in (row["price"] or "") for row in shown_rows):
             notes.append("~$/call is one call at the default size")
         return {"routes_note": "; ".join(notes) or None,
                 "routes": toon.table(shown_rows, ROUTE_FIELDS),
-                "not_routed": toon.table(also[:max(0, (limit or 0) - len(plan))], ("id", "price")) or None}
+                "not_routed": toon.table(not_routed, ("id", "price")) or None}
     sibs = body.get("siblings") or []
     if not sibs:
         return {"compare": f"no other provider does {e['capability']}"} if e.get("capability") else {}

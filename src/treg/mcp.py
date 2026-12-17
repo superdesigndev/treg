@@ -3161,13 +3161,15 @@ def _capture_catalog_get(
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
     arms: output_experiments.Arms, call_template_variant: str | None = None, plan_count: int | None = None,
+    requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
 ) -> None:
     if not analytics.enabled():
         return
     try:
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
-            variant=variant, call_template_variant=call_template_variant if out and raw_ep else None)
+            variant=variant, call_template_variant=call_template_variant if out and raw_ep else None,
+            requested_limit=requested_limit, routed_providers_truncated=routed_providers_truncated)
         if plan_count is not None:
             props["routing_plan_count"] = plan_count
         discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug, arms),
@@ -3227,13 +3229,14 @@ async def _catalog_get_impl(
     base, variant = call_variant.read(endpoint_id)
     team = surface is _TEAM_SURFACE
     raw_ep = cat.by_id.get(base if team else endpoint_id)
-    team_slug = template_variant = plan_count = None
+    team_slug = template_variant = plan_count = routed_truncated = None
 
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
             out, outcome=outcome, status_code=status_code, started=started, surface=surface,
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
             call_template_variant=template_variant, plan_count=plan_count,
+            requested_limit=limit, routed_providers_truncated=routed_truncated,
         )
         return out
 
@@ -3267,6 +3270,7 @@ async def _catalog_get_impl(
         _capture_catalog_get(
             None, outcome="error", status_code=None, started=started, surface=surface,
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
+            requested_limit=limit,
         )
         raise
     if status_code == 404:
@@ -3357,12 +3361,12 @@ async def _catalog_get_impl(
             out["hints"] = hints
         if surface is _TEAM_SURFACE and (plan := (out.get("routing") or {}).get("plan")):
             plan_count = len(plan)
-            out = _routed_page(out, limit=limit, arms=arms, routed_costs=routed_costs)
+            out, routed_truncated = _routed_page(out, limit=limit, arms=arms, routed_costs=routed_costs)
     return finish(out, "ok", status_code)
 
 
 def _routed_page(out: dict[str, Any], *, limit: int | None, arms: output_experiments.Arms,
-                 routed_costs: Mapping[str, Mapping] | None) -> CatalogGetOut:
+                 routed_costs: Mapping[str, Mapping] | None) -> tuple[CatalogGetOut, bool]:
     """A routed tool as `treg catalog get` prints it, in the fields of this tool's schema: what to
     send, what comes back and the price, without the plan's workings."""
     page, _ = catalog_views.endpoint(out, access=None, pinned=lambda _: None, limit=limit, base_url="",
@@ -3374,11 +3378,13 @@ def _routed_page(out: dict[str, Any], *, limit: int | None, arms: output_experim
         endpoint["daily_free"] = offer
     routing, hints = out["routing"], list(out.get("hints") or [])
     total = len(routing["plan"]) + len(routing.get("also") or [])
-    if total > len(endpoint["routes"]) + len(endpoint.get("not_routed") or []):
+    truncated = total > len(endpoint["routes"]) + len(endpoint.get("not_routed") or [])
+    if truncated:
         hints.append(f"catalog_get(endpoint_id={endpoint['id']!r}, limit={total}) lists all {total} providers.")
     hints.append(f"Routing headers, such as choosing providers: {get_settings().public_url.rstrip('/')}/routing.md")
-    return {"endpoint": endpoint, "call_template": out["call_template"], "hints": hints,
-            **({"daily_free": out["daily_free"]} if out.get("daily_free") else {})}
+    payload: TeamCatalogGetOut = {"endpoint": endpoint, "call_template": out["call_template"], "hints": hints,
+                                  **({"daily_free": out["daily_free"]} if out.get("daily_free") else {})}
+    return payload, truncated
 
 
 

@@ -465,9 +465,13 @@ def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str,
         else:
             outcome = "error"
         raw_ep = cat.by_id.get(base)
+        limit = _limit(request)
+        truncated = None
+        if outcome == "ok" and view.wants_view(request.scope) and isinstance(body, dict):
+            truncated = catalog_views.routed_providers_truncated(body.get("routing"), limit)
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
-            raw_ep=raw_ep, variant=variant,
+            raw_ep=raw_ep, variant=variant, requested_limit=limit, routed_providers_truncated=truncated,
             call_template_variant=(call_variant.SPONSORED if outcome == "ok" and raw_ep is not None
                                    and (catalog_views.calls_sponsored(body) or variant == call_variant.SPONSORED
                                         and daily_free.priced_at_zero(raw_ep)) else None))
