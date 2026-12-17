@@ -1175,10 +1175,41 @@ async def test_v2_write_call_and_insufficient_balance_errors_use_shared_behavior
         assert refused["hint"] == "the team's prepaid balance is not enough for this call"
         assert refused["retry_after"] == "5"
         assert "retry_after" not in team
-        assert team["hint"].startswith(refused["hint"])
+        assert team["hint"].startswith("Do not retry paid catalog calls")
+        assert "another paid catalog provider will also fail" in team["hint"]
         assert "Team → Billing" in team["hint"]
     finally:
         get_settings.cache_clear()
+
+
+async def test_own_key_credit_hold_stops_only_team_retries(clients, monkeypatch, no_own_key_fallback):
+    import time
+
+    from treg.infra import own_key_credit
+
+    now = time.time()
+
+    async def held(key):
+        assert key is not None
+        return own_key_credit.Held(3, 402, get_settings().public_url, now, now + 60)
+
+    monkeypatch.setattr(get_settings(), "own_key_credit_hold_s", 60)
+    monkeypatch.setattr(own_key_credit, "read", held)
+    await clients.post("/secrets", json={"name": "tikhub", "value": "test-key"})
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}
+    async with paired_mcp_session() as client:
+        directory = await _checked_call_reply(client, "catalog_call_read", args, token)
+        team = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+    for reply in (directory, team):
+        assert reply["status"] == 402 and reply["whose_error"] == "treg"
+        assert reply["body"]["detail"]["error"] == "own_key_out_of_credit"
+        assert reply["retry_after"]
+        assert not any(term in json.dumps(reply) for term in ("http://", "https://", "topup_url"))
+    assert "hint" not in directory
+    assert team["hint"].startswith("Do not retry with this team key.")
+    assert "Ask a team admin to top up that provider account" in team["hint"]
+    assert "Team → Billing" not in team["hint"]
 
 
 async def test_directory_dead_key_keeps_the_original_repair_hint(clients):
@@ -1186,7 +1217,8 @@ async def test_directory_dead_key_keeps_the_original_repair_hint(clients):
     async with paired_mcp_session() as client:
         team = await _call_tool(client, "call", args, "dead-token", path="/mcp/")
         directory = await _call_tool(client, "catalog_call_read", args, "dead-token")
-    assert directory == mcp._dead_mcp_key_problem()
+        balance = await _call_tool(client, "balance", {}, "dead-token")
+    assert balance == directory == mcp._dead_mcp_key_problem()
     assert directory["hint"].startswith("This MCP server holds its own saved key")
     assert team["hint"].startswith("Do not retry treg MCP tools in this session")
     assert team["hint"].endswith(directory["hint"])

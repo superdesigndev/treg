@@ -666,6 +666,34 @@ async def test_sponsored_provider_failure_suggests_alternatives_despite_spoofed_
     assert not await posthog_events("mcp_call_refused")
 
 
+@pytest.mark.parametrize("pinned", [False, True])
+async def test_sponsored_pool_refusal_suggests_only_for_unpinned_calls(
+        clients, sponsored_service, platform_on, sponsor, monkeypatch, posthog_events, pinned):
+    from treg.models import CapabilityPin
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "serpapi,crawl4ai")
+    monkeypatch.setattr(settings, "platform_key_crawl4ai", "test-key")
+    if pinned:
+        org_id = await _org_id(clients)
+        async with session_maker() as db:
+            db.add(CapabilityPin(org_id=org_id, capability=store.load().by_id[EP]["capability"], provider="serpapi"))
+            await db.commit()
+    sponsor["answer"] = policy.SponsorRefusal(503, "Pool unavailable.", retry_after_s=5)
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY})
+    assert out["status"] == 503 and out["whose_error"] == "treg" and out["retry_after"] == "5"
+    assert out["body"]["detail"]["error"] == "sponsored_unavailable"
+    assert len(sponsor["asked"]) == 1 and not sponsor["finished"]
+    events = await posthog_events("mcp_alternatives_suggested")
+    if pinned:
+        assert "suggestion" not in out and not events
+    else:
+        assert "daily free pool" in out["suggestion"] and "crawl4ai.google.serp.organic" in out["suggestion"]
+        assert "nothing was charged" not in out["suggestion"]
+        [event] = events
+        assert event["properties"]["suggested_ids"] == ["crawl4ai.google.serp.organic"]
+
+
 @pytest.mark.parametrize("signal, finalized", [(None, None), ("provider", False), ("provider-finalized", True)])
 async def test_forward_outcome_is_internal_and_requires_positive_evidence(clients, target, signal, finalized):
     headers = [(b"x-treg-call-id", b"forwarded"), (b"x-treg-cost-micro", b"0")]

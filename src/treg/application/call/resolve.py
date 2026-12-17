@@ -2868,7 +2868,7 @@ async def _resolve_catalog_tier(
             detail=str(exc),
         ) from None
     if sponsored and anonymous_served(ep) is None and sponsored_refusal(ep) is not None:
-        raise _sponsored_unserved(ep)
+        raise _sponsored_unserved(ep, capability_pinned=capability_pinned)
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
@@ -3074,7 +3074,7 @@ async def _resolve_catalog_tier(
         else:
             raise _provider_capacity_unavailable(
                 ep, service, capacity_view.exhausted_until(service, ep["id"], cap_slot, metered=metered),
-                probing=True)
+                probing=True, capability_pinned=capability_pinned)
     if cost is not None:
         virtual = Tool(
             org_id=caller.org_id, name=ep["id"], owner=caller.email,
@@ -3089,14 +3089,14 @@ async def _resolve_catalog_tier(
                                key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{
             **common, "cost_type": str(cost.get("type") or "per_call")})
     if sponsored:
-        raise _sponsored_unserved(ep)
+        raise _sponsored_unserved(ep, capability_pinned=capability_pinned)
     raise _marketplace_no_credential(service, ep["id"], provider, ep, caller.org)
 
 
-def _sponsored_unserved(ep: dict) -> ResolutionFailed:
+def _sponsored_unserved(ep: dict, *, capability_pinned: bool) -> ResolutionFailed:
     """A sponsored endpoint treg's own key cannot serve on this deployment: no key for its provider,
     or a row only a team's own authorization serves."""
-    return ResolutionFailed("sponsored_unavailable", status_code=503, detail={
+    return ResolutionFailed("sponsored_unavailable", status_code=503, capability_pinned=capability_pinned, detail={
         "error": "sponsored_unavailable", "endpoint_id": ep["id"],
         "message": (f"{ep['id']} cannot be served as a sponsored call on this deployment right now. "
                     "Call it without :free to pay its normal price.")})
@@ -3106,7 +3106,7 @@ CAPACITY_RETRY_AFTER_S = 60
 
 
 def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
-                                   probing: bool = False) -> ResolutionFailed:
+                                   probing: bool = False, capability_pinned: bool = False) -> ResolutionFailed:
     """The typed floor (plan §4.5): no charge, `resets_at` when known, and the same-capability
     alternatives — treg names them and leaves the choice to the caller."""
     # Say what treg is doing about it before what the caller could do: an agent quotes the first
@@ -3124,7 +3124,8 @@ def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
     # Many HTTP clients retry a 503 at once; Retry-After (RFC 9110) asks them to wait.
     retry_after_s = (max(1, math.ceil((resets - utcnow_naive()).total_seconds())) if resets
                      else CAPACITY_RETRY_AFTER_S)
-    return ResolutionFailed("provider_capacity", status_code=503, retry_after_s=retry_after_s, detail={
+    return ResolutionFailed("provider_capacity", status_code=503, retry_after_s=retry_after_s,
+                            capability_pinned=capability_pinned, detail={
         "error": "provider_capacity_unavailable", "provider": service, "endpoint_id": ep["id"],
         "resets_at": resets.isoformat() + "Z" if resets else None,
         "alternatives": [ln.strip() for ln in _capability_alternatives(ep)[1:]],

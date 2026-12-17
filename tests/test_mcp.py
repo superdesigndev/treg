@@ -1434,8 +1434,9 @@ def _assert_balance_refusal(out):
     assert out["status"] == 402 and out["whose_error"] == "treg"
     assert out["body"]["detail"]["error"] == "insufficient_balance"
     assert "retry_after" not in out
-    assert out["hint"].startswith("the team's prepaid balance is not enough for this call")
-    assert "Do not retry paid catalog calls until" in out["hint"]
+    assert out["hint"].startswith("Do not retry paid catalog calls until")
+    assert "team's prepaid balance is not enough for this call" in out["hint"]
+    assert "Switching to another paid catalog provider will also fail" in out["hint"]
     for phrase in ("Team → Billing", "Free tools", ":free", "own_key: true"):
         assert phrase in out["hint"]
     blob = json.dumps(out)
@@ -2889,7 +2890,7 @@ async def test_call_rejects_invalid_max_cost_usd_before_relay(clients, platform_
     (200, {}, {"X-Treg-Served-Via": "overflow:relay", "X-Treg-Hint": "review"},
      "served through the overflow relay"),
     (404, {}, {"X-Treg-Review-Pending-Text": "Pending provider review."}, "Pending provider review."),
-    (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "the team's prepaid balance"),
+    (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "Do not retry paid catalog calls"),
     (403, {"error": "funds_required"}, {"X-Treg-Error": "1"}, "treg won't pay for this call"),
 ])
 async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status, detail, headers, hint):
@@ -3060,6 +3061,74 @@ async def test_provider_failure_suggests_two_distinct_providers_in_observation_o
         "suggested_count": 2, "suggested_ids": ["hunter.lookup.fast", "lusha.lookup.direct"],
     }
     assert case.source.calls == 1
+
+
+@pytest.mark.parametrize(("status", "code", "reason"), [
+    (503, "provider_capacity_unavailable", "treg's shared account for this provider is temporarily out of capacity"),
+    (429, "provider_rate_limited", "treg's shared account for this provider is temporarily rate-limited"),
+    (503, "sponsored_unavailable", "The daily free pool for this provider is temporarily unavailable"),
+])
+@pytest.mark.parametrize("nested", [True, False])
+async def test_treg_capacity_refusal_suggests_other_providers_before_egress(
+    provider_failure_call, status, code, reason, nested,
+):
+    case = provider_failure_call
+    body = {"detail": {"error": code}} if nested else {"error": code}
+    headers = {"X-Treg-Error": "1", "X-Treg-Cost-Micro": "0", "Retry-After": "7"}
+    result = await case.run(status, body=body, headers=headers, reached_provider=False)
+
+    assert result["whose_error"] == "treg" and result["retry_after"] == "7"
+    assert result["body"] == body and result["call_id"] == "provider-call"
+    suggestion = result["suggestion"]
+    assert suggestion.startswith(f"{reason} (HTTP {status}), and nothing was charged.")
+    assert "example.lookup: ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in suggestion
+    assert "tomba" not in suggestion and "catalog_get" in suggestion
+    (props, groups), = case.events
+    assert props["source"] == "mcp" and groups == {"team": "example-team"}
+    assert props["endpoint_id"] == "tomba.lookup.direct" and props["capability"] == "example.lookup"
+    assert props["status_code"] == status and props["suggested_count"] == 2
+    assert props["suggested_ids"] == ["ashby.lookup.public", "apollo.lookup.direct"]
+
+
+@pytest.mark.parametrize("options", [
+    {"directory": True}, {"capability_pinned": True}, {"with_call_id": False}, {"record_outcome": False},
+    {"resolved_endpoint_id": "other"}, {"endpoint_id": "treg.lookup.routed"},
+    {"endpoint_id": "hunter.lookup.utility"}, {"endpoint_id": "hunter.lookup.poll"},
+    {"headers": {"X-Treg-Idempotent-Replay": "true"}}, {"headers": {"X-Treg-Idempotent-Replay": "1"}},
+    {"headers": {"X-Treg-Routed-Tool": "treg.lookup.routed"}},
+    {"body": {"error": "provider_rate_limited"}}, {"body": {"detail": {"error": "team_backpressure"}}},
+    {"body": {"detail": "unavailable"}}, {"body": "unavailable"},
+])
+async def test_treg_capacity_refusal_keeps_alternative_guards(provider_failure_call, options):
+    body = {"detail": {"error": "provider_capacity_unavailable"}}
+    kwargs = {"body": body, **options}
+    kwargs["headers"] = {"X-Treg-Error": "1", **options.get("headers", {})}
+    result = await provider_failure_call.run(503, reached_provider=False, **kwargs)
+    assert result["whose_error"] == "treg"
+    if "X-Treg-Routed-Tool" in kwargs["headers"]:
+        assert "treg.lookup.routed" in result["suggestion"] and "Other providers" not in result["suggestion"]
+    else:
+        assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+@pytest.mark.parametrize(("headers", "finalized"), [
+    ({"X-Treg-Cost-Micro": "0"}, False), ({"X-Treg-Cost-Micro": "1250"}, True),
+    ({"X-Treg-Cost-Micro": "0", "X-Treg-Reserved-Micro": "1250"}, True), ({}, True),
+])
+async def test_treg_capacity_refusal_needs_a_final_zero_charge(provider_failure_call, headers, finalized):
+    result = await provider_failure_call.run(
+        429, body={"error": "provider_rate_limited"}, headers={"X-Treg-Error": "1", **headers},
+        reached_provider=False, finalized=finalized,
+    )
+    assert "nothing was charged" not in result["suggestion"]
+
+
+async def test_provider_body_cannot_trigger_preflight_guidance(provider_failure_call):
+    result = await provider_failure_call.run(503, body={"error": "provider_capacity_unavailable"},
+                                             reached_provider=False)
+    assert result["whose_error"] == "provider" and "suggestion" not in result
+    assert provider_failure_call.events == []
 
 
 @pytest.mark.parametrize("expired", [False, True], ids=["cold", "expired"])
@@ -3346,6 +3415,45 @@ async def test_mcp_catalog_provider_failure_suggests_only_available_providers(ca
         expected.add("hunter.people.email.find")
     assert set(event["suggested_ids"]) == expected
     assert event["suggested_count"] == len(expected)
+
+
+@pytest.mark.parametrize("pinned", [False, True])
+@pytest.mark.parametrize("code", ["provider_capacity_unavailable", "provider_rate_limited"])
+async def test_mcp_capacity_refusal_preserves_resolution_and_pins(
+    catalog_provider_failure, monkeypatch, code, pinned,
+):
+    from treg.application.call import keyslots
+    from treg.infra import provider_rate
+    from treg.infra.db import session_maker
+    from treg.models import CapabilityPin
+
+    case = catalog_provider_failure
+    if pinned:
+        async with session_maker() as db:
+            db.add(CapabilityPin(org_id=case.org_id, capability="people.email.find", provider="tomba"))
+            await db.commit()
+    if code == "provider_capacity_unavailable":
+        monkeypatch.setattr(keyslots, "exhausted", lambda provider, *a, **kw: provider == "tomba")
+    else:
+        async def full_window(bucket, limit, window_s):
+            return provider_rate.Admission("over", bucket, "test", 7)
+
+        monkeypatch.setattr(case.settings, "provider_rate_mode", "observe")
+        monkeypatch.setattr(case.settings, "provider_rate_enforce", "tomba")
+        monkeypatch.setattr(keyslots, "rate_bucket", lambda *args: ("tomba", 1, 1.0))
+        monkeypatch.setattr(provider_rate, "admit", full_window)
+
+    result = await case.call()
+    assert not case.seen and "body" in result, result
+    assert result["body"]["detail"]["error"] == code and result["whose_error"] == "treg"
+    assert result["call_id"] and result["retry_after"]
+    if pinned:
+        assert "suggestion" not in result and not case.events
+    else:
+        assert "hunter.people.email.find" in result["suggestion"]
+        assert ("nothing was charged" in result["suggestion"]) is (code == "provider_rate_limited")
+        [event] = case.events
+        assert set(event["suggested_ids"]) == {"anymailfinder.people.email.find", "hunter.people.email.find"}
 
 
 @pytest.mark.parametrize("session", ["own-tool", "capability-pin", "end-user"])

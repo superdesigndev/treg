@@ -370,7 +370,8 @@ with no colon or `%3` takes the paid path with no other work.
   here writes a call record or carries a call id. HTTP records these exits as `call_error` without
   resolving a caller. MCP records them as `mcp_call_refused`.
 - **Internal attribution.** After verifying the forward, the sponsored service signals database
-  saturation or provider contact and settlement finalization in `X-Treg-Sponsored-Outcome`.
+  saturation, provider contact or a resolved, unpinned capacity refusal before contact, along
+  with settlement finalization when known, in `X-Treg-Sponsored-Outcome`.
   `answer_headers` discards upstream copies first. Both main-service adapters remove the header.
   `mcp_calls._sponsored` uses only this signal to populate the corresponding call outcome.
 - **No second hop.** Only a main service sends the forward secret, so a `/call/` request that
