@@ -197,6 +197,14 @@ async def test_the_landing_page_shows_the_offer_and_parks_the_code(c):
     assert (await c.get("/?promo=nothing")).status_code == 200
 
 
+async def test_the_offer_bar_is_pinned_to_the_bottom_clear_of_the_navigation(c):
+    await _campaign(c, amount_usd=20, cap=1)
+    r = await c.get("/?promo=creator")
+    bar = r.text[r.text.index('<div role="note"'):]
+    assert "position:fixed" in bar and "bottom:0" in bar and "Claim $20" in bar
+    assert bar.index("Claim $20") < bar.index("</body>")
+
+
 async def test_an_existing_user_gets_nothing_for_another_team(c):
     await _campaign(c, cap=5)
     first = await verified_signup(c, json={"email": "regular@example.org"})

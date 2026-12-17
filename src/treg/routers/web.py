@@ -3361,16 +3361,20 @@ def _usd_label(micro: int) -> str:
 
 
 def _promo_banner(html: str, amount_micro: int) -> str:
-    """A bar above the page saying what a promo link gives. Both landing arms define `openSignin`."""
+    """A bar pinned to the bottom of the viewport saying what a promo link gives. Both landing arms pin
+    their navigation to the top, so the bottom keeps it clear; its z-index sits above the page and
+    below the sign-in dialogs (100 and 120). Both arms define `openSignin`."""
     label = _usd_label(amount_micro)
-    bar = ('<div role="note" style="position:relative;z-index:60;display:flex;flex-wrap:wrap;gap:8px 14px;'
-           'align-items:center;justify-content:center;padding:10px 16px;background:#1a1a1a;color:#f8f8f7;'
-           'font:500 14px/1.4 system-ui,-apple-system,sans-serif;text-align:center">'
+    bar = ('<style>body{padding-bottom:72px}</style>'
+           '<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
+           'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
+           'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
+           'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
            f'<span>Your link gives you <b>{label} in free credit</b> when you create your treg account.</span>'
            '<button type="button" onclick="openSignin()" style="border:0;border-radius:999px;padding:6px 14px;'
            f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Claim {label}</button>'
            '</div>')
-    return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + bar, html, count=1)
+    return re.sub(r"(</body>)", lambda m: bar + m.group(1), html, count=1)
 
 
 _SHARE_LINK_PARAMS = frozenset({"ref", "promo", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
