@@ -48,9 +48,10 @@ and `_treg.limit_exceeded` / `X-Treg-Limit-Exceeded` say so — paid rows are ne
 `X-Treg-Route-Strict-Filters` also judges a list answer's rows by the contract's `row_filters`: a row
 whose own field breaks a filter the caller sent leaves `output`, counted in `_treg.strict_filtered`
 (`X-Treg-Strict-Filtered`), while `raw` keeps the child's body whole. The child settles at its own
-price either way. An answer left with no row is a miss and the walk goes on: at most two more
+price either way. A hit left with no row becomes a miss and the walk goes on: at most two more
 providers, counted with the weak answers (one bound), each billed as usual. When nothing better
-turns up, the first such answer comes back as the miss, its rows still in `raw`.
+turns up, the first such answer comes back as the miss, its rows still in `raw`. An answer kept
+as `weak` by `question_miss_bound` keeps that outcome even when the filters remove all its rows.
 A row filter marked `always` (a date lower bound a provider cannot apply itself) works the same way
 without the header.
 
@@ -101,6 +102,7 @@ import math
 import re
 import logging
 import string
+import time
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
@@ -1655,7 +1657,7 @@ def _header(response: UpstreamResponse, name: str) -> str | None:
 
 
 async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
-                     execute_child, *, elapsed_ms: Callable[[], int], audit_client: str = "",
+                     execute_child, *, elapsed_ms: Callable[[], int] | None = None, audit_client: str = "",
                      keyed: bool = False) -> tuple[UpstreamResponse, int]:
     """Execute a routed call under `parent`. Returns (the assembled response, total charged).
 
@@ -1669,6 +1671,10 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
     A child may take from the team's allowance instead of holding (`_allow_children`); its take is
     closed with the holds, the same way. Every charge keeps the keyed root's mark, a nested routed
     call's too; only the root releases its own hold on the mark."""
+    if parent.routed_root is None and parent.input.options.routed_async_wait_budget_s is not None:
+        elapsed = max(0, elapsed_ms()) if elapsed_ms is not None else 0
+        parent.routed_async_wait_started = time.monotonic() - elapsed / 1000.0
+    tried: list[Attempt] = []
     pending: list = []
     mark = await _allow_children(parent, keyed)
     charge_mark = (parent.routed_root or parent).allowance_mark
@@ -1682,12 +1688,12 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
 
     try:
         response, spent = await _run_routed(parent, ep, body_bytes, get_header, upstream_client,
-                                            counted_child, pending)
+                                            counted_child, pending, tried=tried)
         if removed:
             response.raw_headers += ((suppression_answer.HEADER.lower().encode("latin-1"), str(removed).encode()),)
         # A 202 counts as a success, but its ticket says nothing about time to a completed answer.
         _audit_parent(parent, ep, response.status, spent, audit_client,
-                      duration_ms=None if response.status == 202 else elapsed_ms())
+                      duration_ms=None if response.status == 202 or elapsed_ms is None else elapsed_ms())
     except CallFailure as exc:
         released = sum(int(a.get("charged_micro") or 0) for a in (exc.detail.get("tried") or [])
                        if isinstance(a, dict)) if isinstance(exc.detail, dict) else 0
@@ -1705,6 +1711,8 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
         await _close(parent, pending, charge=False, why="routed_aborted", mark=charge_mark,
                      release=mark is not None)
         raise
+    finally:
+        parent.routed_attempts = sum(t.outcome != "skipped" for t in tried)
     if parent.deferred_settles is not None:
         parent.deferred_settles.extend(pending)
         return response, spent
@@ -1842,7 +1850,7 @@ def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
 
 
 async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
-                      execute_child, pending: list) -> tuple[UpstreamResponse, int]:
+                      execute_child, pending: list, *, tried: list[Attempt]) -> tuple[UpstreamResponse, int]:
     try:
         given = json.loads(body_bytes or b"{}")
     except ValueError as exc:
@@ -1995,7 +2003,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             "error": "route_max_cost", "endpoint_id": ep["id"], "max_cost_micro": options.max_cost_micro,
             "cheapest_micro": cheapest.price_micro, "plan": plan.view()["plan"],
             "message": f"the cheapest candidate ({cheapest.endpoint['id']}) costs more than {MAX_COST_HEADER}"})
-    tried: list[Attempt] = []
     spent = 0
     checks_held = 0    # still-running checks' holds: not charged yet, but no longer this call's to spend
     errors = 0
@@ -2256,10 +2263,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             reserved = charged
             poll_rule = descriptor.get("poll") or {}
             poll_ep = catalog_store.load().by_id.get(poll_rule.get("endpoint"))
+            root = parent.routed_root or parent
 
             # The bridge awaits every poll in this iteration; the defaults pin this iteration's values.
             async def poll_task(task_id: str, poll_number: int, *, poll_ep=poll_ep, poll_rule=poll_rule,
-                                remaining=remaining, child=child):
+                                remaining=remaining, child=child, root=root):
+                root.routed_async_polls += 1
                 if poll_ep is None:
                     raise RuntimeError(f"async poll endpoint {poll_rule.get('endpoint')!r} is not catalogued")
                 query, document = asynctasks_rules.poll_inputs(poll_rule.get("param") or {"name": "id"}, task_id)
@@ -2273,8 +2282,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 poll_response = await execute_child(poll_child, upstream_client)
                 return poll_response, await _read(poll_response)
 
+            wait_timeout_s = ROUTED_ASYNC_WAIT_SECONDS
+            budget_s = root.input.options.routed_async_wait_budget_s
+            if budget_s is not None and root.routed_async_wait_started is not None:
+                remaining_s = max(0.0, budget_s - (time.monotonic() - root.routed_async_wait_started))
+                wait_timeout_s = min(ROUTED_ASYNC_WAIT_SECONDS, remaining_s)
             waited = await async_bridge.await_terminal(
-                descriptor, kickoff_raw, poll_task, timeout_s=ROUTED_ASYNC_WAIT_SECONDS)
+                descriptor, kickoff_raw, poll_task, timeout_s=wait_timeout_s)
+            if budget_s is not None and wait_timeout_s < ROUTED_ASYNC_WAIT_SECONDS and waited.outcome == "pending":
+                root.routed_budget_exhausted = True
             # Once submission produced a task id, only a declared terminal provider status can
             # permit waterfall fallback.  A bridge error with an id is still an uncertain live
             # task, so keep the hold/worker ownership and surface it as pending.
@@ -2421,12 +2437,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             continue
         doc, core = outcome.doc, outcome.core
-        if outcome.kind == "hit" and plan.contract.row_filters:
+        bounded_miss = (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
+                        and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"})
+        if (outcome.kind == "hit" or bounded_miss) and plan.contract.row_filters:
             core, note = _strict_rows(plan.contract, plan.identity, given, core, options.strict_filters)
             if note is not None:
                 strict_notes[id(cand)] = note
                 outcome = replace(outcome, rows=note["kept"])
-                if not note["kept"]:
+                if not note["kept"] and not bounded_miss:
                     # The provider answered and its call settles at its own price; none of its rows
                     # meets the filters, so the walk goes on as after a miss. `raw` keeps the body.
                     tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
@@ -2454,8 +2472,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 winner = strict_emptied[0]
                 break
             continue
-        if (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
-                and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"}):
+        if bounded_miss:
             # An answer only the question rules out (a wall page) is kept like a weak hit and
             # bounded like one: every provider often returns the same answer, and some bill it, so
             # the walk asks at most MAX_WEAK_FALLBACKS more and then returns the first such answer,
@@ -2707,7 +2724,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     winner_attempt = next(t for t in reversed(tried)
                           if t.endpoint_id == served and t.outcome in ("hit", "weak", "miss"))
     winner_outcome = winner_attempt.outcome
-    # A wall page returned because nothing better turned up is answered, but it is no hit.
+    # An answer the question ruled out is no hit, even when nothing better turned up.
     ruled_out = winner_attempt.detail.startswith("question_miss")
     incomplete = False
     if winner_outcome == "miss" and any(t.outcome == "error" for t in tried):

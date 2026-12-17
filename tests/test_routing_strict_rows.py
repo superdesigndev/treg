@@ -555,6 +555,19 @@ def test_site_keeps_rows_on_the_questions_site():
     assert _apply("q", "site", ["url", "link"], "pricing", rows) is None
 
 
+def test_strict_site_checks_the_wrapped_destination_and_keeps_unreadable_breadcrumbs():
+    rows = [{"url": "https://www.google.com/goto/a%20b", "breadcrumb": "https://en.example.org › Wiki › Coffee"},
+            {"link": "https://google.com/goto", "breadcrumb": "https://elsewhere.example › wiki"},
+            {"url": "https://google.com/goto", "breadcrumb": "2.4M+ followers"},
+            {"url": "https://google.com/goto", "breadcrumb": "https://example.org › … › Coffee"},
+            {"url": "https://google.com/goto", "breadcrumb": "https://localhost › wiki"},
+            {"url": "https://google.com/goto"},
+            {"url": "/url?q=x"}]
+    r = _apply("q", "site", ["url", "link"], "site:example.org/wiki coffee", rows)
+    assert r.rows == [rows[0], *rows[2:]]
+    assert r.removed == 1 and r.unchecked == 5 and r.by == {"q": 1}
+
+
 @pytest.mark.parametrize("q,link", [
     ("x site:.edu", "https://mit.edu/a"), ("x site:*.a.com", "https://b.com/a"), ("x site:edu", "https://b.com"),
     ("x site:a.com", "https://www.google.com/url?q=https://a.com/p"), ("x site:a.com/caf%C3%A9", "https://a.com/x"),
