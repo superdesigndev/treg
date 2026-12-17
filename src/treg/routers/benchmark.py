@@ -201,9 +201,8 @@ def _podium(slug: str) -> str:
                   ' 1st place</span>')
     count = len(bp.best_rows(b))
     return (f'<article class="bd"><h3><a href="/benchmark/{slug}">{e(b.name)}</a></h3>'
-            f'<span class="mono">{e(b.input_label)} · {b.cases or 0:,} questions</span>'
-            f'<div class="podium">{steps}</div>'
-            f'<a class="more mono" href="/benchmark/{slug}">See all {count} vendors</a></article>')
+            f'<span class="mono">{e(b.input_label)} · {b.cases or 0:,} questions · {count} vendors</span>'
+            f'<div class="podium">{steps}</div></article>')
 
 
 def home_body() -> str:

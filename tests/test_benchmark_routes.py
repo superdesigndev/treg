@@ -186,6 +186,12 @@ async def test_home_podiums_say_places_in_words():
     assert work.count('src="/media/benchmark/trophy.png"') == 1 and ">2nd<" in work and ">3rd<" in work
 
 
+async def test_home_cards_name_the_vendor_count_without_a_see_all_link():
+    html = (await _get("/benchmark")).text
+    assert "See all" not in html and 'class="more' not in html
+    assert "200 questions · 28 vendors" in html
+
+
 async def test_pages_use_the_trophy_picture_not_the_emoji():
     for path in ("/benchmark", "/benchmark/vendors/sixtyfour"):
         html = (await _get(path)).text
