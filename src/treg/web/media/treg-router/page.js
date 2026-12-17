@@ -708,50 +708,70 @@ function showPlatforms(inputs) {
   }
   function drawChart(row) {
     const points = results(row);
-    const top = points[0].score;
-    const high = Math.min(100, Math.ceil((top + 1) / 5) * 5);
-    const low = Math.floor(Math.max(top - 40, points.at(-1).score) / 5) * 5;
-    const position = (score) => (100 * (Math.max(low, score) - low)) / (high - low);
-    const maxCost = Math.max(...points.map((p) => p.cost)) || 1;
-    for (const key of ["best", "default"])
-      chart.style.setProperty("--" + key, position((row[key] || row.best).score) + "%");
     chart.setAttribute("aria-label", row.task + " by " + row.input);
-    chart.innerHTML = `<div class="study-row study-columns" role="row">
-      <span role="columnheader">Platform</span>
-      <span role="columnheader"><span>Quality score&nbsp;↑ <small>${low}–${high}</small></span><strong id="study-quality"></strong></span>
-      <span role="columnheader"><span>Cost per correct result&nbsp;↓</span><strong id="study-cost"></strong></span>
-    </div>${points
-      .map((p) => {
-        const name = escapeHTML(p.name);
-        const own = Boolean(routes[p.key]) || p.key === "shared";
-        const key = escapeHTML(p.key);
-        const button =
-          p.key === "shared"
-            ? `${mark("Treg")}<span>Treg Router Max<br>Treg Router</span>`
-            : `<button data-compare="${key}" aria-label="${own ? "Select" : "Compare against"} ${name}">${mark(own ? "Treg" : p.key)}<span>${name}</span></button>`;
-        return `<div role="row" class="study-row ${own ? "own" : "rival"}">
-        <span role="rowheader">${button}</span>
-        <span role="cell"><i class="study-score" aria-hidden="true"><i style="left:${position(p.score)}%" class="${p.score < low ? "clipped" : ""}"></i></i>${p.score.toFixed(1)}</span>
-        <span role="cell"><i class="study-bar" aria-hidden="true" style="--width:${(100 * p.cost) / maxCost}%"></i>${cost(p.cost)}</span>
-      </div>`;
-      })
-      .join("")}`;
+    $("study-score-definition").textContent =
+      row.task === "People enrichment" ? "Job title, employer and location score" : "Percent correct minus percent wrong";
+    drawBars($("quality-plot"), points, "score");
+    drawBars(
+      $("cost-plot"),
+      [...points].sort((a, b) => a.cost - b.cost),
+      "cost",
+    );
   }
+
+  function drawBars(plot, points, metric) {
+    const quality = metric === "score";
+    // The net score can fall below zero. Keep a true zero baseline on both charts.
+    const minimum = quality ? Math.min(0, Math.floor(points.at(-1).score / 10) * 10) : 0;
+    const maximum = quality ? 100 : points.at(-1).cost || 1;
+    const scale = 100 / (maximum - minimum);
+    const zero = -minimum * scale;
+    plot.style.setProperty("--zero", zero + "%");
+    plot.innerHTML = points
+      .map((p, index) => {
+        const own = Boolean(routes[p.key]) || p.key === "shared";
+        const name = escapeHTML(p.name);
+        const key = escapeHTML(p.key);
+        const value = p[metric];
+        const height = Math.abs(value) * scale;
+        const label = quality ? p.score.toFixed(1) : cost(p.cost);
+        const logo = mark(own ? "Treg" : p.key);
+        const shared = p.key === "shared";
+        const action = shared ? "Shared result" : own ? "Select route" : "Compare against this vendor";
+        const accessible = `${name}, quality score ${p.score.toFixed(1)}, ${cost(p.cost)} per right result. ${action}`;
+        const inside = quality && height >= 18 && value > 0;
+        const stagger = !quality && index % 2 === 1 && (label.length > 7 || cost(points[index - 1].cost).length > 7);
+        return `<button type="button" class="study-column ${own ? "own" : "rival"}"
+            data-compare="${key}" aria-label="${accessible}" ${shared ? 'aria-disabled="true"' : ""}
+            style="--height:${height}%;--base:${value < 0 ? zero - height : zero}%">
+            <span class="study-fill ${value < 0 ? "negative" : ""}" aria-hidden="true"></span>
+            <span class="study-value ${inside ? "inside" : stagger ? "stagger" : ""}">${label}</span>
+            ${logo}
+            <span class="study-name">${shared ? "Treg Router<br>+ Max" : name}</span>
+            <span class="study-tip ${index < points.length / 2 ? "align-left" : "align-right"}" aria-hidden="true">
+              <b>${logo}${name}</b>
+              <span>Quality score <strong>${p.score.toFixed(1)}</strong></span>
+              <span>Cost per right result <strong>${cost(p.cost)}</strong></span>
+            </span>
+          </button>`;
+      })
+      .join("");
+  }
+
   function highlight() {
     const row = active.selected;
     $("study-route-name").innerHTML = mark("Treg") + routes[strategy];
     $("study-vendor-name").innerHTML = mark(vendor.value) + escapeHTML(vendor.value);
     route.value = strategy;
-    chart.style.setProperty("--guide", `var(--${strategy})`);
     const path = strategy === "default" && row.defaultRoute ? row.defaultRoute : row.route;
     $("study-path").innerHTML =
       `${mark("Treg")}<strong>${row.default ? routes[strategy] : "Shared result"}</strong><span>${escapeHTML(path.join(" → "))}</span>`;
     headline(row);
-    for (const line of chart.querySelectorAll(".study-row:not(.study-columns)")) {
-      const button = line.querySelector("[data-compare]");
-      const selected = !button || button.dataset.compare === (line.classList.contains("own") ? strategy : vendor.value);
-      button?.setAttribute("aria-pressed", selected);
-      line.classList.toggle("chosen", selected);
+    for (const button of chart.querySelectorAll("[data-compare]")) {
+      const key = button.dataset.compare;
+      const selected = key === "shared" || key === strategy || key === vendor.value;
+      button.setAttribute("aria-pressed", selected);
+      button.classList.toggle("chosen", selected);
     }
     $("share-manual").hidden = true;
   }
@@ -805,8 +825,8 @@ function showPlatforms(inputs) {
   };
   vendor.onchange = highlight;
   chart.onclick = (e) => {
-    const button = e.target.closest(".study-row")?.querySelector("[data-compare]");
-    if (!button) return;
+    const button = e.target.closest("[data-compare]");
+    if (!button || button.dataset.compare === "shared") return;
     if (routes[button.dataset.compare]) strategy = button.dataset.compare;
     else vendor.value = button.dataset.compare;
     highlight();
