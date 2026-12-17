@@ -496,7 +496,7 @@ def vendor_body(vendor: str) -> str:
     return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
 <span class="mono">{e(tested)}</span></div></header>
 {hero}
-<h2>Results by test</h2>
+<h2>Best result in each test</h2>
 <div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>
 <p class="mono legend">🏆 1st: the highest net score, alone. \U0001F3C5 Tied 1st: the same top score as another vendor, so they share first place.</p>
 <details class="all"><summary>All inputs and endpoints ({len(res)})</summary>

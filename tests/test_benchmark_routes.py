@@ -215,3 +215,8 @@ async def test_tied_first_carries_the_muted_gold_trophy_on_every_page():
     assert re.search(r'trophy-tied\.png"[^>]*>\s*Tied 1st', vendor)
     home = (await _get("/benchmark")).text
     assert tied in home.split("The leaders, test by test")[1].split('class="boards"')[0]
+
+
+async def test_vendor_table_says_it_shows_the_best_result():
+    html = (await _get("/benchmark/vendors/aiark")).text
+    assert "<h2>Best result in each test</h2>" in html and "Results by test" not in html
