@@ -319,6 +319,7 @@ endpointConnectLabel(e){
       if(!c || !c.type) return null;
       if(c.type==='free') return 0;
       if(c.type==='quota_rows') return null;
+      if(typeof c.display?.value==='number' && typeof c.display_usd==='number') return c.display_usd;
       return typeof c.usd==='number' ? c.usd : null; },
 // An OAuth endpoint you have already connected costs nothing MORE to call — the account is the
     // licence — so a connected own_account row is the free path, and usually the right answer.
@@ -384,7 +385,7 @@ usefulOf(e){ return e.reviews && e.reviews.share ? reviewSummary(e.reviews) : nu
       if(c.type==='free') return 'free';
       // A price table has no scalar value but does have a range (and, for video, a per-second
       // rate); only a truly unpublished number is "credit-priced".
-      if(c.value==null && !(c.table && typeof c.usd==='number')) return 'credit-priced';
+      if(c.value==null && !c.display_unit && !(c.table && typeof c.usd==='number')) return 'credit-priced';
       return this.costLabel(c); },
 // `providers` needs a session. Publicly, "is this a provider treg knows" is answered by the
     // open catalog response instead — otherwise the whole action chain collapses and a signed-out

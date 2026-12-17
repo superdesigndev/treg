@@ -336,7 +336,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "job": None if routed_id else e.get("capability"),
         "upstream": f"{e['method']} {e['path']}" if e.get("method") and e.get("path") and not routed_id else None,
         "price": endpoint_price(body, shown),
-        "native_price": native_amount(cost["value"], cost["currency"])
+        "native_price": native_amount((cost.get("display") or {}).get("value", cost["value"]), cost["currency"])
         if cost.get("currency", "USD") != "USD" and cost.get("value") is not None and cost.get("usd") is not None else None,
         "price_note": cost.get("note"),
         "overflow_price": shown.text(overflow_price(e))

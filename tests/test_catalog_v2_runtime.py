@@ -451,10 +451,12 @@ def test_a_many_valued_count_settles_at_the_hold_when_its_list_is_unreadable(pat
     assert call(ep, answer=answer)[1].actual_micro == actual
 
 
-def test_a_rates_row_is_served_at_its_reserve_max_so_treg_s_key_may_serve_it():
+def test_a_rates_row_is_held_at_its_reserve_max_and_quoted_at_its_display():
     from treg.domain.catalog import store
-    ep = row(price={"rates": {"result": "0.01"}}, reserve={"plugin": "demo.hold", "max": "0.5"})
-    assert store.load().cost_view(ep["cost"], "demo")["usd"] == 0.5
+    ep = row(price={"rates": {"result": "0.01"}, "display": {"unit": "result", "value": "0.01"}},
+             reserve={"plugin": "demo.hold", "max": "0.5"})
+    view = store.load().cost_view(ep["cost"], "demo")
+    assert view["usd"] == 0.5 and store.load().advertised_usd(view) == 0.01
     assert store.load().platform_eligible(ep)
 
 

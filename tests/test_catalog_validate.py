@@ -1560,6 +1560,14 @@ def test_the_v2_cost_checks_refuse_a_unit_without_a_rate_and_a_path_to_no_declar
     assert any(message in error for error in _v2_cost_errors(endpoint_id, **keys))
 
 
+@pytest.mark.parametrize("display,valid", [
+    ({}, False), ({"display": {"unit": "item"}}, False), ({"display": {"unit": "item", "value": "0.01"}}, True),
+])
+def test_a_rates_price_names_one_items_price_so_its_hold_is_never_shown_as_one(display, valid):
+    errors = _v2_cost_errors("contactout.people.contact.batch", price={"rates": {"phone": "0.25"}, **display})
+    assert errors == [] if valid else "price.rates needs display" in errors[0]
+
+
 def test_a_price_may_name_a_credit_rate_declared_unknown_but_never_a_missing_one():
     provenance = {"source": "docs", "source_url": "https://docs.coingecko.com/", "checked": "2026-08-15",
                   "confidence": "documented"}

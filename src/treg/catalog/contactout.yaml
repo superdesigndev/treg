@@ -1286,6 +1286,7 @@ endpoints:
   price:
     rates: {work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
+    display: {unit: profile, value: '0.65'}
     note: Per profile, as a single lookup bills it, once the job finishes - $0.15 when it returns
       a work email, $0.25 when it returns a personal email and $0.25 when it returns a phone, each
       only for a type the request asks for. A profile with nothing found, a failed job and every

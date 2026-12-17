@@ -2017,7 +2017,8 @@ row.
   This refines the settlement order for async rows: step 3 reads the submission's report, so a
   provider that reports its charge only on the terminal answer needs its own declared change.
 - The served `cost` of a `rates` row carries the reserve `max` as its `fallback`, the most one
-  call is held at, so eligibility on treg's key reads a price for it.
+  call is held at, so eligibility on treg's key reads a price for it; `price.display` gives the
+  unit price every page shows instead.
 - `MarketplaceCall.unit_micro` is one `price.value` (a table's fallback) and
   `reported_charge_unit_micro` one frozen credit, as for a row in today's spelling; quotes, the
   access check and the arena price a v2 row through `cost.price` as well.
