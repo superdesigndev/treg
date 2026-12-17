@@ -227,22 +227,113 @@ h3 { font-size: 21px; letter-spacing: -.028em }
 .explain, .legend { display: flex; gap: 8px 22px; align-items: center; flex-wrap: wrap; margin-top: 12px; color: var(--mut); font: 400 14px/1.5 var(--sans) }
 .tro { display: inline-block; vertical-align: -.25em; margin-right: 3px; width: 1.35em; height: 1.35em }
 .boards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; margin-top: 28px }
-.bd { display: flex; flex-direction: column; padding: 23px 20px 18px; position: relative }
-.bd h3 a { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.bd {
+  --edge: 20px; --foot: 54px;
+  display: flex; flex-direction: column; position: relative; isolation: isolate;
+  padding: 23px var(--edge) 0; container-type: inline-size;
+}
 .bd h3 a::after, .tr .go::after, .tbl .vn::after { content: ""; position: absolute; inset: 0; border-radius: inherit }
-.bd h3 svg { width: 18px; height: 18px; color: var(--mut) }
-.input-name { font-size: 14px; margin: 6px 0 2px; color: var(--mut) }
-.podium { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end; gap: 6px; margin-top: auto; padding-top: 26px; position: relative; pointer-events: none }
-.step { display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; pointer-events: auto; border-radius: 8px }
-.step small { font: 500 12.5px/1.3 var(--sans); letter-spacing: -.02em; overflow-wrap: anywhere }
-.step b { display: inline-block; font: 400 19px/1 var(--pixel); margin-top: 5px; letter-spacing: -.015em }
-.blk { width: 100%; border-radius: 9px 9px 4px 4px; background: var(--soft); display: flex; align-items: center; justify-content: center; font: 400 14px var(--mono); color: var(--mut) }
-.p1 .blk { height: 62px; background: var(--mint); color: var(--deep) }
-.p1 b, .step.t b { color: var(--deep) }
-.p2 .blk { height: 44px }
-.p3 .blk { height: 30px }
-.step.t .blk { height: 54px; background: var(--mint) }
-.bridge { position: absolute; left: 0; bottom: 14px; height: 26px; display: flex; align-items: center; justify-content: center; gap: 4px; background: var(--mint); color: var(--deep); font: 400 13px var(--mono); white-space: nowrap }
+.bd h3 a::after { border-radius: 20px }
+.bd h3 svg { position: absolute; right: var(--edge); top: 24px; pointer-events: none }
+.input-name { color: var(--mut); font-size: 14px; line-height: 1.4; margin-top: 6px; padding-right: 36px }
+.podium {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end;
+  gap: 5px; margin-top: auto; padding: 35px 0 20px; pointer-events: none;
+}
+.podium::before {
+  content: ""; position: absolute; z-index: -1; inset: 68px 0 var(--foot);
+  background: radial-gradient(circle,#10875145 .9px,transparent 1.15px) center 4px / 11px 11px;
+  mask-image: radial-gradient(ellipse 45% 35% at 50% 30%, #000, transparent);
+}
+.step {
+  display: flex; grid-area: 1 / 1; z-index: 1; flex-direction: column; align-items: center;
+  pointer-events: auto; text-align: center; border-radius: 10px; min-width: 0;
+}
+.step:nth-child(2) { grid-column: 2 }
+.step:nth-child(3) { grid-column: 3 }
+.tile {
+  display: grid; place-items: center; position: relative; width: 43px; height: 43px; border-radius: 28%;
+  background: linear-gradient(#fff 30%, #f0f0ed); border: 1px solid #d7d8d2;
+  box-shadow: inset 0 1px white, 0 1px 1px #10110f13, 0 4px 6px -3px #10110f21;
+}
+.step img.pl {
+  padding: 10%; background: white; width: 96%; height: 94%; border-radius: inherit;
+  margin-top: -5%; box-shadow: inset 0 -1px #10110f12, 0 1px 2px #10110f0c;
+}
+.p1 .tile { width: 52px; height: 52px; box-shadow: inset 0 1px white, 0 2px 3px -2px #10110f30, 0 7px 14px -5px #18784830 }
+.cup {
+  position: absolute; top: -11px; right: -13px; display: grid; place-items: center; width: 27px; height: 27px;
+  border: 2px solid white; border-radius: 9px; background: #fff9df;
+  box-shadow: 0 0 0 1px #bc830d27, 0 2px 3px #59340025, 0 4px 8px -3px #80520540;
+}
+.cup .tro { margin: 0; width: 20px; height: 20px; object-fit: contain }
+.step small {
+  margin: 11px 0 5px; font: 500 clamp(12px,4.3cqw,14px)/1.25 var(--sans);
+  letter-spacing: -.024em; overflow-wrap: anywhere; text-wrap: balance; max-width: 100%;
+}
+.step b { font: 400 24px/1 var(--pixel); letter-spacing: -.04em }
+.p1 small { font-weight: 550 }
+.p1:not(.t) small { width: max-content; max-width: calc(100% + 8px) }
+.p1 b { font-size: 28px; color: var(--green) }
+
+/* Each riser has a rounded lip, a lit face and a common baseline. */
+.blk {
+  --rim-color: #d9dad4; --face: #f5f5f2; --top: #fafaf7; --bottom: #e8e9e4;
+  position: relative; display: grid; place-items: center; margin-top: 21px;
+  width: 100%; height: 37px; border-radius: 8px;
+  background: linear-gradient(90deg,#10110f08,transparent 7% 93%,#10110f0a),
+    linear-gradient(var(--face),var(--bottom));
+  border: 1px solid var(--rim-color); border-top: 0; color: #5e6157;
+  font: 500 16px/1 var(--mono); letter-spacing: -.04em; text-shadow: 0 1px 0 #fff;
+  box-shadow: inset 0 -1px 3px #10110f0f, inset 0 0 0 1px #ffffffab, 0 4px 6px -3px #10110f28;
+}
+.blk::before {
+  content: ""; position: absolute; height: 16px; inset: -13px -1px auto; border-radius: 9px 9px 5px 5px;
+  transform-origin: bottom; transform: perspective(60px) rotateX(40deg); border: 1px solid var(--rim-color);
+  background: linear-gradient(var(--top),color-mix(in srgb,var(--top),var(--face)));
+  box-shadow: inset 0 1px 2px white, 0 1px #ffffff9c;
+}
+.blk::after {
+  content: ""; position: absolute; inset: auto 8px 4px; height: 5px;
+  background: repeating-linear-gradient(90deg,currentColor 0 1px,white 1px 2px,transparent 2px 4px);
+  opacity: .2; mask-image: linear-gradient(to right,black,transparent 35% 65%,black);
+}
+.p2 .blk { height: 55px }
+.p1 .blk, .bridge {
+  --rim-color: #91c6a9; --top: #edfff4; --face: #d8f7e4; --bottom: #bfe9d1;
+  height: 76px; color: var(--deep); font-size: 20px;
+}
+.p1 .blk::after, .bridge::after { height: 6px; mask-image: none; opacity: .16 }
+.p1:not(.t) .blk span { display: flex; gap: 7px; align-items: center; margin-bottom: 4px }
+.p1:not(.t) .blk span::before, .p1:not(.t) .blk span::after {
+  content: ""; width: 12px; height: 24px; opacity: .72;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 12'%3E%3Cpath fill='%230d8552' d='M2 0h2v2H2v1H1V1h1zM0 3h1v1h1v2H0zm3 0h1v2H3v1H2V4h1zM0 7h2v1h1v1H1V8H0zm3-1h1v2H3zM2 10h2v1h2v1H3v-1H2zm2-2h1v2H4z'/%3E%3C/svg%3E");
+}
+.p1:not(.t) .blk span::after { transform: scaleX(-1) }
+.tie-label { font-size: .8em }
+.step.t .blk { visibility: hidden }
+.bridge {
+  grid-row: 1; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: clamp(12px,4cqw,14px); white-space: nowrap;
+}
+.board-foot, .gap-note { display: flex; align-items: center; height: var(--foot) }
+.board-foot { justify-content: space-between; border-top: 1px dashed #10110f24; gap: 4px }
+.board-foot .mono, .gap-note { font: 400 clamp(11px,3.65cqw,12px)/1.4 var(--mono); letter-spacing: -.025em }
+.compare { display: flex; align-items: center; gap: 6px; color: var(--ink); font: 500 13px var(--sans); letter-spacing: -.015em }
+.gap-note { position: absolute; bottom: 0; left: var(--edge); color: var(--deep); opacity: 0; pointer-events: none }
+.bd:has(.step:focus-visible) .board-foot .mono { opacity: 0 }
+.step:focus-visible .gap-note { opacity: 1 }
+@container (max-width: 295px) {
+  .bd h3 { font-size: 19px }
+  .input-name { font-size: 13px }
+  .step b { font-size: 22px }
+  .p1 b { font-size: 25px }
+  .p1:not(.t) .blk span { gap: 4px }
+  .p1 .blk { font-size: 18px }
+  .step .blk { font-size: 14px }
+  .compare { gap: 4px; font-size: 12px }
+  .board-foot .mono { font-size: 10.5px }
+}
 #how { grid-column: span 2; padding: clamp(24px,2.5vw,36px); border-radius: 20px; background: var(--soft); align-content: center }
 #how h2 { font-size: 26px }
 .steps { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 36px; margin: 24px 0 0; padding: 0; color: var(--mut); font-size: 14px }
@@ -404,7 +495,7 @@ html:has(.share[open]) { overflow: hidden }
   .aw .metric { grid-row: 2; font-size: 13px }
   img.al { --size: 32px }
   .hero h1 { font-size: 4.25vw }
-  .bd { padding: 18px 14px 14px }
+  .bd { --edge: 14px }
   .boards { gap: 12px }
   .tr, .th { grid-template-columns: minmax(0,1fr) 148px 52px 148px 86px }
 }
@@ -413,7 +504,7 @@ html:has(.share[open]) { overflow: hidden }
   .hero { gap: 24px; grid-template-columns: 1.08fr 1fr }
   .hero .lede { font-size: 16px }
   .boards { grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .bd { padding: 20px }
+  .bd { --edge: 18px }
   #how { grid-column: auto; padding: 22px }
   .steps { grid-template-columns: 1fr; gap: 10px; margin-top: 14px; font-size: 13px }
   .steps b { display: inline; font-size: inherit; margin-right: 5px }
@@ -568,7 +659,7 @@ html:has(.share[open]) { overflow: hidden }
   .plat .row { grid-template-columns: minmax(0,1fr) 38px 86px }
   .seg a, .seg.small button { padding-inline: 7px; font-size: 12px }
   .options .seg.small button { padding-inline: 6px }
-  .bd { padding-inline: 13px }
+  .bd { --edge: 13px }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -576,15 +667,33 @@ html:has(.share[open]) { overflow: hidden }
   .jump a:hover, #vendors a:hover, .sh-top .x:hover, .rest summary:hover { background: var(--soft) }
   .btn:hover, .aw:hover, .bd:has(h3 a:hover) { border-color: #10110f40 }
   .btn.dk:hover { background: #2b2c29 }
-  .step:hover small, .round a:hover, .bd h3 a:hover svg, .tr:hover .go, .tbl .row[data-v]:hover .vn { color: var(--deep) }
+  .step:hover small, .round a:hover, .bd:has(h3 a:hover) .compare, .tr:hover .go, .tbl .row[data-v]:hover .vn { color: var(--deep) }
   .tr:hover, .tbl .row[data-v]:hover { background: #f6f8f4 }
-  .step:hover .blk { background: #e8ebe4 }
-  .step.p1:hover .blk, .step.t:hover .blk { background: #d8f1e2 }
+  .bd:has(.step:hover) :is(.board-foot .mono, .step:focus-visible:not(:hover) .gap-note) { opacity: 0 }
+  .step:hover .gap-note { opacity: 1 }
+  .step:hover .blk { filter: brightness(.98) }
 }
 
-/* Feedback stays on controls. Scores never animate or wait for an entrance. */
+/* Keep the data readable throughout the podium entrance. */
 :root { --ease-out: cubic-bezier(.23,1,.32,1) }
+@keyframes raise-step { from { transform: scaleY(.8) } }
+@keyframes lift-vendor { from { translate: 0 var(--lift) } }
+@keyframes pin-cup {
+  from { opacity: 0; transform: scale(.75) rotate(-12deg) }
+  68% { opacity: 1; transform: scale(1.06) rotate(3deg) }
+  to { opacity: 1; transform: none }
+}
 @media (prefers-reduced-motion: no-preference) {
+  .arrived .p3 { --lift: 8px; --delay: 0ms }
+  .arrived .p2 { --lift: 11px; --delay: 55ms }
+  .arrived .p1, .arrived .bridge { --lift: 15px; --delay: 110ms }
+  .arrived .blk { transform-origin: bottom; animation: raise-step 260ms var(--ease-out) var(--delay) backwards }
+  .arrived .step > :is(.tile, small, b) { animation: lift-vendor 260ms var(--ease-out) var(--delay) backwards }
+  .arrived .cup { animation: pin-cup 200ms ease-out 225ms backwards }
+  .bd { transition: border-color 180ms var(--ease-out) }
+  .step .tile, .step .blk { transition: transform 160ms var(--ease-out) }
+  .step:active .tile, .step:active .blk { transform: translateY(2px); transition-duration: 70ms }
+  .board-foot .mono, .gap-note { transition: opacity 130ms var(--ease-out) }
   html.pointer { scroll-behavior: smooth }
   .pointer .seg.small::before { transition: transform 150ms var(--ease-out) }
 }
@@ -605,9 +714,9 @@ html:has(.share[open]) { overflow: hidden }
   .pointer .share[open]::backdrop { opacity: 0 }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .bd h3 svg, .step img, .btn svg:last-child:not(:first-child) { transition: transform 160ms var(--ease-out) }
-  .bd h3 a:hover svg, .btn:hover svg:last-child:not(:first-child) { transform: translateX(18%) }
-  .step:hover img { transform: translateY(-6%) }
+  .compare svg, .btn svg:last-child:not(:first-child) { transition: transform 160ms var(--ease-out) }
+  .bd:has(h3 a:hover) .compare svg, .btn:hover svg:last-child:not(:first-child) { transform: translateX(18%) }
+  .step:hover:not(:active) .tile { transform: translateY(-3px) }
 }
 @media (prefers-reduced-motion: reduce) {
   .pointer :is(.btn,.sh-top .x,.seg button,.seg a):active, .pointer .share { transform: none }

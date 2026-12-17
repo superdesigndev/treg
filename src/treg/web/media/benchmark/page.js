@@ -197,6 +197,19 @@
     observer.observe(exam);
   }
 
+  // Each podium rises once. The scores and links are usable from the first frame.
+  const podiums = document.querySelectorAll('.podium');
+  if (podiums.length && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    const reveal = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('arrived');
+        reveal.unobserve(entry.target);
+      }
+    }, { threshold: .18 });
+    podiums.forEach(podium => reveal.observe(podium));
+  }
+
   const jump = document.querySelector('.jump');
   const finder = document.querySelector('.finder');
   const list = finder?.querySelector('#vendors');

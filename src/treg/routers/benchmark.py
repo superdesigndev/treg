@@ -190,7 +190,7 @@ def _crumbs(trail: list[tuple[str, str]]) -> dict:
 # ---------------------------------------------------------------- overview
 
 # The illustrations use a 24px grid and share the envelope's registration spark.
-_EXAMPLE_ICONS = {
+_TEST_ICONS = {
     "work-email": """  <path fill="#cef1d9" d="M1 7h18v14H1z"/>
   <path fill="#fff" d="M2 8h16v2h-3v2h-3v2H8v-2H5v-2H2z"/>
   <path fill="#80cea1" d="M2 19h16v2H2zM3 17h2v2H3zm2-2h2v2H5zm8 0h2v2h-2zm2 2h2v2h-2z"/>
@@ -246,16 +246,20 @@ _EXAMPLES = {
 }
 
 
+def _test_icon(slug: str, size: int) -> str:
+    return f"""<svg viewBox="0 0 24 24" width="{size}" height="{size}" aria-hidden="true" shape-rendering="crispEdges">
+      {_TEST_ICONS[slug]}
+      <path class="spark" fill="#118453" d="M18 0h2v3h1v1h3v2h-3v1h-1v3h-2V7h-1V6h-3V4h3V3h1z"/>
+    </svg>"""
+
+
 def _grading_example() -> str:
     # Stack the prompts so the longest one sets the height even on narrow screens.
     prompts, steps = [], []
     for i, (slug, (question, *groups)) in enumerate(_EXAMPLES.items()):
         name = "Personal email" if slug == "personal-email" else bp.board(slug).name
         prompts.append(f"""<div class="question" data-groups="{e(json.dumps(groups))}" aria-hidden="{'true' if i else 'false'}">
-          <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" shape-rendering="crispEdges">
-            {_EXAMPLE_ICONS[slug]}
-            <path class="spark" fill="#118453" d="M18 0h2v3h1v1h3v2h-3v1h-1v3h-2V7h-1V6h-3V4h3V3h1z"/>
-          </svg>
+          {_test_icon(slug, 44)}
           <div><span class="mono">Example · {e(name)}</span><strong>{e(question)}</strong></div>
         </div>""")
         steps.append(f'<button class="example-step" aria-label="Show {e(name)} example" '
@@ -327,29 +331,59 @@ def _trophies(html: str) -> str:
     return html.replace("\U0001F3C6", _TROPHY).replace(_SHARED, _TIED_TROPHY)
 
 
+def _podium_step(top: list[bp.Row], i: int) -> str:
+    row = top[i]
+    name = bp.name(row.vendor)
+    rank = row.rank_num or i + 1
+    shared = rank == 1 and row.joint
+    place = bp.ordinal(rank)
+    label = f"Tied {place}" if row.joint else place
+    # Use the displayed precision for both the gap and the rank.
+    if shared:
+        margin = "Same top score"
+        place = ""  # One label bridges the winners.
+    elif len(top) == 1:
+        margin = "Only vendor tested"
+    else:
+        other = top[1] if i == 0 else row
+        delta = round(top[0].net, 1) - round(other.net, 1)
+        points = f"{delta:.1f} {'point' if round(delta, 1) == 1 else 'points'}"
+        margin = f"Leads by {points}" if i == 0 else f"{points} behind 1st"
+        if row.joint:
+            place = f'<span class="tie-label">Tied </span>{place}'
+    award = ""
+    if rank == 1 and not shared:
+        award = ('<picture class="cup"><source type="image/svg+xml" srcset="/media/benchmark/podium-cup.svg">'
+                 f'{_TROPHY}</picture>')
+    return f"""<a class="step{' t' if shared else ''} p{rank}" href="/benchmark/vendors/{e(row.vendor)}"
+        aria-label="{e(name)}, {label}, {row.net:.1f} net. {margin}">
+      <span class="tile">{_logo(row.vendor, 'pl')}{award}</span>
+      <small>{e(name)}</small><b>{row.net:.1f}</b>
+      <span class="blk"><span>{place}</span></span>
+      <span class="gap-note" aria-hidden="true">{margin}</span>
+    </a>"""
+
+
 def _podium(slug: str) -> str:
     b = bp.board(slug)
-    top = bp.best_rows(b)[:3]
-    order = [1, 0, 2] if len(top) == 3 else list(range(len(top)))
-    labels = [_place(b, r).removesuffix(f" of {len(bp.best_rows(b))} vendors").removeprefix(f"{_SHARED} ")
-              for r in top]
-    steps = "".join(
-        f'<a class="step{" t" if labels[i] == bp.TIED else ""} p{i + 1}" href="/benchmark/vendors/{e(top[i].vendor)}"'
-        f'{f" aria-label=\"{e(bp.name(top[i].vendor))}, {top[i].net:.1f}, tied for 1st place\"" if labels[i] == bp.TIED else ""}>'
-        f'{_logo(top[i].vendor, "pl")}<small>{e(bp.name(top[i].vendor))}<br><b>{top[i].net:.1f}</b></small>'
-        f'<span class="blk">{"" if labels[i] == bp.TIED else e(labels[i])}</span></a>'
-        for i in order)
-    tied = labels.count(bp.TIED)
+    rows = bp.best_rows(b)
+    top = rows[:3]
+    order = [1, 0, 2] if len(top) == 3 else range(len(top))
+    steps = "".join(_podium_step(top, i) for i in order)
+    tied = sum(r.rank_num == 1 and r.joint for r in top)
     if tied > 1:
-        width = "100%" if tied == 3 else "calc((100% - 12px) * 2 / 3 + 6px)"
-        steps += (f'<span class="bridge" style="width:{width}">Tied for '
+        steps += (f'<span class="bridge blk" style="grid-column:1/span {tied}">'
                   '<img class="tro" src="/media/benchmark/trophy-tied.png" width="18" height="18" alt="">'
-                  ' 1st place</span>')
-    count = len(bp.best_rows(b))
-    return (f'<article class="bd"><h3><a href="/benchmark/{slug}">{e(b.name)}{_ARROW}</a></h3>'
-            f'<span class="input-name">{e(b.input_label)}</span>'
-            f'<span class="mono">{b.cases or 0:,} questions · {count} vendors</span>'
-            f'<div class="podium">{steps}</div></article>')
+                  'Tied for 1st place</span>')
+    return f"""<article class="bd">
+      <h3><a href="/benchmark/{slug}">{e(b.name)}{_test_icon(slug, 32)}</a></h3>
+      <span class="input-name">{e(b.input_label)}</span>
+      <div class="podium">{steps}</div>
+      <div class="board-foot">
+        <span class="mono">{b.cases or 0:,} questions · {len(rows)} vendors</span>
+        <span class="compare" aria-hidden="true">Rankings {_ARROW}</span>
+      </div>
+    </article>"""
 
 
 def _vendor_finder() -> str:
