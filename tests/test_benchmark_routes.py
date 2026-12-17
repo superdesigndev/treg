@@ -180,4 +180,10 @@ async def test_home_podiums_say_places_in_words():
     phone = next(p for p in pods if "surfe" in p)
     assert phone.count("Tied 1st") == 3 and phone.count('class="step t ') == 3
     work = next(p for p in pods if "anymailfinder" in p)
-    assert "🏆 1st" in work and ">2nd<" in work and ">3rd<" in work
+    assert work.count('src="/media/benchmark/trophy.png"') == 1 and ">2nd<" in work and ">3rd<" in work
+
+
+async def test_pages_use_the_trophy_picture_not_the_emoji():
+    for path in ("/benchmark", "/benchmark/vendors/sixtyfour"):
+        html = (await _get(path)).text
+        assert "\U0001F3C6" not in html and 'src="/media/benchmark/trophy.png"' in html

@@ -198,3 +198,4 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .tr .matrix{justify-self:end}.th span:last-child{text-align:right}
+.tro{display:inline-block;vertical-align:-3px;margin-right:2px}

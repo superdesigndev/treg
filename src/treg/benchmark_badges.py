@@ -22,9 +22,7 @@ DARK = {"bg": "#101010", "edge": "#101010", "ink": "#ffffff", "mut": "#a7aea9", 
         "right": "#3ddc97", "wrong": "#ff6b5e", "none": "#2a2d2b", "mark_bg": "#ffffff", "mark_fg": "#101010"}
 
 
-# Only a vendor first alone (outside the margin of error) gets the gold trophy.
-GOLD = "#e3a812"
-TROPHY = ["#.#####.#", "#.#####.#", ".#######.", "..#####..", "...###...", "....#....", "...###...", "..#####.."]
+TROPHIES = {"gold": "trophy.png", "tied": "trophy-grey.png"}
 
 # A 5x7 pixel face for the headline: one string per row, "#" is a lit pixel.
 GLYPHS = {
@@ -115,17 +113,22 @@ def _headline(badge: bp.Badge) -> tuple[str, str]:
     return badge.headline, "net score"
 
 
-def _trophy_colour(badge: bp.Badge | None, c: dict) -> str | None:
-    """Gold for a vendor first alone; the text colour for one tied for first; none otherwise."""
+def _trophy_kind(badge: bp.Badge | None) -> str | None:
+    """Gold for a vendor first alone (outside the margin of error); grey for one tied for first."""
     if badge is None or badge.kind != "rank":
         return None
-    return GOLD if badge.headline == bp.WIN else c["ink"] if badge.headline == bp.TIED else None
+    return "gold" if badge.headline == bp.WIN else "tied" if badge.headline == bp.TIED else None
 
 
-def _trophy(x: float, y: float, s: float, fill: str) -> str:
-    cells = "".join(f'<rect x="{x + c * s:.1f}" y="{y + r * s:.1f}" width="{s}" height="{s}"/>'
-                    for r, line in enumerate(TROPHY) for c, px in enumerate(line) if px == "#")
-    return f'<g class="trophy" fill="{fill}" shape-rendering="crispEdges">{cells}</g>'
+@lru_cache(maxsize=2)
+def _trophy_uri(kind: str) -> str:
+    data = (Path(__file__).parent / "web" / "media" / "benchmark" / TROPHIES[kind]).read_bytes()
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+def _trophy(x: float, y: float, size: float, kind: str) -> str:
+    return (f'<image class="trophy {kind}" x="{x:.1f}" y="{y:.1f}" width="{size}" height="{size}" '
+            f'href="{_trophy_uri(kind)}"/>')
 
 
 def _text_width(text: str, size: float) -> float:
@@ -163,12 +166,12 @@ def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
         parts.append("</svg>")
         return "".join(parts)
     big, under = _headline(badge)
-    trophy = _trophy_colour(badge, c)
-    icon = 9 * 2.8 + 6 if trophy else 0
+    trophy = _trophy_kind(badge)
+    icon = 28 + 4 if trophy else 0
     scale = 3.4 if icon + pixel_width(big, 3.4) <= pw - 20 else (pw - 20 - icon) / max(1, pixel_width(big, 1))
     x = (pw - icon - pixel_width(big, scale)) / 2
     if trophy:
-        parts.append(_trophy(x, 28, 2.8, trophy))
+        parts.append(_trophy(x, 23, 28, trophy))
     parts.append(pixel_text(big, x + icon, 27, scale, c["head"]))
     parts.append(f'<text x="{pw / 2}" y="74" text-anchor="middle" font-family="{SANS}" font-size="10.5" font-weight="600" '
                  f'fill="{c["ink"]}">{esc(under)}</text>')
@@ -187,10 +190,10 @@ def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
     inv = DARK if c is LIGHT else LIGHT
     left = "treg benchmark"
     right = "independent tests of data APIs" if badge is None else f"{bp.claim(badge)} · {bp.badge_month(badge)}"
-    trophy = _trophy_colour(badge, c)
+    trophy = _trophy_kind(badge)
     h = 34
     lw = 34 + len(left) * 8.4 + 12
-    icon = 24 if trophy else 0
+    icon = 27 if trophy else 0
     rw = _text_width(right, 15) * 1.02 + 24 + icon
     w = round(lw + rw)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">'
@@ -199,6 +202,6 @@ def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
             f'<path d="M8 .5H{lw:.1f}V{h - .5}H8A7.5 7.5 0 0 1 .5 {h - 8}V8A7.5 7.5 0 0 1 8 .5Z" fill="{inv["bg"]}"/>'
             + _mark(9, 7, 20, inv["mark_bg"], inv["mark_fg"])
             + f'<text x="36" y="22" font-family="{MONO}" font-size="14" fill="{inv["ink"]}">{left}</text>'
-            + (_trophy(lw + 12, 9.2, 2.0, trophy) if trophy else "")
+            + (_trophy(lw + 11, 6, 22, trophy) if trophy else "")
             + f'<text x="{lw + 12 + icon:.1f}" y="22.5" font-family="{SANS}" font-size="15" font-weight="600" fill="{c["ink"]}">'
             f"{esc(right)}</text></svg>")

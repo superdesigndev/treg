@@ -174,6 +174,14 @@ _EXAMPLE = [("A", "maya.ortiz@northwind.io", "ok", "right"),
             ("E", "maya.ortiz@northwind.io", "ok", "right")]
 
 
+_TROPHY = '<img class="tro" src="/media/benchmark/trophy.png" width="20" height="20" alt="">'
+
+
+def _trophies(html: str) -> str:
+    """Our own trophy picture in place of the emoji, which every device draws its own way."""
+    return html.replace("\U0001F3C6", _TROPHY)
+
+
 def _podium(slug: str) -> str:
     b = bp.board(slug)
     top = bp.best_rows(b)[:3]
@@ -509,7 +517,7 @@ def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
                    {"@type": "ListItem", "position": i, "name": bp.board(s).name, "url": f"{base}/benchmark/{s}"}
                    for i, s in enumerate(bp.BOARDS, 1)]}},
               _crumbs([("treg", "/"), ("Benchmark", "/benchmark")])]
-        return _shell(title=title[:65], description=desc, path="/benchmark", body=home_body(), ld=ld, ref="benchmark")
+        return _shell(title=title[:65], description=desc, path="/benchmark", body=_trophies(home_body()), ld=ld, ref="benchmark")
     if kind == "board":
         brd = bp.board(a, b or None)
         if brd is None:
@@ -538,7 +546,7 @@ def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
         ld = [{"@context": "https://schema.org", "@type": "ProfilePage", "name": title, "url": base + path,
                "about": {"@type": "Organization", "name": n}, "dateModified": bp.built()},
               _crumbs([("treg", "/"), ("Benchmark", "/benchmark"), (n, path)])]
-        return _shell(title=title[:65], description=desc, path=path, body=vendor_body(a), ld=ld,
+        return _shell(title=title[:65], description=desc, path=path, body=_trophies(vendor_body(a)), ld=ld,
                       ref=f"benchmark-vendor-{a}")
     return None
 

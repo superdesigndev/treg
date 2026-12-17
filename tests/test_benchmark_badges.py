@@ -30,7 +30,7 @@ def test_card_is_a_short_ribbon_without_answer_grid():
 
 def test_vendor_logo_has_round_corners():
     root = _parse(bb.card_svg(bp.badge_for("anymailfinder", "work-email")))
-    image = next(root.iter(f"{NS}image"))
+    image = next(e for e in root.iter(f"{NS}image") if not (e.get("class") or "").startswith("trophy"))
     clip = image.get("clip-path")
     assert clip and next(root.iter(f"{NS}clipPath")).find(f"{NS}rect").get("rx")
 
@@ -77,25 +77,32 @@ def test_only_the_winner_gets_the_trophy_on_a_plain_card():
     clear = bp.badge_for("anymailfinder", "work-email")
     tied = bp.badge_for("surfe", "phone")
     for theme, c in (("light", bb.LIGHT), ("dark", bb.DARK)):
-        assert _bg(bb.card_svg(clear, theme)) == c["bg"]
-        assert bb.GOLD in bb.card_svg(clear, theme) and bb.GOLD in bb.strip_svg(clear, theme)
-        assert bb.GOLD not in bb.card_svg(tied, theme) and bb.GOLD not in bb.strip_svg(tied, theme)
+        assert _bg(bb.card_svg(clear, theme)) == c["bg"] == _bg(bb.card_svg(tied, theme))
+        assert _trophy_kind(bb.card_svg(clear, theme)) == "gold" == _trophy_kind(bb.strip_svg(clear, theme))
 
 
-def _trophy_fill(svg: str) -> str | None:
-    g = next((e for e in _parse(svg).iter(f"{NS}g") if e.get("class") == "trophy"), None)
-    return None if g is None else g.get("fill")
+def _trophy_kind(svg: str) -> str | None:
+    pic = next((e for e in _parse(svg).iter(f"{NS}image") if (e.get("class") or "").startswith("trophy")), None)
+    if pic is None:
+        return None
+    assert pic.get("href").startswith("data:image/png;base64,")
+    return pic.get("class").split()[1]
 
 
-def test_trophy_is_gold_alone_and_ink_when_tied():
+def test_trophy_is_gold_alone_and_grey_when_tied():
     clear = bp.badge_for("anymailfinder", "work-email")
     tied = bp.badge_for("surfe", "phone")
     second = bp.badge_for("sixtyfour", "people-search", "search-description")
-    for theme, c in (("light", bb.LIGHT), ("dark", bb.DARK)):
+    for theme in ("light", "dark"):
         for draw in (bb.card_svg, bb.strip_svg):
-            assert _trophy_fill(draw(clear, theme)) == bb.GOLD
-            assert _trophy_fill(draw(tied, theme)) == c["ink"]
-            assert _trophy_fill(draw(second, theme)) is None
+            assert _trophy_kind(draw(clear, theme)) == "gold"
+            assert _trophy_kind(draw(tied, theme)) == "tied"
+            assert _trophy_kind(draw(second, theme)) is None
+
+
+def test_trophy_pictures_stay_small():
+    for kind in ("gold", "tied"):
+        assert len(bb._trophy_uri(kind)) < 5000
 
 
 def test_card_names_the_input_its_count_is_for():
