@@ -1762,7 +1762,7 @@ session the hold is then written on, so a database that cannot answer them canno
 either. A holdless $0 call (`_holdless_reserve`) is the exception: it spends nothing, so it is
 admitted and logged as `limit_check_unavailable_admitted`.
 
-`budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
+`budget_policy.effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
 through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `GET`
 (`platform_default_micro` beside it). Nothing is clamped.
@@ -2017,7 +2017,8 @@ row.
   This refines the settlement order for async rows: step 3 reads the submission's report, so a
   provider that reports its charge only on the terminal answer needs its own declared change.
 - The served `cost` of a `rates` row carries the reserve `max` as its `fallback`, the most one
-  call is held at, so eligibility on treg's key reads a price for it.
+  call is held at, so eligibility on treg's key reads a price for it; `price.display` gives the
+  unit price every page shows instead.
 - `MarketplaceCall.unit_micro` is one `price.value` (a table's fallback) and
   `reported_charge_unit_micro` one frozen credit, as for a row in today's spelling; quotes, the
   access check and the arena price a v2 row through `cost.price` as well.
@@ -2335,7 +2336,9 @@ ceiling it moves no money.
 
 With a `ceiling_param` declared (AGENTS.md non-negotiable 4), the appended USD figure is the largest
 provider charge that still settles within the ceiling after `with_margin` (which rounds up); at margin
-0 it is the ceiling. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
+0 it is the ceiling. A row whose rule says `value: hold` sends the raw amount its hold covers even
+when the caller sent no ceiling, so where the provider enforces it the settle cannot exceed the
+hold; the reserve, the settle and the release are unchanged. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
 routed waterfall treats as a failed attempt. For every other provider the ceiling is a
 pre-reservation guard only: provider-reported settlement can still exceed the estimate it checked.
 

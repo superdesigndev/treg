@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
-from .. import policy
+from .. import call_variant, policy
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from .call import sponsored as sponsored_call
@@ -65,6 +65,22 @@ def is_sponsored(endpoint: dict) -> bool:
     return offered() and bool(pools_of(endpoint))
 
 
+def priced_at_zero(endpoint: dict) -> bool:
+    """Whether `:free` on `endpoint` is served here, uncounted, because the catalog already prices it at
+    $0 (a routed one: some of its children, and only those are asked). One a pool opens stays sponsored."""
+    return (catalog_store.zero_price(endpoint) or bool(catalog_store.zero_price_children(endpoint))) \
+        and not is_sponsored(endpoint)
+
+
+def as_route(endpoint_id: str, variant: str | None) -> bool:
+    """Whether a call of `<endpoint_id>:<variant>` stays on this service as `X-Treg-Route: <variant>`
+    rather than going to the sponsored service."""
+    if variant != call_variant.SPONSORED:
+        return call_variant.is_route(variant)
+    endpoint = catalog_store.load().by_id.get(endpoint_id)
+    return endpoint is not None and priced_at_zero(endpoint)
+
+
 def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.PoolBalance] | None = None) -> dict:
     """`{left, limit, sponsored_by}` for a row its `pools` pay for: the calls left and the limit
     summed over them (None unless `balances` has numbers for every one), and the sponsor when one
@@ -86,6 +102,15 @@ def used_up(offer: dict) -> bool:
 def not_offered_hint(endpoint_id: str) -> str:
     return (f"{endpoint_id} is not offered with :free on this deployment for this request. "
             f"Call {endpoint_id} without :free at its listed price.")
+
+
+def zero_price_hint(endpoint: dict) -> str:
+    """What `:free` does on an endpoint `priced_at_zero`."""
+    called = call_variant.spell(endpoint["id"], call_variant.SPONSORED)
+    if children := catalog_store.zero_price_children(endpoint):
+        return (f"{called} asks only its tools priced at $0 ({', '.join(children)}) and is never charged; "
+                f"{endpoint['id']} asks the paid ones too.")
+    return f"{endpoint['id']} is priced at $0, so {called} is never charged and has no daily limit of its own."
 
 
 def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.SponsorBalanceContext:

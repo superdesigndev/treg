@@ -110,22 +110,24 @@ class PostgresEndpointObservationReader:
                        EndpointDayStat.free_misses, EndpointDayStat.latency_seen,
                        EndpointDayStat.terminal_reconciled,
                        cast(EndpointDayStat.latency_sample, Text).label("latency_sample"))
-                .where(EndpointDayStat.endpoint_id.in_(ids), EndpointDayStat.day >= window))).all()
+                .where(EndpointDayStat.endpoint_id.in_(cat.recorded_as(ids)), EndpointDayStat.day >= window))).all()
             overdue = (await db.execute(
                 select(EndpointStatDirty.endpoint_id, EndpointStatDirty.day).where(
-                    EndpointStatDirty.endpoint_id.in_(mutable_async_ids),
+                    EndpointStatDirty.endpoint_id.in_(cat.recorded_as(mutable_async_ids)),
                     EndpointStatDirty.day >= window, EndpointStatDirty.queued_at < cutoff)
             )).all() if mutable_async_ids else []
         # `observed_from` on an entry drops the days before it: the provider replaced the service,
         # and those calls measured the old one.
-        rows = [row for row in rows if row.day >= since.get(row.endpoint_id, "")]
-        unavailable = {row.endpoint_id for row in rows
-                       if row.endpoint_id in mutable_async_ids and not row.terminal_reconciled}
-        unavailable.update(endpoint_id for endpoint_id, day in overdue if day >= since[endpoint_id])
-        rows = [row for row in rows if row.endpoint_id not in unavailable]
+        folded = [(cat.id_of(row.endpoint_id), row) for row in rows]
+        folded = [(endpoint_id, row) for endpoint_id, row in folded if row.day >= since.get(endpoint_id, "")]
+        unavailable = {endpoint_id for endpoint_id, row in folded
+                       if endpoint_id in mutable_async_ids and not row.terminal_reconciled}
+        late = [(cat.id_of(recorded), day) for recorded, day in overdue]
+        unavailable.update(endpoint_id for endpoint_id, day in late if day >= since[endpoint_id])
+        folded = [(endpoint_id, row) for endpoint_id, row in folded if endpoint_id not in unavailable]
         # A full window is millions of samples: on the loop it stalls every request in the process.
         completed = await asyncio.to_thread(
-            _publish, [i for i in ids if i not in unavailable], rows, per_success)
+            _publish, [i for i in ids if i not in unavailable], folded, per_success)
         if unavailable:
             raise EndpointObservationUnavailable(completed)
         return completed
@@ -166,13 +168,13 @@ async def _require_current_fold(db: AsyncSession, cutoff) -> None:
         raise EndpointObservationUnavailable()
 
 
-def _publish(ids: list[str], rows: list, per_success: set[str]) -> stats.ObservationSnapshot:
-    tallies = stats.merged((row.endpoint_id, stats.Tally(
+def _publish(ids: list[str], folded: list[tuple], per_success: set[str]) -> stats.ObservationSnapshot:
+    tallies = stats.merged((endpoint_id, stats.Tally(
         n=row.n, ok=row.ok, bad=row.bad, fallback_ok=row.fallback_ok,
         fallback_bad=row.fallback_bad, last_ok=row.last_ok_at, hits=row.hits,
         hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
         latency_seen=row.latency_seen, latencies=_samples(row.latency_sample),
-    )) for row in rows)
+    )) for endpoint_id, row in folded)
     return stats.publish(ids, tallies, per_success=per_success)
 
 

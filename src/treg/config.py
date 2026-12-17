@@ -703,7 +703,6 @@ class Settings(BaseSettings):
     platform_key_seranking: str = ""
     platform_key_trykitt: str = ""  # x-api-key; credits.jobCredits reports USD
     platform_key_contactout: str = ""  # raw API token; injected into the token header
-    platform_key_contactout_hashed: str = ""  # raw API token; ContactOut's hashed emails, its own account
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
     platform_key_airscale: str = ""  # Bearer; monthly plan credits, charged per found contact, free POST /credits
@@ -770,6 +769,7 @@ class Settings(BaseSettings):
     platform_key_branddev: str = ""       # Bearer key
     platform_key_icypeas: str = ""        # raw key (Authorization, no Bearer)
     platform_key_leadsforge: str = ""     # Bearer key
+    platform_key_firmable: str = ""       # Bearer key
     platform_key_fiber_ai: str = ""       # Fiber AI key (x-api-key header, sk_live_…)
     platform_key_tomba: str = ""          # the API key (ta_…); X-Tomba-Key header
     platform_key_tomba_secret: str = ""   # the API secret (ts_…); X-Tomba-Secret — BOTH must be set
@@ -1073,6 +1073,8 @@ class Settings(BaseSettings):
     archive_mode: str = "off"
     archive_body_write: Literal["db", "both", "r2"] = "db"
     archive_change_observation_enabled: bool = True
+    archive_change_observation_percent: float = Field(default=10.0, ge=0, le=100)
+    archive_body_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     archive_body_read_lookup: Literal["db", "r2-first"] = "db"
     archive_body_read_result: Literal["db", "r2-first"] = "db"
     archive_body_read_terminal: Literal["db", "r2-first"] = "db"
@@ -1472,6 +1474,18 @@ class Settings(BaseSettings):
     cli_binary_install_percent: int = Field(default=0, ge=0, le=100)
     # The share of Python CLIs `/install.sh` moves to the binary when it runs over one (`treg update`).
     cli_binary_migrate_percent: int = Field(default=0, ge=0, le=100)
+    # The share of successful `call` commands `/cli/events` relays (docs/context/interface/cli-binary.md).
+    cli_call_event_sample_percent: float = Field(default=10.0, ge=0, le=100)
+    # `tool_called` events sent to PostHog in full per user and UTC day, and per session after each
+    # search; the rest are sent at this percent (docs/context/architecture/data-model.md, "Call sampling").
+    tool_called_full_limit: int = Field(default=100, ge=0)
+    tool_called_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of routine review and feedback `hint_attached` and rendered `mcp_hint_rendered` events sent.
+    hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of `mcp_tools_list_served` events sent.
+    mcp_tools_list_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
+    mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both

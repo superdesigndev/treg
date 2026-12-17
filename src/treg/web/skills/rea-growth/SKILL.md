@@ -81,7 +81,7 @@ user pick.
 - `dataforseo.x.dataforseo-labs-google-historical-rank-overview-live`
   [{"target":"TARGET","location_code":2840,"language_code":"en","date_from":<24 months ago>}] →
   monthly organic + paid traffic estimate.
-- Traffic by channel: `akta.x.website-traffic` {"company":"TARGET"} needs the team's own Akta key;
+- Traffic by channel: `akta.website-traffic` {"company":"TARGET"} needs the team's own Akta key;
   without one, say "unavailable" and use the organic vs paid split above.
 - Mark the inflection (largest sustained step up). Line up step 2's launches, funding and the
   first-seen dates of ad pixels against it.

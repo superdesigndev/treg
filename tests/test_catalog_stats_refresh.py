@@ -607,3 +607,21 @@ async def test_fold_and_live_agree_on_first_choice_vs_fallback_calls(clients):
     bucket = await _bucket(EP)
     assert bucket.ok == 7 and bucket.fallback_ok == 1
     assert bucket.bad == 7 and bucket.fallback_bad == 6
+
+
+async def test_renamed_endpoint_keeps_first_choice_counts_from_its_former_id(clients, monkeypatch):
+    from treg.domain.catalog import store
+    former = "some.former.id"
+    monkeypatch.setitem(store.load().id_aliases, former, EP)
+    old = timedelta(days=2)
+    for _ in range(5):
+        await _record(EP, 200, ago=old)
+    await _record(former, 500, ago=old, routed_fallback=False)
+    await _record(former, 200, ago=old, routed_fallback=True)
+    await _record(former, 502, ago=old, call_ref="legacy:r1")
+
+    assert (await catalog_stats.refresh(session_maker, now=_now()))["caught_up"]
+    folded = await PostgresEndpointObservationReader(session_maker).get_many([EP])
+    assert folded[EP]["samples"] == 8
+    assert folded[EP]["decided"] == 6
+    assert folded[EP]["ok_rate"] == round(5 / 6, 4)

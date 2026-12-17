@@ -22,7 +22,7 @@ class UsagePolicyError(Exception):
         self.detail = detail
 
 
-def _day_start_utc() -> datetime:
+def day_start_utc() -> datetime:
     """Midnight (00:00) of the current UTC day, naive — matches how *Record.created_at is stored."""
     return utcnow_naive().replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -36,7 +36,7 @@ async def count_today(db: AsyncSession, org_id: int | None, user_email: str) -> 
     read the usage rollup. Two range COUNTs over `(org_id, user_email, created_at)` - O(this
     member's rows today), too slow for a page a busy member reloads.
     """
-    since = _day_start_utc()
+    since = day_start_utc()
     calls = (await db.execute(select(func.count()).select_from(CallRecord).where(
         CallRecord.org_id == org_id, CallRecord.user_email == user_email, CallRecord.created_at >= since,
     ))).scalar_one()

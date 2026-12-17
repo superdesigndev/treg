@@ -1340,6 +1340,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "legacy_treg_router_page",
+    "path": "/treg-router"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "treg_router_page",
+    "path": "/smart-router"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "people_search_page",
     "path": "/people-search"
   },
@@ -1378,6 +1396,15 @@
     ],
     "name": "local_business_page",
     "path": "/local-business"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "company_api_page",
+    "path": "/company-api"
   },
   {
     "kind": "APIRoute",
@@ -1565,6 +1592,15 @@
     ],
     "name": "blog_jobspipe_and_treg",
     "path": "/blog/jobspipe-and-treg"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "blog_job_hunt_agent",
+    "path": "/blog/job-hunt-agent"
   },
   {
     "kind": "APIRoute",

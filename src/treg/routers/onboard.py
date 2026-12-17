@@ -8,7 +8,7 @@ from ..application import signup as signup_use_cases
 from ..application.onboard import first_run
 from ..domain.identity.access import (
     Caller,
-    _require_can_register,
+    require_can_register,
     require_identity,
     require_member,
 )
@@ -120,7 +120,7 @@ async def onboard_seed_tool(
 ) -> dict:
     """Pre-seed the working `echo` tool into the caller's active team so the no-key call in the
     dashboard onboarding just works (the user builds the team + invites by hand; the tool is on us)."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await onboard_use_cases.seed_tool(
             org_id=caller.org_id, owner_email=caller.email)

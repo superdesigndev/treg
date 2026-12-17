@@ -188,12 +188,14 @@ sponsored call still sees `org_has_paid` false. A sponsored call is never asked 
 rule that must hold on both runs in `sponsor_admission` too.
 
 **Scope** (`domain/catalog/sponsored.py`). An endpoint can be opened only when treg's own rule admits
-it: synchronous, not routed, a provider without a trial pool, and a price fixed before the call is
-made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, and no cost key beyond
-`_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage meter or modifier) and no
-`display.variable`. The rule keeps the deployment's spend per call known in advance, so a sponsor
-can budget by the public price. A charge above it is logged (`event=sponsored_charged_above_price`)
-and passed to `sponsor_finish` via `cost_micro` so extensions that accept it can reconcile the overrun.
+it: synchronous, not routed, not priced at $0 (`:free` serves that without a pool, "Forwarding"), and of
+a provider without a trial pool. Its price may depend on the
+request or the answer, so the price of one call is not bounded by this rule: `estimate_micro` is what
+a paid call of the same request would hold (`MarketplaceCall.held_micro`: a price per row times the
+rows asked for, never below the row's declared worst case), and an extension that opens such an
+endpoint must refuse a request whose estimate is more than it will pay for one call. The settled cost
+can be lower, or above it when the provider charges more than the hold covers: that is logged
+(`event=sponsored_charged_above_price`), and `sponsor_finish` gets the real figure as `cost_micro`.
 A sponsored call must also be able to reach it (`call.sponsored.unservable`): its method is one the sponsored service routes (`METHODS`, GET and
 POST), and the catalog lets the call path serve it on treg's own key
 (`call.resolve.sponsored_refusal`): no authorization method of the team's own (OAuth), a provider
@@ -226,8 +228,8 @@ differences, and the paid path is untouched:
   (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
   catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
   normal price.
-- Resolution goes straight to the platform tier: no tool or secret read, no anonymous offer, and no
-  overflow aggregator. The team's capability pins apply from the `SponsoredCall`, with the same 403
+- Resolution goes straight to the platform tier: no tool or secret read and no overflow aggregator. Only
+  a keyless row priced at $0 is served with no key. The team's capability pins apply from the `SponsoredCall`, with the same 403
   `capability_pinned`; when the pinned endpoint is itself sponsored, the refusal says to call it with
   `:free`. The capacity state and lock apply as on a paid call; an
   endpoint with no platform key to serve it answers 503 `sponsored_unavailable`.
@@ -250,8 +252,8 @@ differences, and the paid path is untouched:
   Nothing else can stretch a call: it uses one of treg's accounts, picked before the relay, and never
   fails over to another.
 - A routed endpoint (`treg.<job>:free`) routes only among `sponsored.routed_children`: its children a
-  pool opens, less those the team's pins refuse, each on treg's key (no own key, tool or anonymous
-  tier, no team read). Each child is a sponsored call of its own: admitted, counted, finished and
+  pool opens and those priced at $0, less those the team's pins refuse, each on treg's key or keyless (no
+  own key or tool, no team read). Each child a pool opens is a sponsored call of its own: admitted, counted, finished and
   evented like a direct one, with no deferred settle, and the parent takes no allowance and writes
   no record. There is no cost ceiling, so `X-Treg-Route-Max-Cost` is ignored; `X-Treg-Route-Verify`
   and `X-Treg-Route-Upgrade`, which ask an endpoint outside the plan, are a 422
@@ -309,12 +311,24 @@ with no colon or `%3` takes the paid path with no other work.
 
 - **Where a variant is.** Only the endpoint-id form takes one: a single path segment, with no `/`
   or `%2F`. `:`, `%3A` and `%3a` all separate it, and the variant itself is matched exactly against
-  `call_variant.VARIANTS` (only `free`), so `:FREE` or `%3A%66ree` is refused rather than served. An
+  `call_variant.VARIANTS` (`free`, and the route variant `max`), so `:FREE` or
+  `%3A%66ree` is refused rather than served. An
   edge rule that matches `:free` and `%3Afree` on a normalized URL therefore sees every sponsored
   call. A colon in a vendor path (`models/x:generateContent`) or a URL is the upstream's and is never
   read. Another variant, more than one, or an empty one is the 400 `unknown_call_variant`, naming the
   supported variants, before any lookup. A team tool cannot shadow `<id>:free`: a tool name cannot
   contain `:`, and the forward runs before tool resolution.
+- **Priced at $0 stays.** `:free` on an endpoint the catalog already prices at $0, or a routed one with
+  such children, is not forwarded unless a pool opens it (`daily_free.as_route`): it runs on the paid path as
+  `X-Treg-Route: free` ([route-rules](route-rules.md), "Free only"), so no sponsor is asked, no daily free
+  call is counted, and it works on a deployment with no sponsor. It is an ordinary recorded call. A routed
+  endpoint with both kinds of children is forwarded and asks both; those priced at $0 are served keyless
+  or on treg's key, and neither asked of the sponsor nor counted.
+- **Route variants stay.** `:max` is not forwarded: the middleware passes the
+  request on to the paid route as `/call/<endpoint_id>` with `X-Treg-Route: <variant>`, the header a
+  caller may also send itself ([route-rules](route-rules.md), "Route variants"). A request that also
+  sends a different `X-Treg-Route` is the 400 `route_variant_conflict`. The MCP `call` tool does the
+  same in process; the CLI writes the variant into the path, so it needs nothing of its own.
 - **The prefix is literal.** The variant is read only after a raw path that starts with `/call/`.
   The router decodes the path, so `/%63all/x:free` or `/call%2Fx:free` would reach the paid route
   with `x:free` as its endpoint id. Such a path, with a `:` or `%3A` anywhere, is the 400
@@ -356,7 +370,8 @@ with no colon or `%3` takes the paid path with no other work.
   here writes a call record or carries a call id. HTTP records these exits as `call_error` without
   resolving a caller. MCP records them as `mcp_call_refused`.
 - **Internal attribution.** After verifying the forward, the sponsored service signals database
-  saturation or provider contact and settlement finalization in `X-Treg-Sponsored-Outcome`.
+  saturation, provider contact or a resolved, unpinned capacity refusal before contact, along
+  with settlement finalization when known, in `X-Treg-Sponsored-Outcome`.
   `answer_headers` discards upstream copies first. Both main-service adapters remove the header.
   `mcp_calls._sponsored` uses only this signal to populate the corresponding call outcome.
 - **No second hop.** Only a main service sends the forward secret, so a `/call/` request that

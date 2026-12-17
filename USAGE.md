@@ -360,9 +360,9 @@ kept. With `X-Treg-Route-Waterfall: 0`, or on a routed tool without deciding ver
 header is refused (422, unbilled).
 
 `X-Treg-Route-Complete: 1` keeps looking past a thin hit: one missing a field the contract lists as
-`complete`, or under half the output when it lists none. `treg catalog get <routed id>` shows both
-bars: `stops_at` is the answer a call ends on without the header, `complete` the fields it waits for
-with it. The fullest answer so far is kept if nothing fuller turns up; adapters that cannot map a
+`complete`, or under half the output when it lists none. Without the header a
+call ends on any answer but the one `not_found_when` in `treg catalog get <routed id>` describes;
+`routing.contract.complete` in its `--json` lists the fields the header waits for. The fullest answer so far is kept if nothing fuller turns up; adapters that cannot map a
 complete answer are asked last. It only runs with the waterfall on (`X-Treg-Route-Waterfall: 0`
 makes the header a no-op).
 

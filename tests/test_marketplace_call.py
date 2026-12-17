@@ -464,7 +464,7 @@ async def test_method_mismatch_is_a_400_hint(clients: AsyncClient):
 async def test_a_json_body_to_a_form_endpoint_is_a_400_hint(clients: AsyncClient):
     """JustOneAPI's WeChat search answers JSON with an opaque 415; the caller hears the fix instead."""
     await clients.post("/secrets", json={"name": "justoneapi", "value": "K"})
-    r = await clients.post("/call/justoneapi.x.weixin-search-article-v1", json={"keyword": "ai"})
+    r = await clients.post("/call/justoneapi.weixin-search-article-v1", json={"keyword": "ai"})
     assert r.status_code == 400
     assert "x-www-form-urlencoded" in r.json()["detail"]
 
@@ -546,7 +546,7 @@ async def test_deny_rules_cover_marketplace_calls(clients: AsyncClient, caplog):
 # ---- tier 4: treg's own key, billed to the org balance ------------------------------------------
 @pytest.mark.parametrize(("endpoint", "params", "target", "charge_micro"), [
     (
-        "diffbot.x.extract-article",
+        "diffbot.extract-article",
         {"url": "https://news.example/article"},
         ("api.diffbot.com", "/v3/article"),
         2_392,
@@ -632,7 +632,7 @@ async def test_you_shared_key_reaches_both_api_hosts_and_settles_returned_pages(
 async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     clients: AsyncClient, diffbot_platform_on, monkeypatch,
 ):
-    endpoint = catalog_store.load().by_id["diffbot.x.extract-article"]
+    endpoint = catalog_store.load().by_id["diffbot.extract-article"]
     monkeypatch.setitem(endpoint, "host", "credentials.example")
     called = False
 
@@ -646,12 +646,12 @@ async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     before = await _balance(clients)
 
     response = await clients.get(
-        "/call/diffbot.x.extract-article",
+        "/call/diffbot.extract-article",
         params={"url": "https://news.example/article"},
     )
 
     assert response.status_code == 502
-    assert response.json()["detail"].startswith("diffbot.x.extract-article declares")
+    assert response.json()["detail"].startswith("diffbot.extract-article declares")
     assert called is False
     assert await _balance(clients) == before
 
@@ -738,6 +738,10 @@ async def test_a_balance_refusal_is_a_treg_refused_event_not_a_vendor_402(
     d = r.json()["detail"]
     assert d["autotopup_enabled"] is False
     (e,) = await posthog_events()
+    (minute,) = await posthog_events("provider_call_minute")
+    (row,) = minute["properties"]["rows"]
+    assert (row["endpoint_id"], row["status_code"], row["calls"]) == (
+        e["properties"]["endpoint_id"], e["properties"]["status_code"], 1)
     p = e["properties"]
     assert p["status_code"] == 402
     assert p["outcome"] == "treg_refused" and p["refused_by"] == "balance"
@@ -867,13 +871,13 @@ def test_fiber_ai_people_search_does_not_add_the_interpretation_fee():
     assert (estimate, unit) == (5 * credit, credit)
 
 
-async def test_unmetered_call_keeps_the_callers_encoding(clients: AsyncClient):
-    """Tier 2 (org's own key) still streams and must keep the relay contract: the caller's own
-    compression choice travels upstream untouched."""
+async def test_unmetered_call_keeps_the_callers_readable_encodings(clients: AsyncClient):
+    """Tier 2 (org's own key) still streams, and keeps the caller's compression choice minus the
+    codings the error scan cannot read."""
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})
     r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"accept-encoding": "gzip, br"})
     assert r.status_code == 200, r.text
-    assert r.json()["headers"]["accept-encoding"] == "gzip, br"
+    assert r.json()["headers"]["accept-encoding"] == "gzip"
 
 
 def _mk(provider: str, **kw) -> call_resolution.MarketplaceCall:
@@ -3340,14 +3344,14 @@ def test_icypeas_company_scrape_bills_the_company_rate():
 
 
 _ERROR_IN_2XX = [
-    ("justoneapi", "GET", "/call/justoneapi.x.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
+    ("justoneapi", "GET", "/call/justoneapi.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
      None, b'{"code":301,"data":null,"message":"COLLECT FAILED, SEND REQUEST AGAIN"}'),
     ("harvestapi", "GET", "/call/harvestapi.linkedin.user.profile?publicIdentifier=someone-example",
      None, b'{"data":null,"error":"Too many queued requests (code_22)","status":429}'),
     ("serpstat", "POST", "/call/serpstat.web.backlinks.summary",
      {"id": "1", "method": "SerpstatBacklinksProcedure.getSummaryV2", "params": {"query": "example.com"}},
      b'{"id":"1","error":{"code":-32016,"message":"Invalid domain"}}'),
-    ("brightdata", "POST", "/call/brightdata.x.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
+    ("brightdata", "POST", "/call/brightdata.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
      [{"url": "https://www.tiktok.com/@someone-example"}], b""),
 ]
 

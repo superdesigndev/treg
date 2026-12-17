@@ -15,6 +15,7 @@ import httpx
 
 from ... import analytics, audit, call_variant, hints
 from ...client_identity import mcp_host_of
+from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...ids import new_id, new_sponsored_call_id
 from ...infra import org_concurrency, org_flow_control, org_traffic
@@ -32,6 +33,7 @@ from .types import (
     CallFailure,
     CallInput,
     ClientInfo,
+    ResolutionFailed,
     UpstreamResponse,
 )
 
@@ -68,6 +70,20 @@ class CallRefused(CallEnded):
         super().__init__(call_ref, cost_micro, failure_kind)
         self.failure = failure
         self.routed_tool = routed_tool
+
+    def alternative_context(self) -> CallContext | None:
+        """The resolved catalog call for a capacity refusal that permits other providers.
+
+        A preflight refusal can occur after checking a pin but before building the MarketplaceCall.
+        """
+        ctx, failure = self.context, self.failure
+        if (not isinstance(failure, CallFailure)
+                or failure.kind not in ("provider_capacity", "provider_rate_limited", "sponsored_unavailable")
+                or ctx is None or ctx.input.catalog_only or ctx.target is not None or not ctx.endpoint_id
+                or (ctx.marketplace and ctx.marketplace.capability_pinned)
+                or (isinstance(failure, ResolutionFailed) and failure.capability_pinned)):
+            return None
+        return ctx
 
 
 class CallSaturated(CallEnded):
@@ -418,12 +434,16 @@ async def offer_hint(result: CallResult) -> Hint | None:
 
 
 def _capture_hint(context: CallContext, kind: str, variant: int | None) -> None:
-    """One event per invitation actually sent, on every surface: the response-rate denominator.
+    """The invitations sent, on every surface: the response-rate denominator, by `sample_weight`.
     Attachment is not display; the client's name says who was asked."""
+    weight = (analytics.sample_weight(get_settings().hint_event_sample_percent)
+              if kind in ("review", "feedback") else 1.0)
+    if weight is None:
+        return
     slug = context.input.caller.org.slug
     client = context.input.client
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
-        "kind": kind, "call_ref": context.call_ref, "client": client.name, **mcp_host_of(client),
+        "kind": kind, "sample_weight": weight, "call_ref": context.call_ref, "client": client.name, **mcp_host_of(client),
         "endpoint_id": catalog_endpoint(context),
         **({"variant": variant} if variant is not None else {}),
         **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}

@@ -193,9 +193,11 @@ class ResolutionFailed(CallFailure):
     """The requested tool or marketplace target cannot be resolved. `own_tool_names` are the
     team's own tools, when the miss looked them up."""
 
-    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(), **kwargs) -> None:
+    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(),
+                 capability_pinned: bool = False, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.own_tool_names = own_tool_names
+        self.capability_pinned = capability_pinned
 
 
 class AuthorizationFailed(CallFailure):
@@ -580,6 +582,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # The first answer's `X-Treg-Route-Variant`, restated on replay.
+    route_variant: str | None = None
 
 
 @dataclass(frozen=True)

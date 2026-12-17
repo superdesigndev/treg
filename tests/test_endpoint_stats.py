@@ -280,7 +280,7 @@ async def test_HTTP_search_orders_equal_matches_on_observed_evidence(clients: As
     merely-poor endpoint; removing either the 405 classification or the route's rerank call puts it
     first again.
     """
-    stale = "apify.meta-ads.library.search"
+    stale = "apify.tiktok-ads.library.search"
     poor = "tikhub.x.tiktok-ads-search-ads"
     for _ in range(endpoint_stats.MIN_SAMPLES):
         await _record(stale, 405)

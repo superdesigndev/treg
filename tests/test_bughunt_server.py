@@ -389,7 +389,7 @@ async def test_bad_binding_format_rejected_at_create(c):
 
 
 async def test_numeric_slug_resolves_as_slug_not_id():
-    from treg.domain.identity.access import _resolve_org
+    from treg.domain.identity.access import resolve_org
     from treg.models import Org
     await reset_db()
     async with session_maker() as db:
@@ -399,7 +399,7 @@ async def test_numeric_slug_resolves_as_slug_not_id():
         numeric = Org(name="2024", slug="2024")
         db.add(numeric)
         await db.commit()
-        got = await _resolve_org("2024", db)
+        got = await resolve_org("2024", db)
         assert got is not None and got.slug == "2024"  # resolved by slug, not as id 2024
 
 
@@ -553,7 +553,7 @@ async def test_refresh_missing_access_token_raises_clear_error():
 def test_expires_at_treats_naive_iso_as_utc():
     from datetime import datetime, timezone
     naive = "2026-07-03T10:00:00"
-    got = oauth._expires_at({"expiry": naive})
+    got = oauth.blob_expires_at({"expiry": naive})
     want = datetime(2026, 7, 3, 10, 0, 0, tzinfo=timezone.utc).timestamp()
     assert got == want
 

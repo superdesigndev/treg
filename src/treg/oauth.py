@@ -13,7 +13,7 @@ from . import oauth_providers
 from .domain.connections.oauth_flow import pkce_challenge as pkce_challenge
 from .domain.connections.refresh import (
     EXPIRING_SOON_DAYS as EXPIRING_SOON_DAYS,
-    _expires_at as _expires_at,
+    blob_expires_at as blob_expires_at,
     ensure_fresh as _ensure_fresh,
     expiry_state as expiry_state,
     secret_is_refreshable as secret_is_refreshable,

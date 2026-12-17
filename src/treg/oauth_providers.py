@@ -3384,7 +3384,7 @@ CLORO = OAuthProvider(
     ),
     setup_note=(
         "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
-        "Google AI Mode / Bing AI Mode / Gemini 6, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
         "ChatGPT 7, each including the +2 sync surcharge; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
         "month. Connecting spends nothing — the probe is the free credit-balance route."
@@ -3394,8 +3394,8 @@ CLORO = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="SEO",
     summary=(
-        "Ask ChatGPT, Gemini, Google AI Mode and Bing AI Mode a prompt from supported countries and "
-        "read the answer and its cited sources as structured data — plus "
+        "Ask ChatGPT, Gemini, Google AI Mode, Bing AI Mode and Meta AI a prompt from supported "
+        "countries and read the answer and its cited sources as structured data — plus "
         "Google Search, Google News and Bing Search SERPs."
     ),
     base_url="https://api.cloro.dev",
@@ -4088,6 +4088,40 @@ ICYPEAS = OAuthProvider(
     probe_path="/bulk-single-searchs/read",
     probe_method="POST",
     probe_json={"mode": "single", "limit": 1},
+)
+
+
+FIRMABLE = OAuthProvider(
+    service="firmable",
+    display_name="Firmable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Firmable partner API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.firmable.ai/pricing",
+    setup_action_label="See Firmable pricing",
+    setup_steps=(
+        "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
+    ),
+    setup_note=(
+        "Company or person profile $0.25, tech stack $2.00, AI adoption $0.25 "
+        "(with evidence $3.00), yes/no answer $0.0625 (with reasoning $0.125)."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company and people data across 13 markets, with the source and date on every fact: "
+        "profiles, tech stack, yes/no decisions and AI adoption."
+    ),
+    base_url="https://api.firmable.com",
+    docs_url="https://docs.firmable.com",
+    # No free route in the partner API. A valid key with no identifier answers 400 and is not
+    # charged; an invalid key answers 401. TO CONFIRM with the Treg key.
+    probe_path="/partner/treg/companies/enrich",
+    probe_reject_statuses=(401, 403),
 )
 
 
@@ -4915,7 +4949,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,

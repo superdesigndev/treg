@@ -36,9 +36,10 @@ sources:
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
-  - src/treg/alembic/versions/0156_callrecord_routed_fallback.py
+  - src/treg/alembic/versions/0157_callrecord_routed_fallback.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
+  - src/treg/catalog/id_aliases.yaml
   - src/treg/catalog/fx.yaml
   - src/treg/catalog/contracts.yaml
   - src/treg/catalog/adapters.yaml
@@ -57,6 +58,7 @@ sources:
   - tests/test_aigc_pr_b.py
   - tests/test_call_verdict.py
   - tests/test_catalog_api.py
+  - tests/test_catalog_id_aliases.py
   - tests/test_catalog_validate.py
   - tests/test_rankings.py
   - tests/test_route_cost_ceiling.py
@@ -235,6 +237,38 @@ routed rows over one, which `treg.<job>:free` routes among); every search marks 
 `daily_free`. Team MCP and HTTP detail lookups accept `<id>:free` and resolve its base catalog row.
 See [policy-extensions](policy-extensions.md) ("In the catalog") for offer and template selection.
 
+### `id_aliases.yaml` - other ids a tool answers to
+
+Callers keep ids in scripts, so an id never stops working: a renamed row takes the new id and its
+old one becomes an alias, for good. `Catalog.by_id` (`EndpointIndex`) finds a row by either and
+iterates each row once, so search and browse show ids only.
+
+- **Record, price and limit by the row's `id`**, never by the text that found it. `adapters` is the
+  same kind of map; a comparison with the caller's text, or a lookup in any other map keyed by id (a
+  quota, a setting), misses an alias.
+- A team's own tool named like an alias still wins on `/call/`.
+- **Ship an alias before the rename that needs it.** During a rolling deploy an instance without it
+  answers 404 to the id another instance just showed.
+- **Rows already stored keep the id they were written with; the reader joins them.** Ask for
+  `Catalog.recorded_as(ids)` and file each row under `Catalog.id_of(row.endpoint_id)`, as the
+  observation window, `/rankings`, the Web Arena's call numbers and the endpoint quota rules do. Nothing is rewritten, so a
+  rename can be undone.
+- **Ids held outside the database are resolved where they are read**: a page cursor a caller keeps, a
+  saved Arena attempt, the quality file, an endpoint quota rule.
+- **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,
+  `TREG_ARCHIVE_SERVE_MAX_AGE_S`, an extension's sponsor pools): they match the tool's id as text. The
+  startup check accepts a pool's alias, and the tool then is not free.
+- **Before renaming a tool that an `async` block polls or fetches from**, or that a
+  `resource_ownership` kind names: a started job stores that id in its descriptor and its
+  `AsyncResourceRecord` / `EndUserJob` kind, and the ownership checks compare it as text. They do
+  not read aliases yet.
+- The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
+  so a renamed tool's earlier calls leave its window.
+
+The `.x.` marker generated tools used to carry is being dropped provider by provider. The CI checks
+that compare with the base branch (`added:` dates, spelling, the shrink-only list) follow a rename
+through this file.
+
 ### Domain sections - grouping endpoints for browse
 
 `catalog_store._domain` derives `domain:` (capability middle segment, else a path keyword, else the
@@ -278,7 +312,8 @@ must read as a natural title.
 ### `<service>.extended.yaml`
 
 Generated; re-run `uv run python scripts/catalog_ingest.py <service>` instead of editing. Ids are
-`<service>.x.<path-slug>`, keeping them out of the `<provider>.<capability>` namespace. Required:
+`<service>.<path-slug>`; `tier` says a row is generated, the id does not. Rows ingested while ids
+carried an `.x.` tier marker keep it (`extended_id`) until they are renamed. Required:
 `id`, `platform` (must exist in `capabilities.yaml`), `method`, `path`, `summary`. `capability`,
 `cost`, `input` and `test_request` are optional; a reviewed `capability` in an extended file is held
 to the full core rules, and AIGC generation coverage forbids inferred mappings entirely.
@@ -440,8 +475,10 @@ cost:
   per-call charge.
 - **`cost.reserve`** says how a `per_result` hold is sized, because the unit cannot (a `keyword` may
   be asked about or returned). `{entities: {}}` holds per entity the request names; `{rows: {param,
-  default: {value, source}, max}}` holds the caller's declared integer field, else the sourced
-  default, clamped and rounded up to whole `per` blocks. `cost.settle: {count: {path}}` settles the
+  default: {value, source}, max}}` holds the caller's declared integer field (the largest of a
+  repeated one), else the sourced default, clamped and rounded up to whole `per` blocks. Declare it
+  on a row whose count field the caller chooses: the inferred signal takes the first name it knows,
+  which may not be the field the provider reads. `cost.settle: {count: {path}}` settles the
   response list's length capped at the hold. A `per_result` cost in an entity unit
   (`resolve._ENTITY_UNITS`) must declare `reserve`; `catalog_validate.UNDECLARED_RESERVE` lists the
   rows that still infer it, and only shrinks.
@@ -475,7 +512,10 @@ cost:
 
 - **`ceiling_param: {in: query, name, unit: usd}`** (provider file or one endpoint's `cost`): see
   AGENTS.md non-negotiable 4 and [money](money.md#caller-cost-ceilings). The provider rule lives on
-  `Catalog.ceiling_params`, not copied onto every cost; a row-level declaration overrides it.
+  `Catalog.ceiling_params`, not copied onto every cost; a row-level declaration overrides it. On
+  an endpoint's `cost` (the row's own key in v2) it may also say `in: body` (a JSON body field the row declares), `unit:
+  credit` (a cost priced in credits) and `value: hold`
+  ([proxy-model](proxy-model.md), the `relay()` list).
 - **`client_header: x-<name>`**: the header the provider reads to split usage, errors and cost per
   customer on treg's one account. The loader keeps it on `Catalog.client_headers` (core file first);
   the validator requires a lower-case `x-` name that is not `x-treg-*` or a credential header. The
@@ -817,9 +857,11 @@ their rows out of `_match` (search, candidates, near misses, rank band), `added_
 `_capability_alternatives` and routed plans. `by_id` keeps them, so a direct lookup or call answers
 `503 provider_paused` (`interface/api.md`). Lifting the pause restores them unchanged.
 
-`near_ids` matches within the requested provider, including `treg` for routed ids when routed
-discovery is enabled and at least one routed child is active, and skips retired, broken, and
-paused rows. MCP also filters out rows hidden on its surface before ranking the suggestions.
+`near_ids` stays within the requested provider. It ignores separators in an unknown provider
+name only when the spelling identifies exactly one provider. On routed ids, `treg.x.` names the
+X platform, so `x` stays in the match. Routed suggestions require discovery to be enabled and
+at least one active child. Suggestions skip retired, broken and paused rows, and MCP filters
+out rows hidden on its surface before ranking.
 
 ### `platform_blocked:` - works upstream, but not on treg's plan
 
@@ -1010,7 +1052,7 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   endpoint stays callable via `/call/`.
 - **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
   verified children, never hand-written. When any child bills an answer treg judges a miss, the row
-  says "Not free" and quotes no single price: a $0 floor read as free to an agent that then paid for
+  discloses billed misses and quotes no single price: a $0 floor read as free to an agent that then paid for
   hundreds of billed misses.
 
 ### Planning
@@ -1098,6 +1140,8 @@ Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
 
 | Header | Asks for |
 |---|---|
+| `X-Treg-Route: max` (or `<id>:max`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
+| `X-Treg-Route: free` (or `<id>:free`, unless a sponsor's pool opens it) | only children priced at $0, and nothing charged ([route-rules.md](route-rules.md), "Free only") |
 | `X-Treg-Route-Prefer` / `-Exclude` | providers first / providers left out |
 | `X-Treg-Route-Max-Cost` | a ceiling on the whole call; each child gets what is left |
 | `X-Treg-Route-Waterfall: 0` | stop at the first miss |

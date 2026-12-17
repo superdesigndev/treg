@@ -125,7 +125,7 @@ async def _resolve_call(
             on_host = (await db.execute(
                 select(Tool).where(Tool.host == host, Tool.org_id == org_id)
             )).scalars().all()
-        candidates = [t for t in on_host if access_policy._tool_usable(caller, t)]  # can't use it → can't 409 on it
+        candidates = [t for t in on_host if access_policy.tool_usable(caller, t)]  # can't use it → can't 409 on it
         # Match on a path-segment boundary, not a raw string prefix: base `.../v2` must NOT match
         # request `.../v20/...` (that would inject v2's credential onto an unregistered sibling path).
         def _prefix_match(base: str) -> bool:
@@ -196,7 +196,7 @@ async def _resolve_call(
                              + (f"; parameters: {', '.join(slots)}" if slots else "")),
                     "parameters": slots})
         # A DOTTED name that reached here was meant to be a catalog endpoint id and missed — a
-        # near-miss id, most often one segment off. Answering "no tool 'lusha.companies-signals' in
+        # near-miss id, most often one segment off. Answering "no tool 'lusha.company-signals' in
         # this org" describes the wrong half of treg and leaves the caller nothing to try; naming
         # the real id turns the dead end back into the next call.
         if (name not in cat.by_id and "." in name and not path
@@ -219,7 +219,7 @@ async def _resolve_call(
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
-            if access_policy._tool_usable(caller, t) and (
+            if access_policy.tool_usable(caller, t) and (
                 name.startswith(t.name + ".")
                 or t.name == first_segment
                 or t.name.startswith(first_segment + "-")
@@ -576,6 +576,12 @@ class MarketplaceCall:
     sponsored_cost_micro: int | None = None
 
     @property
+    def held_micro(self) -> int:
+        """What a paid call of this request holds, RAW: its estimate, never below the row's
+        declared worst case."""
+        return max(self.estimate_micro, self.worst_case_micro)
+
+    @property
     def free_owned_poll(self) -> bool:
         """A free status read authorized against this org's durable submission."""
         return (self.tier == "platform" and self.async_owner_call_id is not None
@@ -832,17 +838,27 @@ def _enforce_request_quantity(ep: dict, cost: dict, body: bytes, query) -> None:
         )
 
 
+def _asked_rows(raw: str, top: int) -> int | None:
+    """The row count one request value asks for, from 1 to `top`. `100.0` and `1e2` count as the whole
+    number they equal, since a provider may read them so; None when it names no count."""
+    raw = raw.strip()
+    if raw.isdigit():
+        return top if len(raw) > len(str(top)) else max(1, min(int(raw), top))
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return math.ceil(min(value, top)) if value > 0 else None
+
+
 def _reserved_rows(cost: dict, body: bytes, query) -> int:
-    """Rows a `cost.reserve.rows` price holds: the caller's value, else the declared default, at
-    most the declared max, rounded up to whole `per` blocks."""
+    """Rows a `cost.reserve.rows` price holds: the caller's value (the largest of a repeated one),
+    else the declared default, at most the declared max, rounded up to whole `per` blocks."""
     rule = cost["reserve"]["rows"]
     top = int(rule["max"])
     values = _request_value(rule["param"], body, None, query if hasattr(query, "multi_items") else None)
-    raw = str(values[0]).strip() if len(values) == 1 else ""
-    if raw.isdigit():
-        n = top if len(raw) > len(str(top)) else max(1, min(int(raw), top))
-    else:
-        n = int(rule["default"]["value"])
+    asked = [n for value in values if (n := _asked_rows(value, top)) is not None]
+    n = max(asked, default=int(rule["default"]["value"]))
     per = int(cost.get("per") or 1)
     return -(-n // per) * per
 
@@ -2237,6 +2253,7 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
             continue
         actual = _document_value(document, path)
         if actual != expected or (isinstance(expected, bool) and type(actual) is not bool):
+            literal = json.dumps(expected, separators=(",", ":"), ensure_ascii=False)
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400, rule="platform", detail={
                     "error": "catalog_parameter_invalid",
@@ -2244,7 +2261,7 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                     "parameter": f"body.{path}",
                     "expected": expected,
                     "message": (
-                        f"{ep['id']} fixes body.{path} to {expected!r}; "
+                        f"{ep['id']} fixes body.{path} to {literal}; "
                         "use the required value for a platform call"
                     ),
                 },
@@ -2587,7 +2604,7 @@ async def _provider_tool_grant(
             method = _authorization_method(secret)
             if method not in methods:
                 continue
-            if not access_policy._tool_usable(caller, tool):
+            if not access_policy.tool_usable(caller, tool):
                 denied = True
                 continue
             priority = methods.index(method)
@@ -2770,7 +2787,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
         estimate_micro=info_est, unit_micro=info_unit,
         reported_charge_unit_micro=reported_charge_unit_micro,
         settlement_basis=basis, request_data=request_data,
-        worst_case_micro=settlement_basis._micro(float(worst), unit_micro)
+        worst_case_micro=settlement_basis.ceil_micro(float(worst), unit_micro)
         if worst is not None and unit_micro > 0 else 0,
     )
 
@@ -2850,8 +2867,8 @@ async def _resolve_catalog_tier(
             "catalog_parameter_invalid", status_code=400, rule="authorization_method",
             detail=str(exc),
         ) from None
-    if sponsored and sponsored_refusal(ep) is not None:
-        raise _sponsored_unserved(ep)
+    if sponsored and anonymous_served(ep) is None and sponsored_refusal(ep) is not None:
+        raise _sponsored_unserved(ep, capability_pinned=capability_pinned)
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
@@ -2966,7 +2983,7 @@ async def _resolve_catalog_tier(
     # still wins, and before tier 4 because no treg provider credential or money is needed. The
     # empty binding list is the whole behavior: the normal faithful relay sends the caller's
     # request without inventing an Authorization or provider-key header.
-    anonymous_cost = None if sponsored else _anonymous_offer(ep, caller.org)
+    anonymous_cost = _anonymous_offer(ep, caller.org)
     if anonymous_cost is not None:
         _enforce_platform_request(ep, body, request_headers, query)
         virtual = Tool(
@@ -3057,7 +3074,7 @@ async def _resolve_catalog_tier(
         else:
             raise _provider_capacity_unavailable(
                 ep, service, capacity_view.exhausted_until(service, ep["id"], cap_slot, metered=metered),
-                probing=True)
+                probing=True, capability_pinned=capability_pinned)
     if cost is not None:
         virtual = Tool(
             org_id=caller.org_id, name=ep["id"], owner=caller.email,
@@ -3072,14 +3089,14 @@ async def _resolve_catalog_tier(
                                key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{
             **common, "cost_type": str(cost.get("type") or "per_call")})
     if sponsored:
-        raise _sponsored_unserved(ep)
+        raise _sponsored_unserved(ep, capability_pinned=capability_pinned)
     raise _marketplace_no_credential(service, ep["id"], provider, ep, caller.org)
 
 
-def _sponsored_unserved(ep: dict) -> ResolutionFailed:
+def _sponsored_unserved(ep: dict, *, capability_pinned: bool) -> ResolutionFailed:
     """A sponsored endpoint treg's own key cannot serve on this deployment: no key for its provider,
     or a row only a team's own authorization serves."""
-    return ResolutionFailed("sponsored_unavailable", status_code=503, detail={
+    return ResolutionFailed("sponsored_unavailable", status_code=503, capability_pinned=capability_pinned, detail={
         "error": "sponsored_unavailable", "endpoint_id": ep["id"],
         "message": (f"{ep['id']} cannot be served as a sponsored call on this deployment right now. "
                     "Call it without :free to pay its normal price.")})
@@ -3089,7 +3106,7 @@ CAPACITY_RETRY_AFTER_S = 60
 
 
 def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
-                                   probing: bool = False) -> ResolutionFailed:
+                                   probing: bool = False, capability_pinned: bool = False) -> ResolutionFailed:
     """The typed floor (plan §4.5): no charge, `resets_at` when known, and the same-capability
     alternatives — treg names them and leaves the choice to the caller."""
     # Say what treg is doing about it before what the caller could do: an agent quotes the first
@@ -3107,7 +3124,8 @@ def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
     # Many HTTP clients retry a 503 at once; Retry-After (RFC 9110) asks them to wait.
     retry_after_s = (max(1, math.ceil((resets - utcnow_naive()).total_seconds())) if resets
                      else CAPACITY_RETRY_AFTER_S)
-    return ResolutionFailed("provider_capacity", status_code=503, retry_after_s=retry_after_s, detail={
+    return ResolutionFailed("provider_capacity", status_code=503, retry_after_s=retry_after_s,
+                            capability_pinned=capability_pinned, detail={
         "error": "provider_capacity_unavailable", "provider": service, "endpoint_id": ep["id"],
         "resets_at": resets.isoformat() + "Z" if resets else None,
         "alternatives": [ln.strip() for ln in _capability_alternatives(ep)[1:]],

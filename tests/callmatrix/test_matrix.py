@@ -989,7 +989,7 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
     async def _no_auth_slot(*args, **kwargs):
         raise PoolTimeoutError("QueuePool limit of size 5 overflow 10 reached, connection timed out")
 
-    monkeypatch.setattr(identity_access, "_membership_by_token", _no_auth_slot)
+    monkeypatch.setattr(identity_access, "membership_by_token", _no_auth_slot)
     response = await matrix_clients.get(path)
 
     assert response.status_code == 503

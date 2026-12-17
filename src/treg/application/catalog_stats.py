@@ -114,7 +114,7 @@ async def _add_costs(db: AsyncSession, costs: dict[tuple[str, str, int], list[in
 async def _seed_corrections(session_factory, at: datetime) -> None:
     """Queue legacy mutable buckets without scanning CallRecord or re-marking existing work."""
     cat = catalog_store.load()
-    mutable = [eid for eid, ep in cat.by_id.items() if ep.get("async") and eid in cat.adapters]
+    mutable = cat.recorded_as(eid for eid, ep in cat.by_id.items() if ep.get("async") and eid in cat.adapters)
     async with session_factory() as db:
         state = (await db.execute(select(EndpointStatCursor).where(
             EndpointStatCursor.id == CURSOR_ID).with_for_update())).scalar_one_or_none()

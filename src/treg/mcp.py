@@ -154,10 +154,10 @@ class _SurfacePolicy:
     endpoint_note: bool = True
     # The hint on a balance refusal. Neither surface carries a purchase link (see `_call_impl`); the
     # directory surface keeps the words it was submitted with.
-    balance_hint: str = ("the team's prepaid balance is not enough for this call. Do not retry paid "
-                         "catalog calls until a team admin adds funds under Team → Billing in the treg "
-                         "dashboard. Free tools, available :free variants and tools marked own_key: true "
-                         "can still run.")
+    balance_hint: str = ("Do not retry paid catalog calls until a team admin adds funds under Team → Billing "
+                         "in the treg dashboard. The team's prepaid balance is not enough for this call. "
+                         "Switching to another paid catalog provider will also fail. Free tools, available "
+                         ":free variants and tools marked own_key: true can still run.")
 
     def hides(self, ep: dict | None) -> bool:
         return bool(ep) and ep.get("platform") in self.hidden_platforms
@@ -242,10 +242,7 @@ class _StaticSurfaceCapabilities:
 def _refusal_endpoint(raw_id: Any) -> tuple[dict | None, str | None]:
     if not isinstance(raw_id, str):
         return None, None
-    try:
-        base, variant = call_variant.split(raw_id.partition("?")[0])
-    except call_variant.UnknownVariant:
-        return None, None
+    base, variant = call_variant.read(raw_id.partition("?")[0])
     return catalog_store.load().by_id.get(base), variant
 
 
@@ -259,9 +256,11 @@ def _call_body_kind(ep: dict) -> Literal["array", "string", "object"]:
     return "object"
 
 
-def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False) -> str:
+def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False,
+                        parts: catalog_store.CallTemplateParts | None = None, body_slot: str | None = None) -> str:
     inp = ep.get("input") or {}
-    parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+    if parts is None:
+        parts = catalog_store.call_template_parts(ep, merge_path_params=True)
     if parts.body_type == "multipart":
         return _MULTIPART_INPUT_HINT
     reads_query = method in _PARAMS_AS_QUERY
@@ -275,24 +274,73 @@ def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False) -
 
     kind = _call_body_kind(ep)
     shape = {"array": "[...]", "string": '"..."', "object": "{...}"}[kind]
+    if body_slot is None:
+        body_slot = "body" if has_url_params or reads_query or body_conflict or kind == "string" else "params"
     if has_url_params:
         url = "params" if reads_query else "query"
-        hint = f"Send path and query parameters in `{url}={{...}}` and the request body in `body={shape}`."
+        hint = f"Send path and query parameters in `{url}={{...}}` and the request body in `{body_slot}={shape}`."
     else:
-        slot = "body" if reads_query or body_conflict or kind == "string" else "params"
-        hint = f"Send the request body in `{slot}={shape}`."
+        hint = f"Send the request body in `{body_slot}={shape}`."
     return hint + (" Omit `params`." if body_conflict else "")
 
 
-def _unknown_argument_hint(name: str, arguments: dict, surface: _SurfacePolicy) -> str:
+def _catalog_argument_hint(ep: dict, arguments: dict, unknown: list[str]) -> str:
+    inp = ep.get("input") or {}
+    parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+    url_slot, body_slot = _mcp_argument_slots(parts)
+    explicit_body = arguments.get("body") is not None and parts.method not in _PARAMS_AS_QUERY
+    if explicit_body and body_slot == "params":
+        body_slot = "body"
+
+    url_names = set(inp.get("queryParams") or {}) | set(inp.get("pathParams") or {}) | _caller_path_params(ep)
+    body_fields, _ = catalog_params.body_fields(inp.get("body"))
+    file_names = set(parts.files) if parts.body_type == "multipart" else set()
+    if parts.body_type == "multipart":
+        body_names = set(body_fields) - file_names
+    elif _call_body_kind(ep) == "object" and parts.method not in ("GET", "HEAD"):
+        body_names = set(body_fields)
+    else:
+        body_names = set()
+    headers = inp.get("headers")
+    declared = ((url_slot, url_names), (body_slot, body_names),
+                ("headers", headers if isinstance(headers, dict) else {}))
+    hints = []
+    if "path_params" in unknown or "pathParams" in unknown:
+        hints.append(f"Put path parameters in `{url_slot}`.")
+    placements = {}
+    for key in unknown:
+        if key in ("fields", "path_params", "pathParams") or key in file_names:
+            continue
+        slots = {slot for slot, names in declared if key in names}
+        if len(slots) == 1:
+            placements[key] = slots.pop()
+            if len(placements) == 4:
+                break
+    if placements:
+        moves = ", ".join(f"`{key}` in `{slot}.{key}`" for key, slot in placements.items())
+        hints.append(f"Put {moves}.")
+    hints.append(_catalog_input_hint(ep, ep["method"], body_conflict=explicit_body, parts=parts,
+                                     body_slot=body_slot if body_slot in placements.values() else None))
+    return " ".join(hints)
+
+
+def _unknown_argument_hint(name: str, arguments: dict, unknown: list[str], surface: _SurfacePolicy) -> str:
     if surface is not _TEAM_SURFACE:
         return ("The request body goes in `body` (or `params` for a POST), "
                 "the query string in `query` (or `params` for a GET)")
-    if name == "call_media":
-        return "Send the request payload in `body`."
     ep, _ = _refusal_endpoint(arguments.get("endpoint_id"))
-    if ep is not None and not surface.hides(ep) and ep.get("kind") != "hub":
-        return _catalog_input_hint(ep, ep["method"])
+    if ep is not None and (surface.hides(ep) or ep.get("kind") == "hub"):
+        ep = None
+    if name == "call_media":
+        if ep is not None and not surface.uses_call_media(ep):
+            return (f"Use `call` instead of `call_media` for `{ep['id']}`. "
+                    "Only raw media endpoints use `call_media`.")
+        return "Send the request payload in `body`."
+    if name == "call" and ep is not None:
+        return _catalog_argument_hint(ep, arguments, unknown)
+    if name == "call" and ("path_params" in unknown or "pathParams" in unknown):
+        return ("Put path parameters in `params` for GET/HEAD/DELETE or `query` for POST/PUT/PATCH "
+                "(omit `params` when sending `body`).")
 
     method = arguments.get("method") if name == "call" else None
     method = method.upper() if isinstance(method, str) else ""
@@ -311,8 +359,15 @@ def _call_arguments(fn: Callable, *, show_projection: bool = False) -> list[str]
 
 def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], accepted: list[str],
                               surface: _SurfacePolicy) -> dict:
-    hint = (f"arguments are {', '.join(p for p in accepted if p != 'prior')}. "
-            f"{_unknown_argument_hint(name, arguments, surface)}")
+    hint = f"arguments are {', '.join(p for p in accepted if p != 'prior')}. "
+    endpoint_id = arguments.get("endpoint_id")
+    if surface is _TEAM_SURFACE and not (isinstance(endpoint_id, str) and endpoint_id.strip()):
+        aliases = sorted({"tool", "tool_id", "endpoint"}.intersection(unknown))
+        if aliases:
+            keys = ", ".join(f"`{key}`" for key in aliases)
+            hint += (f"Use `endpoint_id` instead of {keys} to name the catalog tool. "
+                     "Call `catalog_search` if you need an `endpoint_id`. ")
+    hint += _unknown_argument_hint(name, arguments, unknown, surface)
     if name == "call" and "fields" in unknown:
         if "response_fields" in accepted:
             hint = hint.rstrip(".") + (". Use response_fields to select JSON paths from the reply, "
@@ -322,7 +377,7 @@ def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], ac
     return {
         "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
         "hint": hint,
-        "endpoint_id": arguments.get("endpoint_id"),
+        "endpoint_id": endpoint_id,
     }
 
 
@@ -689,6 +744,102 @@ class _HubToolsGate:
         return hub_app.enabled_for(*await _hub_reader(token))
 
 
+def _strip_schema_titles(schema: Any) -> Any:
+    """Only schema nodes have a title annotation. Names in a schema map and literal JSON
+    in defaults, examples, const and enum are data, even when they contain a key named title."""
+    if isinstance(schema, list):
+        return [_strip_schema_titles(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    clean = {}
+    for key, value in schema.items():
+        if key == "title" and isinstance(value, str):
+            continue
+        if key in {"properties", "patternProperties", "dependentSchemas", "$defs", "definitions",
+                   "dependencies"} and isinstance(value, dict):
+            value = {name: _strip_schema_titles(child) for name, child in value.items()}
+        elif key in {"allOf", "anyOf", "oneOf", "not", "if", "then", "else", "propertyNames",
+                     "additionalProperties", "unevaluatedProperties", "items", "prefixItems",
+                     "additionalItems", "unevaluatedItems", "contains", "contentSchema"}:
+            value = _strip_schema_titles(value)
+        clean[key] = value
+    return clean
+
+
+class _LeanSchemaGate:
+    """Shape the visible team tool list for this bearer without changing the registered tools."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method != "tools/list":
+            return result
+        headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
+        raw = headers.get("authorization") or headers.get("Authorization") or ""
+        scheme, _, rest = raw.strip().partition(" ")
+        token = rest.strip() if scheme.lower() == "bearer" else ""
+        arms = output_experiments.arms(token)
+        lean = arms.get("mcp_call_desc") == "lean"
+        strip = arms.get("mcp_schema_titles") == "strip"
+
+        def shape(tool: Any) -> Any:
+            wire = isinstance(tool, dict)
+            updates = {}
+            if lean and (tool.get("name") if wire else tool.name) == "call":
+                updates["description"] = _lean_call_description()
+            if strip:
+                fields = ("inputSchema", "outputSchema") if wire else ("input_schema", "output_schema")
+                for field in fields:
+                    schema = tool.get(field) if wire else getattr(tool, field, None)
+                    if isinstance(schema, dict):
+                        updates[field] = _strip_schema_titles(schema)
+            if not updates:
+                return tool
+            return {**tool, **updates} if wire else tool.model_copy(update=updates)
+
+        tools = result.get("tools") if isinstance(result, dict) else getattr(result, "tools", None)
+        if not isinstance(tools, list):
+            return result
+        if lean or strip:
+            tools = [shape(tool) for tool in tools]
+            result = ({**result, "tools": tools} if isinstance(result, dict)
+                      else result.model_copy(update={"tools": tools}))
+        if token:
+            _capture_tools_list_served(ctx, headers, token, arms, tools)
+        return result
+
+
+def _capture_tools_list_served(ctx: ServerRequestContext[Any, Any], headers: Any, token: str,
+                               arms: output_experiments.Arms, tools: list) -> None:
+    try:
+        if not analytics.enabled():
+            return
+        arm = _call_projection_arm(token)
+        if arm not in ("treatment", "control"):
+            if "mcp_call_desc" not in arms and "mcp_schema_titles" not in arms:
+                return
+            arm = None
+        weight = analytics.sample_weight(get_settings().mcp_tools_list_event_sample_percent)
+        if weight is None:
+            return
+        exposed = False
+        for tool in tools:
+            wire = isinstance(tool, dict)
+            if (tool.get("name") if wire else tool.name) == "call":
+                schema = tool.get("inputSchema", tool.get("input_schema")) if wire else tool.input_schema
+                exposed = "response_fields" in (schema or {}).get("properties", {})
+                break
+        _capture_mcp_event("mcp_tools_list_served", token, {
+            "projection_arm": arm,
+            "response_fields_exposed": exposed,
+            "tool_count": len(tools),
+            "sample_weight": weight,
+        }, host=_host_of(ctx, headers))
+    except Exception:  # noqa: BLE001 - telemetry must not interrupt tools/list
+        pass
+
+
 # The catalog's size, quoted in the listing text a human reads in a connector directory. Generated,
 # never typed: see `catalog_store.headline_counts`.
 _ENDPOINTS, _PROVIDERS = catalog_store.headline_counts(catalog_store.load())
@@ -744,7 +895,7 @@ mcp = MCPServer(
     middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS, _TEAM_SURFACE),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS, _TEAM_SURFACE), _CallBodyLast(),
-                _HubToolsGate(), _OpenAIClientGate(), _CallSchemaGate()],
+                _LeanSchemaGate(), _HubToolsGate(), _OpenAIClientGate(), _CallSchemaGate()],
 )
 for resource in mcp_skills.resources():
     mcp.add_resource(resource)
@@ -988,6 +1139,7 @@ class TeamCallOut(CallOut, total=False):
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
+    route_variant: str | None       # the order that ran for `<id>:max` (`default`: a fallback)
     projection: dict[str, Any] | None
 
 
@@ -1041,6 +1193,7 @@ class MediaOut(CallOut, total=False):
     result_state: Literal["empty"] | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
+    route_variant: str | None
 
 
 class BalanceOut(TypedDict, total=False):
@@ -1141,6 +1294,16 @@ def _balance_autotopup_on(body: Any) -> bool:
     return isinstance(detail, dict) and detail.get("autotopup_enabled") is True
 
 
+def _refusal_code(body: Any) -> str | None:
+    if not isinstance(body, dict):
+        return None
+    detail = body.get("detail")
+    code = detail.get("error") if isinstance(detail, dict) else None
+    if code is None:
+        code = body.get("error")
+    return code if isinstance(code, str) else None
+
+
 def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
                      surface: _SurfacePolicy) -> tuple[Any, str | None]:
     admitted_no = status == 403 and is_admission_refusal(headers, body)
@@ -1155,6 +1318,10 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
                           "to check Team → Billing in the treg dashboard. Free tools, available :free variants "
                           "and tools marked own_key: true can still run.")
         return body, surface.balance_hint
+    if (surface is _TEAM_SURFACE and status == 402 and headers.get("X-Treg-Error")
+            and not headers.get("X-Treg-Idempotent-Replay") and _refusal_code(body) == "own_key_out_of_credit"):
+        return body, ("Do not retry with this team key. The team's own provider account is out of credit. "
+                      "Ask a team admin to top up that provider account or connect another key.")
     if admitted_no:
         return body, "treg won't pay for this call on this team; the body names the way around it"
     return body, None
@@ -1282,6 +1449,7 @@ def _capture_mcp_event(
         auth_kind, identity_org_slug = _auth_kind(token)
         team_slug = team_slug or identity_org_slug
         host_name, host_ua = host if host is not None else _caller_host.get()
+        arms = output_experiments.arms(token) if token and source == _TEAM_SURFACE.event_source else {}
         analytics.capture(caller_key(token) or "anonymous", event, {
             **_ANON_MCP_PROPS,
             "source": source,
@@ -1289,6 +1457,7 @@ def _capture_mcp_event(
             "mcp_user_agent": printable_ascii(host_ua, 100) or None,
             "mcp_caller": _mcp_caller_id(token),
             "auth_kind": auth_kind,
+            **output_experiments.properties(arms),
             **properties,
         }, groups={"team": team_slug} if team_slug else None)
     except Exception:  # noqa: BLE001 - telemetry must not interrupt the tool
@@ -1302,11 +1471,23 @@ class _ToolUsage:
     count: int | None = None
     result_source: str | None = None
     category: FeedbackCategory | None = None
+    failure_kind: str | None = None
+    http_status: int | None = None
 
     def capture(self, tool: str, token: str, surface: _SurfacePolicy, started: float,
                 host: tuple[str, str] | None = None) -> None:
         try:
             props = {"tool": tool, "outcome": self.outcome, "duration_ms": _elapsed_ms(started)}
+            if tool == "balance":
+                weight = (analytics.sample_weight(get_settings().mcp_balance_event_sample_percent)
+                          if self.outcome == "ok" else 1.0)
+                if weight is None:
+                    return
+                props["sample_weight"] = weight
+                if self.failure_kind is not None:
+                    props["failure_kind"] = self.failure_kind
+                    if self.http_status is not None:
+                        props["http_status"] = self.http_status
             if tool in ("my_tools", "resources_list"):
                 props["count"] = self.count
             if tool == "resources_list":
@@ -1345,6 +1526,27 @@ def _unknown_argument_names(names: list[str]) -> list[str]:
     return cleaned
 
 
+def _unknown_endpoint_shape(raw: str) -> dict[str, int | bool]:
+    path = raw.partition("?")[0].partition("#")[0].strip()
+    first, dot, _ = path.partition(".")
+    provider = first.lower()
+    providers = catalog_store.load().provider_meta
+    known = provider == "treg" or provider in providers
+    if not known:
+        normalized = re.sub(r"[\W_]+", "", provider)
+        known = bool(normalized) and any(
+            re.sub(r"[\W_]+", "", name.lower()) == normalized for name in providers
+        )
+    return {
+        "unknown_segments": min(10, path.count(".") + 1) if path else 0,
+        "unknown_known_provider": known,
+        "unknown_has_routed_prefix": provider == "treg" and bool(dot),
+        "unknown_has_query": "?" in raw,
+        "unknown_has_upper": any(c.isupper() for c in path),
+        "unknown_has_slash": "/" in path,
+    }
+
+
 def _capture_call_refused(
     failure_kind: str, *, surface: _SurfacePolicy, tool: Any, started: float,
     token: str = "", raw_endpoint_id: Any = None, did_you_mean_count: int | None = None,
@@ -1376,13 +1578,16 @@ def _capture_call_refused(
             unknown_arguments = [name for name in unknown_arguments if name != token[:64]]
         ep = variant = base = None
         inline = ""
+        shape = {}
         if isinstance(raw_endpoint_id, str):
             path, _, inline = raw_endpoint_id.partition("?")
             try:
                 base, variant = call_variant.split(path)
             except call_variant.UnknownVariant:
                 pass
-            else:
+            if failure_kind == "unknown_endpoint":
+                shape = _unknown_endpoint_shape(raw_endpoint_id)
+            elif base is not None:
                 ep = catalog_store.load().by_id.get(base)
         _capture_mcp_event("mcp_call_refused", token, {
             "tool": tool,
@@ -1394,6 +1599,7 @@ def _capture_call_refused(
             "did_you_mean_count": did_you_mean_count,
             "unknown_arguments": unknown_arguments or None,
             "duration_ms": _elapsed_ms(started),
+            **shape,
         }, source=surface.event_source, team_slug=team_slug, host=host)
         if (tool == "call" and get_settings().mcp_call_projection_rate > 0
                 and isinstance(arguments, dict)
@@ -1599,32 +1805,27 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, catalog_only
         if not answers_db_busy(exc):
             raise
         route = "/catalog/call" if catalog_only else "/call"
-        url = _call_url(route, f"{endpoint_id}:{variant}" if variant else endpoint_id)
+        url = _call_url(route, call_variant.spell(endpoint_id, variant))
         reply = await mcp_calls.intake_saturated(
             mcp_calls.REQUESTS.build_request(method, url), exc, catalog_only=catalog_only,
             client=_client_info(token, client_name=surface.client_name))
         return {**_call_receipt(endpoint_id, reply, surface), "body": _body(reply.response)}
     if problem:
         refused("org_lookup_failed", org_problem=problem)
-        if surface is _TEAM_SURFACE and _org_failure_kind(problem) == "dead_key":
-            return {**problem, "hint": (
-                "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
-                "connection. Ask the user to re-authenticate and restart the MCP client. "
-                + problem["hint"]
-            )}
-        return problem
+        return _team_org_problem(problem, surface)
     return replace(grant, team=slug or grant.team)
 
 
 async def _run_call(token: str, grant: _Grant, request: httpx.Request, *, catalog_only: bool,
-                    client_name: str, invites: bool = False) -> mcp_calls.Reply:
+                    client_name: str, invites: bool = False, variant: str | None = None) -> mcp_calls.Reply:
     """A call tool's `request` on the call road, as the member `grant` proves, with
     MCP's attribution and from the address of the MCP request: never as the request's own headers
     say."""
     return await mcp_calls.call(
         request, credential=grant.credential, org=grant.team,
         client=_client_info(token, client_name=client_name, invites=invites), end_user=_caller_end_user.get(),
-        origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only, app=_app())
+        origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only, app=_app(),
+        variant=variant)
 
 
 _UNSAFE_SEGMENTS = frozenset({".", ".."})
@@ -1658,6 +1859,24 @@ def _leaves_route(endpoint_id: str) -> bool:
 
 _UNSAFE_ID_ERROR = {"error": "endpoint_id may not contain a '.' or '..' path segment",
                     "hint": "pass a catalog id or '<tool-name>/<path>' exactly"}
+
+
+def _route_headers(endpoint_id: str, headers: dict | None,
+                   variant: str | None) -> tuple[dict | None, str | None, str | None]:
+    """A variant that stays on the paid path (`daily_free.as_route`) rides as `X-Treg-Route`, as `/call/`
+    does it: (headers, the variant left for the sponsored road, a conflict message or None)."""
+    if not daily_free.as_route(endpoint_id, variant):
+        return headers, variant, None
+    sent = [str(v) for k, v in (headers or {}).items() if k.lower() == call_variant.ROUTE_HEADER]
+    if conflict := next((c for v in sent if (c := call_variant.route_conflict(v, variant))), None):
+        return headers, None, conflict
+    kept = {k: v for k, v in (headers or {}).items() if k.lower() != call_variant.ROUTE_HEADER}
+    return {**kept, "X-Treg-Route": variant}, None, None
+
+
+def _called_variant(path: str, catalog_only: bool) -> tuple[str, str | None]:
+    """Read the variant from the path only. The catalog connector takes none."""
+    return (path, None) if catalog_only else call_variant.split(path)
 
 
 def _call_url(route: str, endpoint_id: str) -> str:
@@ -1719,6 +1938,32 @@ def _org_failure_kind(problem: dict) -> str:
     if error == _AMBIGUOUS_TEAM_ERROR:
         return "ambiguous_team"
     return "org_lookup_failed"
+
+
+def _team_org_problem(problem: dict, surface: _SurfacePolicy) -> dict:
+    if surface is not _TEAM_SURFACE or _org_failure_kind(problem) != "dead_key":
+        return problem
+    return {**problem, "hint": (
+        "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
+        "connection. Ask the user to re-authenticate and restart the MCP client. "
+        + problem["hint"]
+    )}
+
+
+def _read_tool_with_org_hint(*, description: str):
+    """Keep the repair hint in structuredContent when the read tool's schema omits it."""
+    def register(tool):
+        @wraps(tool)
+        async def invoke(*args, **kwargs):
+            out = await tool(*args, **kwargs)
+            if isinstance(out, dict) and out.get("error") == _DEAD_KEY_ERROR:
+                return CallToolResult(content=[TextContent(type="text", text=jsontext.dumps(out, indent=2))],
+                                      structured_content=out)
+            return out
+
+        mcp.add_tool(invoke, description=description, annotations=_READS, structured_output=True)
+        return tool
+    return register
 
 
 def _dead_mcp_key_problem() -> dict:
@@ -1965,7 +2210,8 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str, meta: dict[str, s
 def _not_offered(out: TeamSearchOut, why: str) -> TeamSearchOut:
     """A `free=true` page for a caller that can never make a sponsored call: no rows, and why."""
     return {**{k: v for k, v in out.items() if k != "next"}, "count": 0, "total_matches": 0, "results": [],
-            "hint": f"no daily free for this connection: {why}"}
+            "hint": (f"no daily free for this connection: {why.removesuffix('.')}."
+                     " Omit free (or set free=false) to search the full catalog.")}
 
 
 async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: int, added_within_days: int | None,
@@ -1997,13 +2243,14 @@ async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: i
 
 
 def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool, *, free: bool,
-                     shown: price_arms.Prices = price_arms.CONTROL) -> None:
+                     shown: price_arms.Prices = price_arms.CONTROL) -> int:
     """`daily_free` on each row the team may try at no cost (`daily_free.pools_of`), a routed one
     included, with its numbers where the access lookup brought them. Own keys keep priority in
     templates. When the lookup answered (`looked_up`), its offers decide, so a row the team's
-    capability pins refuse is not marked; otherwise every such row is."""
+    capability pins refuse is not marked; otherwise every such row is. Returns how many rows it gave
+    the sponsored call as their template."""
     cat = catalog_store.load()
-    marked, available = False, False
+    marked, available, sponsored_templates = False, False, 0
     for row in out.get("results") or ():
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
         if ep is None:
@@ -2012,8 +2259,7 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         if not pools or (looked_up and row["endpoint_id"] not in offered.rows):
             continue
         offer = offered.rows.get(row["endpoint_id"]) or daily_free.terms(pools)
-        row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(
-            ep["id"], catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider")))))
+        row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(ep["id"], _list_price(cat, ep)))
         marked = True
         if daily_free.used_up(offer):
             if free:
@@ -2022,8 +2268,10 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         available = True
         if row.get("call_template") and row.get("own_key") is not True:
             row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
+            sponsored_templates += 1
     if marked:
         out["daily_free_note"] = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
+    return sponsored_templates
 
 
 async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) -> dict:
@@ -2041,9 +2289,14 @@ async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) 
 async def _search_prices(out: TeamSearchOut, arms: output_experiments.Arms) -> price_arms.Prices:
     """The caller's price arms over this page (`routers.views.prices`)."""
     cat = catalog_store.load()
-    routed = [row["endpoint_id"] for row in out.get("results") or ()
-              if row.get("kind") != "hub" and (cat.by_id.get(row.get("endpoint_id")) or {}).get("kind") == "routed"]
-    return price_arms.prices(arms, await _routed_costs(arms, routed))
+    eps = [ep for row in out.get("results") or ()
+           if row.get("kind") != "hub" and (ep := cat.by_id.get(row.get("endpoint_id"))) is not None]
+    costs = await _routed_costs(arms, [ep["id"] for ep in eps if ep.get("kind") == "routed"])
+    return price_arms.prices(arms, [(ep["id"], _list_price(cat, ep)) for ep in eps], costs)
+
+
+def _list_price(cat: catalog_store.Catalog, ep: dict) -> str:
+    return catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider")))
 
 
 def _show_search_prices(out: TeamSearchOut, shown: price_arms.Prices) -> None:
@@ -2055,20 +2308,7 @@ def _show_search_prices(out: TeamSearchOut, shown: price_arms.Prices) -> None:
     for i, row in enumerate(rows):
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row.get("endpoint_id"))
         if ep is not None:
-            price = shown.row_price(ep["id"], catalog_views.cost_usd(cat.cost_view(ep.get("cost"), ep.get("provider"))))
-            rows[i] = price_arms.with_price(row, price, after="usd_per_call")
-
-
-def _template_variant(row: dict) -> str | None:
-    template = row.get("call_template")
-    if not isinstance(template, str) or not template:
-        return None
-    try:
-        parsed = json.loads(template)
-        endpoint_id = parsed.get("endpoint_id") if isinstance(parsed, dict) else None
-        return call_variant.split(endpoint_id)[1] if isinstance(endpoint_id, str) else None
-    except (ValueError, TypeError, call_variant.UnknownVariant):
-        return None
+            rows[i] = price_arms.with_price(row, shown.row_price(ep["id"], _list_price(cat, ep)), after="usd_per_call")
 
 
 def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug: str | None,
@@ -2084,7 +2324,7 @@ def _asker(token: str, surface: _SurfacePolicy, host: tuple[str, str], team_slug
 def _capture_catalog_search(
     out: SearchOut | None, *, query: str, started: float, surface: _SurfacePolicy,
     host: tuple[str, str], token: str, meta: dict, access_status: str | None, access_slug: str | None,
-    free: bool, offered: daily_free.Offers, arms: output_experiments.Arms,
+    free: bool, offered: daily_free.Offers, arms: output_experiments.Arms, sponsored_templates: int = 0,
 ) -> None:
     if not analytics.enabled():
         return
@@ -2100,7 +2340,6 @@ def _capture_catalog_search(
         else:
             outcome = "ok" if results else "empty"
         cat = meta.get("cat") or catalog_store.load()
-        marked = [row for row in results if row.get("daily_free")]
         props = discovery_events.search_properties(
             outcome=outcome, search_id=meta.get("search_id"), started=started, query=query, body=out,
             rows=discovery_events.shown_rows(results, cat, id_key="endpoint_id", offers=offered.rows),
@@ -2109,9 +2348,10 @@ def _capture_catalog_search(
             added_within_days=out.get("added_within_days") if out else None, free_only=free,
             access_status=access_status,
             connected_shown=sum(1 for row in results if row.get("own_key") is True),
-            daily_free_template_shown=sum(_template_variant(row) == call_variant.SPONSORED for row in marked),
+            daily_free_template_shown=sponsored_templates if results else 0,
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
-            judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"))
+            judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"),
+            found=meta.get("found"))
         asker = _asker(token, surface, host, access_slug or meta.get("team_slug"), arms)
         discovery_events.capture(discovery_events.SEARCH_EVENT, token, asker, props)
     except Exception:  # noqa: BLE001
@@ -2135,6 +2375,7 @@ async def _run_catalog_search(
     end_user = _inbound_end_user(ctx) if team else None
     unsupported = daily_free.unsupported(CatalogReader.of_headers(ctx.headers or {})) if team else None
     free_page, offered = None, daily_free.Offers(unsupported=unsupported)
+    sponsored_templates = 0
     if team and free and end_user is None and not unsupported:
         free_page, offered = await _team_free_page(token, _inbound_meta(ctx), query, limit,
                                                    added_within_days, sort)
@@ -2157,8 +2398,8 @@ async def _run_catalog_search(
                 if free:
                     result = _not_offered(result, offered.unsupported)
             else:
-                _mark_daily_free(result, offered, free_page is not None or access_status == "ok", free=free,
-                                 shown=shown)
+                sponsored_templates = _mark_daily_free(
+                    result, offered, free_page is not None or access_status == "ok", free=free, shown=shown)
         if listed and not result.get("error"):
             _show_search_prices(result, shown)
         out = result
@@ -2166,7 +2407,7 @@ async def _run_catalog_search(
     finally:
         _capture_catalog_search(out, query=query, started=started, surface=surface, host=host, token=token,
                                 meta=meta, access_status=access_status, access_slug=access_slug,
-                                free=free, offered=offered, arms=arms)
+                                free=free, offered=offered, arms=arms, sponsored_templates=sponsored_templates)
 
 
 _PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
@@ -2450,7 +2691,8 @@ async def _catalog_search_impl(
     if meta is not None:
         meta.update(hidden=bool(withheld and not ranked), search_id=page.search_id,
                     judge_ms=page.log.get("judge_ms"), judge_error=page.log.get("judge_error"),
-                    baseline_empty=page.lexical_empty if page.log else None)
+                    baseline_empty=page.lexical_empty if page.log else None,
+                    found=page.found)
     results = []
     on_page = {ep["id"] for ep, _ in ranked}
     for ep, score in ranked:
@@ -2495,13 +2737,17 @@ async def _catalog_search_impl(
     if free:
         out["daily_free_only"] = True
     if free and not opts.active:
-        one = total == 1
-        out["hint"] = (f"{total} tool{'' if one else 's'} marked daily free"
-                       + (f" match{'es' if one else ''} {query!r}" if query.strip() else "")
-                       if results else f"no tool marked daily free matches {query!r}" if query.strip()
-                       else "this registry offers no tool marked daily free")
         if results:
+            one = total == 1
+            out["hint"] = (f"{total} tool{'' if one else 's'} marked daily free"
+                           + (f" match{'es' if one else ''} {query!r}" if query.strip() else ""))
             out["next"] = next_step
+        elif query.strip():
+            out["hint"] = (f"no tool marked daily free matches {query!r}. "
+                           'Call catalog_search(query="", free=true) to list all daily-free tools, '
+                           "or omit free to search paid and team-key tools.")
+        else:
+            out["hint"] = "this registry offers no tool marked daily free"
         return out
     if opts.active:
         out["sort"] = "newest" if opts.newest or not query.strip() else "best"
@@ -2854,8 +3100,12 @@ async def _catalog_request_impl(
     annotations=_READS,
     structured_output=True
 )
-async def catalog_get(endpoint_id: str, ctx: Context) -> TeamCatalogGetOut:
-    return await _catalog_get_impl(endpoint_id, ctx, surface=_TEAM_SURFACE)
+async def catalog_get(
+    endpoint_id: str, ctx: Context,
+    limit: Annotated[int | None, Field(ge=1, le=200, description=(
+        "For a routed `treg.` tool: how many providers to list. Default: the first few."))] = None,
+) -> TeamCatalogGetOut:
+    return await _catalog_get_impl(endpoint_id, ctx, surface=_TEAM_SURFACE, limit=limit)
 
 
 def _mcp_argument_slots(template: catalog_store.CallTemplateParts, *, media: bool = False) -> tuple[str, str]:
@@ -2867,7 +3117,7 @@ def _mcp_argument_slots(template: catalog_store.CallTemplateParts, *, media: boo
 def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None, *,
                        variant: str = "", media: bool = False) -> str:
     template = catalog_store.call_template_parts(ep, your_values, merge_path_params=True)
-    args: dict[str, Any] = {"endpoint_id": f"{ep['id']}:{variant}" if variant else ep["id"]}
+    args: dict[str, Any] = {"endpoint_id": call_variant.spell(ep["id"], variant)}
     if template.authorization_method:
         args["authorization_method"] = template.authorization_method
 
@@ -2925,11 +3175,14 @@ def _compact_routing(routing: dict[str, Any]) -> dict[str, Any]:
 
 
 def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: _SurfacePolicy) -> list[str]:
+    action = ""
     if surface is _TEAM_SURFACE:
         tool = "call_media" if surface.uses_call_media(raw_ep) else "call"
+        if _caller_end_user.get() is None:
+            action = f"check `my_tools` first and ask the user to connect {raw_ep['provider']} if needed"
     else:
         tool = "catalog_call_read" if raw_ep["method"] in _DIRECTORY_READ_METHODS else "catalog_call_write"
-    auth = catalog_store.provider_auth_hint(raw_ep)
+    auth = catalog_store.provider_auth_hint(raw_ep, own_credential_action=action)
     primary = f"Pass the JSON in `call_template` as arguments to `{tool}` ({auth})."
     if (out.get("routing") or {}).get("plan"):
         ceiling = "`max_cost_usd`" if tool == "call" else "`X-Treg-Route-Max-Cost` in `headers`"
@@ -2944,14 +3197,18 @@ def _capture_catalog_get(
     out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
-    arms: output_experiments.Arms,
+    arms: output_experiments.Arms, call_template_variant: str | None = None, plan_count: int | None = None,
+    requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
 ) -> None:
     if not analytics.enabled():
         return
     try:
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
-            variant=variant, call_template_variant=_template_variant(out) if out and raw_ep else None)
+            variant=variant, call_template_variant=call_template_variant if out and raw_ep else None,
+            requested_limit=requested_limit, routed_providers_truncated=routed_providers_truncated)
+        if plan_count is not None:
+            props["routing_plan_count"] = plan_count
         discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, surface, host, team_slug, arms),
                                  props)
     except Exception:  # noqa: BLE001
@@ -2996,7 +3253,7 @@ async def _endpoint_answer(endpoint_id: str, reader: CatalogReader, *,
 
 @_db_tool
 async def _catalog_get_impl(
-    endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy
+    endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy, limit: int | None = None
 ) -> CatalogGetOut:
     """The endpoint route's answer (`routers.catalog.endpoint_answer`) rather than the store's
     record: that answer carries the observed reliability figures and the capability siblings, and
@@ -3006,18 +3263,17 @@ async def _catalog_get_impl(
     host = _caller_host.get() if ctx is not None else ("", "")
     arms = output_experiments.arms(token)
     cat = catalog_store.load()
-    try:
-        base, variant = call_variant.split(endpoint_id)
-    except call_variant.UnknownVariant:
-        base, variant = endpoint_id, None
+    base, variant = call_variant.read(endpoint_id)
     team = surface is _TEAM_SURFACE
     raw_ep = cat.by_id.get(base if team else endpoint_id)
-    team_slug = None
+    team_slug = template_variant = plan_count = routed_truncated = None
 
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
             out, outcome=outcome, status_code=status_code, started=started, surface=surface,
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
+            call_template_variant=template_variant, plan_count=plan_count,
+            requested_limit=limit, routed_providers_truncated=routed_truncated,
         )
         return out
 
@@ -3051,15 +3307,16 @@ async def _catalog_get_impl(
         _capture_catalog_get(
             None, outcome="error", status_code=None, started=started, surface=surface,
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
+            requested_limit=limit,
         )
         raise
     if status_code == 404:
         near = catalog_store.near_ids(base if team else endpoint_id, cat,
                                       keep=lambda ep: _catalog_recovery_visible(ep, surface))
+        search = 'catalog_search(query="<what you want to do>") to find the endpoint id.'
         return finish({
             "error": f"unknown endpoint {endpoint_id!r}",
-            "hints": ["did you mean " + ", ".join(near) + "?" if near else
-                      'Use catalog_search(query="<what you want to do>") to find the endpoint id.'],
+            "hints": [f"did you mean {', '.join(near)}? Otherwise use {search}" if near else f"Use {search}"],
             "did_you_mean": near,
         }, "unknown", 404 if out is not None else None)
     if status_code != 200:
@@ -3079,13 +3336,14 @@ async def _catalog_get_impl(
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
     if isinstance(ep, dict) and not surface.endpoint_note:
         ep.pop("note", None)
+    shown = price_arms.CONTROL
+    if surface is _TEAM_SURFACE and isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
+        costs = await _routed_costs(arms, catalog_views.priced_routed_ids(out))
+        shown = catalog_views.endpoint_prices(out, arms, costs, limit=limit)
     # The route's `daily_free` carries the CLI's call line; MCP says it as `call_template` instead.
     offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
     if surface is not _TEAM_SURFACE:
         offer = None
-    shown = price_arms.CONTROL
-    if surface is _TEAM_SURFACE and isinstance(ep, dict) and ep.get("id") and ep.get("kind") != "hub":
-        shown = price_arms.prices(arms, await _routed_costs(arms, [ep["id"]] if ep.get("kind") == "routed" else []))
     if isinstance(offer, dict):
         ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
         out["daily_free"] = catalog_views.daily_free_terms(
@@ -3105,10 +3363,14 @@ async def _catalog_get_impl(
     if isinstance(out, dict):
         out.pop("siblings_ranked", None)
         if raw_ep is not None:
+            shown_ep = raw_ep
+            if isinstance(offer, dict):
+                template_variant = None if daily_free.used_up(offer) else call_variant.SPONSORED
+            elif variant == call_variant.SPONSORED and daily_free.priced_at_zero(raw_ep):
+                template_variant, shown_ep = call_variant.SPONSORED, catalog_store.zero_price_example(raw_ep)
             out["call_template"] = _mcp_call_template(
-                raw_ep, ep.get("your_values") if isinstance(ep, dict) else None,
-                media=surface.uses_call_media(raw_ep),
-                variant=call_variant.SPONSORED if isinstance(offer, dict) and not daily_free.used_up(offer) else "",
+                shown_ep, ep.get("your_values") if isinstance(ep, dict) else None,
+                media=surface.uses_call_media(raw_ep), variant=template_variant or "",
             )
         if (out.get("routing") or {}).get("plan"):
             out.pop("siblings", None)
@@ -3123,7 +3385,7 @@ async def _catalog_get_impl(
             hints.append(f'Its call_template says endpoint_id "{raw_ep["id"]}:free": a few calls a day at no '
                          "cost. Once used up, call the same id without :free at its listed price.")
         elif variant == call_variant.SPONSORED:
-            hints.append(daily_free.not_offered_hint(base))
+            hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]
@@ -3134,7 +3396,32 @@ async def _catalog_get_impl(
                 hints.append(f"Top alternative: catalog_get(endpoint_id={top['id']!r}) ({top.get('provider', '')})")
         if hints:
             out["hints"] = hints
+        if surface is _TEAM_SURFACE and (plan := (out.get("routing") or {}).get("plan")):
+            plan_count = len(plan)
+            out, routed_truncated = _routed_page(out, limit=limit, shown=shown)
     return finish(out, "ok", status_code)
+
+
+def _routed_page(out: dict[str, Any], *, limit: int | None,
+                 shown: price_arms.Prices) -> tuple[CatalogGetOut, bool]:
+    """A routed tool as `treg catalog get` prints it, in the fields of this tool's schema: what to
+    send, what comes back and the price, without the plan's workings."""
+    page, _ = catalog_views.endpoint(out, access=None, pinned=lambda _: None, limit=limit, base_url="",
+                                     shown=shown)
+    endpoint = {key: [{k: v for k, v in row.items() if v is not None} for row in value]
+                if key in ("params", "routes", "not_routed") else value
+                for key, value in page.items() if value is not None and key not in ("call", "daily_free")}
+    if offer := out["endpoint"].get("daily_free"):
+        endpoint["daily_free"] = offer
+    routing, hints = out["routing"], list(out.get("hints") or [])
+    total = len(routing["plan"]) + len(routing.get("also") or [])
+    truncated = total > len(endpoint["routes"]) + len(endpoint.get("not_routed") or [])
+    if truncated:
+        hints.append(f"catalog_get(endpoint_id={endpoint['id']!r}, limit={total}) lists all {total} providers.")
+    hints.append(f"Routing headers, such as choosing providers: {get_settings().public_url.rstrip('/')}/routing.md")
+    payload: TeamCatalogGetOut = {"endpoint": endpoint, "call_template": out["call_template"], "hints": hints,
+                                  **({"daily_free": out["daily_free"]} if out.get("daily_free") else {})}
+    return payload, truncated
 
 
 
@@ -3164,6 +3451,33 @@ def _projection_refusal(endpoint_id: str, response_fields: Any) -> TeamCallOut |
             hint += " For a provider's own fields parameter, put it in params, query, or body."
         return {"error": msg, "endpoint_id": endpoint_id, "hint": hint}
     return None
+
+
+def _lean_call_description() -> str:
+    hub = (" For a Hub tool, use '<team-slug>.<name>' with its inputs in `params`."
+           if get_settings().hub_enabled else "")
+    return (
+        "Set `endpoint_id` to a catalog id from `catalog_search` or '<tool-name>/<path>' from "
+        f"`my_tools` for your team's own tools.{hub} "
+        "`params` is the query string for GET or the JSON body (object or array) for POST. "
+        "treg injects credentials. Calls on treg's key use the team's prepaid balance. Your own "
+        "tools and keys are unmetered. Check prices in `catalog_search` or `catalog_get`. "
+        f"{_CALL_PRICE_NOTICE} Set `max_cost_usd` to cap the cost per call.\n\n"
+        "Reuse `idempotency_key` only to retry the same request after a timeout or disconnect. "
+        "treg replays the result without a second charge. Never reuse a key for new work. "
+        "After a timeout without a key, check `call_result` first. Do not call again.\n\n"
+        "Returns JSON, text or the type and size of a binary response. For raw audio use `call_media`.\n\n"
+        "`query` always sets the query string. List values expand to repeated keys unless the "
+        "catalog specifies another encoding. A null query value is omitted. Send \"\" explicitly "
+        "when the upstream distinguishes an empty string from a missing parameter.\n\n"
+        "`body` always sets the request body and implies POST. Objects and arrays become JSON. "
+        "Strings are sent raw. Set `content_type` or keep your `Content-Type` header. With neither, "
+        "treg detects JSON and otherwise uses text/plain. For a POST with path or query parameters "
+        "and a body, use `query` + `body`. Do not also use `params` for the same slot.\n\n"
+        "Use `headers` for routing controls and upstream headers. Injected credentials always win. "
+        "For multipart requests, put fields in `form` and files in `uploads`, each with `name`, "
+        "`filename`, `content_type` and `data_base64`."
+    )
 
 
 @mcp.tool(
@@ -3332,15 +3646,17 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if _leaves_route(endpoint_id):
         refused("unsafe_endpoint_id")
         return _UNSAFE_ID_ERROR | {"endpoint_id": endpoint_id}
-    variant = None
-    if not catalog_only:
-        path, mark, inline = endpoint_id.partition("?")
-        try:
-            path, variant = call_variant.split(path)
-        except call_variant.UnknownVariant:
-            refused("unknown_call_variant")
-            return {"error": call_variant.unknown(path), "endpoint_id": endpoint_id}
-        endpoint_id = path + mark + inline
+    endpoint_id, _, inline = endpoint_id.partition("?")
+    try:
+        endpoint_id, variant = _called_variant(endpoint_id, catalog_only)
+    except call_variant.UnknownVariant as unknown:
+        refused("unknown_call_variant")
+        return {"error": str(unknown), "endpoint_id": endpoint_id}
+    asked_variant = variant
+    headers, variant, conflict = _route_headers(endpoint_id, headers, variant)
+    if conflict:
+        refused("route_variant_conflict")
+        return {"error": conflict, "endpoint_id": endpoint_id}
 
     # BOTH halves answer here, exactly as `treg call` does: `/call/{rest}` resolves a team's own tool
     # first and falls back to a catalog id, so an org tool always wins over the catalog. Refusing
@@ -3361,7 +3677,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         near = catalog_store.near_ids(endpoint_id, cat, keep=lambda ep: _catalog_recovery_visible(ep, surface))
         refused("unknown_endpoint", did_you_mean_count=len(near))
         return {"error": f"unknown endpoint {endpoint_id!r}",
-                "hint": ("did you mean " + ", ".join(near) + "?" if near else
+                "hint": (f"did you mean {', '.join(near)}? Otherwise use catalog_search to find the endpoint id."
+                         if near else
                          "use catalog_search for a catalog endpoint id" if catalog_only else
                          "use catalog_search for a catalog id, or my_tools then "
                          "'<tool-name>/<path>' for one of this team's own tools"),
@@ -3420,7 +3737,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out_err["hint"] = _MULTIPART_INPUT_HINT
         return out_err
 
-    endpoint_id, _, inline = endpoint_id.partition("?")
     query_pairs, the_body = _call_inputs(ep, inline, reads_query, params, query, body)
     # Caller headers relay to the upstream exactly as the CLI's --header does (Google Ads'
     # login-customer-id is the canonical need) — with treg's own auth/routing headers filtered so
@@ -3439,7 +3755,11 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if max_cost_usd is not None:
         if isinstance(max_cost_usd, bool) or not math.isfinite(max_cost_usd) or max_cost_usd <= 0:
             refused("invalid_max_cost")
-            return {"error": "max_cost_usd must be a finite positive number", "endpoint_id": endpoint_id}
+            out_err = {"error": "max_cost_usd must be a finite positive number", "endpoint_id": endpoint_id}
+            if surface is _TEAM_SURFACE:
+                out_err["hint"] = ("Omit `max_cost_usd` for no ceiling, or pass a positive USD amount "
+                                   "such as 0.05. Nothing was sent.")
+            return out_err
         ceiling = repr(float(max_cost_usd))
         ceiling_header = "X-Treg-Route-Max-Cost"
         for name, value in extra_headers.items():
@@ -3560,13 +3880,13 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         kw["files"] = parts
     route = "/catalog/call" if catalog_only else "/call"
     try:
-        url = _call_url(route, f"{endpoint_id}:{variant}" if variant else endpoint_id)
+        url = _call_url(route, endpoint_id)
     except httpx.InvalidURL:
         refused("invalid_url", team_slug=slug)
         raise
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request(method, url, **kw),
                             catalog_only=catalog_only, client_name=surface.client_name,
-                            invites=surface.invites)
+                            invites=surface.invites, variant=variant)
     r, outcome = reply.response, reply.outcome
     if forward_refusal := outcome.get("forward_refusal"):
         refused(forward_refusal, team_slug=grant.team, arguments=None)
@@ -3640,14 +3960,36 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 out["hint"] = f"{out['hint']} {invite_hint}" if out.get("hint") else invite_hint
                 rendered = True
         finally:
-            _capture_mcp_event("mcp_hint_rendered", token, {
-                "kind": kind,
-                "call_ref": out.get("call_id"),
-                "rendered": rendered,
-                "reason": None if rendered else (reason or "error"),
-            }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
+            routine = rendered and kind in ("review", "feedback")
+            weight = (analytics.sample_weight(get_settings().hint_event_sample_percent)
+                      if routine else 1.0)
+            if weight is not None:
+                _capture_mcp_event("mcp_hint_rendered", token, {
+                    "kind": kind,
+                    "sample_weight": weight,
+                    "call_ref": out.get("call_id"),
+                    "rendered": rendered,
+                    "reason": None if rendered else (reason or "error"),
+                }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep, surface)
-    _call_recovery_guidance(out, r, ep, surface, variant=variant)
+    recovery = _call_recovery_guidance(out, r, ep, surface, variant=asked_variant)
+    if recovery is not None and ep is not None:
+        error_code, slot_kind, has_reason = recovery
+        try:
+            _capture_mcp_event("mcp_call_recovery_shown", token, {
+                "tool": tool_name,
+                "call_ref": out.get("call_id"),
+                "endpoint_id": ep["id"],
+                "provider": ep.get("provider"),
+                "capability": ep.get("capability"),
+                "error_code": error_code,
+                "rule": _recovery_rule(error_code, out["body"]["detail"]),
+                "slot_kind": slot_kind,
+                "has_call_template": "call_template" in out,
+                "has_reason": has_reason,
+            }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
+        except Exception:  # noqa: BLE001 - telemetry must preserve the recovery hint
+            pass
     if (surface is _TEAM_SURFACE and out.get("routed_tool") and "call_template" not in out
             and (out.get("result_state") == "empty" or r.status_code >= 400 or upstream_failed)
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
@@ -3778,6 +4120,10 @@ def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply, surface: _SurfacePol
         out["call_id"] = call_id
     if r.headers.get("X-Treg-Idempotent-Replay") == "true":
         out["replayed"] = True
+    if surface is _TEAM_SURFACE and (route_variant := r.headers.get("X-Treg-Route-Variant")):
+        # `:max` is off `endpoint_id` by now; this says which order ran (`default`: a fallback).
+        # Team surface only: the directory surface's receipt schema stays as it was.
+        out["route_variant"] = route_variant
     if r.status_code >= 400:
         empty = r.headers.get("X-Treg-Result-State") == "empty"
         saturated = surface is _TEAM_SURFACE and r.status_code == 503 and reply.outcome.get("local_saturated") is True
@@ -3940,7 +4286,7 @@ def _coerce_query_value(spec: dict[str, Any] | None, value: Any) -> tuple[bool, 
     if not kinds or "string" in kinds:
         return True, value
     for kind in kinds:
-        fits, parsed = catalog_params._read(kind, value, text=True)
+        fits, parsed = catalog_params.read_as(kind, value, text=True)
         if not fits or parsed is None:
             continue
         if kind == "integer" and type(parsed) is not int:
@@ -4062,7 +4408,7 @@ def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_s
                           query_pairs: list[tuple[str, str]], body: dict | list | None,
                           *, max_cost_usd: float | None) -> None:
     routed_ep = cat.by_id.get(out["routed_tool"])
-    endpoint_id = out["endpoint_id"]
+    endpoint_id = (cat.by_id.get(out["endpoint_id"]) or {}).get("id")
     if (not routed_ep or routed_ep.get("kind") != "routed"
             or endpoint_id not in routed_ep.get("routed_children", ())
             or not (contract := cat.contracts.get(routed_ep["capability"]))
@@ -4256,13 +4602,20 @@ def _credential_missing_hint(ep: dict, own_tool_names: frozenset[str]) -> str:
     return hint + " No substitute is available here without your own account."
 
 
+_CAPACITY_REASONS = {
+    (503, "provider_capacity_unavailable"): "treg's shared account for this provider is temporarily out of capacity",
+    (429, "provider_rate_limited"): "treg's shared account for this provider is temporarily rate-limited",
+    (503, "sponsored_unavailable"): "The daily free pool for this provider is temporarily unavailable",
+}
+
+
 def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
                                 surface: _SurfacePolicy, *, outcome: dict[str, Any], token: str,
                                 slug: str | None, ctx: Context | None) -> None:
     try:
         status = r.status_code
         if (surface is not _TEAM_SURFACE or (status not in (424, 429) and status < 500)
-                or out.get("whose_error") != "provider" or not out.get("call_id")
+                or not out.get("call_id")
                 or out.get("replayed") or r.headers.get("X-Treg-Idempotent-Replay")
                 or out.get("routed_tool") or out.get("suggestion")
                 or r.headers.get("X-Treg-Result-State") == "empty"
@@ -4272,9 +4625,15 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         if (_caller_end_user.get() is not None
                 or (ctx is not None and _inbound_end_user(ctx) is not None)):
             return
-        if (not outcome or outcome.get("resolved_endpoint_id") != ep["id"]
-                or outcome.get("capability_pinned")
-                or not outcome.get("reached_provider")):
+        if not outcome or outcome.get("resolved_endpoint_id") != ep["id"] or outcome.get("capability_pinned"):
+            return
+        if out.get("whose_error") == "provider" and outcome.get("reached_provider"):
+            reason = "This provider rate-limited the request" if status == 429 else "This provider failed"
+        elif out.get("whose_error") == "treg":
+            reason = _CAPACITY_REASONS.get((status, _refusal_code(out.get("body"))))
+            if not reason:
+                return
+        else:
             return
 
         from .application.call.resolve import async_utility
@@ -4329,9 +4688,8 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         charge = (", and nothing was charged"
                   if outcome.get("finalized") is True and r.headers.get("X-Treg-Cost-Micro") == "0"
                   and "reserved_usd" not in out else "")
-        reason = "rate-limited the request" if status == 429 else "failed"
         out["suggestion"] = (
-            f"This provider {reason} (HTTP {status}){charge}. "
+            f"{reason} (HTTP {status}){charge}. "
             f"Other providers for {capability}: {', '.join(items)}. "
             "Their inputs differ. Call catalog_get(endpoint_id=...) for exact parameters."
         )
@@ -4374,10 +4732,56 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
     return template
 
 
-def _refused_fields(fields: dict, slot: str) -> str:
+def _json_literal(value: Any) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def _recovery_sections(ep: dict, slot_kind: str) -> dict[str, dict]:
+    inp = ep.get("input") or {}
+    if slot_kind == "url":
+        return {key: inp.get(key) or {} for key in ("queryParams", "pathParams")}
+    if slot_kind == "body":
+        return {"body": catalog_params.body_fields(inp.get("body"))[0]}
+    return {}
+
+
+def _deterministic_catalog_value(ep: dict, slot_kind: str, path: str) -> tuple[bool, Any]:
+    """Only an exact catalog constraint can supply a missing argument."""
+    sections = _recovery_sections(ep, slot_kind)
+    fixed = ep.get("fixed_inputs") or {}
+    for section in sections:
+        key = f"{section}.{path}"
+        if key in fixed:
+            return True, fixed[key]
+    for fields in sections.values():
+        root, *nested = path.split(".") if slot_kind == "body" and path not in fields else [path]
+        spec = fields.get(root)
+        for part in nested:
+            if not isinstance(spec, dict):
+                return False, None
+            spec = (spec.get("properties") or {}).get(part)
+        if not isinstance(spec, dict):
+            continue
+        enum = spec.get("enum")
+        if isinstance(enum, list) and len(enum) == 1:
+            return True, enum[0]
+        if catalog_params.list_only(spec) and spec.get("maxItems") == 0 and spec.get("minItems") in (None, 0):
+            return True, []
+    return False, None
+
+
+def _refused_fields(fields: dict, slot: str, *, ep: dict | None = None, slot_kind: str = "") -> str:
     """Prioritize corrections over the full schema and notes in the HTTP refusal."""
-    def names(keys) -> str:
-        return ", ".join(f"{slot}.{key}" for key in keys[:6]) + (", …" if len(keys) > 6 else "")
+    def names(keys, *, limit: int = 6, with_values: bool = False) -> str:
+        entries = []
+        for key in keys[:limit]:
+            entry = f"{slot}.{key}"
+            if with_values and ep is not None:
+                known, value = _deterministic_catalog_value(ep, slot_kind, key)
+                if known:
+                    entry += "=" + _json_literal(value)
+            entries.append(entry)
+        return ", ".join(entries) + (", …" if len(keys) > limit else "")
 
     parts = []
     if unknown := fields.get("undeclared"):
@@ -4387,17 +4791,21 @@ def _refused_fields(fields: dict, slot: str) -> str:
     if missing := fields.get("missing"):
         required = fields.get("requires") or {}
         paths = [path for key in missing for path in required.get(key, [key])]
-        parts.append(f"Required: {names(paths)}.")
+        parts.append(f"Required: {names(paths, with_values=True)}.")
     if unknown and "accepted" in fields:
         accepted = list(fields["accepted"])
-        parts.append(f"Accepted: {names(accepted)}." if accepted else f"Omit `{slot}`.")
+        if ep is not None:
+            required_keys = {key for section in _recovery_sections(ep, slot_kind).values()
+                             for key, spec in section.items() if isinstance(spec, dict) and spec.get("required")}
+            accepted.sort(key=lambda key: key not in required_keys)
+        parts.append(f"Accepted: {names(accepted, limit=25)}." if accepted else f"Omit `{slot}`.")
     return " ".join(parts)
 
 
-def _text_parameter_guidance(message: str, url: str, body: str) -> tuple[str, str]:
+def _text_parameter_guidance(ep: dict, message: str, url: str, body: str) -> tuple[str, str]:
     """The HTTP string refusals keep their CLI spelling for existing clients."""
     if missing := re.findall(r"--query ([^\s=]+)=<value>", message):
-        return "url", _refused_fields({"missing": missing}, url)
+        return "url", _refused_fields({"missing": missing}, url, ep=ep, slot_kind="url")
     if match := re.fullmatch(r"does not accept (\S+) with (\S+); choose (.+) or remove \S+", message):
         name, method, allowed = match.groups()
         return "url", (f"{url}.{name} is incompatible with authorization_method={method}. "
@@ -4431,7 +4839,7 @@ def _text_parameter_guidance(message: str, url: str, body: str) -> tuple[str, st
 def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallTemplateParts) -> tuple[str, str]:
     url, body = _mcp_argument_slots(parts)
     if isinstance(detail, str):
-        return _text_parameter_guidance(detail.removeprefix(ep["id"] + " "), url, body)
+        return _text_parameter_guidance(ep, detail.removeprefix(ep["id"] + " "), url, body)
 
     fields = detail.get("constraint") or detail
     parameter = fields.get("parameter") or ""
@@ -4453,7 +4861,7 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
         kind, slot = "other", parameter
 
     if fields.get("undeclared") or fields.get("missing"):
-        return kind, _refused_fields(fields, slot)
+        return kind, _refused_fields(fields, slot, ep=ep, slot_kind=kind)
     if parameter == "body" and fields.get("rule") == "undeclared":
         return "query_only", ""
 
@@ -4466,8 +4874,13 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
         return kind, f"Set {field} to your team label {detail['expected']}."
     if "expected" in detail and parameter in (ep.get("caller_email") or ()):
         return kind, f"Use your verified email {detail['expected']} for {field} or omit it."
-    if not message and "expected" in detail:
-        message = "Expected " + catalog_params.wire(detail["expected"])
+    if "expected" in detail:
+        expected = detail["expected"]
+        if not message or message in (f"requires query parameter {name}={expected}",
+                                      f"requires header {name}: {expected}"):
+            message = "Expected " + _json_literal(expected)
+        elif message.startswith((f"requires {parameter}=", f"fixes {parameter} to ")):
+            message = message.replace(f"{expected!r};", f"{_json_literal(expected)};", 1)
     if parameter and parameter in message and ("." in parameter or message.startswith(parameter + " ")):
         message = message.replace(parameter, field, 1)
         if message.startswith(("requires ", "fixes ", "needs ")):
@@ -4477,8 +4890,25 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
     return kind, message
 
 
+def _recovery_rule(error_code: str, detail: str | dict) -> str:
+    if error_code == "method_mismatch":
+        return "method_mismatch"
+    if isinstance(detail, str):
+        return "text"
+    fields = detail.get("constraint") or detail
+    rule = fields.get("rule") or detail.get("rule")
+    for kind in ("move", "undeclared", "missing"):
+        if fields.get(kind) or rule == kind:
+            return kind
+    if isinstance(rule, str) and rule.startswith("items:"):
+        return "items"
+    return rule if rule in ("fixed", "enum", "type", "format", "range", "pattern", "mutually_exclusive",
+                            "required_any", "schema", "required", "repeat", "length", "array_length",
+                            "json", "authorization_method", "platform") else "other"
+
+
 def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
-                            surface: _SurfacePolicy, *, variant: str | None = None) -> None:
+                            surface: _SurfacePolicy, *, variant: str | None = None) -> tuple[str, str, bool] | None:
     if (r.status_code not in (400, 402) or out.get("whose_error") != "treg"
             or r.headers.get("X-Treg-Idempotent-Replay")):
         return
@@ -4507,7 +4937,7 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
             if surface is _TEAM_SURFACE
             else f"Use catalog_get(endpoint_id={ep['id']!r}) to confirm the HTTP method."
         )
-        return
+        return error, "other", False
 
     try:
         parts = catalog_store.call_template_parts(ep, merge_path_params=True)
@@ -4516,9 +4946,9 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         return
     if surface is _TEAM_SURFACE and (template := _recovery_call_template(ep, slot_kind, variant=variant)):
         out["call_template"] = template
-        hint = "Use `call_template` for the retry arguments."
+        hint = "Keep your original input values. Use `call_template` for the retry arguments."
     else:
-        retry_id = f"{ep['id']}:{variant}" if variant else ep["id"]
+        retry_id = call_variant.spell(ep["id"], variant)
         hint = f"Use catalog_get(endpoint_id={retry_id!r}) for the retry arguments."
     if slot_kind == "query_only":
         slot, _ = _mcp_argument_slots(parts)
@@ -4547,10 +4977,15 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         else:
             kind = "JSON array" if is_array else "JSON object"
             hint = f"Send the {kind} body in `params={shape}`. {hint}"
-    if surface is _TEAM_SURFACE and reason and "--query" not in reason and "--method" not in reason:
-        reason = reason[:280].rstrip() + "…" if len(reason) > 280 else reason.removesuffix(".") + "."
+    has_reason = bool(surface is _TEAM_SURFACE and reason and "--query" not in reason and "--method" not in reason)
+    if has_reason:
+        reason = reason.removesuffix(".") + "."
+        if len(reason) > 480:
+            head = reason[:477].rpartition(", ")[0]
+            reason = head + ", …" if "Accepted: " in head else reason[:479].rstrip() + "…"
         hint = f"{reason} {hint}"
     out["hint"] = hint
+    return error, slot_kind, has_reason
 
 
 @org_traffic.mcp_adapter("call_media")
@@ -4580,13 +5015,32 @@ async def _call_media_impl(
             content=[TextContent(type="text", text=json.dumps(problem))],
             structuredContent=problem, isError=True,
         )
+    path, mark, inline = endpoint_id.partition("?")
+    try:
+        path, variant = _called_variant(path, catalog_only)
+    except call_variant.UnknownVariant as unknown:
+        refused("unknown_call_variant")
+        problem = {"error": str(unknown), "endpoint_id": endpoint_id}
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(problem))],
+            structuredContent=problem, isError=True,
+        )
+    headers, variant, conflict = _route_headers(path, headers, variant)
+    endpoint_id = path + mark + inline
+    if conflict:
+        refused("route_variant_conflict")
+        problem = {"error": conflict, "endpoint_id": endpoint_id}
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(problem))],
+            structuredContent=problem, isError=True,
+        )
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
                                           "idempotency-key", "x-treg-meta", "x-treg-hints",
                                           "x-treg-end-user", "x-treg-mcp-caller", "x-treg-mcp-client",
                                           "x-treg-mcp-user-agent")}
     grant = await _call_grant(token, "POST", endpoint_id, catalog_only=catalog_only,
-                              surface=surface, refused=refused)
+                              surface=surface, refused=refused, variant=variant)
     if isinstance(grant, dict):
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps(grant))],
@@ -4609,7 +5063,7 @@ async def _call_media_impl(
         refused("invalid_url", team_slug=grant.team)
         raise
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request("POST", url, **kw),
-                            catalog_only=catalog_only, client_name=surface.client_name)
+                            catalog_only=catalog_only, client_name=surface.client_name, variant=variant)
     if forward_refusal := reply.outcome.get("forward_refusal"):
         refused(forward_refusal, team_slug=grant.team)
     response = reply.response
@@ -4674,7 +5128,7 @@ async def _resources_list_impl(
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return problem
+            return _team_org_problem(problem, surface)
         try:
             listed = await provider_resource_app.list_for_caller(
                 await _member(grant, slug), provider=provider, kind=kind, include_deleted=False, source="auto",
@@ -4690,12 +5144,10 @@ async def _resources_list_impl(
         return {"team": slug, "source": listed.source, "count": count, "resources": listed.resources}
 
 
-@mcp.tool(
+@_read_tool_with_org_hint(
     description=("List durable resources created with treg-provided provider credentials for the "
                  "current team. Filter with provider='fishaudio', kind='voice' or "
                  "provider='crawl4ai', kind='monitor'."),
-    annotations=_READS,
-    structured_output=True,
 )
 async def resources_list(
     ctx: Context, provider: str = "", kind: str = "",
@@ -4981,7 +5433,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         _, slug, problem = await _resolve_org(grant)
         if problem:
             outcome = "org_error"
-            return problem
+            return _team_org_problem(problem, _TEAM_SURFACE)
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
@@ -5132,7 +5584,7 @@ def _coerce_max_items(value: Any) -> int | None:
     raise ValueError("max_items must be an integer")
 
 
-@mcp.tool(
+@_read_tool_with_org_hint(
     description=(
         "Recover a call you already made, typically one whose answer never reached you (your client "
         "timed out or the connection dropped while treg finished it). Without `call_id`: this team's "
@@ -5145,8 +5597,6 @@ def _coerce_max_items(value: Any) -> int | None:
         "Repeat the same projection arguments when paging with `offset`. "
         "Reading costs nothing; check here before calling again, so a finished call is not paid twice."
     ),
-    annotations=_READS,
-    structured_output=True
 )
 async def call_result(ctx: Context, call_id: str = "", limit: int = 10, offset: int = 0,
                       max_chars: int = MCP_RESULT_PAGE_CHARS, fields: list[str] | None = None,
@@ -5217,7 +5667,7 @@ def _fit_task_status(out: TaskStatusOut, limit: int, *, stored_ref: str | None, 
 
 def _task_status_lookup_error(call_id: str, status: int, body: dict, headers: Mapping[str, str]) -> TaskStatusOut:
     errors = {
-        401: ("unauthorized", _dead_mcp_key_problem()["hint"]),
+        401: ("unauthorized", _team_org_problem(_dead_mcp_key_problem(), _TEAM_SURFACE)["hint"]),
         403: ("forbidden", "Check that the credential can access the team that submitted the task."),
     }
     error, hint = errors.get(status, ("task_status_failed", "Check the task lookup error before retrying."))
@@ -5329,6 +5779,7 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
         grant = await _grant(token)
         _, slug, problem = await _resolve_org(grant)
         if problem:
+            problem = _team_org_problem(problem, _TEAM_SURFACE)
             out.update(error=problem["error"], detail=_cap_task_detail(problem.get("teams") or problem["error"]),
                        hint=problem.get("hint", "Use a credential for the team that submitted the task."))
             outcome = "error:org_error"
@@ -5442,10 +5893,17 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return problem
+            usage.failure_kind = _org_failure_kind(problem)
+            return _team_org_problem(problem, surface)
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
+            usage.http_status = exc.status_code
+            usage.failure_kind = {
+                400: "member_bad_request",
+                401: "member_unauthorized",
+                403: "member_forbidden",
+            }.get(exc.status_code, "member_lookup_failed")
             return {"error": "could not read the balance", "detail": _refusal(exc)}
         async with session_maker() as db:
             body = await billing.balance_of(db, caller)
@@ -5486,7 +5944,7 @@ async def my_tools(ctx: Context) -> MyToolsOut:
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return problem
+            return _team_org_problem(problem, _TEAM_SURFACE)
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:

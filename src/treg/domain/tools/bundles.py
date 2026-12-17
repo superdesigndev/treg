@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...models import Bundle
 from . import ToolConfigError
 
-_SECRET_DIR_RE = re.compile(r"(^|/)\.secrets?(/|$)")
+SECRET_DIR_RE = re.compile(r"(^|/)\.secrets?(/|$)")
 
 
 async def require_bundle_in_org(bundle_id: int | None, org_id: int, db: AsyncSession) -> None:
@@ -29,7 +29,7 @@ def sanitize_bundle_files(files: dict) -> dict:
         p = str(raw).replace("\\", "/")
         if not p or p.startswith("/") or ".." in p.split("/"):   # absolute or traversal → drop
             continue
-        if p == "SKILL.md" or _SECRET_DIR_RE.search(p):
+        if p == "SKILL.md" or SECRET_DIR_RE.search(p):
             continue
         if not isinstance(content, str):
             continue

@@ -1221,10 +1221,10 @@ async def _platform_settle(
                                    else decision.actual_micro))
                         if decision.billable else 0)
             mk.sponsored_cost_micro = raw_cost
-            if decision.billable and raw_cost > mk.estimate_micro:
+            if decision.billable and raw_cost > mk.held_micro:
                 logging.getLogger("treg").error(
                     "event=sponsored_charged_above_price endpoint=%s provider=%s actual_micro=%s "
-                    "price_micro=%s", mk.endpoint_id, mk.provider, raw_cost, mk.estimate_micro)
+                    "price_micro=%s", mk.endpoint_id, mk.provider, raw_cost, mk.held_micro)
         elif decision.charged_micro:
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",

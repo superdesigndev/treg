@@ -17,8 +17,8 @@ from . import affiliates
 from ..config import get_settings
 from ..domain import money as ledger
 from ..domain import referrals
-from ..domain.governance.teams import _make_org_membership, _slugify, reserved_reason
-from ..domain.identity.access import _email_domain, _is_blocked_email, _is_machine_email, _norm_email
+from ..domain.governance.teams import make_org_membership, slugify, reserved_reason
+from ..domain.identity.access import email_domain, is_blocked_email, is_machine_email, norm_email
 from ..domain.identity.promotions import claim_signup_promo, promo_inbox, signup_promo_email
 from ..infra import dub
 from ..infra.db import session_maker
@@ -56,19 +56,19 @@ class UnverifiedExistingUserError(Exception):
 
 
 def blocked_email(email: str, door: str) -> bool:
-    """The blocklist DECISION for the identity doors, over the pure classifier `_is_blocked_email`:
+    """The blocklist DECISION for the identity doors, over the pure classifier `is_blocked_email`:
     True means refuse. One structured line per block, so a burst of refusals is countable from the
     logs — the refusal itself tells the caller nothing, so the log is the only detection. Fails OPEN:
     a classifier error is logged and the door stays open, because a misconfiguration must never break
     a real sign-in. `door` names the endpoint for the log only; it never reaches the caller."""
     log = logging.getLogger("treg.auth")
     try:
-        if not _is_blocked_email(email):
+        if not is_blocked_email(email):
             return False
     except Exception as exc:  # noqa: BLE001 - fail open, by design
         log.error("event=blocklist_error door=%s error=%s", door, exc)
         return False
-    log.warning("event=signup_blocked_domain door=%s domain=%s", door, _email_domain(email))
+    log.warning("event=signup_blocked_domain door=%s domain=%s", door, email_domain(email))
     return True
 
 
@@ -87,12 +87,12 @@ async def find_or_create_user(
     without a signup-credit claim and withdraws the claim of an unverified user this call proves
     for the first time, the moment that claim would pay out; a verified user is never touched. SSO
     can refuse to link an existing account that has not proved its email. Caller commits."""
-    email = _norm_email(email)
+    email = norm_email(email)
     # Machine identities (agents, the published demo token) are minted by an admin and act ONLY by
     # their token. This is the single choke point every identity door shares, so blocking here means
     # no door — GitHub, Google, email OTP, invite sign-in — can hand a human an agent's identity.
     # (The domains are unroutable, so a code could never be delivered anyway; this makes it explicit.)
-    if _is_machine_email(email):
+    if is_machine_email(email):
         raise MachineIdentityError
     # Same choke point for the domain blocklist, and BEFORE the lookup on purpose: a blocked domain
     # gets no session whether or not it already has a row (sign-in, not just sign-up).
@@ -420,8 +420,8 @@ async def create_org(
         # insert flushes or commits; either fails on the unique index and retries a fresh lookup.
         for _ in range(3):
             try:
-                org, token = await _make_org_membership(
-                    db, user, name=name, slug_base=_slugify(name), role="owner",
+                org, token = await make_org_membership(
+                    db, user, name=name, slug_base=slugify(name), role="owner",
                 )
                 if gclid:
                     org.ad_gclid = gclid

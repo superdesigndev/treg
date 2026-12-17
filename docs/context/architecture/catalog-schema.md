@@ -115,8 +115,8 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   `settle`, `bill`, `expect`, `error`, `miss`, `not_found`, `ceiling_param`): every key present,
   `None` where absent, `bill` with its defaults filled in, money as the quoted decimal strings it
   was written as, predicates as written, and `tier` from the filename. `schema.is_v2(endpoint)`
-  tells them apart. The validator refuses a row's own `ceiling_param` until non-negotiable 4 names
-  that key; the file header's applies to v2 rows as to today's.
+  tells them apart. A row's own `ceiling_param` is held to the rules of a `cost.ceiling_param`
+  in today's spelling and read before the file header's, which applies to v2 rows as to today's.
 - A v2 row also serves `cost` in today's shape, derived from its price, provenance, reserve and
   settle: a `type` label (free; per_result when a reserve, count or plugin decides the bill;
   per_call when a miss is charged; else per_success), a price table as today's equality maps
@@ -213,7 +213,8 @@ fallback prices that request. A
 
 **The worst case a hold covers.** A row whose provider-reported figure settles the call may declare
 the most one call can cost: `cost.worst_case` (a number in the cost's currency, beside `settle:
-usage` or `reported_charge`) or `settle.worst_case` (money in the price's currency, beside
+usage` or `reported_charge`, or on a provider whose charge rides a response header,
+`settle._CREDIT_HEADERS`) or `settle.worst_case` (money in the price's currency, beside
 `settle.usage` or `settle.reported`; the model refuses it elsewhere, since a count or plugin settle is
 already capped). The hold is the higher of the estimate and the worst case
 ([money](money.md)); a missing figure still settles at the estimate. The validator refuses a worst
@@ -235,7 +236,12 @@ write their email, phone or LinkedIn on purpose (profiles, bios, contact and bus
 enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
 read any caller-given URL, contact lists), not where one would only appear by accident (lists or
 details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
-QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
+QR codes, analytics), even when each item repeats the author's bio. One exception, written
+`people_data: false` on the row: a tool that returns only the team's own first-party contacts on
+its own account, namely the submissions to its own lead forms and its own direct messages. Those
+people contacted the team; treg shares nothing about them, so the opt-out checks do not run there.
+Every other direct-message or contact tool is labelled.
+It is not a cost key, so
 both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail

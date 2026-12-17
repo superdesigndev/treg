@@ -125,6 +125,10 @@ os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
 # The production default is OFF. The established connector tests and committed route snapshots test
 # the enabled product surface; dedicated tests below also prove the disabled deployment shape.
 os.environ["TREG_CLAUDE_CONNECTOR_ENABLED"] = "true"
+for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT",
+           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT",
+           "MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
+    os.environ[f"TREG_{_k}"] = "100"
 # Blank every registry credential so the suite NEVER inherits a developer's real .env. Settings
 # reads .env, and a real env var beats it — so without this, a machine with Google/X/LinkedIn
 # credentials configured runs a different suite than CI, and provider tests pass or fail depending
@@ -882,6 +886,9 @@ def kitt_on(monkeypatch):
 @pytest.fixture
 def contactout_platform(monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_CONTACTOUT", "PLATFORM-TEST")
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"contactout": {
+        "work-email": {"platform_key_contactout": "PLATFORM-WORK-TEST"},
+        "hashed": {"platform_key_contactout": "PLATFORM-HASHED-TEST"}}}))
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "contactout")
     get_settings.cache_clear()
     yield
@@ -939,7 +946,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
     """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
     a tool built and returns the `httpx.Response` the road would have answered, or a
     `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
-    attribution it ran with, its `slug` and `catalog_only`."""
+    attribution it ran with, its `slug`, `catalog_only` and the call `variant`."""
     import inspect
     from types import SimpleNamespace
 
@@ -947,8 +954,8 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, catalog_only, client_name, invites=False):
-        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only,
+    async def run(token, grant, request, *, catalog_only, client_name, invites=False, variant=None):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
         if inspect.isawaitable(answer):

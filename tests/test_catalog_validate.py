@@ -673,6 +673,16 @@ def test_a_usage_row_declares_the_worst_case_its_hold_covers(mutate, error, warn
     assert any("worst_case" in w for w in warnings) is warned
 
 
+@pytest.mark.parametrize(("provider", "accepted"), [("crawl4ai", True), ("openrouter", False)])
+def test_a_worst_case_stands_on_a_provider_whose_charge_rides_a_header(provider, accepted):
+    cost = {"type": "per_success", "value": 1.76, "worst_case": 50, "currency": "credit", "per": 1,
+            "unit": "call", "source": "observed", "source_url": "https://example.com/pricing",
+            "checked": "2026-12-16", "confidence": "verified"}
+    errors: list[str] = []
+    validator.check_cost(cost, "x", errors, [], provider=provider)
+    assert (not any("worst_case" in e for e in errors)) is accepted
+
+
 def test_flat_price_usage_settlement_is_accepted():
     """A synchronous per-call price may settle the reply's own charge (`_platform_settle` hands
     the buffered body to the usage basis), so no async descriptor or table is required."""
@@ -1503,7 +1513,7 @@ def test_a_v2_row_ships_priced_on_core_with_its_miss_on_the_row(tmp_path, monkey
     assert validator.main(["tikhub"]) == 1
     out = capsys.readouterr().out
     assert "a core row needs a price" in out and "remove the adapter's miss" in out
-    assert "ceiling_param is read from the file header" in out
+    assert "ceiling_param" not in out
 
 def _v2_cost_errors(endpoint_id: str, **keys) -> list[str]:
     from treg.domain.catalog.schema import parse_row
@@ -1548,6 +1558,14 @@ GEMINI = "google-ai.image-gen.gemini-3-1-flash-image"
 ])
 def test_the_v2_cost_checks_refuse_a_unit_without_a_rate_and_a_path_to_no_declared_field(endpoint_id, keys, message):
     assert any(message in error for error in _v2_cost_errors(endpoint_id, **keys))
+
+
+@pytest.mark.parametrize("display,valid", [
+    ({}, False), ({"display": {"unit": "item"}}, False), ({"display": {"unit": "item", "value": "0.01"}}, True),
+])
+def test_a_rates_price_names_one_items_price_so_its_hold_is_never_shown_as_one(display, valid):
+    errors = _v2_cost_errors("contactout.people.contact.batch", price={"rates": {"phone": "0.25"}, **display})
+    assert errors == [] if valid else "price.rates needs display" in errors[0]
 
 
 def test_a_price_may_name_a_credit_rate_declared_unknown_but_never_a_missing_one():
@@ -1649,6 +1667,11 @@ def test_the_base_names_rows_added_or_changed_and_rows_respelt(tmp_path, monkeyp
     assert changed == {"example.edited", "example.new", "example.moved"}
     assert respelt == ["example.moved: written in the legacy spelling on main, now v2"]
 
+    (catalog / "id_aliases.yaml").write_text("aliases: {example.moved: example.renamed}\n")
+    (catalog / "other.yaml").write_text((catalog / "other.yaml").read_text().replace("example.moved", "example.renamed"))
+    assert validator.compare_with_base("main")[1] == [
+        "example.renamed: written in the legacy spelling on main, now v2"]
+
 
 def test_validator_with_a_base_judges_the_text_of_touched_rows_only(tmp_path, monkeypatch, capsys):
     catalog = tmp_path / "src" / "treg" / "catalog"
@@ -1686,7 +1709,7 @@ def test_a_respelt_row_fails_unless_the_migration_label_allows_it(tmp_path, monk
     (catalog / "fx.yaml").write_text("credit_rates_usd: {}\n")
     (catalog / "tikhub.extended.yaml").write_text(
         "provider: tikhub\nsource: {spec_urls: [https://example.com/openapi.json]}\nendpoints:\n"
-        "  - id: tikhub.x.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
+        "  - id: tikhub.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
         "    summary: Public TikTok profile\n    added: '2026-09-01'\n")
     monkeypatch.setattr(validator, "CATALOG", catalog)
     line = "example.one: written in the legacy spelling on main, now v2"

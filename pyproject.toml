@@ -219,12 +219,9 @@ forbidden_modules = ["treg.api", "treg.routers", "treg.application"]
 as_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Governance policies do not import web frameworks"
-type = "forbidden"
-source_modules = ["treg.domain.governance"]
-forbidden_modules = ["fastapi", "starlette"]
-allow_indirect_imports = true
-as_packages = true
+name = "Adapters over application over domain: no import points back outward"
+type = "layers"
+layers = ["treg.routers : treg.mcp : treg.mcp_calls", "treg.application", "treg.domain"]
 
 [[tool.importlinter.contracts]]
 name = "Call application does not depend on HTTP adapters"
@@ -436,5 +433,33 @@ forbidden_modules = [
     "fastapi",
     "starlette",
 ]
+allow_indirect_imports = true
+as_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domains are independent, apart from the edges listed here"
+type = "independence"
+modules = ["treg.domain.*"]
+ignore_imports = [
+    "treg.domain.governance.** -> treg.domain.identity.**",
+    "treg.domain.tools.** -> treg.domain.connections.**",
+    "treg.domain.capacity.** -> treg.domain.catalog.**",
+    "treg.domain.catalog.** -> treg.domain.plugins",
+    "treg.domain.arena -> treg.domain.catalog.routing.contracts",
+    "treg.domain.arena_insights -> treg.domain.arena",
+    "treg.domain.arena_insights -> treg.domain.catalog.routing.paths",
+    "treg.domain.money.settlement -> treg.domain.asynctasks",
+    "treg.domain.plugins.branddev -> treg.domain.catalog.routing.paths",
+    "treg.domain.referrals -> treg.domain.money",
+    "treg.domain.identity.health -> treg.health",
+    "treg.domain.tools.bindings -> treg.localrun",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domains do not import web frameworks"
+type = "forbidden"
+source_modules = ["treg.domain"]
+forbidden_modules = ["fastapi", "starlette"]
+ignore_imports = ["treg.domain.identity.access -> fastapi"]
 allow_indirect_imports = true
 as_packages = true

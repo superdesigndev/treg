@@ -482,6 +482,7 @@ _UNRECORDED_SIGNATURE = {
     "search1api",  # funded credits remain; documented generic 402 was not deliberately forced
     "bravesearch",  # prepaid credits remain; no empty-credit response was deliberately forced
     "localfalcon",  # invoiced per request, no prepaid balance to exhaust; no empty-credit response exists to record
+    "firmable",  # partner account invoiced monthly, calls never refused for credit; no empty-credit response exists
     "linkup",  # 429 means either exhausted credit or excess concurrency; balance was not exhausted
     "scrapegraphai",  # trial credits remain; no provider-specific empty-balance body was forced
     "millionverifier",  # funded-account exhaustion not observed; trial still has credits
@@ -835,7 +836,7 @@ def test_pdl_operation_allowance_does_not_lock_other_pdl_products():
     body = b'{"status":402,"error":{"message":"You have hit your account maximum for person_identify (all matches used)"}}'
     signal = S.classify('pdl', 402, None, body)
     assert signal.kind == 'quota'
-    assert lock_key('pdl', 'pdl.x.person-identify', signal.kind) == 'pdl.x.person-identify'
+    assert lock_key('pdl', 'pdl.person-identify', signal.kind) == 'pdl.person-identify'
     assert S.classify('pdl', 402, None, b'{"error":"Insufficient credits"}').kind == 'balance'
     assert S.classify('pdl', 400, None, b'{"error":"email is required"}') is None
 

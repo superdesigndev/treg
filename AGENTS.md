@@ -52,7 +52,7 @@ Everything else in this file is guidance; these are the contract, and they win o
      `appsecret_proof` or a credential path segment); the transport headers listed in
      `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
-     the provider file names; the `ceiling_param` query pair, never over a caller's own value; and
+     the provider file names; the `ceiling_param` query/body pair, never over a caller's value; and
      a keyless agent payment's credential, consumed and removed (a request carrying any treg
      credential is never read for a payment). A credential binding with `location: "json"`
      reserializes the body: never use it with an upstream that signs or hashes the raw body.
@@ -118,23 +118,23 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 
 ### Four layers
 
-`routers/` -> `application/` -> `domain/` -> `infra/`. Imports point inward only.
+`routers/` (and `mcp*.py`) -> `application/` -> `domain/` -> `infra/`.
+Imports point inward only; import-linter enforces this above `infra/` in CI.
 
 | Layer | Owns | Never |
 |---|---|---|
-| `routers/` | HTTP and MCP translation in, response shape out | business rules, query orchestration, money |
+| `routers/` | HTTP and MCP translation in, response shape out | business rules, queries, money |
 | `application/` | use-case sequencing, transaction boundaries, compensation, cross-domain composition | empty wrappers around one-domain CRUD |
-| `domain/` | rules explainable and testable alone, by subsystem under `src/treg/domain/` | routers, application, concrete SDKs |
+| `domain/` | one subsystem's rules and its tables' reads and writes | routers, application, web frameworks |
 | `infra/` | DB engine and sessions, crypto, upstream relay and SSRF, ratestore, the shared key-value store, email, Stripe | decisions |
 
 - Domains do not import each other, with four sanctioned edges: `governance -> identity`,
-  `tools -> connections`, `capacity -> catalog` (read-only), `catalog -> plugins` (the functions its
-  rows name). `identity` and `money` are leaves.
-  import-linter enforces the layering (`[tool.importlinter]` in `pyproject.toml`, run by CI);
-  `docs/context/architecture/import-boundaries.md` explains each contract.
-- `bootstrap.py` alone knows concrete implementations. `api.py` is the legacy `all`-role
-  entrypoint, not where logic goes. `audit.py` is best-effort and drops rows under load, so nothing
-  that must persist goes through it; `analytics` is read-only.
+  `tools -> connections`, `capacity -> catalog` (read-only), `catalog -> plugins`.
+- `docs/context/architecture/import-boundaries.md` explains each contract and lists where older
+  code still breaks these rules: fix one when you touch it, add none.
+- Inner code gets an outer implementation through a `configure_*` hook `bootstrap*` sets.
+  `api.py` is the legacy `all`-role entrypoint, not where logic goes. `audit.py` is best-effort and
+  drops rows under load, so nothing that must persist goes through it; `analytics` is read-only.
 
 ### Writes
 
@@ -273,9 +273,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   reason and nothing more. The evidence (traffic, byte sizes, change observations, bodies read)
   goes in the PR body, never into a fragment or a comment. No dated per-provider sections in
   `docs/context/architecture/catalog.md`: a provider's quirk lives on its row, in the most
-  specific note. A tool that takes or returns a person's data says
-  `people_data` (on the row, or on its capability). Write and review every summary and note against
-  `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
+  specific note. A tool that takes or returns a person's data says `people_data` (row or
+  capability, one exception) per `docs/context/architecture/catalog-schema.md`; write and review
+  every summary and note by its "Summary and note". No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test
   that restates a list of declarations is deleted, not extended. Code a data change needs ships in
   the same PR as its first rows.

@@ -57,8 +57,11 @@ async def _tool(client, path, token, name, arguments, *, modern=False):
     return mcp_text_result(name, payload), result["structuredContent"]
 
 
-async def _get(client, token, endpoint_id, *, path="/mcp/", modern=False):
-    return await _tool(client, path, token, "catalog_get", {"endpoint_id": endpoint_id}, modern=modern)
+async def _get(client, token, endpoint_id, *, path="/mcp/", modern=False, limit=None):
+    args = {"endpoint_id": endpoint_id}
+    if limit is not None:
+        args["limit"] = limit
+    return await _tool(client, path, token, "catalog_get", args, modern=modern)
 
 
 async def _schema(path):
@@ -77,16 +80,18 @@ async def _warm_catalog(clients, endpoint_id):
     await app.state.endpoint_observation_reader.wait_for_idle()
 
 
-@pytest.mark.parametrize("path,source", [("/mcp/", "mcp"), ("/mcp/v2/", "claude-connector")])
+@pytest.mark.parametrize("path,source,limit", [
+    ("/mcp/", "mcp", None), ("/mcp/", "mcp", 2), ("/mcp/v2/", "claude-connector", None),
+])
 @pytest.mark.parametrize("endpoint_id,alternative", [(DIRECT_ID, False), (CHILD_ID, True)])
-async def test_direct_catalog_get(clients, posthog_events, path, source, endpoint_id, alternative):
+async def test_direct_catalog_get(clients, posthog_events, path, source, limit, endpoint_id, alternative):
     token = clients.headers["X-Treg-Token"]
     (team,) = (await clients.get("/orgs")).json()
     team_slug = team["slug"]
     await _warm_catalog(clients, endpoint_id)
     async with paired_mcp_session() as client:
-        legacy, structured = await _get(client, token, endpoint_id, path=path)
-        modern, modern_structured = await _get(client, token, endpoint_id, path=path, modern=True)
+        legacy, structured = await _get(client, token, endpoint_id, path=path, limit=limit)
+        modern, modern_structured = await _get(client, token, endpoint_id, path=path, modern=True, limit=limit)
     schema = await _schema(path)
     jsonschema.validate(structured, schema)
     jsonschema.validate(modern_structured, schema)
@@ -113,6 +118,7 @@ async def test_direct_catalog_get(clients, posthog_events, path, source, endpoin
             "daily_free_used_up": None, "call_template_variant": None,
             "kind": ep["kind"], "hub_listed": None, "has_routed_alternative": alternative,
             "siblings_count": len(legacy["siblings"]), "routing_plan_count": None,
+            "requested_limit": limit, "routed_providers_truncated": None,
             "did_you_mean_count": None, "response_bytes": len(
                 json.dumps(legacy, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8")
             ),
@@ -120,16 +126,32 @@ async def test_direct_catalog_get(clients, posthog_events, path, source, endpoin
 
 
 async def test_routed_catalog_get(clients, posthog_events):
+    token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
-        out, _ = await _get(client, clients.headers["X-Treg-Token"], ROUTED_ID)
-    assert "siblings" not in out
-    plan_count = len(out["routing"]["plan"])
-    assert plan_count > 0
-    props = await _props(posthog_events)
-    assert props["endpoint_id"] == ROUTED_ID
-    assert props["kind"] == "routed" and props["provider"] == "treg"
-    assert props["has_routed_alternative"] is False
-    assert props["siblings_count"] == 0 and props["routing_plan_count"] == plan_count
+        directory, _ = await _get(client, token, ROUTED_ID, path="/mcp/v2/")
+        routing = directory["routing"]
+        plan_count = len(routing["plan"])
+        assert plan_count == len(store.load().by_id[ROUTED_ID]["routed_children"])
+        total = plan_count + len(routing["also"])
+        cases = [(None, True), (1, True), (total, False)]
+        for limit, truncated in cases:
+            out, _ = await _get(client, token, ROUTED_ID, limit=limit)
+            endpoint = out["endpoint"]
+            shown = len(endpoint["routes"]) + len(endpoint.get("not_routed") or [])
+            assert (shown < total) is truncated
+            assert any("limit=" in hint for hint in out["hints"]) is truncated
+
+    directory_event, *team_events = await posthog_events(EVENT)
+    props = directory_event["properties"]
+    assert props["source"] == "claude-connector" and props["routing_plan_count"] == plan_count
+    assert props["requested_limit"] is None and props["routed_providers_truncated"] is False
+    for captured, (limit, truncated) in zip(team_events, cases, strict=True):
+        props = captured["properties"]
+        assert props["endpoint_id"] == ROUTED_ID
+        assert props["kind"] == "routed" and props["provider"] == "treg"
+        assert props["has_routed_alternative"] is False
+        assert props["siblings_count"] == 0 and props["routing_plan_count"] == plan_count
+        assert props["requested_limit"] == limit and props["routed_providers_truncated"] is truncated
 
 
 @pytest.mark.parametrize("listed,limited,capability", [
@@ -164,6 +186,7 @@ async def test_hub_catalog_get(clients, monkeypatch, posthog_events, listed, lim
     props = await _props(posthog_events)
     public = listed and not limited
     assert props["provider"] == props["kind"] == "hub"
+    assert props["routed_providers_truncated"] is None
     assert props["hub_listed"] is public
     assert props["endpoint_id"] == (tool_id if public else None)
     assert props["capability"] == (capability if capability == "people.email.find" else None)
@@ -176,7 +199,7 @@ async def test_hub_catalog_get(clients, monkeypatch, posthog_events, listed, lim
 
 async def test_unknown_catalog_inputs_only_record_suggestion_counts(clients, posthog_events):
     cases = [
-        ("lusha.companies-signals", 404, True),
+        ("lusha.company-signals", 404, True),
         ("person+test@example.invalid", 404, False),
         ("dirty endpoint!", None, False),
         ("token=synthetic-secret", None, False),
@@ -196,7 +219,7 @@ async def test_unknown_catalog_inputs_only_record_suggestion_counts(clients, pos
         assert props["outcome"] == "unknown" and props["status_code"] == status
         assert props["did_you_mean_count"] == count
         for key in ("endpoint_id", "provider", "kind", "capability", "has_routed_alternative",
-                    "hub_listed", "siblings_count", "routing_plan_count"):
+                    "hub_listed", "siblings_count", "routing_plan_count", "requested_limit", "routed_providers_truncated"):
             assert props[key] is None
     assert all(endpoint_id not in json.dumps(events) for endpoint_id, _, _ in cases)
 
@@ -214,16 +237,18 @@ async def test_hidden_catalog_get_keeps_signed_in_attribution(clients, posthog_e
     assert props["team"] == team["slug"] and "$groups" not in props
     assert props["auth_kind"] == "identity" and props["mcp_user_agent"] == LEGACY_UA[:100]
     assert props["outcome"] == "hidden" and props["status_code"] is None
+    assert props["requested_limit"] is None and props["routed_providers_truncated"] is None
     assert props["source"] == "claude-connector" and props["endpoint_id"] == ep["id"]
 
 
 async def test_paused_catalog_get(clients, monkeypatch, posthog_events):
     monkeypatch.setattr(get_settings(), "paused_providers", "exa")
     async with paired_mcp_session() as client:
-        out, _ = await _get(client, clients.headers["X-Treg-Token"], DIRECT_ID)
+        out, _ = await _get(client, clients.headers["X-Treg-Token"], DIRECT_ID, limit=2)
     assert out["error"] == "provider_paused"
     props = await _props(posthog_events)
     assert props["outcome"] == "paused" and props["status_code"] is None
+    assert props["requested_limit"] == 2 and props["routed_providers_truncated"] is None
     assert props["endpoint_id"] == DIRECT_ID and props["provider"] == "exa"
 
 
@@ -386,13 +411,15 @@ async def test_catalog_get_captures_error_when_lookup_raises(clients, monkeypatc
 
         monkeypatch.setattr(catalog_routes, "endpoint_answer", boom)
 
+    limit = 2 if surface is mcp._TEAM_SURFACE else None
     with pytest.raises(RuntimeError):
-        await mcp._catalog_get_impl(CHILD_ID, ctx, surface=surface)
+        await mcp._catalog_get_impl(CHILD_ID, ctx, surface=surface, limit=limit)
 
     props = await _props(posthog_events)
     assert props["source"] == source
     assert props["auth_kind"] == "oauth"
     assert props["outcome"] == "error"
+    assert props["requested_limit"] == limit and props["routed_providers_truncated"] is None
     assert props["status_code"] is None
     assert props["endpoint_id"] == CHILD_ID
     assert props["response_bytes"] is None

@@ -140,8 +140,8 @@ Every step saves dated rows (date, brand, channel, what, link, views) so steps 9
 - Per retailer and marketplace: official store or resellers, the retailer's own event and the
   brand's discount in it, who discounts first.
 - 5-10 hero products: own-site price vs list, `serper.google.serp.shopping` {"q":PRODUCT} for
-  every merchant (China: `justoneapi.x.taobao-get-item-detail-v5`,
-  `justoneapi.x.jd-get-item-price-v1`). Discount depth = 1 - price / list. Note products never
+  every merchant (China: `justoneapi.taobao-get-item-detail-v5`,
+  `justoneapi.jd-get-item-price-v1`). Discount depth = 1 - price / list. Note products never
   discounted. Past prices can't be rebuilt: in retro mode use dated ads and posts that quote
   prices, and say so.
 
@@ -160,11 +160,11 @@ Every step saves dated rows (date, brand, channel, what, link, views) so steps 9
 
 ### 8 · Sales — ~$0.06 per brand
 **Real numbers** (label each with its date and what it is):
-- Amazon: `justoneapi.x.amazon-search-products-v1` {"keyword","country"} → "bought in past
+- Amazon: `justoneapi.amazon-search-products-v1` {"keyword","country"} → "bought in past
   month" (a floor per listing), price, review count, stock hints.
 - TikTok Shop: `anyapi.tiktok_shop.search` {"query","country"} → `soldCount` (lifetime) by shop:
   official, authorised resellers, dupes.
-- eBay resale: `serpapi.x.ebay-search` → `quantity_sold`.
+- eBay resale: `serpapi.ebay-search` → `quantity_sold`.
 - Public parent: holiday-quarter sales ÷ full year (25% = an average quarter). Private: "not
   disclosed".
 - Store traffic where there are stores: `litescrape.google.maps.popular_times`.

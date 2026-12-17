@@ -81,6 +81,7 @@ class Page:
     platform: str | None = None                # the platform the judge read the task as needing, when it did
     jobs: list[Job] = field(default_factory=list)
     search_id: str = field(default_factory=new_search_id)   # this answer's id, on its event and SearchLog row
+    found: find.Found | None = None            # v2's decided answer, when v2 ran to the end
 
     @property
     def judged(self) -> bool:
@@ -158,7 +159,7 @@ async def _judge_request(text: str, cat: catalog_store.Catalog, provider_display
     found = await find.judge_and_decide(text, r.cands, cat, provider_display,
                                         timeout_s=float(get_settings().typesafe_timeout_s), not_task=find.KEYWORD,
                                         focus=r.focus)
-    await find.lay_out(found, text, cat, keyword_rows=False)
+    await find.lay_out(found, text, cat, agent=True)
     served = serve(found, cat, limit, hub=[], steer=catalog_store.routed_discovery_on())
     return [(row["ep"], 0.0) for row in served[0]] if served else []
 
@@ -271,14 +272,18 @@ def _leads(row: dict, high: float) -> bool:
     return row.get("fit_from") == find.FIT_FROM_ENDPOINT and (row.get("p") or 0.0) >= high
 
 
+def _names_platform(found: find.Found) -> bool:
+    return found.name is not None and found.name.kind == "platform"
+
+
 def _groups(found: find.Found, cat: catalog_store.Catalog, hub: Rows, steer: bool) -> list[find.Group]:
     """The answer's groups as the page lays them out: inside a job the members the judge rated on
     their own at or over high lead, then the evidence order; a listed hub tool of a kept job joins
     at the end, no lexical gate; a routed parent, where the job has one and routed discovery is
-    on, leads a strong or closest job's group (a name page is what the name offers, and "let treg
-    choose" is not one of its rows)."""
+    on, leads its job's group. A provider's or product's name page is what that name offers, and
+    neither joins it: the caller already chose."""
     high = float(get_settings().search_judge_high)
-    task = found.verdict in (find.STRONG, find.CLOSEST)
+    task = found.verdict in (find.STRONG, find.CLOSEST) or _names_platform(found)
     out = [find.Group(g.capability, g.p, list(g.rows), g.providers, g.hidden) for g in found.groups]
     by_job = {g.capability: g for g in out if g.capability}
     if task:
@@ -311,22 +316,44 @@ def page_groups(limit: int) -> int:
     return max(1, limit // 2)
 
 
+def _kept(found: find.Found, groups: list[find.Group], limit: int) -> list[find.Group]:
+    """The groups a page of `limit` rows is dealt from: a strong or closest answer's best
+    `page_groups`; a provider's or product's name, all of them; a platform's name, its first
+    `page_groups` jobs, then more while they leave rows empty (many platforms sell most jobs through
+    one vendor), an uncatalogued endpoint only once the jobs have run out."""
+    n = page_groups(limit)
+    if not _names_platform(found):
+        return groups[:n] if found.verdict in (find.STRONG, find.CLOSEST) else groups
+    kept: list[find.Group] = []
+    rows = 0
+    for g in groups:
+        if rows >= limit and (len(kept) >= n or not g.capability):
+            break
+        kept.append(g)
+        rows += len(g.rows)
+    return kept
+
+
+def _catalogued(g: find.Group) -> bool:
+    return bool(g.capability or g.rows[0]["ep"].get("capability"))
+
+
 def agent_page(found: find.Found, cat: catalog_store.Catalog, limit: int, *, hub: Rows,
                steer: bool) -> tuple[list[dict], int, list[Job], dict[str, int]]:
-    """A v2 answer cut to an agent's page. A judged answer keeps its best `page_groups` jobs (a
-    name page every job of the name); their rows are picked round-robin (the first row of every
-    job, then the second, ...), so a page of eight holds four jobs as 2+2+2+2 rather than eight
-    vendors of the first, and laid out job by job, each job's rows contiguous, the way the CLI
-    and the routed copy read a page. Returns the rows, the count before the cut, the jobs on the
-    page, and per job (on its first row) the vendors left out."""
+    """A v2 answer cut to an agent's page. The rows of the groups `_kept` keeps are picked
+    round-robin (the first row of every job, then the second, ...), so a page of eight holds four
+    jobs as 2+2+2+2 rather than eight vendors of the first, and laid out job by job, each job's rows
+    contiguous, the way the CLI and the routed copy read a page; uncatalogued endpoints come after
+    every job, whatever their fit. Returns the rows, the count before
+    the cut, the jobs on the page, and per job (on its first row) the vendors left out."""
     groups = _groups(found, cat, hub, steer)
-    kept = groups[:page_groups(limit)] if found.verdict in (find.STRONG, find.CLOSEST) else groups
+    kept = _kept(found, groups, limit)
     slots = sorted((depth, gi) for gi, g in enumerate(kept) for depth in range(len(g.rows)))[:limit]
     taken = Counter(gi for _, gi in slots)
     rows: list[dict] = []
     jobs: list[Job] = []
     hidden: dict[str, int] = {}
-    for gi, g in enumerate(kept):
+    for gi, g in sorted(enumerate(kept), key=lambda t: not _catalogued(t[1])):
         take = g.rows[:taken[gi]]
         if not take:
             continue
@@ -377,7 +404,7 @@ async def _v2(query: str, cat: catalog_store.Catalog, limit: int, *, page: Page,
         st = await observed([ep["id"] for ep, _ in rows])
         seen.update(st)
         return st
-    await find.lay_out(found, query, cat, evidence=evidence, keyword_rows=False)
+    await find.lay_out(found, query, cat, evidence=evidence, agent=True)
     page.verdict, page.reason = found.verdict, found.reason
     choice = (found.platform or {}).get("choice")
     page.platform = choice if choice and choice != "none" else None
@@ -386,6 +413,7 @@ async def _v2(query: str, cat: catalog_store.Catalog, limit: int, *, page: Page,
         rows, page.total, page.jobs, page.hidden = served
         page.rows = [(row["ep"], 0.0) for row in rows]
         page.stats = {**page.stats, **seen}
+    page.found = found
     return find.log_fields_v2(found, r)
 
 

@@ -683,9 +683,9 @@ async def test_an_end_user_never_reaches_the_teams_own_account(
 
 
 @pytest.mark.parametrize("endpoint_id, refused", [
-    ("crawl4ai.watch.get", True), ("diffbot.x.crawl-data", True), ("fishaudio.voices.delete", True),
-    ("akta.x.request-status", True), ("akta.x.company-addition", True),
-    ("hunter.x.leads-list", True), ("lusha.x.webhook-secret-get", True), ("slack.slack.messages.history", True),
+    ("crawl4ai.watch.get", True), ("diffbot.crawl-data", True), ("fishaudio.voices.delete", True),
+    ("akta.request-status", True), ("akta.company-addition", True),
+    ("hunter.x.leads-list", True), ("lusha.webhook-secret-get", True), ("slack.slack.messages.history", True),
     ("fishaudio.tts.s2-1-pro", False), ("findymail.intellimatch.data", False), ("hunter.companies.emails", False),
 ])
 def test_which_tools_act_on_the_teams_own_account(endpoint_id, refused):
