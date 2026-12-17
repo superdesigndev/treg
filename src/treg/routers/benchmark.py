@@ -347,7 +347,7 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
     alt = bb.describe(badge)
     html_code = f'<a href="{page}">\n  <img src="{light}"\n       alt="{alt}" width="250">\n</a>'
     md_code = f"[![{alt}]({light})]({page})"
-    claim = {"rank": f"We placed {badge.headline} on treg's {b.name.lower()} benchmark",
+    claim = {"rank": _post_claim(badge),
              "award": f"We won {badge.headline.lower()} on treg's {b.name.lower()} benchmark"}.get(
         badge.kind, f"We were tested on treg's {b.name.lower()} benchmark")
     post = f"{claim}: {b.cases or 0:,} real questions, every answer checked."
@@ -382,18 +382,38 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
 </details>"""
 
 
+def _post_claim(badge: bp.Badge) -> str:
+    test = f"treg's {badge.board.name.lower()} benchmark"
+    if badge.headline == "Clear #1":
+        return f"We were the clear #1 on {test}"
+    if badge.headline == "Tied #1":
+        return f"We tied for #1 on {test}"
+    return f"We placed in the {badge.headline.lower()} on {test}"
+
+
 def _place(b: bp.Board, r: bp.Row) -> str:
-    if r.rank_num == 1:
-        return "Joint #1" if r.joint else "#1"
     pos, n = bp.place(b, r)
+    if r.rank_num == 1:
+        return "Tied #1" if r.joint or pos > 1 else "Clear #1"
     return f"{bp.ordinal(pos)} of {n}"
 
 
 def _badge_place(x: bp.Badge) -> str:
     if x.row.rank_num == 1:
-        return "Joint #1" if x.headline == "#1 (joint)" else "#1"
+        return x.headline
     pos, n = bp.badge_place(x)
     return f"{bp.ordinal(pos)} of {n}"
+
+
+def _first_note(badge: bp.Badge) -> str:
+    """What a #1 means, in words a reader needs no legend for."""
+    if badge.headline == "Clear #1":
+        return f"First alone: beat all {bp.badge_place(badge)[1] - 1} others by more than the margin of error. "
+    if badge.headline == "Tied #1":
+        k = bp.tied(badge)
+        who = f"{k - 1} others" if k and k > 1 else "others"
+        return f"Shares first with {who}: the top scores are too close to call. "
+    return ""
 
 
 def _when(x: bp.Badge) -> str:
@@ -403,7 +423,7 @@ def _when(x: bp.Badge) -> str:
 def _claim(badge: bp.Badge) -> str:
     name = badge.board.name
     if badge.kind == "rank":
-        return f"{'Joint #1' if badge.headline == '#1 (joint)' else badge.headline} in {name}"
+        return f"{badge.headline} in {name}"
     if badge.kind == "award":
         return f"{badge.headline} in {name}"
     return f"Tested in {name}"
@@ -428,16 +448,17 @@ def vendor_body(vendor: str) -> str:
     hero = ""
     if top:
         r, w = bp.grid(top.row.right, top.row.wrong)
-        hero = f"""<section class="best">
+        hero = f"""<section class="best{" clear" if top.headline == "Clear #1" else ""}">
   <img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="250" height="120">
   <div><span class="mono">Best result</span><h2>{e(_claim(top))}</h2>
+  <p class="note">{e(_first_note(top))}</p>
   <p class="mono">{e(top.board.input_label)}{e(_when(top))} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
   <div class="btns"><a class="btn dk" href="#share">Share this badge</a><a class="btn" href="{_href(top.board)}">See the full test</a></div></div>
 </section>"""
     rows = "".join(
         f'<a class="tr" href="{_href(x.board)}"><span><strong>{e(x.board.name)}</strong>'
         f'<span class="mono">{e(x.board.input_label)}{e(_when(x))}</span></span>'
-        f'<span class="pl{" g" if x.kind == "rank" else ""}">{e(_badge_place(x))}</span>'
+        f'<span class="pl{" g" if x.kind == "rank" else ""}{" c" if x.headline == "Clear #1" else ""}">{e(_badge_place(x))}</span>'
         f'<span class="nt">{x.row.net:.1f}</span>{_cells(x.row.right, x.row.wrong, "matrix sm")}</a>'
         for x in best_per_test.values())
     detail = "".join(
@@ -454,6 +475,7 @@ def vendor_body(vendor: str) -> str:
 {hero}
 <h2>Results by test</h2>
 <div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>
+<p class="mono legend">Clear #1: first alone, ahead by more than the margin of error. Tied #1: the top scores are too close to call, so they share first.</p>
 <details class="all"><summary>All inputs and endpoints ({len(res)})</summary>
 <div class="dt"><div class="dh mono"><span>Test</span><span>Input</span><span>Endpoint</span><span>Place</span><span>Net</span></div>{detail}</div>
 </details>

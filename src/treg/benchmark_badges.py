@@ -21,6 +21,10 @@ LIGHT = {"bg": "#ffffff", "edge": "#dfe2df", "ink": "#101010", "mut": "#676e69",
 DARK = {"bg": "#101010", "edge": "#101010", "ink": "#ffffff", "mut": "#a7aea9", "head": "#3ddc97",
         "right": "#3ddc97", "wrong": "#ff6b5e", "none": "#2a2d2b", "mark_bg": "#ffffff", "mark_fg": "#101010"}
 
+# A clear #1 (first alone, outside the margin of error) gets a solid card in either theme.
+CLEAR = {"bg": "#05764e", "edge": "#05764e", "ink": "#ffffff", "mut": "#cdeee0", "head": "#ffffff",
+         "right": "#ffffff", "wrong": "#ff9b91", "none": "#3c9475", "mark_bg": "#ffffff", "mark_fg": "#05764e"}
+
 # A 5x7 pixel face for the headline: one string per row, "#" is a lit pixel.
 GLYPHS = {
     "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
@@ -38,6 +42,9 @@ GLYPHS = {
     ".": [".....", ".....", ".....", ".....", ".....", ".##..", ".##.."],
     "-": [".....", ".....", ".....", "#####", ".....", ".....", "....."],
     "T": ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+    "i": ["..#..", ".....", ".##..", "..#..", "..#..", "..#..", ".###."],
+    "e": [".....", ".....", ".###.", "#...#", "#####", "#....", ".###."],
+    "d": ["....#", "....#", ".####", "#...#", "#...#", "#...#", ".####"],
     "o": [".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###."],
     "p": [".....", ".....", "####.", "#...#", "####.", "#....", "#...."],
     " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."],
@@ -99,17 +106,24 @@ def describe(badge: bp.Badge | None) -> str:
 def _headline(badge: bp.Badge) -> tuple[str, str]:
     """The pixel headline and the line under it."""
     if badge.kind == "rank":
-        if badge.headline.startswith("#1"):
-            return "#1", ("joint first" if badge.row.joint else "first place")
         pos, n = bp.badge_place(badge)
+        if badge.headline == "Clear #1":
+            return "#1", f"beat all {n - 1} others"
+        if badge.headline == "Tied #1":
+            k = bp.tied(badge)
+            return "Tied #1", (f"tied with {k - 1} others" if k and k > 1 else "tied for first")
         return badge.headline, f"{bp.ordinal(pos)} of {n}"
     if badge.kind == "award":
         return "#1", badge.headline.lower()
     return badge.headline, "net score"
 
 
+def _clear(badge: bp.Badge | None) -> bool:
+    return badge is not None and badge.kind == "rank" and badge.headline == "Clear #1"
+
+
 def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
-    c = DARK if theme == "dark" else LIGHT
+    c = CLEAR if _clear(badge) else DARK if theme == "dark" else LIGHT
     w, h = 250, 120
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">',
              f"<title>{esc(describe(badge))}</title>",
@@ -122,16 +136,17 @@ def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
                      f'<text x="14" y="90" font-family="{SANS}" font-size="12" fill="{c["mut"]}">of data APIs for agents</text>')
     else:
         big, under = _headline(badge)
-        scale = 4.4 if pixel_width(big, 4.4) <= 118 else 118 / max(1, pixel_width(big, 1))
-        parts.append(pixel_text(big, 14, 40, scale, c["head"]))
-        parts.append(f'<text x="14" y="88" font-family="{SANS}" font-size="13" font-weight="700" fill="{c["ink"]}">'
-                     f'{esc(badge.board.name)}<tspan font-weight="400" fill="{c["mut"]}" font-size="11"> {esc(under)}</tspan></text>')
+        scale = 4.0 if pixel_width(big, 4.0) <= 128 else 128 / max(1, pixel_width(big, 1))
+        parts.append(pixel_text(big, 14, 36, scale, c["head"]))
+        parts.append(f'<text x="14" y="81" font-family="{SANS}" font-size="13" font-weight="700" fill="{c["ink"]}">'
+                     f'{esc(badge.board.name)}</text>'
+                     f'<text x="14" y="96" font-family="{SANS}" font-size="11" fill="{c["mut"]}">{esc(under)}</text>')
         logo = _logo_uri(badge.vendor)
         tx = 14
         if logo:
-            parts.append(f'<image x="14" y="96" width="14" height="14" href="{logo}"/>')
-            tx = 33
-        parts.append(f'<text x="{tx}" y="107" font-family="{SANS}" font-size="11.5" font-weight="500" fill="{c["mut"]}">'
+            parts.append(f'<image x="14" y="102" width="12" height="12" href="{logo}"/>')
+            tx = 31
+        parts.append(f'<text x="{tx}" y="112" font-family="{SANS}" font-size="11.5" font-weight="500" fill="{c["mut"]}">'
                      f"{esc(bp.name(badge.vendor))}</text>")
         right, wrong = bp.grid(badge.row.right, badge.row.wrong)
         parts.append(_matrix(right, wrong, 166, 40, 6, 1.4, c))
@@ -141,6 +156,9 @@ def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
 
 def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
     c = DARK if theme == "dark" else LIGHT
+    inv = DARK if c is LIGHT else LIGHT
+    if _clear(badge):
+        c = CLEAR
     left = "treg benchmark"
     if badge is None:
         right = "independent tests of data APIs"
@@ -149,7 +167,6 @@ def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
     lw = 22 + len(left) * 6.7 + 8
     rw = len(right) * 6.4 + 16
     w, h = round(lw + rw), 22
-    inv = DARK if c is LIGHT else LIGHT
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">'
             f"<title>{esc(describe(badge))}</title>"
             f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="6" fill="{c["bg"]}" stroke="{c["edge"]}"/>'

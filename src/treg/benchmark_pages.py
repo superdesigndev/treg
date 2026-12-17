@@ -1,6 +1,6 @@
 """The /benchmark data, read from `web/media/benchmark/benchmarks.json` (built by
 `scripts/benchmark_export.py`). Every number is the published one; this module only selects,
-groups and names. Ranks come from the published rank label (`=1` is joint first), never from sorting."""
+groups and names. Ranks come from the published rank label (`=1` is tied for first), never from sorting."""
 
 from __future__ import annotations
 
@@ -170,7 +170,7 @@ _AWARD_HEADLINES = {"quality": "Best quality", "cheapest": "Cheapest", "fastest"
 
 def _rank_headline(row: Row, pos: int) -> str | None:
     if row.rank_num == 1:
-        return "#1 (joint)" if row.joint or pos > 1 else "#1"
+        return "Tied #1" if row.joint or pos > 1 else "Clear #1"
     if pos <= 10:
         return "Top 3" if pos <= 3 else "Top 10"
     return None
@@ -233,7 +233,15 @@ def ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-_STRENGTH = ("#1", "#1 (joint)", "Top 3", "Top 10")
+_STRENGTH = ("Clear #1", "Tied #1", "Top 3", "Top 10")
+
+
+def tied(badge: Badge) -> int | None:
+    """How many vendors share first place with this one, itself included; None for a past
+    result, whose round no longer lists the others."""
+    if badge.month:
+        return None
+    return sum(r.rank_num == 1 for r in best_rows(badge.board))
 
 
 def vendor_badges(vendor: str) -> list[Badge]:

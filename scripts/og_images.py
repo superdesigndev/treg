@@ -217,8 +217,7 @@ def _benchmark_cards() -> list[dict]:
         if not badges:
             continue
         badge = badges[0]
-        head = "Joint #1" if badge.headline == "#1 (joint)" else badge.headline
-        title = f"{head} {badge.board.name}" if badge.kind == "rank" else badge.headline
+        title = f"{badge.headline} {badge.board.name}" if badge.kind == "rank" else badge.headline
         r, w = bp.grid(badge.row.right, badge.row.wrong)
         cards.append({"path": f"/benchmark/vendors/{v}", "layout": "bench",
                       "path_label": f"treg.to/benchmark/vendors/{v}",

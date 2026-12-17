@@ -26,8 +26,8 @@ def test_card_draws_the_vendors_grid():
     svg = bb.card_svg(bp.badge_for("anymailfinder", "work-email"))
     cells = [e for e in _parse(svg).iter(f"{NS}rect") if e.get("class") == "m"]
     assert len(cells) == 100
-    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["right"]) == 59
-    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["wrong"]) == 3
+    assert sum(1 for e in cells if e.get("fill") == bb.CLEAR["right"]) == 59
+    assert sum(1 for e in cells if e.get("fill") == bb.CLEAR["wrong"]) == 3
 
 
 def test_no_remote_references():
@@ -36,7 +36,7 @@ def test_no_remote_references():
 
 
 def test_dark_theme():
-    assert bb.DARK["bg"] in bb.card_svg(bp.badge_for("anymailfinder", "work-email"), "dark")
+    assert bb.DARK["bg"] in bb.card_svg(bp.badge_for("surfe", "phone"), "dark")
 
 
 def test_neutral_badge_makes_no_claim():
@@ -48,7 +48,7 @@ def test_neutral_badge_makes_no_claim():
 def test_strip():
     root = _parse(bb.strip_svg(bp.badge_for("surfe", "phone")))
     assert root.get("height") == "22"
-    assert "joint" in root.find(f"{NS}title").text
+    assert "Tied #1" in root.find(f"{NS}title").text
 
 
 def test_text_is_escaped():
@@ -59,4 +59,23 @@ def test_headlines_use_plain_words_not_tie_groups():
     top10 = bp.badge_for("tomba", "people-enrich", "personal-email")
     assert bb._headline(top10) == ("Top 10", "10th of 15")
     joint = bp.badge_for("sixtyfour", "work-email", "linkedin-url")
-    assert bb._headline(joint) == ("#1", "joint first")
+    assert bb._headline(joint) == ("Tied #1", "tied with 6 others")
+    clear = bp.badge_for("anymailfinder", "work-email")
+    assert bb._headline(clear) == ("#1", "beat all 26 others")
+
+
+def _bg(svg: str) -> str:
+    return next(_parse(svg).iter(f"{NS}rect")).get("fill")
+
+
+def test_clear_first_has_its_own_look():
+    clear = bp.badge_for("anymailfinder", "work-email")
+    tied = bp.badge_for("surfe", "phone")
+    for theme in ("light", "dark"):
+        assert _bg(bb.card_svg(clear, theme)) == bb.CLEAR["bg"]
+        assert _bg(bb.card_svg(tied, theme)) != bb.CLEAR["bg"]
+    assert bb.CLEAR["bg"] in bb.strip_svg(clear) and bb.CLEAR["bg"] not in bb.strip_svg(tied)
+
+
+def test_pixel_face_draws_tied():
+    assert all(ch in bb.GLYPHS for ch in "Tied #1")

@@ -24,8 +24,9 @@ def test_rank_parsing():
 
 
 def test_badge_rank():
-    assert bp.badge_for("anymailfinder", "work-email").headline == "#1"
-    assert bp.badge_for("surfe", "phone").headline == "#1 (joint)"
+    assert bp.badge_for("anymailfinder", "work-email").headline == "Clear #1"
+    assert bp.badge_for("surfe", "phone").headline == "Tied #1"
+    assert bp.tied(bp.badge_for("surfe", "phone")) == 11
 
 
 def test_awards_skip_missing():
@@ -78,14 +79,14 @@ def test_top_n_badges_match_the_real_position():
                 place = 1 + sum(o.net > r.net for o in rows)
                 if badge.headline in ("Top 3", "Top 10"):
                     assert place <= int(badge.headline.split()[1]), (slug, b.input_slug, r.vendor, place)
-                if badge.headline == "#1":
+                if badge.headline == "Clear #1":
                     assert place == 1, (slug, b.input_slug, r.vendor)
     last = bp.badge_for("tomba", "work-email", "linkedin-url")
     assert last.kind != "rank"
 
 
 def test_vendor_badges_strongest_first():
-    strength = ["#1", "#1 (joint)", "Top 3", "Top 10"]
+    strength = ["Clear #1", "Tied #1", "Top 3", "Top 10"]
 
     def key(x):
         tier = strength.index(x.headline) if x.kind == "rank" else 4 if x.kind == "award" else 5
@@ -95,7 +96,7 @@ def test_vendor_badges_strongest_first():
         got = bp.vendor_badges(v)
         assert got == sorted(got, key=key), v
         assert len({(x.board.slug, x.board.input_slug) for x in got}) == len(got), v
-    assert bp.vendor_badges("sixtyfour")[0].headline == "#1"
+    assert bp.vendor_badges("sixtyfour")[0].headline == "Clear #1"
 
 
 def test_place_counts_other_vendors_ahead():

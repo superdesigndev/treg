@@ -74,7 +74,7 @@ async def test_badge_svg():
     assert r.headers["content-type"].startswith("image/svg+xml")
     assert "max-age=3600" in r.headers["cache-control"]
     ET.fromstring(r.text)
-    assert "#101010" in (await _get("/benchmark/badge/anymailfinder/work-email.svg?theme=dark")).text
+    assert "#101010" in (await _get("/benchmark/badge/surfe/phone.svg?theme=dark")).text
     strip = ET.fromstring((await _get("/benchmark/badge/anymailfinder/work-email.svg?style=strip")).text)
     assert strip.get("height") == "22"
 
@@ -122,15 +122,22 @@ async def test_home_example_names_no_real_vendor():
 async def test_first_share_panel_is_the_best_result():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
     first = html.split('<details class="share" open>')[1].split("</summary>")[0]
-    assert "· #1</span>" in first
+    assert "· Clear #1</span>" in first
 
 
 async def test_vendor_page_leads_with_the_best_result():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
-    best = html.split('class="best"')[1].split("</section>")[0]
-    assert "#1 in People enrich" in best
+    best = html.split('class="best clear"')[1].split("</section>")[0]
+    assert "Clear #1 in People enrich" in best
+    assert "beat all" in best
     assert 'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain"' in best
     assert 'href="#share"' in best
+
+
+async def test_tied_first_says_what_tied_means():
+    html = (await _get("/benchmark/vendors/surfe")).text
+    assert "Tied #1 in Phone" in html
+    assert "too close to call" in html
 
 
 async def test_vendor_results_one_row_per_test_with_details_hidden():
