@@ -62,12 +62,14 @@ def _logo(vendor: str, cls: str = "lg") -> str:
             f'decoding="async" onerror="this.style.visibility=\'hidden\'">')
 
 
-def _cells(right: float | None, wrong: float | None, cls: str) -> str:
+def _cells(right: float | None, wrong: float | None, cls: str, *, tip_vendor: str = "") -> str:
     r, w = bp.grid(right, wrong)
     unanswered = 100 - r - w
     inner = '<i class="r"></i>' * r + '<i class="w"></i>' * w + '<i class=""></i>' * unanswered
     label = f"{r} right, {w} wrong, {unanswered} no answer, out of 100"
-    return f'<div class="{cls}" role="img" aria-label="{label}" title="{label}">{inner}</div>'
+    tip = (f' data-answer-vendor="{e(bp.name(tip_vendor))}" data-counts="{r} {w} {unanswered}"'
+           if tip_vendor else "")
+    return f'<div class="{cls}" role="img" aria-label="{label}" title="{label}"{tip}>{inner}</div>'
 
 
 def _rank(r: bp.Row) -> str:
@@ -504,12 +506,13 @@ def _awards(b: bp.Board) -> str:
     return f'<div class="awards">{"".join(out)}</div>'
 
 
-def _row(r: bp.Row, b: bp.Board, dup: set[str]) -> str:
+def _row(r: bp.Row, dup: set[str]) -> str:
     note = (f'<span class="ep mono">{e(r.endpoint.split(".", 1)[-1])}</span>' if r.vendor in dup else "")
     top = " top" if (r.rank_num or 99) <= 3 else ""
+    grid = _cells(r.right, r.wrong, "strip", tip_vendor=r.vendor)
     return (f'<div class="row{top}" data-v="{e(bp.name(r.vendor).lower())}" data-slug="{e(r.vendor)}"><span class="rk">{_rank(r)}</span>'
             f'<a class="vn" href="/benchmark/vendors/{e(r.vendor)}">{_logo(r.vendor)}<span>{e(bp.name(r.vendor))}{note}</span></a>'
-            f'<span class="sc">{r.net:.1f}</span>{_cells(r.right, r.wrong, "strip")}'
+            f'<span class="sc">{r.net:.1f}</span>{grid}'
             f'<span class="c num">{e(money(r.cost))}</span><span class="t num">{e(secs(r.latency))}</span></div>')
 
 
@@ -593,8 +596,8 @@ def board_body(b: bp.Board) -> str:
     rows = list(b.rows)
     names = [r.vendor for r in rows]
     dup = {v for v in names if names.count(v) > 1}
-    shown = "".join(_row(r, b, dup) for r in rows[:TOP])
-    rest = "".join(_row(r, b, dup) for r in rows[TOP:])
+    shown = "".join(_row(r, dup) for r in rows[:TOP])
+    rest = "".join(_row(r, dup) for r in rows[TOP:])
     more = (f'<details class="rest"><summary><span>Show all {len(rows)} results</span>'
             f'<span>Show top {TOP}</span>{_DOWN}</summary>{rest}</details>' if rest else "")
     csv = json.dumps([{"rank": r.rank_label, "vendor": bp.name(r.vendor), "endpoint": r.endpoint, "net": r.net,
@@ -775,7 +778,7 @@ def vendor_body(vendor: str) -> str:
                 f'<span class="mono">{e(b.input_label)}{e(when)}'
                 f'<span class="ep"> · {e(r.endpoint.split(".", 1)[-1])}</span></span></span>'
                 f'<span class="pl{" g" if green else ""}">{e(place)}</span>'
-                f'<span class="nt">{r.net:.1f}</span>{_cells(r.right, r.wrong, "matrix sm")}{share}</div>')
+                f'<span class="nt">{r.net:.1f}</span>{_cells(r.right, r.wrong, "matrix sm", tip_vendor=vendor)}{share}</div>')
 
     rows = []
     for x in best_per_test.values():

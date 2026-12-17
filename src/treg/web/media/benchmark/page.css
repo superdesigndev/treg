@@ -470,9 +470,31 @@ img.vl { --size: 66px; padding: 10px; box-shadow: 0 0 0 1px var(--line), var(--s
 .aw .metric { grid-row: 1 / 3; grid-column: 3; font: 400 16px var(--mono); letter-spacing: -.03em; white-space: nowrap }
 .aw.q .metric { color: var(--deep) }
 
-/* One cell per answer in a hundred */
-.strip, .matrix { display: grid; grid-template-columns: repeat(25,1fr); gap: 2px; width: min(100%,198px) }
-.matrix:not(.sm) { grid-template-columns: repeat(10,1fr); width: 72px }
+/* Keep all 100 answers square. The table absorbs spare width, never the cells. */
+.tbl, .tests, .og {
+  --box: 6px;
+  --space: 2px;
+  --answer-size: var(--box);
+  --answer-gap: var(--space);
+  --answer-width: calc(25 * var(--answer-size) + 24 * var(--answer-gap));
+}
+@supports (width: round(1px, 1px)) {
+  .tbl, .tests, .og {
+    /* Keep the gaps open and the edges on physical pixels at fractional zoom. */
+    --px: var(--device-pixel, 1px);
+    --answer-size: max(var(--px), round(var(--box), var(--px)));
+    --answer-gap: max(var(--px), round(var(--space), var(--px)));
+  }
+}
+.strip, .matrix {
+  display: grid;
+  grid-template-columns: repeat(25, var(--answer-size));
+  grid-auto-rows: var(--answer-size);
+  gap: var(--answer-gap);
+  width: max-content;
+}
+.og { --box: 5px }
+.og .matrix { grid-template-columns: repeat(10, var(--answer-size)) }
 .strip i, .matrix i, .key i { aspect-ratio: 1; border-radius: 1.5px; background: var(--cell) }
 i.r { background: var(--green) }
 i.w { background: var(--red) }
@@ -480,6 +502,27 @@ i.w { background: var(--red) }
 .tools .btn { min-height: 40px }
 .key { margin-left: auto; display: flex; gap: 18px; font-size: 13px; color: var(--mut) }
 .key i { display: inline-block; margin-right: 7px; width: 9px }
+
+/* The compact Rankings chart tooltip, with the table's own answer key. */
+.answer-tip {
+  position: fixed; z-index: 9; pointer-events: none;
+  width: max-content; min-width: min(276px, 100vw - 16px); max-width: calc(100vw - 16px);
+  display: grid; gap: 7px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: white; box-shadow: 0 1px 2px -1px #0000000a, 0 4px 14px #1010101a; font-size: 12px;
+}
+.answer-heading { display: flex; align-items: center; gap: 7px }
+.answer-tip img { width: 18px; height: 18px; border-radius: 4px; object-fit: contain }
+.answer-tip strong { font-size: 13px; font-weight: 550; letter-spacing: -.015em; overflow-wrap: anywhere }
+.answer-tip small { margin-left: auto; padding-left: 8px; color: var(--mut); font: 11px var(--mono); white-space: nowrap }
+.answer-tip .key { margin: 0; font-size: inherit; gap: 14px; justify-content: space-between }
+.answer-tip .key span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap }
+.answer-tip .key i { margin: 0 2px 0 0; flex: none }
+.answer-tip b { color: var(--ink); font: 500 12px var(--mono) }
+@media (prefers-reduced-motion: no-preference) {
+  .answer-tip { animation: show-answers 130ms var(--ease-out) }
+  @keyframes show-answers { from { opacity: 0; translate: 0 2px } }
+}
+
 .tbl, .tests, .comparisons { overflow: clip }
 .row, .tr, .th {
   display: grid; align-items: center; gap: clamp(12px,2vw,32px);
@@ -489,7 +532,7 @@ i.w { background: var(--red) }
 .cost-short { display: none }
 .tbl .hd { position: sticky; top: 67px; z-index: 1; box-shadow: 0 1px var(--light) }
 .tbl a.vn { scroll-margin-top: 68px }
-.tbl .row { grid-template-columns: 34px minmax(0,1.25fr) 62px minmax(150px,1.1fr) minmax(96px,.78fr) 72px }
+.tbl .row { grid-template-columns: 34px minmax(0,1.25fr) 62px minmax(var(--answer-width),1.1fr) minmax(96px,.78fr) 72px }
 .hd, .th { min-height: 42px; background: #f7f7f4; padding-block: 11px; color: var(--mut); font: 400 12px/1.4 var(--mono) }
 .rk { color: var(--mut); font: 400 14px var(--mono) }
 .top .rk, .top .sc { color: var(--deep) }
@@ -539,7 +582,7 @@ i.w { background: var(--red) }
 }
 .preview img { display: block; max-width: 100%; height: auto; filter: drop-shadow(0 2px 3px #151e1608) drop-shadow(0 15px 18px #15221814) }
 .tests { margin-top: 20px }
-.tr, .th { grid-template-columns: minmax(0,1fr) 172px 60px minmax(100px,174px) 94px }
+.tr, .th { grid-template-columns: minmax(0,1fr) 172px 60px var(--answer-width) 94px }
 .tr { min-height: 78px }
 .tr strong { display: block; margin-bottom: 3px; font-weight: 500; font-size: 16px; letter-spacing: -.02em }
 .tr .pl { font-weight: 500; font-size: 15px }
@@ -605,7 +648,8 @@ html:has(.share[open]) { overflow: hidden }
   .hero h1 { font-size: 4.25vw }
   .bd { --edge: 14px }
   .boards { gap: 12px }
-  .tr, .th { grid-template-columns: minmax(0,1fr) 148px 52px 148px 86px }
+  .tbl, .tests { --box: 5px }
+  .tr, .th { grid-template-columns: minmax(0,1fr) 148px 52px var(--answer-width) 86px }
 }
 @media (max-width: 1000px) {
   :root { --pad: 26px; --rim: 16px }
@@ -619,9 +663,10 @@ html:has(.share[open]) { overflow: hidden }
   .aw img { grid-row: 2 / 4 }
   .aw .metric { grid-area: 3 / 2; line-height: 1; align-self: start }
   .aw strong { line-height: 1.2 }
-  .tbl .row { grid-template-columns: 24px minmax(0,1.25fr) 48px minmax(122px,1fr) 118px 52px }
+  .tbl, .tests { --box: 4px }
+  .tbl .row { grid-template-columns: 24px minmax(0,1.25fr) 48px minmax(var(--answer-width),1fr) 118px 52px }
   .row, .tr, .th { padding-inline: 16px; gap: 14px }
-  .tr, .th { grid-template-columns: minmax(0,1fr) 130px 50px 122px 82px }
+  .tr, .th { grid-template-columns: minmax(0,1fr) 130px 50px var(--answer-width) 82px }
   .tools { padding-inline: 16px }
   .best { grid-template-columns: 1.12fr 1fr; gap: 0 }
   .result { padding: 18px 16px 18px 12px }
@@ -644,9 +689,7 @@ html:has(.share[open]) { overflow: hidden }
   .stage .preview { min-height: 150px }
   .sh-top { padding: 18px 20px }
   .code { overflow-y: auto }
-  .tr, .th { grid-template-columns: minmax(0,1fr) 128px 48px 100px 82px; gap: 10px }
-  .matrix.sm { grid-template-columns: repeat(10,1fr); width: 40px; gap: 1px; justify-self: center }
-  .th span:nth-child(4) { text-align: center }
+  .tr, .th { grid-template-columns: minmax(0,1fr) 128px 48px var(--answer-width) 82px; gap: 10px }
 }
 @media (max-width: 760px) {
   :root { --rim: 0px; --pad: 20px }
@@ -671,8 +714,9 @@ html:has(.share[open]) { overflow: hidden }
   .cost-label, .tbl .hd span:nth-child(4), .tbl .hd span:nth-child(6) { display: none }
   .tbl .hd { top: 59px; min-height: 36px; padding-block: 10px; font-size: 11px }
   .tbl .hd span:nth-child(5) { text-wrap: balance }
-  .tbl .strip { grid-area: 2 / 2 / 3 / 4; grid-template-columns: repeat(50,1fr); gap: 1px; max-width: 248px }
-  .tbl .strip i { border-radius: 1px }
+  .tbl, .tests { --box: 3px; --space: 1px }
+  .tbl .strip { grid-area: 2 / 2 / 3 / 4 }
+  .tbl .strip i, .matrix.sm i { border-radius: 1px }
   .tbl .c { grid-area: 1 / 4 }
   .tbl .t { grid-area: 2 / 4; font-size: 12px; color: var(--mut) }
   .score-note { padding: 14px }
@@ -686,7 +730,7 @@ html:has(.share[open]) { overflow: hidden }
   .best .preview { min-height: 154px }
   .best .btns svg { display: block }
   .result { padding: 14px 12px 24px }
-  .tr, .th { grid-template-columns: minmax(0,1fr) 110px 45px 60px 82px }
+  .tr, .th { grid-template-columns: minmax(0,1fr) 110px 45px var(--answer-width) 82px }
   .mail { margin-top: 28px }
 }
 @media (max-width: 660px) {
@@ -716,7 +760,7 @@ html:has(.share[open]) { overflow: hidden }
   .tr, .th { grid-template-columns: minmax(0,1fr) 100px 46px; gap: 12px }
   .th span:nth-child(n+4) { display: none }
   .tr .pl { font-size: 14px }
-  .tr .matrix { grid-area: 2 / 1 / 3 / 3; grid-template-columns: repeat(25,1fr); width: min(100% - 42px,148px); justify-self: start; gap: 2px }
+  .tr .matrix { grid-area: 2 / 1 / 3 / 3 }
   .tr .sh { grid-area: 2 / 2 / 3 / 4; white-space: nowrap }
   .tr > span:last-child:empty { display: none }
   .tr .mono { font-size: 11px }

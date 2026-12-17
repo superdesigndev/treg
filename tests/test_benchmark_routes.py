@@ -59,6 +59,31 @@ def test_answer_cells_follow_legend_order():
     assert grid.get("aria-label") == "72 right, 12 wrong, 16 no answer, out of 100"
 
 
+def _assert_answer_tip(markup: str, vendor: str):
+    grid = ET.fromstring(markup)
+    colors = [cell.get("class") for cell in grid]
+    assert grid.get("data-answer-vendor") == bp.name(vendor)
+    assert grid.get("data-counts") == " ".join(str(colors.count(c)) for c in ("r", "w", ""))
+
+
+async def test_board_answer_tips_match_each_vendor_and_input():
+    for slug in bp.BOARDS:
+        for board in bp.boards(slug):
+            html = (await _get(f"/benchmark/{slug}?input={board.input_slug}")).text
+            grids = re.findall(r'<div class="strip".*?</div>', html)
+            for markup, row in zip(grids, board.rows, strict=True):
+                _assert_answer_tip(markup, row.vendor)
+
+
+async def test_vendor_answer_tips_are_only_on_result_grids():
+    for vendor in bp.vendors():
+        html = (await _get(f"/benchmark/vendors/{vendor}")).text
+        grids = re.findall(r'<div class="matrix sm".*?</div>', html)
+        assert len(grids) == html.count("data-answer-vendor=") > 0
+        for markup in grids:
+            _assert_answer_tip(markup, vendor)
+
+
 async def test_input_switch():
     html = (await _get("/benchmark/phone?input=name-company-domain")).text
     assert re.search(r'aria-current="true"[^>]*>Name \+ company domain<', html)

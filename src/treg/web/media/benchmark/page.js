@@ -355,6 +355,122 @@
   });
 
   const find = document.querySelector('[data-find]');
+  const grids = document.querySelectorAll('[data-answer-vendor]');
+  if (grids.length) {
+    // Browser zoom and moving between displays can change the physical pixel size.
+    function syncPixelSize() {
+      const ratio = window.devicePixelRatio;
+      root.style.setProperty('--device-pixel', 1 / ratio + 'px');
+      matchMedia(`(resolution: ${ratio}dppx)`).addEventListener('change', syncPixelSize, { once: true });
+    }
+    syncPixelSize();
+
+    const tip = document.createElement('div');
+    tip.className = tip.id = 'answer-tip';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    tip.innerHTML = `<div class="answer-heading"><img alt=""><strong></strong><small>Per 100 questions</small></div>
+      <div class="key"><span><i class="r"></i><b></b> right</span>
+      <span><i class="w"></i><b></b> wrong</span><span><i></i><b></b> no answer</span></div>`;
+    document.body.append(tip);
+    const logo = tip.querySelector('img');
+    const name = tip.querySelector('strong');
+    const counts = tip.querySelectorAll('b');
+    const nav = document.querySelector('.nav');
+    const vendorLogo = document.querySelector('.vtop .vl');
+    let active, timer, dismissed;
+
+    function hide() {
+      clearTimeout(timer);
+      active?.link.removeAttribute('aria-describedby');
+      active = null;
+      tip.hidden = true;
+    }
+
+    // The vendor or test link covers the row. Only show details over the grid.
+    function overGrid(grid, event) {
+      const rect = grid.getBoundingClientRect();
+      const pad = event.pointerType === 'touch' ? Math.max(0, (24 - rect.height) / 2) : 0;
+      return event.clientX >= rect.left && event.clientX <= rect.right &&
+        event.clientY >= rect.top - pad && event.clientY <= rect.bottom + pad;
+    }
+
+    function position() {
+      const { grid, row, link } = active;
+      const rect = grid.getBoundingClientRect();
+      const top = nav.getBoundingClientRect().bottom;
+      if (!rect.width || rect.bottom <= top || rect.top >= window.innerHeight) return hide();
+      // Line up the first swatch with the grid. On phones keep the whole row visible.
+      const stacked = rect.top >= link.getBoundingClientRect().bottom;
+      const anchor = stacked ? row.getBoundingClientRect() : rect;
+      const x = stacked ? anchor.left + (anchor.width - tip.offsetWidth) / 2 : rect.left - 13;
+      const above = anchor.top - tip.offsetHeight - 8;
+      const y = above >= top + 4 ? above : anchor.bottom + 8;
+      tip.style.left = Math.round(Math.max(8, Math.min(x, root.clientWidth - tip.offsetWidth - 8))) + 'px';
+      tip.style.top = Math.round(y) + 'px';
+    }
+
+    grids.forEach(grid => {
+      grid.removeAttribute('title');
+      const row = grid.closest('.row, .tr');
+      const link = row.querySelector('.vn, .go');
+      const source = vendorLogo || link.querySelector('img');
+      function show(pointer) {
+        if (active?.link === link) return;
+        hide();
+        active = { grid, row, link, pointer };
+        timer = setTimeout(() => {
+          logo.src = source.src;
+          name.textContent = grid.dataset.answerVendor;
+          grid.dataset.counts.split(' ').forEach((n, i) => counts[i].textContent = n);
+          tip.hidden = false;
+          link.setAttribute('aria-describedby', tip.id);
+          position();
+        }, pointer ? 100 : 0);
+      }
+
+      row.addEventListener('pointermove', event => {
+        if (event.pointerType === 'touch') return;
+        if (!overGrid(grid, event)) {
+          dismissed = null;
+          if (active?.link === link && active.pointer) hide();
+        } else if (dismissed !== grid) {
+          if (active?.link === link) active.pointer = event;
+          else show(event);
+        }
+      });
+      row.addEventListener('pointerleave', () => {
+        dismissed = null;
+        if (active?.link === link && active.pointer) hide();
+      });
+      link.addEventListener('focus', () => {
+        if (link.matches(':focus-visible')) show();
+      });
+      link.addEventListener('blur', () => { if (active?.link === link) hide(); });
+      row.addEventListener('click', event => {
+        if (event.pointerType !== 'touch' || !overGrid(grid, event)) return;
+        event.preventDefault();
+        show();
+      });
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !active) return;
+      event.preventDefault();
+      dismissed = active.pointer ? active.grid : null;
+      hide();
+    });
+    document.addEventListener('pointerdown', hide);
+    find?.addEventListener('input', hide);
+    window.addEventListener('scroll', () => {
+      if (!active) return;
+      const { grid, pointer, link } = active;
+      const anchored = pointer ? overGrid(grid, pointer) : link.matches(':focus-visible');
+      if (!anchored) hide();
+      else if (!tip.hidden) position();
+    }, { passive: true });
+    window.addEventListener('resize', hide);
+  }
+
   if (find) {
     const rest = document.querySelector('.rest');
     const table = find.closest('.tbl');
