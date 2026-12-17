@@ -1,0 +1,365 @@
+provider: xdataapi
+source:
+  docs: https://xdataapi.io/docs
+  openapi: https://xdataapi.io/openapi.json
+  curated: '2026-12-17'
+# Billed per item returned, in credits: 1 per post or profile, 0.1 per follower or following
+# entry, 0.02 per follower id, 0.5 per reposter; the typeahead is 1 per call. A cache hit is half
+# price. Any non-200 answer and any empty result is free. Every answer states its charge in the
+# `x-credits-charged` header (and `credits_charged` in the body), so each row settles on it.
+limits: "Requests a second per account, by the total the account has paid: $0 1, $10 20, $50 50, $200 100, $600 200; over it 429 rate_limited with retry-after. Search, quotes and mentions also draw on a shared search capacity: one account gets at most 90% of it in a sliding hour, split by amount paid when several accounts wait; over it 429 with a wait of up to an hour. Calls served from cache do not count."
+pricing_url: https://xdataapi.io/docs/credits
+
+proposed_capabilities:
+  x.user.batch: "Get up to 100 accounts' profiles by handle or id in one call"
+  x.user.posts.batch: "Get the latest posts of up to 50 accounts in one call"
+  x.user.followers.ids: "List a user's follower ids, without profiles"
+  x.post.batch: "Get up to 100 posts by id in one call"
+  x.post.thread: "Get a post's whole self-thread in order"
+
+proposed_people_data:
+  x.user.batch: true
+  x.user.posts.batch: false
+  x.user.followers.ids: false
+  x.post.batch: false
+  x.post.thread: false
+
+defaults:
+  provenance: {source: observed, source_url: 'https://xdataapi.io/docs/credits', checked: '2026-12-17', confidence: verified}
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+  docs_url: https://xdataapi.io/docs
+
+endpoints:
+  # --- accounts ----------------------------------------------------------------------------------
+  - id: xdataapi.x.user.profile
+    added: '2026-12-17'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/{handle}
+    name: "Get an X profile by handle"
+    summary: "Get an account's public profile by handle: name, bio, location, link, avatar, banner, verified and protected flags, and follower, following and post counts."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: "the handle without @", example: "nasa"}
+    test_request: {pathParams: {handle: "nasa"}}
+    price: {value: '1', currency: credit, per: 1, unit: user, note: "a cache hit is half price; a 404 is free"}
+    miss: {status: [404], means: "no such account: deleted, suspended or never existed"}
+
+  - id: xdataapi.x.user.profile.by_id
+    added: '2026-12-17'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/id/{id}
+    name: "Get an X profile by numeric id"
+    summary: "Get an account's public profile by its numeric user id, in the same shape as the handle lookup."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric user id, up to 19 digits", example: "11348282"}
+    test_request: {pathParams: {id: "11348282"}}
+    price: {value: '1', currency: credit, per: 1, unit: user, note: "a cache hit is half price; a 404 is free"}
+    miss: {status: [404], means: "no account with this id"}
+
+  - id: xdataapi.x.user.batch
+    added: '2026-12-17'
+    capability: x.user.batch
+    platform: x
+    scope: any_account
+    method: POST
+    path: /v1/users/batch
+    name: "Get up to 100 X profiles in one call"
+    summary: "Get up to 100 public profiles by handle or by numeric id in one call; accounts that cannot be read are listed in errors with the input and a reason."
+    note: "Send exactly one of handles and ids. Only the profiles returned are billed."
+    input:
+      body:
+        handles: {type: array, items: {type: string}, required: false, note: "1-100 handles without @; or send ids", example: ["nasa", "github"]}
+        ids: {type: array, items: {type: string}, required: false, note: "1-100 numeric user ids; or send handles", example: ["11348282"]}
+    test_request: {body: {handles: ["nasa"]}}
+    price: {value: '1', currency: credit, per: 1, unit: user, note: "per profile returned; a cache hit is half price"}
+    reserve: {entities: {from: [body.handles, body.ids], max: 100}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.search.users
+    added: '2026-12-17'
+    capability: x.search.users
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/typeahead
+    name: "Find X accounts by the start of a handle or name"
+    summary: "Find accounts whose handle or name starts with a text, as the x.com search box suggests them: up to about 10 short profiles (id, handle, name, avatar, verified, location)."
+    input:
+      queryParams:
+        q: {type: string, required: true, note: "the start of a handle or a name; a leading @ is removed", example: "nasa"}
+    test_request: {queryParams: {q: "nasa"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "one price per call, whatever the number of profiles; a call with no match is free"}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.user.posts
+    added: '2026-12-17'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/{user}/tweets
+    name: "List an X account's latest posts"
+    summary: "List an account's latest posts from its Posts tab, newest first, with text, counts, media and author; replies=true reads its Replies tab instead."
+    note: "The Posts tab ends at about 800 posts: older posts need search with from: and until:."
+    input:
+      pathParams:
+        user: {type: string, required: true, note: "a handle or a numeric user id", example: "nasa"}
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 100, default: 20, example: 5}
+        replies: {type: boolean, required: false, default: false, note: "true: the Replies tab (posts, reposts and replies of the user)"}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page; none means the end"}
+        fresh: {type: boolean, required: false, default: false, note: "skip the cache; an item that has a cached copy costs double"}
+    test_request: {pathParams: {user: "nasa"}, queryParams: {count: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per post returned; a cache hit is half price"}
+    reserve: {rows: {param: query.count, default: {value: 20, source: docs}, max: 100}}
+    miss: {status: [404], means: "no such account"}
+
+  - id: xdataapi.x.user.posts.batch
+    added: '2026-12-17'
+    capability: x.user.posts.batch
+    platform: x
+    scope: any_account
+    method: POST
+    path: /v1/users/tweets/batch
+    name: "Get the latest posts of up to 50 X accounts"
+    summary: "Get the latest posts of up to 50 accounts by numeric id in one call, grouped per account with each account's next_cursor."
+    note: "count is per account, so one call returns up to ids x count posts. Accounts that cannot be read are listed in errors."
+    input:
+      body:
+        ids: {type: array, items: {type: string}, required: true, note: "1-50 numeric user ids", example: ["11348282"]}
+        count: {type: integer, required: false, min: 1, max: 20, default: 3, note: "posts for each account", example: 1}
+        replies: {type: boolean, required: false, default: false, note: "true: posts and replies of each account"}
+    test_request: {body: {ids: ["11348282"], count: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per post returned; a cache hit is half price"}
+    reserve: {entities: {from: body.ids, max: 50}}
+    # An unknown id still gets a row ({user_id, tweets: [], reason}), so the miss reads the item count.
+    miss: {when: {path: response.items, op: equals, value: 0}}
+
+  - id: xdataapi.x.user.mentions
+    added: '2026-12-17'
+    capability: x.user.mentions
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/{user}/mentions
+    name: "List posts that mention an X account"
+    summary: "List posts that mention an account, newest first, without the account's own posts."
+    note: "A Latest search for @handle -from:handle: it counts against the search capacity in limits."
+    input:
+      pathParams:
+        user: {type: string, required: true, note: "a handle or a numeric user id", example: "nasa"}
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 50, default: 20, example: 5}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+    test_request: {pathParams: {user: "nasa"}, queryParams: {count: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per post returned; a cache hit is half price"}
+    reserve: {rows: {param: query.count, default: {value: 20, source: docs}, max: 50}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.user.followers
+    added: '2026-12-17'
+    capability: x.user.followers
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/{user}/followers
+    name: "List an X account's followers"
+    summary: "List an account's followers as profiles (id, handle, name, bio, location, counts), newest first."
+    input:
+      pathParams:
+        user: {type: string, required: true, note: "a handle or a numeric user id", example: "nasa"}
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 200, default: 50, example: 5}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+        fresh: {type: boolean, required: false, default: false, note: "skip the cache; an item that has a cached copy costs double"}
+    test_request: {pathParams: {user: "nasa"}, queryParams: {count: 1}}
+    price: {value: '0.1', currency: credit, per: 1, unit: user, note: "per follower returned; a cache hit is half price"}
+    reserve: {rows: {param: query.count, default: {value: 50, source: docs}, max: 200}}
+    miss: {status: [404], means: "no such account"}
+
+  - id: xdataapi.x.user.followers.ids
+    added: '2026-12-17'
+    capability: x.user.followers.ids
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/{user}/followers/ids
+    name: "List an X account's follower ids"
+    summary: "List the numeric ids of an account's followers, newest first, without profiles."
+    input:
+      pathParams:
+        user: {type: string, required: true, note: "a handle or a numeric user id", example: "nasa"}
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 200, default: 200, example: 5}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+    test_request: {pathParams: {user: "nasa"}, queryParams: {count: 1}}
+    price: {value: '0.02', currency: credit, per: 1, unit: item, note: "per id returned; a cache hit is half price"}
+    reserve: {rows: {param: query.count, default: {value: 200, source: docs}, max: 200}}
+    miss: {status: [404], means: "no such account"}
+
+  - id: xdataapi.x.user.following
+    added: '2026-12-17'
+    capability: x.user.following
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/users/{user}/following
+    name: "List the accounts an X account follows"
+    summary: "List the accounts an account follows, as profiles (id, handle, name, bio, location, counts)."
+    input:
+      pathParams:
+        user: {type: string, required: true, note: "a handle or a numeric user id", example: "nasa"}
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 200, default: 50, example: 5}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+        fresh: {type: boolean, required: false, default: false, note: "skip the cache; an item that has a cached copy costs double"}
+    test_request: {pathParams: {user: "nasa"}, queryParams: {count: 1}}
+    price: {value: '0.1', currency: credit, per: 1, unit: user, note: "per account returned; a cache hit is half price"}
+    reserve: {rows: {param: query.count, default: {value: 50, source: docs}, max: 200}}
+    miss: {status: [404], means: "no such account"}
+
+  # --- posts -------------------------------------------------------------------------------------
+  - id: xdataapi.x.search.posts
+    added: '2026-12-17'
+    capability: x.search.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/tweets/search
+    name: "Search X posts with x.com operators"
+    summary: "Search posts with the operators of the x.com search box (from:, to:, since:, until:, min_faves:, lang:, filter:), newest or top first."
+    note: "Each page that reads X counts against the search capacity in limits; cached pages do not."
+    input:
+      queryParams:
+        q: {type: string, required: true, note: "the query, with x.com search operators", example: "from:nasa"}
+        product: {type: string, required: false, enum: [Latest, Top, People, Photos, Videos], default: Latest}
+        count: {type: integer, required: false, min: 1, max: 50, default: 20, example: 5}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+        fresh: {type: boolean, required: false, default: false, note: "skip the cache; an item that has a cached copy costs double"}
+    test_request: {queryParams: {q: "from:nasa", count: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per post returned; an empty result is free once the account has bought a pack"}
+    reserve: {rows: {param: query.count, default: {value: 20, source: docs}, max: 50}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.post.detail
+    added: '2026-12-17'
+    capability: x.post.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/tweets/{id}
+    name: "Get an X post by id"
+    summary: "Get one post with its text, language, date, reply, repost, quote, like and view counts, media, links and author."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric post id", example: "20"}
+    test_request: {pathParams: {id: "20"}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "a cache hit is half price; a 404 is free"}
+    miss: {status: [404], means: "no such post, or it is private"}
+
+  - id: xdataapi.x.post.batch
+    added: '2026-12-17'
+    capability: x.post.batch
+    platform: x
+    scope: any_account
+    method: POST
+    path: /v1/tweets/batch
+    name: "Get up to 100 X posts by id"
+    summary: "Get up to 100 posts by id in one call; posts that cannot be read are listed in errors with the input and a reason."
+    input:
+      body:
+        ids: {type: array, items: {type: string}, required: true, note: "1-100 numeric post ids", example: ["20", "21"]}
+    test_request: {body: {ids: ["20"]}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per post returned; a cache hit is half price"}
+    reserve: {entities: {from: body.ids, max: 100}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.post.thread
+    added: '2026-12-17'
+    capability: x.post.thread
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/tweets/{id}/thread
+    name: "Get an X post with its thread and replies"
+    summary: "Get a post first, then the thread and the replies under it, one X page per call."
+    note: "No count: one call returns one X page (37 posts on the test post). Use cursor for more."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric post id", example: "20"}
+      queryParams:
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+    test_request: {pathParams: {id: "20"}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per post returned; a cache hit is half price"}
+    # A post that does not exist answers 200 with an empty data list here, not 404.
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.post.comments
+    added: '2026-12-17'
+    capability: x.post.comments
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/tweets/{id}/replies
+    name: "List direct replies to an X post"
+    summary: "List the direct replies to a post, without the thread above it or nested replies, one X page per call."
+    note: "No count: one call returns one X page (36 replies on the test post). Use cursor for more."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric post id", example: "20"}
+      queryParams:
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+        fresh: {type: boolean, required: false, default: false, note: "skip the cache; an item that has a cached copy costs double"}
+    test_request: {pathParams: {id: "20"}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per reply returned; a cache hit is half price"}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.post.quotes
+    added: '2026-12-17'
+    capability: x.post.quotes
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/tweets/{id}/quotes
+    name: "List posts that quote an X post"
+    summary: "List the posts that quote a post, newest first."
+    note: "Each page that reads X counts against the search capacity in limits; cached pages do not."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric post id", example: "20"}
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 50, default: 20, example: 5}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+        fresh: {type: boolean, required: false, default: false, note: "skip the cache; an item that has a cached copy costs double"}
+    test_request: {pathParams: {id: "20"}, queryParams: {count: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: post, note: "per post returned; an empty result is free once the account has bought a pack"}
+    reserve: {rows: {param: query.count, default: {value: 20, source: docs}, max: 50}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: xdataapi.x.post.reposters
+    added: '2026-12-17'
+    capability: x.post.reposters
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/tweets/{id}/retweeters
+    name: "List who reposted an X post"
+    summary: "List the accounts that reposted a post, as profiles (id, handle, name, bio, location, counts)."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric post id", example: "20"}
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 200, default: 50, example: 5}
+        cursor: {type: string, required: false, note: "next_cursor of the previous page"}
+        fresh: {type: boolean, required: false, default: false, note: "skip the cache; an item that has a cached copy costs double"}
+    test_request: {pathParams: {id: "20"}, queryParams: {count: 1}}
+    price: {value: '0.5', currency: credit, per: 1, unit: user, note: "per account returned; a cache hit is half price"}
+    reserve: {rows: {param: query.count, default: {value: 50, source: docs}, max: 200}}
+    miss: {when: {path: response.data, op: empty}}
