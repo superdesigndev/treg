@@ -390,6 +390,7 @@ capabilities:
   companies.domain.find: "Find a company's website domain from its name"
   companies.jobs.search: "Search indexed job listings across companies"
   companies.jobs.search.count: "Count job postings that match a search"
+  companies.jobs.new: "New job postings for a saved search since the last check"
   companies.jobs.detail: "Get one job posting by ID"
   jobs.salary.benchmark: "Salary range for a job title in a place, from posted pay"
   companies.news: "Recent news & signals about a company"
