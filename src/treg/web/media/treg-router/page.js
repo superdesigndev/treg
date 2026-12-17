@@ -613,14 +613,14 @@ function showPlatforms(inputs) {
   const params = new URLSearchParams(location.search);
   const vendors = Object.keys(inputs[0].competitors).sort();
   const tasks = [
-    ["Phone number", "Phone number", "phone"],
-    ["Work email", "Work email", "mail"],
-    ["Personal email", "Personal email", "at"],
+    ["Phone number", "Phone number", "phone", "phone lookup"],
+    ["Work email", "Work email", "mail", "work email lookup"],
+    ["Personal email", "Personal email", "at", "personal email lookup"],
     ["People enrichment", "People enrichment", "person"],
     ["Company enrichment", "Company enrichment", "company"],
-  ].map(([task, title, glyph]) => {
+  ].map(([task, title, glyph, description = title.toLowerCase()]) => {
     const group = inputs.filter((r) => r.task === task);
-    return { title, glyph, group, selected: group.find((r) => r.id === params.get("case")) || group[0] };
+    return { title, glyph, description, group, selected: group.find((r) => r.id === params.get("case")) || group[0] };
   });
   let active = tasks.find((t) => t.selected.id === params.get("case")) || tasks[0];
   let strategy = params.get("route") === "default" ? "default" : "best";
@@ -654,25 +654,43 @@ function showPlatforms(inputs) {
       }
     }
   }
-  function headline(own, other) {
-    const gap = own.score - other.score;
-    const score = gap === 0 ? "Same score" : `${gap > 0 ? "+" : "−"}${Number(Math.abs(gap).toFixed(1))} pts`;
+  function headline(row) {
+    const own = row[strategy] || row.best;
+    const other = row.competitors[vendor.value];
+    const points = results(row);
+    const rank = 1 + points.filter((p) => p.score > own.score).length;
+    const tied = points.filter((p) => p.score === own.score).length > 1;
+    $("study-rank").innerHTML =
+      `${tied ? "ties for" : "ranks"} <strong>#${rank}</strong> ${tied ? "in" : "for"} ${active.description}`;
+
+    $("study-rank").classList.toggle("leader", rank === 1);
+    const gap = Number((own.score - other.score).toFixed(1));
+    const direction = gap > 0 ? "higher" : "lower";
+    const score = gap === 0 ? "Same score" : `${gap > 0 ? "+" : "−"}${Math.abs(gap)} pts`;
+    const quality = gap === 0 ? "earns the same quality score" :
+      `scores <b>${Math.abs(gap)} ${Math.abs(gap) === 1 ? "point" : "points"} ${direction}</b> on quality`;
     const less = own.cost < other.cost;
     let price = "Same cost";
+    let spend = "costs the same";
     if (own.cost !== other.cost) {
       const ratio = other.cost ? own.cost / other.cost : null;
       const pct = other.cost ? Math.round((100 * Math.abs(own.cost - other.cost)) / other.cost) : 0;
       if (ratio === null || (less && pct === 100 && own.cost > 0)) {
         price = `${cost(Math.abs(own.cost - other.cost))} ${less ? "less" : "more"}`;
+        spend = `costs <b>${price}</b>`;
       } else if (ratio >= 3) {
         price = `${ratio.toFixed(1)}× the cost`;
+        spend = `costs <b>${ratio.toFixed(1)} times as much</b>`;
       } else {
-        price = `${pct || "&lt;1"}% ${less ? "lower" : "higher"}`;
+        price = `${pct || "<1"}% ${less ? "lower" : "higher"}`;
+        spend = `costs <b>${pct || "under 1"}% ${less ? "less" : "more"}</b>`;
       }
     }
+    $("study-verdict").innerHTML =
+      `it <span class="${gap > 0 ? "gain" : ""}">${quality}</span> and <span class="${less ? "gain" : ""}">${spend}</span> per correct result.`;
     $("study-quality").textContent = score;
     $("study-quality").classList.toggle("gain", gap > 0);
-    $("study-cost").innerHTML = price;
+    $("study-cost").textContent = price;
     $("study-cost").classList.toggle("gain", less);
   }
 
@@ -700,8 +718,8 @@ function showPlatforms(inputs) {
     chart.setAttribute("aria-label", row.task + " by " + row.input);
     chart.innerHTML = `<div class="study-row study-columns" role="row">
       <span role="columnheader">Platform</span>
-      <span role="columnheader"><span>Quality score&nbsp;↑ <small>${low}–${high}</small></span><strong id="study-quality" aria-live="polite"></strong></span>
-      <span role="columnheader"><span>Cost per correct result&nbsp;↓</span><strong id="study-cost" aria-live="polite"></strong></span>
+      <span role="columnheader"><span>Quality score&nbsp;↑ <small>${low}–${high}</small></span><strong id="study-quality"></strong></span>
+      <span role="columnheader"><span>Cost per correct result&nbsp;↓</span><strong id="study-cost"></strong></span>
     </div>${points
       .map((p) => {
         const name = escapeHTML(p.name);
@@ -728,7 +746,7 @@ function showPlatforms(inputs) {
     const path = strategy === "default" && row.defaultRoute ? row.defaultRoute : row.route;
     $("study-path").innerHTML =
       `${mark("Treg")}<strong>${row.default ? routes[strategy] : "Shared result"}</strong><span>${escapeHTML(path.join(" → "))}</span>`;
-    headline(row[strategy] || row.best, row.competitors[vendor.value]);
+    headline(row);
     for (const line of chart.querySelectorAll(".study-row:not(.study-columns)")) {
       const button = line.querySelector("[data-compare]");
       const selected = !button || button.dataset.compare === (line.classList.contains("own") ? strategy : vendor.value);

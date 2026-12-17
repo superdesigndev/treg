@@ -1787,8 +1787,6 @@ dialog.long-prompt {
 }
 #study-tasks,
 .study-heading,
-#platform-title,
-.study-picker,
 .study-picker > span,
 #study-inputs,
 .study-foot,
@@ -1839,34 +1837,69 @@ dialog.long-prompt {
   flex-wrap: wrap;
 }
 .study-heading {
-  margin: 24px 0 18px;
+  margin: 27px 0 20px;
   gap: 14px;
+}
+.study-verdict {
+  min-width: 0;
 }
 #platform-title {
-  font-size: clamp(19px, 1.85vw, 24px);
+  font-size: clamp(23px, 2.2vw, 30px);
+  font-weight: 550;
   letter-spacing: -0.045em;
-  line-height: 1.25;
-  font-weight: 590;
-  gap: 14px;
+  line-height: 1.35;
+  text-wrap: balance;
 }
-.study-vs {
+#study-rank strong {
+  font-weight: 650;
+  white-space: nowrap;
+}
+#study-rank.leader strong {
+  color: var(--g);
+}
+.study-verdict p {
+  margin-top: 7px;
+  color: #525a55;
   font-size: 16px;
-  font-weight: 480;
-  letter-spacing: 0;
-  color: #77807a;
+  line-height: 1.65;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+.study-verdict b {
+  font-weight: 600;
+  color: #222925;
+}
+.study-verdict .gain b {
+  color: var(--g);
 }
 .study-picker {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
   position: relative;
+  top: -0.075em;
   border: 1px solid #dce1dd;
-  border-radius: 10px;
-  padding: 10px 13px;
-  gap: 14px;
+  border-radius: 8px;
+  padding: 3px 8px;
+  gap: 7px;
   background: white;
-  box-shadow: 0 1px 3px #142a1908;
+  color: #191c1a;
+  font-weight: 580;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.study-picker > span {
+  gap: 0.36em;
+}
+#platform-title .study-picker {
+  padding: 2px 4px 2px 0;
+  border: 0;
+  gap: 6px;
+  font-weight: 610;
 }
 .study-picker:hover {
   border-color: #aab5af;
-  background: #fbfcfb;
+  background: #f3f6f4;
 }
 .study-picker:focus-within {
   outline: 2px solid var(--g);
@@ -2231,18 +2264,14 @@ dialog.long-prompt {
 }
 @media (max-width: 650px) {
   #platform-title {
-    font-size: clamp(14px, 4vw, 19px);
-    gap: 7px;
+    font-size: clamp(19px, 5.4vw, 23px);
   }
-  .study-vs {
-    font-size: 13px;
+  .study-verdict p {
+    font-size: 14px;
   }
   .study-picker {
-    padding: 8px;
+    padding: 4px 6px;
     gap: 5px;
-  }
-  .study-picker > span {
-    gap: 6px;
   }
   .study-picker .ico {
     width: 13px;
@@ -2332,12 +2361,6 @@ dialog.long-prompt {
     width: 13px;
     height: 13px;
   }
-  .study-picker {
-    padding: 8px 6px;
-  }
-  .study-picker > span {
-    gap: 4px;
-  }
   #study-inputs button {
     font-size: 11px;
     padding: 4px 6px;
@@ -2345,19 +2368,6 @@ dialog.long-prompt {
   .study-columns strong {
     padding: 3px;
     font-size: 10px;
-  }
-}
-@media (max-width: 365px) {
-  #platform-title {
-    font-size: 13px;
-    gap: 4px;
-  }
-  .study-picker {
-    gap: 2px;
-    padding: 8px 4px;
-  }
-  .study-picker .ico {
-    width: 11px;
   }
 }
 
