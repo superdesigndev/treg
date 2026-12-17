@@ -204,5 +204,5 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
   .nav-r a:not(.pill):not([aria-current]){display:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.tr .matrix{justify-self:end}.th span:nth-child(4){text-align:right}
+.tr .matrix{justify-self:end}.th span:nth-child(3),.th span:nth-child(4){text-align:right}
 .tro{display:inline-block;vertical-align:-3px;margin-right:2px}
