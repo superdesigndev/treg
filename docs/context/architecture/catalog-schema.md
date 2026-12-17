@@ -115,8 +115,8 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   `settle`, `bill`, `expect`, `error`, `miss`, `not_found`, `ceiling_param`): every key present,
   `None` where absent, `bill` with its defaults filled in, money as the quoted decimal strings it
   was written as, predicates as written, and `tier` from the filename. `schema.is_v2(endpoint)`
-  tells them apart. The validator refuses a row's own `ceiling_param` until non-negotiable 4 names
-  that key; the file header's applies to v2 rows as to today's.
+  tells them apart. A row's own `ceiling_param` is held to the rules of a `cost.ceiling_param`
+  in today's spelling and read before the file header's, which applies to v2 rows as to today's.
 - A v2 row also serves `cost` in today's shape, derived from its price, provenance, reserve and
   settle: a `type` label (free; per_result when a reserve, count or plugin decides the bill;
   per_call when a miss is charged; else per_success), a price table as today's equality maps

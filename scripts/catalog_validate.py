@@ -1933,8 +1933,9 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
     if tier == "core" and ep.get("price") is None:
         fail(errors, where, "a core row needs a price")
     if ep.get("ceiling_param") is not None:
-        fail(errors, where, "ceiling_param is read from the file header until the row key replaces "
-                            "it there (non-negotiable 4); declare it in the header")
+        rule = {k: v for k, v in ep["ceiling_param"].items() if v is not None}
+        check_ceiling_param(rule, where, errors, prefix="ceiling_param",
+                            cost=ep.get("price") or {}, input_schema=ep.get("input"))
     if (adapters.get(ep.get("id")) or {}).get("miss"):
         fail(errors, where, "a v2 row's miss is its own `miss` rule: remove the adapter's miss "
                             "from adapters.yaml")

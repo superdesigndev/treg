@@ -1513,7 +1513,7 @@ def test_a_v2_row_ships_priced_on_core_with_its_miss_on_the_row(tmp_path, monkey
     assert validator.main(["tikhub"]) == 1
     out = capsys.readouterr().out
     assert "a core row needs a price" in out and "remove the adapter's miss" in out
-    assert "ceiling_param is read from the file header" in out
+    assert "ceiling_param" not in out
 
 def _v2_cost_errors(endpoint_id: str, **keys) -> list[str]:
     from treg.domain.catalog.schema import parse_row

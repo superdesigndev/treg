@@ -4162,7 +4162,6 @@ adapters:
     accepts: [[url, schema, instruction], [url, schema], [url, instruction]]
     in: {url: body.url, schema: body.schema, instruction: body.instruction}
     out: {data: rows}
-    miss: "rows == null"
   linkup.web.fetch.structured:
     accepts: [[url, schema, instruction], [url, schema]]
     in: {url: body.url, schema: body.schema}
