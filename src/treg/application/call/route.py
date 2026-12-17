@@ -27,7 +27,9 @@ descriptor (`task_id` + poll endpoint) so the caller can resume; `cost_micro` is
 `X-Treg-Route-Verify: strict` checks every hit before it counts: one whose completed check says a
 word in the contract's `check.reject` is a miss and the waterfall goes on, at most two more such
 hits and at most three values checked in all, each find and each check at its own price. When none passes the call is a miss. A check that
-could not run, is still pending or is unsure never rejects a hit.
+could not run, is still pending or is unsure never rejects a hit. A route variant's rule with
+`verify: strict` is stricter: a completed verdict outside the contract's `check.accept` (an email
+that is not `valid`: catch-all, risky, unknown) is a miss too, within the same bounds.
 `X-Treg-Route-Verify: name` is strict with another check, the contract's `check_name` (a phone
 find: TrestleIQ has the person's name on the number, its owner or someone else on the same plan). That check needs a name: the one the
 caller sent, or one looked up once as the child `:n`, whose cost is part of the first check's.
@@ -793,6 +795,7 @@ class RouteOptions:
     verify: bool = False     # after a hit, run the contract's check (`X-Treg-Route-Verify`)
     verify_strict: bool = False  # a hit the check rejects is a miss (`X-Treg-Route-Verify: strict`)
     verify_name: bool = False  # strict, with the contract's `check_name` (`X-Treg-Route-Verify: name`)
+    verify_accept: bool = False  # a variant rule's strict: a completed verdict outside the check's `accept` is a miss
     confirm: bool = False    # a hit needs a second provider's same answer (`X-Treg-Route-Confirm`)
     decisive: bool = False   # a hit needs a deciding verdict word (`X-Treg-Route-Decisive`)
     quality: bool = False    # ask providers in order of measured answer quality (`X-Treg-Route-Quality`)
@@ -1839,6 +1842,7 @@ def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
     verify = rule.verify if rule else None
     if verify:
         options.verify, options.verify_strict, options.verify_name = True, verify in ("strict", "name"), verify == "name"
+        options.verify_accept = verify == "strict"
 
 
 async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
@@ -2498,7 +2502,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 if checks[value].get("pending"):
                     checks_held += checks[value]["cost_micro"]
             verdict = checks[value]
-            if _rejected(check, verdict):
+            if _rejected(check, verdict, options.verify_accept):
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
                                      f"the check says {verdict['verdict']}", ignored=ignored,
                                      verification=None if repeat else verdict))
@@ -2926,8 +2930,14 @@ def _check_key(check, output: dict) -> str:
     return call_events.normalize(check.field, value) or str(value or "").strip().lower()
 
 
-def _rejected(check, verdict: dict) -> bool:
-    return verdict["checked"] and verdict["verdict"] in check.reject
+def _rejected(check, verdict: dict, accept_only: bool = False) -> bool:
+    """Whether a completed check makes the hit a miss. A check that could not run or is still
+    pending never does. Under a variant rule's strict (`accept_only`) only an `accept` word passes."""
+    if not verdict["checked"] or verdict.get("pending"):
+        return False
+    if accept_only and check.accept:
+        return verdict["verdict"] not in check.accept
+    return verdict["verdict"] in check.reject
 
 
 async def _run_check(parent: CallContext, check, output: dict, remaining: int | None, pending: list,

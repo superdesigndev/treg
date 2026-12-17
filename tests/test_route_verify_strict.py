@@ -21,6 +21,7 @@ from treg.infra.db import session_maker
 from treg.models import Hold, LedgerEntry
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
+from test_route_rules import envelope, published  # noqa: F401
 from test_route_verify import ASK, FIND, TOMBA_FIND_PRICE, TOMBA_HIT, VERIFY, _bb, _relay, verifiers_on  # noqa: F401
 from test_route_verify_phone import ASK as PHONE_ASK, FIND as PHONE_FIND, HLR, _hlr, _tomba, phone_on  # noqa: F401
 
@@ -175,9 +176,70 @@ def test_every_contracts_checks_name_real_words_and_sources():
         for check in filter(None, (contract.check, contract.check_name)):
             checker = cat.contracts[cat.by_id[check.endpoint]["capability"]]
             assert set(check.reject) <= set(checker.verdict_words), contract.capability
+            assert set(check.accept) <= set(checker.verdict_words), contract.capability
             if check.name_from:
                 source = cat.by_id[check.name_from]
                 assert source["kind"] == "routed" and "full_name" in cat.contracts[source["capability"]].output, contract.capability
+
+
+# ---- a route variant's rule with `verify: strict`: only an `accept` word passes --------------
+
+MAX_RULE = {"id": "q", "capability": "people.email.find", "match": {"tld": "com"},
+            "order": ["tomba", "hunter"], "variant": "max", "verify": "strict"}
+
+
+async def _ask_max(clients, monkeypatch, answers):
+    """A `:max` call the published rule checks strictly; every hold is closed and the balance fell by the stated cost."""
+    seen: list = []
+    monkeypatch.setattr(call_service, "relay", _relay(answers, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{FIND}:max", json=ASK)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Route-Variant"] == "max"
+    assert before - await _balance(clients) == int(r.headers["X-Treg-Cost-Micro"]) == r.json()["_treg"]["charged_micro"]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+    return r, seen
+
+
+@pytest.mark.parametrize(("result", "flags", "word"), [("risky", {"is_accept_all": True}, "catch_all"),
+                                                        ("risky", {}, "risky"), ("unknown", {}, "unknown")])
+async def test_under_a_max_rule_an_unsure_check_goes_on(clients: AsyncClient, verifiers_on, monkeypatch, published,
+                                                       result, flags, word):
+    await published(envelope(version=2, rules=[MAX_RULE]))
+    r, seen = await _ask_max(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT],
+                                                    "bounceban": [_bb(result, **flags), GOOD]})
+    d = r.json()
+    assert seen == ["tomba", "bounceban", "hunter", "bounceban"]
+    assert d["output"]["email"] == "pc@stripe.com" and d["_treg"]["verification"]["verdict"] == "valid"
+    first, _ = d["_treg"]["tried"]
+    assert first["outcome"] == "miss" and first["verification"]["verdict"] == word
+
+
+async def test_under_a_max_rule_no_deliverable_address_is_a_miss(clients: AsyncClient, verifiers_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[MAX_RULE]))
+    unsure = _bb("risky", is_accept_all=True)
+    r, _ = await _ask_max(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT], "bounceban": [unsure, unsure]})
+    d = r.json()
+    assert d["_treg"]["outcome"] == "miss" and d["output"]["email"] is None and d["raw"] is None
+    assert d["_treg"]["verification"]["verdict"] == "catch_all", "says why"
+
+
+async def test_under_a_max_rule_a_check_that_could_not_run_keeps_the_hit(clients: AsyncClient, verifiers_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[MAX_RULE]))
+    down = (503, {"message": "down"})
+    r, _ = await _ask_max(clients, monkeypatch, {"tomba": [TOMBA_HIT], "bounceban": [down], "tomba-verify": [down],
+                                                 "hunter-verify": [down]})
+    assert r.json()["output"]["email"] == "patrick@stripe.com"
+    assert r.json()["_treg"]["verification"]["reason"] == "checker_failed"
+
+
+def test_accept_is_a_list_of_words_apart_from_reject():
+    for check in ({"accept": "valid"}, {"reject": ["invalid"], "accept": ["valid", "invalid"]}):
+        with pytest.raises(ValueError, match="accept"):
+            C.parse_contracts({"contracts": {"x.find": {
+                "identity": [{"email": "string"}], "output": {"email": {"type": "string"}},
+                "check": {"endpoint": VERIFY, "field": "email", **check}}}})
 
 
 def test_reject_is_a_list_of_words():
