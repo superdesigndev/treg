@@ -8,6 +8,7 @@ test('only Activity and Team addresses carry a tab, and Activity a key id', () =
   expect(parseTabHash('#orgs/settings')).toEqual({ view: 'orgs', tab: 'danger', key: '' })
   expect(parseTabHash('#orgs/showcase')).toEqual({ view: 'orgs', tab: 'showcase', key: '' })
   expect(parseTabHash('#orgs/sso')).toEqual({ view: 'orgs', tab: 'sso', key: '' })
+  expect(parseTabHash('#orgs/managed-auth')).toEqual({ view: 'orgs', tab: 'auth', key: '' })
   expect(parseTabHash('#activity')).toEqual({ view: 'activity', tab: undefined, key: '' })
   // an unknown tab or a key that is not an id is ignored, not trusted
   expect(parseTabHash('#activity/nonsense?key=1;drop')).toEqual({ view: 'activity', tab: undefined, key: '' })

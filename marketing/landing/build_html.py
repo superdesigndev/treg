@@ -542,7 +542,7 @@ TEMPLATE = """<!doctype html>
     <span class="sp"></span>
     <a href="/resources">resources</a><a href="/tutorial">docs</a><a href="/llms.txt">llms.txt</a>
     <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">github &#8599;</a>
-    <a href="/terms">terms</a><a href="/privacy">privacy</a>
+    <a href="/terms">terms</a><a href="/privacy">privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">trust</a><!--/hosted-->
   </div>
 </footer>
 
@@ -605,7 +605,7 @@ TEMPLATE = """<!doctype html>
 }})();
 </script>
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 </body>
 </html>
 """
@@ -757,12 +757,12 @@ HUB = """<!doctype html>
     <span class="sp"></span>
     <a href="/resources">resources</a><a href="/tutorial">docs</a><a href="/llms.txt">llms.txt</a>
     <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">github &#8599;</a>
-    <a href="/terms">terms</a><a href="/privacy">privacy</a>
+    <a href="/terms">terms</a><a href="/privacy">privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">trust</a><!--/hosted-->
   </div>
 </footer>
 
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 </body>
 </html>
 """

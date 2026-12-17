@@ -34,6 +34,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -152,8 +153,27 @@ def short_name(candidate: str, summary: str) -> str:
 
 
 def slug_id(provider: str, path: str) -> str:
-    body = re.sub(r"[^a-z0-9]+", "-", path.lower().lstrip("/")).strip("-")
-    return f"{provider}.x.{body}"
+    return extended_id(provider, re.sub(r"[^a-z0-9]+", "-", path.lower().lstrip("/")).strip("-"))
+
+
+def extended_id(provider: str, slug: str) -> str:
+    """`<provider>.<slug>`, except for a tool the catalog already lists as `<provider>.x.<slug>`:
+    callers hold that id, so a re-ingest keeps it."""
+    marked = f"{provider}.x.{slug}"
+    return marked if marked in _listed_ids(provider) else f"{provider}.{slug}"
+
+
+def _listed_ids(provider: str) -> set[str]:
+    ids: set[str] = set()
+    for path in (CATALOG / f"{provider}.yaml", CATALOG / f"{provider}.extended.yaml"):
+        if path.is_file():
+            ids |= _ids_in(path, path.stat().st_mtime_ns)
+    return ids
+
+
+@cache
+def _ids_in(path: Path, _mtime_ns: int) -> set[str]:
+    return {str(ep.get("id")) for ep in (yaml.safe_load(path.read_text()) or {}).get("endpoints") or []}
 
 
 def core_routes(provider: str) -> set[tuple[str, str]]:
@@ -222,7 +242,7 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
         fresh_notes = {key: ep[key].get("note") for key in (("cost", "price") if fresh_price_note else ("cost",))
                        if isinstance(ep.get(key), dict)}
         carried_fields = [
-            "verified", "example_response", "unverified", "name", "kind", "platform_blocked",
+            "verified", "example_response", "unverified", "name", "kind", "platform_blocked", "platform_account",
             # Reviewed per-row facts no spec carries: a price read from the provider's own bill
             # (`cost`, the verifier's `observed_cost`), the success rule (`expect`), why a row
             # cannot be tested, and a retired/broken `status`. Dropping them on a re-ingest
@@ -230,6 +250,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "cost", "observed_cost", "expect", "untestable", "status",
             # A caller-facing caveat about the whole tool, written by a reviewer: no ingest writes one.
             "note",
+            # Whether the row handles a person's data: a reviewed decision, true or false.
+            "people_data",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
             "authorization_method", "authorization_methods", "authorization_paths",
@@ -808,7 +830,7 @@ def tikhub_methods(paths: list[str], *, refresh: bool) -> dict[str, str]:
 
     Starlette answers a non-matching method with 405 before the handler runs, so the probe is free
     — critical here, because a bare GET against a route whose params are all optional would execute
-    and bill (the Moz quota trap in catalog.md, at 1400x).
+    and bill (catalog.md, "Process - adding / curating a provider", step 6).
 
     A probe that comes back without an `allow:` header (transient 5xx, connection reset — TikHub
     does both under load) is a MISS, not an answer: it is retried in-process and never written to
@@ -915,6 +937,8 @@ def dfs_task_get_row(post: dict, get_path: str, op: dict) -> dict:
             "example": "00000000-0000-0000-0000-000000000000"}}},
         "price": {"value": "0", "currency": "USD", "unit": "call",
                   "note": "DataForSEO does not bill task_get; the submission paid for the task"},
+        # The answer's `cost` repeats the task's price, which the submission already settled.
+        "settle": None,
         # a task_get answers 20000 only once its task is done; the async status words judge it
         "expect": None,
         "resource_ownership": {"requires": {"kind": f"poll:{endpoint_id}", "param": "id"}},
@@ -1698,9 +1722,9 @@ INGESTERS = {
 #   - **Some methods live on a SIBLING HOST.** Google splits one product across several
 #     `*.googleapis.com` services (GA4 reporting vs GA4 admin; four separate My Business services)
 #     while `OAuthProvider.base_url` names exactly one. Those entries carry `host:` and their
-#     `path` is relative to THAT host, not to base_url. This is the same class of bug as the
-#     DataForSEO `/v3` note in docs/context/architecture/catalog.md — recorded explicitly instead
-#     of silently producing paths that 404 against the provisioned tool.
+#     `path` is relative to THAT host, not to base_url (the `host:` rule in
+#     docs/context/architecture/catalog.md), recorded explicitly instead of silently producing
+#     paths that 404 against the provisioned tool.
 #   - **No test_request, no verification.** These call a real business's own account; a generated
 #     test request would need a property id, a customer id or a Page id that no spec can supply.
 #     A later wave replays them through `--via-treg` with a live connection.
@@ -1804,7 +1828,7 @@ def google_entry(
     desc = clean(m.get("description") or "")
     tail = ".".join(mid.split(".")[-2:])
     entry: dict = {
-        "id": f"{provider}.x." + re.sub(r"[^a-z0-9]+", "-", mid.lower()).strip("-"),
+        "id": slug_id(provider, mid),
         "tier": "extended",
         "platform": platform,
         "method": str(m["httpMethod"]).upper(),
@@ -2044,14 +2068,14 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
             if _route_key(e["method"], e["path"]) in skip:
                 continue
             # discovery ids collide across the six services (accounts.list exists in three of them)
-            e["id"] = f"{provider}.x.{service.removeprefix('mybusiness')}-" + e["id"].split(".x.", 1)[1]
+            e["id"] = slug_id(provider, f"{service.removeprefix('mybusiness')}-{m['id']}")
             off_host += bool(host)
             endpoints.append(e)
     for slug, method, path, summary in GBP_V4:
         if _route_key(method, path) in skip:
             continue
         endpoints.append({
-            "id": f"{provider}.x.v4-{slug}", "tier": "extended", "platform": "google-business",
+            "id": extended_id(provider, f"v4-{slug}"), "tier": "extended", "platform": "google-business",
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "host": "mybusiness.googleapis.com", "cost": FREE_QUOTA,
             "docs_url": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews",
@@ -2227,7 +2251,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
         if _route_key("POST", path) in skip:
             break
         endpoints.append({
-            "id": f"{provider}.x.gaql-{resource.replace('_', '-')}",
+            "id": extended_id(provider, f"gaql-{resource.replace('_', '-')}"),
             "tier": "extended",
             "platform": "google-ads",
             "method": "POST",
@@ -2278,7 +2302,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
 
 X_OPENAPI = "https://api.twitter.com/2/openapi.json"
 # treg's X app requests these across its read + write capabilities. Anything else is a scope gap.
-X_GRANTED = {"tweet.read", "tweet.write", "users.read", "offline.access"}
+X_GRANTED = {"tweet.read", "tweet.write", "media.write", "users.read", "offline.access"}
 # Path fragments that make a route act on the CONNECTED account rather than read public data.
 X_OWN = re.compile(
     r"/(me|dm_conversations|dm_events|bookmarks|blocking|muting|compliance|usage"
@@ -2445,7 +2469,7 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
             summary = clean(op.get("summary") or "") or clean(op.get("description") or "") or opid
             scope = "own_account" if (method != "GET" or X_OWN.search(path)) else "any_account"
             entry: dict = {
-                "id": f"{provider}.x.{re.sub(r'[^a-z0-9]+', '-', slug).strip('-')}",
+                "id": slug_id(provider, slug),
                 "tier": "extended",
                 "platform": "x",
                 "method": method,
@@ -2729,7 +2753,7 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         if (method.upper(), path) in skip:
             continue
         entry: dict = {
-            "id": f"{service}.x.{slug}", "tier": "extended", "platform": platform,
+            "id": extended_id(service, slug), "tier": "extended", "platform": platform,
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "cost": {"type": "free", "value": 0.0, "currency": "USD",
                      "unit": "call",

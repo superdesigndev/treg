@@ -33,7 +33,8 @@ sign in, and come back.
 
 - Before an endpoint's first call: `catalog_get` it, quote the price, check the cap (default $3
   per brand). DataForSEO endpoints take a JSON array body: [{…}].
-- Free first: `treg.web.search` and `treg.web.extract` (header `X-Treg-Route-Prefer: tinyfish`).
+- Web search and page reads: `treg.web.search` and `treg.web.extract` in their default order. They are
+  billed at the price `catalog_get` shows; `X-Treg-Route-Prefer: tinyfish` does not make them free.
 - A call fails or returns nothing → `catalog_search` the same job, try one alternative → else
   "unavailable". An empty answer is a finding only if a second provider agrees.
 - Big responses: let them save to a file (or trim with the endpoint's `jq` / `fields`), parse with
@@ -139,8 +140,8 @@ Every step saves dated rows (date, brand, channel, what, link, views) so steps 9
 - Per retailer and marketplace: official store or resellers, the retailer's own event and the
   brand's discount in it, who discounts first.
 - 5-10 hero products: own-site price vs list, `serper.google.serp.shopping` {"q":PRODUCT} for
-  every merchant (China: `justoneapi.x.taobao-get-item-detail-v5`,
-  `justoneapi.x.jd-get-item-price-v1`). Discount depth = 1 - price / list. Note products never
+  every merchant (China: `justoneapi.taobao-get-item-detail-v5`,
+  `justoneapi.jd-get-item-price-v1`). Discount depth = 1 - price / list. Note products never
   discounted. Past prices can't be rebuilt: in retro mode use dated ads and posts that quote
   prices, and say so.
 
@@ -159,11 +160,11 @@ Every step saves dated rows (date, brand, channel, what, link, views) so steps 9
 
 ### 8 · Sales — ~$0.06 per brand
 **Real numbers** (label each with its date and what it is):
-- Amazon: `justoneapi.x.amazon-search-products-v1` {"keyword","country"} → "bought in past
+- Amazon: `justoneapi.amazon-search-products-v1` {"keyword","country"} → "bought in past
   month" (a floor per listing), price, review count, stock hints.
 - TikTok Shop: `anyapi.tiktok_shop.search` {"query","country"} → `soldCount` (lifetime) by shop:
   official, authorised resellers, dupes.
-- eBay resale: `serpapi.x.ebay-search` → `quantity_sold`.
+- eBay resale: `serpapi.ebay-search` → `quantity_sold`.
 - Public parent: holiday-quarter sales ÷ full year (25% = an average quarter). Private: "not
   disclosed".
 - Store traffic where there are stores: `litescrape.google.maps.popular_times`.

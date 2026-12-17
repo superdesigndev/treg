@@ -36,11 +36,42 @@ _LEASE_RETRY_BUDGET_S = 2.5
 _LOCAL_MAX_KEYS = 10_000
 _FLOW_CONTROL_MAX_BYTES = 32768
 ROUTE_RULES_KEY = "treg:route-rules:v1"
+_ROUTE_RULES_MAX_BYTES = 262144
+# `take_first`: one use of the first window with room, in order, in one round trip. Each key
+# counts like `take` (INCR, the window starting at its first use); a key with limit 0 is skipped.
+_TAKE_FIRST = """
+for i = 1, #KEYS do
+    local limit = tonumber(ARGV[i])
+    if limit > 0 then
+        local n = redis.call('INCR', KEYS[i])
+        redis.call('EXPIRE', KEYS[i], ARGV[#KEYS + 1], 'NX')
+        if n <= limit then return i end
+    end
+end
+return 0
+"""
+# `count_call_events`: add each key's uses and read the totals, in one round trip. The first ARGV[1]
+# keys are users; the rest are sessions, which start at ARGV[3] uses when they have no count yet.
+_COUNT_CALL_EVENTS = """
+local totals = {}
+for i = 1, #KEYS do
+    local uses = ARGV[4 + i]
+    if i <= tonumber(ARGV[1]) then
+        totals[i] = redis.call('INCRBY', KEYS[i], uses)
+        redis.call('EXPIRE', KEYS[i], ARGV[2], 'NX')
+    else
+        redis.call('SET', KEYS[i], ARGV[3], 'EX', ARGV[4], 'NX')
+        totals[i] = redis.call('INCRBY', KEYS[i], uses)
+    end
+end
+return totals
+"""
 _READ_ORG_FLOW_CONTROL = """
 local kind = redis.call('TYPE', KEYS[1]).ok
 if kind == 'none' then return false end
 if kind ~= 'string' then return -1 end
-return redis.call('GETRANGE', KEYS[1], 0, 32768)
+-- One byte past the cap, so an oversize value reads as invalid instead of cut short.
+return redis.call('GETRANGE', KEYS[1], 0, tonumber(ARGV[1]))
 """
 log = logging.getLogger("treg.kv")
 _clock = time.monotonic
@@ -87,6 +118,19 @@ FlowControlReadResult = str | None | FlowControlReadFailure
 _RENEW_LEASE = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('pexpire', KEYS[1], ARGV[2])
+end
+return 0
+"""
+# SET NX PX unless another owner holds the claim `KEYS[2]`: a waiter with priority claims the
+# lease's next turn, and only the claim's owner `ARGV[3]` may then take the lease, under a
+# token of its own (`ARGV[1]`) so a late release of one lease cannot delete the next.
+_ACQUIRE_LEASE_UNLESS_CLAIMED = """
+local claim = redis.call('get', KEYS[2])
+if claim and claim ~= ARGV[3] then
+    return 0
+end
+if redis.call('set', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) then
+    return 1
 end
 return 0
 """
@@ -145,6 +189,12 @@ return {1, 0}
 # the low mark to below it asks at once as well, however the counter got back above (an add, or
 # a call giving its money back): the pause is for a counter that stays low. An add that brought
 # money ends the pause too: the refill worked.
+#
+# Each add also notes what the counter held right after it (`filled`) and when, by the store's
+# clock (`filled_at`): what it is down by since, over how long, is how fast the team spends from
+# it. A refill sized to that reads it with the counter, in the one script it runs before its
+# transaction anyway, and nothing on a call's way reads it. A drain and a take-back remove money
+# nobody spent, so they drop the note; so does everything that drops what a counter offers.
 _ALLOWANCE_ASK_AGAIN_MS = 2000
 # Redis and Valkey: `run_id` is new for every start of the server process, a promoted replica
 # has its own, and INFO may be called from a script. A hash names the run that built it.
@@ -153,7 +203,8 @@ local run = string.match(redis.call('INFO', 'server'), 'run_id:(%w+)')
 if not run then return redis.error_reply('allowance: the store reports no run_id') end
 if redis.call('EXISTS', KEYS[1]) == 1 and redis.call('HGET', KEYS[1], 'run') ~= run then
     if redis.call('HEXISTS', KEYS[1], 'frozen') == 1 then
-        redis.call('HDEL', KEYS[1], 'avail', 'epoch', 'until', 'asked', 'asked_for')
+        redis.call('HDEL', KEYS[1], 'avail', 'epoch', 'until', 'asked', 'asked_for', 'filled',
+                   'filled_at')
         redis.call('HSET', KEYS[1], 'run', run)
     else
         redis.call('DEL', KEYS[1])
@@ -223,6 +274,9 @@ if tonumber(ARGV[2]) > 0 then redis.call('HDEL', KEYS[1], 'asked') end
 if tonumber(ARGV[3]) > tonumber(redis.call('HGET', KEYS[1], 'until') or '0') then
     redis.call('HSET', KEYS[1], 'until', ARGV[3])
 end
+local t = redis.call('TIME')
+redis.call('HSET', KEYS[1], 'filled', string.format('%.0f', avail),
+           'filled_at', string.format('%.0f', t[1] * 1000 + math.floor(t[2] / 1000)))
 local seen = tonumber(ARGV[5])
 if seen > tonumber(redis.call('HGET', KEYS[1], 'thawed'))
     and seen <= tonumber(redis.call('HGET', KEYS[1], 'frozen')) then
@@ -237,7 +291,10 @@ _ALLOWANCE_TAKE_UP_TO = _ALLOWANCE_RUN + """
 if redis.call('HGET', KEYS[1], 'epoch') ~= ARGV[1] then return 0 end
 local avail = tonumber(redis.call('HGET', KEYS[1], 'avail') or '0')
 local taken = math.min(avail, tonumber(ARGV[2]))
-if taken > 0 then redis.call('HINCRBY', KEYS[1], 'avail', string.format('%.0f', -taken)) end
+if taken > 0 then
+    redis.call('HINCRBY', KEYS[1], 'avail', string.format('%.0f', -taken))
+    redis.call('HDEL', KEYS[1], 'filled', 'filled_at')
+end
 return taken
 """
 _ALLOWANCE_STATE = _ALLOWANCE_RUN + """
@@ -256,7 +313,24 @@ local avail = redis.call('HGET', KEYS[1], 'avail')
 if not avail then return 0 end
 redis.call('HSET', KEYS[1], 'avail', '0')
 redis.call('HINCRBY', KEYS[1], 'frozen', 1)
+redis.call('HDEL', KEYS[1], 'filled', 'filled_at')
 return tonumber(avail)
+"""
+# The state, and with it what the counter is down by since the last add and how many ms ago that
+# add was by the store's clock: 0 and 0 when there is no note to read, or no counter on offer.
+_ALLOWANCE_STATE_AND_PACE = _ALLOWANCE_RUN + """
+local avail = tonumber(redis.call('HGET', KEYS[1], 'avail') or '0')
+local filled = redis.call('HGET', KEYS[1], 'filled')
+local at = redis.call('HGET', KEYS[1], 'filled_at')
+local spent, since = 0, 0
+if filled and at and redis.call('HEXISTS', KEYS[1], 'epoch') == 1 then
+    local t = redis.call('TIME')
+    spent = math.max(0, tonumber(filled) - avail)
+    since = math.max(0, t[1] * 1000 + math.floor(t[2] / 1000) - tonumber(at))
+end
+return {avail, tonumber(redis.call('HGET', KEYS[1], 'frozen') or '0'),
+        tonumber(redis.call('HGET', KEYS[1], 'thawed') or '0'),
+        tonumber(redis.call('HGET', KEYS[1], 'epoch') or '0'), run, spent, since}
 """
 # With no hash yet, the freeze is kept in one that holds only the counts, for ARGV[1]: an add on
 # its way from a transaction that did not see this freeze builds the counter on top of it, and
@@ -394,10 +468,26 @@ return {outcome, retry_after}
 
 
 class Store(Protocol):
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int | None:
         """Count one use of `key` inside a window that starts at its first use and lasts `ttl_s`.
-        True while the window holds `limit` or fewer uses, False past it OR when the store cannot
-        answer: a budget that cannot be checked is spent, never free."""
+        The uses in the window, this one included; None when the store cannot answer."""
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        """`use`, True while the window holds `limit` or fewer uses, False past it OR when the
+        store cannot answer: a budget that cannot be checked is spent, never free."""
+
+    async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
+        """`take` on each `(key, limit)` in order until one has room, as one store operation
+        under one timeout: the 0-based index of the budget used, None when every one is spent
+        OR the store cannot answer (spent, never free, as for `take`)."""
+
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int] | None:
+        """Add each key's uses and return every key's total, as one store operation. A session with
+        no count starts at `session_start`. None when the store cannot answer."""
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        """Set one session's count back to zero for `ttl_s`."""
 
     async def ping(self) -> bool: ...
 
@@ -407,7 +497,11 @@ class Store(Protocol):
     async def read_route_rules(self) -> FlowControlReadResult:
         """The published route rule set, read like a flow-control snapshot."""
 
-    async def acquire_lease(self, key: str, token: str, ttl_ms: int) -> AcquireResult: ...
+    async def acquire_lease(self, key: str, token: str, ttl_ms: int, *,
+                            unless: str | None = None,
+                            owner: str | None = None) -> AcquireResult:
+        """`unless` names a claim key: while a token other than `owner` (default `token`) holds
+        it the lease is `busy` even when free, so the claim's holder takes the next turn."""
 
     async def renew_lease(self, key: str, token: str, ttl_ms: int, *,
                           deadline: float | None = None) -> RenewResult: ...
@@ -474,6 +568,14 @@ class Store(Protocol):
         `allowance_add`; never admit a call on it.
         None when the store cannot answer."""
 
+    async def allowance_state_and_pace(
+            self, org_id: int) -> tuple[int, int, int, int, str, int, int] | None:
+        """`allowance_state`, read in the same atomic step as what the counter is down by since
+        the last add and how many ms ago that was, by the store's clock: what the team spent from
+        it net of give-backs, and over how long. Both 0 when the counter offers nothing or a
+        drain, a take-back or a restart has dropped the reading. For a refill sized to the
+        team's spend, in place of `allowance_state`. None when the store cannot answer."""
+
     async def allowance_drop(self, org_id: int, epoch: int) -> int | None:
         """Empty a team's counter of this epoch and return what it held (0 when absent or of
         another epoch), in one atomic step, so no take can succeed on money the returned figure
@@ -504,6 +606,27 @@ class Store(Protocol):
 
     async def set_text(self, key: str, value: str, ttl_s: int) -> bool:
         """Keep a short text value for `ttl_s`; False when the store cannot answer."""
+
+    async def mark_call_in_flight(self, call_ref: str, ttl_ms: int) -> bool:
+        """Mark a call as running for `ttl_ms`; False when the store cannot answer."""
+
+    async def renew_call_in_flight(self, call_ref: str, ttl_ms: int) -> bool:
+        """Extend a mark that is still there; never sets one that is gone. False when it is gone
+        or the store cannot answer."""
+
+    async def clear_call_in_flight(self, call_ref: str) -> None:
+        """Remove a call's mark. Best-effort: a fault leaves it to expire."""
+
+    async def call_in_flight(self, call_ref: str) -> bool | None:
+        """Whether a call's mark is there; None when the store cannot answer."""
+
+    async def mark_calls_in_flight(self, call_refs: list[str], ttl_ms: int) -> None:
+        """`mark_call_in_flight` of each, in one round trip, setting a mark that is gone too (a
+        store that restarted lost it). Only for marks whose owner knows its call is still
+        running. Best-effort."""
+
+    async def clear_calls_in_flight(self, call_refs: list[str]) -> None:
+        """`clear_call_in_flight` of each, in one round trip. Best-effort."""
 
     async def get_text(self, key: str) -> str | None:
         """The text value, or None when it is missing, expired or the store cannot answer."""
@@ -544,6 +667,7 @@ class LocalStore:
 
     async def clear_flag(self, key: str) -> None:
         self._values.pop(key, None)
+        self._texts.pop(key, None)
 
     async def set_text(self, key: str, value: str, ttl_s: int) -> bool:
         now = time.monotonic()
@@ -554,6 +678,29 @@ class LocalStore:
         self._texts[key] = (now + ttl_s, value)
         return True
 
+    async def mark_call_in_flight(self, call_ref: str, ttl_ms: int) -> bool:
+        self._put_value(_in_flight_key(call_ref), 1, math.ceil(ttl_ms / 1000))
+        return True
+
+    async def renew_call_in_flight(self, call_ref: str, ttl_ms: int) -> bool:
+        if self._live_value(_in_flight_key(call_ref)) is None:
+            return False
+        return await self.mark_call_in_flight(call_ref, ttl_ms)
+
+    async def clear_call_in_flight(self, call_ref: str) -> None:
+        self._values.pop(_in_flight_key(call_ref), None)
+
+    async def call_in_flight(self, call_ref: str) -> bool | None:
+        return self._live_value(_in_flight_key(call_ref)) is not None
+
+    async def mark_calls_in_flight(self, call_refs: list[str], ttl_ms: int) -> None:
+        for call_ref in call_refs:
+            await self.mark_call_in_flight(call_ref, ttl_ms)
+
+    async def clear_calls_in_flight(self, call_refs: list[str]) -> None:
+        for call_ref in call_refs:
+            await self.clear_call_in_flight(call_ref)
+
     async def get_text(self, key: str) -> str | None:
         expires, value = self._texts.get(key, (0.0, ""))
         return value if expires > time.monotonic() else None
@@ -561,16 +708,37 @@ class LocalStore:
     async def get_texts(self, keys: list[str]) -> list[str | None]:
         return [await self.get_text(key) for key in keys]
 
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int:
+        return self._add(key, 1, ttl_s)
+
+    def _add(self, key: str, uses: int, ttl_s: int, *, start: int = 0) -> int:
         now = time.monotonic()
         expires, count = self._windows.get(key, (0.0, 0))
         if expires <= now:
             if len(self._windows) >= _LOCAL_MAX_KEYS:
                 self._evict(now)
-            expires, count = now + ttl_s, 0
-        count += 1
+            expires, count = now + ttl_s, start
+        count += uses
         self._windows[key] = (expires, count)
-        return count <= limit
+        return count
+
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int]:
+        return ({key: self._add(key, uses, user_ttl_s) for key, uses in users.items()}
+                | {key: self._add(key, uses, session_ttl_s, start=session_start) for key, uses in sessions.items()})
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        self._windows.pop(session, None)
+        self._add(session, 0, ttl_s)
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        return await self.use(key, ttl_s) <= limit
+
+    async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
+        for i, (key, limit) in enumerate(budgets):
+            if limit > 0 and await self.take(key, limit, ttl_s):
+                return i
+        return None
 
     def _evict(self, now: float) -> None:
         live = {k: v for k, v in self._windows.items() if v[0] > now}
@@ -588,7 +756,9 @@ class LocalStore:
     async def read_route_rules(self) -> FlowControlReadResult:
         return FlowControlReadFailure.UNAVAILABLE
 
-    async def acquire_lease(self, key: str, token: str, ttl_ms: int) -> AcquireResult:
+    async def acquire_lease(self, key: str, token: str, ttl_ms: int, *,
+                            unless: str | None = None,
+                            owner: str | None = None) -> AcquireResult:
         return "unavailable"  # Local counters cannot promise cross-process exclusion.
 
     async def renew_lease(self, key: str, token: str, ttl_ms: int, *,
@@ -668,6 +838,10 @@ class LocalStore:
     async def allowance_state(self, org_id: int) -> tuple[int, int, int, int, str] | None:
         return None
 
+    async def allowance_state_and_pace(
+            self, org_id: int) -> tuple[int, int, int, int, str, int, int] | None:
+        return None
+
     async def allowance_drop(self, org_id: int, epoch: int) -> int | None:
         return None
 
@@ -675,66 +849,251 @@ class LocalStore:
         return None
 
 
+def _idle_closing_pool(url: str, *, max_connections: int, wait_s: float, idle_close_s: float):
+    """A bounded pool that waits for a free connection and closes the ones left idle.
+
+    redis-py's default asyncio pool raises at 100 connections per process and never closes an idle
+    one, so a peak's connections stay open until the process exits.
+    """
+    import redis.asyncio as redis  # server extra; imported here so the light CLI never loads it
+
+    class IdleClosingPool(redis.BlockingConnectionPool):
+        def __init__(self, **kwargs) -> None:
+            super().__init__(**kwargs)
+            self._released_at: dict[object, float] = {}
+
+        async def get_connection(self, *args, **kwargs):
+            waited = not self.can_get_connection()
+            try:
+                connection = await super().get_connection(*args, **kwargs)
+            except redis.ConnectionError as exc:
+                if waited and isinstance(exc.__cause__, TimeoutError):
+                    _note_pool_wait(max_connections, timed_out=True)
+                raise
+            if waited:
+                _note_pool_wait(max_connections, timed_out=False)
+            return connection
+
+        async def release(self, connection) -> None:
+            self._released_at[connection] = _clock()
+            await super().release(connection)
+            await self.close_idle()
+
+        async def close_idle(self) -> int:
+            # get_available_connection pops from the end, so the front was released longest ago.
+            cutoff = _clock() - idle_close_s
+            available, stale = self._available_connections, []
+            while available and self._released_at.get(available[0], cutoff) <= cutoff:
+                connection = available.pop(0)
+                self._released_at.pop(connection, None)
+                stale.append(connection)
+            for connection in stale:
+                try:
+                    await connection.disconnect(nowait=True)
+                except Exception:  # noqa: BLE001 - a socket already gone is the goal
+                    pass
+            return len(stale)
+
+    from redis.asyncio.connection import parse_url
+
+    # ConnectionPool.from_url lets the URL's query (`?max_connections=`, `?timeout=`) override
+    # keyword arguments; these settings win instead.
+    return IdleClosingPool(**{
+        **parse_url(url), "max_connections": max_connections, "timeout": wait_s,
+        "socket_timeout": _TIMEOUT_S, "socket_connect_timeout": _TIMEOUT_S,
+        "decode_responses": True,
+    })
+
+
+_POOL_WAIT_LOG_S = 60.0
+_pool_waits = {"waited": 0, "timed_out": 0, "since": None}
+
+
+def _note_pool_wait(max_connections: int, *, timed_out: bool) -> None:
+    """Count operations that found the pool full; log the counts at most once a minute."""
+    try:
+        now = _clock()
+        _pool_waits["timed_out" if timed_out else "waited"] += 1
+        since = _pool_waits["since"]
+        if since is not None and now - since < _POOL_WAIT_LOG_S:
+            return
+        log.warning("kv pool full: %d operations waited for a connection, %d gave up, in %.0fs "
+                    "(at most %d per process)", _pool_waits["waited"] + _pool_waits["timed_out"],
+                    _pool_waits["timed_out"], 0 if since is None else now - since, max_connections)
+        _pool_waits.update(waited=0, timed_out=0, since=now)
+    except Exception:  # noqa: BLE001 - observation must not change store behavior
+        pass
+
+
 class RedisStore:
     def __init__(self, url: str) -> None:
         import redis.asyncio as redis  # server extra; imported here so the light CLI never loads it
 
-        self._client = redis.Redis.from_url(
-            url, socket_timeout=_TIMEOUT_S, socket_connect_timeout=_TIMEOUT_S,
-            decode_responses=True,
-        )
+        settings = get_settings()
+        self._client = redis.Redis.from_pool(_idle_closing_pool(
+            url, max_connections=settings.kv_max_connections,
+            wait_s=settings.kv_pool_wait_s, idle_close_s=settings.kv_idle_close_s,
+        ))
 
-    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+    async def use(self, key: str, ttl_s: int) -> int | None:
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 async with self._client.pipeline(transaction=True) as pipe:
                     pipe.incr(key)
                     pipe.expire(key, ttl_s, nx=True)  # the window starts at the first use
                     count, _ = await pipe.execute()
-            return int(count) <= limit
+            return int(count)
+        except Exception as exc:  # noqa: BLE001 — the caller decides what an unanswered count means
+            _note_fault(exc, op="use", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return None
+
+    async def take(self, key: str, limit: int, ttl_s: int) -> bool:
+        count = await self.use(key, ttl_s)
+        return count is not None and count <= limit
+
+    async def take_first(self, budgets: list[tuple[str, int]], ttl_s: int) -> int | None:
+        if not budgets:
+            return None
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                used = await self._client.eval(
+                    _TAKE_FIRST, len(budgets), *(key for key, _ in budgets),
+                    *(max(0, int(limit)) for _, limit in budgets), ttl_s)
+            used = int(used)
+            return used - 1 if 1 <= used <= len(budgets) else None
         except Exception as exc:  # noqa: BLE001 — a store fault is a spent budget, never a call fault
-            _note_fault(exc)
-            return False
+            _note_fault(exc, op="take_first", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return None
+
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int] | None:
+        keys = [*users, *sessions]
+        if not keys:
+            return {}
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                totals = await self._client.eval(
+                    _COUNT_CALL_EVENTS, len(keys), *keys, len(users), user_ttl_s, session_start,
+                    session_ttl_s, *users.values(), *sessions.values())
+            return dict(zip(keys, map(int, totals), strict=True))
+        except Exception as exc:  # noqa: BLE001 - the caller decides what an unanswered count means
+            _note_fault(exc, op="count_call_events", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return None
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                await self._client.set(session, 0, ex=ttl_s)
+        except Exception as exc:  # noqa: BLE001 - the session keeps the count it had
+            _note_fault(exc, op="restart_call_events", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
 
     async def set_flag(self, key: str, ttl_s: int) -> bool:
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 await self._client.set(key, "1", ex=ttl_s)
             return True
         except Exception as exc:  # noqa: BLE001
-            _note_fault(exc)
+            _note_fault(exc, op="set_flag", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return False
 
     async def has_flag(self, key: str) -> bool:
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 return bool(await self._client.exists(key))
         except Exception as exc:  # noqa: BLE001 - an unread flag invites nobody
-            _note_fault(exc)
+            _note_fault(exc, op="has_flag", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return False
 
     async def clear_flag(self, key: str) -> None:
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 await self._client.delete(key)
         except Exception as exc:  # noqa: BLE001 - the flag expires on its own
-            _note_fault(exc)
+            _note_fault(exc, op="clear_flag", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
 
     async def set_text(self, key: str, value: str, ttl_s: int) -> bool:
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 await self._client.set(key, value, ex=ttl_s)
             return True
         except Exception as exc:  # noqa: BLE001
-            _note_fault(exc)
+            _note_fault(exc, op="set_text", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return False
 
+    async def mark_call_in_flight(self, call_ref: str, ttl_ms: int) -> bool:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                await self._client.set(_in_flight_key(call_ref), "1", px=ttl_ms)
+            return True
+        except Exception as exc:  # noqa: BLE001 - unmarked, the call keeps a hold of its own
+            _note_fault(exc, op="mark_call_in_flight", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return False
+
+    async def renew_call_in_flight(self, call_ref: str, ttl_ms: int) -> bool:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                return bool(await self._client.set(_in_flight_key(call_ref), "1", px=ttl_ms, xx=True))
+        except Exception as exc:  # noqa: BLE001 - the mark expires on its own
+            _note_fault(exc, op="renew_call_in_flight", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return False
+
+    async def clear_call_in_flight(self, call_ref: str) -> None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                await self._client.delete(_in_flight_key(call_ref))
+        except Exception as exc:  # noqa: BLE001 - the mark expires on its own
+            _note_fault(exc, op="clear_call_in_flight", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+
+    async def call_in_flight(self, call_ref: str) -> bool | None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_TIMEOUT_S):
+                return bool(await self._client.exists(_in_flight_key(call_ref)))
+        except Exception as exc:  # noqa: BLE001 - the caller decides what an unread mark means
+            _note_fault(exc, op="call_in_flight", timeout_s=_TIMEOUT_S, started=started)
+            return None
+
+    async def mark_calls_in_flight(self, call_refs: list[str], ttl_ms: int) -> None:
+        if not call_refs:
+            return
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                async with self._client.pipeline(transaction=False) as pipe:
+                    for call_ref in call_refs:
+                        pipe.set(_in_flight_key(call_ref), "1", px=ttl_ms)
+                    await pipe.execute()
+        except Exception as exc:  # noqa: BLE001 - the marks expire on their own
+            _note_fault(exc, op="mark_calls_in_flight", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+
+    async def clear_calls_in_flight(self, call_refs: list[str]) -> None:
+        if not call_refs:
+            return
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                await self._client.delete(*(_in_flight_key(call_ref) for call_ref in call_refs))
+        except Exception as exc:  # noqa: BLE001 - the marks expire on their own
+            _note_fault(exc, op="clear_calls_in_flight", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+
     async def get_text(self, key: str) -> str | None:
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 value = await self._client.get(key)
         except Exception as exc:  # noqa: BLE001 - an unread value is a missing one
-            _note_fault(exc)
+            _note_fault(exc, op="get_text", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return None
         if value is None:
             return None
@@ -743,29 +1102,31 @@ class RedisStore:
     async def get_texts(self, keys: list[str]) -> list[str | None]:
         if not keys:
             return []
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 values = await self._client.mget(keys)
         except Exception as exc:  # noqa: BLE001 - unread values are missing ones
-            _note_fault(exc)
+            _note_fault(exc, op="get_texts", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return [None] * len(keys)
         return [None if v is None else v.decode() if isinstance(v, bytes) else str(v) for v in values]
 
     async def read_org_flow_control(self, org_id: int) -> FlowControlReadResult:
         if type(org_id) is not int or not 0 < org_id <= 2147483647:
             return FlowControlReadFailure.INVALID
-        return await self._read_published(f"treg:traffic-control:org:{org_id}")
+        return await self._read_published(f"treg:traffic-control:org:{org_id}",
+                                          _FLOW_CONTROL_MAX_BYTES)
 
     async def read_route_rules(self) -> FlowControlReadResult:
-        return await self._read_published(ROUTE_RULES_KEY)
+        return await self._read_published(ROUTE_RULES_KEY, _ROUTE_RULES_MAX_BYTES)
 
-    async def _read_published(self, key: str) -> FlowControlReadResult:
+    async def _read_published(self, key: str, max_bytes: int) -> FlowControlReadResult:
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
-                value = await self._client.eval(_READ_ORG_FLOW_CONTROL, 1, key)
+                value = await self._client.eval(_READ_ORG_FLOW_CONTROL, 1, key, max_bytes)
             if value is None:
                 return None
-            if not isinstance(value, str) or len(value.encode("utf-8")) > _FLOW_CONTROL_MAX_BYTES:
+            if not isinstance(value, str) or len(value.encode("utf-8")) > max_bytes:
                 return FlowControlReadFailure.INVALID
             return value
         except UnicodeError:
@@ -840,11 +1201,12 @@ class RedisStore:
             if type(run) is not str or not run.isalnum():
                 raise ValueError("a store run is the identifier `allowance_state` reported")
             args = (*args, run)
+        started = _clock()
         try:
             async with asyncio.timeout(_TIMEOUT_S):
                 return int(await self._client.eval(script, 1, _allowance_key(org_id), *args))
         except Exception as exc:  # noqa: BLE001 - the caller falls back to the database path
-            _note_fault(exc)
+            _note_fault(exc, op="_allowance_eval", timeout_s=_TIMEOUT_S, started=started)
             return None
 
     async def allowance_take(self, org_id: int, amount_micro: int, *, ahead_ms: int = 0,
@@ -873,6 +1235,7 @@ class RedisStore:
         return await self._allowance_eval(_ALLOWANCE_FREEZE, org_id, ttl_ms, _new_counts())
 
     async def allowance_state(self, org_id: int) -> tuple[int, int, int, int, str] | None:
+        started = _clock()
         try:
             async with asyncio.timeout(_TIMEOUT_S):
                 avail, frozen, thawed, epoch, run = await self._client.eval(
@@ -880,7 +1243,21 @@ class RedisStore:
             return (int(avail), int(frozen), int(thawed), int(epoch),
                     run.decode() if isinstance(run, bytes) else str(run))
         except Exception as exc:  # noqa: BLE001 - the caller falls back to the database path
-            _note_fault(exc)
+            _note_fault(exc, op="allowance_state", timeout_s=_TIMEOUT_S, started=started)
+            return None
+
+    async def allowance_state_and_pace(
+            self, org_id: int) -> tuple[int, int, int, int, str, int, int] | None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_TIMEOUT_S):
+                avail, frozen, thawed, epoch, run, spent, since_ms = await self._client.eval(
+                    _ALLOWANCE_STATE_AND_PACE, 1, _allowance_key(org_id))
+            return (int(avail), int(frozen), int(thawed), int(epoch),
+                    run.decode() if isinstance(run, bytes) else str(run), int(spent),
+                    int(since_ms))
+        except Exception as exc:  # noqa: BLE001 - the caller falls back to the database path
+            _note_fault(exc, op="allowance_state_and_pace", timeout_s=_TIMEOUT_S, started=started)
             return None
 
     async def allowance_drop(self, org_id: int, epoch: int) -> int | None:
@@ -930,24 +1307,35 @@ class RedisStore:
         return out
 
     async def ping(self) -> bool:
+        started = _clock()
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 return bool(await self._client.ping())
         except Exception as exc:  # noqa: BLE001
-            _note_fault(exc)
+            _note_fault(exc, op="ping", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return False
 
-    async def acquire_lease(self, key: str, token: str, ttl_ms: int) -> AcquireResult:
+    async def acquire_lease(self, key: str, token: str, ttl_ms: int, *,
+                            unless: str | None = None,
+                            owner: str | None = None) -> AcquireResult:
         """A short-lived admission lease, never the authority for a money write.
 
         Unavailable is deliberately distinct from contention. Lease callers aggregate faults;
         unlike optional invitation budgets, an outage must not discard a pending settlement.
+        With `unless`, the lease is busy while a token other than `owner` (default `token`)
+        holds that claim key (one script, so a claim set between the check and the SET cannot
+        be missed).
         """
         started = _clock()
         outcome = "cancelled"
         try:
             async with asyncio.timeout(_LEASE_ATTEMPT_TIMEOUT_S):
-                acquired = await self._client.set(key, token, nx=True, px=ttl_ms)
+                if unless is None:
+                    acquired = await self._client.set(key, token, nx=True, px=ttl_ms)
+                else:
+                    acquired = await self._client.eval(
+                        _ACQUIRE_LEASE_UNLESS_CLAIMED, 2, key, unless, token, ttl_ms,
+                        owner or token)
             outcome = "acquired" if acquired else "busy"
             return outcome
         except Exception as exc:  # noqa: BLE001 - cancellation still propagates to the owning scope
@@ -1134,11 +1522,19 @@ def _route_health_key(endpoint_id: str, bucket: int) -> str:
     return f"treg:route-health:v1:{endpoint_id}:{bucket}"
 
 
-def _note_fault(exc: BaseException) -> None:
+def _note_fault(exc: BaseException, *, op: str, timeout_s: float, started: float) -> None:
+    elapsed_ms = (_clock() - started) * 1000
+    # Redis errors can echo the command and its arguments.
+    value = f"op={op} timeout_s={timeout_s} elapsed_ms={elapsed_ms:.3f}"
+    log.warning("kv unavailable: %s: %s", type(exc).__name__, value)
+
     from .. import analytics  # lazy: analytics imports config, and this module is imported early
 
-    log.warning("kv unavailable: %s: %s", type(exc).__name__, exc)
-    analytics.capture_fault(exc, component="kv")
+    analytics.capture_fault(exc, component="kv", logger=f"kv.{op}", value=value)
+
+
+def _in_flight_key(call_ref: str) -> str:
+    return f"treg:call-in-flight:v1:{call_ref}"
 
 
 _store: Store | None = None

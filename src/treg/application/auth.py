@@ -10,13 +10,15 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hmac
+import re
 import secrets as _secrets
+import time
 from typing import Any
 from urllib.parse import quote
 
 from cryptography.fernet import InvalidToken
 from sqlalchemy import delete, func, tuple_, update
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -30,20 +32,21 @@ from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
-    _is_machine_email,
-    _membership_by_token,
-    _norm_email,
-    _resolve_org,
+    is_machine_email,
+    membership_by_token,
+    is_plain_address,
+    norm_email,
+    resolve_org,
     sso_team_allowed,
-    _user_from_identity_token,
-    _user_from_session,
+    user_from_identity_token,
+    user_from_session,
 )
 from ..domain.identity.mcp_oauth import (
-    _ensure_grant,
-    _family_org,
-    _issue_refresh,
-    _refresh_is_live,
-    _revoke_refresh_family,
+    ensure_grant,
+    family_org,
+    issue_refresh,
+    refresh_is_live,
+    revoke_refresh_family,
 )
 from ..models import Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthRefresh, Org, Tool, User
 from ..timeutil import as_naive as _as_naive
@@ -80,7 +83,7 @@ async def _prune_handshakes() -> None:
     """Remove one bounded batch on CLI start, in a separate transaction."""
     async with _cli_store_session() as db:
         expired = (select(Ephemeral.ns, Ephemeral.k).where(
-            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS)),
+            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS, GITHUB_DEVICE_NS)),
             Ephemeral.expires_at <= _utcnow_naive(),
         ).order_by(Ephemeral.expires_at).limit(CLI_GC_BATCH_SIZE)
                    .with_for_update(skip_locked=True).cte("expired_cli_handshakes")
@@ -200,7 +203,6 @@ class RevokedIdentityTokens:
 @dataclass(frozen=True)
 class CurrentIdentity:
     email: str
-    is_superadmin: bool
     onboarded: bool
     github: bool
     org_id: int | None = None
@@ -262,10 +264,12 @@ async def start_email_login(
     email: str, client_ip: str, *, captcha_token: str = "", client: str = "browser",
 ) -> dict:
     """Issue and deliver an email OTP, committing its rate and one-time state atomically."""
-    email = _norm_email(email)
+    email = norm_email(email)
+    if not is_plain_address(email):
+        raise EmailAuthError("invalid_email")
     if email.endswith("@" + demo_seed.DEMO_DOMAIN):
         raise EmailAuthError("demo_address")
-    if _is_machine_email(email):
+    if is_machine_email(email):
         raise EmailAuthError("machine_identity")
     if signup.blocked_email(email, "otp_start"):  # refuse early: no code, no mail, no rate window
         raise EmailAuthError("blocked_domain")
@@ -314,7 +318,7 @@ async def verify_email_login(
     email: str, code: str, *, entry_surface: str = "", client: str = "browser",
 ) -> VerifiedEmail:
     """Consume an email OTP and return both CLI and browser credentials for the proven identity."""
-    email = _norm_email(email)
+    email = norm_email(email)
     async with database.session_maker() as db:
         # Like approve_cli_login: UPDATE serializes on PostgreSQL and SQLite (where FOR UPDATE is
         # ignored). Keep the lock through the compare and the attempt decrement.
@@ -436,7 +440,7 @@ async def _orgs_brief(user: User, db: AsyncSession, sso_org_id: int | None = Non
 
 async def cli_orgs(session_cookie: str) -> dict:
     async with database.session_maker() as db:
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             return {"email": None, "orgs": []}
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
@@ -448,12 +452,12 @@ async def approve_cli_login(
     session_cookie: str, login_id: str, code: str | None, requested_org: str | None,
 ) -> dict:
     async with _cli_store_session() as db:
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             raise CliPairingError("no_session")
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
         if sso_org_id is not None:
-            requested = await _resolve_org(requested_org or "", db)
+            requested = await resolve_org(requested_org or "", db)
             if requested is None or requested.id != sso_org_id:
                 raise CliPairingError("not_member")
         # The pairing code proves the approver is the same person who ran `treg login` (the code is
@@ -480,7 +484,7 @@ async def approve_cli_login(
         active_org: str | None = None
         default = None
         if requested_org:
-            org = await _resolve_org(requested_org, db)
+            org = await resolve_org(requested_org, db)
             membership = (await db.execute(select(Membership).where(
                 Membership.user_id == user.id,
                 Membership.org_id == org.id,
@@ -512,7 +516,7 @@ async def approve_cli_login(
 
 async def cli_session_email(session_cookie: str) -> str | None:
     async with database.session_maker() as db:
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         return user.email if user else None
 
 
@@ -522,12 +526,12 @@ async def issue_cli_token(
 ) -> dict:
     async with database.session_maker() as db:
         if sso_org_id is not None:
-            scoped_org = await _resolve_org(org_ref, db)
+            scoped_org = await resolve_org(org_ref, db)
             if scoped_org is None or scoped_org.id != sso_org_id:
                 raise IdentityLookupError("sign in separately for this team")
         org_slug = None
         if org_ref:
-            org = await _resolve_org(org_ref, db)
+            org = await resolve_org(org_ref, db)
             if org is not None:
                 membership = (await db.execute(select(Membership).where(
                     Membership.user_id == user_id,
@@ -577,6 +581,21 @@ async def revoke_identity_tokens(user_id: int, *, sso_org_id: int | None = None)
             session_cookie=sess.make_session(user.id, token_version=user.token_version,
                                              sso_org_id=sso_org_id),
         )
+
+
+async def end_session(session_cookie: str) -> None:
+    """Sign out this one browser session on the server. Its jti is recorded until the cookie's own
+    expiry and `user_from_session` refuses it from then on, so a copy of the cookie dies with it.
+    The user's other sessions and identity keys are untouched; `revoke_identity_tokens` ends those.
+    Only a validly signed, unexpired session is recorded, so a caller cannot grow the table."""
+    claims = sess.read_session_claims(session_cookie)
+    if claims is None or not claims.get("jti"):
+        return
+    async with database.session_maker() as db:
+        await ratestore.sweep(db, sess.REVOKED_SESSION_NS)
+        await ratestore.kv_claim(db, sess.REVOKED_SESSION_NS, claims["jti"],
+                                 claims["exp"] - time.time(), {"uid": claims["uid"]})
+        await db.commit()
 
 
 async def _remember_cli_state(state: str, cli: str) -> None:
@@ -636,7 +655,7 @@ async def _social_identity_proven(
     if turnstile.enabled() and get_settings().turnstile_social:
         async with database.session_maker() as db:
             verified = (await db.execute(select(User.email_verified_at).where(
-                User.email == _norm_email(email)))).scalar_one_or_none()
+                User.email == norm_email(email)))).scalar_one_or_none()
             if verified is None:
                 nonce = crypto.new_token()
                 await ratestore.sweep(db, SOCIAL_CHECK_NS)
@@ -687,6 +706,7 @@ async def finish_social_check(nonce: str, captcha_token: str, client_ip: str) ->
 async def _provision_social_user(
     email: str, state: str, door: str, entry_surface: str = "", *,
     account_created_at: str = "", captcha: str = "", promo_eligible: bool = True,
+    client: str = "", source: str = "",
 ) -> SocialLoginProof:
     created: set[int] = set()
     proven: set[int] = set()
@@ -706,13 +726,14 @@ async def _provision_social_user(
         if proven:
             await signup.grant_signup_promo_on_proof(user.id)
         # Browser session OR `treg login` handshake - both go through the /login team picker.
-        cli_state = await _consume_cli_state(state)
+        cli_state = await _consume_cli_state(state) if state else None
         if user.id in proven:
             logging.getLogger("treg").info(
                 "event=social_signup door=%s captcha=%s promo=%s account_age_days=%s",
                 door, captcha or "-", promo_eligible, _age_days(account_created_at))
         signup.track_signup(user, created, door, entry_surface, captcha=captcha,
-                            client="cli_browser" if cli_state is not None else "browser")
+                            client=client or ("cli_browser" if cli_state is not None else "browser"),
+                            source=source)
         return SocialLoginProof(user=user, cli_state=cli_state)
 
 
@@ -744,23 +765,166 @@ async def complete_github_login(
         access = tok.get("access_token")
         if not access:
             raise SocialLoginError("github_no_access_token")
-        gh = {"Authorization": f"Bearer {access}", "Accept": "application/json", "User-Agent": "treg"}
-        prof = (await client.get(f"{s.github_api_url}/user", headers=gh)).json()
-        email = prof.get("email")
-        if not email:
-            emails = (await client.get(f"{s.github_api_url}/user/emails", headers=gh)).json()
-            if isinstance(emails, list):
-                email = (next((e["email"] for e in emails if e.get("primary") and e.get("verified")), None)
-                         or next((e["email"] for e in emails if e.get("verified")), None))
-        if not email:
-            raise SocialLoginError("github_no_verified_email")
+        email, created_at = await _github_identity(client, access)
     except SocialLoginError:
         raise
     except Exception as exc:
         print(f"[auth] github callback error: {exc}")  # keep internals server-side, not in the response
         raise SocialLoginError("callback_failed") from exc
-    return await _social_identity_proven(email, state, "github", entry_surface,
-                                         str(prof.get("created_at") or ""))
+    return await _social_identity_proven(email, state, "github", entry_surface, created_at)
+
+
+async def _github_identity(client: Any, access: str) -> tuple[str, str]:
+    """The verified email and account creation time behind a GitHub access token."""
+    s = get_settings()
+    gh = {"Authorization": f"Bearer {access}", "Accept": "application/json", "User-Agent": "treg"}
+    prof = (await client.get(f"{s.github_api_url}/user", headers=gh)).json()
+    email = prof.get("email")
+    if not email:
+        emails = (await client.get(f"{s.github_api_url}/user/emails", headers=gh)).json()
+        if isinstance(emails, list):
+            email = (next((e["email"] for e in emails if e.get("primary") and e.get("verified")), None)
+                     or next((e["email"] for e in emails if e.get("verified")), None))
+    if not email:
+        raise SocialLoginError("github_no_verified_email")
+    return email, str(prof.get("created_at") or "")
+
+
+GITHUB_DEVICE_NS = "github_device"
+GITHUB_DEVICE_RATE_NS = "github_device_rate"
+GITHUB_DEVICE_START_MAX_PER_IP = 30  # device codes from one IP per OTP window
+GITHUB_DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+GITHUB_VERIFICATION_URI = "https://github.com/login/device"
+_SOURCE_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+
+
+def signup_source(raw: str | None) -> str:
+    """A caller-named signup source (`last30days`), kept only when it is a short slug."""
+    value = (raw or "").strip().lower()
+    return value if _SOURCE_RE.fullmatch(value) else ""
+
+
+def _bounded_int(value: Any, default: int, low: int, high: int) -> int:
+    try:
+        return min(max(int(value), low), high)
+    except (TypeError, ValueError):
+        return default
+
+
+async def start_github_device_login(
+    client_factory: Callable[[], Any], client_ip: str, source: str = "",
+) -> dict:
+    """Start GitHub's device flow for `treg login --github`. The device code stays server-side;
+    the terminal holds only an opaque login id and the code the person types on github.com."""
+    s = get_settings()
+    client_id = s.github_device_client_id or s.github_client_id
+    if not client_id:
+        raise SocialLoginError("github_not_configured")
+    async with database.session_maker() as db:
+        allowed = await ratestore.rate_check(
+            db, GITHUB_DEVICE_RATE_NS,
+            ratestore.ip_limit(client_ip, GITHUB_DEVICE_START_MAX_PER_IP, key=f"i:{client_ip}"),
+            OTP_START_WINDOW_S)
+        await db.commit()
+    if not allowed:
+        raise SocialLoginError("rate_limited")
+    try:
+        got = (await client_factory().post(
+            s.github_device_code_url, headers={"Accept": "application/json"},
+            data={"client_id": client_id, "scope": "read:user user:email"})).json()
+    except Exception as exc:
+        print(f"[auth] github device start error: {exc}")
+        raise SocialLoginError("callback_failed") from exc
+    if not isinstance(got, dict):
+        raise SocialLoginError("callback_failed")
+    if got.get("error") == "device_flow_disabled":
+        raise SocialLoginError("github_not_configured")
+    device_code, user_code = got.get("device_code"), got.get("user_code")
+    if not isinstance(device_code, str) or not isinstance(user_code, str) or not device_code or not user_code:
+        raise SocialLoginError("callback_failed")
+    expires_in = _bounded_int(got.get("expires_in"), 900, 60, 900)
+    interval = _bounded_int(got.get("interval"), 5, 5, 30)
+    login_id = _secrets.token_urlsafe(18)
+    await _prune_handshakes()
+    async with _cli_store_session() as db:
+        db.add(Ephemeral(
+            ns=GITHUB_DEVICE_NS, k=crypto.hash_token(login_id),
+            v={"device_code": crypto.encrypt(device_code), "source": signup_source(source)},
+            expires_at=_utcnow_naive() + timedelta(seconds=expires_in),
+        ))
+        await db.commit()
+    return {"login_id": login_id, "user_code": user_code, "verification_uri": GITHUB_VERIFICATION_URI,
+            "interval": interval, "expires_in": expires_in}
+
+
+async def _forget_device_login(key: str) -> bool:
+    """Delete a device login; True only for the caller whose delete removed it."""
+    async with _cli_store_session() as db:
+        gone = (await db.execute(delete(Ephemeral).where(
+            Ephemeral.ns == GITHUB_DEVICE_NS, Ephemeral.k == key,
+        ).returning(Ephemeral.k).execution_options(synchronize_session=False))).one_or_none()
+        await db.commit()
+        return gone is not None
+
+
+async def poll_github_device_login(client_factory: Callable[[], Any], login_id: str) -> dict:
+    """Ask GitHub once whether the person approved; on approval sign them in exactly once.
+
+    No database connection is held while GitHub answers."""
+    key = crypto.hash_token(login_id)
+    async with _cli_store_session() as db:
+        entry = await db.get(Ephemeral, (GITHUB_DEVICE_NS, key))
+        if entry is None or entry.expires_at <= _utcnow_naive():
+            raise SocialLoginError("device_expired")
+        device_code = crypto.decrypt(entry.v["device_code"])
+        source = entry.v.get("source", "")
+    s = get_settings()
+    client = client_factory()
+    try:
+        tok = (await client.post(
+            s.github_token_url, headers={"Accept": "application/json"},
+            data={"client_id": s.github_device_client_id or s.github_client_id,
+                  "device_code": device_code, "grant_type": GITHUB_DEVICE_GRANT})).json()
+    except Exception as exc:
+        print(f"[auth] github device poll error: {exc}")
+        raise SocialLoginError("callback_failed") from exc
+    if not isinstance(tok, dict):
+        raise SocialLoginError("callback_failed")
+    error = tok.get("error")
+    if error == "authorization_pending":
+        return {"status": "pending"}
+    if error == "slow_down":
+        return {"status": "pending", "interval": _bounded_int(tok.get("interval"), 10, 5, 60)}
+    access = tok.get("access_token")
+    if not access:
+        await _forget_device_login(key)
+        raise SocialLoginError("device_denied" if error == "access_denied" else "device_expired")
+    if not await _forget_device_login(key):
+        raise SocialLoginError("device_expired")  # a concurrent poll already signed this one in
+    try:
+        email, created_at = await _github_identity(client, access)
+    except SocialLoginError:
+        raise
+    except Exception as exc:
+        print(f"[auth] github device identity error: {exc}")
+        raise SocialLoginError("callback_failed") from exc
+    proof = await _provision_social_user(
+        email, "", "github", account_created_at=created_at, captcha="device",
+        promo_eligible=_account_older_than(created_at, s.github_device_min_account_age_days),
+        client="cli_github", source=source)
+    user = proof.user
+    return {"status": "ok", "email": user.email, "token": sess.make_identity(
+        user.id, user.token_version, ttl=sess.BOOTSTRAP_TTL_SECONDS, scope=sess.BOOTSTRAP_SCOPE),
+        "session_cookie": sess.make_session(user.id, token_version=user.token_version)}
+
+
+def _account_older_than(created_at: str, days: int) -> bool:
+    """Whether a provider's ISO-8601 account creation time is at least `days` old; an absent or
+    unreadable time counts as new."""
+    if days <= 0:
+        return True
+    age = _age_days(created_at)
+    return age.isdigit() and int(age) >= days
 
 
 async def complete_google_login(
@@ -804,9 +968,9 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
     async with database.session_maker() as db:
         membership = None
         if x_treg_token:
-            membership = await _membership_by_token(x_treg_token, db)
+            membership = await membership_by_token(x_treg_token, db)
             user = (await db.get(User, membership.user_id) if membership
-                    else await _user_from_identity_token(x_treg_token, db))
+                    else await user_from_identity_token(x_treg_token, db))
             if user is not None and user.suspended:
                 user = None
             # A team-pinned signed identity credential is the membership's default key. `/auth/me`
@@ -819,7 +983,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
                 and claims.get("exp") is not None
             )
             if membership is None and user is not None and claims and claims.get("org") and not oauth_bridge:
-                org = await _resolve_org(claims["org"], db)
+                org = await resolve_org(claims["org"], db)
                 if org is not None:
                     membership = (await db.execute(select(Membership).where(
                         Membership.user_id == user.id, Membership.org_id == org.id,
@@ -831,7 +995,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
                         await db.commit()
                         managed_keys.touch(key)
         else:
-            user = await _user_from_session(session_cookie, db)
+            user = await user_from_session(session_cookie, db)
         if user is None:
             raise IdentityLookupError
         org_id = None
@@ -849,7 +1013,6 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
         return CurrentIdentity(
             email=user.email,
             avatar_key=user.avatar_key,
-            is_superadmin=user.is_superadmin,
             onboarded=user.onboarded,
             github=bool(get_settings().github_client_id),
             org_id=org_id,
@@ -944,8 +1107,22 @@ def _m365_client() -> OAuthClient | None:
                        logo_uri="", redirect_uris=[mcp_oauth.M365_REDIRECT_URI], scope="")
 
 
+def _vendor_console_client() -> OAuthClient | None:
+    """The vendor console, a first-party confidential client that only reads who signed in. Not a
+    table row: it exists only while both its secret and its one redirect URI are set."""
+    s = get_settings()
+    uri = s.vendor_console_redirect_uri.strip()
+    if not s.vendor_console_client_secret or not mcp_oauth.valid_redirect_uri(uri):
+        return None
+    return OAuthClient(client_id=mcp_oauth.VENDOR_CONSOLE_CLIENT_ID, kind="first_party",
+                       client_name=_FIRST_PARTY_NAMES[mcp_oauth.VENDOR_CONSOLE_CLIENT_ID],
+                       client_uri="", logo_uri="", redirect_uris=[uri],
+                       scope=mcp_oauth.VENDOR_CONSOLE_SCOPE)
+
+
 _FIRST_PARTY_NAMES = {mcp_oauth.SHEETS_CLIENT_ID: "treg for Sheets",
-                      mcp_oauth.M365_CLIENT_ID: "Microsoft 365 Copilot"}
+                      mcp_oauth.M365_CLIENT_ID: "Microsoft 365 Copilot",
+                      mcp_oauth.VENDOR_CONSOLE_CLIENT_ID: "treg vendor console"}
 
 
 def _authenticate_client(issued_to: str, client_secret: str) -> None:
@@ -966,29 +1143,47 @@ async def _resolve_oauth_client(client_id: str, db: AsyncSession) -> OAuthClient
         return _sheets_client()
     if client_id == mcp_oauth.M365_CLIENT_ID:
         return _m365_client()
+    if client_id == mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
+        return _vendor_console_client()
     row = (await db.execute(select(OAuthClient).where(OAuthClient.client_id == client_id))
            ).scalar_one_or_none()
     fresh_enough = row is not None and (
         row.kind != "cimd" or (row.refreshed_at is not None and
                                (datetime.now(timezone.utc).replace(tzinfo=None) - row.refreshed_at
-                                ).total_seconds() < mcp_oauth._CIMD_REFRESH_S))
+                                ).total_seconds() < mcp_oauth.CIMD_REFRESH_S))
     if fresh_enough:
         return row
     if not client_id.startswith("https://"):
         return row  # a dcr client we do not know is simply unknown
+    await db.commit()  # the metadata fetch below holds no pooled connection
     doc = await mcp_oauth.fetch_client_id_metadata(client_id)
     if doc is None:
         return row  # keep a stale copy over nothing: a transient fetch failure is not a revocation
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    if row is None:
-        row = OAuthClient(client_id=client_id, kind="cimd")
-        db.add(row)
-    row.kind, row.refreshed_at = "cimd", now
-    row.client_name, row.client_uri = doc["client_name"], doc["client_uri"]
-    row.logo_uri, row.redirect_uris, row.scope = doc["logo_uri"], doc["redirect_uris"], doc["scope"]
-    await db.commit()
-    await db.refresh(row)
-    return row
+    return await _store_cimd_client(client_id, doc, db)
+
+
+async def _store_cimd_client(client_id: str, doc: dict, db: AsyncSession) -> OAuthClient:
+    """Write a fetched document onto its row. Two first sights of one client_id may both insert;
+    the loser of the unique constraint updates the winner's row instead."""
+    for attempt in range(2):
+        row = (await db.execute(select(OAuthClient).where(OAuthClient.client_id == client_id))
+               ).scalar_one_or_none()
+        if row is None:
+            row = OAuthClient(client_id=client_id, kind="cimd")
+            db.add(row)
+        row.kind, row.refreshed_at = "cimd", datetime.now(timezone.utc).replace(tzinfo=None)
+        row.client_name, row.client_uri = doc["client_name"], doc["client_uri"]
+        row.logo_uri, row.redirect_uris, row.scope = doc["logo_uri"], doc["redirect_uris"], doc["scope"]
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            if attempt:
+                raise
+            continue
+        await db.refresh(row)
+        return row
+    raise AssertionError("unreachable")
 
 
 def _wrong_resource(resource: str) -> str | None:
@@ -1038,6 +1233,14 @@ def _client_resource(client: OAuthClient, resource: str, scope: str) -> str:
         return mcp_oauth.sheets_resource_url()
     if mcp_oauth.is_sheets_resource(resource):
         raise _redirect_refusal("invalid_target", "this resource is only for treg for Sheets")
+    if client.client_id == mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
+        if resource and not mcp_oauth.is_vendor_console_resource(resource):
+            raise _redirect_refusal(
+                "invalid_target",
+                f"the vendor console issues tokens for {mcp_oauth.vendor_console_resource_url()} only")
+        return mcp_oauth.vendor_console_resource_url()
+    if mcp_oauth.is_vendor_console_resource(resource):
+        raise _redirect_refusal("invalid_target", "this resource is only for the vendor console")
     effective = _effective_mcp_resource(resource, scope)
     if (bad_target := _wrong_resource(effective)) is not None:
         raise _redirect_refusal("invalid_target", bad_target)
@@ -1047,6 +1250,8 @@ def _client_resource(client: OAuthClient, resource: str, scope: str) -> str:
 def _granted_scope(client: OAuthClient, resource: str, requested: str) -> str:
     if client.client_id == mcp_oauth.SHEETS_CLIENT_ID:
         return requested
+    if client.client_id == mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
+        return mcp_oauth.VENDOR_CONSOLE_SCOPE
     return mcp_oauth.granted_mcp_scope(requested, mcp_oauth.mcp_resource_version(resource) or "v1")
 
 
@@ -1109,22 +1314,29 @@ async def prepare_oauth_authorization(
             )
         granted = _granted_scope(client, _client_resource(client, resource, scope), scope)
 
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             return None
 
+        from .call import allowance as call_allowance
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
         memberships = (await db.execute(
             select(Membership).where(Membership.user_id == user.id))).scalars().all()
-        teams = []
+        usable = []
         for membership in memberships:
             org = await db.get(Org, membership.org_id)
             if org is not None and not org.suspended and await sso_team_allowed(db, membership, sso_org_id):
-                # The BALANCE belongs on this list. Choosing a team here decides which balance the
-                # client spends for the life of the grant, and a list of slugs makes the one question
-                # that matters - "which of these can actually pay?" - invisible at the moment of choosing.
-                teams.append({"org_id": org.id, "slug": org.slug, "role": membership.role,
-                              "balance_usd": round((org.balance_micro or 0) / 1_000_000, 4)})
+                usable.append((membership.role, org.id, org.slug))
+        # The read ends before the store is asked for the counters: a slow store must not keep
+        # this session's connection.
+        await db.commit()
+        offers = await call_allowance.counter_offers(org_id for _, org_id, _ in usable)
+        # The BALANCE belongs on this list. Choosing a team here decides which balance the
+        # client spends for the life of the grant, and a list of slugs makes the one question
+        # that matters - "which of these can actually pay?" - invisible at the moment of choosing.
+        teams = [{"org_id": org_id, "slug": slug, "role": role,
+                  "balance_usd": round(await call_allowance.spendable(db, org_id, offers[org_id]) / 1_000_000, 4)}
+                 for role, org_id, slug in usable]
         new_team = (first_run.team_names(user.email)[0]
                     if _first_team_due(client, user, memberships, sso_org_id) else "")
         if not teams and not new_team:
@@ -1169,7 +1381,7 @@ async def approve_oauth_authorization(
                 "invalid_request", "PKCE with code_challenge_method=S256 is required",
             )
 
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is None:
             raise OAuthServerError("access_denied", "not signed in", status=401)
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
@@ -1187,9 +1399,10 @@ async def approve_oauth_authorization(
             raise _redirect_refusal("access_denied", f"could not create your team ({exc.kind})") from exc
         org_id = made.get("org_id") or 0
     async with database.session_maker() as db:
-        if client.client_id == mcp_oauth.SHEETS_CLIENT_ID and not org_id:
+        if client.client_id in (mcp_oauth.SHEETS_CLIENT_ID, mcp_oauth.VENDOR_CONSOLE_CLIENT_ID) and not org_id:
             # A Sheets grant names no team at consent: each request picks one with X-Treg-Org. The
             # token still carries a DEFAULT team, the person's first, for a request that names none.
+            # The vendor console's token is the person's too: it lists every team they may use.
             candidates = (await db.execute(select(Membership).where(Membership.user_id == user.id)
                                            .order_by(Membership.id))).scalars().all()
             org_id = 0
@@ -1240,7 +1453,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
             # Already spent. Either a client retried after a dropped response, or someone else has a
             # copy — indistinguishable from here, so assume the worse one and end the whole family. The
             # cost of being wrong is one sign-in; the cost of the other mistake is somebody's balance.
-            killed = await _revoke_refresh_family(row.family_id, "reuse detected", db)
+            killed = await revoke_refresh_family(row.family_id, "reuse detected", db)
             await db.commit()
             # `CallRecord` has no column for the family or the kill count; audit drops unknown
             # telemetry keys with a warning on every occurrence, so they go to the log instead.
@@ -1254,7 +1467,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
                 "this refresh token was already used — the grant has been revoked, sign in again",
             )
 
-        if not _refresh_is_live(row):
+        if not refresh_is_live(row):
             raise OAuthServerError("invalid_grant", "refresh token expired")
         if client_id and client_id != row.client_id:
             raise OAuthServerError("invalid_grant", "refresh token was issued to a different client")
@@ -1268,7 +1481,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
             raise OAuthServerError(
                 "invalid_grant", "the account behind this grant is no longer active",
             )
-        live_org_id = await _family_org(row.family_id, db) or row.org_id
+        live_org_id = await family_org(row.family_id, db) or row.org_id
         org = await db.get(Org, live_org_id)
         if org is None or org.suspended:
             raise OAuthServerError(
@@ -1279,7 +1492,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
         # grant would spring back to life - with no new consent - the day the membership was restored.
         still_in = (await db.execute(select(Membership).where(
             Membership.user_id == row.user_id, Membership.org_id == live_org_id))).scalar_one_or_none()
-        grant = await _ensure_grant(row.family_id, db)
+        grant = await ensure_grant(row.family_id, db)
         sso_org_id = grant.sso_org_id if grant is not None else None
         if still_in is None and mcp_oauth.is_sheets_resource(row.resource):
             # A Sheets grant is the person's, across their teams: losing the DEFAULT team moves the
@@ -1294,21 +1507,21 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
                 live_org_id = still_in.org_id
                 org = await db.get(Org, live_org_id)
         if still_in is None:
-            await _revoke_refresh_family(row.family_id, "membership ended", db)
+            await revoke_refresh_family(row.family_id, "membership ended", db)
             await db.commit()
             raise OAuthServerError(
                 "invalid_grant",
                 "the account behind this grant is no longer a member of its team — sign in again",
             )
         if not await sso_team_allowed(db, still_in, sso_org_id):
-            await _revoke_refresh_family(row.family_id, "SSO policy", db)
+            await revoke_refresh_family(row.family_id, "SSO policy", db)
             await db.commit()
             raise OAuthServerError("invalid_grant", "sign in through this team's SSO again")
 
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         row.retired_at, row.retired_reason = now, "rotated"
         db.add(row)
-        replacement = await _issue_refresh(family_id=row.family_id, client_id=row.client_id,
+        replacement = await issue_refresh(family_id=row.family_id, client_id=row.client_id,
                                            user_id=row.user_id, org_id=live_org_id,
                                            resource=row.resource, scope=row.scope, db=db)
         access = mcp_oauth.make_access_token(
@@ -1378,7 +1591,11 @@ async def exchange_oauth_token(
             user_id=row.user_id, org_id=row.org_id, scope=row.scope,
             audience=mcp_oauth.normalize_resource(row.resource),  # heal pre-normalization spellings
             token_version=user.token_version, sso_org_id=row.sso_org_id)
-        refresh = await _issue_refresh(family_id=_secrets.token_urlsafe(16), client_id=row.client_id,
+        if row.client_id == mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
+            # It reads the identity once and keeps its own session: no grant is left behind.
+            return {"access_token": token, "token_type": "Bearer",
+                    "expires_in": mcp_oauth.ACCESS_TTL_SECONDS, "scope": row.scope}
+        refresh = await issue_refresh(family_id=_secrets.token_urlsafe(16), client_id=row.client_id,
                                        user_id=row.user_id, org_id=row.org_id, resource=row.resource,
                                        scope=row.scope, db=db, sso_org_id=row.sso_org_id)
         await db.commit()
@@ -1387,13 +1604,35 @@ async def exchange_oauth_token(
                 "refresh_token": refresh}
 
 
+async def vendor_console_identity(bearer: str) -> dict | None:
+    """Who a vendor console token names: the address, whether it is verified, and every team the
+    person may act for there (role included, so the console can require an owner or admin). None
+    for any token that is not a live vendor console token."""
+    claims = mcp_oauth.read_access_token(
+        bearer, expected_audience=mcp_oauth.vendor_console_resource_url()) if bearer else None
+    if claims is None:
+        return None
+    async with database.session_maker() as db:
+        user = await db.get(User, claims["sub"])
+        if user is None or user.suspended or user.demo or user.token_version != claims["tv"]:
+            return None
+        rows = (await db.execute(
+            select(Membership, Org).join(Org, Org.id == Membership.org_id)
+            .where(Membership.user_id == user.id).order_by(Membership.id))).all()
+        teams = [{"id": org.id, "slug": org.slug, "name": org.name, "role": m.role}
+                 for m, org in rows
+                 if not org.suspended and not org.demo
+                 and await sso_team_allowed(db, m, claims.get("sso_org_id"))]
+        return {"email": user.email, "email_verified": bool(user.email_verified_at), "teams": teams}
+
+
 async def revoke_oauth_token(token: str) -> None:
     async with database.session_maker() as db:
         if token:
             row = (await db.execute(select(OAuthRefresh).where(
                 OAuthRefresh.token_hash == crypto.hash_token(token)))).scalar_one_or_none()
             if row is not None:
-                await _revoke_refresh_family(row.family_id, "revoked by client", db)
+                await revoke_refresh_family(row.family_id, "revoked by client", db)
                 await db.commit()
 
 
@@ -1402,7 +1641,7 @@ async def list_oauth_grants(user_id: int) -> list[dict]:
         rows = (await db.execute(select(OAuthRefresh).where(
             OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None)
         ).order_by(OAuthRefresh.created_at.desc()))).scalars().all()
-        rows = [row for row in rows if _refresh_is_live(row)]
+        rows = [row for row in rows if refresh_is_live(row)]
         seen: set[str] = set()
         out: list[dict] = []
         for row in rows:                      # one entry per GRANT, not per rotation of its token
@@ -1411,7 +1650,7 @@ async def list_oauth_grants(user_id: int) -> list[dict]:
             seen.add(row.family_id)
             # Listing and refresh must read the SAME family authority. A token row's org_id is immutable
             # issue provenance and may legitimately name the team used before a later move.
-            grant = await _ensure_grant(row.family_id, db)
+            grant = await ensure_grant(row.family_id, db)
             org_id = grant.current_org_id if grant is not None else None
             org = await db.get(Org, org_id) if org_id is not None else None
             client = (await db.execute(select(OAuthClient).where(
@@ -1436,10 +1675,10 @@ async def move_oauth_grant(*, user_id: int, family_id: str, team: str) -> dict:
         rows = (await db.execute(select(OAuthRefresh).where(
             OAuthRefresh.family_id == family_id, OAuthRefresh.user_id == user_id,
             OAuthRefresh.retired_at.is_(None)))).scalars().all()
-        rows = [row for row in rows if _refresh_is_live(row)]
+        rows = [row for row in rows if refresh_is_live(row)]
         if not rows:
             raise OAuthGrantError(f"no live grant {family_id!r} on this account")
-        org = await _resolve_org(team, db)
+        org = await resolve_org(team, db)
         member = (await db.execute(select(Membership).where(
             Membership.user_id == user_id, Membership.org_id == org.id))).scalar_one_or_none() if org else None
         # ONE answer for "no such team" and "a team that isn't yours". Told apart, this route reports
@@ -1452,7 +1691,7 @@ async def move_oauth_grant(*, user_id: int, family_id: str, team: str) -> dict:
             )
         # Change only family authority. Token rows are evidence of where each historical bearer was
         # issued and must stay immutable, especially retired rows kept for reuse detection.
-        grant = await _ensure_grant(family_id, db)
+        grant = await ensure_grant(family_id, db)
         if grant is None:  # the live-row check above makes this defensive, not a normal outcome
             raise OAuthGrantError(f"no live grant {family_id!r} on this account")
         if not await sso_team_allowed(db, member, grant.sso_org_id):

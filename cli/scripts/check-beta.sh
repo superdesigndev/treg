@@ -24,7 +24,10 @@ if command -v goreleaser >/dev/null 2>&1; then
 else
   GORELEASER="go run github.com/goreleaser/goreleaser/v2@v2.20.0"
 fi
-minisign -G -W -p "$WORK/key.pub" -s "$WORK/key.sec" -f </dev/null >/dev/null
+# minisign 2 makes an SLH-DSA key unless asked for Ed25519 (-E), the only kind the binary verifies.
+ED=""
+minisign -h 2>&1 | grep -q -- '^-E ' && ED=-E
+minisign -G $ED -W -p "$WORK/key.pub" -s "$WORK/key.sec" -f </dev/null >/dev/null
 KEY="$(sed -n 2p "$WORK/key.pub")"
 for v in 1.0.0 1.0.1; do
   TREG_UPDATE_KEY="$KEY" MINISIGN_KEY_FILE="$WORK/key.sec" TREG_RELEASE_VERSION="$v" \

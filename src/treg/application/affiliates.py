@@ -19,9 +19,10 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..config import get_settings
-from ..domain.identity.access import _is_machine_email
+from ..domain.identity.access import is_machine_email
 from ..domain.identity.promotions import promo_inbox
 from ..infra import dub
+from . import affiliate_bonus
 from ..infra import stripe as stripe_adapter
 from ..infra.db import background_session_maker
 from ..models import AffiliateClaim, AffiliateLead, Membership, Org, User
@@ -59,7 +60,7 @@ def stage_lead(db: AsyncSession, *, org: Org, user: User, click_id: str = "",
     A link click wins over a typed partner code."""
     click_id = dub.valid_click_id(click_id)
     partner_code = "" if click_id else dub.valid_partner_code(partner_code)
-    if not enabled() or not (click_id or partner_code) or org.id is None or org.demo or org.public_demo:
+    if not enabled() or not (click_id or partner_code) or org.id is None or org.demo:
         return False
     db.add(AffiliateLead(org_id=org.id, user_id=user.id, click_id=click_id or None,
                          partner_code=partner_code or None,
@@ -92,6 +93,16 @@ async def brought_before(db: AsyncSession, user: User) -> bool:
         return False
     row = await db.execute(select(AffiliateClaim.id).where(
         AffiliateClaim.inbox == promo_inbox(user.email)).limit(1))
+    return row.first() is not None
+
+
+async def existing_customer(db: AsyncSession, user: User) -> bool:
+    """treg already has this person: they own or belong to a team, demo teams aside. A partner earns
+    only on new customers, so a team such a person makes through a partner link is not a lead."""
+    if user.id is None:
+        return False
+    row = await db.execute(select(Membership.id).join(Org, Org.id == Membership.org_id).where(
+        Membership.user_id == user.id, Org.demo.is_(False)).limit(1))
     return row.first() is not None
 
 
@@ -254,7 +265,7 @@ async def _send_all(client, due: list[_Due], owners: dict[int, set[str]]) -> dic
         inboxes = set(owners.get(lead.org_id, set()))
         if lead.email:
             inboxes.add(promo_inbox(lead.email))
-        email = "" if _is_machine_email(lead.email) else lead.email
+        email = "" if is_machine_email(lead.email) else lead.email
         results[lead.id] = await _send(client, settings, lead, email=email, inboxes=inboxes)
     return results
 
@@ -372,8 +383,9 @@ async def _sync_stripe(*, session_factory, stripe_call) -> dict:
 
 
 async def drain_once(client, *, session_factory, stripe_call=stripe_adapter.call) -> dict:
-    """Upload the due leads and resolve their partner check, then sync Stripe. No database connection
-    is held while Dub or Stripe is being called.
+    """Upload the due leads and resolve their partner check, sync Stripe, then decide the partner
+    offer on paid top-ups (`affiliate_bonus`). No database connection is held while Dub or Stripe is
+    being called.
 
     A lead whose partner is the team's own creator or owner is dead-lettered as `self_referral`, so
     the team's Stripe customer is never tagged (and untagged if it ever was). A recorded lead whose
@@ -389,7 +401,9 @@ async def drain_once(client, *, session_factory, stripe_call=stripe_adapter.call
             counts = await _record(db, results, utcnow_naive())
             await db.commit()
     synced = await _sync_stripe(session_factory=session_factory, stripe_call=stripe_call)
-    return {**counts, **synced}
+    bonuses = await affiliate_bonus.drain_once(client, session_factory=session_factory,
+                                               stripe_call=stripe_call)
+    return {**counts, **synced, **bonuses}
 
 
 async def worker(client) -> None:

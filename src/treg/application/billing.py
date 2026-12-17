@@ -58,7 +58,9 @@ from ..config import get_settings
 from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
 from ..infra.db import session_maker
-from . import affiliates, enterprise_sso
+from ..domain.identity.access import Caller, role_at_least
+from .call import allowance as call_allowance
+from . import affiliate_bonus, affiliates, enterprise_sso
 
 
 
@@ -1494,6 +1496,10 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
             select(CreditBlock.id).where(CreditBlock.stripe_payment_intent == pi["id"])
         )).first() is not None
         await ledger.topup(db, org_id, credited, pi["id"], meta={"auto": True, "source": "stripe"})
+        if not already:
+            # Staged with this credit, as `_credit` does: the webhook's later delivery finds the
+            # payment credited and stages nothing. The worker reads the card from Stripe.
+            await affiliate_bonus.queue(db, org_id=org_id, payment_intent=pi["id"], amount_micro=credited)
         org = await db.get(Org, org_id)
         org.autotopup_failures = 0
         # A pause recorded while this attempt was paying is resolved by this payment. Blanking the
@@ -1724,6 +1730,12 @@ async def _credit(db: AsyncSession, org_id: int, amount_micro: int, pi_id: str, 
     )).first() is not None
     block = await ledger.topup(db, org_id, amount_micro, pi_id,
                               meta={"auto": auto, "source": "stripe", **attribution})
+    if not already:
+        # The partner offer's outbox row commits with the credit, so a crash after this commit
+        # cannot lose it (a redelivery is not `fresh` and stages nothing). The affiliate worker
+        # decides it later from Dub; this webhook never waits on Dub.
+        await affiliate_bonus.queue(db, org_id=org_id, payment_intent=pi_id,
+                                    amount_micro=amount_micro, fingerprint=fingerprint)
     block_id = block.id  # captured now: a later rollback (the ad-conversion except below) expires
                         # every object this session is tracking, `block` included, and reading an
                         # expired attribute outside an awaited call raises MissingGreenlet.
@@ -2149,18 +2161,20 @@ async def _on_setup_succeeded(db: AsyncSession, si: dict, created: int | None = 
     return {"handled": True, "payment_method_saved": bool(pm_id), "changed": changed}
 
 
-async def billing_state(db: AsyncSession, org: Org) -> dict:
+async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
     """Everything the dashboard/CLI needs to render billing in one round-trip: is Stripe on, is there
     a customer and a card, what the auto-top-up policy is, and how much of the monthly cap the
     automatic charges have used so far."""
     prefs = autotopup_prefs(org)
     s = get_settings()
     spent = await monthly_autotopup_spend(db, org.id) if org.id else 0
+    from .call import allowance as call_allowance  # the call runtime imports this module
+    balance = await call_allowance.spendable(db, org.id, offer) if org.id else 0
     return {
         "org_id": org.id,
         "configured": configured(),
-        "balance_micro": int(org.balance_micro or 0),
-        "balance_usd": ledger.usd(int(org.balance_micro or 0)),
+        "balance_micro": balance,
+        "balance_usd": ledger.usd(balance),
         "customer": bool(org.stripe_customer_id),
         "card_on_file": bool(org.stripe_default_pm),
         # Whether the hosted portal can be opened at all. It hangs off the Stripe customer, which only
@@ -2242,9 +2256,11 @@ async def _journey_org(db: AsyncSession, org_id: int) -> Org:
 
 
 async def get_billing_state(org_id: int) -> dict:
+    from .call import allowance as call_allowance
+    offer = await call_allowance.counter_offer(org_id)  # a store read: before the session
     async with _db.session_maker() as db:
         org = await _journey_org(db, org_id)
-        state = await billing_state(db, org)
+        state = await billing_state(db, org, offer)
         # Merged HERE rather than inside `billing_state`, so billing keeps its one job (Stripe) and
         # does not grow a second reason to know about referrals. This is the screen where a referred
         # team is already deciding how much to add, so it is the only place the minimum actually
@@ -2283,6 +2299,8 @@ async def configure_autotopup(
     amount_usd: float | None, monthly_cap_usd: float | None, return_base: str, email: str,
     setup_url: bool = True, per_hour: int | None = None,
 ) -> dict:
+    from .call import allowance as call_allowance
+    offer = await call_allowance.counter_offer(org_id)  # a store read: before the session
     async with _db.session_maker() as db:
         org = await _journey_org(db, org_id)
         if enabled and not consent and not org.autotopup_consented_at:
@@ -2297,7 +2315,7 @@ async def configure_autotopup(
                 monthly_cap_usd=monthly_cap_usd, per_hour=per_hour)
         except (TopupRejected, ValueError) as e:
             raise BillingJourneyError("rejected", str(e)) from e
-        state = await billing_state(db, org)
+        state = await billing_state(db, org, offer)
         if enabled and setup_url and not org.stripe_default_pm:
             try:
                 state["setup_url"] = (await create_setup_checkout(
@@ -2865,3 +2883,52 @@ async def cleanup_canceled_workos(org_id: int) -> dict:
         await db.commit()
     return {"org_id": org_id, "directories_deleted": len(directories) if organization else 0,
             "connections_deleted": len(connections) if organization else 0}
+
+
+async def balance_of(db: AsyncSession, caller: Caller, *, limit: int = 20, offset: int = 0) -> dict:
+    """The caller's team's prepaid balance, as `GET /orgs/{id}/balance` answers it: the funding
+    detail (credit blocks and ledger) only for admin+."""
+    detailed = role_at_least(caller.role, "admin")
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    balance = await call_allowance.spendable(db, caller.org_id)
+    # An auto-top-up trigger point besides `reserve`. Fire-and-forget by contract (see billing.maybe_schedule_autotopup): it starts a background task at most, so no
+    # Stripe latency lands in this response, and reading a balance can therefore never be slow.
+    maybe_schedule_autotopup(caller.org)
+    blocks = await ledger.blocks_of(db, caller.org_id)
+    holds = await ledger.open_holds_of(db, caller.org_id)
+    entries = await ledger.entries_of(db, caller.org_id, limit=limit, offset=offset)
+    return {
+        "org_id": caller.org_id,
+        "balance_micro": balance,
+        "balance_usd": ledger.usd(balance),
+        "promo_grant_micro": get_settings().promo_grant_micro,
+        # admin+ only — see the docstring: the wallet is everyone's, the purchase history is not
+        "blocks": [] if not detailed else [
+            {"id": b.id, "kind": b.kind, "amount_micro": b.amount_micro,
+             "remaining_micro": b.remaining_micro, "remaining_usd": ledger.usd(b.remaining_micro),
+             "currency": b.currency, "expires_at": b.expires_at.isoformat() if b.expires_at else None,
+             "created_at": b.created_at.isoformat() if b.created_at else None}
+            for b in blocks
+        ],
+        # Calls in flight on holds of their own. The allowance hold is not one: what it has not
+        # spent is in `balance_micro`.
+        "holds": [
+            {"call_id": h.id, "endpoint_id": h.endpoint_id, "amount_micro": h.amount_micro,
+             "created_at": h.created_at.isoformat() if h.created_at else None}
+            for h in holds if not h.allowance
+        ],
+        "entries": {
+            "limit": limit, "offset": offset,
+            # True when `items` is empty because the caller is below admin, so a client never reads a
+            # withheld ledger as "nothing has been spent"
+            "withheld": not detailed,
+            "items": [] if not detailed else [
+                {"id": e.id, "kind": e.kind, "amount_micro": e.amount_micro,
+                 "amount_usd": ledger.usd(e.amount_micro), "block_id": e.block_id,
+                 "call_id": e.call_id, "endpoint_id": e.endpoint_id, "meta": e.meta,
+                 "created_at": e.created_at.isoformat() if e.created_at else None}
+                for e in entries
+            ],
+        },
+    }

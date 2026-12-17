@@ -1,0 +1,21 @@
+{
+  "would_create": true,
+  "query_terms": [
+    "Plumber"
+  ],
+  "states": [
+    "Texas"
+  ],
+  "cities": [
+    {
+      "city": "Austin",
+      "state": "Texas"
+    }
+  ],
+  "country": "us",
+  "total_limit": 25,
+  "requested_total_limit": 25,
+  "limit_basis": "emails",
+  "clamped_to_allowance": false,
+  "warnings": []
+}

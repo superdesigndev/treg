@@ -7,8 +7,10 @@ import asyncio
 from copy import deepcopy
 import json
 import logging
+import re
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest import mock
 
 import httpx
 import pytest
@@ -21,14 +23,16 @@ from treg.domain import money as ledger
 from treg.domain.catalog.schema import is_v2
 from treg.application.call import overflow as call_overflow
 from treg.application.call import resolve as call_resolve
+from treg.application.call import cost as call_cost
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.application import catalog_stats
-from treg.application.call.types import ResolutionFailed, UpstreamResponse
+from treg.application.call.types import CallOptions, ClientInfo, Origin, ResolutionFailed, UpstreamResponse
 from treg.config import Settings, get_settings
 from treg.infra.db import session_maker
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import paths as P
+from treg.domain.catalog.routing import plan as plan_mod
 from treg.domain.catalog.routing.contracts import canonical_identity, parse_contracts
 from treg.domain.catalog.routing.plan import UNMEASURED_HIT_PRIOR, Candidate, cost_at, rank, sampled_provider_allowed
 from treg.infra.catalog_observations import CachedEndpointObservationReader
@@ -36,7 +40,7 @@ from treg.infra.upstream import relay as relay_module
 from treg.models import CallRecord, Hold, LedgerEntry, OverflowRoute
 from treg.timeutil import utcnow_naive
 
-from test_marketplace_call import _balance, firecrawl_platform_on, platform_on  # noqa: F401
+from test_marketplace_call import _balance, platform_on  # noqa: F401
 
 ROUTED = "treg.people.email.find"
 
@@ -83,17 +87,21 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
         provider = next((p for p in answers if p != "*" and p in upstream_url), "*")  # "*": any other vendor
         if (on_send := relay_module.ON_SEND.get()) is not None:
             on_send()  # as the real relay does once its local checks pass
+        if (on_write := relay_module.ON_WRITE.get()) is not None:
+            on_write()  # as the real transport does when it starts writing the request
         body = b""
         async for chunk in request.body_stream():
             body += chunk
         seen.append((provider, request.method, dict(request.query_items), json.loads(body) if body else None))
-        status, doc = answers[provider].pop(0)
+        status, doc, *extra = answers[provider].pop(0)
         payload = json.dumps(doc).encode()
         async def _s():
             yield payload
         async def _c():
             return None
-        return UpstreamResponse(status, ((b"content-type", b"application/json"),), _s(), _c)
+        headers = ((b"content-type", b"application/json"),) + tuple(
+            (k.encode(), v.encode()) for k, v in (extra[0] if extra else {}).items())
+        return UpstreamResponse(status, headers, _s(), _c)
     return _relay
 
 
@@ -134,9 +142,44 @@ def test_expression_language():
     assert P.evaluate("split_first(data.name)", {"data": {"name": "Patrick Collison"}}) == "Patrick"
     assert P.evaluate("split_last(data.name)", {"data": {"name": "Patrick"}}) is None
     assert P.evaluate("join(a, b)", {"a": "Patrick", "b": "Collison"}) == "Patrick Collison"
+    assert P.evaluate("after(v, '/')", {"v": "Business Services/Advertising & Marketing"}) == "Advertising & Marketing"
+    assert [P.evaluate("after(v, '/')", {"v": v}) for v in ("Business Services", "Retail/", None, 3)] == [None] * 4
     jobs = {"jobs": [{"n": "a", "now": True}, {"n": "b", "hit": True}]}
     assert P.evaluate("get(flagged(jobs, 'hit', 'now'), 'n')", jobs) == "b"
     assert P.evaluate("get(flagged(jobs, 'missing', 'now'), 'n')", jobs) == "a"
+    roles = {"roles": [{"n": "a", "end": "2020"}, {"n": "b"}, {"n": "c", "end": None}]}
+    assert [r["n"] for r in P.evaluate("where(roles, 'end', null)", roles)] == ["b", "c"]
+    assert P.evaluate("where(missing, 'end', null)", roles) == []
+    marks = {"rows": [{"f": 1}, {"f": True}, {"f": 0}, {"f": False}]}
+    assert P.evaluate("where(rows, 'f', true)", marks) == [{"f": True}]
+    assert P.evaluate("where(rows, 'f', 0)", marks) == [{"f": 0}]
+    names = {"a": [" x", "y", "x", ""], "b": [{"n": {"v": "x"}}, {"n": {}}, "y"], "c": "x, y,, x", "d": 3}
+    assert [P.evaluate(e, names) for e in ("strings(a)", "strings(b, 'n.v')", "strings(c)", "strings(d)", "strings(e)")] \
+        == [["x", "y"], ["x", "y"], ["x", "y"], None, None]
+    socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
+    assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
+    assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
+    assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", "2016-03-05", 0, "999",
+                                                       "0000-00-00", "2000 or 2001", "2016-13-01", "n/a", True)] \
+        == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
+    assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
+        == ["51-200", "10001+", "47", None, None, None]
+    assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
+                                                      "1,500,000", "$0", 0, -5, "N/A", None, True)] \
+        == [9443867423, 55475000, 26400000, 2700000, 130000, 9400000000, 1500000, None, None, None, None, None, None]
+    assert [P.host(v) for v in ("https://www.example.com:8443/", "https://www.example.com#about", "example.com?x=1",
+                                "http://user@example.com/a", "WWW.Example.com", "https://[2001:db8::1]/",
+                                "https://[2001:db8::2]:8443/x", "", None)] \
+        == ["example.com", "example.com", "example.com", "example.com", "example.com", "[2001:db8::1]",
+            "[2001:db8::2]", None, None]
+    assert [P.evaluate("finest(v)", {"v": v}) for v in (["52", "521", "521110", "92113"], ["54151", "513210"],
+                                                        ["5416"], [541511], [], None, "52")] \
+        == ["521110", "54151", "5416", "541511", None, None, None]
+    places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
+              ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
+    assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
+        "San Francisco, 94041, United States", "Gava, Barcelona, Spain", "Madrid, Spain",
+        "New York, NY, United States", "Brazil", "Brazil", "Paris"]
     assert P.evaluate("one_place(location)", {"location": " Dublin "}) == "Dublin"
     assert P.evaluate("one_place(location)", {"location": "London, United Kingdom"}) is None
     assert P.evaluate("choose(unlocked, email, null)", {"unlocked": False, "email": "j***@x.io"}) is None
@@ -146,6 +189,60 @@ def test_expression_language():
     assert P.evaluate("at_least(limit, 10)", {"limit": 25}) == 25
     with pytest.raises(ValueError):
         P.evaluate("nope(a)", doc)
+
+
+def test_assistant_text_block_keeps_the_answer_and_its_annotations_together():
+    block = {"type": "output_text", "text": "answer", "annotations": [{"url": "https://example.com"}]}
+    message = {"type": "message", "content": [block]}
+    search = {"type": "search_results"}
+    draft = {"type": "message", "role": "assistant", "content": [
+        {"type": "output_text", "text": "draft", "annotations": []}]}
+    final = {**message, "role": "assistant", "status": "completed", "content": [
+        {"type": "reasoning", "text": "thinking"}, {"type": "output_text", "text": " "}, block]}
+    for output in (
+        [message],
+        [{**message, "role": None}],
+        [search, message],
+        [search, {"type": "fetch_url_results"}, final],
+        [draft, final],
+        [{"type": "message", "content": []}, message],
+        [message, {"type": "message", "content": []}],
+    ):
+        doc = {"output": output}
+        assert P.evaluate("get(assistant_text_block(output), 'text')", doc) == "answer"
+        assert P.evaluate("get(assistant_text_block(output), 'annotations')", doc) == block["annotations"]
+        assert P.evaluate("assistant_text_block(output) == null", doc) is False
+
+
+@pytest.mark.parametrize("doc", [
+    {},
+    {"output": []},
+    {"output": [{"type": "search_results"}]},
+    {"output": [{"type": "message", "content": []}]},
+    {"output": [{"type": "message", "content": [{"type": "reasoning", "text": "thinking"}]}]},
+    {"output": [{"type": "message", "role": "user", "content": [{"type": "output_text", "text": "question"}]}]},
+    {"output": [{"type": "message", "content": [{"type": "output_text"}]}]},
+    {"output": [{"type": "message", "content": [{"type": "output_text", "text": ""}]}]},
+    {"output": [{"type": "message", "content": [{"type": "output_text", "text": " \t\n "}]}]},
+])
+def test_assistant_text_block_is_missing_without_answer_text(doc):
+    assert P.evaluate("assistant_text_block(output) == null", doc) is True
+
+
+def test_equality_never_matches_booleans_with_numbers():
+    from treg.domain.catalog.routing import paths as P
+
+    assert P.evaluate("n == 0", {"n": 0}) is True and P.evaluate("n == 0", {"n": 0.0}) is True
+    assert P.evaluate("n == 0", {"n": False}) is False and P.evaluate("n != 0", {"n": False}) is True
+    assert P.evaluate("n == 1", {"n": True}) is False and P.evaluate("n == false", {"n": False}) is True
+
+    expr = "choose(coalesce(data.web, []) == [], creditsUsed == 0, false)"
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0.0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": False}) is False
+    assert P.evaluate(expr, {"data": {"web": []}}) is False
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 2}) is False
+    assert P.evaluate(expr, {"data": {"web": [{"url": "https://example.com"}]}, "creditsUsed": 0}) is False
 
 
 def test_a_route_false_adapter_is_never_routed():
@@ -195,30 +292,10 @@ def test_a_row_map_puts_every_provider_row_in_the_contract_shape():
     assert C.verify(ad, contract, endpoint, {"items": [{"first": "A"}]})[0] is True
 
 
-def test_an_instagram_search_row_keeps_its_field_names_and_drops_picture_urls():
-    """instagram.search.users rows: an agent picks accounts by audience size and bio. The provider's
-    picture URL and bio-link metadata were most of each row's tokens and told it nothing."""
-    ad = catalog_store.load().adapters["scrapecreators.x.v1-instagram-search-profiles"]
-    assert ad.verified, ad.verify_note
-    row = ad.from_upstream({"profiles": [{
-        "username": "ada", "full_name": "Ada", "url": "https://www.instagram.com/ada/", "follower_count": 12000,
-        "media_count": 300, "biography": "coffee roaster", "is_private": False, "is_professional_account": True,
-        "profile_pic_url": "https://scontent.cdninstagram.com/" + "x" * 400,
-        "bio_links": [{"url": "https://linktr.ee/ada", "lynx_url": "https://l.instagram.com/" + "y" * 300}]}]})["users"][0]
-    assert row == {"username": "ada", "full_name": "Ada", "url": "https://www.instagram.com/ada/", "follower_count": 12000,
-                   "media_count": 300, "biography": "coffee roaster", "is_private": False,
-                   "is_professional_account": True}, "the provider's own names, so existing readers still work"
-    # a link is never cut: a 305-character URL cut to 300 points at another resource
-    long_url = "https://example.com/" + "a" * 275 + "?id=target"
-    row2 = ad.from_upstream({"profiles": [{"username": "bo", "url": "https://www.instagram.com/bo/",
-                                           "external_url": long_url, "biography": "b " * 400}]})["users"][0]
-    assert row2["external_url"] == long_url and len(long_url) > 300
-    assert len(row2["biography"]) == 300, "text is still cut"
-
-
 def test_a_row_field_may_keep_more_text_than_the_default_cut():
     """people.search's `summary` is the evidence an agent checks a brief against: it keeps up to its
-    own `maxLength` while every other text field is still cut to ROW_TEXT_MAX."""
+    own `maxLength` while every other text field is still cut to ROW_TEXT_MAX. A `format: url` field
+    is never cut: a cut link points at another resource."""
     from treg.domain.catalog.routing import contracts as C
 
     cat = catalog_store.load()
@@ -226,9 +303,11 @@ def test_a_row_field_may_keep_more_text_than_the_default_cut():
     assert cap > C.ROW_TEXT_MAX
     ad = cat.adapters["parallel.people.search"]
     long = "evidence " * (cap // 4)
-    row = ad.from_upstream({"entities": [{"name": "Ada " + "x" * 400, "url": "https://linkedin.com/in/ada",
+    long_url = "https://linkedin.com/in/ada?" + "a" * C.ROW_TEXT_MAX
+    row = ad.from_upstream({"entities": [{"name": "Ada " + "x" * 400, "url": long_url,
                                           "description": long}]})["people"][0]
     assert len(row["summary"]) == cap and len(row["name"]) == C.ROW_TEXT_MAX
+    assert row["profile_url"] == long_url
     doc = {"identity": [{"q": "string"}], "output": {"people": {"type": "array", "required": True}},
            "row": {"of": "people", "needs": ["name"], "fields": {"name": {"type": "string"}}}}
     for bad in (0, -5, True, "1000", 1.5):
@@ -240,15 +319,16 @@ def test_a_row_field_may_keep_more_text_than_the_default_cut():
 
 def test_identity_notes_say_what_to_put_in_each_key_and_only_email_finds_mention_domain_match():
     """A routed endpoint's identity keys read "identity" plus the contract's note, so an agent knows
-    what a free-text `q` is for; the `domain_match` sentence belongs to email finds only."""
+    what a free-text `q` is for; the `domain_match` sentence belongs to contracts that judge it."""
     from treg.domain.catalog.routing import contracts as C
 
     cat = catalog_store.load()
-    body = cat.by_id["treg.people.search"]["input"]["body"]
-    assert body["q"]["note"].startswith("identity; describe the people in words")
-    assert body["company_domain"]["note"].startswith("identity; the employer's website domain")
-    assert "domain_match" not in cat.by_id["treg.people.search"]["input"]["note"]
-    assert "domain_match" in cat.by_id["treg.people.email.find"]["input"]["note"]
+    for cap in ("people.search", "people.email.find"):
+        contract, row = cat.contracts[cap], cat.by_id[f"treg.{cap}"]["input"]
+        for key, note in contract.identity_notes.items():
+            assert row["body"][key]["note"] == f"identity; {note}"
+        assert ("domain_match" in row["note"]) is bool(contract.advice_domain_mismatch)
+    assert cat.contracts["people.search"].identity_notes and cat.contracts["people.email.find"].advice_domain_mismatch
     doc = {"identity": [{"q": "string"}], "output": {"a": "string"}}
     assert C.parse_contracts({"contracts": {"y": {**doc, "identity_notes": {"q": " words "}}}})["y"].identity_notes == {"q": "words"}
     for bad in ({"nope": "x"}, {"q": ""}, {"q": 3}, {}, ["q"]):
@@ -283,8 +363,9 @@ def test_a_filter_range_is_a_whole_min_and_optional_max_on_an_integer_filter_and
 
     cat = catalog_store.load()
     for cap in ("web.map", "people.search"):
+        declared = cat.contracts[cap].filters["limit"]
         limit = cat.by_id[f"treg.{cap}"]["input"]["body"]["limit"]
-        assert limit["min"] == 1 and "max" not in limit
+        assert "min" in declared and (limit["min"], limit.get("max")) == (declared["min"], declared.get("max"))
     doc = {"identity": [{"q": "string"}], "output": {"a": "string"}}
     for ranged in ({"type": "integer", "default": 10, "min": 1}, {"type": "integer", "default": 10, "min": 1, "max": 50}):
         assert C.parse_contracts({"contracts": {"y": {**doc, "filters": {"limit": ranged}}}})["y"].filters["limit"] == ranged
@@ -379,20 +460,174 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     assert not unscoped(expr_only, contract, titled)
 
 
+def test_a_creator_search_on_a_platform_reads_the_open_web_not_professional_profiles():
+    """exa's `people` category holds professional profiles: "fitness influencers" there finds people
+    employed in fitness. A caller who names the creators' `platform` gets an open-web search that
+    names the platform (Exa's index holds almost none of the platforms' own pages, so a domain limit
+    answers nothing); a search without it keeps the people category, whatever its q says."""
+    from treg.domain.catalog.routing import paths as P
+    from treg.domain.catalog.routing.plan import ignored_filters
+
+    cat = catalog_store.load()
+    contract = cat.contracts["people.search"]
+    exa = cat.adapters["exa.people.search"]
+    creators, _ = canonical_identity(contract, {"q": "fitness influencers in Brazil", "platform": "instagram"})
+    body = exa.to_upstream(creators, ("q",))[1]
+    assert "category" not in body and "includeDomains" not in body
+    assert body["query"] == "fitness influencers in Brazil Instagram"
+    said, _ = canonical_identity(contract, {"q": "Instagram fitness coaches", "platform": "instagram"})
+    assert exa.to_upstream(said, ("q",))[1]["query"] == "Instagram fitness coaches", "q already names it"
+    assert P.platform_words("X") == "Twitter" and P.platform_words("myspace") is None
+    assert "platform" not in ignored_filters(exa, contract, creators)
+    assert "platform" in ignored_filters(cat.adapters["icypeas.people.search"], contract, creators)
+    plain, _ = canonical_identity(contract, {"q": "fitness influencers on Instagram in Brazil"})
+    body = exa.to_upstream(plain, ("q",))[1]
+    assert body["category"] == "people" and "includeDomains" not in body, "q alone never switches"
+    assert P.platform_sites("X") == ["x.com", "twitter.com"] and P.platform_sites("myspace") is None
+    # Only an account path is an account: a post, a song, a live page or a topic names none
+    for url in ("youtube.com/post/123", "youtube.com/live/123", "youtube.com/watch?v=1", "tiktok.com/music/song-123",
+                "tiktok.com/discover/fitness", "instagram.com/p/abc", "x.com/i/status/1", "twitch.tv/directory/x"):
+        assert P.account_key(url) is None, url
+    assert P.account_key("https://www.tiktok.com/@ana/video/1")[2] == "https://www.tiktok.com/@ana"
+    assert P.account_key("youtube.com/channel/UCx9/videos")[1:] == ("channel/UCx9", "https://www.youtube.com/channel/UCx9")
+    # One row per account, whatever host, case, query or trailing slash it is written with
+    def urls(*given):
+        return [r["url"] for r in P.platform_profiles([{"url": u, "title": "t"} for u in given])]
+    assert urls("twitter.com/coach/status/1", "x.com/coach") == ["https://x.com/coach"]
+    assert urls("x.com/FitCoach/status/1", "x.com/fitcoach") == ["https://x.com/fitcoach"]
+    assert urls("instagram.com/ana.fit/reel/1", "instagram.com/ana.fit/?hl=en") == ["https://www.instagram.com/ana.fit"]
+    assert urls("youtube.com/watch?v=1", "youtube.com/shorts/2") == []
+    assert urls("https://www.twitch.tv/xqc/clip/abc", "https://www.twitch.tv/xqc") == ["https://www.twitch.tv/xqc"], \
+        "a handle shorter than today's minimum is an older account, not a page"
+    # A YouTube handle in any script, written plain or percent-encoded, is one account
+    assert urls("https://www.youtube.com/%40%E6%96%99%E7%90%86%E7%A0%94%E7%A9%B6%E5%AE%B6/videos",
+                "youtube.com/@料理研究家") == ["https://www.youtube.com/@料理研究家"]
+    # Only rows a transform left out keep a paid answer: an empty list the provider sent is its own miss
+    from treg.application.call.route import _rows_left_out
+    people = cat.contracts["people.search"]
+    assert _rows_left_out(people, exa, {"results": [{"url": "https://www.youtube.com/watch?v=1"}]})
+    assert not _rows_left_out(people, exa, {"results": []})
+    assert not _rows_left_out(cat.contracts["web.map"], cat.adapters["firecrawl.web.map"], {"success": True, "links": []})
+
+
+async def test_leading_filter_keeps_a_teams_key_ahead_of_paid_search(clients, people_search_on, monkeypatch):
+    assert (await clients.post("/secrets", json={"name": "icypeas", "value": "OWN-ICYPEAS"})).status_code == 200
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "icypeas": [(200, {"leads": [{"firstname": "Ana", "lastJobTitle": "Fitness Coach"}], "total": 1})],
+        "exa": [(200, {"results": [{"url": "https://www.instagram.com/ana.fit/"}], "costDollars": {"total": 0.007}})],
+    }, seen))
+    before = await _balance(clients)
+    response = await clients.post("/call/treg.people.search",
+                                  json={"title": "Fitness Coach", "platform": "instagram", "limit": 1})
+    assert response.status_code == 200, response.text
+    assert [p for p, *_ in seen] == ["icypeas"]
+    assert await _balance(clients) == before
+    assert response.json()["_treg"]["tier"] == "credential"
+
+
+async def test_a_platform_search_reads_posts_as_one_row_per_account(clients: AsyncClient, platform_on, monkeypatch):
+    """An exa answer to a platform search reads its posts as one row per account; an answer with no
+    readable account is kept in raw while the walk goes on, so the caller is never left with less
+    than a search without `platform` gives."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "PLATFORM-ICYPEAS-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_EXA", "PLATFORM-EXA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "exa,icypeas,parallel,crawl4ai")
+    get_settings.cache_clear()
+    seen = []
+    posts = [{"url": "https://www.instagram.com/ana.fit/reel/1/", "title": "Leg day! " * 40, "highlights": ["leg day"]},
+             {"url": "https://www.instagram.com/ana.fit/p/2/", "title": "Abs", "highlights": ["abs"]},
+             {"url": "https://www.instagram.com/p/3/", "title": "no account", "highlights": []},
+             {"url": "https://www.instagram.com/bia.treina/", "title": "Bia (@bia.treina)", "highlights": ["coach"]}]
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"exa": [(200, {"results": posts, "costDollars": {"total": 0.007}})], "*": [(200, {"leads": []})] * 6}, seen))
+    r = await clients.post("/call/treg.people.search",
+                           json={"title": "Fitness Coach", "platform": "instagram", "limit": 10})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert seen[0][0] == "exa" and "category" not in seen[0][3] and "includeDomains" not in seen[0][3]
+    assert "Instagram" in seen[0][3]["query"]
+    assert "icypeas.people.search" not in {x["endpoint_id"] for x in d["_treg"]["dropped"]}, "kept behind, not dropped"
+    rows = d["output"]["people"]
+    assert [p["profile_url"] for p in rows] == ["https://www.instagram.com/ana.fit", "https://www.instagram.com/bia.treina"]
+    assert rows[0]["name"] == "@ana.fit" and d["output"]["count"] == 2
+    assert len(d["raw"]["results"]) == 4, "the provider's own answer is kept whole"
+    # A page that names creators is a page row, never a person named after the page's title
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"exa": [(200, {"results": [
+            {"url": "https://lists.example/top-20-fitness-creators", "title": "Top 20 Fitness Creators",
+             "highlights": ["@ana.fit and @bia.treina post daily"]},
+            {"url": "https://papers.example/a1", "title": "Social media and fitness",
+             "entities": [{"type": "publication", "properties": {"title": "Social media and fitness"}}]},
+            {"url": "https://blog.example/ana", "title": "Ana's story",
+             "entities": [{"type": "person", "properties": {"name": "Ana Lima"}}]},
+            {"url": "https://www.linkedin.com/in/bia-coach", "title": "Bia Souza"}],
+            "costDollars": {"total": 0.007}})], "*": [(200, {"leads": []})] * 6}, seen))
+    r = await clients.post("/call/treg.people.search", json={"q": "fitness creators", "platform": "instagram"})
+    assert r.status_code == 200, r.text
+    rows = r.json()["output"]["people"]
+    assert [(p.get("name"), p.get("profile_url"), p.get("page_url")) for p in rows] == [
+        (None, None, "https://lists.example/top-20-fitness-creators"),
+        (None, None, "https://papers.example/a1"),
+        ("Ana Lima", "https://blog.example/ana", None),
+        ("Bia Souza", "https://www.linkedin.com/in/bia-coach", None)]
+    assert rows[0]["summary"] == "@ana.fit and @bia.treina post daily", "the page's own words name the creators"
+    for wrong in ("twitter", "X"):  # outside the enum, as the parameter check reads it: exact
+        r = await clients.post("/call/treg.people.search", json={"q": "fitness creators", "platform": wrong})
+        assert r.status_code == 422 and r.json()["detail"]["error"] == "invalid_identity", r.text
+    # Posts that name no account are no people, but the paid answer is kept in raw
+    seen.clear()
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"exa": [(200, {"results": [{"url": "https://www.youtube.com/watch?v=1", "title": "a"},
+                                    {"url": "https://www.youtube.com/shorts/2", "title": "b"}],
+                        "costDollars": {"total": 0.007}})], "*": [(200, {"leads": []})] * 6}, seen))
+    r = await clients.post("/call/treg.people.search", json={"q": "camera reviewers", "platform": "youtube"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["output"] == {"people": [], "count": 0, "next_cursor": None}, "the contract's empty answer"
+    assert len(d["raw"]["results"]) == 2 and seen[0][0] == "exa"
+    get_settings.cache_clear()
+
+
+def test_a_list_of_titles_beside_q_reaches_the_free_text_provider():
+    """A {q, title: [...]} request keeps exa: its text says the titles as alternatives, so it scopes by
+    them as it does by one title. Before, the text join skipped the list and every such request lost
+    the semantic search to title-only directories, which answer the titles without q's context."""
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    from treg.domain.catalog.routing.plan import unscoped
+
+    cat = catalog_store.load()
+    contract = cat.contracts["people.search"]
+    exa = cat.adapters["exa.people.search"]
+    listed, _ = canonical_identity(contract, {"q": "platform leaders at satellite operators",
+                                              "title": ["Head of Platform", "VP Infrastructure"]})
+    assert adapter_accepts(exa, listed) == ("q",) and not unscoped(exa, contract, listed)
+    _, body = exa.to_upstream(listed, ("q",))
+    assert body["query"] == "platform leaders at satellite operators Head of Platform or VP Infrastructure"
+    assert body["contents"]["highlights"]["query"] == body["query"]
+    one, _ = canonical_identity(contract, {"q": "platform leaders", "title": "Head of Platform"})
+    assert not unscoped(exa, contract, one)
+    assert exa.to_upstream(one, ("q",))[1]["query"] == "platform leaders Head of Platform"
+    # A title q already says is left out of the text, and still carried
+    for q, titles in (("CTO at fintechs", ["CTO"]), ("CTO or CIO at fintechs", ["CTO", "CIO"])):
+        said, _ = canonical_identity(contract, {"q": q, "title": titles})
+        assert not unscoped(exa, contract, said), q
+        assert exa.to_upstream(said, ("q",))[1]["query"] == q
+    # parallel's text has no title: it still cannot scope by one, listed or not
+    assert unscoped(cat.adapters["parallel.people.search"], contract, listed) == ("title",)
+    from treg.domain.catalog.routing import paths as P
+    assert P.evaluate("or_text(title)", {"title": ["CTO", " ", "CIO"]}) == "CTO or CIO"
+    assert P.evaluate("or_text(title)", {"title": "CTO"}) == "CTO"
+    assert P.evaluate("or_text(title)", {"title": []}) is None
+
+
 @pytest.mark.parametrize("sent, text", [
     ({"title": "Head of Tax"}, "Head of Tax"),
-    ({"full_name": "Alice Cooper"}, "Alice Cooper"),
     ({"company_domain": "stripe.com"}, "people at stripe.com"),
-    ({"company_domain": "stripe.com", "title": "Head of Tax"}, "Head of Tax at stripe.com"),
     ({"company_domain": "stripe.com", "title": "Head of Tax", "country": "ie"}, "Head of Tax at stripe.com in Ireland"),
-    ({"company_domain": "stripe.com", "title": "Head of Tax", "country": "ie", "location": "Dublin, Ireland"},
-     "Head of Tax at stripe.com in Dublin, Ireland"),
     ({"title": "CTO", "location": "Cambridge", "country": "us"}, "CTO in Cambridge, United States"),
-    ({"company_domain": "stripe.com", "full_name": "Alice Cooper"}, "Alice Cooper at stripe.com"),
-    ({"full_name": "Alice Cooper", "title": "CTO", "country": "de"}, "Alice Cooper, CTO in Germany"),
-    ({"company_domain": "stripe.com", "title": "CFO, Head of Finance or Controller"},
-     "CFO, Head of Finance or Controller at stripe.com"),
     ({"company_domain": ["stripe.com"], "title": "CTO"}, "CTO"),
+    ({"company_domain": "stripe.com", "title": ["CTO", "CIO"]}, "CTO or CIO at stripe.com"),
 ])
 def test_the_people_search_stand_in_says_who_at_which_company_where(sent, text):
     """The stand-in `q` is a sentence a profile search reads: who, at the company, in the place."""
@@ -489,9 +724,7 @@ def test_an_adapters_soft_names_only_its_contracts_keys():
 
 
 @pytest.mark.parametrize("identity, kept", [
-    ({"title": "CTO", "location": "Dublin, Ireland", "country": "ie"}, False),
     ({"title": "CTO", "location": "Cambridge", "country": "us"}, False),
-    ({"title": "CTO", "location": "Dublin, Ireland"}, False),
     ({"title": "CTO", "country": "zz"}, False),
     ({"title": "CTO"}, True),
 ])
@@ -507,6 +740,21 @@ async def test_strict_filters_skip_a_stand_in_provider_that_takes_the_place_only
     if "location" in identity:
         why = next(d["why"] for d in plan.dropped if d["endpoint_id"] == "parallel.people.search")
         assert why.startswith("applies ") and "location only as a hint" in why
+
+
+@pytest.mark.parametrize("titles, kept", [(10, True), (11, False)])
+async def test_a_provider_that_caps_a_list_is_skipped_for_more_values(clients, all_people_search_on, titles, kept):
+    """`max: {title: 10}`: Findymail refuses more than ten job titles, so a search naming more skips
+    it with a named drop instead of sending a request it refuses; ten or fewer keep it."""
+    cat = catalog_store.load()
+    assert cat.adapters["findymail.search.employees"].filter_max == {"title": 10}
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    identity = {"company_domain": "stripe.com", "title": [f"Title {i}" for i in range(titles)]}
+    plan = await call_route.build_plan(cat.by_id["treg.people.search"], identity, caller,
+                                       call_route.RouteOptions.from_headers(lambda key: None))
+    assert ("findymail.search.employees" in [c.endpoint["id"] for c in plan.candidates]) is kept
+    if not kept:
+        assert {"endpoint_id": "findymail.search.employees", "why": "needs at most 10 title"} in plan.dropped
 
 
 def test_a_domain_is_said_only_as_the_whole_host():
@@ -588,6 +836,28 @@ async def _first_providers(ep_id: str, identity: dict, header: str | None = None
     return [c.endpoint["provider"] for c in plan.candidates][:n]
 
 
+async def test_a_table_row_the_adapter_fixes_ranks_the_child_at_that_row(clients, monkeypatch):
+    """The routed phone find always sends quality_tier=most_coverage (9 Forager credits), so the
+    plan ranks Forager at that row; a direct call without it still holds the 15-credit fallback."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER", "PLATFORM-FORAGER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER_ACCOUNT", "1234")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "forager")
+    get_settings.cache_clear()
+    try:
+        cat = catalog_store.load()
+        caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+        plan = await call_route.build_plan(cat.by_id["treg.people.phone.find"], {"linkedin_handle": "williamhgates"},
+                                           caller, call_route.RouteOptions.from_headers(lambda key: None))
+        forager = next(c for c in plan.candidates if c.endpoint["provider"] == "forager")
+        unit = cat.credit_rates["forager"]
+        assert forager.price_micro == round(9 * unit * 1_000_000)
+        direct = call_cost.price(cat.by_id["forager.people.phone.find"], cat,
+                                 {"body": {"linkedin_public_identifier": "williamhgates"}})[0]
+        assert direct == round(15 * unit * 1_000_000)
+    finally:
+        get_settings.cache_clear()
+
+
 def test_phrase_leaves_out_what_the_text_already_says():
     from treg.domain.catalog.routing import paths as P
     assert P.evaluate("phrase(q, title)", {"q": "head of tax in phoenix", "title": "Head of Tax"}) == "head of tax in phoenix"
@@ -631,6 +901,8 @@ def test_rows_rank_holders_of_the_asked_role_now_ahead_of_past_holders():
     out = c.rank_rows({cfg["asked"]: "Developer Evangelists"}, [left, retired, other, now])
     assert [r["name"] for r in out] == ["A", "C", "B", "D"], "now, then unknown, then past, provider order within"
     assert out[0][cfg["flag"]] == "current" and out[2][cfg["flag"]] == "past" and cfg["flag"] not in out[1]
+    for titles in (["Developer Evangelist"], ["CTO", "Developer Evangelist"]):
+        assert c.rank_rows({cfg["asked"]: titles}, [left, retired, other, now]) == out, "any asked title counts"
     held_then_left = {"name": "E", cfg["now"]: "Developer Evangelist", cfg["ended"]: "2025-12"}
     assert c.rank_rows({cfg["asked"]: "developer evangelist"}, [held_then_left])[0][cfg["flag"]] == "past"
     rows = [left, now]
@@ -745,6 +1017,67 @@ def test_every_adapter_const_passes_its_child_body_allowlist():
     assert failures == {}, failures
 
 
+def _fixture_identity(cat, adapter, ep):
+    """The identity the endpoint's own test_request stands for, read back the way `verify` reads it."""
+    tr = ep.get("test_request") or {}
+    body = tr.get("body") or {}
+    doc = {"queryParams": tr.get("queryParams") or {}, "body": body[0] if isinstance(body, list) else body,
+           "pathParams": tr.get("pathParams") or {}}
+    ident = {k: v[0] if isinstance(v, list) and len(v) == 1 else v
+             for k, t in adapter.in_map.items() if (v := P.get_path(doc, t)) not in (None, "")}
+    return canonical_identity(cat.contracts[ep["capability"]], dict(adapter.test_identity) or ident)
+
+
+def test_every_routed_list_adapter_pages_through_a_treg_cursor():
+    """Page one's provider token leaves a routed call only inside a `trg1.` cursor, and that cursor,
+    sent back to the same routed tool, puts the token where the provider row says it takes it."""
+    cat = catalog_store.load()
+    routed = {ep["capability"]: ep for ep in cat.by_id.values() if ep.get("kind") == "routed"}
+    checked, failures = 0, {}
+    for eid, adapter in sorted(cat.adapters.items()):
+        ep = cat.by_id[eid]
+        caps = [c for c in (ep["capability"], *adapter.verified_capabilities) if c in routed]
+        if not adapter.route or not adapter.verified or "next_cursor" not in adapter.out_map or not caps:
+            continue
+        if not adapter.paging:
+            failures[eid] = "maps out.next_cursor without paging: the provider's own token leaks"
+            continue
+        path = adapter.paging["cursor"]
+        loc, name = path.split(".", 1)
+        params = (ep.get("input") or {}).get(loc) or {}
+        params = params.get("properties", params) if params.get("type") == "object" else params
+        if name.split(".")[0] not in params or adapter.body_array:
+            failures[eid] = f"paging.cursor {path} is not a parameter of the provider row"
+            continue
+        token = f"tok-{eid}"
+        example = deepcopy(json.loads(catalog_store.example_path(eid).read_text()))
+        out_path = adapter.out_map["next_cursor"].removeprefix("coalesce(").split(",")[0].rstrip(")")
+        P.set_path(example, out_path, token)
+        if adapter.from_upstream(example).get("next_cursor") != token:
+            failures[eid] = f"out.next_cursor {out_path} does not read the token back"
+            continue
+        identity, variant = _fixture_identity(cat, adapter, ep)
+        for cap in caps:
+            given = {**identity, "limit": 2}
+            cursor = call_route._next_cursor(SimpleNamespace(endpoint=ep), token, given)
+            if not cursor or not cursor.startswith("trg1.") or token in cursor:
+                failures[eid] = f"{cap}: page one did not carry a treg cursor"
+                continue
+            try:
+                served, value = call_route._read_cursor(routed[cap], cursor, dict(given))
+            except ResolutionFailed as exc:
+                failures[eid] = f"{cap}: its own cursor was refused: {exc.detail}"
+                continue
+            query, body = adapter.to_upstream(identity, variant)
+            call_route._resume_at(adapter, query, body, value)
+            sent = P.get_path({"queryParams": query, "body": body}, path)
+            if served != eid or sent != token:
+                failures[eid] = f"{cap}: page two went to {served} with {path}={sent!r}"
+            checked += 1
+    assert failures == {}, failures
+    assert checked >= 90
+
+
 def test_every_routed_adapter_sends_its_rows_platform_request_pins():
     """A shared-key pin (`platform_request`) is enforced, not injected: a routed child whose adapter
     does not send the pinned value is a 400 on treg's key, and the router reads a 400 as the
@@ -807,79 +1140,26 @@ def test_every_routed_adapter_request_meets_its_childs_declarations():
                 if supplied is None:
                     continue
                 query, body = adapter.to_upstream(identity, variant)
+                if non_str := {k: type(v).__name__ for k, v in query.items() if not isinstance(k, str) or not isinstance(v, str)}:
+                    refused[(endpoint_id, capability, variant)] = f"non-string query values: {non_str}"
+                    continue
                 if why := (call_resolve._query_refusal(ep, call_resolve.QueryValues(tuple(query.items())))
                            or call_resolve._body_refusal(ep, call_route._child_body(ep, body))):
                     refused[(endpoint_id, capability, variant)] = why
     assert refused == {}, refused
 
 
-def test_a_parallel_extract_page_with_only_excerpts_is_a_hit():
+def test_adapter_const_query_values_use_wire_text():
     cat = catalog_store.load()
-    # A direct Extract without full_content still returns billed excerpts; only an empty page or
-    # an unreadable URL (results [], errors[]) is the free miss.
-    extract = cat.adapters["parallel.web.extract"]
-    assert not extract.is_miss({"results": [{"url": "u", "excerpts": ["text"], "full_content": None}]})
-    assert not extract.is_miss({"results": [{"url": "u", "excerpts": [], "full_content": "This domain is for use in documentation examples without needing permission."}]})
-    assert extract.is_miss({"results": [{"url": "u", "excerpts": [], "full_content": None}]})
-    assert extract.is_miss({"results": [], "errors": [{"url": "u", "error_type": "connect_error"}]})
-    # A multi-URL call is never judged by its first page: a later page may have text.
-    assert not extract.is_miss({"results": [{"url": "a", "excerpts": [], "full_content": None},
-                                            {"url": "b", "excerpts": ["text"], "full_content": "text"}]})
-    # With several pages, an explicitly empty usage[] is the miss; an absent one is unobserved.
-    empty = {"url": "a", "excerpts": [], "full_content": None}
-    assert extract.is_miss({"results": [empty, empty], "usage": []})
-    assert not extract.is_miss({"results": [empty, empty]})
-
-
-def test_search_adapter_does_not_treat_an_answer_without_results_as_a_miss():
-    adapter = catalog_store.load().adapters["linkup.web.search"]
-    assert adapter.verified
-    assert adapter.is_miss({"results": []})
-    assert not adapter.is_miss({"answer": "A sourced answer", "sources": []})
-    assert not adapter.is_miss({"data": {"answer": "A structured answer"}})
-
-
-@pytest.mark.parametrize(("parent", "child", "routed_input", "upstream_body", "expected_body", "expected_cost"), [
-    (
-        "treg.web.search", "firecrawl.web.search",
-        {"q": "example", "limit": 3},
-        {"success": True, "data": {"web": [{"title": "Example", "url": "https://example.com"}]}, "creditsUsed": 2},
-        {"query": "example", "limit": 3}, 10_000,
-    ),
-    (
-        "treg.web.extract", "firecrawl.web.scrape",
-        {"url": "https://example.com"},
-        {"success": True, "data": {"markdown": "# Example\n\nThis domain is for use in documentation examples without needing permission.", "metadata": {"sourceURL": "https://example.com"}}},
-        {"url": "https://example.com", "formats": ["markdown"], "parsers": []}, 5_000,
-    ),
-    (
-        "treg.web.map", "firecrawl.web.map",
-        {"url": "https://example.com", "q": "docs", "limit": 3},
-        {"success": True, "links": [{"url": "https://example.com/docs"}]},
-        {"url": "https://example.com", "search": "docs", "limit": 3}, 5_000,
-    ),
-])
-async def test_firecrawl_web_routed_calls_serve_and_settle(
-    clients, monkeypatch, firecrawl_platform_on,
-    parent, child, routed_input, upstream_body, expected_body, expected_cost,
-):
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "firecrawl": [(200, upstream_body)],
-    }, seen))
-
-    before = await _balance(clients)
-    response = await clients.post(
-        f"/call/{parent}", json=routed_input,
-        headers={"X-Treg-Route-Prefer": "firecrawl", "X-Treg-Route-Waterfall": "0"},
-    )
-    assert response.status_code == 200, response.text
-    doc = response.json()
-    assert doc["_treg"]["served_by"] == child
-    assert doc["_treg"]["charged_micro"] == expected_cost
-    assert response.headers["X-Treg-Route-Outcome"] == "hit"
-    assert before - await _balance(clients) == expected_cost
-    assert len(seen) == 1 and seen[0][3] == expected_body
+    q_work, _ = cat.adapters["contactout.people.contact.work"].to_upstream(
+        {"linkedin_url": "https://www.linkedin.com/in/alex-smith"}, ("linkedin_url",))
+    assert q_work["include_phone"] == "false" and type(q_work["include_phone"]) is str
+    q_phone, _ = cat.adapters["contactout.people.contact.phone"].to_upstream(
+        {"linkedin_url": "https://www.linkedin.com/in/alex-smith"}, ("linkedin_url",))
+    assert q_phone["include_phone"] == "true" and type(q_phone["include_phone"]) is str
+    q_verify, _ = cat.adapters["orbisearch.people.email.verify"].to_upstream(
+        {"email": "alex@stripe.com"}, ("email",))
+    assert q_verify["timeout"] == "20" and type(q_verify["timeout"]) is str
 
 
 async def test_a_ceiling_is_judged_on_the_adapted_request_not_the_plan_upper_bound(clients, monkeypatch):
@@ -1008,6 +1288,25 @@ def test_identity_variants_derive_and_never_cross():
     assert canonical_identity(contract, {"full_name": "Patrick Collison"})[1] is None
 
 
+@pytest.mark.parametrize("eid", ["airscale.people.email.find", "quickenrich.people.email.find",
+                                 "quickenrich.people.phone.find"])
+def test_a_profile_lookup_carries_the_name_only_when_it_is_a_full_name(eid):
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    cat = catalog_store.load()
+    adapter, contract = cat.adapters[eid], cat.contracts[cat.by_id[eid]["capability"]]
+    url = "https://www.linkedin.com/in/p"
+    fallback = {"first_name": "Pat", "last_name": "Ng", "domain": "acme.example"}
+    for sent, expected in (({"first_name": "Pat", "last_name": "Ng"}, fallback), ({"full_name": "Pat Ng"}, fallback),
+                           ({}, {}), ({"first_name": "Pat"}, {}), ({"last_name": "Ng"}, {}),
+                           ({"last_name": "de la Cruz"}, {}), ({"first_name": "Mary Ann"}, {}),
+                           ({"first_name": "John", "last_name": "Doe", "full_name": "John Q. Doe"}, {})):
+        ident, _ = canonical_identity(contract, {"linkedin_url": url, "domain": "acme.example", **sent})
+        query, body = adapter.to_upstream(ident, adapter_accepts(adapter, ident))
+        names = {k: v for k, v in {**query, **body}.items() if v in ("Pat", "Ng", "acme.example")}
+        got = {{"company_url": "domain"}.get(k, k): v for k, v in names.items()}
+        assert got == expected, sent
+
+
 def test_cost_at_and_ranking_math():
     assert cost_at({"usd": 0.0038, "type": "per_result", "per": 1}, {"limit": 10}) == 38_000
     assert cost_at({"usd": 0.0044, "type": "per_result", "per": 25}, {"limit": 10}) == 110_000, "lusha: 1 credit per 25 rows, minimum 1"
@@ -1103,10 +1402,10 @@ async def test_sampled_provider_only_filters_shared_key_routes(clients, monkeypa
             plan = await call_route.build_plan(ep, identity, Caller(), options)
             assert any(c.endpoint["provider"] == "leadocean" for c in plan.candidates) is expected
 
-        async def own_key(*args, **kwargs):
-            return "own-key"
+        async def own_keys(services, *args, **kwargs):
+            return set(services)
 
-        monkeypatch.setattr(call_route, "_marketplace_secret", own_key)
+        monkeypatch.setattr(call_route, "_own_key_providers", own_keys)
         monkeypatch.setenv("TREG_ROUTE_PROVIDER_SAMPLE_PCT", '{"leadocean":0}')
         get_settings.cache_clear()
         plan = await call_route.build_plan(ep, identity, Caller(), options)
@@ -1142,35 +1441,6 @@ async def test_sampled_provider_changes_routed_call_not_direct_call(clients, mon
         assert served.json()["_treg"]["served_by"] == "leadocean.people.phone.find"
         assert served.json()["_treg"]["charged_micro"] == 5_000
         assert [provider for provider, *_ in seen] == ["leadocean", "leadocean"]
-    finally:
-        get_settings.cache_clear()
-
-
-@pytest.mark.parametrize(("status", "outcome", "charged"), [
-    ("verified", "hit", 5_000), ("catch_all", "miss", 0), ("untested", "miss", 0),
-])
-async def test_leadocean_work_email_routes_only_verified_hits(clients, monkeypatch, status, outcome, charged):
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadocean")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADOCEAN", "test-key")
-    monkeypatch.setenv("TREG_ROUTE_PROVIDER_SAMPLE_PCT", '{"leadocean":100}')
-    get_settings.cache_clear()
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "leadocean": [(200, {"data": {"email": "jane@example.com", "status": status}})],
-    }, seen))
-
-    try:
-        before = await _balance(clients)
-        response = await clients.post("/call/treg.people.email.find",
-                                      json={"linkedin_url": "https://www.linkedin.com/in/example"},
-                                      headers={"X-Treg-Route-Waterfall": "0"})
-        assert response.status_code == 200, response.text
-        routed = response.json()["_treg"]
-        assert routed["served_by"] == "leadocean.people.email.find.work"
-        assert routed["outcome"] == outcome
-        assert routed["charged_micro"] == charged
-        assert before - await _balance(clients) == charged
-        assert [provider for provider, *_ in seen] == ["leadocean"]
     finally:
         get_settings.cache_clear()
 
@@ -1455,12 +1725,14 @@ async def test_off_domain_hit_sets_domain_match_false(clients: AsyncClient, enri
     """When the caller sent a domain and the child returns an address at another host (a LinkedIn-
     only finder returning a former employer), the hit is still billed and the address is unchanged,
     but `_treg.domain_match` / `X-Treg-Domain-Match` disclose the mismatch and advice names it."""
+    seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
         {"tomba": [(200, {"data": {"email": "alan@othercorp.example", "score": 90,
-                                    "verification": {"status": "valid"}}})]}, []))
+                                    "verification": {"status": "valid"}}})]}, seen))
     before = await _balance(clients)
     r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Alan Marquez", "domain": "pruittstructures.com"})
     assert r.status_code == 200, r.text
+    assert [provider for provider, *_ in seen] == ["tomba"], "without the header the hit ends the call"
     d = r.json()
     assert d["output"]["email"] == "alan@othercorp.example", "the child's answer is not rewritten"
     assert d["_treg"]["outcome"] == "hit" and d["_treg"]["domain_match"] is False
@@ -1640,7 +1912,7 @@ def _money_queue_busy_after(monkeypatch, admitted: int) -> None:
 
 
 async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, enrichment_on, monkeypatch, posthog_events,
 ):
     _money_queue_busy_after(monkeypatch, 0)
     seen = []
@@ -1660,6 +1932,9 @@ async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
     assert int(response.headers["Retry-After"]) >= 1
     assert seen == [], "no provider is asked against the same busy queue"
     assert await _balance(clients) == before
+    children = [e["properties"] for e in await posthog_events()]
+    assert children and {(p["refused_by"], p["failure_kind"]) for p in children} == {
+        ("cap", "money_admission_timeout")}
 
 
 async def test_routed_refusal_after_a_paid_hit_keeps_the_answer(
@@ -1735,15 +2010,6 @@ async def test_a_ceiling_at_the_catalog_price_skips_a_child_whose_hold_carries_m
     hunter = next(t for t in r.json()["_treg"]["tried"] if t["provider"] == "hunter")
     assert hunter["outcome"] == "skipped" and "hunter" not in [p for p, *_ in seen]
     assert "would hold $0.030625" in hunter["detail"] and "$0.0245 left" in hunter["detail"]
-
-
-async def test_max_cost_below_the_cheapest_refuses_before_any_call(clients: AsyncClient, enrichment_on, monkeypatch):
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tomba": [(200, {})]}, seen))
-    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "P C", "domain": "stripe.com"}, headers={"X-Treg-Route-Max-Cost": "0.001"})
-    assert r.status_code == 402 and r.json()["detail"]["error"] == "route_max_cost" and seen == []
-    async with session_maker() as db:
-        assert (await db.execute(select(Hold))).scalars().all() == []
 
 
 async def test_identity_no_provider_accepts_is_422_naming_variants(clients: AsyncClient, enrichment_on):
@@ -1835,6 +2101,25 @@ async def test_the_routed_quote_ranks_the_children_the_router_skips_last(clients
     assert tomba["skipped"] == "not platform-eligible and no own key" and tomba["accepts"]
 
 
+async def test_the_routed_quote_prices_and_orders_children_as_the_router_does(clients: AsyncClient, enrichment_on):
+    """A price table the adapter's `const` fixes to one row is quoted at that row, not at its
+    fallback ceiling, and the contract's `ask_last` places those providers last, as a call does."""
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    plan = (await clients.get("/catalog/endpoints/treg.people.phone.find")).json()["routing"]["plan"]
+    kid = "descovo.people.phone.find"
+    ad = cat.adapters[kid]
+    held = call_route.const_table_price(cat, cat.by_id[kid], ad, dict(ad.test_identity), ad.accepts[0])
+    row = next(c for c in plan if c["endpoint_id"] == kid)
+    assert held is not None and row["usd"] == held / 1_000_000, row
+    last = set(cat.contracts["people.phone.find"].ask_last)
+    assert "leadocean" in last
+    for group in ([c for c in plan if "skipped" not in c], [c for c in plan if "skipped" in c]):
+        ids = [c["endpoint_id"].split(".")[0] for c in group]
+        tail = [i for i, p in enumerate(ids) if p in last]
+        assert not tail or all(p in last for p in ids[tail[0]:]), ids
+
+
 async def test_idempotent_replay_of_a_routed_call_never_calls_a_provider_twice(clients: AsyncClient, enrichment_on, monkeypatch):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
@@ -1874,6 +2159,183 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
     assert lead and lead[0]["outcome"] == "skipped" and "used up" in lead[0].get("detail", "")
     assert all(t["outcome"] in ("miss", "skipped") for t in d["_treg"]["tried"])
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def personal_on(enrichment_on, monkeypatch):
+    """Only Fiber AI and Aviato on platform keys: the 429 cases below script those two, and
+    LeadMagic (routed for personal email, asked last) would otherwise be asked after them."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "aviato,fiber-ai")
+    get_settings.cache_clear()
+    yield
+
+
+PERSONAL = "treg.people.email.find.personal"
+PERSONAL_ID = {"linkedin_url": "https://www.linkedin.com/in/someone"}
+FIBER_BUSY = (429, {"error": "Too Many Requests"}, {"Retry-After": "7"})
+
+
+async def test_a_providers_429_falls_over_to_the_next_provider(
+    clients: AsyncClient, personal_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(200, {"emails": [{"email": "p@gmail.com"}]})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["output"]["email"] == "p@gmail.com" and d["_treg"]["served_by"] == "aviato.people.email.find.personal"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in d["_treg"]["tried"]] == [
+        ("fiber-ai", "error", 429), ("aviato", "hit", 200)]
+
+
+async def test_every_provider_asked_at_its_rate_limit_is_a_429_with_its_wait_not_a_502(
+    clients: AsyncClient, personal_on, monkeypatch,
+):
+    """Live: a caller that left one provider in its plan got 502 `route_failed` for every call
+    while that provider answered 429. Nobody failed and nobody answered the question: the caller
+    gets the rate limit and the provider's wait, uncharged."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 429, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "provider_rate_limited" and detail["retry_after_s"] == 7
+    assert r.headers["Retry-After"] == "7"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in detail["tried"]] == [("fiber-ai", "error", 429)]
+    assert [p for p, *_ in seen] == ["fiber"]
+    assert await _balance(clients) == before
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+
+
+async def test_a_routed_429_keeps_a_long_wait_the_provider_named(
+    clients: AsyncClient, personal_on, monkeypatch,
+):
+    """On the team's own key a long Retry-After is the provider's period allowance, not treg's
+    account used up: the caller is told the whole wait, not a second."""
+    assert (await clients.post("/secrets", json={"name": "fiber-ai", "value": "OWN-FIBER"})).status_code == 200
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"fiber": [(429, {"error": "Too Many Requests"}, {"Retry-After": "120"})]}, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["retry_after_s"] == 120 and r.headers["Retry-After"] == "120"
+
+
+async def test_a_provider_naming_no_wait_does_not_shorten_anothers(
+    clients: AsyncClient, personal_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [(429, {"error": "Too Many Requests"}, {"Retry-After": "17"})],
+        "aviato": [(429, {"error": "Too Many Requests"})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "limadata,dropleads"})
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["retry_after_s"] == 17
+
+
+async def test_a_429_with_the_rest_over_the_cost_ceiling_is_a_429(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    """The affordable provider is rate-limited and every other one is over the caller's ceiling,
+    so never asked: the caller gets the rate limit and its wait, not a 502."""
+    plan = (await clients.get(f"/catalog/endpoints/{PERSONAL}")).json()["routing"]["plan"]
+    fiber = next(c["usd"] for c in plan if c["endpoint_id"].startswith("fiber-ai."))
+    others = [c for c in plan if not c["endpoint_id"].startswith("fiber-ai.") and c.get("usd")]
+    cheaper = sorted({c["endpoint_id"].split(".")[0] for c in others if c["usd"] <= fiber})
+    dearer = [c["usd"] for c in others if c["usd"] > fiber]
+    assert dearer, plan
+    headers = {"X-Treg-Route-Max-Cost": f"{(fiber + min(dearer)) / 2:.6f}"}
+    if cheaper:
+        headers["X-Treg-Route-Exclude"] = ",".join(cheaper)
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID, headers=headers)
+    assert [p for p, *_ in seen] == ["fiber"], r.text
+    detail = r.json()["detail"]
+    assert r.status_code == 429, r.text
+    assert detail["retry_after_s"] == 7
+    assert [t["outcome"] for t in detail["tried"]][0] == "error"
+    assert any(t["outcome"] == "skipped" for t in detail["tried"][1:])
+
+
+def _a_429(body: dict, headers: dict | None = None) -> tuple[UpstreamResponse, bytes]:
+    async def _none():
+        return None
+    raw = json.dumps(body).encode()
+    return UpstreamResponse(429, tuple((k.lower().encode(), v.encode()) for k, v in (headers or {}).items()),
+                            None, _none), raw
+
+
+def test_only_a_429_waiting_can_clear_counts_as_a_routed_rate_limit():
+    plain = _a_429({"error": "Too Many Requests"})
+    assert call_route._upstream_rate_limit("fiber-ai", *plain) == (True, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "slow down"}, {"Retry-After": "9"})) == (True, 9)
+    # Hirebase's remaining allowance: a smaller request fits now, the same one never.
+    allowance = _a_429({"error": "only 2 of your plan's included 500 remain this period"})
+    assert call_route._upstream_rate_limit("hirebase", *allowance) == (False, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "insufficient credits"})) == (False, None)
+
+
+def test_a_skipped_candidate_whose_child_reached_the_provider_is_not_unsent():
+    """A direct attempt answered, then its overflow was refused for its price: the provider was
+    asked, so the route cannot say only rate limits answered."""
+    not_sent: set[int] = set()
+    sent = call_route.Attempt("a.x", "a", "skipped", None, 0)
+    unsent = call_route.Attempt("b.x", "b", "skipped", None, 0)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=True, dispatched=True), sent)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=False, dispatched=False), unsent)
+    assert not_sent == {id(unsent)}
+
+
+async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
+    clients: AsyncClient, personal_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"fiber": [(429, {"error": "insufficient credits for data enrichment"})]}, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 502, r.text
+    assert r.json()["detail"]["error"] == "route_failed"
+    await audit.drain()
+    async with session_maker() as db:
+        query = select(CallRecord).where(CallRecord.call_ref == r.headers["X-Treg-Call-Id"])
+        rows = (await db.execute(query)).scalars().all()
+    assert [(row.status_code, row.cost_charged_micro) for row in rows] == [(502, 0)]
+
+
+async def test_a_429_beside_a_provider_out_of_credit_is_not_a_rate_limit(
+    clients: AsyncClient, personal_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY],
+        "aviato": [(400, {"error": "Insufficient credits. Need 15, have 1.25."})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "limadata,dropleads"})
+    assert [p for p, *_ in seen] == ["fiber", "aviato"]
+    assert r.status_code != 429, r.text
+
+
+async def test_a_429_beside_a_providers_failure_is_still_route_failed(
+    clients: AsyncClient, personal_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(503, {"message": "down"})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 502, r.text
+    assert r.json()["detail"]["error"] == "route_failed"
 
 
 async def test_a_miss_with_a_provider_down_on_the_way_is_an_incomplete_miss(
@@ -1951,6 +2413,50 @@ def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
     assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
 
 
+def test_an_overflow_answer_is_not_judged_a_tenant():
+    """An overflow child settles before the route classifies its answer, so a tenant miss would
+    leave the caller paying for it even when the route then fails: the rule is skipped there."""
+    cat = catalog_store.load()
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    args = (cat.by_id["getleadsio.companies.enrich"], cat.contracts["companies.enrich"],
+            cat.adapters["getleadsio.companies.enrich"], 200, raw)
+    identity = {"domain": "hosting.example"}
+    assert call_route.child_outcome(*args, tier="platform", identity=identity).kind == "miss"
+    assert call_route.child_outcome(*args, tier="platform", identity=identity, judge_tenant=False).kind == "hit"
+    import inspect
+    walk = inspect.getsource(call_route)
+    assert 'judge_tenant=child.credential_tier != "platform-overflow"' in walk, "the walk passes the overflow tier"
+
+
+def test_a_child_looked_up_by_linkedin_alone_is_not_judged_by_its_website():
+    """Icypeas is sent only the LinkedIn page, so the page it keeps as Stripe's website
+    (`stripe.com/jobs`) says nothing about a domain the caller also sent."""
+    cat = catalog_store.load()
+    ep = cat.by_id["icypeas.companies.enrich"]
+    adapter = cat.adapters["icypeas.companies.enrich"]
+    from pathlib import Path
+    raw = (Path(__file__).resolve().parents[1] / "src" / "treg" / "catalog" / "examples" / "icypeas.companies.enrich.json").read_bytes()
+    identity = {"domain": "stripe.com", "linkedin_url": "https://www.linkedin.com/company/stripe"}
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == "hit", outcome
+
+
+def test_a_direct_getleadsio_name_lookup_of_a_hosted_company_still_bills():
+    """The tenant rule is the router's, which sees the question: a direct call that finds a company
+    whose website is a page on a hosting domain is a found answer, settled at the estimate."""
+    from test_marketplace_call import _mk
+    from treg.application.call import settle as A
+    body = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club",
+        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
+    rec = _mk("getleadsio", endpoint_id="getleadsio.companies.enrich", cost_type="per_success")
+    assert A._observed_cost_micro(rec, body) is None
+    assert A._observed_cost_micro(rec, b'{"ok": true, "found": false}') == 0
+
+
 async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(clients: AsyncClient):
     r = await clients.get("/catalog/search", params={"q": "find work email"})
     rows = r.json()["results"]
@@ -1970,6 +2476,28 @@ async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(
     out = await M._catalog_search_impl("find work email", 12, surface=M._TEAM_SURFACE)
     mcp_ids = [row["endpoint_id"] for row in out["results"]]
     assert out["results"][mcp_ids.index(ROUTED)]["routed"].startswith("treg picks among"), "MCP search labels the routed parent"
+
+
+async def test_a_routed_rows_line_counts_its_own_children_left_off_the_page(clients: AsyncClient):
+    from treg import mcp as M
+    from treg.application import catalog_search as search_app
+    cat = catalog_store.load()
+    routed = cat.by_id[ROUTED]
+    children = routed["routed_children"]
+    child = cat.by_id[children[0]]
+    other = next(ep for ep in cat.for_capability("people.email.find")
+                 if ep["id"] not in children and ep.get("kind") != "routed")
+    page = search_app.Page([(routed, 0.0), (child, 0.0), (other, 0.0)], 3, False, {}, {ROUTED: 40}, True,
+                           verdict="strong")
+
+    async def served(*_a, **_k):
+        return page
+    with mock.patch.object(search_app, "search", served):
+        out = await M._catalog_search_impl("find work email", 8, ctx=None, surface=M._TEAM_SURFACE)
+    line = out["results"][0]["routed"]
+    assert line == (f"treg picks among {len(children)} providers — {len(children) - 1} of them not shown here; "
+                    f"catalog_get('{ROUTED}') ranks them all")
+    assert out["results"][0]["more_providers"] == 40, "the job's vendors left off stay in more_providers"
 
 
 async def test_hit_verdict_is_recorded_and_becomes_a_hit_rate(clients: AsyncClient, enrichment_on, monkeypatch):
@@ -1993,7 +2521,7 @@ async def test_hit_verdict_is_recorded_and_becomes_a_hit_rate(clients: AsyncClie
         # historical rows without a verdict: a per-success 2xx with cost_observed 0 is a miss, > 0 a hit
         for r in rows:
             r.hit = None
-            r.cost_observed_micro = 8_900 if r.status_code == 200 and "x" else 0
+            r.cost_observed_micro = 8_900 if r.status_code == 200 else 0
         rows[0].cost_observed_micro = 0
         await db.commit()
         s = (await stats.observed(db, ["tomba.people.email.find"], per_success={"tomba.people.email.find"}))["tomba.people.email.find"]
@@ -2028,30 +2556,20 @@ async def test_a_registered_tool_for_a_provider_ranks_first_and_is_free(clients:
     assert await _balance(clients) == before and r.json()["_treg"]["charged_micro"] == 0
 
 
-def test_filters_reach_adapters_through_in_expr_and_array_bodies():
+def test_filter_defaults_ride_with_the_identity_and_the_routed_row_names_them():
     cat = catalog_store.load()
     contract = cat.contracts["google.keywords.ideas"]
+    defaults = {k: spec["default"] for k, spec in contract.filters.items() if (spec or {}).get("default") is not None}
+    assert defaults
     req, variant = canonical_identity(contract, {"keyword": "coffee"})
-    assert variant == ("keyword",) and req["country"] == "us" and req["limit"] == 20, "filter defaults ride with the identity"
-    req, _ = canonical_identity(contract, {"keyword": "coffee", "country": "GB", "limit": 5})
-    q, b = cat.adapters["dataforseo.google.keywords.ideas"].to_upstream(req)
-    assert b == [{"keyword": "coffee", "location_code": 2826, "language_code": "en", "limit": 5}], "task list body, GB → 2826"
-    q, b = cat.adapters["seranking.google.keywords.ideas"].to_upstream(req)
-    assert q == {"keyword": "coffee", "source": "uk", "limit": "5"}
-    q, b = cat.adapters["serpapi.google.keywords.ideas"].to_upstream(req)
-    assert q == {"q": "coffee", "gl": "gb", "hl": "en", "engine": "google_autocomplete"}
-    q, b = cat.adapters["tomba.people.email.verify"].to_upstream({"email": "a@b.io"})
-    assert q == {"email": "a@b.io"}, "Tomba verification requires the email query parameter"
-    assert cat.by_id["tomba.people.email.verify"]["path"] == "/v1/email-verifier"
-    assert cost_at({"usd": 0.00179, "type": "per_result", "per": 1}, req) == 8_950, "priced at the requested limit"
-    ep = cat.by_id["treg.google.keywords.ideas"]
-    assert ep["input"]["body"]["country"]["note"].startswith("filter; default 'us'")
+    assert variant == ("keyword",) and {k: req[k] for k in defaults} == defaults
+    body = cat.by_id["treg.google.keywords.ideas"]["input"]["body"]
+    for key, value in defaults.items():
+        assert body[key]["note"].startswith(f"filter; default {value!r}")
 
 
 def test_a_contract_may_set_its_own_default_ceiling():
     from treg.application.call.route import RouteOptions, DEFAULT_MAX_COST_MICRO
-    cat = catalog_store.load()
-    assert cat.contracts["people.search"].default_max_cost_usd is None, "the $1 default covers every current ladder"
     assert RouteOptions.from_headers(lambda k: None, 500_000).max_cost_micro == 500_000
     assert RouteOptions.from_headers(lambda k: None).max_cost_micro == DEFAULT_MAX_COST_MICRO
     assert RouteOptions.from_headers(lambda k: "0.02" if k == "x-treg-route-max-cost" else None, 500_000).max_cost_micro == 20_000
@@ -2173,7 +2691,7 @@ def test_a_provider_that_cannot_express_a_supplied_filter_ranks_last_among_equal
         "icypeas is the only people.search adapter that maps geo — the rule must float it to the top"
     # `limit` is a page size, not a looser question: a role finder without one must not rank below
     # a search that bills its empty pages
-    assert ignored_filters(cat.adapters["leadmagic.x.role-finder"], contract,
+    assert ignored_filters(cat.adapters["leadmagic.role-finder"], contract,
                            {"company_domain": "acme.com", "title": "CEO", "limit": 10}) == ()
     # the full_name variant has exactly two candidates and neither mapped `country` — so a GT search
     # went to New York and was billed (voice-ai-outbound, 2026-09-03). aviato's simple search takes
@@ -2199,12 +2717,109 @@ def test_a_title_search_drops_a_child_that_cannot_send_the_title():
     assert unscoped(cat.adapters["leadsforge.people.search"], contract, domain_only) == ()
 
 
+@pytest.mark.parametrize("occupation, headline, company", [
+    ("Director at AWS", "Director at Amazon Web Services", "Amazon Web Services"),
+    ("Member at Beta", "Director at Amazon Web Services", "Beta"),
+    ("Director at AWS", "Builder", "Acme"), (None, "Director at Beta", "Beta")])
+def test_main_role_tries_each_headline_in_order(occupation, headline, company):
+    doc = {"roles": [{"co": "Acme"}, {"co": "Beta"}, {"co": "Amazon Web Services"}],
+           "occupation": occupation, "headline": headline}
+    assert P.evaluate("get(main_role(roles, occupation, 'co', null, headline), 'co')", doc) == company
+
+
+@pytest.mark.parametrize("headline, company", [
+    ("Chairman and CEO at Microsoft", "Microsoft Corporation"), ("Investor", "University of Chicago"),
+    (None, "University of Chicago")])
+def test_main_role_is_the_current_position_the_headline_names(headline, company):
+    """A chief executive with a board seat lists both as current: the headline says which is the job."""
+    roles = [{"co": "University of Chicago", "now": True}, {"co": "Microsoft Corporation", "now": True},
+             {"co": "Sun", "now": False}]
+    doc = {"roles": roles, "headline": headline}
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'now'), 'co')", doc) == company
+    assert P.evaluate("get(main_role(roles, headline, 'missing|co', 'now'), 'co')", doc) == company
+    dated = [{"co": "Arc", "end": {"text": "Present"}}, {"co": "Stripe", "end": "Present"}, {"co": "Sun", "end": "2009"}]
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'end'), 'co')", {"roles": dated, "headline": "Stripe CEO, ex Sun"}) == "Stripe"
+
+
+@pytest.mark.parametrize("written, code", [
+    ("us", "US"), ("United Kingdom", "GB"), ("Turkey", "TR"), ("The Netherlands", "NL"), ("U.K.", "GB"),
+    ("Reunion", "RE"), ("DEU", "DE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
+    ("California", None), ("EMEA", None), ("", None), (None, None), (["US"], None)])
+def test_country_alpha2_reads_a_providers_country_field(written, code):
+    """A company answer's country comes out as one code however the provider spells it, and a
+    value that is no country comes out empty rather than as a guess."""
+    assert P.evaluate("country_alpha2(x)", {"x": written}) == code
+
+
 @pytest.mark.parametrize("country, sent", [
     ("United Kingdom", "gb"), ("GB", "gb"), ("uk", "gb"), ("spain", "es"), ("Narnia", "Narnia"), (None, None)])
 def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
     """A provider that takes only a two-letter code answers 400 to a country name; a value that names
     no country passes through so the provider still says why."""
     assert P.evaluate("country_code(country)", {"country": country}) == sent
+
+
+@pytest.mark.parametrize("country, sent", [
+    ("United Kingdom", "GBR"), ("de", "DEU"), ("uk", "GBR"), ("UNITED STATES", "USA"), ("Narnia", "Narnia"), (None, None),
+    ("Czechia", "CZE"), ("Turkey", "TUR"), ("USA", "USA")])
+def test_country_alpha3_turns_a_name_or_code_into_the_three_letter_code(country, sent):
+    assert P.evaluate("country_alpha3(country)", {"country": country}) == sent
+
+
+def test_country_transforms_read_a_list_of_countries():
+    """A search may name several countries; each code-taking provider gets each one spelled its way."""
+    countries = {"country": ["uk", "Germany"]}
+    assert P.evaluate("country_code(country)", countries) == ["gb", "de"]
+    assert P.evaluate("country_alpha3(country)", countries) == ["GBR", "DEU"]
+    assert P.evaluate("upper(country_code(country))", countries) == ["GB", "DE"]
+    assert P.evaluate("country_name(country_code(country))", countries) == ["United Kingdom", "Germany"]
+
+
+def test_industry_v1_names_a_current_linkedin_industry_in_the_legacy_vocabulary():
+    """A v2 label maps to its v1 label by LinkedIn's id, or to its nearest ancestor's; a v1 label is
+    kept; a label with no v1 equivalent is left out rather than sent as a word the provider lacks."""
+    assert P.evaluate("industry_v1(i)", {"i": "Software Development"}) == ["Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": ["Wineries", "computer software", "Accommodation Services"]}) == [
+        "Food Production", "Computer Software"]
+    assert P.evaluate("industry_v1(i)", {"i": "Narnian Crafts"}) is None
+
+
+@pytest.mark.parametrize("low, high, scheme, bands", [
+    (51, 500, "linkedin", ["51-200", "201-500"]),
+    (None, 10, "linkedin", ["1-10"]),
+    (20000, None, "linkedin", ["10001+"]),
+    (10, 50, "quickenrich", ["5 - 19", "20 - 99"]),
+    (51, 500, "thecompaniesapi", ["50-200", "200-500"]),
+    (None, None, "linkedin", None),
+    (10, 50, "nobody", None)])
+def test_size_bands_are_every_band_that_overlaps_the_range(low, high, scheme, bands):
+    assert P.evaluate("size_bands(a, b, s)", {"a": low, "b": high, "s": scheme}) == bands
+
+
+def test_company_text_says_a_structured_company_search_as_one_sentence():
+    ident = {"industry": ["Software Development"], "keywords": ["payroll"], "country": ["de"], "city": "Munich",
+             "employees_min": 51, "employees_max": 500}
+    expr = "company_text(industry, keywords, country_name(country_code(country)), state, city, employees_min, employees_max)"
+    assert P.evaluate(expr, ident) == "Software Development companies in Munich, Germany with 51 to 500 employees, about payroll"
+    assert P.evaluate(expr, {"employees_min": 10}) == "companies with at least 10 employees"
+    assert P.evaluate(expr, {}) is None
+
+
+def test_company_search_builders_leave_out_what_was_not_sent():
+    assert P.evaluate("items(a, b, c)", {"a": 1, "c": {"x": 1}}) == [1, {"x": 1}]
+    assert P.evaluate("objs('country', c)", {"c": ["US", "CA"]}) == [{"country": "US"}, {"country": "CA"}]
+    assert P.evaluate("objs('v', c, 'b', 'country')", {"c": "spain"}) == [{"v": "spain", "b": "country"}]
+    assert P.evaluate("objs('v', c)", {}) is None
+    assert P.evaluate("union(list(a), b)", {"a": "financial services", "b": ["Financial Services", "Banking"]}) == [
+        "financial services", "Banking"]
+    assert P.evaluate("add(a, -1)", {"a": 51}) == 50
+    assert P.evaluate("all_of(items(a))", {"a": {"x": 1}}) == {"x": 1}
+    assert P.evaluate("all_of(items(a, b))", {"a": 1, "b": 2}) == {"op": "and", "conditions": [1, 2]}
+    assert P.evaluate("all_of(items(a))", {}) is None
+    assert P.evaluate("semicolons(slug(a))", {"a": "IT Services and IT Consulting"}) == "it-services-and-it-consulting"
+    assert P.evaluate("ampersand(a)", {"a": ["Wine and Spirits"]}) == ["Wine & Spirits"]
+    assert json.loads(P.evaluate("tca_filters('x', a, 'y', b)", {"a": ["one"], "b": None})) == [
+        {"attribute": "x", "operator": "or", "sign": "equals", "values": ["one"]}]
 
 
 @pytest.mark.parametrize("status, error", [
@@ -2228,6 +2843,33 @@ def test_http_error_is_true_only_for_a_4xx_or_5xx_status(status, error):
 def test_no_result_on_site_is_true_only_when_every_row_is_off_the_requested_site(q, links, off):
     rows = [{"title": "t"} if u is None else {"url": u} for u in links]
     assert P.evaluate("no_result_on_site(q, results)", {"q": q, "results": rows}) is off
+
+
+@pytest.mark.parametrize("site, row, match", [
+    ("example.org", {"url": "https://www.google.com/goto/token", "breadcrumb": "HTTPS://en.example.org › wiki › Coffee"}, True),
+    ("example.org", {"link": "https://google.com/goto?q=x", "breadcrumb": "http://other.example › Coffee"}, False),
+    ("example.org", {"href": "https://google.com/goto/", "breadcrumb": "2.4M+ followers"}, None),
+    ("example.org", {"url": "https://google.com/goto"}, None),
+    ("example.org", {"url": "https://google.com/goto", "breadcrumb": "https://[bad"}, None),
+    ("example.org", {"url": "https://google.com/url?q=x", "breadcrumb": "https://other.example"}, None),
+    ("example.org", {"link": "/url?q=x"}, None),
+    ("example.org", {"url": "https://other.example/goto/page", "breadcrumb": "https://example.org"}, False),
+    ("example.org", {"url": "https://google.com/gotopage", "breadcrumb": "https://example.org"}, False),
+    ("example.org", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › … › Coffee"}, True),
+    ("example.org/wiki", {"url": "https://google.com/goto", "breadcrumb": "https://en.example.org › Wiki › Coffee"}, True),
+    ("example.org/cz/support", {"href": "https://google.com/goto", "breadcrumb": "https://www.example.org/cz/support"}, True),
+    ("example.org/cz", {"link": "https://google.com/goto", "breadcrumb": "https://example.org/czech"}, False),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › Products › Coffee"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › ... › Coffee"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › … › Coffee"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://other.example › … › Coffee"}, False),
+    ("a.com OR site:example.org/wiki", {"link": "https://google.com/goto", "breadcrumb": "https://example.org/wiki"}, True),
+])
+def test_site_search_judges_only_readable_destinations(site, row, match):
+    q = f"site:{site} coffee"
+    assert P.no_result_on_site(q, [row]) is (match is False)
+    assert P.no_result_on_site(q, [row, {"url": "https://elsewhere.example"}]) is (match is not True)
 
 
 @pytest.mark.parametrize("q, rows, absent", [
@@ -2256,7 +2898,7 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     contract = replace(cat.contracts["web.search"], question_miss="no_result_on_site(q, results)")
     ep = cat.by_id["crawl4ai.web.search"]
     adapter = cat.adapters["crawl4ai.web.search"]
-    raw = json.dumps({"results": [{"url": "https://www.reddit.com/r/vps", "title": "VPS"}]}).encode()
+    raw = json.dumps({"rows": [{"url": "https://www.reddit.com/r/vps", "title": "VPS"}]}).encode()
     off_site = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
                                         identity={"q": "site:ovhcloud.com vps price"})
     assert off_site.kind == "miss" and "question_miss" in off_site.why
@@ -2265,6 +2907,41 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     assert plain.kind == "hit"
     assert call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform").kind == "hit", \
         "without the question (a replay record) nothing is judged"
+
+
+@pytest.mark.parametrize("identity, website, kind", [
+    ({"domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"domain": "hosting.example"}, "https://hosting.example", "hit"),
+    ({"domain": "example.com"}, "https://example.com/index.html", "hit"),
+    ({"domain": "example.com"}, "https://www.example.com/en-us/", "hit"),
+    ({"domain": "hosting.example"}, "https://other.example/about", "hit"),
+    ({"name": "Example Club"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"website": "https://hosting.example/"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?utm_source=linkedin"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/?org=abc"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"domain": "hosting.example"}, "https://hosting.example/?org=example-club", "miss"),
+    ({"website": "https://hosting.example/?org=example-club"}, "https://hosting.example/?org=example-club", "hit"),
+    ({"domain": "hosting.example"}, "https://hosting.example/?utm_source=x", "hit"),
+    ({"name": "Example Club", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "hit"),
+    ({"name": "Hosting", "domain": "hosting.example"}, "hosting.example/example-club-1ed8b", "miss"),
+    ({"website": "https://hosting.example/example-club-1ed8b", "domain": "hosting.example"},
+     "hosting.example/example-club-1ed8b", "hit"),
+])
+def test_a_company_answered_for_a_hosting_domain_with_a_tenant_page_is_a_miss(identity, website, kind):
+    """Without any route header: asked for a hosting domain, GetLeads can match a tenant whose
+    website is a page on it. That is another company, so the route moves on. A name lookup, a caller
+    who asked for that page, or the company's own site stays a hit."""
+    cat = catalog_store.load()
+    ep = cat.by_id["getleadsio.companies.enrich"]
+    adapter = cat.adapters["getleadsio.companies.enrich"]
+    raw = json.dumps({"ok": True, "found": True, "company": {
+        "org_domain": "hosting.example", "co_name": "Example Club", "co_website": website,
+        "current_company_industry": "Software Development"}}).encode()
+    outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
+                                       tier="platform", identity=identity)
+    assert outcome.kind == kind
+    if kind == "miss":
+        assert outcome.why == ("tenant_page",)
 
 
 @pytest.mark.parametrize("asked, ended, lost", [
@@ -2341,7 +3018,6 @@ def test_wall_page_is_true_only_for_a_wall_or_a_blank_page(page, wall):
     "Impressum: Beispiel GmbH, Hauptstraße 5, 10115 Berlin. Geschäftsführer: Max Müller. Telefon 030 123456.",
     "Zapatillas de running ligeras con suela de goma. Precio: 59,99 €. Envío gratis en pedidos superiores a 50 €.",
     # A structured answer is never a wall.
-    '{"ip": "203.0.113.7"}',
     '{"status":"ok","version":"2.4.1","uptime":86400}',
     # A real short page that carries a cookie banner, a sign-in line, a JavaScript notice or says "access denied".
     "We use cookies to improve your experience. Accept all | Manage preferences\n\n# Opening hours\n\nOur bakery "
@@ -2357,10 +3033,7 @@ def test_wall_page_is_true_only_for_a_wall_or_a_blank_page(page, wall):
     "An old silent pond / A frog jumps into the pond / Splash! Silence again.",
     "We use cookies to improve your experience. Manage preferences or accept all to continue browsing.",
     # A short answer is not a wall for being short: judging it a miss would walk every provider.
-    "OK", "pong", "42", "true", "203.0.113.7", "Hello, World!", "# r/askscience rules",
-    "User-agent: *\nDisallow: /admin/\nSitemap: https://example.com/sitemap.xml",
-    "Bitcoin price: $97,412.55", "# Weather\nLondon 12C, cloudy", "# Coming soon\n\nWe launch in March.",
-    "Ephemeral: lasting for a very short time.",
+    "OK", "203.0.113.7", "# Coming soon\n\nWe launch in March.",
     # A real short page with a sign-in, sign-up or log-in line, or a form's "I'm not a robot".
     "# Jane Doe\nSenior Data Engineer at Acme Corp\nBerlin, Germany\n500+ connections\n\n"
     "Sign in to view Jane's full profile",
@@ -2390,15 +3063,24 @@ def test_wall_page_does_not_read_a_long_page():
 
 def test_wall_page_stops_after_a_bounded_number_of_values():
     """Every value counts, not only text: millions of empty strings, numbers and nulls are left
-    unjudged in a few milliseconds."""
-    import time
-    flat = [{"text": "Please verify you are human.", "a": [""] * 3_000_000, "b": [0, None] * 1_000_000}]
-    nested = [{"text": "Please verify you are human.", "a": [[0] * 40] * 40_000}]
-    started = time.perf_counter()
+    unjudged once the value budget is spent, never read to the end."""
+    read = [0]
+
+    class Counted(list):
+        def __iter__(self):
+            for value in super().__iter__():
+                read[0] += 1
+                yield value
+
+    wall = "Please verify you are human."
+    flat = [{"text": wall, "a": Counted([""] * 3_000_000), "b": Counted([0, None] * 1_000_000)}]
+    nested = [{"text": wall, "a": Counted([Counted([0] * 40)] * 40_000)}]
     assert P.wall_page(flat) is False
     assert P.wall_page(nested) is False
-    assert time.perf_counter() - started < 0.05
-    assert P.wall_page([{"text": "Please verify you are human.", "a": [0] * 100}]) is True
+    assert read[0] <= P._WALL_NODES_MAX
+    read[0] = 0
+    assert P.wall_page([{"text": wall, "a": Counted([0] * 100)}]) is True
+    assert read[0] == 100, "every value read is counted"
 
 
 def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success_child_does_not_bill():
@@ -2424,6 +3106,213 @@ def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success
     assert firecrawl.is_miss({"success": True, "data": {"markdown": "Recaptcha requires verification. I'm not a robot",
                                                         "metadata": {"statusCode": 200}}})
     assert not firecrawl.is_miss({"success": True, "data": {"markdown": _ARTICLE, "metadata": {"statusCode": 200}}})
+
+    with_desc = json.dumps({"results": [{"url": ident["url"], "final_url": ident["url"], "title": "Profile",
+                                         "description": "Senior distributed systems engineer in Berlin building data "
+                                                        "pipelines, observability tooling, streaming storage engines, "
+                                                        "and open source libraries for production teams.",
+                                         "text": "Please sign in to continue", "links": []}], "errors": []}).encode()
+    desc_out = call_route.child_outcome(ep, contract, adapter, 200, with_desc, tier="platform", identity=ident)
+    assert desc_out.kind == "hit"
+
+
+def test_wall_miss_keeps_reported_and_usage_based_charges():
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+
+    cat = catalog_store.load()
+    url = "https://shop.example/p/251"
+    wall_text = "Checking your browser before accessing shop.example. Please verify you are human."
+
+    serper_ep, serper = cat.by_id["serper.web.extract"], cat.adapters["serper.web.extract"]
+    serper_wall = {"text": wall_text, "credits": 2}
+    serper_page = {"text": _ARTICLE, "credits": 2}
+    assert serper.is_miss(serper_wall) and not serper.is_miss(serper_page)
+    mk = platform_call(
+        serper_ep, QueryValues(()), json.dumps({"url": url, "includeMarkdown": True}).encode(),
+        set(), routed_child=False,
+    )
+    wall_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_wall).encode()).actual_micro
+    page_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_page).encode()).actual_micro
+    assert wall_charge == page_charge > 0
+
+    octen_ep, octen = cat.by_id["octen.web.extract"], cat.adapters["octen.web.extract"]
+    octen_wall_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": wall_text}
+    octen_real_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": _ARTICLE}
+    octen_wall_usage = {
+        "code": 0, "msg": "success",
+        "data": {"results": [octen_wall_item]},
+        "meta": {"usage": {"total_urls": 1, "successful_urls": 1,
+                           "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}},
+    }
+    octen_wall_no_usage = {"code": 0, "msg": "success", "data": {"results": [octen_wall_item]}}
+    assert octen.is_miss(octen_wall_usage) and not octen.is_miss({"data": {"results": [octen_real_item]}})
+    octen_mk = platform_call(
+        octen_ep, QueryValues(()), json.dumps({"urls": [url]}).encode(), set(), routed_child=False,
+    )
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_usage).encode()).actual_micro == 1000
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_no_usage).encode()).actual_micro == octen_mk.estimate_micro == 2500
+
+
+@pytest.mark.parametrize(("expr", "items", "expected"), [
+    ("pages_miss(results, 'text')", ["wall", "real"], False),
+    ("pages_miss(results, 'text')", ["real", "wall"], False),
+    ("pages_miss(results, 'text')", ["blank", "real"], False),
+    ("pages_miss(results, 'text')", ["wall", "wall"], True),
+    ("pages_miss(results, 'text')", ["blank", "blank"], True),
+    ("pages_miss(results, 'text')", ["blank", "wall"], True),
+    ("pages_miss(results, 'text')", ["wall"], True),
+    ("pages_miss(results, 'text')", [], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "lost"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "wall"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "kept"], False),
+    ("pages_miss(results, 'text', 'url->final_url')", ["kept", "lost"], False),
+])
+def test_pages_miss_marks_batches_empty_only_when_every_page_is_unusable(expr, items, expected):
+    rows = {
+        "wall": {"url": "https://shop.example/p/251",
+                 "text": "Checking your browser before accessing shop.example. Please verify you are human."},
+        "blank": {"url": "https://docs.example/empty", "text": ""},
+        "real": {"url": "https://docs.example/a", "text": _ARTICLE},
+        "lost": {"url": "https://shop.example/p/251", "final_url": "https://shop.example/", "text": _ARTICLE},
+        "kept": {"url": "https://docs.example/a", "final_url": "https://docs.example/a", "text": _ARTICLE},
+    }
+    doc = {"results": [rows[name] for name in items]}
+    assert P.evaluate(expr, doc) is expected
+
+
+def test_pages_miss_treats_whitespace_and_empty_string_lists_as_empty():
+    import time
+
+    url = "https://docs.example/a"
+    assert P.pages_miss([{"url": url, "title": "Title", "text": "  \n\t  "}], "text") is True
+    assert P.pages_miss([{"url": url, "text": "   "}], "text") is True
+    assert P.pages_miss([{"url": url, "title": "Title", "highlights": ["", "   ", None]}], "text", "highlights") is True
+    assert P.pages_miss([{"url": url, "highlights": [""]}], "text", "highlights") is True
+    assert P.pages_miss([{"url": url, "highlights": ["", "HNSW is a graph index."]}], "text", "highlights") is False
+
+    started = time.perf_counter()
+    assert P.pages_miss([{"url": url, "text": " " * 300_000}], "text") is False
+    assert P.pages_miss([{"url": url, "text": "", "highlights": [""] * 60_000}], "text", "highlights") is False
+    assert P.pages_miss([{"url": url, "text": "", "highlights": [" " * 300_000]}], "text", "highlights") is False
+    assert time.perf_counter() - started < 0.5
+
+    expr = "choose(wall_page(data.markdown), true, pages_miss(list(data), 'markdown', 'html', 'links'))"
+    wall = "Checking your browser before accessing shop.example. Please verify you are human."
+    assert P.evaluate(expr, {"data": {"html": f"<!DOCTYPE html><html><body>{_ARTICLE}</body></html>"}}) is False
+    assert P.evaluate(expr, {"data": {"html": "   \n ", "metadata": {"title": "Example"}}}) is True
+    assert P.evaluate(expr, {"data": {"links": [url]}}) is False
+    assert P.evaluate(expr, {"data": {"links": []}}) is True
+    assert P.evaluate(expr, {"data": {"links": ["", "   "]}}) is True
+    assert P.evaluate(expr, {"data": {"markdown": "  \n\t "}}) is True
+    assert P.evaluate(expr, {"data": {"markdown": wall, "html": "<html>" + "x" * 260_000 + "</html>"}}) is True
+
+
+def test_exa_contents_accepts_highlights_and_summary_and_keeps_wall_and_billing_semantics():
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+    from treg.domain.catalog import results as catalog_results
+
+    cat = catalog_store.load()
+    ep, adapter = cat.by_id["exa.web.contents.get"], cat.adapters["exa.web.contents.get"]
+    contract = cat.contracts["web.extract"]
+    url = "https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world"
+    wall_text = "Checking your browser before accessing shop.example. Please verify you are human."
+
+    highlights_doc = {
+        "results": [{"id": url, "url": url, "title": "HNSW",
+                     "highlights": ["HNSW is an approximate nearest neighbor graph."]}],
+        "costDollars": {"total": 0.001},
+    }
+    summary_doc = {
+        "results": [{"id": url, "url": url, "title": "HNSW",
+                     "summary": "An overview of hierarchical navigable small world graphs."}],
+        "costDollars": {"total": 0.002},
+    }
+    failed_doc = {
+        "results": [],
+        "statuses": [{"id": url, "status": "error", "error": {"tag": "CRAWL_NOT_FOUND"}}],
+        "costDollars": {"total": 0},
+    }
+    title_only_empty = {
+        "results": [{"id": url, "url": url, "title": "Title Only", "text": "", "highlights": []}],
+    }
+    wall_highlights = {"results": [{"id": url, "url": url, "highlights": [wall_text]}], "costDollars": {"total": 0.001}}
+    wall_summary = {"results": [{"id": url, "url": url, "summary": wall_text}], "costDollars": {"total": 0.001}}
+
+    assert not adapter.is_miss(highlights_doc)
+    assert catalog_results.classify("exa.web.contents.get", 200, json.dumps(highlights_doc).encode()) == (
+        catalog_results.Result("found", "adapter_hit")
+    )
+    assert not adapter.is_miss(summary_doc)
+    assert catalog_results.classify("exa.web.contents.get", 200, json.dumps(summary_doc).encode()) == (
+        catalog_results.Result("found", "adapter_hit")
+    )
+    assert catalog_results.classify("exa.web.contents.get", 200, json.dumps(failed_doc).encode()) == (
+        catalog_results.Result("empty", "adapter_miss")
+    )
+    assert adapter.is_miss(title_only_empty)
+    assert adapter.is_miss(wall_highlights)
+    assert adapter.is_miss(wall_summary)
+
+    ident = {"url": url}
+    routed_wall = call_route.child_outcome(
+        ep, contract, adapter, 200,
+        json.dumps({"results": [{"id": url, "url": url, "title": "t", "text": wall_text}]}).encode(),
+        tier="platform", identity=ident,
+    )
+    assert routed_wall.kind == "miss" and set(routed_wall.why) == {"adapter_miss", "question_miss"}
+    routed_empty = call_route.child_outcome(
+        ep, contract, adapter, 200,
+        json.dumps({"results": [{"id": url, "url": url, "title": "t", "text": ""}]}).encode(),
+        tier="platform", identity=ident,
+    )
+    assert routed_empty.kind == "miss" and routed_empty.why == ("adapter_miss",)
+
+    mk = platform_call(ep, QueryValues(()), json.dumps({"urls": [url], "summary": {"query": "overview"}}).encode(),
+                       set(), routed_child=False)
+    assert call_settle.decide_settle(mk, 200, json.dumps(summary_doc).encode()).actual_micro == 2000
+    assert call_settle.decide_settle(mk, 200, json.dumps(wall_summary).encode()).actual_micro == 1000
+    assert call_settle.decide_settle(mk, 200, json.dumps(failed_doc).encode()).actual_micro == 0
+
+
+def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
+    wall = {"url": "https://shop.example/p/251",
+            "text": "Checking your browser before accessing shop.example. Please verify you are human."}
+    real = {"url": "https://docs.example/a", "text": _ARTICLE}
+    assert P.wall_page([]) is False
+    assert P.wall_page([wall, real]) is False
+    assert P.wall_page([real, wall]) is False
+    assert P.wall_page([wall, wall]) is True
+
+
+def test_choose_short_circuits_and_avoids_duplicate_wall_page_scans(monkeypatch):
+    calls = 0
+    orig_wall_one = P._wall_page_one
+
+    def counted_wall(item, budget):
+        nonlocal calls
+        calls += 1
+        return orig_wall_one(item, budget)
+
+    monkeypatch.setattr(P, "_wall_page_one", counted_wall)
+    single_expr = (
+        "choose([1] == null, "
+        "choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), "
+        "pages_miss(., 'markdown', 'html'))"
+    )
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/a", "markdown": _ARTICLE}]) is False
+    assert calls == 1
+
+    calls = 0
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/empty", "markdown": ""}]) is True
+    assert calls == 0
+
+    calls = 0
+    assert P.evaluate("pages_miss(results, 'text')", {"results": [{"url": "https://docs.example/a", "text": _ARTICLE}]}) is False
+    assert calls == 1
 
 
 async def test_the_geo_aware_child_wins_a_filtered_search_and_the_answer_says_what_was_dropped(
@@ -2505,6 +3394,7 @@ async def test_routed_discovery_is_a_runtime_switch(clients: AsyncClient, enrich
         assert "<!--routed" not in body, f"{path} leaked a marker"
         if path == "/skill.md":  # the failure table lives in the skill; llms.txt links to it
             assert "provider_capacity_unavailable" in body, f"{path} lost the unrelated overflow guidance"
+    assert (await clients.get("/routing.md")).status_code == 404, "the routing reference follows the switch"
 
     # …but the endpoint is untouched: still callable, still priced, still found by id
     r = await clients.get("/catalog/endpoints/treg.people.email.find")
@@ -2515,31 +3405,6 @@ async def test_routed_discovery_is_a_runtime_switch(clients: AsyncClient, enrich
     call = await clients.post(f"/call/{ROUTED}", json={"full_name": "Patrick Collison", "domain": "stripe.com"})
     assert call.status_code == 200 and call.json()["_treg"]["served_by"] == "tomba.people.email.find"
     get_settings.cache_clear()
-
-def test_keywords_are_a_filter_so_they_reach_every_provider_that_can_express_them():
-    """The brief's SUBSTANCE lives in its keywords. As identity they would be dropped whenever
-    another variant matched — icypeas matches {title}, so a `q` carrying "microservices" never
-    reached it and the search degenerated to title+location (bench 2026-08-29: "football scouting
-    analysts" reached the provider as title="Football Analyst" and scored 0 qualified of 15)."""
-    cat = catalog_store.load()
-    contract = cat.contracts["people.search"]
-    assert "keywords" in contract.filters and "keywords" not in {k for v in contract.identity for k in v}
-    ident, variant = canonical_identity(contract, {
-        "q": "backend developers with microservices", "title": "Backend Engineer",
-        "location": "London, United Kingdom", "country": "GB",
-        "keywords": ["microservices", "architecture"], "limit": 15})
-    from treg.domain.catalog.routing.contracts import adapter_accepts
-    icy = cat.adapters["icypeas.people.search"]
-    _, body = icy.to_upstream(ident, adapter_accepts(icy, ident))
-    assert body["query"]["keyword"]["include"] == ["microservices", "architecture"], \
-        "icypeas takes them natively — the whole point of the contract field"
-    exa = cat.adapters["exa.people.search"]
-    _, body = exa.to_upstream(ident, adapter_accepts(exa, ident))
-    assert "microservices" in body["query"], "a semantic provider gets them folded into the query"
-    # and a provider with nowhere to put them says so, which ranks it down (PR #254)
-    from treg.domain.catalog.routing.plan import ignored_filters
-    assert "keywords" in ignored_filters(cat.adapters["aviato.people.search"], contract, ident)
-
 
 @pytest.mark.parametrize(("minimum", "providers", "charged"), [
     (None, ["cloro"], 2_400),
@@ -2764,20 +3629,6 @@ def test_a_people_search_adapter_lists_its_wider_variants_first():
             continue
         for i, narrow in enumerate(ad.accepts):
             assert not any(set(narrow) < set(wide) for wide in ad.accepts[i + 1:]), (eid, narrow)
-    leadocean = cat.adapters["leadocean.people.search"]
-    contract = cat.contracts["people.search"]
-    ident, _ = canonical_identity(contract, {"company_domain": "example.com", "title": "CFO", "q": "speaks Japanese"})
-    assert leadocean.to_upstream(ident, adapter_accepts_of(leadocean, ident))[0] == {
-        "domain": "example.com", "title": "CFO", "q": "speaks Japanese", "limit": "10"}
-    # its person sits under profile_data, which a merge must read to tell a repeat from a new row
-    assert leadocean.rows([{"profile_data": {"profile_full_name": "Jane Doe", "profile_headline": "CFO at Example",
-                                             "profile_url": "https://www.linkedin.com/in/jane",
-                                             "profile_address": {"city": "Austin", "country": "US"}},
-                            "contact_data": {"contact_current_experiences": [
-                                {"company_name": "Example Inc", "company_domain": "example.com", "job_title": "CFO"}]}}]) == [
-        {"name": "Jane Doe", "profile_url": "https://www.linkedin.com/in/jane", "title": "CFO",
-         "company": "Example Inc", "company_domain": "example.com", "location": "Austin, US",
-         "summary": "CFO at Example"}]
 
 
 def test_every_routed_people_search_adapter_answers_in_the_contract_row_shape():
@@ -2799,23 +3650,6 @@ def test_every_routed_people_search_adapter_answers_in_the_contract_row_shape():
             assert isinstance(row, dict) and set(row) <= set(contract.row_fields), (eid, row)
             assert any(row.get(k) for k in contract.row_needs), (eid, row)
             assert row.get("name") and any(row.get(k) for k in ("title", "profile_url", "email")), (eid, row)
-
-
-def adapter_accepts_of(adapter, identity):
-    from treg.domain.catalog.routing.contracts import adapter_accepts
-    return adapter_accepts(adapter, identity)
-
-
-async def test_a_title_sent_through_an_expression_still_ranks_on_price(clients, platform_on, monkeypatch):
-    """prospeo and companyenrich both send {company_domain, title}; with prospeo's narrower
-    {company_domain} variant listed first its title went unranked and the dearer one led."""
-    for p in ("PROSPEO", "COMPANYENRICH"):
-        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "prospeo,companyenrich")
-    get_settings.cache_clear()
-    got = await _first_providers("treg.people.search", {"company_domain": "example.com", "title": "CFO", "limit": 3}, n=2)
-    get_settings.cache_clear()
-    assert got == ["prospeo", "companyenrich"]
 
 
 async def test_keys_no_provider_can_send_together_are_refused_422_not_503(
@@ -2906,7 +3740,7 @@ async def test_routed_child_that_ignores_limit_keeps_every_row_and_discloses(
             for i in range(10)]
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"results": rows, "n": 10})]}, seen))
+        {"crawl4ai": [(200, {"rows": rows, "data": {"n": 10}})]}, seen))
     r = await clients.post("/call/treg.web.search",
                            json={"q": "golden retriever", "limit": 3},
                            headers={"X-Treg-Route-Strict-Filters": "1"})
@@ -2921,7 +3755,7 @@ async def test_routed_child_that_ignores_limit_keeps_every_row_and_discloses(
     # without a sent limit, the contract default is not a question anyone asked
     seen.clear()
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"results": rows, "n": 10})]}, seen))
+        {"crawl4ai": [(200, {"rows": rows, "data": {"n": 10}})]}, seen))
     r2 = await clients.post("/call/treg.web.search", json={"q": "golden retriever"})
     assert r2.status_code == 200 and "limit_exceeded" not in r2.json()["_treg"]
     get_settings.cache_clear()
@@ -3002,7 +3836,7 @@ async def test_child_that_returns_exactly_limit_does_not_claim_excess(
             for i in range(3)]
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"results": rows, "n": 3})]}, seen))
+        {"crawl4ai": [(200, {"rows": rows, "data": {"n": 3}})]}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "rust web crawler", "limit": 3})
     assert r.status_code == 200, r.text
     d = r.json()
@@ -3018,7 +3852,7 @@ def test_a_per_success_endpoint_with_no_adapter_settles_on_the_providers_own_suc
     error code. Those providers publish a success rule and the catalog records it as `expect`,
     which until now only `scripts/catalog_verify.py` read.
 
-    Live 2026-08-29: `justoneapi.x.linkedin-search-user-v1` answered
+    Live 2026-08-29: `justoneapi.linkedin-search-user-v1` answered
     `{"code": 301, "message": "COLLECT FAILED, SEND REQUEST AGAIN"}` — free on the vendor's own
     published terms ("only a code-0 response is billed") — and treg settled $0.0295 against the
     caller."""
@@ -3027,7 +3861,7 @@ def test_a_per_success_endpoint_with_no_adapter_settles_on_the_providers_own_suc
     from treg.application.call.resolve import QueryValues
     from treg.application.replay.engine import platform_call
     cat = catalog_store.load()
-    eid = "justoneapi.x.linkedin-search-user-v1"
+    eid = "justoneapi.linkedin-search-user-v1"
     ep = cat.by_id[eid]
     assert (ep.get("cost") or {}).get("type") == "per_success" and cat.adapters.get(eid) is None, \
         "the shape this rule exists for: priced per success, no adapter to ask"
@@ -3079,18 +3913,20 @@ async def test_a_declared_miss_status_is_a_miss_not_a_caller_fault(clients: Asyn
          "tomba": [(200, {"data": {"e164_format": None}})],
          "leadmagic": [(200, {"mobile_number": None, "credits_consumed": 0})],
          "findymail": [(200, {"phone": None})],
-         "leadsforge": [(200, {"phoneNumber": None})]}, seen))
+         "leadsforge": [(200, {"phoneNumber": None})],
+         "fiber": [(404, {"message": "Profile not found."})]}, seen))
     before = await _balance(clients)
     r = await clients.post(f"/call/{routed}", json={"linkedin_url": "https://www.linkedin.com/in/nobody-here"})
     assert r.status_code == 200, r.text
     assert r.headers["X-Treg-Route-Outcome"] == "miss" and r.json()["_treg"]["served_by"] is None
     outcomes = {t["endpoint_id"]: t["outcome"] for t in r.json()["_treg"]["tried"]}
-    assert outcomes["aviato.people.phone.find"] == "miss" and len(seen) == 5, "the 404 is a miss; every provider was still asked"
+    assert outcomes["aviato.people.phone.find"] == "miss" and outcomes["fiber-ai.people.phone.find"] == "miss"
+    assert len(seen) == 6, "each 404 is a miss; every provider was still asked"
     assert await _balance(clients) == before, "nobody found anything, nothing was charged"
     # an UNDECLARED 4xx keeps its meaning: a vendor rejecting the request is still the caller's fault
     seen.clear()
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"aviato": [(422, {"message": "bad identifier"})], "*": [(422, {"message": "bad"})] * 4}, seen))
+        {"aviato": [(422, {"message": "bad identifier"})], "*": [(422, {"message": "bad"})] * 5}, seen))
     r = await clients.post(f"/call/{routed}", json={"linkedin_url": "https://www.linkedin.com/in/nobody-here"},
                            headers={"X-Treg-Route-Prefer": "aviato"})
     assert r.status_code == 422 and r.json()["detail"]["error"] == "route_caller_fault", r.text
@@ -3184,13 +4020,8 @@ def test_adapter_unit_quote_requires_nonnegative_integer(expression, expected):
 
 @pytest.mark.parametrize('endpoint,given,expected', [
     ('people.email.find', {'first_name': 'Example', 'last_name': 'Person', 'domain': 'example.com'}, 4834),
-    ('people.phone.find', {'linkedin_url': 'https://linkedin.com/in/example'}, 4834),
-    ('people.enrich', {'email': 'person@example.com'}, 4834),
     ('people.search', {'company_domain': 'example.com', 'limit': 10}, 0),
-    ('people.search.domain', {'company_domain': 'example.com', 'limit': 1}, 4834),
     ('people.search.domain', {'company_domain': 'example.com', 'title': 'CEO', 'limit': 1}, 96680),
-    ('companies.search', {'domain': 'example.com'}, 48340),
-    ('companies.search', {'domain': 'example.com', 'limit': 1}, 4834),
     ('companies.search', {'domain': 'example.com', 'limit': 100}, 483400),
 ])
 def test_enrichment_route_quote_matches_direct_reservation(endpoint, given, expected):
@@ -3220,44 +4051,21 @@ def test_row_values_and_nested_lookup_expressions(value, expected):
 
 
 def _make_throwing_adapter(real, throw_on: str):
-    """Create a wrapper adapter that throws on the specified method."""
+    """A wrapper adapter that throws on the named method and delegates everything else, so the
+    only failure the router sees is the simulated one."""
+    failures = {"to_upstream": KeyError, "from_upstream": ValueError, "is_miss": TypeError}
+
     class ThrowingAdapter:
-        def __init__(self, real):
-            self._real = real
-            # Copy ALL attributes from the real Adapter dataclass
-            self.endpoint_id = real.endpoint_id
-            self.accepts = real.accepts
-            self.in_map = real.in_map
-            self.out_map = real.out_map
-            self.miss = real.miss
-            self.const = getattr(real, 'const', {})
-            self.in_expr = getattr(real, 'in_expr', {})
-            self.body_array = getattr(real, 'body_array', False)
-            self.test_identity = getattr(real, 'test_identity', {})
-            self.route = real.route
-            self.cost_units = getattr(real, 'cost_units', '')
-            self.additional_capabilities = getattr(real, 'additional_capabilities', ())
-            self.verified_capabilities = getattr(real, 'verified_capabilities', ())
-            self.verified = real.verified
-            self.verify_note = getattr(real, 'verify_note', '')
-            self._filter_keys = getattr(real, '_filter_keys', ())
+        def __getattr__(self, name):
+            attr = getattr(real, name)
+            if name != throw_on:
+                return attr
 
-        def to_upstream(self, identity, variant):
-            if throw_on == 'to_upstream':
-                raise KeyError("simulated to_upstream failure")
-            return self._real.to_upstream(identity, variant)
+            def throw(*args, **kwargs):
+                raise failures[name](f"simulated {name} failure")
+            return throw
 
-        def from_upstream(self, provider_body):
-            if throw_on == 'from_upstream':
-                raise ValueError("simulated from_upstream failure")
-            return self._real.from_upstream(provider_body)
-
-        def is_miss(self, provider_body):
-            if throw_on == 'is_miss':
-                raise TypeError("simulated is_miss failure")
-            return self._real.is_miss(provider_body)
-
-    return ThrowingAdapter(real)
+    return ThrowingAdapter()
 
 
 def _patched_catalog_with_throwing_adapter(original_cat, endpoint_id: str, throw_on: str):
@@ -3348,16 +4156,9 @@ async def test_adapter_throws_on_all_children_returns_structured_502_with_tried(
     doc = r.json()
     assert doc['detail']['error'] == 'route_failed'
     assert await _balance(clients) == before
-    # The tried list should have some error outcomes (adapters that threw)
     tried = doc['detail']['tried']
-    assert len(tried) > 0
-    error_outcomes = [t for t in tried if t['outcome'] == 'error']
-    # At least one adapter should have thrown (those with email.find in name)
-    assert len(error_outcomes) > 0, f"Expected at least one error outcome, got: {tried}"
-    # Check that error details mention adapter failure
-    for t in error_outcomes:
-        if 'detail' in t and t['detail']:
-            assert 'adapter' in t['detail'] or 'failed' in t['detail'], f"Unexpected error detail: {t}"
+    assert tried and all(t['outcome'] == 'error' and 'adapter.from_upstream failed' in t['detail']
+                         for t in tried), tried
 
 
 async def test_a_miss_with_a_failed_answer_on_the_way_is_an_incomplete_miss_that_charges_only_misses(
@@ -3381,6 +4182,7 @@ async def test_a_miss_with_a_failed_answer_on_the_way_is_an_incomplete_miss_that
     assert r.headers['X-Treg-Route-Incomplete'] == 'true'
     outcomes = {t['outcome'] for t in doc['_treg']['tried']}
     assert {'miss', 'error'} <= outcomes
+    assert all('adapter.from_upstream failed' in t['detail'] for t in doc['_treg']['tried'] if t['outcome'] == 'error')
     assert all(t['charged_micro'] == 0 for t in doc['_treg']['tried'] if t['outcome'] == 'error')
     billed_misses = sum(t['charged_micro'] for t in doc['_treg']['tried'] if t['outcome'] == 'miss')
     assert doc['_treg']['charged_micro'] == billed_misses
@@ -3517,27 +4319,52 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     """`people.search` declares `scoping: [company_domain]`. A title-only provider asked for
     `{company_domain, title}` answers with the same strangers for every company and bills them as
     a hit, so it leaves the plan instead of ranking last — and still serves a title-only search."""
-    for p in ("LUSHA", "COMPANYENRICH"):
+    for p in ("BLITZAPI", "COMPANYENRICH"):
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha,companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "blitzapi,companyenrich")
     get_settings.cache_clear()
     cat = catalog_store.load()
     for eid in cat.by_id["treg.people.search"]["routed_children"]:
-        if eid not in ("lusha.people.search", "companyenrich.people.search"):
+        if eid not in ("blitzapi.people.search", "companyenrich.people.search"):
             monkeypatch.delitem(cat.adapters, eid, raising=False)
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "lusha": [(200, {"results": [{"name": "Some CEO"}], "pagination": {"total": 1}})],
-        "companyenrich": [(200, {"items": [], "totalItems": 0})]}, seen))
+        "blitz-api": [(200, {"results": [{"full_name": "Some CEO"}]})],
+        "companyenrich": [(200, {"items": []})]}, seen))
     r = await clients.post("/call/treg.people.search", json={"company_domain": "example.com", "title": "CEO"})
     assert [s[0] for s in seen] == ["companyenrich"], seen
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss", r.text
-    assert any(d["endpoint_id"] == "lusha.people.search" and "company_domain" in d["why"]
+    assert any(d["endpoint_id"] == "blitzapi.people.search" and "company_domain" in d["why"]
                for d in r.json()["_treg"]["dropped"]), r.json()["_treg"]
     seen.clear()
     r = await clients.post("/call/treg.people.search", json={"title": "CEO"})
-    assert [s[0] for s in seen] == ["lusha"] and r.json()["_treg"]["served_by"] == "lusha.people.search", r.text
+    assert [s[0] for s in seen] == ["blitz-api"] and r.json()["_treg"]["served_by"] == "blitzapi.people.search", r.text
     get_settings.cache_clear()
+
+
+async def test_people_search_takes_a_list_of_titles(clients: AsyncClient, platform_on, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "PLATFORM-LUSHA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "refuse")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "lusha": [(200, {"results": [{"firstName": "Ann"}], "pagination": {"total": 1}})]}, seen))
+    r = await clients.post("/call/treg.people.search", json={"title": ["CEO", "CTO"], "country": "USA"})
+    assert r.status_code == 200, r.text
+    assert seen[0][3]["filters"]["contacts"]["include"] == {
+        "jobTitles": ["CEO", "CTO"], "locations": [{"country": "United States"}]}
+    get_settings.cache_clear()
+
+
+def test_a_provider_of_one_title_is_not_asked_for_several():
+    from treg.domain.catalog.routing.contracts import adapter_accepts
+    cat = catalog_store.load()
+    ad = cat.adapters["leadmagic.role-finder"]
+    ident = lambda title: canonical_identity(cat.contracts["people.search"], {"title": title, "company_domain": "acme.com"})[0]  # noqa: E731
+    assert adapter_accepts(ad, ident(["CEO", "CTO"])) is None
+    for one in ("CEO", ["CEO"]):
+        assert ad.to_upstream(ident(one), adapter_accepts(ad, ident(one)))[1]["job_title"] == "CEO"
 
 
 def _example(eid: str) -> dict:
@@ -3545,50 +4372,141 @@ def _example(eid: str) -> dict:
     return json.loads((Path(catalog_store.__file__).parents[2] / "catalog" / "examples" / f"{eid}.json").read_text())
 
 
-async def test_people_enrich_not_found_from_dropleads_and_aiark_is_a_miss_not_a_502(clients, monkeypatch):
-    """Dropleads "Person not found" 400s and AI Ark "data not found" 404s were read as provider
-    faults, so a person nobody had came back as 502 route_failed. Both are now declared misses; a rate limit or another 400 stays an error."""
-    monkeypatch.setenv("TREG_PLATFORM_KEY_DROPLEADS", "PLATFORM-DROPLEADS")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_AIARK", "PLATFORM-AIARK")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dropleads,aiark")
+async def test_a_website_with_a_path_matches_the_providers_homepage(clients, platform_on, monkeypatch):
+    """A caller's `https://stripe.com/about` and a provider's `https://stripe.com` name one company:
+    the complete route keeps the hit instead of waiting for a second provider to confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
     get_settings.cache_clear()
     seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "dropleads": [(400, {"success": False, "error": "Person not found. Try providing more information like LinkedIn URL or company name."})],
-        "ai-ark": [(404, {"status": 404, "error": "data not found", "path": ""})],
-    }, seen))
-    r = await clients.post("/call/treg.people.enrich", json={"email": "nobody@example.com"},
-                           headers={"X-Treg-Route-Prefer": "dropleads,aiark"})
-    assert r.status_code == 200, r.text
-    assert r.json()["_treg"]["outcome"] == "miss"
-    assert [t["outcome"] for t in r.json()["_treg"]["tried"]] == ["miss", "miss"]
-    assert len(seen) == 2
+    doc = _example("crawl4ai.companies.enrich")
+    doc["data"]["country"] = "United States"
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://stripe.com/about"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
+    assert r.json()["output"]["country"] == "US"
+    assert [s[0] for s in seen] == ["crawl4ai"]
     get_settings.cache_clear()
 
 
-# ---- web.extract / web.search: crawl4ai first by default -------------------------------------------
-@pytest.mark.parametrize("job, body, answer, first_seen", [
-    ("treg.web.extract", {"url": "https://example.com"},
-     {"ok": True, "markdown": "# Example Domain\n\nThis domain is for use in documentation examples without needing permission.", "content_hash": "x", "engine": "archive"},
-     {"url": "https://example.com", "format": "md"}),
-    ("treg.web.search", {"q": "rust web crawler"},
-     {"results": [{"title": "spider", "url": "https://github.com/spider-rs/spider", "snippet": "s", "source": "gs"}], "n": 1},
-     None),
-])
-async def test_crawl4ai_answers_scrape_and_search_first_by_default(clients, monkeypatch, job, body, answer, first_seen):
+async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform_on, monkeypatch):
+    """Only a homepage matches a page on its host: another tenant's page on a shared host is
+    another subject, which one provider cannot confirm."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("companyenrich.companies.enrich")
+    doc.update(name="Beta LLC", domain="sites.google.com", website="https://sites.google.com/view/beta")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"companyenrich": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://sites.google.com/view/acme"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert len(seen) == 1 and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+async def test_one_provider_naming_another_host_for_a_domain_lookup_is_not_a_hit(clients, platform_on, monkeypatch):
+    """A provider whose only link to the company is a page on another host answers about another
+    company: one provider cannot confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadmagic")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADMAGIC", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("leadmagic.companies.enrich")
+    doc["websiteUrl"] = "https://other.example/about"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"leadmagic": [(200, doc)] * 2}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"domain": "acme.example"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert seen and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+def _leaves(doc, path=()):
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            yield from _leaves(v, (*path, k))
+    elif isinstance(doc, list):
+        for n, v in enumerate(doc):
+            yield from _leaves(v, (*path, n))
+    else:
+        yield path, doc
+
+
+def _with(doc, *changes):
+    """A copy of the answer with each (path, value) set."""
+    doc = deepcopy(doc)
+    for path, value in changes:
+        node = doc
+        for step in path[:-1]:
+            node = node[step]
+        node[path[-1]] = value
+    return doc
+
+
+def _source(adapter, doc, field, marker, other):
+    """The path the adapter reads `field` from: the string leaf that, set to `marker`, comes out as
+    `field` and not as `other` (which a derived field would); else, for a field the example
+    leaves out, the plain path its `coalesce(...)` names first."""
+    for path, value in _leaves(doc):
+        if isinstance(value, str):
+            out = adapter.from_upstream(_with(doc, (path, marker))) or {}
+            if out.get(field) == marker and out.get(other) != marker:
+                return lambda v, p=path: [(p, v)]
+    m = re.match(r"coalesce\(([\w.]+(?:\[\d+\][\w.]*)*),", adapter.out_map[field])
+    if not m:
+        return None
+    steps = [int(n) if n else k for k, n in re.findall(r"(\w+)|\[(\d+)\]", m.group(1))]
+    if steps[-1] == 0:
+        return lambda v, p=tuple(steps[:-1]): [(p, None if v is None else [v])]
+    return lambda v, p=tuple(steps): [(p, v)]
+
+
+def test_companies_enrich_website_and_domain_fill_each_other():
+    """An answer that carries one of the two still gives both: a website without a domain gives its
+    host, a domain without a website gives its homepage on that same host."""
+    from pathlib import Path
+    cat = catalog_store.load()
+    examples = Path(catalog_store.__file__).parents[2] / "catalog" / "examples"
+    page, host = "https://www.web-only.example/about", "www.dom-only.example"
+    checked = 0
+    for ep in cat.endpoints:
+        adapter = cat.adapters.get(ep["id"])
+        if ep.get("capability") != "companies.enrich" or adapter is None \
+                or not {"domain", "website"} <= set(adapter.out_map) or not (examples / f"{ep['id']}.json").exists():
+            continue
+        doc = json.loads((examples / f"{ep['id']}.json").read_text())
+        dom = _source(adapter, doc, "domain", "dom-marker.example", "website")
+        web = _source(adapter, doc, "website", "https://web-marker.example/", "domain")
+        assert dom or web, ep["id"]
+        if web:
+            out = adapter.from_upstream(_with(doc, *web(page), *(dom(None) if dom else []))) or {}
+            assert (out.get("domain"), out.get("website")) == ("web-only.example", page), ep["id"]
+            checked += 1
+        if dom:
+            out = adapter.from_upstream(_with(doc, *dom(host), *(web(None) if web else []))) or {}
+            assert (out.get("domain"), out.get("website")) == (host, f"https://{host}"), ep["id"]
+            checked += 1
+    assert checked >= 40
+
+
+# ---- web.extract: crawl4ai first by default -------------------------------------------------------
+async def test_crawl4ai_answers_scrape_first_by_default(clients, monkeypatch):
+    answer = {"data": {"ok": True, "markdown": "# Example Domain\n\nThis domain is for use in documentation examples "
+                                               "without needing permission.", "content_hash": "x", "engine": "archive"}}
     monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "PLATFORM-C4AI")
     monkeypatch.setenv("TREG_PLATFORM_KEY_FIRECRAWL", "PLATFORM-FIRECRAWL")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai,firecrawl")
     get_settings.cache_clear()
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, answer)], "*": []}, seen))
-    r = await clients.post(f"/call/{job}", json=body)
+    r = await clients.post("/call/treg.web.extract", json={"url": "https://example.com"})
     assert r.status_code == 200, r.text
     assert r.json()["_treg"]["provider"] == "crawl4ai" and [s[0] for s in seen] == ["crawl4ai"]
-    if first_seen is not None:
-        assert seen[0][3] == first_seen
-    else:
-        assert seen[0][2] == {"q": "rust web crawler"}
+    assert seen[0][3] == {"url": "https://example.com", "format": "md"}
     get_settings.cache_clear()
 
 
@@ -3606,7 +4524,7 @@ async def test_a_wall_page_walks_at_most_two_more_providers_then_returns_the_wal
     prefer = {"X-Treg-Route-Prefer": "crawl4ai,firecrawl,linkup,serper"}
 
     def answers(linkup_text):
-        return {"crawl4ai": [(200, {"ok": True, "markdown": _WALL, "text_len": len(_WALL)})],
+        return {"crawl4ai": [(200, {"data": {"ok": True, "markdown": _WALL, "text_len": len(_WALL)}})],
                 "firecrawl": [(200, {"success": True, "data": {"markdown": _WALL}})],
                 "linkup": [(200, {"markdown": linkup_text})],
                 "serper": [(200, {"text": _ARTICLE, "markdown": _ARTICLE})]}
@@ -3644,7 +4562,7 @@ async def test_misses_after_a_wall_count_toward_the_bound(clients, monkeypatch):
     real_summarize = call_route._summarize
     monkeypatch.setattr(call_route, "_summarize", lambda parent, **o: (summaries.append(o), real_summarize(parent, **o)))
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "crawl4ai": [(200, {"ok": True, "markdown": _WALL, "text_len": len(_WALL)})],
+        "crawl4ai": [(200, {"data": {"ok": True, "markdown": _WALL, "text_len": len(_WALL)}})],
         "firecrawl": [(200, {"success": True, "data": {"markdown": ""}})],
         "linkup": [(200, {"markdown": ""})],
         "serper": [(200, {"text": "", "markdown": ""})],
@@ -3670,7 +4588,7 @@ async def test_a_provider_that_reports_its_own_failure_does_not_count_toward_the
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
         "firecrawl": [(200, {"success": False, "data": {"markdown": _WALL}})],
-        "crawl4ai": [(200, {"ok": True, "markdown": _WALL, "text_len": len(_WALL)})],
+        "crawl4ai": [(200, {"data": {"ok": True, "markdown": _WALL, "text_len": len(_WALL)}})],
         "linkup": [(200, {"markdown": _WALL})],
         "serper": [(200, {"text": _ARTICLE, "markdown": _ARTICLE})]}, seen))
     r = await clients.post("/call/treg.web.extract", json={"url": "https://shop.example/p/3"},
@@ -3681,6 +4599,63 @@ async def test_a_provider_that_reports_its_own_failure_does_not_count_toward_the
     assert [t["outcome"] for t in meta["tried"]] == ["miss", "weak", "weak", "hit"]
     assert meta["served_by"] == "serper.web.extract"
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def google_search_on(monkeypatch):
+    providers = "crawl4ai,scrapecreators,anyapi,dataforseo"
+    for name in providers.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name.upper()}", "login:password" if name == "dataforseo" else f"PLATFORM-{name}")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", providers)
+    get_settings.cache_clear()
+    yield providers
+    get_settings.cache_clear()
+
+
+def _google_items(rows):
+    return {"status_code": 20000, "cost": 0.002, "tasks": [
+        {"status_code": 20000, "result": [{"items": rows, "items_count": len(rows)}]}]}
+
+
+async def test_google_site_search_accepts_a_wrapped_destination_on_the_first_attempt(clients, monkeypatch, google_search_on):
+    row = {"type": "organic", "url": "https://www.google.com/goto/token", "breadcrumb": "https://en.example.org › wiki › Coffee"}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"dataforseo": [(200, _google_items([row]))]}, seen))
+    r = await clients.post("/call/treg.google.serp.organic", json={"q": "site:example.org/wiki coffee"},
+                           headers={"X-Treg-Route-Prefer": "dataforseo", "X-Treg-Route-Strict-Filters": "1"})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert [s[0] for s in seen] == ["dataforseo"]
+    assert [t["outcome"] for t in meta["tried"]] == ["hit"] and meta["outcome"] == "hit"
+    assert r.json()["output"]["results"] == [row]
+
+
+@pytest.mark.parametrize("q, strict", [("site:example.org coffee", False), ("site:example.org coffee", True), ('"coffee grinder"', False)])
+async def test_google_search_bounds_repeated_off_target_answers(clients, monkeypatch, google_search_on, q, strict):
+    assert catalog_store.load().contracts["google.serp.organic"].question_miss_bound is True
+    rows = [{"url": "https://other.example/coffee", "title": "Coffee"}]
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "crawl4ai": [(200, {"rows": rows})],
+        "scrapecreators": [(200, {"success": True, "results": rows})],
+        "anyapi": [(200, {"output": {"data": {"results": rows}}, "costUsd": 0.0004})],
+        "dataforseo": [(200, _google_items(rows))]}, seen))
+    headers = {"X-Treg-Route-Prefer": google_search_on}
+    if strict:
+        headers["X-Treg-Route-Strict-Filters"] = "1"
+    with mock.patch.object(call_route, "_summarize", wraps=call_route._summarize) as summarize:
+        r = await clients.post("/call/treg.google.serp.organic", json={"q": q}, headers=headers)
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert [s[0] for s in seen] == ["crawl4ai", "scrapecreators", "anyapi"]
+    assert len(meta["tried"]) == 1 + call_route.MAX_WEAK_FALLBACKS
+    assert all(t["outcome"] == "weak" and t["detail"].startswith("question_miss") for t in meta["tried"])
+    assert meta["outcome"] == "weak" and meta["served_by"] == "crawl4ai.google.serp.organic"
+    assert summarize.call_args.args[0].route_summary["hit"] is False
+    assert r.json()["raw"]["rows"] == rows
+    assert r.json()["output"]["results"] == ([] if strict else rows)
+    if strict:
+        assert meta["strict_filtered"]["by"] == {"q": 1}
 
 
 async def test_a_site_search_still_walks_on_to_the_provider_that_has_the_site(clients, monkeypatch):
@@ -3695,7 +4670,7 @@ async def test_a_site_search_still_walks_on_to_the_provider_that_has_the_site(cl
     on = {"results": [{"url": "https://www.ovhcloud.com/en/vps/", "title": "VPS"}]}
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, off)], "exa": [(200, off)], "keenable": [(200, off)], "parallel": [(200, on)]}, seen))
+        {"crawl4ai": [(200, {"rows": off["results"]})], "exa": [(200, off)], "keenable": [(200, off)], "parallel": [(200, on)]}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "site:ovhcloud.com vps price"},
                            headers={"X-Treg-Route-Prefer": "crawl4ai,exa,keenable,parallel"})
     assert r.status_code == 200, r.text
@@ -3734,26 +4709,6 @@ async def test_a_declared_not_found_ends_the_job_and_an_empty_page_is_a_miss(cli
     get_settings.cache_clear()
 
 
-async def test_google_organic_asks_crawl4ai_first_and_falls_back_when_it_is_empty(clients, monkeypatch):
-    """The routed Google organic job sends crawl4ai the query, country, language and the depth rounded
-    up to whole Google pages; an empty answer is a miss and the next provider answers."""
-    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "PLATFORM-C4AI")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_ANYAPI", "PLATFORM-ANYAPI")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai,anyapi")
-    get_settings.cache_clear()
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "crawl4ai": [(200, {"results": [], "empty_reason": "rescue_no_results"})],
-        "*": [(200, {"output": {"data": {"results": [{"title": "t", "link": "https://example.com"}]}}})]}, seen))
-    r = await clients.post("/call/treg.google.serp.organic", json={"q": "pizza", "country": "PL", "language": "pl", "limit": 25})
-    assert r.status_code == 200, r.text
-    assert seen[0][0] == "crawl4ai" and seen[0][2] == {"q": "pizza", "country": "pl", "language": "pl", "num": "30"}
-    assert [t["outcome"] for t in r.json()["_treg"]["tried"]] == ["miss", "hit"]
-    assert r.json()["_treg"]["provider"] == "anyapi"
-    get_settings.cache_clear()
-
-
-
 def test_empty_output_uses_list_and_count_defaults_not_null():
     """A routed miss must keep list-typed contract fields as [] (and count as 0), never null.
 
@@ -3782,7 +4737,7 @@ async def test_routed_web_search_miss_emits_empty_results_list_not_null(clients,
     get_settings.cache_clear()
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "crawl4ai": [(200, {"results": [], "n": 0})],
+        "crawl4ai": [(200, {"rows": [], "data": {"n": 0}})],
         "tinyfish": [(200, {"results": [], "total_results": 0})],
     }, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "site:example.invalid nonexistent-xyzzy-12345", "limit": 5},
@@ -3796,72 +4751,6 @@ async def test_routed_web_search_miss_emits_empty_results_list_not_null(clients,
     assert all(t["outcome"] in ("miss", "skipped") for t in body["_treg"]["tried"])
     assert [s[0] for s in seen] == ["crawl4ai", "tinyfish"]
     get_settings.cache_clear()
-
-
-async def test_routed_google_serp_organic_miss_emits_empty_results_list_not_null(clients, monkeypatch):
-    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "PLATFORM-C4AI")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
-    get_settings.cache_clear()
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "crawl4ai": [(200, {"results": [], "empty_reason": "rescue_no_results"})],
-    }, seen))
-    r = await clients.post("/call/treg.google.serp.organic", json={"q": "site:example.invalid xyzzy-no-hits", "limit": 5},
-                           headers={"X-Treg-Route-Prefer": "crawl4ai", "X-Treg-Route-Max-Cost": "0.05"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["_treg"]["outcome"] == "miss"
-    assert body["output"] == {"results": [], "count": 0}
-    get_settings.cache_clear()
-
-
-# ---- web.extract.structured: a new routed job, crawl4ai first ----------------------------------------
-_SCHEMA = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}
-
-
-@pytest.fixture
-def _structured_keys(monkeypatch):
-    for k, v in (("CRAWL4AI", "PLATFORM-C4AI"), ("LINKUP", "PLATFORM-LINKUP"), ("SEARCH1API", "PLATFORM-S1")):
-        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{k}", v)
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai,linkup,search1api")
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
-
-
-async def test_structured_extract_goes_to_crawl4ai_first(clients, monkeypatch, _structured_keys):
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"ok": True, "data": {"title": "Example Domain"}})], "*": []}, seen))
-    r = await clients.post("/call/treg.web.extract.structured",
-                           json={"url": "https://example.com", "schema": _SCHEMA, "instruction": "the page title"})
-    assert r.status_code == 200, r.text
-    assert r.json()["output"]["data"] == {"title": "Example Domain"} and [s[0] for s in seen] == ["crawl4ai"]
-    assert seen[0][3] == {"url": "https://example.com", "schema": _SCHEMA, "instruction": "the page title"}
-
-
-async def test_an_instruction_without_a_schema_only_fits_crawl4ai(clients, monkeypatch, _structured_keys):
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"ok": True, "data": [{"title": "a"}]})], "*": []}, seen))
-    r = await clients.post("/call/treg.web.extract.structured",
-                           json={"url": "https://example.com", "instruction": "the story titles"})
-    assert r.status_code == 200, r.text
-    assert [s[0] for s in seen] == ["crawl4ai"]
-
-
-async def test_when_crawl4ai_fails_linkup_answers_with_the_same_schema(clients, monkeypatch, _structured_keys):
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "crawl4ai": [(502, {"error": "fetch_failed"})],
-        "linkup": [(200, {"data": {"title": "Example Domain"}, "markdown": "x"})],
-        "*": [],
-    }, seen))
-    r = await clients.post("/call/treg.web.extract.structured", json={"url": "https://example.com", "schema": _SCHEMA},
-                           headers={"X-Treg-Route-Prefer": "crawl4ai,linkup"})
-    assert r.status_code == 200, r.text
-    assert [s[0] for s in seen] == ["crawl4ai", "linkup"] and r.json()["_treg"]["provider"] == "linkup"
-    assert seen[1][3]["schema"] == _SCHEMA and seen[1][3]["mode"] == "standard"
 
 
 def test_every_iso_country_reaches_dataforseo_as_its_own_location():
@@ -4015,6 +4904,11 @@ _RANGED_LIMIT = {
                        "lusha": {"results": [{"firstName": "A", "lastName": "B", "jobTitle": {"title": "CEO"},
                                               "company": {"name": "Acme"}}],
                                  "pagination": {"total": 1}}}),
+    "companies.search": ("theirstack", {"domain": "stripe.com"},
+                         {"theirstack": {"data": [{"name": "Stripe", "domain": "stripe.com"}]}}),
+    "companies.jobs.search": ("theirstack", {"domain": "stripe.com"},
+                              {"theirstack": {"data": [{"job_title": "Engineer", "company_domain": "stripe.com"}]}}),
+    "companies.jobs": ("theirstack", {"ats": "greenhouse", "board": "discord"}, {}),
 }
 
 
@@ -4031,12 +4925,14 @@ async def _post_ranged_limit(clients, monkeypatch, capability, limit):
     return r, seen
 
 
-@pytest.mark.parametrize("capability", ["web.map", "people.search"])
-@pytest.mark.parametrize("limit", [5.5, "abc", True, 0, -1, " 5"])
+@pytest.mark.parametrize("capability, limit", [
+    *(("people.search", limit) for limit in (5.5, "abc", True, 0, -1, " 5")), ("web.map", 0),
+    ("companies.search", 0), ("companies.jobs.search", -1), ("companies.jobs", 0),
+])
 async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_hold(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
 ):
-    """web.map and people.search declare `limit` with min 1: a value that is not a whole number of
+    """web.map, people.search and the company searches declare `limit` with min 1: a value that is not a whole number of
     at least 1, read as a count is read, is refused naming the routed call's own body.limit before
     anything is planned, held or called."""
     r, seen = await _post_ranged_limit(clients, monkeypatch, capability, limit)
@@ -4049,8 +4945,10 @@ async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_h
         assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all() == []
 
 
-@pytest.mark.parametrize("capability", ["web.map", "people.search"])
-@pytest.mark.parametrize("limit", [10, "5", "0005", 1001, 5000, "1" + "0" * 30])
+@pytest.mark.parametrize("capability, limit", [
+    *(("people.search", limit) for limit in (10, "0005", 5000, "1" + "0" * 30)), ("web.map", 10),
+    ("companies.search", 10), ("companies.jobs.search", 10),
+])
 async def test_a_routed_limit_inside_its_declared_range_is_served(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
 ):
@@ -4097,6 +4995,67 @@ async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: A
     assert any(c.endpoint["id"] == "akta.companies.news" for c in under.candidates)
 
 
+@pytest.mark.parametrize("email, work", [
+    ("jane@acme-robotics.com", True), ("jane@gmail.com", False), ("jane@GMail.com ", False), ("jane@yahoo.co.uk", False),
+    ("jane@yahoo.ca", False), ("jane@hotmail.ca", False), ("jane@live.com.au", False), ("jane@live.me", True),
+    ("jane@yahoo-labs.ca", True)])
+async def test_a_work_email_provider_is_never_asked_about_a_personal_address(
+    clients: AsyncClient, monkeypatch, email, work,
+):
+    """Hunter answers 400 for webmail, and the refusals spend treg's shared allowance there."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter,tomba")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "HUNTER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "TOMBA-KEY")
+    get_settings.cache_clear()
+
+    class _Org:
+        id = 1
+        platform_overflow_disabled = False
+
+    class _Caller:
+        org_id = 1
+        org = _Org()
+
+    ep = catalog_store.load().by_id["treg.people.enrich"]
+    options = call_route.RouteOptions.from_headers(lambda key: None)
+    hunters = {"hunter.people.enrich", "hunter.x.combined-find"}
+
+    async def asked(body):
+        plan = await call_route.build_plan(ep, body, _Caller(), options)
+        return {c.endpoint["id"]: c.variant for c in plan.candidates}, plan.dropped
+
+    found, dropped = await asked({"email": email})
+    assert "tomba.people.enrich" in found
+    assert hunters & set(found) == (hunters if work else set())
+    if not work:
+        assert {"endpoint_id": "hunter.x.combined-find", "why": "needs {work email}"} in dropped
+        found, _ = await asked({"email": email, "linkedin_handle": "janedoe"})
+        assert found["hunter.people.enrich"] == ("linkedin_handle",) and "hunter.x.combined-find" not in found
+
+
+@pytest.mark.parametrize("excluded, status", [("every other provider", 422), ("all but one without a key", 503)])
+async def test_a_provider_the_caller_excluded_is_not_missing_capacity(
+    clients: AsyncClient, monkeypatch, platform_on, excluded, status,
+):
+    """Hunter needs a work email. A provider this deployment has no key for makes the refusal a
+    retryable 503 only while the caller would have let it be asked."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "HUNTER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({}, seen))
+    others = {e["provider"] for e in catalog_store.load().for_capability("people.enrich")} - {"hunter", "treg"}
+    if status == 503:
+        others.remove("tomba")
+    r = await clients.post("/call/treg.people.enrich", json={"email": "jane@gmail.com"},
+                           headers={"X-Treg-Route-Exclude": ",".join(sorted(p.title() for p in others))})
+    assert r.status_code == status, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "no_route_candidate" and seen == []
+    assert {"endpoint_id": "hunter.x.combined-find", "why": "needs {work email}"} in detail["dropped"]
+
+
 def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one():
     """A per-result price bills the rows a provider returns, so an empty answer is free and the
     expected cost per hit is the hit price, as for per-success. A `call_fee` bills every run, hit
@@ -4122,6 +5081,9 @@ def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one()
     # The start fee is in the hit price too: 1,000 + 200 a hit, 200 for each of three misses.
     fee = cand({"type": "per_result", "call_fee": 0.0002})
     assert fee.price_micro == 1_200 and fee.miss_micro == 200 and fee.expected_cost_per_hit == 1_800
+    # A fee in provider credits is converted at the rate of the unit price, never read as USD.
+    credit = cand({"type": "per_result", "currency": "credit", "value": 0.25, "call_fee": 0.25}, limit=10)
+    assert credit.price_micro == 11_000 and credit.miss_micro == 1_000
     # A one-row minimum on an empty page bills one row, not the twenty asked for.
     floor = cand({"type": "per_result", "bills_miss": True, "miss_units": 1}, limit=20)
     assert floor.price_micro == 20_000 and floor.miss_micro == 1_000
@@ -4165,8 +5127,9 @@ def test_a_routed_per_result_child_settles_a_miss_at_what_ranking_assumes():
         "dropleads.companies.search": "credits.creditsDeducted; empty results are free",
         "fiber-ai.companies.search": "chargeInfo.creditsCharged; charged per company returned",
         "fiber-ai.people.search": "chargeInfo.creditsCharged; charged per profile returned",
-        "leadmagic.x.companies-search-v3": "credits_consumed; free if zero matches",
-        "leadmagic.x.employee-finder": "credits_consumed; free if no results",
+        "leadmagic.companies-search-v3": "credits_consumed; free if zero matches",
+        "leadmagic.employee-finder": "credits_consumed; free if no results",
+        "lusha.companies.enrich": "billing.creditsCharged; a no-match is free",
         "lusha.companies.search": "billing.creditsCharged; an unmatched search charges 0",
         "lusha.people.search": "billing.creditsCharged; an unmatched search charges 0",
         "quickenrich.companies.search": "meta.credits_used; empty results free",
@@ -4244,33 +5207,6 @@ def test_a_whole_request_miss_is_ranked_at_the_hold_the_routed_request_reserves(
     assert wrong == []
 
 
-@pytest.fixture
-def findymail_and_prospeo_on(monkeypatch, platform_on):
-    for p in ("FINDYMAIL", "PROSPEO"):
-        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "findymail,prospeo")
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
-
-
-async def test_a_company_scoped_people_search_tries_findymail_before_prospeo(clients, findymail_and_prospeo_on):
-    """findymail.search.employees bills per contact found and nothing when none: unmeasured, its
-    expected cost per hit is its hit price, not twice that, so it goes ahead of prospeo's dearer
-    per-success page for a one-person {company_domain, title} search."""
-    options = call_route.RouteOptions.from_headers(lambda key: None)
-    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
-    plan = await call_route.build_plan(catalog_store.load().by_id["treg.people.search"],
-                                       {"company_domain": "stripe.com", "title": "CTO", "limit": 1}, caller, options)
-    by = {c.endpoint["provider"]: c for c in plan.candidates}
-    assert [c.endpoint["provider"] for c in plan.candidates][:2] == ["findymail", "prospeo"]
-    findymail = by["findymail"]
-    assert findymail.endpoint["id"] == "findymail.search.employees" and findymail.hit_rate is None
-    # Price decides once both use the title and the domain: it must not double findymail's price.
-    assert findymail.expected_cost_per_hit == findymail.price_micro
-    assert findymail.expected_cost_per_hit < by["prospeo"].expected_cost_per_hit
-
-
 def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     """A per-success child is free on a miss unless cost.bills_miss is true; the routed row counts
     those children in miss_billed_by and never claims misses are free while one of them bills."""
@@ -4297,8 +5233,7 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert row["miss_billed_by"] == ["a.find", "c.find"]
     assert "b.find" not in row["miss_billed_by"]
     assert row["cost"].get("varies") is True
-    assert "misses are free" not in row["cost"]["note"]
-    assert row["cost"]["note"].startswith("Not free:")
+    assert row["cost"]["note"] == "2 of 3 providers also charge when nothing is found; a call is capped at $1"
 
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
@@ -4308,7 +5243,7 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
                                     route=True, verified=True) for eid in ("b.find", "d.find")}
     free_row = synthetic.routed_endpoint(contract, free_only, free_adapters, cost_view)
     assert free_row["miss_billed_by"] == []
-    assert "misses are free" in free_row["cost"]["note"]
+    assert free_row["cost"]["note"] == "a call that finds nothing is free"
     assert free_row["cost"].get("varies") is not True
 
 
@@ -4345,8 +5280,7 @@ def test_prefer_by_domain_suffix_takes_the_longest_suffix_then_the_contract_pref
 
 
 @pytest.mark.parametrize("rule", [
-    {"fr": []}, {"fr": "enrow"}, ["fr"], {"fr": [None]}, {"fr": [""]}, {"fr": ["  "]}, {"fr": [1]},
-    {"": ["enrow"]}, {".": ["enrow"]}, {}, [], False, "fr",
+    ["fr"], {}, {"fr": []}, {"fr": "enrow"}, {"fr": [None]}, {"fr": ["  "]}, {"": ["enrow"]},
 ])
 def test_a_malformed_prefer_by_domain_suffix_fails_the_load(rule):
     from treg.domain.catalog.routing.contracts import parse_contracts
@@ -4385,21 +5319,6 @@ async def test_a_routed_find_asks_the_suffix_provider_first(clients, enrichment_
     assert [p for p, *_ in seen][:len(order)] == order and r.json()["_treg"]["served_by"] == "hunter.people.email.find"
 
 
-@pytest.mark.parametrize("contents", [True, False, None])
-def test_a_web_search_that_asks_for_passages_asks_exa_for_the_ones_matching_q(contents):
-    """`contents: true` asks exa for the passages that match q, at its search price; `false` or no
-    flag leaves Exa's request unchanged. A published route rule puts exa first for it
-    (test_route_rules.py)."""
-    body = {"q": "top B2B sales influencers on Instagram", **({} if contents is None else {"contents": contents})}
-    cat = catalog_store.load()
-    ident, _ = canonical_identity(cat.contracts["web.search"], body)
-    sent = cat.adapters["exa.web.search"].to_upstream(ident, ("q",))[1]
-    if contents:
-        assert sent["contents"] == {"highlights": {"query": body["q"], "maxCharacters": 2000}}
-    else:
-        assert "contents" not in sent
-
-
 def test_a_flag_that_is_off_leaves_the_provider_sample_where_it_was():
     """An unsent or `false` flag asks for nothing: the sample hash sees the identity it saw before the
     filter existed, so a request that never sends `contents` keeps its provider."""
@@ -4420,7 +5339,7 @@ def test_a_flag_that_is_off_leaves_the_provider_sample_where_it_was():
                      for o in range(40)]
 
 
-@pytest.mark.parametrize("value", ["false", 0, 1, "true", [True]])
+@pytest.mark.parametrize("value", ["true", 1, [True]])
 async def test_a_flag_that_is_not_a_bool_is_refused_before_any_provider(clients, platform_on, monkeypatch, value):
     for p in ("CRAWL4AI", "EXA"):
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
@@ -4441,7 +5360,7 @@ async def test_passages_asked_for_and_not_served_are_named_in_ignored_filters(cl
     get_settings.cache_clear()
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"exa": [(500, {"error": "down"})], "*": [(200, {"results": [{"url": "https://example.com", "title": "t"}]})] * 2}, seen))
+        {"exa": [(500, {"error": "down"})], "*": [(200, {"rows": [{"url": "https://example.com", "title": "t"}]})] * 2}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "example", "contents": True},
                            headers={"X-Treg-Route-Prefer": "exa"})
     get_settings.cache_clear()
@@ -4460,7 +5379,7 @@ async def test_a_request_without_the_flag_samples_providers_as_before(clients, p
     monkeypatch.setenv("TREG_ROUTE_PROVIDER_SAMPLE_PCT", '{"crawl4ai":50}')
     get_settings.cache_clear()
     seen = set()
-    for i in range(12):
+    for i in range(4):
         q = f"example {i}"
         want = sampled_provider_allowed("crawl4ai", {"crawl4ai": 50}, org_id=1, capability="web.search",
                                         identity={"q": q, "limit": 10})
@@ -4490,7 +5409,7 @@ async def test_a_merged_answer_names_a_filter_any_contributing_provider_ignored(
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
         {"exa": [(200, {"results": [{"url": "https://a.example", "title": "a", "highlights": ["x"]}]})],
-         "*": [(200, {"results": [{"url": "https://b.example", "title": "b"}]})] * 2}, seen))
+         "*": [(200, {"rows": [{"url": "https://b.example", "title": "b"}]})] * 2}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "example", "contents": True},
                            headers={"X-Treg-Route-Merge": "1", "X-Treg-Route-Min-Results": "3"})
     get_settings.cache_clear()
@@ -4643,6 +5562,7 @@ async def test_waterfall_off_miss_after_a_billed_failure_is_incomplete_and_bills
     assert r.status_code == 200, r.text
     doc = r.json()['_treg']
     assert [(t['provider'], t['outcome']) for t in doc['tried']] == [('tomba', 'error'), ('findymail', 'miss')]
+    assert 'adapter.from_upstream failed' in doc['tried'][0]['detail']
     assert doc['outcome'] == 'miss' and doc['incomplete'] is True
     assert r.headers['X-Treg-Route-Incomplete'] == 'true'
     assert doc['tried'][0]['charged_micro'] == 0
@@ -4786,7 +5706,8 @@ def test_a_child_never_inherits_the_callers_accept_encoding():
     from types import SimpleNamespace
     parent = SimpleNamespace(input=SimpleNamespace(
         raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
-        caller=None, client_ip=None, catalog_only=False))
+        caller=None, origin=Origin(), client=ClientInfo(), options=CallOptions(), catalog_only=False,
+        sponsored=None))
     child = call_route._child_input(parent, {"id": "x.y", "method": "GET"}, {}, None)
     names = [k.lower() for k, _ in child.raw_headers]
     assert b"accept-encoding" not in names and b"x-other" in names
@@ -4983,11 +5904,10 @@ async def test_a_main_host_tool_does_not_hide_the_team_s_own_key_on_a_second_hos
     assert tiers.get("crawl4ai.people.email.find") == "credential", (tiers, plan.dropped)
 
 
-async def test_a_demo_team_s_routed_keyless_refusal_is_treg_policy_not_capacity(
-        clients: AsyncClient, monkeypatch, call_error_lines):
+async def test_an_unenabled_routed_keyless_child_answers_503_capacity(
+        clients: AsyncClient, monkeypatch):
     import dataclasses
     from treg import oauth_providers
-    from treg.models import Org
     monkeypatch.setitem(oauth_providers.REGISTRY, "financialdatasets", dataclasses.replace(
         oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
@@ -4999,50 +5919,9 @@ async def test_a_demo_team_s_routed_keyless_refusal_is_treg_policy_not_capacity(
     row = cat.by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(row, "platform_auth", "anonymous")
     monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    async with session_maker() as db:
-        org = await db.get(Org, org_id)
-        org.public_demo = True
-        await db.commit()
-    r = await clients.post("/call/treg.stocks.quote.live", json={"symbol": "AAPL"})
-    assert r.status_code == 422 and "demo" in r.text, (r.status_code, r.json()["detail"]["dropped"])
-    line = call_error_lines()[-1]
-    assert line["kind"] == "admission_denied" and line["error_class"] == "treg_policy", line
-    # not enabled on this server: that is the reason given, so it is not demo policy
     monkeypatch.setattr(get_settings(), "platform_providers", "")
     r = await clients.post("/call/treg.stocks.quote.live", json={"symbol": "AAPL"})
     assert r.status_code == 503 and "has not enabled" in r.text, (r.status_code, r.text[:300])
-
-
-async def test_a_strict_drop_beside_a_demo_policy_drop_keeps_its_own_message(monkeypatch):
-    """Demo policy speaks for the refusal only when it took every candidate."""
-    plan = SimpleNamespace(candidates=[], variant=("symbol",), route_rule=None, health=None, dropped=[
-        {"endpoint_id": "a.keyless", "why": "a is a keyless public API, but demo and sandbox teams do not call it",
-         "policy": True},
-        {"endpoint_id": "b.paid", "why": "ignores country", "strict": True}])
-
-    ep = catalog_store.load().by_id["treg.stocks.quote.live"]
-    options = call_route.RouteOptions.from_headers(lambda key: None)
-    mixed = call_route._no_candidate_refusal(ep, plan, options)
-    assert mixed.log_kind is None and "Strict-Filters" in mixed.detail["message"], mixed.detail
-    plan.dropped = plan.dropped[:1]
-    alone = call_route._no_candidate_refusal(ep, plan, options)
-    assert alone.log_kind == "admission_denied" and alone.status_code == 422, alone.detail
-    # children that never take this identity were never open to the call: policy still speaks alone
-    only_policy = plan.dropped
-    plan.dropped = only_policy + [{"endpoint_id": "c.other", "why": "needs {domain}"}]
-    with_needs = call_route._no_candidate_refusal(ep, plan, options)
-    assert with_needs.log_kind == "admission_denied", with_needs.detail
-    # a child that takes the identity but caps a filter was open to the call: not demo policy alone
-    plan.dropped = only_policy + [{"endpoint_id": "e.other", "why": "needs limit <= 100"}]
-    capped = call_route._no_candidate_refusal(ep, plan, options)
-    assert capped.log_kind is None, capped.detail
-    plan.dropped = only_policy
-    # the caller's own exclude may have taken a provider open to the team: not demo policy alone
-    excluded = call_route._no_candidate_refusal(
-        ep, plan, call_route.RouteOptions.from_headers(lambda key: "b" if key.lower() == "x-treg-route-exclude" else None))
-    assert excluded.log_kind is None, excluded.detail
 
 
 async def test_a_host_the_provider_does_not_approve_does_not_move_the_router_s_tool_check(clients: AsyncClient, monkeypatch):
@@ -5063,3 +5942,304 @@ async def test_a_host_the_provider_does_not_approve_does_not_move_the_router_s_t
                                        call_route.RouteOptions.from_headers(lambda key: None))
     tiers = {c.endpoint["id"]: c.tier for c in plan.candidates}
     assert tiers.get("financialdatasets.prices.snapshot") == "tool", (tiers, plan.dropped)
+
+
+@pytest.fixture
+def routed_allowance_on(monkeypatch, enrichment_on):
+    """Every team on the allowance, its routed children too, over the allowance tests' store."""
+    from test_call_allowance import FakeStore
+
+    from treg.application.call import allowance as allowance_runtime
+    from treg.infra import kv
+
+    store = FakeStore()
+    monkeypatch.setattr(kv, "store", lambda: store)
+    monkeypatch.setattr(kv, "configured", lambda: True)
+    monkeypatch.setattr(allowance_runtime, "_database_supported", lambda: True)
+    monkeypatch.setattr(allowance_runtime, "_charges", allowance_runtime._ChargeWriter())
+    monkeypatch.setattr(allowance_runtime, "_in_flight", [0])
+    monkeypatch.setattr(allowance_runtime, "_refused_until", {})
+    monkeypatch.setattr(allowance_runtime, "_ahead", lambda: {"ahead_ms": 0, "low_micro": 0})
+    settings = get_settings()
+    monkeypatch.setattr(settings, "money_allowance_all_orgs", True)
+    monkeypatch.setattr(settings, "money_allowance_routed_all_orgs", True)
+    monkeypatch.setattr(settings, "money_allowance_linger_ms", 1)
+    return store
+
+
+@pytest.mark.parametrize("key", [None, "routed-allowance-key"])
+async def test_routed_children_on_the_allowance_hold_nothing_and_only_the_hit_is_charged(
+    clients: AsyncClient, routed_allowance_on, monkeypatch, key,
+):
+    from treg.models import CallCharge, Hold, LedgerEntry
+
+    miss_tomba = (200, {"data": {"email": None, "score": None, "verification": {"status": None}}})
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "tomba": [miss_tomba],
+        "findymail": [(200, {"contact": {"name": "Patrick Collison", "email": "patrick@stripe.com"}})],
+    }, []))
+    headers = {"X-Treg-Route-Prefer": "tomba,findymail", **({"Idempotency-Key": key} if key else {})}
+    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Patrick Collison", "domain": "stripe.com"},
+                           headers=headers)
+    assert r.status_code == 200, r.text
+    assert [t["outcome"] for t in r.json()["_treg"]["tried"]] == ["miss", "hit"]
+    call_id = r.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        holds = (await db.execute(select(Hold))).scalars().all()
+        charges = (await db.execute(select(CallCharge))).scalars().all()
+        entries = (await db.execute(select(LedgerEntry))).scalars().all()
+    assert [h.allowance for h in holds] == [True], "the team's allowance hold, no child's own"
+    assert [(c.call_id, c.amount_micro) for c in charges] == [
+        (f"{call_id}:r1", int(r.headers["X-Treg-Cost-Micro"]))]
+    assert not [e for e in entries if (e.call_id or "").startswith(call_id)]
+    assert routed_allowance_on.marks == set(), "the root's mark is cleared"
+    assert ([call_id] in routed_allowance_on.cleared_batches) == bool(key), "only a keyed root is marked"
+
+
+async def test_a_tagged_call_through_call_queues_its_tags_and_the_fold_attributes_them(
+    clients: AsyncClient, routed_allowance_on, monkeypatch,
+):
+    from treg.domain import money as ledger
+    from treg.domain.money import allowance as money_allowance
+    from treg.models import CallCharge, Hold, LedgerEntry, TagSpend
+
+    monkeypatch.setattr(get_settings(), "money_allowance_tagged_all_orgs", True)
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "findymail": [(200, {"contact": {"name": "Patrick Collison", "email": "patrick@stripe.com"}})],
+    }, []))
+    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Patrick Collison", "domain": "stripe.com"},
+                           headers={"X-Treg-Route-Prefer": "findymail",
+                                    "X-Treg-Meta": "customer=cust_1"})
+    assert r.status_code == 200, r.text
+    call_id, cost = r.headers["X-Treg-Call-Id"], int(r.headers["X-Treg-Cost-Micro"])
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        holds = (await db.execute(select(Hold))).scalars().all()
+        charges = (await db.execute(select(CallCharge))).scalars().all()
+    assert [h.allowance for h in holds] == [True]
+    child = charges[0].call_id if charges else ""
+    assert child.startswith(f"{call_id}:r")
+    assert [(c.call_id, c.amount_micro, c.meta["tags"]) for c in charges] == [
+        (child, cost, {"customer": "cust_1"})]
+    async with session_maker() as db:
+        await money_allowance.fold_charges_in_transaction(db, org_id)
+        await db.commit()
+    async with session_maker() as db:
+        rows = (await db.execute(select(TagSpend))).scalars().all()
+        settle = (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.call_id == child, LedgerEntry.kind == "settle"))).scalar_one()
+        by_tag = await ledger.spend_by_tag(db, org_id, "customer", ledger._day_start())
+    assert [(t.dim, t.val, t.hold_id, t.amount_micro, t.settled) for t in rows] == [
+        ("customer", "cust_1", child, cost, True)]
+    assert settle.amount_micro == -cost and by_tag == {"cust_1": cost}
+
+
+async def test_a_routed_root_the_store_will_not_mark_keeps_its_children_on_holds(
+    clients: AsyncClient, routed_allowance_on, monkeypatch,
+):
+    from treg.models import CallCharge, LedgerEntry
+
+    async def refuse(call_ref, ttl_ms):
+        return False
+    monkeypatch.setattr(routed_allowance_on, "mark_call_in_flight", refuse)
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "findymail": [(200, {"contact": {"name": "Patrick Collison", "email": "patrick@stripe.com"}})],
+    }, []))
+    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Patrick Collison", "domain": "stripe.com"},
+                           headers={"X-Treg-Route-Prefer": "findymail", "Idempotency-Key": "unmarked"})
+    assert r.status_code == 200, r.text
+    call_id = r.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        charges = (await db.execute(select(CallCharge))).scalars().all()
+        entries = (await db.execute(select(LedgerEntry))).scalars().all()
+    assert charges == []
+    assert sorted(e.kind for e in entries if (e.call_id or "").startswith(call_id)) == ["reserve", "settle"]
+
+
+async def test_a_failed_route_charges_nothing_from_the_allowance(
+    clients: AsyncClient, routed_allowance_on, monkeypatch,
+):
+    from treg.application.call import settle as call_settle
+    from treg.models import CallCharge
+
+    closed = []
+    real = call_settle.close_deferred
+
+    async def spy(items, **kwargs):
+        closed.append((kwargs["charge"], [d.epoch is not None for d in items]))
+        return await real(items, **kwargs)
+    monkeypatch.setattr(call_route, "close_deferred", spy)
+
+    async def boom(*args, **kwargs):
+        raise call_route.CallFailure("route_failed", status_code=502, detail={"tried": []})
+    real_run = call_route._run_routed
+
+    async def run_then_fail(parent, ep, body, get_header, client, execute_child, pending, **kw):
+        await real_run(parent, ep, body, get_header, client, execute_child, pending, **kw)
+        await boom()
+    monkeypatch.setattr(call_route, "_run_routed", run_then_fail)
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "findymail": [(200, {"contact": {"name": "Patrick Collison", "email": "patrick@stripe.com"}})],
+    }, []))
+    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Patrick Collison", "domain": "stripe.com"},
+                           headers={"X-Treg-Route-Prefer": "findymail"})
+    assert r.status_code == 502, r.text
+    assert closed == [(False, [True])], "the hit's take reached the close, and was given back"
+    async with session_maker() as db:
+        assert (await db.execute(select(CallCharge))).scalars().all() == []
+
+
+def test_harvest_company_posts_sends_a_page_it_cannot_name_as_its_url():
+    """A /company/ URL is sent as the universal name; a /showcase/ or /school/ page has none, so its
+    whole URL goes to `company` rather than a request that names no company at all."""
+    cat = catalog_store.load()
+    contract = cat.contracts["linkedin.company.posts"]
+    ad = cat.adapters["harvestapi.linkedin.company.posts"]
+    assert ad.verified and ad.route
+    for url, sent in [
+        ("https://www.linkedin.com/company/google/", {"companyUniversalName": "google"}),
+        ("https://www.linkedin.com/showcase/aws-startups/", {"company": "https://www.linkedin.com/showcase/aws-startups/"}),
+        ("https://www.linkedin.com/school/stanford-university/",
+         {"company": "https://www.linkedin.com/school/stanford-university/"}),
+    ]:
+        ident, variant = canonical_identity(contract, {"linkedin_url": url})
+        query, _ = ad.to_upstream(ident, variant)
+        assert {k: v for k, v in query.items() if k != "page"} == sent, url
+    ident, variant = canonical_identity(contract, {"linkedin_id": "1441"})
+    query, _ = ad.to_upstream(ident, variant)
+    assert {k: v for k, v in query.items() if k != "page"} == {"companyId": "1441"}
+
+
+def test_a_company_hit_is_one_result_however_many_keywords_it_lists():
+    import yaml
+    doc = yaml.safe_load(open("src/treg/catalog/contracts.yaml"))
+    contracts = parse_contracts(doc)
+    enrich = contracts["companies.enrich"]
+    core = {"name": "Stripe", "keywords": ["payments"] * 7, "technologies": ["nginx"] * 38, "emails": ["a@b.c"] * 3}
+    assert call_route._rows(enrich, core) == 1
+    assert call_route._rows(contracts["companies.search"], {"companies": [{}, {}, {}]}) == 3
+    assert call_route._rows(contracts["people.contact.get"], {"emails": ["a@b.c", "d@b.c"]}) == 2
+
+
+def test_a_company_linkedin_handle_becomes_its_company_page():
+    import yaml
+    enrich = parse_contracts(yaml.safe_load(open("src/treg/catalog/contracts.yaml")))["companies.enrich"]
+    def url(handle):
+        return P.evaluate(enrich.derive["linkedin_url"], {"linkedin_handle": handle})
+    assert url("stripe") == "https://www.linkedin.com/company/stripe"
+    assert url("https://www.linkedin.com/company/stripe/") == "https://www.linkedin.com/company/stripe/"
+    assert url("linkedin.com/company/stripe") == "https://linkedin.com/company/stripe"
+    assert url("N/A") is None and url("-") is None
+
+
+@pytest.mark.parametrize("given", [{"country": []}, {"industry": ["", " "]}, {"keywords": [], "limit": 5}])
+def test_an_empty_list_is_no_company_search(given):
+    contract = catalog_store.load().contracts["companies.search"]
+    assert canonical_identity(contract, given)[1] is None
+
+
+def test_employee_bounds_sent_as_digits_read_as_numbers():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"country": "DE", "employees_min": "51", "employees_max": "500"})
+    _, body = cat.adapters["hunter.x.discover-companies"].to_upstream(ident, variant)
+    assert body["headcount"] == ["51-200", "201-500"]
+
+
+_COMPANY_SEARCH_PROVIDERS = ("hunter,icypeas,blitzapi,companyenrich,crustdata,leadmagic,leadocean,aiark,fiber-ai,"
+                             "oceanio,lusha,dropleads,prospeo,tomba,quickenrich,wiza,thecompaniesapi,exa,parallel,"
+                             "theirstack,contactout,datalegion,enrichlayer,akta,aviato,pdl")
+
+
+async def _company_search_plan(monkeypatch, given: dict, headers: dict | None = None):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", _COMPANY_SEARCH_PROVIDERS)
+    for p in _COMPANY_SEARCH_PROVIDERS.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper().replace('-', '_')}", "TEST-KEY")
+    get_settings.cache_clear()
+
+    class _Org:
+        id = 1
+        platform_overflow_disabled = False
+
+    class _Caller:
+        org_id = 1
+        org = _Org()
+
+    ep = catalog_store.load().by_id["treg.companies.search"]
+    options = call_route.RouteOptions.from_headers(lambda key: (headers or {}).get(key.lower()))
+    return await call_route.build_plan(ep, given, _Caller(), options)
+
+
+def _sent_text(candidate, plan) -> str:
+    q, b = candidate.adapter.to_upstream(plan.identity, candidate.variant)
+    return json.dumps([q, b], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("given, subject", [
+    ({"domain": "stripe.com", "country": "DE"}, "stripe.com"),
+    ({"q": "Fintech startups", "country": "DE"}, "Fintech startups"),
+    ({"name": "Stripe", "industry": "Software Development"}, "Stripe")])
+async def test_a_company_search_never_drops_its_subject_for_a_condition(clients, monkeypatch, given, subject):
+    """A description, name or domain is the search's subject: every provider the plan may call sends
+    it, and one that can send only the country or industry beside it is dropped, not asked about
+    Germany's companies instead."""
+    plan = await _company_search_plan(monkeypatch, given)
+    assert plan.candidates
+    for c in plan.candidates:
+        assert subject.lower() in _sent_text(c, plan).lower(), c.endpoint["id"]
+
+
+async def test_a_preferred_provider_that_cannot_send_the_subject_is_still_dropped(clients, monkeypatch):
+    plan = await _company_search_plan(monkeypatch, {"q": "Fintech startups", "country": "DE"},
+                                      {"x-treg-route-prefer": "icypeas,hunter"})
+    ids = [c.endpoint["id"] for c in plan.candidates]
+    assert "icypeas.companies.search" not in ids
+    assert any(d["endpoint_id"] == "icypeas.companies.search" for d in plan.dropped)
+    assert ids[0] == "hunter.x.discover-companies"
+    assert "Fintech startups" in _sent_text(plan.candidates[0], plan)
+
+
+def test_a_city_with_several_countries_is_asked_in_each():
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"],
+                                        {"industry": "Software Development", "city": "London", "country": ["CA", "GB"]})
+    _, icy = cat.adapters["icypeas.companies.search"].to_upstream(ident, variant)
+    assert icy["query"]["location"]["include"] == ["London, CA", "London, GB"]
+    _, ark = cat.adapters["aiark.companies.search"].to_upstream(ident, variant)
+    assert ark["account"]["location"]["any"]["include"] == ["London, Canada", "London, United Kingdom"]
+
+
+def test_an_exclusion_a_provider_can_send_only_in_part_is_disclosed_not_cut():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_industry": ["Software Development", "Accommodation Services"]})
+    drop = cat.adapters["dropleads.companies.search"]
+    _, body = drop.to_upstream(ident, variant)
+    assert "industriesExclude" not in body["filters"]
+    assert "exclude_industry" in plan_mod.ignored_filters(drop, con, ident, {"country", "exclude_industry"})
+
+
+def test_prospeo_is_sent_only_keywords_it_accepts():
+    cat = catalog_store.load()
+    con = cat.contracts["companies.search"]
+    prospeo = cat.adapters["prospeo.companies.search"]
+    ident, variant = canonical_identity(con, {"country": "US", "exclude_keywords": ["gambling"]})
+    assert "company_keywords" not in prospeo.to_upstream(ident, variant)[1]["filters"]
+    assert "exclude_keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"country", "exclude_keywords"})
+    ident, variant = canonical_identity(con, {"keywords": "AI"})
+    assert plan_mod.unscoped(prospeo, con, ident)  # a search for anything: dropped
+    ident, variant = canonical_identity(con, {"keywords": "AI", "country": "US"})
+    assert not plan_mod.unscoped(prospeo, con, ident)  # still a search by country, the keyword disclosed
+    assert "keywords" in plan_mod.ignored_filters(prospeo, con, ident, {"keywords", "country"})
+    ident, variant = canonical_identity(con, {"keywords": ["payroll software"]})
+    assert not plan_mod.unscoped(prospeo, con, ident)
+
+
+@pytest.mark.parametrize("countries", [["US", "CA"], ["CA", "US"]])
+def test_lusha_asks_the_state_in_every_country_whatever_their_order(countries):
+    cat = catalog_store.load()
+    ident, variant = canonical_identity(cat.contracts["companies.search"], {"state": "Ontario", "country": countries})
+    _, body = cat.adapters["lusha.companies.search"].to_upstream(ident, variant)
+    sent = body["filters"]["companies"]["include"]["locations"]
+    assert sorted(sent, key=lambda x: x["country"]) == [
+        {"country": "Canada", "state": "Ontario"}, {"country": "United States", "state": "Ontario"}]

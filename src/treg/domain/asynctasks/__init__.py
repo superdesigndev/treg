@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shlex
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -56,7 +57,31 @@ def extract_submission(descriptor: dict, response: object) -> Submission:
     return Submission(task_id=str(task_id), poll_url=poll_url)
 
 
+def answered_on_submission(descriptor: dict | None, document: object) -> str | None:
+    """The submission's own status word when it is the whole answer and the provider started no
+    job (`answered_on_submission: {path, in}`): Apollo's phone lookup answers `not_attempted` or
+    `skipped` beside a `request_id_str` that names nothing to poll. None for any other answer."""
+    rule = (descriptor or {}).get("answered_on_submission") or {}
+    if not rule:
+        return None
+    value = json_path(document, str(rule.get("path") or ""))
+    if value is None or str(value) not in {str(item) for item in rule.get("in", [])}:
+        return None
+    return str(value)
+
+
+def terminal_status(descriptor: dict, document: object) -> str:
+    """The status word a terminal look reports: the answered submission's own word, else the value
+    at the descriptor's `status.path`."""
+    answered = answered_on_submission(descriptor, document)
+    if answered is not None:
+        return answered
+    return str(json_path(document, str((descriptor.get("status") or {}).get("path") or "")))
+
+
 def classify_terminal(descriptor: dict, response: object) -> str:
+    if answered_on_submission(descriptor, response) is not None:
+        return "success"
     status_rule = descriptor.get("status") or {}
     value = json_path(response, str(status_rule.get("path") or ""))
     if value is None:
@@ -79,9 +104,12 @@ def is_pending_response(descriptor: dict, status_code: int, response: object) ->
 
 def finished_on_submission(descriptor: dict | None, document: object) -> bool:
     """The submission already carries the finished answer: the descriptor allows it
-    (`terminal_on_submission`) and the submission's own status is a success word. Such a call is
-    ordinary: settled on the response, no wait, no poll, no pending task."""
+    (`terminal_on_submission`) and the submission's own status is a success word, or the provider
+    started no job (`answered_on_submission`). Such a call is ordinary: settled on the response, no
+    wait, no poll, no pending task."""
     descriptor = descriptor or {}
+    if answered_on_submission(descriptor, document) is not None:
+        return True
     return (descriptor.get("terminal_on_submission") is True
             and classify_terminal(descriptor, document) == "success")
 
@@ -112,6 +140,25 @@ def artifact(descriptor: dict, terminal: object) -> dict:
         view["fetch"] = {"endpoint": str(rule["fetch"]), "name": str(fetch_rule["name"]),
                          "value": str(value)}
     return view
+
+
+def poll_inputs(param: dict, task_id: object) -> tuple[tuple[tuple[str, str], ...], dict | None]:
+    """Where a static poll carries the task id: (query items, JSON body). A body id is the whole
+    JSON object a POST poll sends (Icypeas reads a search by `{"id": ...}`); a path or query id
+    rides as a query item, and the call path fills a path parameter from it."""
+    name, value = str(param.get("name") or ""), str(task_id)
+    if param.get("in") == "body":
+        return (), {name: value}
+    return ((name, value),), None
+
+
+def poll_command(endpoint: str, param: dict, task_id: object) -> str:
+    """The `treg call` line that polls a task by hand, shell-safe like `fetch_command`."""
+    query, body = poll_inputs(param, task_id)
+    if body is not None:
+        return f"treg call {shlex.quote(endpoint)} --data {shlex.quote(json.dumps(body))}"
+    name, value = query[0]
+    return f"treg call {shlex.quote(endpoint)} -p {shlex.quote(name + '=' + value)}"
 
 
 def fetch_command(fetch: dict) -> str:

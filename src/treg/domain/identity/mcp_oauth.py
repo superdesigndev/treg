@@ -62,13 +62,32 @@ M365_CLIENT_ID = "treg-m365-copilot"
 M365_REDIRECT_URI = "https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect"
 
 
+# The vendor console (a separate service where API vendors apply to be listed): a first-party
+# CONFIDENTIAL client that only learns who signed in. Its token has its own resource and scope, is
+# accepted only by `GET /vendor-console/me`, and comes without a refresh token, because the console
+# reads the identity once and keeps its own session.
+VENDOR_CONSOLE_CLIENT_ID = "treg-vendor-console"
+VENDOR_CONSOLE_SCOPE = "treg:identity"
+
+
 def client_secret_matches(client_id: str, presented: str) -> bool | None:
     """None when `client_id` is a public client (PKCE alone binds its code); otherwise whether the
     presented secret is that confidential client's."""
-    if client_id != M365_CLIENT_ID:
+    if client_id == M365_CLIENT_ID:
+        expected = get_settings().m365_client_secret
+    elif client_id == VENDOR_CONSOLE_CLIENT_ID:
+        expected = get_settings().vendor_console_client_secret
+    else:
         return None
-    expected = get_settings().m365_client_secret
     return bool(expected) and hmac.compare_digest(presented.encode(), expected.encode())
+
+
+def vendor_console_resource_url() -> str:
+    return get_settings().public_url.rstrip("/") + "/vendor-console"
+
+
+def is_vendor_console_resource(resource: str) -> bool:
+    return bool(resource) and resource.rstrip("/") == vendor_console_resource_url()
 
 
 def sheets_resource_url() -> str:
@@ -315,7 +334,7 @@ def verify_pkce(verifier: str, challenge: str) -> bool:
 # second thing to forget to update.
 _CIMD_TIMEOUT_S = 5.0
 _CIMD_MAX_BYTES = 64 * 1024
-_CIMD_REFRESH_S = 24 * 3600
+CIMD_REFRESH_S = 24 * 3600
 
 
 def valid_redirect_uri(uri: str) -> bool:
@@ -393,10 +412,16 @@ async def fetch_client_id_metadata(url: str) -> dict | None:
     u = urlsplit(url)
     if u.scheme != "https" or not u.hostname:
         return None
-    if not health.safe_webhook_url(url) or not health.host_is_public(u.hostname):
+    if not health.safe_webhook_url(url):
         return None
     try:
-        async with httpx.AsyncClient(timeout=_CIMD_TIMEOUT_S, follow_redirects=False) as c:
+        if not await health.host_is_public_async(u.hostname, health.host_is_public):
+            return None
+    except health.AddressLookupTimedOut:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=_CIMD_TIMEOUT_S, follow_redirects=False, trust_env=False,
+                                     transport=health.pinned_transport(always=True, trust_env=False)) as c:
             r = await c.get(url, headers={"Accept": "application/json"})
         if r.status_code != 200 or len(r.content) > _CIMD_MAX_BYTES:
             return None
@@ -431,7 +456,7 @@ def new_client_id() -> str:
     return "treg-client-" + secrets.token_urlsafe(24)
 
 
-async def _ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
+async def ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
     """Return this family's authority row, reconstructing a rolling-deploy gap if necessary.
 
     A35 backfilled every family that existed when a new instance started, but a rolling deploy runs
@@ -460,7 +485,7 @@ async def _ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
     return await db.get(OAuthGrant, family_id)
 
 
-async def _family_org(family_id: str, db: AsyncSession) -> int | None:
+async def family_org(family_id: str, db: AsyncSession) -> int | None:
     """Which team future tokens in this grant family spend from.
 
     Mutable family authority has its own row. Token rows retain the team each token was issued under
@@ -472,17 +497,17 @@ async def _family_org(family_id: str, db: AsyncSession) -> int | None:
     FAMILY, though, converges on the move — the next rotation reads this row and mints for the new
     team — so the move is never undone, only briefly overlapped.
     """
-    grant = await _ensure_grant(family_id, db)
+    grant = await ensure_grant(family_id, db)
     return grant.current_org_id if grant is not None else None
 
 
-def _refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
+def refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
     """One definition of a usable grant token, shared by refresh, listing and team moves."""
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     return row.retired_at is None and row.expires_at >= now
 
 
-async def _issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id: int,
+async def issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id: int,
                          resource: str, scope: str, db: AsyncSession,
                          sso_org_id: int | None = None) -> str:
     """Mint a refresh token and store only its hash — a database copy is a database leak."""
@@ -500,7 +525,7 @@ async def _issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id
     return token
 
 
-async def _revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
+async def revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
     """Kill every refresh token descended from one grant.
 
     Called when a retired token is presented again. We cannot tell a client retrying after a dropped

@@ -213,6 +213,50 @@ endpoints:
     example_response: examples/replicate.image-gen.nano-banana-pro.json
     docs_url: https://replicate.com/google/nano-banana-pro/api
 
+  - id: replicate.image-gen.nano-banana-2-1
+    capability: image-gen.gemini-nano-banana-2-1.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/google/nano-banana-2.1/predictions
+    name: "google/nano-banana-2.1"
+    summary: "Generate or edit one image with Nano Banana 2.1 at 1K, 2K or 4K through Replicate's official model, from a prompt and up to 14 reference images."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: true, example: "A clean editorial illustration of a paper airplane."}
+            resolution: {type: string, required: false, default: 1K, enum: [1K, 2K, 4K], example: 1K}
+            aspect_ratio: {type: string, required: false, default: match_input_image, enum: [match_input_image, "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"], example: "1:1", note: "match_input_image needs image_input; text-only requests should name a ratio."}
+            image_input: {type: array, items: {type: string}, required: false, note: "Up to 14 public image URLs to edit or reference. Each URL must answer a plain GET with the raw image bytes and an image/* content-type. `treg host <file>` prints a URL that satisfies this."}
+            output_format: {type: string, required: false, default: jpg, enum: [jpg, png], example: jpg}
+            google_search: {type: boolean, required: false, default: false, note: "Ground the image in Google Web Search results (weather, scores, current events)."}
+            image_search: {type: boolean, required: false, default: false, note: "Ground the image in Google Image Search results as visual context."}
+      bodyType: json
+    test_request:
+      body: {input: {prompt: "A clean editorial illustration of a paper airplane.", resolution: 1K, aspect_ratio: "1:1", output_format: jpg}}
+    cost:
+      type: per_success
+      table:
+        - {when: {body.input.resolution: 1K}, value: 0.0336}
+        - {when: {body.input.resolution: 2K}, value: 0.0504}
+        - {when: {body.input.resolution: 4K}, value: 0.1134}
+      fallback: {value: 0.1135, note: "One 4K image at the documented rate, rounded up a hundredth of a cent to clear float comparison."}
+      currency: USD
+      settle: table
+      source: docs
+      source_url: https://replicate.com/google/nano-banana-2.1
+      checked: 2026-12-08
+      confidence: verified
+      note: "Replicate's model page prices per output image: $0.0336 at 1K, $0.0504 at 2K, $0.1134 at 4K. One image per prediction; a prediction that fails returns no image."
+    verified: 2026-12-08
+    added: '2026-12-08'
+    example_response: examples/replicate.image-gen.nano-banana-2-1.json
+    docs_url: https://replicate.com/google/nano-banana-2.1/api
+
   - id: replicate.image-gen.gpt-image-2
     capability: image-gen.gpt-image-2.generate
     platform: image-gen

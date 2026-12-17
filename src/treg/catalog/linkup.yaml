@@ -157,7 +157,7 @@ endpoints:
       body:
         q: {type: string, required: true, example: "What is example.com used for?"}
         outputType: {type: string, required: true, enum: [sourcedAnswer, structured], example: sourcedAnswer}
-        reasoningDepth: {type: string, required: true, enum: [S, M, L, XL], example: S}
+        reasoningDepth: {type: string, required: false, default: L, enum: [S, M, L, XL], example: S}
         mode: {type: string, required: false, default: auto, enum: [answer, auto, investigate, research]}
         includeDomains: {type: array, items: {type: string}, required: false, maxItems: 100}
         excludeDomains: {type: array, items: {type: string}, required: false}

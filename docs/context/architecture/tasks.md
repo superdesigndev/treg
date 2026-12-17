@@ -39,34 +39,42 @@ after the answer is read whole, so no connection is held while the provider is t
 - **treg's key.** The body settlement already read (overflow-served and spooled answers excepted),
   as the caller receives it ([proxy-model](proxy-model.md), "The provider's reported charge").
 - **A team's own key.** The answer is read whole up to `_TASK_ANSWER_MAX` (gzip or deflate decoded
-  for reading only) and relayed byte for byte; a larger one streams untouched and gets no record.
+  for reading only) and relayed byte for byte, save, on a row marked `echoes_credential`, a
+  credential it quotes, which is masked for the caller and the record alike
+  ([proxy-model](proxy-model.md), "Answers that quote a credential"); a larger one streams
+  untouched and gets no record.
 - **A routed pending answer** (202). The parent's call id names the child's task: its endpoint,
   descriptor and task id. There is no digest, because that body is treg's own envelope.
 
 A row keeps the team, the caller's tags (the pin snapshot), the endpoint, the descriptor frozen as
 it was, the task id and poll URL as `extract_submission` reads them (none when the answer names no
-task), the SHA-256 of the bytes relayed, and the time. A failed write is logged; the answer goes
+task, fails the row's `expect`, or is `answered_on_submission`), the SHA-256 of the bytes relayed, and the time. A failed write is logged; the answer goes
 out either way and `/tasks/` will not find it. Team deletion deletes the rows; nothing else does.
 
 ## Reading it
 
 Both methods find the row by call id within the caller's team and pin (`pinned_tag_predicates`);
-anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets.
+anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets. A
+request with `X-Treg-End-User` finds only a task that an answer gave to that end user.
 
 - **`POST /tasks/{call_id}`**, body the call's answer as received: no provider call. The body must
   hash to the recorded digest (409 `submission_mismatch`), so what is read is what treg relayed. It
   says what the submission is: not JSON, naming no task, already finished
-  (`terminal_on_submission`, read as the terminal answer) or a pending task.
+  (`terminal_on_submission`, or `answered_on_submission` with no job started, read as the
+  terminal answer) or a pending task.
 - **`GET /tasks/{call_id}`** makes one poll: 409 `task_not_pollable` when the answer named no task,
   and `state: error` `expired` with no poll once the descriptor's `max_age` has passed since the
-  call. Otherwise `routers.call.run_call_input` runs the `CallInput` `treg call` would send
-  (`GET /call/<poll endpoint>?<param>=<task id>`, or the provider's poll URL) with the caller's
+  call. `application.tasks.look` shares this lookup and poll with Team MCP. It passes a typed
+  `CallInput` to `application.call.run.run_call`. Static polls select the catalog endpoint even
+  when a team tool has the same name. The team's own key still takes precedence. Dynamic URLs
+  use normal team tool resolution. HTTP polls forward the caller's
   headers, minus the look's own body and transport headers and its `Idempotency-Key` (a replay
   key would answer every later poll with the first one's answer), asking for identity encoding,
   because the answer must be read. Gates, credential, hold, settle, audit row and owned-poll settlement are
   exactly a `/call/` poll's; `application.tasks` cannot hold, charge or refund. A poll treg itself
-  refuses is audited through `_stamp_call_exit` and reported as the poll's answer. The poll's
-  answer is read up to 8 MiB.
+  refuses is recorded by `run_call` and reported as the poll's answer. The HTTP adapter calls
+  `note_call_exit` to mark it audited. The poll's answer is read up to 8 MiB. `cost_micro`
+  comes from call accounting, with zero for a free owned poll and null on the team's own key.
 
 ## The answer
 
@@ -81,15 +89,38 @@ Every key is always present (`null` when it does not apply), so the shape is sta
 | `billed` | on `failed`: a `billed_failure` word, settled rather than released |
 | `response` | the answer read: `source` (`poll` or `submission`), `http_status`, `content_type`, `body` as text, the poll's `call_id`, `cost_micro` |
 | `result`, `result_text`, `result_url` | a path-mode result, how it prints, its first URL |
-| `fetch_command`, `ttl_note` | a fetch-mode retrieval line, and how long the result lives |
+| `fetch`, `fetch_command`, `ttl_note` | the retrieval object (`endpoint`, `name`, `value`), the equivalent CLI command and how long the result lives |
 | `resume` | the `treg call` line that polls the task by hand |
-| `retry_after`, `max_wait` | seconds before the next look is worth making (the descriptor's `interval`), and the most a waiter waits (`max_age`) |
+| `retry_after`, `max_wait` | the next delay in seconds (defaults to the descriptor's `interval`) and the most a waiter waits (`max_age`) |
 | `error` | `kind`, `message`, `http_status`, `retryable`, `by` (`provider` or `treg`) |
 
-Error kinds: `submission_not_json`, `submission_rejected` (no task id, or a poll URL off the
-allow-list), `result_not_retrievable` (a fetch-mode success without the value to fetch by),
+In the people opt-out's enforce mode the poll's answer is checked like any people answer
+([suppression](suppression.md#enforce-mode), "Async jobs"): a cut result settles as normal and the
+view shows the cut bytes; a withheld one is the poll's 451, reported as `poll_failed` with
+`retryable: false`, and releases the task when it was still pending. The worker checks each poll
+the same way before it classifies it, reads the list once per run before its first poll, and
+leaves a task pending (backing off) while the list is not trusted. A direct result link the poll
+row declares (`result_links`) is a note there unless a known non-people row started the job, so
+`result_url` is `null` and `result` holds the note.
+
+Error kinds: `submission_not_json`, `submission_rejected` (no task id, a poll URL off the
+allow-list, or an id beside an answer that fails the row's `expect`, for which treg recorded no
+ownership to poll by), `result_not_retrievable` (a fetch-mode success without the value to fetch by),
 `poll_failed`, `poll_not_json`, `poll_too_large`, `expired`. `Retry-After` (whole seconds) is set
-on `pending` and on a `retryable` poll failure (a 5xx); answers are `Cache-Control: no-store`.
+on `pending` and retryable failures. A positive provider `Retry-After` or treg refusal delay
+overrides the descriptor interval. Cap and quota refusals carry the reset delay when known,
+with `retryable: false` and no retry header. Answers are `Cache-Control: no-store`.
+
+## Team MCP
+
+`task_status(call_id=...)` calls `application.tasks.look` directly under the same team, pin
+and end-user checks. Static catalog poll receipts advertise it with the submission's call ID,
+including the parent ID for routed calls. A check counts against daily call limits and can
+settle the original hold. `poll_cost_usd` reports only a nonzero charge for the poll itself.
+If an artifact exceeds the response budget, `result_omitted` and the hint describe recovery.
+A deferred task on treg's key stores its terminal answer under the owning call ID, which
+can be a routed child. An own-key task needs an artifact pointer or the full poll response.
+See [MCP](mcp-oauth.md#team-mcp-at-mcp) for annotations and `mcp_task_status_called`.
 
 ## The Go CLI
 

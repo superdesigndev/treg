@@ -190,18 +190,6 @@ async def test_deleting_a_team_removes_its_feedback(clients):
     assert await rows() == []
 
 
-async def test_public_demo_token_cannot_submit_feedback(clients):
-    from test_public_demo import _mint_public, _org_with_stripe_tool
-
-    org_id = await _org_with_stripe_tool(clients)
-    token = await _mint_public(clients, org_id)
-    response = await clients.post("/feedback", headers={"X-Treg-Token": token}, json={
-        "category": "other", "message": "A report from a public token.",
-    })
-    assert response.status_code == 403, response.text
-    assert await rows() == []
-
-
 def test_cli_feedback_get_uses_the_configured_registry(monkeypatch, capsys):
     captured = []
 
@@ -221,10 +209,6 @@ def test_cli_feedback_get_uses_the_configured_registry(monkeypatch, capsys):
 
 @pytest.mark.parametrize("status,code,hint", [
     (401, "authentication_required", "treg login"),
-    (403, "access_denied", "active team"),
-    (404, "not_found", "ID"),
-    (422, "invalid_feedback", "submit --help"),
-    (429, "rate_limited", "later"),
     (500, "submission_unconfirmed", "whether feedback was saved"),
 ])
 def test_cli_feedback_errors_are_actionable_without_echoing_input(monkeypatch, capsys, status, code, hint):

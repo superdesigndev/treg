@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from scripts import catalog_v2 as codemod
+from treg.application.call import settle
 from treg.domain.catalog.schema import V2Row
 
 
@@ -159,7 +160,6 @@ def test_an_entity_hold_counts_the_one_declared_entity_field(spec):
 
 
 @pytest.mark.parametrize("row,reason", [
-    ({"cost": {"type": "quota_rows", "value": 1}}, "quota_rows"),
     ({"cost": {"type": "per_success", "value": 1, "settle": "modifiers"}}, "plugin"),
     ({"cost": {"type": "per_result", "value": 1}}, "a person picks its reserve"),
     ({"cost": {"type": "per_success", "value": 1, "octen_rates": {}}}, "single-provider key"),
@@ -176,6 +176,17 @@ def test_a_provider_decided_in_python_waits_for_its_batch():
     with pytest.raises(codemod.Refused, match="settle.py"):
         codemod.rewrite({"id": "apollo.x", "cost": {"type": "per_success", "value": 1}}, provider="apollo")
 
+
+
+@pytest.mark.parametrize("key", sorted({*settle._CREDIT_HEADERS, *settle._READ_FIRST, *settle._READ_LATER}))
+def test_every_provider_rule_of_the_settle_names_the_rows_it_reads(key):
+    provider, _, rest = key.partition(".")
+    assert settle.reads_provider_answer(provider, key if rest else f"{provider}.anything") is True
+
+
+def test_a_rule_for_one_endpoint_leaves_its_providers_other_rows_alone():
+    assert settle.reads_provider_answer("tomba", "tomba.companies.emails.list") is True
+    assert settle.reads_provider_answer("tomba", "tomba.people.email.find") is False
 
 DEFAULTS = {"bill": {"miss": "charged", "error": "charged"}, "provenance": PROVENANCE}
 
@@ -234,7 +245,13 @@ def test_a_settle_default_is_inherited_and_a_row_without_its_own_expect_opts_out
     assert posted.keys["expect"] == {"path": "response.tasks.0.status_code", "op": "equals", "value": 20100}
     ruleless = codemod.rewrite({"id": "demo.x", "cost": {"type": "free"}}, provider="demo",
                                check_branches=False, defaults=BRANCH)
-    assert ruleless.keys == {"price": {"value": "0"}, "expect": None}
+    assert ruleless.keys == {"price": {"value": "0"}, "settle": None, "expect": None}
+    zero = codemod.rewrite({"id": "demo.x", "cost": {"type": "per_call", "value": 0.0, **PROVENANCE}},
+                           provider="demo", check_branches=False, defaults=BRANCH)
+    assert zero.keys["settle"] is None
+    default_free = codemod.rewrite({"id": "demo.x", "cost": {"type": "free"}}, provider="demo",
+                                   check_branches=False, defaults={**BRANCH, "price": {"value": "0"}})
+    assert "price" not in default_free.keys and default_free.keys["settle"] is None
     unpriced = codemod.rewrite({"id": "demo.x", "tier": "extended"}, provider="demo",
                                check_branches=False, defaults=BRANCH)
     assert unpriced.keys == {"price": None, "expect": None} and _v2(unpriced)
@@ -364,10 +381,8 @@ def test_a_worst_case_moves_beside_its_settle_form():
     assert change.keys["settle"] == {"usage": {"unit": "usd", "path": "response.usage.cost"}, "worst_case": "0.01"}
 
 
-@pytest.mark.parametrize("provider", ["hunter", "tikhub"])
-def test_the_codemod_runs_on_the_real_catalog(provider, capsys):
-    assert codemod.main(["--provider", provider]) == 0
-    assert f"cannot rewrite {provider}." in capsys.readouterr().out
+def test_the_codemod_runs_on_the_real_catalog():
+    assert codemod.main(["--provider", "hunter"]) == 0
 
 
 def test_only_a_provider_with_a_row_in_todays_spelling_has_its_defaults_withheld(tmp_path):

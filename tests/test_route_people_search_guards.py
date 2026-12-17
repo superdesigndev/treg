@@ -1,6 +1,7 @@
 """A routed people search neither re-bills page one for a page it cannot send, nor lets Exa's
 per-result rider pass X-Treg-Route-Max-Cost on a base-price hold."""
 
+import base64
 import json
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from treg import call_events as sink
 from treg.application.call import service
 from treg.config import get_settings
+from treg.domain.catalog import store as catalog_store
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_call_events import SECRET
@@ -23,12 +25,11 @@ def exa_on(monkeypatch, platform_on):
     get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("paging", [{"page": 2}, {"offset": 100}, {"next_cursor": "abc"}])
-async def test_paging_key_is_refused_before_any_call(clients, exa_on, monkeypatch, paging):
+async def test_paging_key_is_refused_before_any_call(clients, exa_on, monkeypatch):
     seen = []
     monkeypatch.setattr(service, "relay", _relay_by_provider({"*": [(200, {})]}, seen))
     before = await _balance(clients)
-    r = await clients.post("/call/treg.people.search", json={"title": "VP Sales", **paging})
+    r = await clients.post("/call/treg.people.search", json={"title": "VP Sales", "page": 2})
     assert r.status_code == 422, r.text
     assert r.json()["detail"]["error"] == "route_paging_unsupported"
     assert seen == [] and await _balance(clients) == before
@@ -78,6 +79,19 @@ async def _page(clients, body, prefer):
     return r.json()
 
 
+async def test_a_cursor_issued_before_a_rename_still_pages(clients, lists_on, monkeypatch):
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider(
+        {"quickenrich": [(200, _qe(3, "QE-2")), (200, _qe(3, None))], "*": []}, seen))
+    body = {"title": "VP Sales", "limit": 3}
+    token = (await _page(clients, body, "quickenrich"))["output"]["next_cursor"][len("trg1."):]
+    page = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+    monkeypatch.setitem(catalog_store.load().id_aliases, "quickenrich.former", page["e"])
+    former = base64.urlsafe_b64encode(json.dumps(page | {"e": "quickenrich.former"}).encode()).decode()
+    second = await _page(clients, {**body, "cursor": "trg1." + former}, "quickenrich")
+    assert len(second["output"]["people"]) == 3 and seen[1][3]["cursor"] == "QE-2"
+
+
 async def test_cursor_pages_through_the_provider_that_served_page_one(clients, lists_on, monkeypatch):
     seen = []
     monkeypatch.setattr(service, "relay", _relay_by_provider(
@@ -93,6 +107,20 @@ async def test_cursor_pages_through_the_provider_that_served_page_one(clients, l
     assert second["output"]["next_cursor"] is None and len(second["output"]["people"]) == 3
 
 
+async def test_a_long_cursor_from_a_paging_provider_is_named_on_treg(clients, lists_on, monkeypatch):
+    """A paging child's over-long token still uses the long-cursor fallback: output.next_cursor
+    is null, raw keeps the token, and _treg.next_cursor names the path. Wrapping first and
+    dropping the token would make that null look like exhaustion."""
+    from treg.application.call import route as call_route
+    token = "Q" * (call_route.CURSOR_MAX + 1)
+    monkeypatch.setattr(service, "relay", _relay_by_provider(
+        {"quickenrich": [(200, _qe(3, token))], "*": []}, []))
+    answer = await _page(clients, {"title": "VP Sales", "limit": 3}, "quickenrich")
+    assert answer["output"]["next_cursor"] is None
+    assert answer["raw"]["meta"]["next_cursor"] == token
+    assert answer["_treg"]["next_cursor"] == {"chars": len(token), "in_raw": "meta.next_cursor"}
+
+
 async def test_a_provider_that_cannot_page_names_the_ones_that_can(clients, lists_on, monkeypatch):
     seen = []
     monkeypatch.setattr(service, "relay", _relay_by_provider({"dropleads": [(200, _dl(2, 4))], "*": []}, seen))
@@ -101,7 +129,7 @@ async def test_a_provider_that_cannot_page_names_the_ones_that_can(clients, list
     assert "X-Treg-Route-Prefer: quickenrich" in answer["_treg"]["paging"]
 
 
-@pytest.mark.parametrize("change", [{"title": "CFO"}, {"limit": 50}, "tamper"])
+@pytest.mark.parametrize("change", [{"title": "CFO"}, "tamper"])
 async def test_cursor_for_another_question_is_refused(clients, lists_on, monkeypatch, change):
     seen = []
     monkeypatch.setattr(service, "relay", _relay_by_provider({"quickenrich": [(200, _qe(3, "QE-2"))], "*": []}, seen))

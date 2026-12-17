@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from sqlalchemy import func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -13,14 +14,14 @@ from ...models import Membership, Org, TagBudget
 from ..identity.access import Caller
 
 
-_META_MAX_KEYS = 5
+META_MAX_KEYS = 5
 _META_MAX_VALUE = 128
 # Tag VALUES become storage keys (the idempotency scope, a TagBudget row, a TagSpend row), so the
 # charset is an allowlist rather than a length check.
 _META_VALUE_RE = re.compile(r"^[A-Za-z0-9._:-]{1,%d}$" % _META_MAX_VALUE)
 # The dimension that scopes idempotency and defaults reports, for a team that never declared one.
 DEFAULT_PRIMARY_DIM = "customer"
-_MAX_TAG_VALUES = 10_000    # distinct values per dimension per org, bounded at WRITE (see _tag_budget)
+_MAX_TAG_VALUES = 10_000    # distinct values per dimension per org, bounded at WRITE (see tag_budget)
 
 
 class BudgetPolicyError(Exception):
@@ -38,7 +39,7 @@ class TagBudgetResult:
     created: bool
 
 
-def _validate_tag_pair(key: str, value: str, *, where: str = "tag") -> tuple[str, str]:
+def validate_tag_pair(key: str, value: str, *, where: str = "tag") -> tuple[str, str]:
     """One `dim=val` pair, validated the SAME way wherever it enters treg. THE only rule.
 
     Both doors have to agree, because a tag value becomes a storage key — the idempotency scope, a
@@ -71,7 +72,7 @@ def _validate_tag_pair(key: str, value: str, *, where: str = "tag") -> tuple[str
     return key, value
 
 
-def _primary_dim_of(caller: Caller | None) -> str:
+def primary_dim_of(caller: Caller | None) -> str:
     """The tag key that scopes idempotency for this team. Per-org so a builder whose billing unit is a
     workspace is not forced to call it "customer"."""
     if caller is None:
@@ -79,7 +80,7 @@ def _primary_dim_of(caller: Caller | None) -> str:
     return (getattr(caller.org, "primary_dim", "") or DEFAULT_PRIMARY_DIM)
 
 
-def _budget_dims_of(org: Org) -> list[str]:
+def budget_dims_of(org: Org) -> list[str]:
     """The keys this team may set budgets on — declared, because each one costs an indexed lookup on
     every call and a row per value. Bounded at `_MAX_BUDGET_DIMS`."""
     declared = getattr(org, "budget_dims", None)
@@ -88,7 +89,7 @@ def _budget_dims_of(org: Org) -> list[str]:
     return [str(d) for d in declared][:_MAX_BUDGET_DIMS]
 
 
-def _effective_daily_cap(org: Org) -> int:
+def effective_daily_cap(org: Org) -> int:
     """This team's limit on daily tier-4 spend: their own figure, else the deployment default.
     0 = no limit.
 
@@ -135,7 +136,7 @@ async def reset_member_spend_caps(db: AsyncSession, org_id: int) -> int:
     return int(result.rowcount or 0)
 
 
-async def _tag_budget(db: AsyncSession, org_id: int, dim: str, val: str,
+async def tag_budget(db: AsyncSession, org_id: int, dim: str, val: str,
                       create: bool = False) -> TagBudgetResult:
     """This team's budget row for one tag value, creating it on first sighting when asked.
 
@@ -158,5 +159,15 @@ async def _tag_budget(db: AsyncSession, org_id: int, dim: str, val: str,
                         f"dimension — tag by the unit you bill."),
         })
     row = TagBudget(org_id=org_id, dim=dim, val=val, auto=True)
-    db.add(row)
+    # Concurrent first sightings race on uq_tagbudget_org_dim_val; the loser reads the winner's row.
+    # The flush keeps the caller's other pending changes out of the savepoint a conflict rolls back.
+    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(row)
+    except IntegrityError:
+        row = (await db.execute(select(TagBudget).where(
+            TagBudget.org_id == org_id, TagBudget.dim == dim,
+            TagBudget.val == val))).scalar_one()
+        return TagBudgetResult(row=row, created=False)
     return TagBudgetResult(row=row, created=True)

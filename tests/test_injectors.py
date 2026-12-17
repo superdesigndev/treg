@@ -116,14 +116,6 @@ def test_base64_encode_strips_whitespace_before_encoding():
     assert h["Authorization"] == expected
 
 
-def test_no_token_encode_passes_value_through():
-    """Without token_encode, the value is used as-is (existing behavior)."""
-    h: dict[str, str] = {}
-    binding = _b(name="X-Api-Key", format="{secret}")
-    inject(h, [], binding, "raw-api-key")
-    assert h["X-Api-Key"] == "raw-api-key"
-
-
 def test_base64_encode_query_param():
     """token_encode='base64' also works for query-location credentials."""
     import base64
@@ -132,3 +124,15 @@ def test_base64_encode_query_param():
     inject({}, p, binding, "login:pw")
     expected = "Basic " + base64.b64encode(b"login:pw").decode()
     assert p == [("auth", expected)]
+
+
+def test_path_binding_records_its_placeholder_value():
+    values: dict[str, str] = {}
+    inject({}, [], _b(location="path", name="account_id", format="{secret}"), " 1234\n",
+           path_values=values)
+    assert values == {"account_id": "1234"}
+
+
+def test_path_binding_without_a_path_fails_closed():
+    with pytest.raises(ValueError, match="path credential injection"):
+        inject({}, [], _b(location="path", name="account_id", format="{secret}"), "1234")

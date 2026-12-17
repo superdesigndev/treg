@@ -7,6 +7,8 @@ pricing_url: https://orbisearch.com/pricing
 limits: "The single-call API shares a 20 requests/second per-account limit. Verification and finder accept an upstream timeout up to 97 seconds. Bulk job lifecycles are deferred."
 proposed_capabilities:
   people.email.content.spam_check: Score email copy for spam triggers
+proposed_people_data:
+  people.email.content.spam_check: false
 endpoints:
   - id: orbisearch.people.email.verify
     capability: people.email.verify

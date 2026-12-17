@@ -92,6 +92,16 @@ def test_base_guard_compares_by_id_across_files(tmp_path, monkeypatch):
         + "  - id: example.x.moved\n    added: '2026-07-28'\n  - id: example.new\n    added: '2026-10-01'\n")
     assert helper.changed_dates("main", catalog) == []
 
+    # a renamed tool keeps its date: its old id is an alias of the new one
+    core = (catalog / "example.yaml").read_text()
+    (catalog / "id_aliases.yaml").write_text("aliases: {example.x.moved: example.moved}\n")
+    (catalog / "example.yaml").write_text(core.replace("example.x.moved", "example.moved"))
+    assert helper.changed_dates("main", catalog) == []
+    (catalog / "example.yaml").write_text((catalog / "example.yaml").read_text().replace("2026-07-28", "2026-10-01"))
+    assert [c.split(":")[0] for c in helper.changed_dates("main", catalog)] == ["example.moved"]
+    (catalog / "example.yaml").write_text(core)
+    (catalog / "id_aliases.yaml").unlink()
+
     # a changed date fails and names the id; the label override passes
     (catalog / "example.yaml").write_text(
         (catalog / "example.yaml").read_text().replace("added: '2026-08-02'", "added: '2026-09-09'"))
@@ -154,6 +164,22 @@ def test_ingest_carries_reviewed_prices_rules_and_status_but_not_a_superseded_bl
     assert priced["status"] == "retired" and priced["untestable"] == "needs a crawl"
     assert priced["platform_blocked"] == "no owner"
     assert "platform_blocked" not in reader
+
+
+def test_ingest_carries_a_rows_people_data_decision_true_or_false(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingest, "CATALOG", tmp_path)
+    (tmp_path / "example.extended.yaml").write_text(
+        "provider: example\nendpoints:\n"
+        "- id: example.x.person\n  method: GET\n  path: /person\n  added: '2026-08-02'\n  people_data: true\n"
+        "- id: example.x.page\n  method: GET\n  path: /page\n  added: '2026-08-02'\n  people_data: false\n")
+    endpoints = [
+        {"id": "example.x.person", "method": "GET", "path": "/person", "summary": "p"},
+        {"id": "example.x.page", "method": "GET", "path": "/page", "summary": "c"},
+    ]
+    ingest.carry_verification("example", endpoints)
+    person, page = endpoints
+    assert person["people_data"] is True
+    assert page["people_data"] is False
 
 
 def test_ingest_carries_a_v2_rows_reviewed_cost_and_outcome_rules(tmp_path, monkeypatch):

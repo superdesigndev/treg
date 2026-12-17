@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -117,9 +118,18 @@ CATALOG = [
 ]
 
 
-@pytest.mark.parametrize("signed_in", [True, False], ids=["signed-in", "anonymous"])
-@pytest.mark.parametrize("json_flag", [False, True], ids=["text", "json"])
-@pytest.mark.parametrize("argv", CATALOG, ids=" ".join)
+# The Go side turns argv into a request and prints the server's text, or the raw JSON under
+# `--json`; that branch does not depend on argv. Every argv runs as text signed in; a few
+# representatives cover anonymous text and JSON.
+_ANONYMOUS = (["catalog"], ["catalog", "search", "tiktok", "comments"], ["catalog", "get", "tikhub.tiktok.video.comments"])
+_JSON = (["catalog", "tiktok"], ["catalog", "search", "tiktok", "comments"],
+         ["catalog", "get", "tikhub.tiktok.video.comments"], ["catalog", "get", "nope.nope"])
+CATALOG_CASES = ([pytest.param(a, False, True, id=" ".join(a) + "-text-signed-in") for a in CATALOG]
+                 + [pytest.param(a, False, False, id=" ".join(a) + "-text-anonymous") for a in _ANONYMOUS]
+                 + [pytest.param(a, True, True, id=" ".join(a) + "-json-signed-in") for a in _JSON])
+
+
+@pytest.mark.parametrize(("argv", "json_flag", "signed_in"), CATALOG_CASES)
 def test_catalog(tmp_path, live, team, go_bin, argv, json_flag, signed_in):
     if argv[1:2] == ["get"] and len(argv) > 2:
         _warm_observations(live, argv[2])
@@ -130,11 +140,15 @@ def test_catalog(tmp_path, live, team, go_bin, argv, json_flag, signed_in):
 
 def _warm_observations(live, endpoint_id: str) -> None:
     """`observed_pending` says the observation cache had not read an endpoint yet and fills in on
-    its own; read it until it has, so both CLIs see the same answer."""
+    its own; read it until the answer settles, so both CLIs see the same one. No stats worker
+    runs in this registry, so after its first failed refresh the cache answers pending until its
+    retry window: two pending reads in a row mean it will not change before the CLIs ask."""
+    pending = False
     for _ in range(50):
         r = live.http.get(f"/catalog/endpoints/{endpoint_id}")
-        if r.status_code != 200 or not r.json().get("observed_pending"):
+        if r.status_code != 200 or not r.json().get("observed_pending") or pending:
             return
+        pending = True
         time.sleep(0.1)
 
 
@@ -231,6 +245,33 @@ def test_a_registry_without_views_gets_its_json_printed(tmp_path, go_bin, fake):
     assert go.code == 0 and json.loads(go.out) == {"platforms": []}
     assert "without the text this CLI prints" in go.err
     assert fake.seen[-1].headers["x-treg-view"] == "1"
+
+
+@pytest.mark.parametrize(("argv", "words"), [(["catalog", "search", "--free"], ""),
+                                             (["catalog", "search", "google", "serp", "--free"], "google serp")],
+                         ids=["no words", "words"])
+def test_catalog_search_free_asks_for_the_filter(tmp_path, go_bin, fake, argv, words):
+    """`--free` is the Go CLI's own (the Python CLI has no filter): words optional, the filter
+    sent instead of the agent engine, and the registry's text printed as it came."""
+    envelope = {"data": {"results": []}, "text": "daily_free_only: true\n"}
+    fake.route("/catalog/search", Canned(200, {"X-Treg-View": "1"}, json.dumps(envelope).encode()))
+    go = run([str(go_bin), *argv], home=_home_dir(tmp_path, "go", fake.url))
+    assert go.code == 0 and go.text == "daily_free_only: true\n", go
+    sent = parse_qs(urlsplit(fake.seen[-1].path).query, keep_blank_values=True)
+    assert sent == {"q": [words], "limit": ["25"], "free": ["1"]}
+
+
+@pytest.mark.parametrize("words", [["tiktok", "comments", "--limit", "3"], ["--new"], [], ["x", "--sort", "old"], ["--help"]],
+                         ids=lambda words: " ".join(words) or "no words")
+@pytest.mark.parametrize("json_flag", [False, True], ids=["text", "json"])
+def test_search_is_catalog_search(tmp_path, live, team, go_bin, words, json_flag):
+    home = tmp_path / "go"
+    write_config(home, base_url=live.url, **_signed_in(team))
+    flag = ["--json"] if json_flag else []
+    full, short = (run([str(go_bin), *flag, *command, *words], home=home, env=NO_PROXY)
+                   for command in (["catalog", "search"], ["search"]))
+    assert (short.code, short.out) == (full.code, full.out)
+    assert short.err.replace("treg search --help", "treg catalog --help") == full.err
 
 
 # ---- balance and feedback ----------------------------------------------------------------------

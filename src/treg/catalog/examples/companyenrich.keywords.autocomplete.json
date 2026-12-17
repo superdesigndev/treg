@@ -1,5 +1,7 @@
-[
-  "payment",
-  "payments",
-  "... 8 more items truncated"
-]
+{
+  "items": [
+    "payment",
+    "payments",
+    "… 8 more item(s) truncated"
+  ]
+}
