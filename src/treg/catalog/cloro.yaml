@@ -169,7 +169,7 @@ endpoints:
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "9 = 5 base + the 2-credit sync surcharge + 0.5 for each of 4 products whose offers load. The X-Credits-Charged header bills the products that load; an answer with none costs 7. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
+      note: "9 = 5 base + the 2-credit sync surcharge + 0.5 for each of 4 products whose offers load. cloro sets no maximum on the number of products, so 9 is an estimate, not a bound: X-Credits-Charged bills every product that loads, and a call can settle above its hold. An answer with none costs 7. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.scrape.task
