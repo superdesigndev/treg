@@ -484,13 +484,14 @@ endpoints:
     input:
       body:
         query: {type: string, required: false, note: "the keyword. Pass query or url, not both.", example: "best running shoes"}
-        url: {type: string, required: false, note: "a complete google.com/search URL used as the fetch target instead of the structured fields. The URL owns query, location, uule and pages."}
+        url: {type: string, required: false, note: "a complete google.com/search URL used as the fetch target instead of the structured fields. The URL owns query, location, uule and pages. Its start plus num is at most 30; with infiniteScroll, num sets the depth and a start above 0 returns a 400."}
         gl: {type: string, required: false, note: "result geography, ISO 3166-1 alpha-2. Required in structured mode; derived from the URL's gl otherwise. `country` is a deprecated alias.", example: "US"}
         hl: {type: string, required: false, note: "interface language", example: "en"}
         location: {type: string, required: false, note: "free-text location; mutually exclusive with uule"}
         uule: {type: string, required: false, note: "Google UULE location string; mutually exclusive with location"}
-        device: {type: string, required: false, note: "desktop | mobile", example: "desktop"}
-        pages: {type: integer, required: false, note: "1-10, default 1. Each page past the first adds 2 credits.", example: 1}
+        device: {type: string, required: false, note: "desktop | mobile | ios | android, default desktop. mobile is an alias for android; ios and android return the phone SERP.", example: "desktop"}
+        pages: {type: integer, required: false, note: "1-10, default 1. At most 3 without infiniteScroll, on every device: Google asks for sign-in on page 4 and later, so a request past result 30 returns a 400. Up to 10 with infiniteScroll on a phone. Each page past the first adds 2 credits.", example: 1}
+        infiniteScroll: {type: boolean, required: false, note: "phones only (device mobile, ios or android; desktop returns a 400). Loads pages 2 to `pages` below page 1, as Google's phone page does on \"More search results\", and returns one page: every result has page 1 and position counts on from 1. The only way to get results past page 3. Costs the same as the same number of pages."}
         include:
           type: object
           required: false
@@ -516,7 +517,7 @@ endpoints:
       source_url: 'https://cloro.dev/docs/guides/providers'
       checked: '2026-09-05'
       confidence: documented
-      note: "5 = 3 base + the 2-credit sync surcharge, for one page. include.aioverview or paaAioverview adds 2, which the X-Credits-Charged header bills. html and googleGoto are free. Each page past the first adds 2, and `pages` is capped at 10, so 23 is the ceiling. A failed extraction is not charged."
+      note: "5 = 3 base + the 2-credit sync surcharge, for one page. include.aioverview or paaAioverview adds 2, which the X-Credits-Charged header bills. html and googleGoto are free. Each page past the first adds 2. `pages` is capped at 3, or at 10 with infiniteScroll on a phone, so 23 is the ceiling. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-google
 
   - id: cloro.google.serp.news
