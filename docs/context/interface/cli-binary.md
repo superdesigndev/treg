@@ -379,8 +379,9 @@ claim files of earlier releases (`telemetry-*.sending`) are deleted unread, and
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each
-address has an in-memory window, and a well-formed batch is always a 204. A successful `call`
-command is relayed at `TREG_CLI_CALL_EVENT_SAMPLE_PERCENT` (default 10), every other
+address has an in-memory window, and a well-formed batch is always a 204. A session's first successful
+`call` command is relayed in full, so every session that reached a working call shows one; later
+successful calls are relayed at `TREG_CLI_CALL_EVENT_SAMPLE_PERCENT` (default 10), every other
 `cli_command_completed` in full, each with its `sample_weight`. A registry without a
 PostHog key drops them, so a self-hosted CLI reports nowhere else. `install-bin.sh` and
 `install.ps1` send `cli_install_step` the same way (`started`, then `installed` or `failed` with a
