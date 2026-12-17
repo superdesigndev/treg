@@ -83,6 +83,10 @@ class Contract:
     # needs a verified adapter, and an adapter verifies only against a contract); no
     # `treg.<capability>` row is ever generated from it, however many children verify. Used where
     # the "children" are one provider's price tiers, which are not a choice treg should make.
+    # True = a hit carries `_treg.numbering_plan`, what the numbering plan assigns `output.phone`
+    # to (`region`, `line_type`), read offline. `output.line_type` stays the provider's label; the
+    # plan's reading sits beside it so a landline or toll-free number labelled mobile is visible.
+    numbering_plan: bool = False
     routed: bool = True
     # Identity keys that SCOPE the answer rather than describe it: an adapter with no place for one
     # the caller sent answers about someone else entirely (a title-only search asked for the CEO of
@@ -427,7 +431,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
-    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
+    "advice_unverified", "advice_domain_mismatch", "numbering_plan", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
@@ -551,6 +555,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
+            numbering_plan=bool(c.get("numbering_plan", False)),
             routed=bool(c.get("routed", True)),
             scoping=tuple(str(k) for k in scoping),
             carried_by=_parse_carried_by(cap, c.get("carried_by"), types, scoping),

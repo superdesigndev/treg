@@ -627,6 +627,54 @@ def _ad_hashes(output: dict | None, field_name: str, outcome: str) -> dict:
     return {"hashed": True, **found}
 
 
+def _numbering_plan(output: dict) -> dict | None:
+    """What the numbering plan assigns `output.phone` to: `{region, line_type}`, read offline.
+
+    `line_type` is the plan's type in lower case (`fixed_line`, `mobile`, `fixed_line_or_mobile`,
+    `toll_free`, `premium_rate`, ...). A number is read only when its reading is unambiguous: written
+    internationally (`+` or `00`) it is read as such; otherwise it is read both as international
+    digits and, when `output.country_code` names a region, as a national number there, and only
+    valid readings count. Readings that disagree on the type give nothing. None when the number
+    cannot be read."""
+    import phonenumbers
+
+    phone = output.get("phone")
+    if not isinstance(phone, str) or not phone.strip():
+        return None
+    text = phone.strip()
+    digits = re.sub(r"\D", "", text)
+    if not digits:
+        return None
+    readings = []
+
+    def read(value: str, region: str | None, require_valid: bool) -> None:
+        try:
+            number = phonenumbers.parse(value, region)
+        except phonenumbers.NumberParseException:
+            return
+        if require_valid and not phonenumbers.is_valid_number(number):
+            return
+        readings.append(number)
+
+    if text.startswith("+"):
+        read(text, None, False)
+    elif digits.startswith("00"):
+        read("+" + digits[2:], None, False)
+    else:
+        read("+" + digits, None, True)
+        country = output.get("country_code")
+        if isinstance(country, str) and len(country.strip()) == 2:
+            read(text, country.strip().upper(), True)
+    if not readings:
+        return None
+    types = {phonenumbers.number_type(n) for n in readings}
+    if len(types) != 1:
+        return None
+    number = readings[0]
+    kind = phonenumbers.PhoneNumberType.to_string(types.pop()).lower()
+    return {"region": phonenumbers.region_code_for_number(number), "line_type": kind}
+
+
 def _email_domain_match(identity: dict, output: dict | None) -> bool | None:
     """True/False when the caller named a domain and the hit carries an email; else None.
 
@@ -2826,6 +2874,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     if winner_outcome in ("hit", "weak") else None)
     if (domain_match is False and plan.contract.advice_domain_mismatch and not advice_locked):
         advice = plan.contract.advice_domain_mismatch
+    # `line_type` is the provider's word (or `mobile` because the provider's field is a mobile
+    # field). Say beside it what the numbering plan assigns the number to, read offline from the
+    # number itself, so a landline, toll-free or premium-rate number labelled mobile is visible
+    # as such. `output` is not altered; nothing is charged for the reading.
+    numbering_plan = (_numbering_plan(output)
+                      if plan.contract.numbering_plan and winner_outcome in ("hit", "weak") and output else None)
     ad_hashes_note = (_ad_hashes(output, plan.contract.ad_hashes, winner_outcome)
                       if options.ad_hashes else None)
     confirmation = ({"field": plan.contract.confirm, "confirmed": confirmed_by is not None, "confirmed_by": confirmed_by}
@@ -2875,6 +2929,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"paging": paging_note} if paging_note else {}),
                           **({"advice": advice} if advice else {}),
                           **({"domain_match": domain_match} if domain_match is not None else {}),
+                          **({"numbering_plan": numbering_plan} if numbering_plan is not None else {}),
                           "outcome": winner_outcome, "tried": [t.view() for t in tried], "charged_micro": spent,
                           **({"incomplete": True} if incomplete else {}),
                           **({"verification": verification} if verification is not None else {}),
