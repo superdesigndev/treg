@@ -80,6 +80,9 @@ class Price(Model):
             raise ValueError("currency: unit names its meter in unit")
         if self.base is not None and self.rates is not None:
             raise ValueError("price.base needs a unit price; price.rates has none")
+        if self.rates is not None and (self.display is None or self.display.value is None):
+            raise ValueError("price.rates needs display: {unit, value}, the most one item costs; "
+                             "without it the hold (reserve.max) shows as the unit price")
         return self
 
 
