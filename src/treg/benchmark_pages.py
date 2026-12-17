@@ -62,6 +62,8 @@ class Badge:
     row: Row
     kind: Literal["rank", "award", "tested"]
     headline: str
+    month: str = ""
+    pos: tuple[int, int] | None = None
 
 
 @lru_cache(maxsize=1)
@@ -155,7 +157,8 @@ def awards(b: Board) -> dict[str, Row | None]:
 
 
 def vendors() -> list[str]:
-    return sorted({r.vendor for bs in _all().values() for b in bs if not b.segment for r in b.rows})
+    current = {r.vendor for bs in _all().values() for b in bs if not b.segment for r in b.rows}
+    return sorted(current | {x.vendor for x in _past()})
 
 
 def vendor_results(vendor: str) -> list[tuple[Board, Row]]:
@@ -165,19 +168,54 @@ def vendor_results(vendor: str) -> list[tuple[Board, Row]]:
 _AWARD_HEADLINES = {"quality": "Best quality", "cheapest": "Cheapest", "fastest": "Fastest"}
 
 
+def _rank_headline(row: Row, pos: int) -> str | None:
+    if row.rank_num == 1:
+        return "#1 (joint)" if row.joint or pos > 1 else "#1"
+    if pos <= 10:
+        return "Top 3" if pos <= 3 else "Top 10"
+    return None
+
+
+@lru_cache(maxsize=1)
+def _past() -> tuple[Badge, ...]:
+    """Last results of vendors the latest round no longer lists, each dated with its own round."""
+    slugs = {cap: slug for slug, cap in BOARDS.items()}
+    out = []
+    for p in data().get("past") or []:
+        slug = slugs.get(p["cap"])
+        if slug is None:
+            continue
+        row = _row(p["row"])
+        b = Board(slug=slug, cap=p["cap"], name=p["test"], desc="", win="", cost_label="", input_label=p["label"],
+                  input_slug=slugify(p["label"]), segment="", cases=p.get("cases"), rows=(row,))
+        pos = (p["ahead"] + 1, p["field"])
+        head = _rank_headline(row, pos[0])
+        out.append(Badge(p["v"], b, row, "rank" if head else "tested", head or f"{row.net:.1f}", p["month"], pos))
+    return tuple(out)
+
+
+def badge_place(badge: Badge) -> tuple[int, int]:
+    return badge.pos or place(badge.board, badge.row)
+
+
+def badge_month(badge: Badge) -> str:
+    return badge.month or month()
+
+
+def _past_badge(vendor: str, slug: str, input_slug: str | None) -> Badge | None:
+    return next((x for x in _past() if x.vendor == vendor and x.board.slug == slug
+                 and (input_slug is None or x.board.input_slug == input_slug)), None)
+
+
 def badge_for(vendor: str, slug: str, input_slug: str | None = None) -> Badge | None:
     b = board(slug, input_slug)
-    if b is None:
-        return None
-    rows = best_rows(b)
-    row = next((r for r in rows if r.vendor == vendor), None)
+    row = next((r for r in best_rows(b) if r.vendor == vendor), None) if b else None
     if row is None:
-        return None
-    place = 1 + sum(o.net > row.net for o in rows)
-    if row.rank_num == 1:
-        return Badge(vendor, b, row, "rank", "#1 (joint)" if row.joint or place > 1 else "#1")
-    if place <= 10:
-        return Badge(vendor, b, row, "rank", "Top 3" if place <= 3 else "Top 10")
+        return _past_badge(vendor, slug, input_slug)
+    rows = best_rows(b)
+    head = _rank_headline(row, 1 + sum(o.net > row.net for o in rows))
+    if head:
+        return Badge(vendor, b, row, "rank", head)
     won = [k for k, r in awards(b).items() if r is not None and r.vendor == vendor]
     if won:
         return Badge(vendor, b, row, "award", _AWARD_HEADLINES[won[0]])
@@ -208,10 +246,11 @@ def vendor_badges(vendor: str) -> list[Badge]:
         badge = badge_for(vendor, b.slug, b.input_slug)
         if badge:
             out.append(badge)
+    out += [x for x in _past() if x.vendor == vendor and (x.board.slug, x.board.input_slug) not in seen]
 
-    def strength(x: Badge) -> tuple[int, float]:
+    def strength(x: Badge) -> tuple[bool, int, float]:
         tier = _STRENGTH.index(x.headline) if x.kind == "rank" else 4 if x.kind == "award" else 5
-        return tier, -x.row.net
+        return bool(x.month), tier, -x.row.net
 
     return sorted(out, key=strength)
 

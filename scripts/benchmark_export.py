@@ -11,7 +11,9 @@ test cases stay behind.
     uv run --frozen python scripts/benchmark_export.py <site-dir> <site-dir>/base.json \
         src/treg/web/media/benchmark/benchmarks.json [--drop-platform=<name> ...]
 
-`--drop-platform` leaves a data platform's rows out of the comparison blocks.
+`--drop-platform` leaves a data platform's rows out of the comparison blocks. The file it replaces
+supplies `past`: the last result of every vendor the new round no longer lists, so embedded badges
+keep working.
 """
 from __future__ import annotations
 
@@ -65,6 +67,42 @@ def _board(b: dict) -> dict:
             "rows": [{k: r.get(k) for k in ROW_KEYS} for r in b["rows"]]}
 
 
+def _best(rows: list[dict]) -> dict[str, dict]:
+    best: dict[str, dict] = {}
+    for r in rows:
+        if r["v"] not in best or r["s"] > best[r["v"]]["s"]:
+            best[r["v"]] = r
+    return best
+
+
+def carry(old: dict | None, new: dict) -> list[dict]:
+    """Results of vendors the new round no longer lists, kept with the round they come from, so a
+    badge already embedded somewhere keeps its last result instead of breaking."""
+    if not old:
+        return []
+    listed = {(r["v"], j["cap"], b["label"]) for j in new["jobs"] for b in j["boards"] if not b.get("segment")
+              for r in b["rows"]}
+    out: dict[tuple, dict] = {}
+    for j in old["jobs"]:
+        for b in j["boards"]:
+            if b.get("segment"):
+                continue
+            best = _best(b["rows"])
+            for v, r in best.items():
+                if (v, j["cap"], b["label"]) in listed:
+                    continue
+                ahead = sum(o["s"] > r["s"] for w, o in best.items() if w != v)
+                out[(v, j["cap"], b["label"])] = {
+                    "v": v, "cap": j["cap"], "test": j["name"], "label": b["label"], "month": old["round"]["month"],
+                    "cases": b.get("cases"), "row": {k: r.get(k) for k in ROW_KEYS}, "ahead": ahead,
+                    "field": len(best)}
+    for p in old.get("past") or []:
+        key = (p["v"], p["cap"], p["label"])
+        if key not in listed and key not in out:
+            out[key] = p
+    return list(out.values())
+
+
 def build(site: dict, base: dict, built: dt.date, drop: frozenset[str] = frozenset()) -> dict:
     jobs = []
     for j in base["jobs"]:
@@ -81,7 +119,11 @@ def build(site: dict, base: dict, built: dt.date, drop: frozenset[str] = frozens
 def main(site_dir: str, base_path: str, out_path: str, drop: frozenset[str] = frozenset()) -> int:
     site = json.loads((Path(site_dir) / "site.json").read_text())
     base = json.loads(Path(base_path).read_text())
+    previous = json.loads(Path(out_path).read_text()) if Path(out_path).exists() else None
     out = build(site, base, dt.date.today(), drop)
+    out["past"] = carry(previous, out)
+    for p in out["past"]:
+        out["names"].setdefault(p["v"], (previous or {}).get("names", {}).get(p["v"], p["v"]))
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     Path(out_path).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"{out_path}: {len(out['jobs'])} tests, {sum(len(j['boards']) for j in out['jobs'])} boards, "

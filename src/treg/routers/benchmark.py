@@ -374,7 +374,7 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
       <button class="btn" data-png="{e(vendor)}-{b.slug}">Download PNG</button></div>
     <div class="post"><div class="by">{_logo(vendor, "pv")}<div><b>{e(bp.name(vendor))}</b>
       <div class="mono">preview of your post</div></div></div><p>{e(post)}</p>
-      <div class="og"><div><b>{e(badge.headline)} {e(b.name)}</b><span class="mono">{e(bp.name(vendor))} · treg benchmark · {e(bp.month())}</span></div>
+      <div class="og"><div><b>{e(badge.headline)} {e(b.name)}</b><span class="mono">{e(bp.name(vendor))} · treg benchmark · {e(bp.badge_month(badge))}</span></div>
       {_cells(badge.row.right, badge.row.wrong, "matrix")}</div></div>
     <p class="mono">The badge updates itself after each round, so it always shows your latest result. ({r} right, {w} wrong of 100.)</p>
   </div>
@@ -389,6 +389,17 @@ def _place(b: bp.Board, r: bp.Row) -> str:
     return f"{bp.ordinal(pos)} of {n}"
 
 
+def _badge_place(x: bp.Badge) -> str:
+    if x.row.rank_num == 1:
+        return "Joint #1" if x.headline == "#1 (joint)" else "#1"
+    pos, n = bp.badge_place(x)
+    return f"{bp.ordinal(pos)} of {n}"
+
+
+def _when(x: bp.Badge) -> str:
+    return f" · {x.month} round" if x.month else ""
+
+
 def _claim(badge: bp.Badge) -> str:
     name = badge.board.name
     if badge.kind == "rank":
@@ -399,7 +410,12 @@ def _claim(badge: bp.Badge) -> str:
 
 
 def _href(b: bp.Board) -> str:
-    return _board_href(b.slug, None if bp.board(b.slug).input_slug == b.input_slug else b.input_slug)
+    first = bp.board(b.slug)
+    if first is None:
+        return "/benchmark"
+    if bp.board(b.slug, b.input_slug) is None or first.input_slug == b.input_slug:
+        return _board_href(b.slug)
+    return _board_href(b.slug, b.input_slug)
 
 
 def vendor_body(vendor: str) -> str:
@@ -415,13 +431,13 @@ def vendor_body(vendor: str) -> str:
         hero = f"""<section class="best">
   <img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="250" height="120">
   <div><span class="mono">Best result</span><h2>{e(_claim(top))}</h2>
-  <p class="mono">{e(top.board.input_label)} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
+  <p class="mono">{e(top.board.input_label)}{e(_when(top))} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
   <div class="btns"><a class="btn dk" href="#share">Share this badge</a><a class="btn" href="{_href(top.board)}">See the full test</a></div></div>
 </section>"""
     rows = "".join(
         f'<a class="tr" href="{_href(x.board)}"><span><strong>{e(x.board.name)}</strong>'
-        f'<span class="mono">{e(x.board.input_label)}</span></span>'
-        f'<span class="pl{" g" if x.kind == "rank" else ""}">{e(_place(x.board, x.row))}</span>'
+        f'<span class="mono">{e(x.board.input_label)}{e(_when(x))}</span></span>'
+        f'<span class="pl{" g" if x.kind == "rank" else ""}">{e(_badge_place(x))}</span>'
         f'<span class="nt">{x.row.net:.1f}</span>{_cells(x.row.right, x.row.wrong, "matrix sm")}</a>'
         for x in best_per_test.values())
     detail = "".join(
@@ -429,9 +445,12 @@ def vendor_body(vendor: str) -> str:
         f'<span class="mono ep">{e(r.endpoint.split(".", 1)[-1])}</span><span>{e(_place(b, r))}</span>'
         f'<span class="nt">{r.net:.1f}</span></a>' for b, r in res)
     shares = [_share(vendor, badge, i == 0) for i, badge in enumerate(badges)]
+    current = len({b.slug for b, _ in res})
+    tested = (f"Tested on {current} of {len(bp.BOARDS)} tests · {bp.month()} round" if current else
+              f"Not in the {bp.month()} round · last tested {badges[0].month if badges else ''}")
     subject = quote(f"Benchmark details for {bp.name(vendor)}")
     return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
-<span class="mono">Tested on {len(best_per_test)} of {len(bp.BOARDS)} tests · {e(bp.month())} round</span></div></header>
+<span class="mono">{e(tested)}</span></div></header>
 {hero}
 <h2>Results by test</h2>
 <div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>

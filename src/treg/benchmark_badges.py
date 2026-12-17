@@ -93,7 +93,7 @@ def describe(badge: bp.Badge | None) -> str:
         return "treg benchmark: independent tests of data APIs"
     claim = badge.headline if badge.kind != "tested" else f"net score {badge.headline}"
     return (f"{bp.name(badge.vendor)}: {claim} on treg's {badge.board.name} benchmark "
-            f"({badge.board.input_label}), {bp.month()}")
+            f"({badge.board.input_label}), {bp.badge_month(badge)}")
 
 
 def _headline(badge: bp.Badge) -> tuple[str, str]:
@@ -101,7 +101,7 @@ def _headline(badge: bp.Badge) -> tuple[str, str]:
     if badge.kind == "rank":
         if badge.headline.startswith("#1"):
             return "#1", ("joint first" if badge.row.joint else "first place")
-        pos, n = bp.place(badge.board, badge.row)
+        pos, n = bp.badge_place(badge)
         return badge.headline, f"{bp.ordinal(pos)} of {n}"
     if badge.kind == "award":
         return "#1", badge.headline.lower()
@@ -116,7 +116,7 @@ def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
              f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="14" fill="{c["bg"]}" stroke="{c["edge"]}"/>',
              _mark(14, 13, 15, c["mark_bg"], c["mark_fg"]),
              f'<text x="35" y="25" font-family="{MONO}" font-size="11" font-weight="500" fill="{c["ink"]}">treg benchmark</text>',
-             f'<text x="{w - 14}" y="25" text-anchor="end" font-family="{MONO}" font-size="11" fill="{c["mut"]}">{esc(bp.month())}</text>']
+             f'<text x="{w - 14}" y="25" text-anchor="end" font-family="{MONO}" font-size="11" fill="{c["mut"]}">{esc(bp.badge_month(badge) if badge else bp.month())}</text>']
     if badge is None:
         parts.append(f'<text x="14" y="70" font-family="{SANS}" font-size="15" font-weight="700" fill="{c["ink"]}">Independent tests</text>'
                      f'<text x="14" y="90" font-family="{SANS}" font-size="12" fill="{c["mut"]}">of data APIs for agents</text>')
@@ -145,7 +145,7 @@ def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
     if badge is None:
         right = "independent tests of data APIs"
     else:
-        right = f"{badge.headline} {badge.board.name} · {bp.month()}"
+        right = f"{badge.headline} {badge.board.name} · {bp.badge_month(badge)}"
     lw = 22 + len(left) * 6.7 + 8
     rw = len(right) * 6.4 + 16
     w, h = round(lw + rw), 22
