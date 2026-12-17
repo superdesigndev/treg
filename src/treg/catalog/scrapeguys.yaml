@@ -1,0 +1,281 @@
+# ScrapeGuys is a managed scraping API for live travel pricing: flight fares by route and date,
+# hotel room rates on an OTA as a guest sees them, and Google Hotels' price per booking site.
+# Every endpoint is an asynchronous job (submit answers 202 with a job_id; polling is free).
+#
+# Billing: credit plans; one call costs the credits on the portal's rate card, charged when the job
+# completes with an answer. A sold-out stay and a flight search with no flights are answers and are
+# charged. A hotel the site does not list (not_matched) or will not sell (not_bookable) also ends
+# `completed`, with outcome no_data and that error_category, and is free: hence bill.free_when. A
+# job that ends `failed` is free.
+#
+# Auth: X-API-Key header. A self-serve key (gsk_…) authenticates every surface; GET
+# /scraper/usage/ is free, never counted, and answers 401 to an invalid key.
+provider: scrapeguys
+source:
+  docs: https://scrapeguys.com/docs
+  openapi: null
+  curated: '2026-12-08'
+limits: "Free plan 5 calls a minute; Hobby 10/min; Standard 30/min; Growth 60/min. The flight API's per-minute window is counted separately from the hotel API's. Polling is free and uncounted."
+pricing_url: https://scrapeguys.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://api.scrapeguys.com/portal/rates', checked: '2026-12-25', confidence: documented}
+  bill:
+    miss: charged
+    free_when: {path: response.error_category, op: in, value: [not_matched, not_bookable]}
+proposed_capabilities:
+  google.flights.search: "Search live flight fares for a route and date, with per-segment detail"
+  web.hotel.rates: "Get one hotel's live room rates on one booking site for a stay"
+  web.hotel.cheapest_room: "Get the cheapest bookable room at one hotel on one booking site, taxes included"
+  google.hotel.compare: "Compare one hotel's price across booking sites for a stay"
+
+endpoints:
+  - id: scrapeguys.google.flights.search
+    added: '2026-12-16'
+    capability: google.flights.search
+    scope: any_account
+    method: POST
+    path: /flight-scraper/scrape/
+    name: "Search flight fares"
+    summary: "Search Google Flights for one-way or round-trip fares on a route and date: priced offers with airlines, times, stops and per-segment detail"
+    input:
+      bodyType: json
+      body:
+        origin: {type: string, required: true, minLength: 3, maxLength: 3, note: "IATA airport code, or a metro code such as NYC", example: "DEL"}
+        destination: {type: string, required: true, minLength: 3, maxLength: 3, note: "IATA airport or metro code, not equal to origin", example: "BOM"}
+        departure_date: {type: string, required: true, note: "YYYY-MM-DD, today to 330 days ahead", example: "2027-03-15"}
+        return_date: {type: string, required: false, note: "YYYY-MM-DD, on or after departure_date; omit for one-way", example: "2027-03-20"}
+        adults: {type: integer, required: false, default: 1, min: 1, max: 9, example: 1}
+        children: {type: integer, required: false, default: 0, min: 0, max: 8}
+        cabin_class: {type: string, required: false, default: economy, enum: [economy, premium_economy, business, first]}
+        max_stops: {type: integer, required: false, min: 0, max: 3, note: "0 is nonstop; unset means no limit", example: 0}
+        region: {type: string, required: false, default: in, enum: [in, us, gb, eu, ae, ca, au, th, my, id, sg]}
+        currency: {type: string, required: false, note: "3-letter ISO code; defaults to the region's", example: "INR"}
+      note: "Seated passengers (adults + children) total at most 9. This tool searches Google Flights; the API's other flight sources answer a different contract and are not listed here."
+    test_request:
+      body: {origin: "DEL", destination: "BOM", departure_date: "2027-03-15", adults: 1, max_stops: 0}
+    price: {value: '6', currency: credit, per: 1, unit: call, note: "A search that completes with no flights is an answer and is billed; a job the vendor fails (blocked, transient) is free."}
+    miss: {when: {path: response.result.search_context.no_results, op: equals, value: true}}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: scrapeguys.web.scrape.job.status.flights
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: [failed]
+      result: {path: result}
+      interval: 2
+      max_age: 600
+    docs_url: https://scrapeguys.com/docs/google-flights
+
+  - id: scrapeguys.web.scrape.job.status.flights
+    added: '2026-12-16'
+    kind: utility
+    capability: web.scrape.job.status
+    scope: any_account
+    method: GET
+    path: /flight-scraper/scrape/{job_id}/
+    name: "Check a flight search job"
+    summary: "Read a submitted flight search: status moves pending to processing to completed or failed; result holds the fares when completed"
+    resource_ownership:
+      requires: {kind: "poll:scrapeguys.web.scrape.job.status.flights", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id a flight search returned", example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"}
+    test_request:
+      pathParams: {job_id: "00000000-0000-0000-0000-000000000000"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no job with this id on this account"}
+    docs_url: https://scrapeguys.com/docs/google-flights
+
+  - id: scrapeguys.web.hotel.rates
+    added: '2026-12-16'
+    capability: web.hotel.rates
+    scope: any_account
+    method: POST
+    path: /scraper/ota-price/
+    name: "Get a hotel's room rates on one booking site"
+    summary: "Price one hotel's rooms on one OTA for a stay, as a signed-out guest sees them: per-room-type rates with meal plan, cancellation terms and taxes"
+    input:
+      bodyType: json
+      body:
+        ota: {type: string, required: true, enum: [agoda, booking, makemytrip, expedia, goibibo, cleartrip], note: "which booking site to price; defaults to agoda when omitted", example: "agoda"}
+        hotel_name: {type: string, required: false, maxLength: 300, note: "required with city unless place_id or ota_hotel_id is sent", example: "The Taj Mahal Palace"}
+        city: {type: string, required: false, maxLength: 200, example: "Mumbai"}
+        place_id: {type: string, required: false, maxLength: 200, note: "Google Place ID; one id addresses the property on every OTA"}
+        ota_hotel_id: {type: string, required: false, maxLength: 128, note: "the OTA's own property id; skips name matching. Booking.com takes a countryCode/slug pair or a hotel URL"}
+        check_in: {type: string, required: true, note: "YYYY-MM-DD, today to 1 year ahead", example: "2027-03-15"}
+        check_out: {type: string, required: true, note: "after check_in, at most 30 nights", example: "2027-03-16"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 10, note: "party total across all rooms", example: 2}
+        rooms: {type: integer, required: false, default: 1, min: 1, max: 8, note: "at most one room per adult"}
+        children_ages: {type: array, items: {type: integer}, required: false, note: "one age per child, 0-17, at most 8; a bare count is refused. Goibibo cannot price children", example: [6]}
+        currency: {type: string, required: false, default: INR, note: "what each OTA supports: Booking.com INR, USD, GBP, EUR or AED; MakeMyTrip, Goibibo and Cleartrip INR only", example: "INR"}
+      note: "The job answer carries origin_hotel_name, the OTA's own name for the property it priced; read it to confirm the match. A hotel the OTA does not list ends completed with error_category not_matched and no rooms, free."
+    test_request:
+      body: {ota: "agoda", hotel_name: "The Taj Mahal Palace", city: "Mumbai", check_in: "2027-03-15", check_out: "2027-03-16", adults: 2, rooms: 1}
+    price: {value: '4', currency: credit, per: 1, unit: call, note: "A sold-out stay is an answer and is billed; a hotel that is not found (not_matched) and a failed job are free."}
+    miss:
+      when:
+        any:
+          - {path: response.result.sold_out, op: equals, value: true}
+          - {path: response.error_category, op: in, value: [not_matched, not_bookable]}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: scrapeguys.web.scrape.job.status.hotel_rates
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: [failed]
+      result: {path: result}
+      interval: 2
+      max_age: 600
+    docs_url: https://scrapeguys.com/docs/booking
+
+  - id: scrapeguys.web.scrape.job.status.hotel_rates
+    added: '2026-12-16'
+    kind: utility
+    capability: web.scrape.job.status
+    scope: any_account
+    method: GET
+    path: /scraper/ota-price/{job_id}/
+    name: "Check a hotel rates job"
+    summary: "Read a submitted OTA pricing job: the full room matrix when completed, with error_category naming why when there are none"
+    resource_ownership:
+      requires: {kind: "poll:scrapeguys.web.scrape.job.status.hotel_rates", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"}
+    test_request:
+      pathParams: {job_id: "00000000-0000-0000-0000-000000000000"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no job with this id on this account"}
+    docs_url: https://scrapeguys.com/docs/booking
+
+  - id: scrapeguys.web.hotel.cheapest_room
+    added: '2026-12-16'
+    capability: web.hotel.cheapest_room
+    scope: any_account
+    method: POST
+    path: /scraper/cheapest-room/
+    name: "Get a hotel's cheapest room on one booking site"
+    summary: "Return the cheapest room that fits the party at one hotel on one OTA: name, all-in price with taxes, meal plan and refundability"
+    input:
+      bodyType: json
+      body:
+        ota: {type: string, required: false, default: agoda, enum: [agoda, booking, makemytrip, expedia, goibibo, cleartrip], example: "agoda"}
+        hotel_name: {type: string, required: false, maxLength: 300, note: "required with city unless place_id or ota_hotel_id is sent", example: "The Taj Mahal Palace"}
+        city: {type: string, required: false, maxLength: 200, example: "Mumbai"}
+        place_id: {type: string, required: false, maxLength: 200}
+        ota_hotel_id: {type: string, required: false, maxLength: 128}
+        check_in: {type: string, required: true, note: "YYYY-MM-DD, today to 1 year ahead", example: "2027-03-15"}
+        check_out: {type: string, required: true, note: "after check_in, at most 30 nights", example: "2027-03-16"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 10, example: 2}
+        rooms: {type: integer, required: false, default: 1, min: 1, max: 8}
+        children_ages: {type: array, items: {type: integer}, required: false, note: "one age per child, 0-17, at most 8"}
+        currency: {type: string, required: false, default: INR, note: "per-OTA support as on the rates tool"}
+      note: "The same job as the rates tool with a smaller answer: cheapest_room.price is one room, one night, taxes and fees included; multiply by rooms and nights for the stay."
+    test_request:
+      body: {ota: "agoda", hotel_name: "The Taj Mahal Palace", city: "Mumbai", check_in: "2027-03-15", check_out: "2027-03-16", adults: 2}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Billed like the rates tool: a sold-out stay is billed; a hotel that is not found (not_matched) and a failed job are free."}
+    miss:
+      when:
+        any:
+          - {path: response.cheapest_room, op: empty}
+          - {path: response.sold_out, op: equals, value: true}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: scrapeguys.web.scrape.job.status.cheapest_room
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: [failed]
+      result: {path: cheapest_room}
+      interval: 2
+      max_age: 600
+    docs_url: https://scrapeguys.com/docs/cheapest-room
+
+  - id: scrapeguys.web.scrape.job.status.cheapest_room
+    added: '2026-12-16'
+    kind: utility
+    capability: web.scrape.job.status
+    scope: any_account
+    method: GET
+    path: /scraper/cheapest-room/{job_id}/
+    name: "Check a cheapest-room job"
+    summary: "Read a submitted cheapest-room job: cheapest_room holds the rate when completed, with reason naming why when it is null"
+    resource_ownership:
+      requires: {kind: "poll:scrapeguys.web.scrape.job.status.cheapest_room", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, example: "3f6c1a2b-0000-0000-0000-000000000000"}
+    test_request:
+      pathParams: {job_id: "00000000-0000-0000-0000-000000000000"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no job with this id on this account"}
+    docs_url: https://scrapeguys.com/docs/cheapest-room
+
+  - id: scrapeguys.google.hotel.compare
+    added: '2026-12-16'
+    capability: google.hotel.compare
+    scope: any_account
+    method: POST
+    path: /scraper/scrape/
+    name: "Compare a hotel's price across booking sites"
+    summary: "Read Google Hotels for one hotel and stay: each booking site's nightly price with room type, cancellation and booking link, plus the hotel's profile"
+    input:
+      bodyType: json
+      body:
+        hotel_name: {type: string, required: false, maxLength: 300, note: "required when no place_id is sent; city then too. Name lookup is fuzzy: result.matched_hotel and result.match_verification.match_confidence say which property was priced; place_id is the precise way", example: "Rambagh Palace"}
+        place_id: {type: string, required: false, maxLength: 200, note: "Google Place ID - the deterministic way to name the hotel", example: "ChIJxQqXeB-0bTkRHId_W2Lvng4"}
+        city: {type: string, required: false, maxLength: 200, example: "Jaipur"}
+        check_in: {type: string, required: true, note: "YYYY-MM-DD, today to 1 year ahead", example: "2027-03-15"}
+        check_out: {type: string, required: true, note: "after check_in, at most 30 nights", example: "2027-03-16"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 10, example: 2}
+        children_ages: {type: array, items: {type: integer}, required: false, note: "one age per child, 0-17, at most 6"}
+      note: "result.pricing lists one offer per booking site; is_official marks the hotel's own direct rate. Prices are nightly, in the currency Google localized."
+    test_request:
+      body: {hotel_name: "Rambagh Palace", city: "Jaipur", check_in: "2027-03-15", check_out: "2027-03-16", adults: 2}
+    price: {value: '4', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.result.pricing, op: empty}}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: scrapeguys.web.scrape.job.status.hotel_compare
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: [failed]
+      result: {path: result}
+      interval: 2
+      max_age: 600
+    docs_url: https://scrapeguys.com/docs/google-hotels
+
+  - id: scrapeguys.web.scrape.job.status.hotel_compare
+    added: '2026-12-16'
+    kind: utility
+    capability: web.scrape.job.status
+    scope: any_account
+    method: GET
+    path: /scraper/scrape/{job_id}/
+    name: "Check a hotel comparison job"
+    summary: "Read a submitted Google Hotels job: result.pricing holds one offer per booking site when completed"
+    resource_ownership:
+      requires: {kind: "poll:scrapeguys.web.scrape.job.status.hotel_compare", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"}
+    test_request:
+      pathParams: {job_id: "00000000-0000-0000-0000-000000000000"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no job with this id on this account"}
+    docs_url: https://scrapeguys.com/docs/google-hotels
