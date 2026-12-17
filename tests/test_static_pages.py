@@ -213,9 +213,8 @@ async def test_smart_router_landing(clients: AsyncClient):
     assert "Connect best APIs &amp; tools with best price" in page.text
     assert "#1 On people search bench" in page.text
     assert 'id="study-tasks"' in page.text and 'id="study-vendor"' in page.text
-    assert 'id="quality-plot"' in page.text and "Coverage &amp; Accuracy" in page.text
-    assert 'id="cost-plot"' in page.text and "Cost per right result" in page.text
-    assert 'id="study-rank"' in page.text and 'id="study-verdict"' in page.text
+    assert "Coverage &amp; Accuracy" in page.text and "Cost per right result" in page.text
+    assert 'id="study-verdict"' in page.text and 'id="study-rows"' in page.text
     assert 'id="study-route"' in page.text
     assert '<option value="best">Treg Router Max</option>' in page.text
     assert '<option value="default">Treg Router</option>' in page.text

@@ -92,8 +92,8 @@
         <div id="study-tasks" role="tablist" aria-label="Enrichment task"></div>
         <div id="study-panel" role="tabpanel">
           <div class="study-heading">
-            <div class="study-verdict" aria-live="polite" aria-atomic="true">
-              <h2 id="platform-title">
+            <h2 id="platform-title">
+              <span class="study-pair">
                 <span class="study-picker">
                   <span id="study-route-name" aria-hidden="true"></span>
                   <i data-icon="down"></i>
@@ -102,33 +102,24 @@
                     <option value="default">Treg Router</option>
                   </select>
                 </span>
-                <span id="study-rank"></span>
-              </h2>
-              <p>Compared with <span class="study-picker">
+                <span class="study-vs">VS</span>
+                <span class="study-picker">
                   <span id="study-vendor-name" aria-hidden="true"></span>
                   <i data-icon="down"></i>
                   <select id="study-vendor" aria-label="Compare Treg Router with"></select>
-                </span>, <span id="study-verdict"></span></p>
-            </div>
+                </span>
+              </span>
+              <span id="study-verdict" aria-live="polite" aria-atomic="true"><span id="study-cost"></span>, <span id="study-quality"></span></span>
+            </h2>
             <div id="study-inputs" role="group" aria-label="Input type"></div>
           </div>
-          <div id="study-chart" role="group">
-            <section class="study-card" aria-labelledby="quality-title">
-              <header>
-                <h3 id="quality-title">Coverage &amp; Accuracy</h3>
-                <strong id="study-quality"></strong>
-              </header>
-              <p><span id="study-score-definition"></span> · Higher is better</p>
-              <div class="study-plot" id="quality-plot"></div>
-            </section>
-            <section class="study-card" aria-labelledby="cost-title">
-              <header>
-                <h3 id="cost-title">Cost per right result</h3>
-                <strong id="study-cost"></strong>
-              </header>
-              <p>Total spend divided by correct results · Lower is better</p>
-              <div class="study-plot" id="cost-plot"></div>
-            </section>
+          <div id="study-chart" role="table">
+            <div class="study-row study-columns" role="row">
+              <span role="columnheader">Platform</span>
+              <span role="columnheader">Coverage &amp; Accuracy&nbsp;↑ <small id="study-scale"></small></span>
+              <span role="columnheader">Cost per right result&nbsp;↓</span>
+            </div>
+            <div id="study-rows" role="rowgroup"></div>
           </div>
           <div class="study-route" id="study-path"></div>
         </div>
@@ -146,7 +137,7 @@
             <div>
               <h3>Quality</h3>
               <p>Treg replayed provider responses offline and compared platforms on the same cases. For email, phone and company enrichment, the score is the percentage correct minus the percentage wrong. Misses score zero. People enrichment scores job title, employer and location.</p>
-              <p>Rank is based on quality score for the selected task and input. Tied scores share a rank. The badges compare the selected Treg route with the highlighted competitor. Each platform keeps the same color across both charts. Small differences may reflect sampling variation.</p>
+              <p>The headline compares the selected route with the highlighted vendor. Quality percentages are relative to the vendor’s score. For zero or negative scores, the difference is in points. The dashed line marks the selected route’s quality score. The comparison uses the displayed scores. Small differences may reflect sampling variation. Each quality axis zooms in on the scores for that input. A hollow dot marks a score below the displayed range.</p>
             </div>
             <div>
               <h3>Cost</h3>
