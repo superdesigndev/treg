@@ -2814,6 +2814,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     and verification["verdict"] != "valid"):
                 advice = check.disagree_advice   # the check wins; say so where the claim is read
                 advice_locked = True
+            elif (check.unverified_valid_advice and output.get("verified") is not True
+                    and not verification.get("pending") and verification["verdict"] == "valid"):
+                advice = check.unverified_valid_advice   # the check wins here too
+                advice_locked = True
         elif check.skip_advice and verification["reason"] == check.skip_reason:
             advice = check.skip_advice   # the caller asked; say why this hit was not checked
             advice_locked = True

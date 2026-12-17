@@ -31,6 +31,8 @@ class Check:
     and `skip_advice` replaces the find's advice then: the caller already asked for the check.
     The check wins over the finder's own `verified`: a completed verdict other than `valid` on a
     `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said.
+    The other way round, a completed `valid` verdict on a hit whose `verified` is not true attaches
+    `unverified_valid_advice`.
     `reject` lists the verdict words that make a hit a miss under `X-Treg-Route-Verify: strict`;
     empty = the strict form is refused.
     `name_from` is the routed endpoint that finds the person's `full_name` when the check compares
@@ -42,6 +44,7 @@ class Check:
     skip_reason: str = ""
     skip_advice: str = ""
     disagree_advice: str = ""
+    unverified_valid_advice: str = ""
     reject: tuple[str, ...] = ()
     name_from: str = ""
 
@@ -720,6 +723,8 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
         raise ValueError(f"contract {cap}: check `skip_advice` needs a `when`")
     if raw.get("disagree_advice") and "verified" not in output:
         raise ValueError(f"contract {cap}: check `disagree_advice` needs a `verified` output")
+    if raw.get("unverified_valid_advice") and "verified" not in output:
+        raise ValueError(f"contract {cap}: check `unverified_valid_advice` needs a `verified` output")
     reject = raw.get("reject") or []
     if not isinstance(reject, list) or not all(isinstance(w, str) and w for w in reject):
         raise ValueError(f"contract {cap}: check `reject` is a list of verdict words")
@@ -727,7 +732,8 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
                  prefer=tuple(str(p).lower() for p in raw.get("prefer") or ()),
                  when=str(raw.get("when") or ""), skip_reason=str(raw.get("skip_reason") or ""),
                  skip_advice=str(raw.get("skip_advice") or ""),
-                 disagree_advice=str(raw.get("disagree_advice") or ""), reject=tuple(reject),
+                 disagree_advice=str(raw.get("disagree_advice") or ""),
+                 unverified_valid_advice=str(raw.get("unverified_valid_advice") or ""), reject=tuple(reject),
                  name_from=str(raw.get("name_from") or ""))
 
 
