@@ -19,6 +19,8 @@ sources:
   - frontend/src/state/boot.js
   - src/treg/web/landing.html
   - src/treg/web/home-v2.html
+  - src/treg/web/media/home-v2/benchmark.js
+  - src/treg/web/media/home-v2/benchmark.css
   - src/treg/web/media/landing/product-theme.css
   - src/treg/web/media/landing/refinement.css
   - src/treg/web/media/landing/gateway.css
@@ -40,6 +42,10 @@ sources:
   - src/treg/web/usecase-enrichment.html
   - src/treg/web/usecase-social.html
   - src/treg/web/usecase-ads.html
+  - src/treg/web/treg-router.html
+  - src/treg/web/media/treg-router/page.css
+  - src/treg/web/media/treg-router/page.js
+  - src/treg/web/media/treg-router/benchmarks.json
   - src/treg/web/people-search.html
   - src/treg/web/leads-signals.html
   - src/treg/web/jobs-api.html
@@ -110,6 +116,7 @@ describes one grant per new verified account, not per team
 | `/use-cases`, `/use-cases/<job>`, `/resources` | Use-case pages and hubs (below). |
 | `/workflows`, `/workflows/<slug>`, `/workflows/<slug>.csv` | Workflow pages (below). |
 | `/blog`, `/blog/<post>` | Hand-kept index (`_BLOG_POSTS`, `_BLOG_HOWTOS`, `_BLOG_LAUNCHES`, shown in that order). Posts carry `BlogPosting` (`_blog_posting_ld`) beside breadcrumbs. `/agents/grok-bot` 301s to `/grokbot`. |
+| `/smart-router` | Smart Router landing page. Legacy `/treg-router` redirects permanently with the query intact. The vendor benchmark shares its renderer with home v2 and reads a separate aggregate snapshot. Each task and input shows up to ten vendors, sortable by score or cost. Selecting a vendor previews a prompt for that endpoint. A separate offline comparison ranks Router Pro and Flash against selected platforms and shows relative cost per correct result. It supports shareable selections and CSV export. Setup links open sign-up or the dashboard. Viewing the page makes no paid requests. |
 | Launch landings (`/people-search`, `/leads-signals`, `/jobs-api`, `/local-business`, `/company-api`, `/reviews`, `/web-access`, `/doomscroll`, `/recruit`, `/grokbot`, `/fable`, `/ugc`, `/aeo`, `/rea-growth`, `/rea-marketing`, `/rea-seo`, `/social`, `/gpt6`, `/jev`) | Bundled files through `_static_page` (placeholders filled, no-cache, ETag revalidation to 304), canonical, OG, sitemapped. `/astra` 301s to `/gpt6` keeping the query (campaign attribution). `ugc.html` uses relative asset paths, which only resolve while the route stays slashless. `/web-access` reads current prices from `/web-arena/api/leaderboard` with a bundled snapshot fallback and deliberately shows no hit-rate board (each vendor sees different traffic; that stays on `/web-arena`). Copy on `/leads-signals` and the Hermes guide must not imply treg schedules or diffs: the agent does. `/rea-growth.md` is `noindex` via `_serve_md`. `/reviews` shows three real review-analysis runs: each run's dots, themes and Jev answers are inline, and the review texts behind the dots load afterwards from `media/reviews/<run>.json`; every number on it comes from a run's ledger or the catalog's prices. |
 | `/jev` | `/jev/xboost.json` serves the document `treg-worker jev xboost` stores (Ephemeral `jev`/`xboost`), else `media/jev/xboost-seed.json` flagged `snapshot: true`. `POST /jev/xboost/judge` is rate-limited per IP and fleet-wide through ratestore, answers 503 until `jev_treg_token` and `ai_gateway_api_key` are set, and its entries survive the daily run. `application/jev_xboost.py` calls `/call/` with the demo team's token, so the receipt is a real bill. Bundled recipe runs have every email address replaced. `tests/test_jev.py`. |
 | `/start` | Paid-traffic landing. Hosted-only, `noindex` (meta and `X-Robots-Tag`), no canonical, not sitemapped. `?job=` picks copy from a fixed table; unknown values (including `constructor`, `__proto__`) get the general page. `sitetrack.js` loads before the page script so `start_viewed` is not dropped; copy events fire only after a fulfilled clipboard write. `tests/test_start_page.py`. |

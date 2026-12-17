@@ -3624,6 +3624,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/connectors/claude", "claude-connector.html", "0.6"),
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
+    ("/smart-router", "treg-router.html", "0.8"),
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
@@ -4380,6 +4381,28 @@ async def showcase_page(request: Request):
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
     return _static_page("showcase.html", request)
+
+
+@app.get("/treg-router", include_in_schema=False)
+async def legacy_treg_router_page(request: Request):
+    query = request.url.query
+    return RedirectResponse("/smart-router" + (f"?{query}" if query else ""), status_code=308)
+
+
+@app.get("/smart-router", include_in_schema=False)
+async def treg_router_page(
+    request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
+):
+    """Public Smart Router benchmarks with the homepage's session-aware navigation."""
+    signed_in = bool(treg_session and await user_from_session(treg_session, db))
+    response = _static_page("treg-router.html", request, {
+        "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
+        "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
+        "{START_LABEL}": "Open dashboard" if signed_in else "Setup",
+    })
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.headers["Vary"] = "Cookie"
+    return response
 
 
 @app.get("/people-search", include_in_schema=False)

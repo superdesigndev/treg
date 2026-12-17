@@ -280,6 +280,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/media-files/{key:path}', ('GET',), 'public_image'),
     ('/me/avatar', ('PUT',), 'set_my_avatar'),
     ('/orgs/{org_id}/avatar', ('PUT',), 'set_team_avatar'),
+    ('/treg-router', ('GET',), 'legacy_treg_router_page'),
+    ('/smart-router', ('GET',), 'treg_router_page'),
     ('/people-search', ('GET',), 'people_search_page'),
     ('/start', ('GET',), 'start_page'),
     ('/leads-signals', ('GET',), 'leads_signals_page'),
