@@ -38,18 +38,15 @@ from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import slugify
 from ..domain.identity.access import (
-    AGENT_DOMAIN,
     NoTeam,
     Caller,
-    is_agent_email,
-    is_machine_email,
-    norm_email,
     role_at_least,
     require_identity,
     require_person,
     require_member,
 )
 from ..domain.identity import api_keys as managed_keys
+from ..domain.identity.emails import AGENT_DOMAIN, is_agent_email, is_machine_email, norm_email
 from ..domain.identity import session as identity_session
 from ..infra import team_guard
 from ..infra.db import get_report_session, get_session

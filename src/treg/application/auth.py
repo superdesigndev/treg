@@ -32,15 +32,13 @@ from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
-    is_machine_email,
     membership_by_token,
-    is_plain_address,
-    norm_email,
     resolve_org,
     sso_team_allowed,
     user_from_identity_token,
     user_from_session,
 )
+from ..domain.identity.emails import is_machine_email, is_plain_address, norm_email
 from ..domain.identity.mcp_oauth import (
     ensure_grant,
     family_org,

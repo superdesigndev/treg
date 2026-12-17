@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import ratestore
 from ..domain import showcase as rules
 from ..domain.catalog import store as catalog_store
-from ..domain.identity.api_keys import is_machine_email
+from ..domain.identity.emails import is_machine_email
 from ..domain.images import ImageRejected, parse_key
 from ..infra.db import session_maker
 from ..models import (ApiKey, CallRecord, Membership, Org, ShowcaseApp, ShowcaseAppEvent, ShowcaseAppKey,

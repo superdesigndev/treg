@@ -18,7 +18,8 @@ from ..config import get_settings
 from ..domain import money as ledger
 from ..domain import referrals
 from ..domain.governance.teams import make_org_membership, slugify, reserved_reason
-from ..domain.identity.access import email_domain, is_blocked_email, is_machine_email, norm_email
+from ..domain.identity.access import email_domain, is_blocked_email
+from ..domain.identity.emails import is_machine_email, norm_email
 from ..domain.identity.promotions import (
     claim_signup_promo, open_campaign, promo_inbox, signup_promo_email, take_campaign_spot,
 )

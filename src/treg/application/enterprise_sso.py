@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 
 from ..domain.governance import teams
-from ..domain.identity.access import is_machine_email, norm_email
+from ..domain.identity.emails import is_machine_email, norm_email
 from ..infra import workos
 from ..infra.db import session_maker
 from ..models import (EnterpriseDirectoryUser, EnterpriseSSO, EnterpriseSSOAudit, EnterpriseSSOBlock, EnterpriseSSOEvent,
