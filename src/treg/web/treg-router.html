@@ -35,9 +35,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&amp;family=Inter:wght@400;450;500;550;600;650;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap"
     />
     <link rel="stylesheet" href="/media/treg-router/page.css" />
+    <link rel="stylesheet" href="/media/home-v2/benchmark.css" />
+    <script defer src="/media/home-v2/benchmark.js"></script>
     <script src="/click-id.js"></script>
     <script src="/gtag.js"></script>
     <script defer src="/media/treg-router/page.js"></script>
@@ -78,6 +80,7 @@
                 <img src="/media/landing/assets/opencode.svg" alt="OpenCode" title="OpenCode" />
                 <img src="/media/landing/assets/pi.svg" alt="Pi" title="Pi" />
               </span>
+              <a class="hero-key" href="{START_HREF}">Get free API key <i data-icon="next"></i></a>
             </div>
             <div class="gb-cmd">
               <code id="short-prompt">Check <span id="registry-host">treg.to</span>/llms.txt and do a cost/quality benchmark test against my existing provider</code>
@@ -88,18 +91,27 @@
       </div>
     </section>
     <main>
+      <section id="benchmarks" aria-labelledby="benchmark-heading">
+        <h2 id="benchmark-heading">Routing based on <em>real-time benchmark</em></h2>
+        <div class="bench">
+          <div class="rail" id="rail" role="tablist" aria-label="Job"><span class="lab">Job</span></div>
+          <div class="board" id="board"><p class="tt" role="status">Loading benchmark…</p></div>
+        </div>
+      </section>
+
       <section id="platforms" aria-label="Compare enrichment platforms" hidden>
+        <h2 id="study-verdict" aria-live="polite" aria-atomic="true"></h2>
         <div id="study-tasks" role="tablist" aria-label="Enrichment task"></div>
         <div id="study-panel" role="tabpanel">
           <div class="study-heading">
-            <h2 id="platform-title">
+            <div id="platform-title">
               <span class="study-pair">
                 <span class="study-picker">
                   <span id="study-route-name" aria-hidden="true"></span>
                   <i data-icon="down"></i>
                   <select id="study-route" aria-label="Treg route">
-                    <option value="best">Treg Router Max</option>
-                    <option value="default">Treg Router</option>
+                    <option value="best">Treg Router Pro</option>
+                    <option value="default">Treg Router Flash</option>
                   </select>
                 </span>
                 <span class="study-vs">VS</span>
@@ -109,15 +121,20 @@
                   <select id="study-vendor" aria-label="Compare Treg Router with"></select>
                 </span>
               </span>
-              <span id="study-verdict" aria-live="polite" aria-atomic="true"><span id="study-cost"></span>, <span id="study-quality"></span></span>
-            </h2>
-            <div id="study-inputs" role="group" aria-label="Input type"></div>
+            </div>
+            <a class="btn dark agent-setup" href="{START_HREF}">Setup treg in</a>
           </div>
           <div id="study-chart" role="table">
             <div class="study-row study-columns" role="row">
-              <span role="columnheader">Platform</span>
-              <span role="columnheader">Coverage &amp; Accuracy&nbsp;↑ <small id="study-scale"></small></span>
-              <span role="columnheader">Cost per right result&nbsp;↓</span>
+              <span role="columnheader">
+                Platform
+                <select id="study-inputs" aria-label="Input type"></select>
+              </span>
+              <span class="study-metric" role="columnheader">
+                <span>Coverage &amp; Accuracy ↑</span>
+                <small id="study-scale"></small>
+              </span>
+              <span class="study-metric" role="columnheader">Cost per right result ↓</span>
             </div>
             <div id="study-rows" role="rowgroup"></div>
           </div>
@@ -137,7 +154,7 @@
             <div>
               <h3>Quality</h3>
               <p>Treg replayed provider responses offline and compared platforms on the same cases. For email, phone and company enrichment, the score is the percentage correct minus the percentage wrong. Misses score zero. People enrichment scores job title, employer and location.</p>
-              <p>The headline compares the selected route with the highlighted vendor. Quality percentages are relative to the vendor’s score. For zero or negative scores, the difference is in points. The dashed line marks the selected route’s quality score. The comparison uses the displayed scores. Small differences may reflect sampling variation. Each quality axis zooms in on the scores for that input. A hollow dot marks a score below the displayed range.</p>
+              <p>The headline ranks the selected Treg route by quality among the platforms shown. Equal scores share a rank. The price comparison uses cost per right result for the selected input. The dashed line marks the selected route’s quality score. The comparison uses the displayed scores. Small differences may reflect sampling variation. A hollow dot marks a score below the range shown in the column heading.</p>
             </div>
             <div>
               <h3>Cost</h3>
@@ -146,7 +163,7 @@
             </div>
             <div>
               <h3>Routing</h3>
-              <p>Treg Router follows the default order on the test date. Treg Router Max shows the highest-scoring strategy tested for each input. Some were experimental, and some were tuned on the test cases.</p>
+              <p>Treg Router Flash follows the default order on the test date. Treg Router Pro shows the highest-scoring strategy tested for each input. Some were experimental, and some were tuned on the test cases.</p>
               <p>LinkedIn people enrichment has one published replay. The two strategies differed on one of 100 profiles. People enrichment samples included only people found by at least one provider.</p>
             </div>
             <div>
@@ -158,99 +175,7 @@
         </details>
       </section>
 
-      <div class="bench-title" id="benchmarks">
-        <h2>Vendor Intelligent benchmark</h2>
-      </div>
-
-      <div id="load-status" role="status">
-        Loading benchmarks…
-        <a href="/catalog">Browse the catalog</a>
-      </div>
-      <div id="results" hidden>
-        <nav id="tasks" aria-label="Choose a task"></nav>
-        <div id="work">
-          <div id="controls" class="controls"></div>
-          <div class="actions">
-            <a class="btn dark agent-setup" href="{START_HREF}">Setup treg in</a>
-          </div>
-        </div>
-        <section class="tablewrap" aria-label="Benchmarks">
-          <div class="tabletop">
-            <div>
-              <h2 id="heading"></h2>
-              <p id="meta"></p>
-            </div>
-            <label class="search">
-              <i data-icon="search"></i>
-              <input type="search" placeholder="Find a vendor" id="filter" aria-label="Find a vendor" />
-            </label>
-          </div>
-          <div class="scroll">
-            <table>
-              <thead id="head"></thead>
-              <tbody id="body"></tbody>
-            </table>
-          </div>
-          <div id="more"></div>
-          <div class="foot" id="foot"></div>
-        </section>
-        <div class="below">
-          <button data-action="audit">
-            Check your own savings
-            <i data-icon="next"></i>
-          </button>
-        </div>
-      </div>
-      <section class="proof" id="agent" aria-labelledby="agent-heading">
-        <div class="proof-heading">
-          <h2 id="agent-heading">#1 On people search bench</h2>
-          <p>LessieAI People Search Bench<br>63 scored questions · out of 100</p>
-        </div>
-        <figure class="agent-plot" aria-label="Claude Code scores by toolset">
-          <div class="plot-lines" aria-hidden="true"><span>80</span><span>60</span><span>40</span><span>20</span></div>
-          <ol class="toolsets">
-            <li style="--score:78.5%; --order:0">
-              <span class="toolset"><img src="/media/home-v2/logos/treg.svg" alt="">treg</span>
-              <span class="score-column"><b>78.5</b></span>
-            </li>
-            <li style="--score:64.6%; --order:1">
-              <span class="toolset"><img src="/media/home-v2/b/deepline.png" alt="">Deepline</span>
-              <span class="score-column"><b>64.6</b></span>
-            </li>
-            <li style="--score:60.6%; --order:2">
-              <span class="toolset"><img src="/media/home-v2/b/contextdev.png" alt="">context.dev</span>
-              <span class="score-column"><b>60.6</b></span>
-            </li>
-            <li style="--score:59.4%; --order:3">
-              <span class="toolset"><img src="/media/home-v2/p/firecrawl.svg" alt="" class="inset">Firecrawl</span>
-              <span class="score-column"><b>59.4</b></span>
-            </li>
-            <li style="--score:58.7%; --order:4">
-              <span class="toolset"><img src="/media/home-v2/b/composio.png" alt="">Composio</span>
-              <span class="score-column"><b>58.7</b></span>
-            </li>
-            <li style="--score:53.4%; --order:5">
-              <span class="toolset"><img src="/media/home-v2/b/orthogonal.png" alt="">Orthogonal</span>
-              <span class="score-column"><b>53.4</b></span>
-            </li>
-            <li style="--score:52.1%; --order:6">
-              <span class="toolset"><img src="/media/home-v2/v/clay.png" alt="" class="inset">Clay</span>
-              <span class="score-column"><b>52.1</b></span>
-            </li>
-            <li style="--score:44.5%; --order:7">
-              <span class="toolset"><img src="/media/home-v2/v/claude-code.png" alt="">Claude Code alone</span>
-              <span class="score-column"><b>44.5</b></span>
-            </li>
-          </ol>
-        </figure>
-        <div class="highlights">
-          <div><strong>+34 pts</strong><span>vs. Claude Code alone<small>44.5 → 78.5</small></span></div>
-          <div><strong>37k</strong><span>tokens per query<small>Claude Code with treg</small></span></div>
-          <div><strong>2× faster</strong><span>than Claude Code alone<small>2.8 → 1.4 min per request</small></span></div>
-        </div>
-        <p class="evidence">LessieAI People Search Bench, November 2026. A blind judge scored Claude Code with each toolset. Treg scored 78.5 on its best run and averaged 76.9 across three runs. A separate speed test compared Claude Code with and without Treg on 117 requests.</p>
-      </section>
-
+      <div id="load-status" role="status">Loading comparison…</div>
       <section class="proof" id="tools" aria-labelledby="tools-heading">
         <div class="proof-heading">
           <h2 id="tools-heading"><span>{ENDPOINTS}</span> data &amp; tools</h2>
@@ -485,31 +410,10 @@
     <dialog id="dialog" aria-labelledby="title">
       <button class="iconbtn close" data-action="close" aria-label="Close"><i data-icon="x"></i></button>
       <div id="content"></div>
-      <div class="bottom" id="vendor-action" hidden>
+      <div id="vendor-action" hidden>
         <a class="btn dark vendor-cta" href="{START_HREF}"><span id="vendor-label"></span></a>
       </div>
     </dialog>
-    <template id="audit-text">Compare the vendors I already pay for against Treg (treg.to) and tell me where to switch.
-
-Steps:
-
-List every external data, Saas, Service vendor my workflows use. Check skills, .env key
-names (names only, never values), memory and docs. Note which ones are dead or unused.
-For each one, get the price I actually pay. If it isn't recorded, use the
-vendor's public pricing page and label it "list price".
-Get Treg's price for the same task from treg.to/catalog, using the specific
-tool row. If Treg doesn't offer it, write "not on Treg".
-Compare at the same unit (per 1k calls, per keyword, per image). For a flat
-plan vs pay-per-call, give the break-even volume (plan fee ÷ Treg unit price).
-Output (short, I have ADHD):
-
-One line: the bottom line.
-One table: What | Vendor we use today + price | Treg price | Gap (e.g. "4x cheaper", "keep").
-"What to do": at most 3 numbered actions, biggest dollar saving first.
-One small test with a $ cap and a pass/fail rule.
-Caveats: at most 3 bullets.
-At most 1 question for me.
-Sources with the date checked.</template>
 <div class="scrim" id="signin-scrim">
   <div class="smodal" role="dialog" aria-modal="true" aria-label="Sign in">
     <button class="cls" id="signinClose" aria-label="Close">✕</button>

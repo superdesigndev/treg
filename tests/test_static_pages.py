@@ -206,18 +206,28 @@ async def test_smart_router_landing(clients: AsyncClient):
     assert f'rel="canonical" href="{base}/treg-router"' in page.text
     assert f'property="og:url" content="{base}/treg-router"' in page.text
     assert "/treg-router<" in (await clients.get("/sitemap.xml")).text
-    assert "Treg Smart Router" in page.text and "Vendor Intelligent benchmark" in page.text
-    sections = ['id="platforms"', 'id="benchmarks"', 'id="agent"', 'id="tools"', 'id="pricing"']
+    assert "Treg Smart Router" in page.text
+    assert "Routing based on <em>real-time benchmark</em>" in page.text
+    assert 'id="rail"' in page.text and 'id="board"' in page.text
+    assert 'id="agent"' not in page.text and "Vendor Intelligent benchmark" not in page.text
+    home = await clients.get("/?home=v2")
+    for asset in ("/media/home-v2/benchmark.js", "/media/home-v2/benchmark.css"):
+        assert asset in page.text and asset in home.text
+    sections = ['id="benchmarks"', 'id="platforms"', 'id="tools"', 'id="pricing"']
     offsets = [page.text.index(section) for section in sections]
     assert offsets == sorted(offsets)
     assert "Connect best APIs &amp; tools with best price" in page.text
-    assert "#1 On people search bench" in page.text
+    assert 'class="hero-key" href="/app?ref=treg-router">Get free API key' in page.text
+    assert "#1 On people search bench" not in page.text
     assert 'id="study-tasks"' in page.text and 'id="study-vendor"' in page.text
-    assert "Coverage &amp; Accuracy" in page.text and "Cost per right result" in page.text
+    columns = page.text.split('class="study-row study-columns"', 1)[1].split('id="study-rows"', 1)[0]
+    assert "Coverage &amp; Accuracy ↑" in columns and 'id="study-scale"' in columns
+    assert "Cost per right result ↓" in columns and "study-delta" not in columns
+    assert page.text.index('<h2 id="study-verdict"') < page.text.index('id="study-tasks"')
     assert 'id="study-verdict"' in page.text and 'id="study-rows"' in page.text
     assert 'id="study-route"' in page.text
-    assert '<option value="best">Treg Router Max</option>' in page.text
-    assert '<option value="default">Treg Router</option>' in page.text
+    assert '<option value="best">Treg Router Pro</option>' in page.text
+    assert '<option value="default">Treg Router Flash</option>' in page.text
     assert 'id="study-chart"' in page.text and 'id="export-study"' in page.text
     assert 'id="study-method"' in page.text and "Offline replay" in page.text
     endpoints, _ = catalog_store.headline_counts(catalog_store.load())
@@ -245,14 +255,14 @@ async def test_smart_router_header_follows_session(clients: AsyncClient, monkeyp
     monkeypatch.setattr(web, "_user_from_session", signed_in)
     anonymous = await clients.get("/treg-router")
     assert ">Sign in</a>" in anonymous.text and ">Setup</a>" in anonymous.text
-    assert 'class="btn dark agent-setup" href="/app?ref=treg-router"' in anonymous.text
+    assert anonymous.text.count('class="btn dark agent-setup" href="/app?ref=treg-router"') == 1
     assert 'class="btn dark vendor-cta" href="/app?ref=treg-router"' in anonymous.text
     page = await clients.get("/treg-router", headers={
         "Cookie": "treg_session=signed-in", "If-None-Match": anonymous.headers["etag"],
     })
     assert page.status_code == 200 and 'href="/app">Open dashboard</a>' in page.text
     assert ">Sign in</a>" not in page.text and ">Setup</a>" not in page.text
-    assert 'class="btn dark agent-setup" href="/app"' in page.text
+    assert page.text.count('class="btn dark agent-setup" href="/app"') == 1
     assert 'class="btn dark vendor-cta" href="/app"' in page.text
     assert "Cookie" in page.headers["vary"] and "private" in page.headers["cache-control"]
 
@@ -264,7 +274,8 @@ async def test_smart_router_benchmark_snapshot(clients: AsyncClient):
     snapshot = response.json()
     assert [task["cap"] for task in snapshot["jobs"]] == [
         "people.email.find", "people.email.find.personal", "people.phone.find",
-        "people.search", "people.enrich", "companies.search", "companies.enrich",
+        "people.enrich", "people.search",
+        "companies.search", "companies.enrich",
     ]
     catalog = catalog_store.load()
     for task in snapshot["jobs"]:
@@ -272,14 +283,23 @@ async def test_smart_router_benchmark_snapshot(clients: AsyncClient):
         assert task["boards"]
         for board in task["boards"]:
             rows = board["rows"]
-            assert rows
-            featured = [row["v"] for row in rows if row["top"]]
-            assert len(set(featured)) == len(featured) == min(10, len({row["v"] for row in rows}))
+            vendors = {r["v"] for r in rows}
+            assert "treg" not in vendors
+            assert len(vendors) == len(rows) == min(10, board["tested"]) > 0
+            assert [r["s"] for r in rows] == sorted((r["s"] for r in rows), reverse=True)
             for row in rows:
                 assert row["v"] in snapshot["names"]
                 assert (WEB / "logos" / (row["v"] + ".svg")).is_file()
-                if not row["top"]:
-                    assert set(row) <= {"v", "e", "c", "top"}
+                assert row["e"] in catalog.by_id and row["e"].startswith(row["v"] + ".")
+                assert row["n"] > 0 and (row["c"] is None or row["c"] >= 0)
+            for dim in board["dims"]:
+                for segment in dim["segs"]:
+                    assert {vendor for vendor, score in segment["c"]} <= vendors
+    email = snapshot["jobs"][0]["boards"][0]
+    assert email["rows"][0]["e"] == "anymailfinder.people.email.find"
+    assert email["rows"][0]["s"] == 55.7
+    assert email["rows"][0]["c"] == 0.0086
+    assert [d["l"] for d in email["dims"]] == ["country", "industry"]
 
 
 def test_smart_router_platform_comparison():
