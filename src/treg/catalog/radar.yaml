@@ -1,0 +1,252 @@
+provider: radar
+source:
+  docs: https://radarbg.com/apis
+  openapi: https://radarbg.com/openapi.json
+  curated: '2026-12-17'
+limits: "100 free trial calls per key (POST /api/trial-key; 20 calls/IP/hr); paid plans EUR 9/24/69; x402 per-call $0.001-$0.10 USDC across Base, Arbitrum, Polygon, Avalanche and Solana"
+pricing_url: https://radarbg.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://radarbg.com/pricing', checked: '2026-12-17', confidence: documented}
+  price: {value: '0.005', currency: USD, unit: call, note: "x402 pay-per-call USD rate; the same route is included in the EUR 9/24/69 monthly plans, and failed requests are not charged"}
+proposed_capabilities:
+  web.email.auth: "Check a domain's email authentication: MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT and BIMI records"
+  companies.vat.validate: "Validate an EU company's VAT number against VIES and return its registered name, address and status"
+  companies.sanctions.screen: "Screen a person or company name against OFAC SDN, EU, UK and UN sanctions lists"
+  companies.invoice.parse: "Parse an EU e-invoice (XRechnung, ZUGFeRD, Factur-X, UBL, CII) into structured line items, VAT and totals"
+  packages.vulns.list: "List known vulnerabilities and safe upgrade versions for an npm, PyPI or crates package"
+  markets.prediction.arbitrage: "Compare prediction market odds across Polymarket and Kalshi and return price spreads"
+  crypto.pools.new: "List newly created Base DEX pools pre-checked for liquidity and honeypot risk"
+  crypto.token.risk: "Score a token from live DEX and security data with a grade and 0-100 risk score"
+proposed_people_data:
+  web.email.auth: false
+  companies.vat.validate: false
+  companies.sanctions.screen: true
+  companies.invoice.parse: false
+  packages.vulns.list: false
+  markets.prediction.arbitrage: false
+  crypto.pools.new: false
+  crypto.token.risk: false
+endpoints:
+  - id: radar.people.email.find
+    added: '2026-12-17'
+    capability: people.email.find
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /website-contact-finder-api
+    name: "Extract public business emails from a website"
+    summary: "Find a company's public role and department email addresses from its website URL"
+    input:
+      body:
+        url: {type: string, required: true, note: "public website URL", example: "https://radarbg.com"}
+        maxPages: {type: integer, required: false, min: 1, max: 20, note: "pages to scan", example: 5}
+    test_request:
+      body: {url: "https://radarbg.com"}
+    price: {value: '0.006', currency: USD, per: 1, unit: call}
+    people_data: true
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.web.extract.structured
+    added: '2026-12-17'
+    capability: web.extract.structured
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /ai-structured-extract
+    name: "Extract typed JSON from text or a web page"
+    summary: "Extract strict validated JSON matching your schema from a public URL or raw text"
+    input:
+      body:
+        text: {type: string, required: false, note: "raw text to extract from; give text or url", example: "Invoice 2026-001 total EUR 490.00 due 2026-12-24"}
+        url: {type: string, required: false, note: "public URL to fetch and extract from", example: "https://example.com"}
+        schema: {type: object, required: false, note: "JSON schema for the fields to return"}
+    test_request:
+      body: {text: "Invoice 2026-001 total EUR 490.00 due 2026-12-24"}
+    price: {value: '0.004', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.web.extract
+    added: '2026-12-17'
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /web-read
+    name: "Convert a web page to clean Markdown"
+    summary: "Fetch any public URL and return clean Markdown text for agents and RAG"
+    input:
+      body:
+        url: {type: string, required: true, note: "public URL", example: "https://example.com"}
+    test_request:
+      body: {url: "https://example.com"}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.web.search
+    added: '2026-12-17'
+    capability: web.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /serp-live-search
+    name: "Live web search results"
+    summary: "Search the live web and return ranked titles, URLs and snippets"
+    input:
+      body:
+        query: {type: string, required: true, note: "search query", example: "x402 paid API directory"}
+    test_request:
+      body: {query: "x402 paid API directory"}
+    price: {value: '0.003', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.web.email.auth
+    added: '2026-12-17'
+    capability: web.email.auth
+    platform: web
+    domain: email
+    scope: any_account
+    method: POST
+    path: /email-auth
+    name: "Check a domain's email authentication"
+    summary: "Look up MX, SPF, DMARC, DKIM, MTA-STS, TLS-RPT and BIMI records for a domain"
+    input:
+      body:
+        domain: {type: string, required: true, note: "bare domain", example: "radarbg.com"}
+    test_request:
+      body: {domain: "radarbg.com"}
+    price: {value: '0.0015', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.companies.vat.validate
+    added: '2026-12-17'
+    capability: companies.vat.validate
+    platform: companies
+    domain: vat
+    scope: any_account
+    method: POST
+    path: /eu-vat-number-validation
+    name: "Validate EU VAT numbers"
+    summary: "Verify EU VAT numbers against VIES and return company name, address and status"
+    input:
+      body:
+        vatNumbers: {type: array, items: {type: string}, required: true, note: "VAT numbers, with or without country prefix", example: ["DE123456789"]}
+        defaultCountry: {type: string, required: false, note: "2-letter country code used when a number has no prefix", example: "DE"}
+    test_request:
+      body: {vatNumbers: ["DE123456789"]}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.companies.sanctions.screen
+    added: '2026-12-17'
+    capability: companies.sanctions.screen
+    platform: companies
+    domain: compliance
+    scope: any_account
+    method: POST
+    path: /sanctions-screening-api
+    name: "Screen names against sanctions lists"
+    summary: "Screen person or company names against OFAC SDN, EU, UK and UN sanctions lists"
+    input:
+      body:
+        names: {type: array, items: {type: string}, required: true, note: "names or wallets to screen", example: ["Test Person"]}
+    test_request:
+      body: {names: ["Test Person"]}
+    price: {value: '0.003', currency: USD, per: 1, unit: call}
+    people_data: true
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.companies.invoice.parse
+    added: '2026-12-17'
+    capability: companies.invoice.parse
+    platform: companies
+    domain: invoice
+    scope: any_account
+    method: POST
+    path: /e-invoice-reader
+    name: "Parse an EU e-invoice"
+    summary: "Parse XRechnung, ZUGFeRD, Factur-X, UBL or CII XML into structured invoice fields"
+    input:
+      body:
+        xml: {type: string, required: true, note: "complete e-invoice XML document", example: "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"/>"}
+    test_request:
+      body: {xml: "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"/>"}
+    price: {value: '0.005', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.packages.vulns.list
+    added: '2026-12-17'
+    capability: packages.vulns.list
+    platform: packages
+    domain: security
+    scope: any_account
+    method: POST
+    path: /osv-vulns
+    name: "List package vulnerabilities"
+    summary: "List known vulnerabilities and safe upgrade versions for an npm, PyPI or crates package"
+    input:
+      body:
+        package: {type: string, required: true, note: "package name", example: "lodash"}
+        ecosystem: {type: string, required: true, enum: [npm, PyPI, crates.io, Go, Maven, NuGet, RubyGems], note: "OSV ecosystem", example: "npm"}
+    test_request:
+      body: {package: "lodash", ecosystem: "npm"}
+    price: {value: '0.002', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.markets.prediction.arbitrage
+    added: '2026-12-17'
+    capability: markets.prediction.arbitrage
+    platform: markets
+    domain: prediction
+    scope: any_account
+    method: POST
+    path: /polymarket-kalshi-arb-scanner
+    name: "Scan Polymarket vs Kalshi arbitrage"
+    summary: "Compare prediction market odds across Polymarket and Kalshi and return price spreads"
+    input:
+      body:
+        query: {type: string, required: false, note: "optional keyword filter; empty scans all", example: ""}
+    test_request:
+      body: {}
+    price: {value: '0.003', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.crypto.pools.new
+    added: '2026-12-17'
+    capability: crypto.pools.new
+    platform: crypto
+    domain: pools
+    scope: any_account
+    method: POST
+    path: /base-new-pools-safe-feed
+    name: "New Base DEX pools with safety checks"
+    summary: "List newly created Base DEX pools pre-checked for liquidity and honeypot risk"
+    input:
+      body:
+        limit: {type: integer, required: false, min: 1, max: 50, note: "pools to return", example: 2}
+    test_request:
+      body: {limit: 2}
+    price: {value: '0.004', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
+
+  - id: radar.crypto.token.risk
+    added: '2026-12-17'
+    capability: crypto.token.risk
+    platform: crypto
+    domain: security
+    scope: any_account
+    method: POST
+    path: /token-ai-verdict-score
+    name: "Score a token's risk"
+    summary: "Return an A+ to F verdict and 0-100 risk score from live DEX and security data"
+    input:
+      body:
+        address: {type: string, required: true, note: "token contract address (field is address, not token)", example: "\u0030\u0078\u0038\u0033\u0033\u0035\u0038\u0039\u0066\u0043\u0044\u0036\u0065\u0044\u0062\u0036\u0045\u0030\u0038\u0066\u0034\u0063\u0037\u0043\u0033\u0032\u0044\u0034\u0066\u0037\u0031\u0062\u0035\u0034\u0062\u0064\u0041\u0030\u0032\u0039\u0031\u0033"}
+        chain: {type: string, required: false, note: "chain id or name", example: "base"}
+    test_request:
+      body: {address: "\u0030\u0078\u0038\u0033\u0033\u0035\u0038\u0039\u0066\u0043\u0044\u0036\u0065\u0044\u0062\u0036\u0045\u0030\u0038\u0066\u0034\u0063\u0037\u0043\u0033\u0032\u0044\u0034\u0066\u0037\u0031\u0062\u0035\u0034\u0062\u0064\u0041\u0030\u0032\u0039\u0031\u0033", chain: "base"}
+    price: {value: '0.005', currency: USD, per: 1, unit: call}
+    docs_url: https://radarbg.com/apis
