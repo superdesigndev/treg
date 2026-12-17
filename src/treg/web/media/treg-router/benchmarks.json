@@ -1584,5 +1584,150 @@
         }
       ]
     }
+  ],
+  "comparison": [
+    {
+      "task": "Work email",
+      "input": "Name + domain",
+      "best": {"score": 53.8, "cost": 0.0119},
+      "default": {"score": 51.5, "cost": 0.0061},
+      "competitors": {
+        "Apollo": {"score": 32.3, "cost": 0.046},
+        "Clay": {"score": 50.4, "cost": 0.225},
+        "Composio": {"score": 36.0, "cost": 0.024},
+        "Deepline": {"score": 45.5, "cost": 0.028},
+        "Exa": {"score": 10.9, "cost": 0.018},
+        "Firecrawl": {"score": 50.9, "cost": 0.157},
+        "FullEnrich": {"score": 51.1, "cost": 0.078},
+        "Monid": {"score": 25.6, "cost": 0.119}
+      }
+    },
+    {
+      "task": "Work email",
+      "input": "LinkedIn",
+      "best": {"score": 53.1, "cost": 0.196},
+      "default": {"score": 41.3, "cost": 0.0029},
+      "competitors": {
+        "Apollo": {"score": 42.7, "cost": 0.048},
+        "Clay": {"score": 52.3, "cost": 0.154},
+        "Composio": {"score": 32.2, "cost": 0.047},
+        "Deepline": {"score": 43.0, "cost": 0.022},
+        "Exa": {"score": -5.3, "cost": 0.042},
+        "Firecrawl": {"score": 47.3, "cost": 0.165},
+        "FullEnrich": {"score": 46.7, "cost": 0.082},
+        "Monid": {"score": 24.7, "cost": 0.08}
+      }
+    },
+    {
+      "task": "Personal email",
+      "input": "LinkedIn",
+      "best": {"score": 52.7, "cost": 0.2054},
+      "default": {"score": 46.0, "cost": 0.0674},
+      "competitors": {
+        "Apollo": {"score": 10.0, "cost": 0.211},
+        "Clay": {"score": 35.3, "cost": 0.5},
+        "Composio": {"score": 26.0, "cost": 0.103},
+        "Deepline": {"score": 26.0, "cost": 0.288},
+        "Exa": {"score": 7.3, "cost": 0.05},
+        "Firecrawl": {"score": 46.7, "cost": 0.64},
+        "FullEnrich": {"score": 47.3, "cost": 0.294},
+        "Monid": {"score": 44.7, "cost": 0.352}
+      }
+    },
+    {
+      "task": "Phone number",
+      "input": "LinkedIn",
+      "best": {"score": 82.0, "cost": 0.0612},
+      "default": {"score": 62.5, "cost": 0.0257},
+      "competitors": {
+        "Apollo": {"score": 49.0, "cost": 0.283},
+        "Clay": {"score": 58.0, "cost": 0.91},
+        "Composio": {"score": 44.5, "cost": 0.009},
+        "Deepline": {"score": 65.0, "cost": 0.499},
+        "Exa": {"score": 27.0, "cost": 0.009},
+        "Firecrawl": {"score": 73.5, "cost": 1.273},
+        "FullEnrich": {"score": 72.0, "cost": 0.631},
+        "Monid": {"score": 64.5, "cost": 0.187}
+      }
+    },
+    {
+      "task": "Phone number",
+      "input": "Name + domain",
+      "best": {"score": 82.5, "cost": 0.1055},
+      "default": {"score": 66.0, "cost": 0.0749},
+      "competitors": {
+        "Apollo": {"score": 39.1, "cost": 0.285},
+        "Clay": {"score": 63.5, "cost": 0.555},
+        "Composio": {"score": 36.5, "cost": 0.093},
+        "Deepline": {"score": 69.0, "cost": 0.21},
+        "Exa": {"score": -18.3, "cost": 0.014},
+        "Firecrawl": {"score": 72.1, "cost": 1.186},
+        "FullEnrich": {"score": 71.6, "cost": 0.603},
+        "Monid": {"score": 50.8, "cost": 0.164}
+      }
+    },
+    {
+      "task": "People enrichment",
+      "input": "Work email",
+      "best": {"score": 75.6, "cost": 0.0932},
+      "default": {"score": 58.8, "cost": 0.0012},
+      "competitors": {
+        "Apollo": {"score": 70.1, "cost": 0.027},
+        "Clay": {"score": 44.1, "cost": 0.052},
+        "Composio": {"score": 59.7, "cost": 0.138},
+        "Deepline": {"score": 63.6, "cost": 0.08},
+        "Exa": {"score": 53.3, "cost": 0.011},
+        "Firecrawl": {"score": 69.9, "cost": 0.043},
+        "FullEnrich": {"score": 68.3, "cost": 0.062},
+        "Monid": {"score": 50.9, "cost": 0.068}
+      }
+    },
+    {
+      "task": "People enrichment",
+      "input": "LinkedIn",
+      "best": {"score": 96.7, "cost": 0.0065},
+      "competitors": {
+        "Apollo": {"score": 88.7, "cost": 0.026},
+        "Clay": {"score": 96.7, "cost": 0.05},
+        "Composio": {"score": 85.3, "cost": 0.25},
+        "Deepline": {"score": 95.7, "cost": 0.004},
+        "Exa": {"score": 59.7, "cost": 0.009},
+        "Firecrawl": {"score": 89.7, "cost": 0.038},
+        "FullEnrich": {"score": 89.0, "cost": 0.536},
+        "Monid": {"score": 84.7, "cost": 0.113}
+      }
+    },
+    {
+      "task": "People enrichment",
+      "input": "Name + domain",
+      "best": {"score": 82.0, "cost": 0.0267},
+      "default": {"score": 66.7, "cost": 0.0034},
+      "competitors": {
+        "Apollo": {"score": 78.0, "cost": 0.023},
+        "Clay": {"score": 63.3, "cost": 0.0},
+        "Composio": {"score": 76.7, "cost": 0.02},
+        "Deepline": {"score": 61.0, "cost": 0.102},
+        "Exa": {"score": 74.0, "cost": 0.008},
+        "Firecrawl": {"score": 57.3, "cost": 0.039},
+        "FullEnrich": {"score": 61.3, "cost": 0.482},
+        "Monid": {"score": 67.0, "cost": 0.061}
+      }
+    },
+    {
+      "task": "Company enrichment",
+      "input": "Company domain",
+      "best": {"score": 94.5, "cost": 0.00994},
+      "default": {"score": 82.2, "cost": 0.00108},
+      "competitors": {
+        "Apollo": {"score": 87.7, "cost": 0.028},
+        "Clay": {"score": 85.6, "cost": 0.053},
+        "Composio": {"score": 94.5, "cost": 0.00994},
+        "Deepline": {"score": 82.8, "cost": 0.112},
+        "Exa": {"score": 59.1, "cost": 0.009},
+        "Firecrawl": {"score": 87.7, "cost": 0.044},
+        "FullEnrich": {"score": 72.9, "cost": 0.015},
+        "Monid": {"score": 84.5, "cost": 0.011}
+      }
+    }
   ]
 }

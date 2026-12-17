@@ -605,11 +605,58 @@ function audit() {
 }
 network();
 
+// The same opponent supplies both metrics, even when another platform costs less.
+function showPlatforms(inputs) {
+  const strategy = $("strategy");
+  const opponent = $("opponent");
+  const platforms = Object.keys(inputs[0].competitors).sort();
+  for (const name of platforms) opponent.add(new Option(name, name));
+
+  function metric(value, max, price) {
+    const number = price ? "$" + (value ? value.toFixed(value < 0.01 ? 4 : 3) : "0") : value.toFixed(1);
+    const width = max ? 100 * Math.abs(value) / max : 0;
+    return `<span class="pair-metric" aria-label="${price ? "Cost per correct result" : "Quality score"} ${number}"><span class="pair-track"><i style="width:${width}%"></i></span><span>${number}</span></span>`;
+  }
+  function render() {
+    let wins = 0, ties = 0;
+    const ours = strategy.selectedOptions[0].text;
+    $("platform-rows").innerHTML = inputs.map(({task, input, best, default: standard, competitors}) => {
+      const name = opponent.value || platforms.reduce((leading, next) =>
+        competitors[next].score > competitors[leading].score ? next : leading);
+      const treg = strategy.value === "best" ? best : standard ?? best;
+      const other = competitors[name];
+      const diff = Math.round((treg.score - other.score) * 10) / 10;
+      if (diff > 0) wins++;
+      if (!diff) ties++;
+      const gap = diff ? (diff > 0 ? "+" : "") + diff.toFixed(1) : "Tie";
+      const maxCost = Math.max(treg.cost, other.cost);
+      const scores = [treg, other].map((row, i) => `
+        <div class="pair-line${i ? " rival" : ""}">
+          <span class="pair-name">${escapeHTML(i ? name : ours)}</span>
+          ${metric(row.score, 100, false)}
+          ${metric(row.cost, maxCost, true)}
+        </div>`).join("");
+      return `<li class="pair-row${other.score < 0 ? " signed" : ""}">
+        <div class="pair-task">${escapeHTML(task)}<small>${escapeHTML(input)}</small></div>
+        <span class="pair-gap ${diff > 0 ? "positive" : diff < 0 ? "negative" : ""}">${gap}</span>
+        ${scores}
+      </li>`;
+    }).join("");
+    const results = [[wins, "win", "wins"], [ties, "tie", "ties"], [inputs.length - wins - ties, "loss", "losses"]];
+    $("platform-title").innerHTML = results.map(([n, singular, plural]) =>
+      `<span><b>${n}</b> ${n === 1 ? singular : plural}</span>`).join(", ");
+  }
+  strategy.onchange = opponent.onchange = render;
+  render();
+  $("platforms").hidden = false;
+}
+
 async function loadBenchmarks() {
   try {
     const response = await fetch("/media/treg-router/benchmarks.json");
     if (!response.ok) throw new Error("Benchmark request failed");
-    ({ jobs, names } = await response.json());
+    const data = await response.json();
+    ({ jobs, names } = data);
     $("tasks").innerHTML = jobs
       .map(
         (job, n) =>
@@ -618,6 +665,7 @@ async function loadBenchmarks() {
       .join("");
     $("results").hidden = false;
     $("load-status").hidden = true;
+    if (data.comparison) showPlatforms(data.comparison);
     showLinkedTask();
     window.addEventListener("hashchange", showLinkedTask);
   } catch (error) {
@@ -686,6 +734,6 @@ function animateProof() {
     },
     { threshold: 0.1 },
   );
-  document.querySelectorAll(".proof, .rate-band").forEach((section) => onScreen.observe(section));
+  document.querySelectorAll("#platforms, .proof, .rate-band").forEach((section) => onScreen.observe(section));
 }
 animateProof();

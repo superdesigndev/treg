@@ -88,6 +88,44 @@
       </div>
     </section>
     <main>
+      <section id="platforms" aria-labelledby="platform-title" hidden>
+        <div class="platform-heading">
+          <div>
+            <h2 id="platform-title" aria-live="polite"></h2>
+            <p>Enrichment quality · 5 tasks · 9 inputs · <span>Offline replay</span></p>
+          </div>
+          <div class="platform-pickers">
+            <label>
+              <select id="strategy" aria-label="Treg routing strategy">
+                <option value="best">Treg best</option>
+                <option value="default">Treg default</option>
+              </select>
+              <i data-icon="down"></i>
+            </label>
+            vs
+            <label>
+              <select id="opponent" aria-label="Compare Treg with">
+                <option value="">Top competitor</option>
+              </select>
+              <i data-icon="down"></i>
+            </label>
+          </div>
+        </div>
+        <div class="platform-chart">
+          <div class="platform-labels" aria-hidden="true">
+            <span>Task and input</span><span>Platform</span><span>Quality score ↑</span>
+            <span>Cost<span class="result-word"> per correct result</span><span class="result-short"> / correct result</span> ↓</span><span>Quality gap</span>
+          </div>
+          <ol id="platform-rows"></ol>
+        </div>
+        <details class="platform-method">
+          <summary>Benchmark notes · December 16, 2026</summary>
+          <p>Each row compares platforms on the same cases. Quality is the percentage of correct answers minus the percentage of wrong answers. People enrichment uses the core score for job title, employer and location. Wins and ties use the displayed scores. Small differences may reflect sampling variation.</p>
+          <p>Treg best shows the highest-scoring strategy tested for each input. Some strategies are experimental. Treg default replays the routing order in use on the test date. For LinkedIn people enrichment the two strategies differed by one person, so the benchmark reports a single result.</p>
+          <p>The top competitor is the highest-scoring of eight platforms for each input. Each green bar shows Treg and each gray bar shows the competitor. Cost bars use the higher cost in each pair as their scale. Prices include verification and any charges for misses. Competitor prices come from bills, responses or published plans, using entry monthly rates for credits.</p>
+          <p>Phone and personal email results may be optimistic. Trestle and BounceBan supplied both verification and judging data. Some strategies were tuned on the test cases. The phone replay checked every number. Restricting verification to +1 numbers, as in live routing, gave scores of 80.0 from LinkedIn and 81.2 from name and domain. People enrichment used a sample where at least one vendor found each person. Company enrichment compared the first provider, CompanyEnrich, which Composio also used.</p>
+        </details>
+      </section>
       <div class="bench-title" id="benchmarks">
         <h2>Vendor Intelligent benchmark</h2>
       </div>

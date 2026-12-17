@@ -207,7 +207,7 @@ async def test_smart_router_landing(clients: AsyncClient):
     assert f'property="og:url" content="{base}/treg-router"' in page.text
     assert "/treg-router<" in (await clients.get("/sitemap.xml")).text
     assert "Treg Smart Router" in page.text and "Vendor Intelligent benchmark" in page.text
-    sections = ['id="benchmarks"', 'id="agent"', 'id="tools"', 'id="pricing"']
+    sections = ['id="platforms"', 'id="benchmarks"', 'id="agent"', 'id="tools"', 'id="pricing"']
     offsets = [page.text.index(section) for section in sections]
     assert offsets == sorted(offsets)
     assert "Connect best APIs &amp; tools with best price" in page.text
@@ -272,3 +272,24 @@ async def test_smart_router_benchmark_snapshot(clients: AsyncClient):
                 assert (WEB / "logos" / (row["v"] + ".svg")).is_file()
                 if not row["top"]:
                     assert set(row) <= {"v", "e", "c", "top"}
+
+
+def test_smart_router_platform_comparison():
+    rows = json.loads((WEB / "media/treg-router/benchmarks.json").read_text())["comparison"]
+    assert len({(row["task"], row["input"]) for row in rows}) == len(rows) == 9
+    assert len({row["task"] for row in rows}) == 5
+    for row in rows:
+        assert set(row["competitors"]) == {
+            "Apollo", "Clay", "Composio", "Deepline", "Exa", "Firecrawl", "FullEnrich", "Monid",
+        }
+        if "default" not in row:
+            assert (row["task"], row["input"]) == ("People enrichment", "LinkedIn")
+        for result in [row["best"], row.get("default", row["best"]), *row["competitors"].values()]:
+            assert -100 <= result["score"] <= 100
+            assert result["cost"] >= 0
+    for strategy, expected in [("best", (7, 2, 0)), ("default", (1, 1, 7))]:
+        gaps = [
+            row.get(strategy, row["best"])["score"] - max(r["score"] for r in row["competitors"].values())
+            for row in rows
+        ]
+        assert (sum(g > 0 for g in gaps), gaps.count(0), sum(g < 0 for g in gaps)) == expected
