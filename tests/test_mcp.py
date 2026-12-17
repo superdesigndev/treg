@@ -1937,16 +1937,16 @@ async def test_call_refuses_ambiguous_params_plus_explicit_slot(clients):
 
 # ---- the bug reports of 2026-08-17: a day of real calls, five things that cost the caller -------
 async def test_an_id_that_misses_by_one_segment_names_the_real_one(clients):
-    """`lusha.company-signals` for `lusha.x.companies-signals` — what a model produces relaying an
+    """`lusha.company-signals` for `lusha.companies-signals` — what a model produces relaying an
     id through a summary. It broke search → get → call at its FIRST step, and "use catalog_search"
     sends the agent back to the step that produced the wrong id in the first place."""
     token = (await verified_signup(clients, json={"email": "nearmiss@superdesign.dev"})).json()["token"]
     async with mcp_session(clients) as c:
         got = await _call_tool(c, "catalog_get", {"endpoint_id": "lusha.company-signals"}, token=token)
         called = await _call_tool(c, "call", {"endpoint_id": "lusha.company-signals"}, token=token)
-    assert got["did_you_mean"][0] == "lusha.x.companies-signals"
-    assert called["did_you_mean"][0] == "lusha.x.companies-signals"
-    assert "lusha.x.companies-signals" in called["hint"]
+    assert got["did_you_mean"][0] == "lusha.companies-signals"
+    assert called["did_you_mean"][0] == "lusha.companies-signals"
+    assert "lusha.companies-signals" in called["hint"]
 
 
 async def test_catalog_query_arrays_use_the_endpoints_declared_wire_encoding(monkeypatch):
@@ -2179,7 +2179,7 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     providers and the caller chooses."""
     from treg.domain.catalog import store as cs
     cat = cs.load()
-    assert cs.near_ids("lusha.companies-signals", cat) == ["lusha.x.companies-signals"]
+    assert cs.near_ids("lusha.company-signals", cat)[0] == "lusha.companies-signals"
     for crossing in ("apollo.people.email.find", "fake.companies-signals", "hunter.tiktok.video.comments"):
         for suggested in cs.near_ids(crossing, cat):
             assert cat.by_id[suggested]["provider"] == crossing.split(".")[0], suggested
@@ -2187,8 +2187,8 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     # POSITIVE cases for the two id shapes the same-provider rule silently killed. Without these the
     # assertion above is vacuous for them — "suggests nothing" trivially satisfies "suggests nothing
     # cross-provider", which is how a fix that helped no hyphenated provider kept a green test.
-    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.x."))
-    assert cs.near_ids(hyphenated.replace(".x.", ".", 1), cat) == [hyphenated], \
+    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.") and e["tier"] == "extended")
+    assert cs.near_ids(hyphenated.replace(".", ".x.", 1), cat) == [hyphenated], \
         "a provider whose name contains a hyphen must still resolve"
     x_owned = next(e["id"] for e in cat.endpoints if e["provider"] == "x")
     assert x_owned in cs.near_ids(x_owned, cat), \

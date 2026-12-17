@@ -546,7 +546,7 @@ async def test_deny_rules_cover_marketplace_calls(clients: AsyncClient, caplog):
 # ---- tier 4: treg's own key, billed to the org balance ------------------------------------------
 @pytest.mark.parametrize(("endpoint", "params", "target", "charge_micro"), [
     (
-        "diffbot.x.extract-article",
+        "diffbot.extract-article",
         {"url": "https://news.example/article"},
         ("api.diffbot.com", "/v3/article"),
         2_392,
@@ -632,7 +632,7 @@ async def test_you_shared_key_reaches_both_api_hosts_and_settles_returned_pages(
 async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     clients: AsyncClient, diffbot_platform_on, monkeypatch,
 ):
-    endpoint = catalog_store.load().by_id["diffbot.x.extract-article"]
+    endpoint = catalog_store.load().by_id["diffbot.extract-article"]
     monkeypatch.setitem(endpoint, "host", "credentials.example")
     called = False
 
@@ -646,12 +646,12 @@ async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     before = await _balance(clients)
 
     response = await clients.get(
-        "/call/diffbot.x.extract-article",
+        "/call/diffbot.extract-article",
         params={"url": "https://news.example/article"},
     )
 
     assert response.status_code == 502
-    assert response.json()["detail"].startswith("diffbot.x.extract-article declares")
+    assert response.json()["detail"].startswith("diffbot.extract-article declares")
     assert called is False
     assert await _balance(clients) == before
 

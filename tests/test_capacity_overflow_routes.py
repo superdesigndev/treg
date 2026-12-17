@@ -836,7 +836,7 @@ def test_pdl_operation_allowance_does_not_lock_other_pdl_products():
     body = b'{"status":402,"error":{"message":"You have hit your account maximum for person_identify (all matches used)"}}'
     signal = S.classify('pdl', 402, None, body)
     assert signal.kind == 'quota'
-    assert lock_key('pdl', 'pdl.x.person-identify', signal.kind) == 'pdl.x.person-identify'
+    assert lock_key('pdl', 'pdl.person-identify', signal.kind) == 'pdl.person-identify'
     assert S.classify('pdl', 402, None, b'{"error":"Insufficient credits"}').kind == 'balance'
     assert S.classify('pdl', 400, None, b'{"error":"email is required"}') is None
 

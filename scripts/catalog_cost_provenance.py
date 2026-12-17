@@ -152,12 +152,12 @@ PRICES: dict[str, dict] = {
     # "per N returned items" while claiming `per_success` (per successful CALL), which would have
     # priced a 50-review response as one charge. The quantity and the trigger have to agree.
     "akta.companies.reviews": {"type": "per_result", "per": 50, "unit": "review"},  # 1.5cr / 50
-    "akta.x.product-reviews": {"type": "per_result", "per": 50, "unit": "review"},
-    "akta.x.jobs": {"type": "per_result", "per": 10, "unit": "item"},      # 4 credits per 10 listings
-    "akta.x.social-posts": {"type": "per_result", "per": 10, "unit": "item"},  # 1 credit per 10 posts
+    "akta.product-reviews": {"type": "per_result", "per": 50, "unit": "review"},
+    "akta.jobs": {"type": "per_result", "per": 10, "unit": "item"},      # 4 credits per 10 listings
+    "akta.social-posts": {"type": "per_result", "per": 10, "unit": "item"},  # 1 credit per 10 posts
     "leadmagic.x.employee-finder": {"per": 1, "unit": "employee"},
     # 1 credit per 10,000 characters of input
-    "diffbot.x.nl-process": _cr(1, "character", per=10000),
+    "diffbot.nl-process": _cr(1, "character", per=10000),
 
     # Named guesses: fixed where the repo has a figure, downgraded where it does not.
     # An endpoint whose recorded value is a BASE fee with a per-row half on top understates the
@@ -185,8 +185,8 @@ UNKNOWN_PRICE = {
     "akta.companies.enrich",                 # priced per SECTION requested; no single count applies
     "crunchbase.companies.enrich", "crunchbase.companies.search",
     "crunchbase.people.enrich", "crunchbase.people.search",   # licence-gated, no per-call price
-    "diffbot.x.crawl-create", "diffbot.x.bulk-create",        # bill at the target API's page rate
-    "pdl.x.person-enrich-preview",                            # preview rate is plan-negotiated
+    "diffbot.crawl-create", "diffbot.bulk-create",        # bill at the target API's page rate
+    "pdl.person-enrich-preview",                            # preview rate is plan-negotiated
     "moz.web.index.metadata",
 }
 

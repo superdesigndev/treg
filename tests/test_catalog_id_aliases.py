@@ -31,6 +31,16 @@ def test_a_lookup_finds_the_row_by_either_id_and_iteration_lists_it_once():
     assert ALIAS not in set(by_id) and len(list(by_id)) == len({ep["id"] for ep in by_id.values()})
 
 
+def test_a_result_stored_under_a_former_id_is_read_by_the_tools_own_adapter():
+    cat = catalog_store.load()
+    former, tool = "diffbot.x.web-search", "diffbot.web-search"
+    assert cat.adapters[former] is cat.adapters.get(former) is cat.adapters[tool]
+    assert former in cat.adapters and former not in set(cat.adapters)
+    assert ALIAS not in cat.adapters, "an alias of a tool with no adapter has none either"
+    assert cat.id_of(former) == cat.id_of(tool) == tool and cat.id_of("no.such.tool") == "no.such.tool"
+    assert sorted(cat.recorded_as([tool, "no.such.tool"])) == [tool, former, "no.such.tool"]
+
+
 @pytest.mark.parametrize("surface", ["call", "catalog/call"])
 async def test_a_call_by_alias_is_priced_limited_and_recorded_as_the_tool(
         clients: AsyncClient, monkeypatch, platform_on, surface):
