@@ -137,6 +137,18 @@ def test_a_refresh_respects_a_removed_skill_and_an_install_restores_it(box):
     assert box.holds(".cursor", "v1")
 
 
+def test_a_refresh_respects_a_removed_link_to_a_shared_copy(box):
+    shared = box.m.write(".agents/skills/treg/SKILL.md", skill(box.fake.url, "treg", "v0"))
+    for agent in (".claude", ".cursor", ".codex"):
+        box.m.mkdirs(f"{agent}/skills")
+        box.path(agent).parent.symlink_to(shared.parent)
+    box.run("update")
+    assert box.holds(".claude", "v1")
+    box.path(".claude").parent.unlink()
+    box.run("__update")
+    assert not box.path(".claude").exists() and box.holds(".cursor", "v1")
+
+
 def test_a_refresh_reaches_an_agent_installed_later(box):
     box.run("skill", "bootstrap")
     box.m.mkdirs(".gemini")

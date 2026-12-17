@@ -122,7 +122,8 @@ func (s *skillSync) tregInUse() bool {
 func (s *skillSync) treg(base, text string, inUse bool) {
 	path := filepath.Join(base, "treg", "SKILL.md")
 	_, recorded := s.ledger[agents.Resolve(path)]
-	create := !s.refresh() || (inUse && !recorded)
+	_, linked := s.ledger[path]
+	create := !s.refresh() || (inUse && !recorded && !linked)
 	if !s.put("treg", base, text, create, true) {
 		return
 	}
@@ -255,7 +256,7 @@ func (s *skillSync) replace(c *skillCopy, raw []byte, text string, takeOver bool
 	sum, recorded := s.ledger[key]
 	if have == agents.UniversalNewlines(text) {
 		c.state = copyCurrent
-		s.ledger[key] = skillSHA(text)
+		remember(s.ledger, c.path, text)
 		return nil
 	}
 	if sum != skillSHA(have) {
@@ -290,8 +291,17 @@ func writeSkill(path, text string, ledger map[string]string) error {
 	if err := agents.ReplaceFile(path, text); err != nil {
 		return err
 	}
-	ledger[agents.Resolve(path)] = skillSHA(text)
+	remember(ledger, path, text)
 	return nil
+}
+
+// remember records what path holds under the file it resolves to and under path itself: once a link
+// to a shared copy is removed, only the second still says treg had been there.
+func remember(ledger map[string]string, path, text string) {
+	ledger[agents.Resolve(path)] = skillSHA(text)
+	if abs, err := filepath.Abs(path); err == nil {
+		ledger[abs] = skillSHA(text)
+	}
 }
 
 func brokenLink(path string) bool {
