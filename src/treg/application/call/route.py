@@ -242,7 +242,8 @@ def _read_cursor(ep: dict, token, given: dict) -> tuple[str, object]:
         raise refuse("The cursor is damaged.") from exc
     cat = catalog_store.load()
     adapter = cat.adapters.get(eid)
-    if (key != _question_key(given) or (cat.by_id.get(eid) or {}).get("capability") != ep["capability"]
+    serves = {(cat.by_id.get(eid) or {}).get("capability"), *(adapter.verified_capabilities if adapter else ())}
+    if (key != _question_key(given) or ep["capability"] not in serves
             or adapter is None or not adapter.paging):
         raise refuse("The cursor belongs to another question: the body changed since the page it came from.")
     return eid, value
