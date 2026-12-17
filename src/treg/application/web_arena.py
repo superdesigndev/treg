@@ -39,14 +39,14 @@ FIXED_PAGE_SEARCH = {"branddev.web.search", "tinyfish.web.search", "tinyfish.web
                      "crawl4ai.web.search"}
 NEWS_ENDPOINTS = {"tinyfish.web.search.news", "search1api.web.news", "exa.web.search.news",
                   "anyapi.google.serp.news", "serper.google.serp.news", "cloro.google.serp.news",
-                  "serpapi.x.google-news", "dataforseo.x.serp-google-news-live-advanced",
+                  "serpapi.google-news", "dataforseo.x.serp-google-news-live-advanced",
                   "litescrape.google.serp.news", "tavily.web.search.news"}
 PAPER_ENDPOINTS = {"exa.web.search.publications", "tinyfish.web.search.publications",
                    "serper.google.serp.scholar"}
-YOUTUBE_ENDPOINTS = {"justoneapi.x.youtube-search-v1", "serpapi.youtube.search.videos",
+YOUTUBE_ENDPOINTS = {"justoneapi.youtube-search-v1", "serpapi.youtube.search.videos",
                      "tikhub.youtube.search.videos"}
 MAPS_ENDPOINTS = {"apify.google.serp.maps", "dataforseo.x.serp-google-maps-live-advanced",
-                  "serpapi.x.google-maps"}
+                  "serpapi.google-maps"}
 UNBOUNDED_SITEMAP = {"search1api.web.sitemap"}
 ARENA_EXCLUDED = {"bravesearch.web.search", "bravesearch.web.search.news"}
 
@@ -365,7 +365,7 @@ async def _run(run_id, task, mode, payload, snapshot, client, client_ip):
                     if task in {"youtube", "maps"}:
                         key = "videos" if task == "youtube" else "places"
                         if isinstance(output.get(key), list):
-                            if a["endpoint_id"] == "justoneapi.x.youtube-search-v1":
+                            if a["endpoint_id"] == "justoneapi.youtube-search-v1":
                                 videos = []
                                 for row in output[key]:
                                     if not isinstance(row, dict) or row.get("type", "video") != "video":

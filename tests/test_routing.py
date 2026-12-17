@@ -2691,7 +2691,7 @@ def test_a_provider_that_cannot_express_a_supplied_filter_ranks_last_among_equal
         "icypeas is the only people.search adapter that maps geo — the rule must float it to the top"
     # `limit` is a page size, not a looser question: a role finder without one must not rank below
     # a search that bills its empty pages
-    assert ignored_filters(cat.adapters["leadmagic.x.role-finder"], contract,
+    assert ignored_filters(cat.adapters["leadmagic.role-finder"], contract,
                            {"company_domain": "acme.com", "title": "CEO", "limit": 10}) == ()
     # the full_name variant has exactly two candidates and neither mapped `country` — so a GT search
     # went to New York and was billed (voice-ai-outbound, 2026-09-03). aviato's simple search takes
@@ -3825,7 +3825,7 @@ def test_a_per_success_endpoint_with_no_adapter_settles_on_the_providers_own_suc
     error code. Those providers publish a success rule and the catalog records it as `expect`,
     which until now only `scripts/catalog_verify.py` read.
 
-    Live 2026-08-29: `justoneapi.x.linkedin-search-user-v1` answered
+    Live 2026-08-29: `justoneapi.linkedin-search-user-v1` answered
     `{"code": 301, "message": "COLLECT FAILED, SEND REQUEST AGAIN"}` — free on the vendor's own
     published terms ("only a code-0 response is billed") — and treg settled $0.0295 against the
     caller."""
@@ -3834,7 +3834,7 @@ def test_a_per_success_endpoint_with_no_adapter_settles_on_the_providers_own_suc
     from treg.application.call.resolve import QueryValues
     from treg.application.replay.engine import platform_call
     cat = catalog_store.load()
-    eid = "justoneapi.x.linkedin-search-user-v1"
+    eid = "justoneapi.linkedin-search-user-v1"
     ep = cat.by_id[eid]
     assert (ep.get("cost") or {}).get("type") == "per_success" and cat.adapters.get(eid) is None, \
         "the shape this rule exists for: priced per success, no adapter to ask"
@@ -4333,7 +4333,7 @@ async def test_people_search_takes_a_list_of_titles(clients: AsyncClient, platfo
 def test_a_provider_of_one_title_is_not_asked_for_several():
     from treg.domain.catalog.routing.contracts import adapter_accepts
     cat = catalog_store.load()
-    ad = cat.adapters["leadmagic.x.role-finder"]
+    ad = cat.adapters["leadmagic.role-finder"]
     ident = lambda title: canonical_identity(cat.contracts["people.search"], {"title": title, "company_domain": "acme.com"})[0]  # noqa: E731
     assert adapter_accepts(ad, ident(["CEO", "CTO"])) is None
     for one in ("CEO", ["CEO"]):
@@ -5043,8 +5043,8 @@ def test_a_routed_per_result_child_settles_a_miss_at_what_ranking_assumes():
         "dropleads.companies.search": "credits.creditsDeducted; empty results are free",
         "fiber-ai.companies.search": "chargeInfo.creditsCharged; charged per company returned",
         "fiber-ai.people.search": "chargeInfo.creditsCharged; charged per profile returned",
-        "leadmagic.x.companies-search-v3": "credits_consumed; free if zero matches",
-        "leadmagic.x.employee-finder": "credits_consumed; free if no results",
+        "leadmagic.companies-search-v3": "credits_consumed; free if zero matches",
+        "leadmagic.employee-finder": "credits_consumed; free if no results",
         "lusha.companies.enrich": "billing.creditsCharged; a no-match is free",
         "lusha.companies.search": "billing.creditsCharged; an unmatched search charges 0",
         "lusha.people.search": "billing.creditsCharged; an unmatched search charges 0",

@@ -155,7 +155,7 @@ PRICES: dict[str, dict] = {
     "akta.product-reviews": {"type": "per_result", "per": 50, "unit": "review"},
     "akta.jobs": {"type": "per_result", "per": 10, "unit": "item"},      # 4 credits per 10 listings
     "akta.social-posts": {"type": "per_result", "per": 10, "unit": "item"},  # 1 credit per 10 posts
-    "leadmagic.x.employee-finder": {"per": 1, "unit": "employee"},
+    "leadmagic.employee-finder": {"per": 1, "unit": "employee"},
     # 1 credit per 10,000 characters of input
     "diffbot.nl-process": _cr(1, "character", per=10000),
 
@@ -165,7 +165,7 @@ PRICES: dict[str, dict] = {
     "akta.companies.news": {"confidence": "inferred"},               # 0.1 base + 0.01/article
     "apollo.people.enrich": {"confidence": "inferred"},              # "1-9 credits per person"
     "apollo.people.bulk_enrich": {"confidence": "inferred"},
-    "leadmagic.x.b2b-ads-search": {"confidence": "inferred"},        # 1 base + 1/ad, 1-51 per call
+    "leadmagic.b2b-ads-search": {"confidence": "inferred"},        # 1 base + 1/ad, 1-51 per call
     "leadmagic.people.search": {"confidence": "inferred"},           # 1/person + email/mobile extras
     "thecompaniesapi.companies.enrich_by_email": {"confidence": "inferred"},  # note says "presumed"
     "coresignal.companies.collect": {"confidence": "inferred"},      # 20 or 10 depending on dataset

@@ -1907,7 +1907,7 @@ async def test_catalog_inline_query_preserves_call_variant(clients, monkeypatch,
     ("google-business-profile.review.reply", "data", ["query={...}", "body={...}"]),
     ("crawl4ai.watch.update", "data", ["query={...}", "body={...}"]),
     ("perplexity.web.research.cancel", "args", ["query={...}"]),
-    ("facebook.x.comment-reply", "data", ["query={...}"]),
+    ("facebook.comment-reply", "data", ["query={...}"]),
     ("fishaudio.voices.create", "data", ["form={...}", "uploads=[...]"]),
 ])
 async def test_unknown_argument_names_the_catalog_input_slots(clients, endpoint, argument, slots):
@@ -1992,7 +1992,7 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
     from treg import mcp as _mcp
 
     cat = cs.load()
-    ep = cat.by_id.get("justoneapi.x.weixin-search-article-v1")
+    ep = cat.by_id.get("justoneapi.weixin-search-article-v1")
     assert ep is not None, "test endpoint must exist in catalog"
     assert (ep.get("input") or {}).get("bodyType") == "form", "test relies on bodyType: form"
 
@@ -2005,7 +2005,7 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
 
     monkeypatch.setattr(_mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
-    await _mcp.call("justoneapi.x.weixin-search-article-v1", params={
+    await _mcp.call("justoneapi.weixin-search-article-v1", params={
         "keyword": "人工智能",
         "publishTimeType": "ALL",
         "sortType": "COMPREHENSIVE",
@@ -2055,7 +2055,7 @@ async def test_search_survives_missing_a_few_words_of_an_agent_sentence(clients)
     rows, total = cs.search("company job postings hiring open jobs linkedin", cat, 10)
     assert total > 0
     assert {"apollo.companies.jobs", "apify.linkedin.search.jobs", "enrichlayer.jobs.search",
-            "leadmagic.x.jobs-search-v3"} <= {ep["id"] for ep, _ in rows}
+            "leadmagic.jobs-search-v3"} <= {ep["id"] for ep, _ in rows}
     # rank 1 must be the JOB (a companies.search row), never pinned to one provider — any newly
     # added provider of the same capability may legitimately outscore the incumbents
     rows, _ = cs.search("company search filter by location industry headcount growth", cat, 8)
@@ -2735,7 +2735,7 @@ async def test_catalog_get_uses_personal_values_in_query_and_nested_body(clients
 
 
 @pytest.mark.parametrize(("endpoint_id", "expected"), [
-    ("instagram.x.user-messages", {"params": {"ig_user_id": "17841400000000000"}}),
+    ("instagram.user-messages", {"params": {"ig_user_id": "17841400000000000"}}),
     ("openmart.deny-rules.delete", {"body": {"rules": [{"type": "DOMAIN", "value": "example.invalid"}]}}),
     ("fishaudio.voices.create", {
         "form": {"type": "tts", "title": "treg verification voice", "train_mode": "fast",
@@ -3736,7 +3736,7 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
      ("Undeclared", "params.unknown", "Accepted", "params.domain", "params.maxLinks")),
     ("branddev.web.map", {"params": {"--query private-input": "private-input"}},
      ("Undeclared", "Accepted", "params.domain")),
-    ("justoneapi.x.douyin-hot-search-v1", {"params": {"contentType": "private-input"}},
+    ("justoneapi.douyin-hot-search-v1", {"params": {"contentType": "private-input"}},
      ("params.contentType", "ALL", "FASHION")),
     ("apollo.people.phone.find", {"query": {"poll_only": "private-input"}},
      ("query.poll_only", "true")),
@@ -3755,7 +3755,7 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
     ("dropcontact.people.email.find", {"params": {"data": []}}, ("params.data", "exactly 1")),
     ("dropcontact.people.email.find", {"params": {"data": [{"other": "private-input"}]}},
      ("params.data.0", "at least one of", "first_name", "last_name", "full_name")),
-    ("instagram.x.user-messages", {"authorization_method": "private-input"},
+    ("instagram.user-messages", {"authorization_method": "private-input"},
      ("authorization_method", "instagram-login", "facebook-page")),
     ("tikhub.tiktok.video.comments", {"authorization_method": "private-input"}, ("Omit authorization_method",)),
     ("treg.people.email.find", {"headers": {"X-Treg-Route-Max-Cost": "private-input"}},
@@ -3943,7 +3943,7 @@ async def test_parameter_recovery_names_method_specific_fields(clients, instagra
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
         out = await _call_tool(client, "call", {
-            "endpoint_id": "instagram.x.user-messages", "authorization_method": "instagram-login",
+            "endpoint_id": "instagram.user-messages", "authorization_method": "instagram-login",
             "params": {"ig_user_id": "17841400000000000", "page_id": "private-input"},
         }, token)
     assert out["status"] == 400 and "private-input" not in json.dumps(out)

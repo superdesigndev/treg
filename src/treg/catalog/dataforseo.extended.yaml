@@ -8517,7 +8517,7 @@ endpoints:
         type: string
         required: false
         note: user-defined task identifier optional field the character limit is 255 you can use this parameter to identify the task and match it with the result you will find the specified tag value in the data object of the response
-    note: POST body is an array with exactly 1 task object (Live endpoints do not support multi-task arrays). Do not send item_types — live API returns 40501 Invalid Field even though vendor docs list it. This route returns interest-over-time (google_trends_graph). For related queries use serpapi.x.google-trends with data_type RELATED_QUERIES.
+    note: POST body is an array with exactly 1 task object (Live endpoints do not support multi-task arrays). Do not send item_types — live API returns 40501 Invalid Field even though vendor docs list it. This route returns interest-over-time (google_trends_graph). For related queries use serpapi.google-trends with data_type RELATED_QUERIES.
   test_request:
     body:
     - location_name: United States
