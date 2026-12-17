@@ -605,50 +605,288 @@ function audit() {
 }
 network();
 
-// The same opponent supplies both metrics, even when another platform costs less.
+// Replay costs are per correct result. Keep the same opponent for both metrics.
 function showPlatforms(inputs) {
-  const strategy = $("strategy");
-  const opponent = $("opponent");
-  const platforms = Object.keys(inputs[0].competitors).sort();
-  for (const name of platforms) opponent.add(new Option(name, name));
+  const opponent = $("opponent"),
+    strategy = $("strategy"),
+    task = $("platform-case");
+  const share = $("share-comparison");
+  const params = new URLSearchParams(location.search);
+  const vendors = Object.keys(inputs[0].competitors).sort();
+  const counts = [...$("platform-volume").children].map((button) => Number(button.dataset.volume));
+  let volume = counts.includes(Number(params.get("volume"))) ? Number(params.get("volume")) : 10000;
+  let ranking = false,
+    feedback;
+  for (const name of vendors) opponent.add(new Option(name, name));
+  for (const row of inputs) task.add(new Option(`${row.task} · ${row.input}`, row.id));
+  opponent.value = params.get("vs") ?? "Clay";
+  if (!opponent.value) opponent.value = "Clay";
+  strategy.value = params.get("route") === "default" ? "default" : "best";
+  task.value = params.get("case") ?? "people-linkedin";
+  if (!task.value) task.value = inputs[0].id;
 
-  function metric(value, max, price) {
-    const number = price ? "$" + (value ? value.toFixed(value < 0.01 ? 4 : 3) : "0") : value.toFixed(1);
-    const width = max ? 100 * Math.abs(value) / max : 0;
-    return `<span class="pair-metric" aria-label="${price ? "Cost per correct result" : "Quality score"} ${number}"><span class="pair-track"><i style="width:${width}%"></i></span><span>${number}</span></span>`;
+  const marks = {
+    Treg: "logos/treg.svg",
+    Clay: "v/clay.png",
+    Apollo: "b/apollo.svg",
+    Composio: "b/composio.png",
+    Deepline: "b/deepline.png",
+    Exa: "b/exa.svg",
+    HarvestAPI: "b/harvestapi.svg",
+    BlitzAPI: "b/blitzapi.png",
+    Aviato: "b/aviato.svg",
+    PDL: "b/pdl.svg",
+    "Ocean.io": "b/oceanio.svg",
+    CompanyEnrich: "b/companyenrich.svg",
+  };
+  function mark(name) {
+    const src = name === "Firecrawl" ? "/logos/firecrawl.svg" : marks[name] && "/media/home-v2/" + marks[name];
+    return src
+      ? `<img src="${src}" alt="">`
+      : `<span class="platform-letter" aria-hidden="true">${escapeHTML(name[0])}</span>`;
+  }
+  const money = (n) => {
+    const rounded = Math.round(n * 100) / 100;
+    return rounded.toLocaleString("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: Number.isInteger(rounded) ? 0 : 2,
+    });
+  };
+  const sign = (n) => (n > 0 ? "gain" : n < 0 ? "loss" : "");
+  function compare(row) {
+    const rivals = Object.entries(row.competitors).sort((a, b) => b[1].score - a[1].score);
+    const name = opponent.value === "top" ? rivals[0][0] : opponent.value;
+    const other = row.competitors[name];
+    const treg = row[strategy.value] ?? row.best;
+    const route = strategy.value === "default" && row.defaultRoute ? row.defaultRoute : row.route;
+    const gap = Math.round((treg.score - other.score) * 10) / 10;
+    const saving = Math.round((other.cost - treg.cost) * volume * 100) / 100;
+    const percent = other.cost ? Math.abs((saving / (volume * other.cost)) * 100) : 0;
+    const delta = percent
+      ? (percent < 1 ? "<1" : Math.round(percent).toLocaleString("en-US")) + "%"
+      : money(Math.abs(saving));
+    return { row, name, treg, other, gap, saving, delta, route };
+  }
+
+  function renderStory({ row, name, treg, other, gap, saving, delta, route }) {
+    $("opponent-name").innerHTML =
+      (opponent.value === "top" ? "" : mark(name)) + escapeHTML(opponent.selectedOptions[0].text);
+    $("strategy-name").textContent = strategy.selectedOptions[0].text;
+    $("case-name").textContent = task.selectedOptions[0].text;
+    const quality = gap ? `${gap > 0 ? "+" : "−"}${Math.abs(gap)} quality pts.` : "Same quality.";
+    const spend = saving ? `${delta} ${saving > 0 ? "lower" : "higher"} cost.` : "Same cost.";
+    $("platform-outcome").innerHTML = `${quality}<br><span class="${sign(saving)}">${escapeHTML(spend)}</span>`;
+    const unit =
+      { "People enrichment": "profiles", "Company enrichment": "company records", "Phone number": "phone numbers" }[
+        row.task
+      ] ?? "emails";
+    const count = volume.toLocaleString("en-US") + " correct " + unit;
+    const amount = saving
+      ? `<strong>${money(Math.abs(saving))} ${saving > 0 ? "less" : "more"}</strong> than`
+      : "the same as";
+    $("platform-impact").innerHTML = `For ${count}, Treg would cost ${amount} ${escapeHTML(name)}.`;
+    for (const button of $("platform-volume").children)
+      button.setAttribute("aria-pressed", Number(button.dataset.volume) === volume);
+
+    const max = Math.max(treg.cost, other.cost);
+    const ratio = max ? Math.min(treg.cost, other.cost) / max : 1;
+    const guide =
+      ratio < 0.4 && saving > 0
+        ? `<div class="cost-guide" aria-hidden="true" style="bottom:${ratio * 100}%"><span>${delta} less</span></div>`
+        : "";
+    const columns = [treg, other]
+      .map((metric, i) => {
+        const platform = i ? name : "Treg";
+        return `<div class="platform-column">
+        <div class="platform-scale">
+          ${i ? "" : guide}
+          <div class="platform-bar" style="height:${max ? (metric.cost / max) * 100 : 0}%">
+            <strong>${money(metric.cost * volume)}</strong>
+          </div>
+        </div>
+        <div class="platform-brand">${mark(platform)}${escapeHTML(platform)}</div>
+        <div class="platform-unit">${cost(metric.cost)} / result</div>
+        <div class="platform-score">Quality <b>${metric.score.toFixed(1)}</b></div>
+      </div>`;
+      })
+      .join("");
+    $("platform-plot").innerHTML =
+      `<div class="plot-caption">Estimated cost for ${count}</div><div class="platform-columns">${columns}</div>`;
+    $("route-flow").innerHTML = `<strong>${mark("Treg")}Treg route</strong>${route
+      .map((step) => `${icon("next")}<span>${marks[step] ? mark(step) : ""}${escapeHTML(step)}</span>`)
+      .join("")}`;
+
+    renderMath({ row, name, treg, other, saving, delta, caveat: routeNote(row) });
+    configureShare({ row, name, treg, other, quality, spend, count, route });
+  }
+
+  function routeNote(row) {
+    return {
+      "Phone number":
+        "The replay used Trestle for both verification and scoring, which can inflate the score. Live checks were limited to +1 numbers.",
+      "Personal email": "BounceBan contributed to both verification and scoring, which can inflate the score.",
+      "Company enrichment": "Treg’s best tested route and Composio both used CompanyEnrich.",
+    }[row.task];
+  }
+
+  function renderMath({ row, name, treg, other, saving, delta, caveat }) {
+    const people = row.task === "People enrichment";
+    const merged = !row.default;
+    const meaning = people
+      ? "Quality scores reflect job title, employer and location. The sample only included people at least one provider could find."
+      : "Quality is the percentage of correct answers minus the percentage of wrong answers. A miss adds no points.";
+    const routing =
+      strategy.value === "default" && !merged
+        ? "The default replay used the routing order from the benchmark date. The best tested route may use different providers or additional checks."
+        : merged
+          ? "Treg tried HarvestAPI first and called BlitzAPI only on a miss. The two routes differed on one of 100 profiles, so both views use the single published replay."
+          : people
+            ? "Treg stopped at the first provider that returned a profile."
+            : caveat;
+    const pricing =
+      name === "Clay"
+        ? "Clay costs use measured credits at the Flex plan rate of $50 for 500 credits."
+        : "Competitor rates use recorded charges or the lowest paid monthly plan for credits.";
+    const estimate = (label, metric) =>
+      `<p><b>${escapeHTML(label)}</b> ${cost(metric.cost)} × ${volume.toLocaleString("en-US")} = ${money(metric.cost * volume)}</p>`;
+    const difference =
+      other.cost && saving
+        ? `<p>${money(Math.abs(saving))} ÷ ${money(other.cost * volume)} ≈ ${escapeHTML(delta)} ${saving > 0 ? "less" : "more"}</p>`
+        : "";
+    $("platform-math").innerHTML = `<div><strong>Cost per correct result × volume</strong>
+      ${estimate("Treg", treg)}${estimate(name, other)}${difference}
+      <p>${pricing} These projections exclude volume discounts.</p></div>
+      <div><strong>How to read the score</strong><p>${meaning}</p><p>${routing || "Treg’s tested route used BounceBan to check email addresses."}</p></div>`;
+  }
+  function configureShare({ row, name, treg, other, quality, spend, count, route }) {
+    const merged = !row.default;
+    const caveat = routeNote(row);
+    const url = new URL("/treg-router", registry);
+    url.search = new URLSearchParams({ case: row.id, vs: opponent.value, route: strategy.value, volume });
+    url.hash = "platforms";
+    const summary = [
+      `${row.task} via ${row.input} — Treg Smart Router vs ${name}`,
+      `${quality} ${spend} Estimated spend for ${count} is ${money(treg.cost * volume)} vs ${money(other.cost * volume)}.`,
+      `Treg · ${treg.score.toFixed(1)} quality · ${cost(treg.cost)} per correct result`,
+      `${name} · ${other.score.toFixed(1)} quality · ${cost(other.cost)} per correct result`,
+      `${merged ? "Shared replay" : strategy.selectedOptions[0].text} · ${route.join(" → ")}`,
+      "Offline replay · Dec 16, 2026 · Actual costs may vary.",
+      ...(caveat && strategy.value === "best" ? [caveat] : []),
+      url.href,
+    ].join("\n");
+    $("share-manual").hidden = true;
+    clearTimeout(feedback);
+    const reset = () => (share.innerHTML = icon("copy") + "Copy comparison");
+    reset();
+    share.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(summary);
+        share.innerHTML = icon("check") + "Copied for your team";
+        clearTimeout(feedback);
+        feedback = setTimeout(reset, 2400);
+      } catch {
+        const manual = $("share-manual");
+        manual.value = summary;
+        manual.hidden = false;
+        manual.focus();
+        manual.select();
+      }
+    };
+  }
+
+  function renderBreakdown(all, selected) {
+    $("platform-cases").setAttribute("aria-pressed", !ranking);
+    $("platform-ranking").setAttribute("aria-pressed", ranking);
+    const { row, treg, name } = selected;
+    const count = volume.toLocaleString("en-US");
+    let headings, rows;
+    if (ranking) {
+      $("platform-summary").textContent = task.selectedOptions[0].text + " · Ranked by quality";
+      headings = ["Platform", "Quality", "Per correct result", "Cost for " + count];
+      rows = [["Treg", treg], ...Object.entries(row.competitors)]
+        .sort((a, b) => b[1].score - a[1].score || a[1].cost - b[1].cost)
+        .map(
+          ([platform, metric]) => `<button class="compare-line" data-rival="${escapeHTML(platform)}"
+            ${platform === "Treg" ? "disabled" : `aria-pressed="${platform === name}"`}>
+          <span class="platform-brand">${mark(platform)}${escapeHTML(platform)}</span>
+          <span>${metric.score.toFixed(1)}</span><span>${cost(metric.cost)}</span>
+          <span>${money(volume * metric.cost)}</span>${platform === "Treg" ? "" : icon("right")}
+        </button>`,
+        )
+        .join("");
+    } else {
+      const cheaper = all.filter((pair) => pair.saving > 0).length;
+      const quality = all.filter((pair) => pair.gap >= 0).length;
+      $("platform-summary").innerHTML =
+        `Treg matched or beat ${opponent.value === "top" ? "the top competitor" : escapeHTML(name)} on quality in <b>${quality}/${all.length}</b> cases and cost less in <b>${cheaper}/${all.length}</b>.`;
+      headings = [
+        "Task and input",
+        "Compared with",
+        "Quality gap",
+        "Treg / result",
+        (opponent.value === "top" ? "Rival" : escapeHTML(name)) + " / result",
+        "Cost gap",
+        "Savings at " + count,
+      ];
+      rows = all
+        .map(
+          ({ row, name, gap, saving, delta, treg, other }) =>
+            `<button class="compare-line" data-case="${escapeHTML(row.id)}" aria-pressed="${row.id === task.value}">
+          <span class="compare-task">${escapeHTML(row.task)}<small>${escapeHTML(row.input)}${opponent.value === "top" ? `<span> · ${escapeHTML(name)}</span>` : ""}</small></span>
+          <span class="platform-brand">${mark(name)}${escapeHTML(name)}</span>
+          <span class="${sign(gap)}">${gap ? (gap > 0 ? "+" : "") + gap.toFixed(1) + " pts" : "Equal"}</span>
+          <span>${cost(treg.cost)}</span><span>${cost(other.cost)}</span>
+          <span class="${sign(saving)}">${saving ? escapeHTML(delta) + (saving > 0 ? " less" : " more") : "Equal"}</span>
+          <span class="${sign(saving)}">${money(saving)}</span>${icon("right")}
+        </button>`,
+        )
+        .join("");
+    }
+    $("platform-rows").classList.toggle("ranking", ranking);
+    $("platform-rows").innerHTML =
+      `<div class="compare-line">${headings.map((label) => `<span>${label}</span>`).join("")}</div>${rows}`;
   }
   function render() {
-    let wins = 0, ties = 0;
-    const ours = strategy.selectedOptions[0].text;
-    $("platform-rows").innerHTML = inputs.map(({task, input, best, default: standard, competitors}) => {
-      const name = opponent.value || platforms.reduce((leading, next) =>
-        competitors[next].score > competitors[leading].score ? next : leading);
-      const treg = strategy.value === "best" ? best : standard ?? best;
-      const other = competitors[name];
-      const diff = Math.round((treg.score - other.score) * 10) / 10;
-      if (diff > 0) wins++;
-      if (!diff) ties++;
-      const gap = diff ? (diff > 0 ? "+" : "") + diff.toFixed(1) : "Tie";
-      const maxCost = Math.max(treg.cost, other.cost);
-      const scores = [treg, other].map((row, i) => `
-        <div class="pair-line${i ? " rival" : ""}">
-          <span class="pair-name">${escapeHTML(i ? name : ours)}</span>
-          ${metric(row.score, 100, false)}
-          ${metric(row.cost, maxCost, true)}
-        </div>`).join("");
-      return `<li class="pair-row${other.score < 0 ? " signed" : ""}">
-        <div class="pair-task">${escapeHTML(task)}<small>${escapeHTML(input)}</small></div>
-        <span class="pair-gap ${diff > 0 ? "positive" : diff < 0 ? "negative" : ""}">${gap}</span>
-        ${scores}
-      </li>`;
-    }).join("");
-    const results = [[wins, "win", "wins"], [ties, "tie", "ties"], [inputs.length - wins - ties, "loss", "losses"]];
-    $("platform-title").innerHTML = results.map(([n, singular, plural]) =>
-      `<span><b>${n}</b> ${n === 1 ? singular : plural}</span>`).join(", ");
+    const all = inputs.map(compare);
+    const selected = all.find((pair) => pair.row.id === task.value);
+    renderStory(selected);
+    renderBreakdown(all, selected);
   }
-  strategy.onchange = opponent.onchange = render;
+  $("show-math").onclick = () => {
+    const math = $("platform-math");
+    math.hidden = !math.hidden;
+    $("show-math").setAttribute("aria-expanded", !math.hidden);
+  };
+  $("platform-cases").onclick = () => {
+    ranking = false;
+    render();
+  };
+  $("platform-ranking").onclick = () => {
+    ranking = true;
+    render();
+  };
+  $("platform-volume").onclick = (event) => {
+    const button = event.target.closest("[data-volume]");
+    if (!button) return;
+    volume = Number(button.dataset.volume);
+    render();
+  };
+  $("platform-rows").onclick = (event) => {
+    const button = event.target.closest("button");
+    if (!button || button.disabled) return;
+    if (ranking) opponent.value = button.dataset.rival;
+    else task.value = button.dataset.case;
+    render();
+    (ranking ? opponent : task).focus({ preventScroll: true });
+    $("platforms").scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  };
+  strategy.onchange = opponent.onchange = task.onchange = render;
   render();
   $("platforms").hidden = false;
+  if (location.hash === "#platforms") requestAnimationFrame(() => $("platforms").scrollIntoView());
 }
 
 async function loadBenchmarks() {

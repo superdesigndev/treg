@@ -278,10 +278,18 @@ def test_smart_router_platform_comparison():
     rows = json.loads((WEB / "media/treg-router/benchmarks.json").read_text())["comparison"]
     assert len({(row["task"], row["input"]) for row in rows}) == len(rows) == 9
     assert len({row["task"] for row in rows}) == 5
+    assert len({row["id"] for row in rows}) == len(rows)
+    featured = next(row for row in rows if row["id"] == "people-linkedin")
+    assert featured["route"] == ["HarvestAPI", "BlitzAPI"]
+    assert featured["best"] == {"score": 96.7, "cost": 0.0065}
+    assert featured["competitors"]["Clay"] == {"score": 96.7, "cost": 0.05}
+    assert sum(row["best"]["cost"] < row["competitors"]["Clay"]["cost"] for row in rows) == 6
     for row in rows:
         assert set(row["competitors"]) == {
             "Apollo", "Clay", "Composio", "Deepline", "Exa", "Firecrawl", "FullEnrich", "Monid",
         }
+        assert row["route"]
+        assert ("default" in row) == bool(row.get("defaultRoute"))
         if "default" not in row:
             assert (row["task"], row["input"]) == ("People enrichment", "LinkedIn")
         for result in [row["best"], row.get("default", row["best"]), *row["competitors"].values()]:

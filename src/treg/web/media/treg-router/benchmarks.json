@@ -1589,6 +1589,9 @@
     {
       "task": "Work email",
       "input": "Name + domain",
+      "id": "work-domain",
+      "route": ["Default order", "BounceBan verification"],
+      "defaultRoute": ["Up to 5 providers"],
       "best": {"score": 53.8, "cost": 0.0119},
       "default": {"score": 51.5, "cost": 0.0061},
       "competitors": {
@@ -1605,6 +1608,9 @@
     {
       "task": "Work email",
       "input": "LinkedIn",
+      "id": "work-linkedin",
+      "route": ["Sixtyfour first", "BounceBan verification"],
+      "defaultRoute": ["Up to 5 providers"],
       "best": {"score": 53.1, "cost": 0.196},
       "default": {"score": 41.3, "cost": 0.0029},
       "competitors": {
@@ -1621,6 +1627,9 @@
     {
       "task": "Personal email",
       "input": "LinkedIn",
+      "id": "personal-linkedin",
+      "route": ["Up to 5 providers", "Verify", "Sixtyfour if needed"],
+      "defaultRoute": ["Up to 5 providers"],
       "best": {"score": 52.7, "cost": 0.2054},
       "default": {"score": 46.0, "cost": 0.0674},
       "competitors": {
@@ -1637,6 +1646,9 @@
     {
       "task": "Phone number",
       "input": "LinkedIn",
+      "id": "phone-linkedin",
+      "route": ["Up to 8 providers", "Trestle verification"],
+      "defaultRoute": ["First match from 25 providers"],
       "best": {"score": 82.0, "cost": 0.0612},
       "default": {"score": 62.5, "cost": 0.0257},
       "competitors": {
@@ -1653,6 +1665,9 @@
     {
       "task": "Phone number",
       "input": "Name + domain",
+      "id": "phone-domain",
+      "route": ["Up to 8 providers", "Trestle verification"],
+      "defaultRoute": ["First match from 13 providers"],
       "best": {"score": 82.5, "cost": 0.1055},
       "default": {"score": 66.0, "cost": 0.0749},
       "competitors": {
@@ -1669,6 +1684,9 @@
     {
       "task": "People enrichment",
       "input": "Work email",
+      "id": "people-email",
+      "route": ["Aviato", "PDL", "Apollo", "Sixtyfour", "Crawl4AI"],
+      "defaultRoute": ["GetLeads", "Crawl4AI", "BlitzAPI", "AI Ark", "Hunter"],
       "best": {"score": 75.6, "cost": 0.0932},
       "default": {"score": 58.8, "cost": 0.0012},
       "competitors": {
@@ -1685,6 +1703,8 @@
     {
       "task": "People enrichment",
       "input": "LinkedIn",
+      "id": "people-linkedin",
+      "route": ["HarvestAPI", "BlitzAPI"],
       "best": {"score": 96.7, "cost": 0.0065},
       "competitors": {
         "Apollo": {"score": 88.7, "cost": 0.026},
@@ -1700,6 +1720,9 @@
     {
       "task": "People enrichment",
       "input": "Name + domain",
+      "id": "people-domain",
+      "route": ["Ocean.io", "MoltSets", "DataLegion", "Crawl4AI", "Apollo"],
+      "defaultRoute": ["Crawl4AI", "Ocean.io", "GetLeads", "MoltSets", "Prospeo"],
       "best": {"score": 82.0, "cost": 0.0267},
       "default": {"score": 66.7, "cost": 0.0034},
       "competitors": {
@@ -1716,6 +1739,9 @@
     {
       "task": "Company enrichment",
       "input": "Company domain",
+      "id": "company-domain",
+      "route": ["CompanyEnrich"],
+      "defaultRoute": ["First match from 19 providers"],
       "best": {"score": 94.5, "cost": 0.00994},
       "default": {"score": 82.2, "cost": 0.00108},
       "competitors": {

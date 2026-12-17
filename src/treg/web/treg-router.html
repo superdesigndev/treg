@@ -90,39 +90,64 @@
     <main>
       <section id="platforms" aria-labelledby="platform-title" hidden>
         <div class="platform-heading">
-          <div>
-            <h2 id="platform-title" aria-live="polite"></h2>
-            <p>Enrichment quality · 5 tasks · 9 inputs · <span>Offline replay</span></p>
-          </div>
-          <div class="platform-pickers">
-            <label>
-              <select id="strategy" aria-label="Treg routing strategy">
-                <option value="best">Treg best</option>
-                <option value="default">Treg default</option>
-              </select>
-              <i data-icon="down"></i>
-            </label>
-            vs
-            <label>
+          <h2 id="platform-title">
+            <img src="/media/home-v2/logos/treg.svg" alt="" />Treg Smart Router <span>vs</span>
+            <label class="platform-select">
+              <span id="opponent-name"></span><i data-icon="down"></i>
               <select id="opponent" aria-label="Compare Treg with">
-                <option value="">Top competitor</option>
+                <option value="top">Top competitor</option>
               </select>
-              <i data-icon="down"></i>
             </label>
+          </h2>
+          <div class="platform-actions">
+            <label class="platform-select">
+              <span id="strategy-name"></span><i data-icon="down"></i>
+              <select id="strategy" aria-label="Treg routing strategy">
+                <option value="best">Best tested route</option>
+                <option value="default">Default route</option>
+              </select>
+            </label>
+            <button class="btn dark" id="share-comparison" aria-live="polite"><i data-icon="copy"></i>Copy comparison</button>
           </div>
         </div>
-        <div class="platform-chart">
-          <div class="platform-labels" aria-hidden="true">
-            <span>Task and input</span><span>Platform</span><span>Quality score ↑</span>
-            <span>Cost<span class="result-word"> per correct result</span><span class="result-short"> / correct result</span> ↓</span><span>Quality gap</span>
+        <div class="platform-card">
+          <div class="platform-story">
+            <div class="platform-takeaway">
+              <label class="platform-select">
+                <span id="case-name"></span><i data-icon="down"></i>
+                <select id="platform-case" aria-label="Task and input"></select>
+              </label>
+              <h3 id="platform-outcome" aria-live="polite"></h3>
+              <p id="platform-impact"></p>
+              <div id="platform-volume" role="group" aria-label="Number of correct results">
+                <button data-volume="1000">1,000</button>
+                <button data-volume="10000">10,000</button>
+                <button data-volume="100000">100,000</button>
+              </div>
+            </div>
+            <div id="platform-plot"></div>
           </div>
-          <ol id="platform-rows"></ol>
+          <div class="route-strip">
+            <div id="route-flow"></div>
+            <span>Offline replay · Dec 16, 2026</span>
+            <button id="show-math" aria-expanded="false" aria-controls="platform-math">See the math <i data-icon="down"></i></button>
+          </div>
+          <div id="platform-math" hidden></div>
         </div>
+        <textarea id="share-manual" aria-label="Copy comparison manually" readonly hidden></textarea>
+        <div class="platform-explorer">
+          <div class="platform-views" role="group" aria-label="Comparison breakdown">
+            <button id="platform-cases" aria-pressed="true">All 9 inputs</button>
+            <button id="platform-ranking" aria-pressed="false">All 9 platforms</button>
+          </div>
+          <p id="platform-summary"></p>
+        </div>
+        <div id="platform-rows"></div>
         <details class="platform-method">
-          <summary>Benchmark notes · December 16, 2026</summary>
-          <p>Each row compares platforms on the same cases. Quality is the percentage of correct answers minus the percentage of wrong answers. People enrichment uses the core score for job title, employer and location. Wins and ties use the displayed scores. Small differences may reflect sampling variation.</p>
-          <p>Treg best shows the highest-scoring strategy tested for each input. Some strategies are experimental. Treg default replays the routing order in use on the test date. For LinkedIn people enrichment the two strategies differed by one person, so the benchmark reports a single result.</p>
-          <p>The top competitor is the highest-scoring of eight platforms for each input. Each green bar shows Treg and each gray bar shows the competitor. Cost bars use the higher cost in each pair as their scale. Prices include verification and any charges for misses. Competitor prices come from bills, responses or published plans, using entry monthly rates for credits.</p>
+          <summary>How we measured quality and cost</summary>
+          <p>Each row compares platforms on the same cases. Quality is the percentage of correct answers minus the percentage of wrong answers. People enrichment uses the core score for job title, employer and location. Score differences use the displayed scores. Small differences may reflect sampling variation.</p>
+          <p>Best tested route shows the highest-scoring strategy tested for each input. Some strategies are experimental. Default route replays the routing order in use on the test date. For LinkedIn people enrichment the two strategies differed by one person, so both views show the same published result and tested route.</p>
+          <p>The top competitor is the highest-scoring of eight platforms for each input. Projected spend multiplies cost per correct result by the selected number of correct results. It is an estimate at benchmark rates, without volume discounts or changes to existing contracts. Prices include verification and any charges for misses. Competitor prices come from bills, responses or published plans, using entry monthly rates for credits.</p>
           <p>Phone and personal email results may be optimistic. Trestle and BounceBan supplied both verification and judging data. Some strategies were tuned on the test cases. The phone replay checked every number. Restricting verification to +1 numbers, as in live routing, gave scores of 80.0 from LinkedIn and 81.2 from name and domain. People enrichment used a sample where at least one vendor found each person. Company enrichment compared the first provider, CompanyEnrich, which Composio also used.</p>
         </details>
       </section>
