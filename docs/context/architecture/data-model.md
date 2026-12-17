@@ -651,10 +651,12 @@ records. A call is sent in full while its user in that team has made `TREG_TOOL_
 (default 100) calls or fewer that UTC day, or while its session (`mcp_caller`, else `session`) has
 quota: its first 10 calls, and `TREG_TOOL_CALLED_FULL_LIMIT` more after each `catalog_search_called`,
 for the 30 minutes an episode lasts. Every other call is sent at `TREG_TOOL_CALLED_SAMPLE_PERCENT`
-(default 1; 100 turns sampling off). `gateway_failed` is always sent and spends no quota. The counts
+(default 1; 100 turns sampling off), where the attempts of one routed call share a single draw, so
+they are kept or dropped together. `gateway_failed` is always sent and spends no quota. The counts
 are shared through `infra/kv.py`; while it cannot answer, every call is sampled. So sum
-`sample_weight` for calls, failures and money, count users, teams and sessions directly, and never
-read one busy user's events as their whole history.
+`sample_weight` for calls, failures and money (a routed call grouped from its attempts weighs their
+minimum), count users, teams and sessions directly, and never read one busy user's events as their
+whole history.
 
 `catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
 property set for both MCP surfaces (`source` `mcp` or `claude-connector`) and the CLI's

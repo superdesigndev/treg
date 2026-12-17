@@ -36,6 +36,18 @@ async def test_calls_past_the_users_daily_quota_are_sampled_and_weighted(posthog
         (0, 1.0), (1, 1.0), (2, 1.0), (3, 10.0)]
 
 
+async def test_a_routed_calls_attempts_are_kept_or_dropped_together(posthog_events, small_quota, monkeypatch):
+    monkeypatch.setattr(get_settings(), "tool_called_full_limit", 0)
+    monkeypatch.setattr(get_settings(), "tool_called_sample_percent", 50.0)
+    for attempt in range(3):
+        for n in range(40):
+            _call(call_ref=f"call{n}:r{attempt}")
+        await analytics.drain()
+    sent = [e["properties"]["call_ref"].split(":")[0] for e in await posthog_events()]
+    assert 0 < len(set(sent)) < 40
+    assert {sent.count(call) for call in sent} == {3}
+
+
 async def test_the_quota_spans_batches_and_is_per_user_in_a_team(posthog_events, small_quota):
     for n in range(4):
         _call(n=n)

@@ -127,12 +127,13 @@ def enabled() -> bool:
     return bool(get_settings().posthog_key)
 
 
-def sample_weight(percent: float) -> float | None:
+def sample_weight(percent: float, key: str | None = None) -> float | None:
     """Keep an event with probability `percent`: None drops it, else the `sample_weight` it carries
-    so that summing the property estimates the true count."""
+    so that summing the property estimates the true count. Events sharing a `key` share one draw."""
     if percent >= 100:
         return 1.0
-    if percent <= 0 or random.random() * 100 >= percent:
+    draw = random.random() if key is None else int(hashlib.sha256(key.encode()).hexdigest()[:13], 16) / 16**13
+    if percent <= 0 or draw * 100 >= percent:
         return None
     return 100 / percent
 

@@ -77,7 +77,10 @@ async def select(batch: list[dict]) -> list[dict]:
                 full = full or used[key] <= limit
         if full:
             continue
-        weight = analytics.sample_weight(get_settings().tool_called_sample_percent)
+        # A routed call sends one event per attempt (`<call_ref>:r<n>`): keep all of them or none.
+        call_ref = item["properties"].get("call_ref")
+        weight = analytics.sample_weight(get_settings().tool_called_sample_percent,
+                                         call_ref.split(":")[0] if call_ref else None)
         if weight is None:
             dropped.add(id(item))
         else:
