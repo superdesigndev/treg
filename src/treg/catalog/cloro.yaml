@@ -385,6 +385,7 @@ endpoints:
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-gemini
 
   - id: cloro.ai-search.meta_ai.scrape
+    added: '2026-12-17'
     domain: meta_ai
     capability: ai-search.meta_ai.scrape
     platform: ai-search
@@ -396,12 +397,12 @@ endpoints:
     input:
       body:
         prompt: {type: string, required: true, note: "1-10,000 characters", example: "which crm do small agencies use most"}
-        country: {type: string, required: true, note: "ISO 3166-1 alpha-2. CN and RU are refused; use cloro.account.coverage.countries for the current list.", example: "US"}
+        country: {type: string, required: true, note: "ISO 3166-1 alpha-2. A few countries are refused (CN and RU among them); cloro.account.coverage.countries with model=meta_ai lists the accepted ones.", example: "US"}
         state: {type: string, required: false, note: "US state code for state-level targeting; adds 2 credits", example: "CA"}
         include:
           type: object
           required: false
-          note: "any of markdown, html. Both are free on this endpoint."
+          note: "any of markdown, html, rawResponse, placeDetails. markdown, html and rawResponse are free; placeDetails adds 2 credits once, however many places the answer has, and makes the call slower."
       bodyType: json
     test_request:
       body:
@@ -409,7 +410,6 @@ endpoints:
         country: "US"
         include: {markdown: true, html: true}
       bodyType: json
-    added: '2026-11-28'
     example_response: examples/cloro.ai-search.meta_ai.scrape.json
     cost:
       type: per_success
@@ -419,11 +419,11 @@ endpoints:
       unit: call
       source: docs
       source_url: 'https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai'
-      checked: '2026-11-28'
+      checked: '2026-12-17'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "4 base + the 2-credit sync surcharge. include.markdown and include.html are free — only `state` moves the price, by 2. A failed extraction is not charged."
+      note: "4 base + the 2-credit sync surcharge. include.markdown, html and rawResponse are free. include.placeDetails adds 2, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai
 
   # --- Google -----------------------------------------------------------------------------------
