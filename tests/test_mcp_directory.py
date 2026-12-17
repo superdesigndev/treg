@@ -1035,7 +1035,7 @@ async def test_catalog_get_paused_ranks_platform_eligible_core_sibling_first(cli
 
 async def test_both_mcp_surfaces_preserve_oauth_remediation_fields(clients):
     token = clients.headers["X-Treg-Token"]
-    args = {"endpoint_id": "instagram.x.hashtag-search"}
+    args = {"endpoint_id": "instagram.hashtag-search"}
     async with paired_mcp_session() as client:
         team = await _call_tool(client, "call", args, token, path="/mcp/")
         directory = await _call_tool(client, "catalog_call_read", args, token)

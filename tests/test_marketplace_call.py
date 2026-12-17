@@ -464,7 +464,7 @@ async def test_method_mismatch_is_a_400_hint(clients: AsyncClient):
 async def test_a_json_body_to_a_form_endpoint_is_a_400_hint(clients: AsyncClient):
     """JustOneAPI's WeChat search answers JSON with an opaque 415; the caller hears the fix instead."""
     await clients.post("/secrets", json={"name": "justoneapi", "value": "K"})
-    r = await clients.post("/call/justoneapi.x.weixin-search-article-v1", json={"keyword": "ai"})
+    r = await clients.post("/call/justoneapi.weixin-search-article-v1", json={"keyword": "ai"})
     assert r.status_code == 400
     assert "x-www-form-urlencoded" in r.json()["detail"]
 
@@ -3344,14 +3344,14 @@ def test_icypeas_company_scrape_bills_the_company_rate():
 
 
 _ERROR_IN_2XX = [
-    ("justoneapi", "GET", "/call/justoneapi.x.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
+    ("justoneapi", "GET", "/call/justoneapi.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
      None, b'{"code":301,"data":null,"message":"COLLECT FAILED, SEND REQUEST AGAIN"}'),
     ("harvestapi", "GET", "/call/harvestapi.linkedin.user.profile?publicIdentifier=someone-example",
      None, b'{"data":null,"error":"Too many queued requests (code_22)","status":429}'),
     ("serpstat", "POST", "/call/serpstat.web.backlinks.summary",
      {"id": "1", "method": "SerpstatBacklinksProcedure.getSummaryV2", "params": {"query": "example.com"}},
      b'{"id":"1","error":{"code":-32016,"message":"Invalid domain"}}'),
-    ("brightdata", "POST", "/call/brightdata.x.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
+    ("brightdata", "POST", "/call/brightdata.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
      [{"url": "https://www.tiktok.com/@someone-example"}], b""),
 ]
 

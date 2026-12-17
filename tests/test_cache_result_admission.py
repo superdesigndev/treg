@@ -181,8 +181,8 @@ async def test_result_and_admission_telemetry(clients, cache_on, monkeypatch):
 @pytest.mark.parametrize('ep,status,body,state', [
     (EP, 201, {'data': {'emails': []}}, 'empty'),
     (EP, 201, {'data': {}}, 'error'),
-    ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': 'Person', 'has_email': False}]}, 'found'),
-    ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),
+    ('leadmagic.employee-finder', 201, {'data': [{'full_name': 'Person', 'has_email': False}]}, 'found'),
+    ('leadmagic.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),
     ('unclassified.endpoint', 201, {'data': [1]}, 'unknown'),
     ('leadsforge.people.email.find', 200, {'status':'not_found','email':'person@example.com'}, 'unknown'),
     # An endpoint's declared `miss: {status, when?}` is an answer, not an error (the router agrees).

@@ -252,6 +252,11 @@ iterates each row once, so search and browse show ids only.
   `Catalog.recorded_as(ids)` and file each row under `Catalog.id_of(row.endpoint_id)`, as the
   observation window, `/rankings`, the Web Arena's call numbers and the endpoint quota rules do. Nothing is rewritten, so a
   rename can be undone.
+- **Ids held outside the database are resolved where they are read**: a page cursor a caller keeps, a
+  saved Arena attempt, the quality file, an endpoint quota rule.
+- **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,
+  `TREG_ARCHIVE_SERVE_MAX_AGE_S`, an extension's sponsor pools): they match the tool's id as text. The
+  startup check accepts a pool's alias, and the tool then is not free.
 - **Before renaming a tool that an `async` block polls or fetches from**, or that a
   `resource_ownership` kind names: a started job stores that id in its descriptor and its
   `AsyncResourceRecord` / `EndUserJob` kind, and the ownership checks compare it as text. They do

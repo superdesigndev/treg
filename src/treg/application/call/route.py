@@ -237,10 +237,10 @@ def _read_cursor(ep: dict, token, given: dict) -> tuple[str, object]:
     try:
         packed = token[len(_CURSOR_PREFIX):]
         data = json.loads(base64.urlsafe_b64decode(packed + "=" * (-len(packed) % 4)))
-        eid, value, key = data["e"], data["v"], data["q"]
+        cat = catalog_store.load()
+        eid, value, key = cat.id_of(data["e"]), data["v"], data["q"]
     except (ValueError, KeyError, TypeError) as exc:
         raise refuse("The cursor is damaged.") from exc
-    cat = catalog_store.load()
     adapter = cat.adapters.get(eid)
     if (key != _question_key(given) or (cat.by_id.get(eid) or {}).get("capability") != ep["capability"]
             or adapter is None or not adapter.paging):

@@ -14,7 +14,7 @@ from .schema.v2 import is_v2
 STRICT_ENDPOINTS = frozenset({
     "leadsforge.people.email.find",
     "findymail.search.name",
-    "leadmagic.x.employee-finder",
+    "leadmagic.employee-finder",
     "seranking.google.keywords.volume",
 })
 
