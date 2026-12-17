@@ -722,7 +722,7 @@ not carry them: arms are fixed per unit for as long as a factor's config is unch
 search's arms are the call's.
 
 **Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
-catalog search and get answers and the [team MCP tool list](mcp-oauth.md#team-mcp-at-mcp).
+catalog search and get answers and the [team MCP tool list and call replies](mcp-oauth.md#team-mcp-at-mcp).
 A factor and its arms are named in code
 (`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
 (JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
@@ -738,10 +738,11 @@ binary CLI sends on every catalog page) is dealt. The router or MCP tool deals o
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
 one flat `exp_<factor>` property per applicable factor.
 
-On `/mcp/`, `tools/list` deals `mcp_call_desc` and `mcp_schema_titles` independently. The team
-discovery events and `_capture_mcp_event` carry the bearer's assignments, including control arms.
-These properties record assignment even if a host cached its tool list. CLI and `/mcp/v2/`
-discovery events omit both tool-list factors and retain their other experiment properties.
+On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independently.
+`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s
+`structuredContent`, preserving `body` even when null. Team discovery events and
+`_capture_mcp_event` carry the bearer's assignments, including controls, even if a host cached
+its tool list. CLI and `/mcp/v2/` discovery events omit all three team-only factors.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
 It requires a bearer enrolled in either tool-list factor or the projection experiment, including

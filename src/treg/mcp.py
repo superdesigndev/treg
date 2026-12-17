@@ -638,6 +638,12 @@ def _shows_projection(ctx: ServerRequestContext[Any, Any]) -> bool:
     return _call_projection_arm(raw.removeprefix("Bearer ").removeprefix("bearer ").strip()) == "treatment"
 
 
+def _experiment_bearer(headers: Any) -> str:
+    raw = headers.get("authorization") or headers.get("Authorization") or ""
+    scheme, _, rest = raw.strip().partition(" ")
+    return rest.strip() if scheme.lower() == "bearer" else ""
+
+
 class _CallSchemaGate:
     """Hide optional call features independently without editing the SDK's shared tool."""
 
@@ -645,15 +651,26 @@ class _CallSchemaGate:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call" and not _shows_projection(ctx):
-            # The SDK fills absent optional output fields with null in structuredContent.
+        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call":
+            headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
+            hide_projection = not _shows_projection(ctx)
+            omit_nulls = output_experiments.arms(_experiment_bearer(headers)).get("mcp_call_nulls") == "omit"
             content = (result.get("structuredContent") if isinstance(result, dict)
                        else getattr(result, "structured_content", None))
-            if isinstance(content, dict) and "projection" in content:
-                content = {k: v for k, v in content.items() if k != "projection"}
-                if isinstance(result, dict):
-                    return {**result, "structuredContent": content}
-                return result.model_copy(update={"structured_content": content})
+            if not isinstance(content, dict) or not (hide_projection or omit_nulls):
+                return result
+            # The SDK pads optional fields with null. A null body can be the upstream answer.
+            required = TeamCallOut.__required_keys__
+            stripped = {
+                k: v for k, v in content.items()
+                if not (hide_projection and k == "projection")
+                and (not omit_nulls or v is not None or k == "body" or k in required)
+            }
+            if len(stripped) == len(content):
+                return result
+            if isinstance(result, dict):
+                return {**result, "structuredContent": stripped}
+            return result.model_copy(update={"structured_content": stripped})
         if ctx.method != "tools/list":
             return result
         hidden_inputs = set()
@@ -776,9 +793,7 @@ class _LeanSchemaGate:
         if ctx.method != "tools/list":
             return result
         headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
-        raw = headers.get("authorization") or headers.get("Authorization") or ""
-        scheme, _, rest = raw.strip().partition(" ")
-        token = rest.strip() if scheme.lower() == "bearer" else ""
+        token = _experiment_bearer(headers)
         arms = output_experiments.arms(token)
         lean = arms.get("mcp_call_desc") == "lean"
         strip = arms.get("mcp_schema_titles") == "strip"

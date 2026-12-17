@@ -20,6 +20,7 @@ sources:
   - tests/test_mcp.py
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
+  - tests/test_mcp_call_nulls.py
   - tests/test_mcp_call_projection.py
   - tests/test_mcp_direct.py
   - tests/test_in_process_requests.py
@@ -546,6 +547,9 @@ Each tool declares its output schema (ChatGPT's connector review asks for it).
   which fills every absent key as `null` in `structuredContent`, and a strict client validating
   against `type: string` refuses the whole answer with -32602. FastMCP's own client is lenient, so the
   suite validates real `structuredContent` with `jsonschema` playing the strict client.
+- Only for `/mcp/`'s `call`, the opt-in `mcp_call_nulls=omit` arm drops optional top-level null
+  metadata from `structuredContent` after SDK validation. It keeps `body` last, including a JSON
+  null, and leaves nested values, text blocks, `isError` and the advertised schema unchanged.
 - A field whose payloads vary in shape is `Any`, not a union (`call.body`;
   `catalog_get.example_response`, an array for list-shaped providers).
 

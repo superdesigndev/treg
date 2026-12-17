@@ -1,5 +1,5 @@
 """Output experiments: which arm of each running experiment a caller is in, for catalog answers
-and the team MCP tool list (docs/context/architecture/data-model.md,
+and the team MCP tool list and call replies (docs/context/architecture/data-model.md,
 "Output experiments").
 
 An experiment is a factor: a fixed set of arms (`FACTORS`, the control first), dealt by
@@ -36,6 +36,7 @@ FACTORS: dict[str, tuple[str, ...]] = {
     "price_units": ("control", "per_1k"),
     "mcp_call_desc": ("control", "lean"),
     "mcp_schema_titles": ("control", "strip"),
+    "mcp_call_nulls": ("control", "omit"),
 }
 
 
