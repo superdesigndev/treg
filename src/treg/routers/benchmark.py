@@ -362,7 +362,11 @@ def _local(url: str) -> str:
 
 # ---------------------------------------------------------------- vendor
 
-def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
+def _share_id(badge: bp.Badge) -> str:
+    return f"share-{badge.board.slug}-{badge.board.input_slug}"
+
+
+def _share(vendor: str, badge: bp.Badge) -> str:
     b = badge.board
     page = f"{_base()}/benchmark/vendors/{quote(vendor)}"
     light, dark, strip = _badge_url(vendor, b), _badge_url(vendor, b, "dark"), _badge_url(vendor, b, style="strip")
@@ -379,12 +383,13 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
     x = "https://x.com/intent/tweet?" + urlencode({"text": post, "url": page})
     li = "https://www.linkedin.com/sharing/share-offsite/?" + urlencode({"url": page})
     r, w = bp.grid(badge.row.right, badge.row.wrong)
-    return f"""<details class="share"{" open" if open_ else ""}>
-<summary><b>{e(b.name)}</b> <span class="mono">{e(b.input_label)} · {e(badge.headline)}</span></summary>
+    return f"""<dialog class="share" id="{_share_id(badge)}" aria-labelledby="{_share_id(badge)}-t">
+<div class="sh-top"><h3 id="{_share_id(badge)}-t">Share: {e(b.name)} <span class="mono">{e(b.input_label)} · {e(badge.headline)}</span></h3>
+<form method="dialog"><button class="x" aria-label="Close">&times;</button></form></div>
 <div class="share-in">
   <div class="stage">
-    <img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="336" height="92">
-    <img class="strip-img" hidden src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="" height="34">
+    <img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="336" height="92" loading="lazy">
+    <img class="strip-img" hidden src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="" height="34" loading="lazy">
     <div><div class="seg small" role="group" aria-label="Badge style"><button aria-pressed="true" data-style="card">Card</button>
     <button aria-pressed="false" data-style="strip">Strip</button></div>
     <div class="seg small" role="group" aria-label="Badge colour"><button aria-pressed="true" data-theme="light">Light</button>
@@ -396,17 +401,17 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
     <pre class="code" data-pane="html" data-strip="{e(html_strip)}">{e(html_code)}</pre><pre class="code" data-pane="md" data-strip="{e(md_strip)}" hidden>{e(md_code)}</pre>
     <pre class="code" data-pane="post" hidden>{e(post + " " + page)}</pre>
     <div class="btns"><button class="btn dk" data-copy-code>Copy code</button>
-      <a class="btn" href="{e(x)}" target="_blank" rel="noopener">Post on X</a>
-      <a class="btn" href="{e(li)}" target="_blank" rel="noopener">Post on LinkedIn</a>
+      <a class="btn" data-only="post" href="{e(x)}" target="_blank" rel="noopener">Post on X</a>
+      <a class="btn" data-only="post" href="{e(li)}" target="_blank" rel="noopener">Post on LinkedIn</a>
       <button class="btn" data-png="{e(vendor)}-{b.slug}">Download PNG</button></div>
-    <div class="post"><div class="by">{_logo(vendor, "pv")}<div><b>{e(bp.name(vendor))}</b>
+    <div class="post" data-only="post"><div class="by">{_logo(vendor, "pv")}<div><b>{e(bp.name(vendor))}</b>
       <div class="mono">preview of your post</div></div></div><p>{e(post)}</p>
       <div class="og"><div><b>{e(bp.claim(badge))}</b><span class="mono">{e(bp.name(vendor))} · treg benchmark · {e(bp.badge_month(badge))}</span></div>
       {_cells(badge.row.right, badge.row.wrong, "matrix")}</div></div>
     <p class="mono">The badge updates itself after each round, so it always shows your latest result. ({r} right, {w} wrong of 100.)</p>
   </div>
 </div>
-</details>"""
+</dialog>"""
 
 
 def _post_claim(badge: bp.Badge) -> str:
@@ -469,6 +474,8 @@ def vendor_body(vendor: str) -> str:
         best_per_test.setdefault(badge.board.slug, badge)
     top = badges[0] if badges else None
     hero = ""
+    share_top = (f'<button class="btn dk" type="button" data-open="{_share_id(top)}">Share this badge</button>'
+                 if top and top.kind == "rank" else "")
     if top:
         r, w = bp.grid(top.row.right, top.row.wrong)
         hero = f"""<section class="best">
@@ -476,21 +483,26 @@ def vendor_body(vendor: str) -> str:
   <div><span class="mono">Best result</span><h2>{e(bp.claim(top))}</h2>
   <p class="note">{e(_first_note(top))}</p>
   <p class="mono">{e(top.board.input_label)}{e(_when(top))} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
-  <div class="btns"><a class="btn dk" href="#share">Share this badge</a><a class="btn" href="{_href(top.board)}">See the full test</a></div></div>
+  <div class="btns">{share_top}<a class="btn" href="{_href(top.board)}">See the full test</a></div></div>
 </section>"""
+    shareable = {(x.board.slug, x.board.input_slug): x for x in badges if x.kind == "rank"}
+
     def tr(b: bp.Board, r: bp.Row, place: str, green: bool, lead: bool, when: str = "") -> str:
-        return (f'<a class="tr{"" if lead else " x"}" href="{_href(b)}"><span><strong>{e(b.name)}</strong>'
+        x = shareable.get((b.slug, b.input_slug))
+        share = (f'<button class="btn sh" type="button" data-open="{_share_id(x)}">Share</button>'
+                 if x is not None and x.row == r else "<span></span>")
+        return (f'<div class="tr{"" if lead else " x"}"><span><a class="go" href="{_href(b)}"><strong>{e(b.name)}</strong></a>'
                 f'<span class="mono">{e(b.input_label)}{e(when)}'
                 f'<span class="ep"> · {e(r.endpoint.split(".", 1)[-1])}</span></span></span>'
                 f'<span class="pl{" g" if green else ""}">{e(place)}</span>'
-                f'<span class="nt">{r.net:.1f}</span>{_cells(r.right, r.wrong, "matrix sm")}</a>')
+                f'<span class="nt">{r.net:.1f}</span>{_cells(r.right, r.wrong, "matrix sm")}{share}</div>')
 
     rows = []
     for x in best_per_test.values():
         rows.append(tr(x.board, x.row, _badge_place(x), x.kind == "rank", True, _when(x)))
         rows += [tr(b, r, _place(b, r), bp.place(b, r)[0] <= 10, False) for b, r in res
                  if b.slug == x.board.slug and not (b.input_slug == x.board.input_slug and r == x.row)]
-    shares = [_share(vendor, badge, i == 0) for i, badge in enumerate(badges)]
+    shares = [_share(vendor, x) for x in shareable.values()]
     current = len({b.slug for b, _ in res})
     tested = (f"Tested on {current} of {len(bp.BOARDS)} tests · {bp.month()} round" if current else
               f"Not in the {bp.month()} round · last tested {badges[0].month if badges else ''}")
@@ -500,9 +512,8 @@ def vendor_body(vendor: str) -> str:
 {hero}
 <div class="rh"><h2>Results by test</h2>
 <div class="seg small rows"><button type="button" data-rows="best" aria-pressed="true">Best per test</button><button type="button" data-rows="all" aria-pressed="false">All results ({len(res)})</button></div></div>
-<div class="tests" data-rows><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{"".join(rows)}</div>
+<div class="tests" data-rows><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span><span></span></div>{"".join(rows)}</div>
 <p class="mono legend">🏆 1st: the highest net score, alone. \U0001F3C5 Tied 1st: the same top score as another vendor, so they share first place.</p>
-<h2 id="share">Share your result</h2>
 {"".join(shares)}
 <div class="mail"><span>Want to see the questions you missed?</span>
 <a class="btn" href="mailto:{CONTACT}?subject={subject}">Email the benchmark team</a></div>"""

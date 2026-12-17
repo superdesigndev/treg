@@ -121,10 +121,36 @@ async def test_home_example_names_no_real_vendor():
     assert not [v for v in bp.vendors() if re.search(rf"\b{re.escape(bp.name(v))}\b", exam)]
 
 
-async def test_first_share_panel_is_the_best_result():
+def _dialog(html: str) -> str:
+    return html.split('<dialog class="share"')[1].split("</dialog>")[0]
+
+
+async def test_first_share_window_is_the_best_result_and_the_hero_opens_it():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
-    first = html.split('<details class="share" open>')[1].split("</summary>")[0]
-    assert "· 1st</span>" in first
+    first = _dialog(html)
+    dialog_id = first.split('id="')[1].split('"')[0]
+    assert "· 1st</span>" in first.split("</h3>")[0]
+    best = html.split('class="best"')[1].split("</section>")[0]
+    assert f'data-open="{dialog_id}"' in best and "Share this badge" in best
+    assert "Share your result" not in html
+
+
+async def test_share_buttons_only_for_top_ten_places():
+    for v in ("sixtyfour", "aiark", "tomba"):
+        html = (await _get(f"/benchmark/vendors/{v}")).text
+        ranked = [x for x in bp.vendor_badges(v) if x.kind == "rank"]
+        table = html.split('<div class="tests" data-rows>')[1].split('<p class="mono legend">')[0]
+        assert html.count('<dialog class="share"') == len(ranked)
+        assert table.count('class="btn sh"') == len(ranked)
+        for x in bp.vendor_badges(v):
+            if x.kind != "rank":
+                assert f'id="share-{x.board.slug}-{x.board.input_slug}"' not in html
+
+
+async def test_share_window_shows_the_post_only_on_the_social_tab():
+    panel = _dialog((await _get("/benchmark/vendors/anymailfinder")).text)
+    assert 'class="post" data-only="post"' in panel and panel.count('data-only="post"') == 3
+    assert '<form method="dialog"' in panel
 
 
 async def test_vendor_page_leads_with_the_best_result():
@@ -133,7 +159,6 @@ async def test_vendor_page_leads_with_the_best_result():
     assert "1st in People enrich" in best
     assert "the highest net score of 13 vendors" in best
     assert f'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain&amp;v={bp.version()}"' in best
-    assert 'href="#share"' in best
 
 
 async def test_tied_first_says_what_tied_means():
@@ -168,14 +193,14 @@ async def test_place_never_exceeds_the_field():
 
 async def test_share_panel_gives_code_for_the_strip_too():
     html = (await _get("/benchmark/vendors/anymailfinder")).text
-    panel = html.split('<details class="share" open>')[1].split("</details>")[0]
+    panel = _dialog(html)
     assert 'data-style="strip"' in panel
     assert "work-email.svg?style=strip" in panel.split('data-strip="')[1].split('"')[0]
 
 
 async def test_share_panel_has_no_grid_switch():
     html = (await _get("/benchmark/vendors/anymailfinder")).text
-    panel = html.split('<details class="share" open>')[1].split("</details>")[0]
+    panel = _dialog(html)
     assert "data-grid" not in panel and 'width="336"' in panel
 
 

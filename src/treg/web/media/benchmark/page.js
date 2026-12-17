@@ -30,6 +30,15 @@
     navigator.clipboard.writeText(text).then(function () { flash(btn, 'Copied'); });
   }
 
+  document.querySelectorAll('[data-open]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var d = document.getElementById(b.getAttribute('data-open'));
+      if (d && d.showModal) d.showModal();
+    });
+  });
+  document.querySelectorAll('dialog.share').forEach(function (d) {
+    d.addEventListener('click', function (ev) { if (ev.target === d) d.close(); });
+  });
   document.querySelectorAll('.rows [data-rows]').forEach(function (b) {
     b.addEventListener('click', function () {
       b.parentNode.querySelectorAll('[data-rows]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
@@ -96,6 +105,7 @@
     box.querySelectorAll('[data-tab]').forEach(function (b) {
       b.addEventListener('click', function () {
         box.querySelectorAll('[data-tab]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });
+        box.setAttribute('data-tab-on', b.getAttribute('data-tab'));
         panes.forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== b.getAttribute('data-tab'); });
       });
     });
