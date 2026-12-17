@@ -335,7 +335,9 @@ def board_body(b: bp.Board) -> str:
 
 
 def _local(url: str) -> str:
-    return url.removeprefix(_base())
+    """A badge URL for this site's own page: same host, and versioned past the browser cache."""
+    path = url.removeprefix(_base())
+    return e(f"{path}{'&' if '?' in path else '?'}v={bp.version()}")
 
 
 # ---------------------------------------------------------------- vendor

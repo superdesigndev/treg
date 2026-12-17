@@ -61,6 +61,8 @@
         box.querySelectorAll('[data-theme]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
         var to = img.getAttribute(dark ? 'data-dark' : 'data-light');
         var u = new URL(to, location.href);
+        var v = new URL(img.src, location.href).searchParams.get('v');
+        if (v) u.searchParams.set('v', v);
         img.src = u.pathname + u.search;
         panes.forEach(function (p) { p.textContent = dark ? p.darkText : p.lightText; });
       });

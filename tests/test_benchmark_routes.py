@@ -64,7 +64,8 @@ async def test_rows_link_to_vendor_pages():
 async def test_share_preview_loads_badge_from_this_host():
     base = get_settings().public_url.rstrip("/")
     html = (await _get("/benchmark/vendors/anymailfinder")).text
-    assert 'class="badge-img" src="/benchmark/badge/anymailfinder/work-email.svg"' in html
+    v = bp.version()
+    assert f'class="badge-img" src="/benchmark/badge/anymailfinder/work-email.svg?v={v}"' in html
     assert f'data-light="{base}/benchmark/badge/anymailfinder/work-email.svg"' in html
 
 
@@ -130,7 +131,7 @@ async def test_vendor_page_leads_with_the_best_result():
     best = html.split('class="best clear"')[1].split("</section>")[0]
     assert "1st in People enrich" in best
     assert "best of 13 vendors" in best
-    assert 'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain"' in best
+    assert f'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain&amp;v={bp.version()}"' in best
     assert 'href="#share"' in best
 
 

@@ -4,6 +4,7 @@ groups and names. Ranks come from the published rank label (`=1` is tied for fir
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -67,6 +68,15 @@ class Badge:
 
 
 @lru_cache(maxsize=1)
+@lru_cache(maxsize=1)
+def version() -> str:
+    """Changes when the data or the badge drawing changes, so this site's own pages never show a
+    badge from the browser cache that an older round or design drew."""
+    h = hashlib.sha256(DATA.read_bytes())
+    h.update((Path(__file__).parent / "benchmark_badges.py").read_bytes())
+    return h.hexdigest()[:10]
+
+
 def data() -> dict:
     return json.loads(DATA.read_text(encoding="utf-8"))
 
