@@ -252,7 +252,7 @@ async def test_smart_router_header_follows_session(clients: AsyncClient, monkeyp
     async def signed_in(token, db):
         return object() if token == "signed-in" else None
 
-    monkeypatch.setattr(web, "_user_from_session", signed_in)
+    monkeypatch.setattr(web, "user_from_session", signed_in)
     anonymous = await clients.get("/treg-router")
     assert ">Sign in</a>" in anonymous.text and ">Setup</a>" in anonymous.text
     assert anonymous.text.count('class="btn dark agent-setup" href="/app?ref=treg-router"') == 1

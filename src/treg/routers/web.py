@@ -4388,7 +4388,7 @@ async def treg_router_page(
     request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
 ):
     """Public Smart Router benchmarks with the homepage's session-aware navigation."""
-    signed_in = bool(treg_session and await _user_from_session(treg_session, db))
+    signed_in = bool(treg_session and await user_from_session(treg_session, db))
     response = _static_page("treg-router.html", request, {
         "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
         "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
