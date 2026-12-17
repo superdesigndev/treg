@@ -256,9 +256,11 @@ def _call_body_kind(ep: dict) -> Literal["array", "string", "object"]:
     return "object"
 
 
-def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False) -> str:
+def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False,
+                        parts: catalog_store.CallTemplateParts | None = None, body_slot: str | None = None) -> str:
     inp = ep.get("input") or {}
-    parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+    if parts is None:
+        parts = catalog_store.call_template_parts(ep, merge_path_params=True)
     if parts.body_type == "multipart":
         return _MULTIPART_INPUT_HINT
     reads_query = method in _PARAMS_AS_QUERY
@@ -272,24 +274,66 @@ def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False) -
 
     kind = _call_body_kind(ep)
     shape = {"array": "[...]", "string": '"..."', "object": "{...}"}[kind]
+    if body_slot is None:
+        body_slot = "body" if has_url_params or reads_query or body_conflict or kind == "string" else "params"
     if has_url_params:
         url = "params" if reads_query else "query"
-        hint = f"Send path and query parameters in `{url}={{...}}` and the request body in `body={shape}`."
+        hint = f"Send path and query parameters in `{url}={{...}}` and the request body in `{body_slot}={shape}`."
     else:
-        slot = "body" if reads_query or body_conflict or kind == "string" else "params"
-        hint = f"Send the request body in `{slot}={shape}`."
+        hint = f"Send the request body in `{body_slot}={shape}`."
     return hint + (" Omit `params`." if body_conflict else "")
 
 
-def _unknown_argument_hint(name: str, arguments: dict, surface: _SurfacePolicy) -> str:
+def _catalog_argument_hint(ep: dict, arguments: dict, unknown: list[str]) -> str:
+    inp = ep.get("input") or {}
+    parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+    url_slot, body_slot = _mcp_argument_slots(parts)
+    explicit_body = arguments.get("body") is not None and parts.method not in _PARAMS_AS_QUERY
+    if explicit_body and body_slot == "params":
+        body_slot = "body"
+
+    url_names = set(inp.get("queryParams") or {}) | set(inp.get("pathParams") or {}) | _caller_path_params(ep)
+    body_fields, _ = catalog_params.body_fields(inp.get("body"))
+    headers = inp.get("headers")
+    declared = ((url_slot, url_names), (body_slot, body_fields),
+                ("headers", headers if isinstance(headers, dict) else {}))
+    hints = []
+    if "path_params" in unknown or "pathParams" in unknown:
+        hints.append(f"Put path parameters in `{url_slot}`.")
+    placements = {}
+    for key in unknown:
+        if key in ("fields", "path_params", "pathParams"):
+            continue
+        slots = {slot for slot, names in declared if key in names}
+        if len(slots) == 1:
+            placements[key] = slots.pop()
+            if len(placements) == 4:
+                break
+    if placements:
+        moves = ", ".join(f"`{key}` in `{slot}.{key}`" for key, slot in placements.items())
+        hints.append(f"Put {moves}.")
+    hints.append(_catalog_input_hint(ep, ep["method"], body_conflict=explicit_body, parts=parts,
+                                     body_slot=body_slot if body_slot in placements.values() else None))
+    return " ".join(hints)
+
+
+def _unknown_argument_hint(name: str, arguments: dict, unknown: list[str], surface: _SurfacePolicy) -> str:
     if surface is not _TEAM_SURFACE:
         return ("The request body goes in `body` (or `params` for a POST), "
                 "the query string in `query` (or `params` for a GET)")
-    if name == "call_media":
-        return "Send the request payload in `body`."
     ep, _ = _refusal_endpoint(arguments.get("endpoint_id"))
-    if ep is not None and not surface.hides(ep) and ep.get("kind") != "hub":
-        return _catalog_input_hint(ep, ep["method"])
+    if ep is not None and (surface.hides(ep) or ep.get("kind") == "hub"):
+        ep = None
+    if name == "call_media":
+        if ep is not None and not surface.uses_call_media(ep):
+            return (f"Use `call` instead of `call_media` for `{ep['id']}`. "
+                    "Only raw media endpoints use `call_media`.")
+        return "Send the request payload in `body`."
+    if name == "call" and ep is not None:
+        return _catalog_argument_hint(ep, arguments, unknown)
+    if name == "call" and ("path_params" in unknown or "pathParams" in unknown):
+        return ("Put path parameters in `params` for GET/HEAD/DELETE or `query` for POST/PUT/PATCH "
+                "(omit `params` when sending `body`).")
 
     method = arguments.get("method") if name == "call" else None
     method = method.upper() if isinstance(method, str) else ""
@@ -308,8 +352,15 @@ def _call_arguments(fn: Callable, *, show_projection: bool = False) -> list[str]
 
 def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], accepted: list[str],
                               surface: _SurfacePolicy) -> dict:
-    hint = (f"arguments are {', '.join(p for p in accepted if p != 'prior')}. "
-            f"{_unknown_argument_hint(name, arguments, surface)}")
+    hint = f"arguments are {', '.join(p for p in accepted if p != 'prior')}. "
+    endpoint_id = arguments.get("endpoint_id")
+    if surface is _TEAM_SURFACE and not (isinstance(endpoint_id, str) and endpoint_id.strip()):
+        aliases = sorted({"tool", "tool_id", "endpoint"}.intersection(unknown))
+        if aliases:
+            keys = ", ".join(f"`{key}`" for key in aliases)
+            hint += (f"Use `endpoint_id` instead of {keys} to name the catalog tool. "
+                     "Call `catalog_search` if you need an `endpoint_id`. ")
+    hint += _unknown_argument_hint(name, arguments, unknown, surface)
     if name == "call" and "fields" in unknown:
         if "response_fields" in accepted:
             hint = hint.rstrip(".") + (". Use response_fields to select JSON paths from the reply, "
@@ -319,7 +370,7 @@ def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], ac
     return {
         "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
         "hint": hint,
-        "endpoint_id": arguments.get("endpoint_id"),
+        "endpoint_id": endpoint_id,
     }
 
 
