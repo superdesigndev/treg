@@ -374,7 +374,7 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
       <button class="btn" data-png="{e(vendor)}-{b.slug}">Download PNG</button></div>
     <div class="post"><div class="by">{_logo(vendor, "pv")}<div><b>{e(bp.name(vendor))}</b>
       <div class="mono">preview of your post</div></div></div><p>{e(post)}</p>
-      <div class="og"><div><b>{e(badge.headline)} {e(b.name)}</b><span class="mono">{e(bp.name(vendor))} · treg benchmark · {e(bp.badge_month(badge))}</span></div>
+      <div class="og"><div><b>{e(bp.claim(badge))}</b><span class="mono">{e(bp.name(vendor))} · treg benchmark · {e(bp.badge_month(badge))}</span></div>
       {_cells(badge.row.right, badge.row.wrong, "matrix")}</div></div>
     <p class="mono">The badge updates itself after each round, so it always shows your latest result. ({r} right, {w} wrong of 100.)</p>
   </div>
@@ -384,49 +384,45 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
 
 def _post_claim(badge: bp.Badge) -> str:
     test = f"treg's {badge.board.name.lower()} benchmark"
-    if badge.headline == "Clear #1":
-        return f"We were the clear #1 on {test}"
-    if badge.headline == "Tied #1":
-        return f"We tied for #1 on {test}"
-    return f"We placed in the {badge.headline.lower()} on {test}"
+    n = bp.badge_place(badge)[1]
+    if badge.headline == bp.WIN:
+        return f"We came 1st of {n} vendors on {test}"
+    if badge.headline == bp.TIED:
+        return f"We tied for 1st place on {test}"
+    return f"We came {badge.headline} of {n} vendors on {test}"
 
 
 def _place(b: bp.Board, r: bp.Row) -> str:
     pos, n = bp.place(b, r)
     if r.rank_num == 1:
-        return "Tied #1" if r.joint or pos > 1 else "Clear #1"
-    return f"{bp.ordinal(pos)} of {n}"
+        return bp.TIED if r.joint or pos > 1 else "🏆 1st"
+    return f"{bp.ordinal(pos)} of {n} vendors"
 
 
 def _badge_place(x: bp.Badge) -> str:
-    if x.row.rank_num == 1:
-        return x.headline
+    if x.headline == bp.WIN and x.kind == "rank":
+        return "🏆 1st"
+    if x.headline == bp.TIED:
+        return bp.TIED
     pos, n = bp.badge_place(x)
-    return f"{bp.ordinal(pos)} of {n}"
+    return f"{bp.ordinal(pos)} of {n} vendors"
 
 
 def _first_note(badge: bp.Badge) -> str:
-    """What a #1 means, in words a reader needs no legend for."""
-    if badge.headline == "Clear #1":
-        return f"First alone: beat all {bp.badge_place(badge)[1] - 1} others by more than the margin of error. "
-    if badge.headline == "Tied #1":
+    """What first place means, in words a reader needs no legend for."""
+    if badge.kind != "rank":
+        return ""
+    if badge.headline == bp.WIN:
+        return f"First alone: best of {bp.badge_place(badge)[1]} vendors, ahead by more than the margin of error. "
+    if badge.headline == bp.TIED:
         k = bp.tied(badge)
         who = f"{k - 1} others" if k and k > 1 else "others"
-        return f"Shares first with {who}: the top scores are too close to call. "
+        return f"Shares first place with {who}: the top scores are too close to call. "
     return ""
 
 
 def _when(x: bp.Badge) -> str:
     return f" · {x.month} round" if x.month else ""
-
-
-def _claim(badge: bp.Badge) -> str:
-    name = badge.board.name
-    if badge.kind == "rank":
-        return f"{badge.headline} in {name}"
-    if badge.kind == "award":
-        return f"{badge.headline} in {name}"
-    return f"Tested in {name}"
 
 
 def _href(b: bp.Board) -> str:
@@ -448,9 +444,9 @@ def vendor_body(vendor: str) -> str:
     hero = ""
     if top:
         r, w = bp.grid(top.row.right, top.row.wrong)
-        hero = f"""<section class="best{" clear" if top.headline == "Clear #1" else ""}">
+        hero = f"""<section class="best{" clear" if top.kind == "rank" and top.headline == bp.WIN else ""}">
   <img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="250" height="120">
-  <div><span class="mono">Best result</span><h2>{e(_claim(top))}</h2>
+  <div><span class="mono">Best result</span><h2>{e(bp.claim(top))}</h2>
   <p class="note">{e(_first_note(top))}</p>
   <p class="mono">{e(top.board.input_label)}{e(_when(top))} · net {top.row.net:.1f} · {r} right, {w} wrong of 100</p>
   <div class="btns"><a class="btn dk" href="#share">Share this badge</a><a class="btn" href="{_href(top.board)}">See the full test</a></div></div>
@@ -458,7 +454,7 @@ def vendor_body(vendor: str) -> str:
     rows = "".join(
         f'<a class="tr" href="{_href(x.board)}"><span><strong>{e(x.board.name)}</strong>'
         f'<span class="mono">{e(x.board.input_label)}{e(_when(x))}</span></span>'
-        f'<span class="pl{" g" if x.kind == "rank" else ""}{" c" if x.headline == "Clear #1" else ""}">{e(_badge_place(x))}</span>'
+        f'<span class="pl{" g" if x.kind == "rank" else ""}{" c" if x.kind == "rank" and x.headline == bp.WIN else ""}">{e(_badge_place(x))}</span>'
         f'<span class="nt">{x.row.net:.1f}</span>{_cells(x.row.right, x.row.wrong, "matrix sm")}</a>'
         for x in best_per_test.values())
     detail = "".join(
@@ -475,7 +471,7 @@ def vendor_body(vendor: str) -> str:
 {hero}
 <h2>Results by test</h2>
 <div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>
-<p class="mono legend">Clear #1: first alone, ahead by more than the margin of error. Tied #1: the top scores are too close to call, so they share first.</p>
+<p class="mono legend">🏆 1st: first alone, ahead by more than the margin of error. Tied 1st: the top scores are too close to call, so they share first place.</p>
 <details class="all"><summary>All inputs and endpoints ({len(res)})</summary>
 <div class="dt"><div class="dh mono"><span>Test</span><span>Input</span><span>Endpoint</span><span>Place</span><span>Net</span></div>{detail}</div>
 </details>

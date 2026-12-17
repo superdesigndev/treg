@@ -24,8 +24,8 @@ def test_rank_parsing():
 
 
 def test_badge_rank():
-    assert bp.badge_for("anymailfinder", "work-email").headline == "Clear #1"
-    assert bp.badge_for("surfe", "phone").headline == "Tied #1"
+    assert bp.badge_for("anymailfinder", "work-email").headline == "1st"
+    assert bp.badge_for("surfe", "phone").headline == "Tied 1st"
     assert bp.tied(bp.badge_for("surfe", "phone")) == 11
 
 
@@ -77,26 +77,27 @@ def test_top_n_badges_match_the_real_position():
             for r in rows:
                 badge = bp.badge_for(r.vendor, slug, b.input_slug)
                 place = 1 + sum(o.net > r.net for o in rows)
-                if badge.headline in ("Top 3", "Top 10"):
-                    assert place <= int(badge.headline.split()[1]), (slug, b.input_slug, r.vendor, place)
-                if badge.headline == "Clear #1":
+                if badge.kind == "rank" and badge.headline[0].isdigit():
+                    assert badge.headline == bp.ordinal(place), (slug, b.input_slug, r.vendor, place)
+                if badge.headline == "1st":
                     assert place == 1, (slug, b.input_slug, r.vendor)
     last = bp.badge_for("tomba", "work-email", "linkedin-url")
     assert last.kind != "rank"
 
 
 def test_vendor_badges_strongest_first():
-    strength = ["Clear #1", "Tied #1", "Top 3", "Top 10"]
-
     def key(x):
-        tier = strength.index(x.headline) if x.kind == "rank" else 4 if x.kind == "award" else 5
-        return (tier, -x.row.net)
+        if x.kind == "rank":
+            tier = (0, 0) if x.headline == "1st" else (1, 0) if x.headline == "Tied 1st" else (2, bp.badge_place(x)[0])
+        else:
+            tier = (4, 0) if x.kind == "award" else (5, 0)
+        return (*tier, -x.row.net)
 
     for v in bp.vendors():
         got = bp.vendor_badges(v)
         assert got == sorted(got, key=key), v
         assert len({(x.board.slug, x.board.input_slug) for x in got}) == len(got), v
-    assert bp.vendor_badges("sixtyfour")[0].headline == "Clear #1"
+    assert bp.vendor_badges("sixtyfour")[0].headline == "1st"
 
 
 def test_place_counts_other_vendors_ahead():

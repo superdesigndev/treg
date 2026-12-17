@@ -165,15 +165,15 @@ def vendor_results(vendor: str) -> list[tuple[Board, Row]]:
     return [(b, r) for slug in BOARDS for b in boards(slug) for r in b.rows if r.vendor == vendor]
 
 
+WIN, TIED = "1st", "Tied 1st"
+
 _AWARD_HEADLINES = {"quality": "Best quality", "cheapest": "Cheapest", "fastest": "Fastest"}
 
 
 def _rank_headline(row: Row, pos: int) -> str | None:
     if row.rank_num == 1:
-        return "Tied #1" if row.joint or pos > 1 else "Clear #1"
-    if pos <= 10:
-        return "Top 3" if pos <= 3 else "Top 10"
-    return None
+        return TIED if row.joint or pos > 1 else WIN
+    return ordinal(pos) if pos <= 10 else None
 
 
 @lru_cache(maxsize=1)
@@ -233,7 +233,10 @@ def ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-_STRENGTH = ("Clear #1", "Tied #1", "Top 3", "Top 10")
+def claim(badge: Badge) -> str:
+    """The badge's claim in one line: "1st in Phone number", "Tied 1st in …", "Cheapest in …"."""
+    name = badge.board.name
+    return f"Tested in {name}" if badge.kind == "tested" else f"{badge.headline} in {name}"
 
 
 def tied(badge: Badge) -> int | None:
@@ -256,9 +259,12 @@ def vendor_badges(vendor: str) -> list[Badge]:
             out.append(badge)
     out += [x for x in _past() if x.vendor == vendor and (x.board.slug, x.board.input_slug) not in seen]
 
-    def strength(x: Badge) -> tuple[bool, int, float]:
-        tier = _STRENGTH.index(x.headline) if x.kind == "rank" else 4 if x.kind == "award" else 5
-        return bool(x.month), tier, -x.row.net
+    def strength(x: Badge) -> tuple[bool, int, int, float]:
+        if x.kind == "rank":
+            tier = (0, 0) if x.headline == WIN else (1, 0) if x.headline == TIED else (2, badge_place(x)[0])
+        else:
+            tier = (4, 0) if x.kind == "award" else (5, 0)
+        return bool(x.month), *tier, -x.row.net
 
     return sorted(out, key=strength)
 

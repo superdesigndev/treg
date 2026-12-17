@@ -19,7 +19,7 @@ def _parse(svg: str) -> ET.Element:
 def test_card_says_who_what_when():
     root = _parse(bb.card_svg(bp.badge_for("anymailfinder", "work-email")))
     title = root.find(f"{NS}title").text
-    assert "Anymail Finder" in title and "Dec 2026" in title and "#1" in title and "Work email" in title
+    assert "Anymail Finder" in title and "Dec 2026" in title and "1st" in title and "Work email" in title
 
 
 def test_card_draws_the_vendors_grid():
@@ -48,7 +48,7 @@ def test_neutral_badge_makes_no_claim():
 def test_strip():
     root = _parse(bb.strip_svg(bp.badge_for("surfe", "phone")))
     assert root.get("height") == "22"
-    assert "Tied #1" in root.find(f"{NS}title").text
+    assert "Tied 1st" in root.find(f"{NS}title").text
 
 
 def test_text_is_escaped():
@@ -57,11 +57,11 @@ def test_text_is_escaped():
 
 def test_headlines_use_plain_words_not_tie_groups():
     top10 = bp.badge_for("tomba", "people-enrich", "personal-email")
-    assert bb._headline(top10) == ("Top 10", "10th of 15")
+    assert bb._headline(top10) == ("10th", "of 15 vendors")
     joint = bp.badge_for("sixtyfour", "work-email", "linkedin-url")
-    assert bb._headline(joint) == ("Tied #1", "tied with 6 others")
+    assert bb._headline(joint) == ("Tied 1st", "tied with 6 others")
     clear = bp.badge_for("anymailfinder", "work-email")
-    assert bb._headline(clear) == ("#1", "beat all 26 others")
+    assert bb._headline(clear) == ("1st", "best of 27 vendors")
 
 
 def _bg(svg: str) -> str:
@@ -75,7 +75,8 @@ def test_clear_first_has_its_own_look():
         assert _bg(bb.card_svg(clear, theme)) == bb.CLEAR["bg"]
         assert _bg(bb.card_svg(tied, theme)) != bb.CLEAR["bg"]
     assert bb.CLEAR["bg"] in bb.strip_svg(clear) and bb.CLEAR["bg"] not in bb.strip_svg(tied)
+    assert bb.GOLD in bb.card_svg(clear) and bb.GOLD not in bb.card_svg(tied)
 
 
 def test_pixel_face_draws_tied():
-    assert all(ch in bb.GLYPHS for ch in "Tied #1")
+    assert all(ch in bb.GLYPHS for ch in "Tied 1st 2nd 3rd 10th")

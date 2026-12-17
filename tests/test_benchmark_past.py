@@ -35,7 +35,7 @@ def test_past_vendor_keeps_a_dated_badge(with_past):
     assert "gonevendor" in bp.vendors()
     badge = bp.badge_for("gonevendor", "work-email")
     assert badge is not None and badge.month == "Nov 2026"
-    assert (badge.kind, badge.headline) == ("rank", "Top 3")
+    assert (badge.kind, badge.headline) == ("rank", "2nd")
     assert bp.badge_place(badge) == (2, 25)
     assert all(r.vendor != "gonevendor" for b in bp.boards("work-email") for r in b.rows)
 
