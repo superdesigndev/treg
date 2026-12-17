@@ -175,18 +175,22 @@ _EXAMPLE = [("A", "maya.ortiz@northwind.io", "ok", "right"),
 
 
 _TROPHY = '<img class="tro" src="/media/benchmark/trophy.png" width="20" height="20" alt="">'
+_TIED_TROPHY = '<img class="tro" src="/media/benchmark/trophy-tied.png" width="20" height="20" alt="">'
+_SHARED = "\U0001F3C5"
 
 
 def _trophies(html: str) -> str:
-    """Our own trophy picture in place of the emoji, which every device draws its own way."""
-    return html.replace("\U0001F3C6", _TROPHY)
+    """Our own trophy pictures in place of the emoji, which every device draws its own way: gold for
+    first alone (🏆), muted gold for a shared first (the medal emoji marks it in the markup)."""
+    return html.replace("\U0001F3C6", _TROPHY).replace(_SHARED, _TIED_TROPHY)
 
 
 def _podium(slug: str) -> str:
     b = bp.board(slug)
     top = bp.best_rows(b)[:3]
     order = [1, 0, 2] if len(top) == 3 else list(range(len(top)))
-    labels = [_place(b, r).removesuffix(f" of {len(bp.best_rows(b))} vendors") for r in top]
+    labels = [_place(b, r).removesuffix(f" of {len(bp.best_rows(b))} vendors").removeprefix(f"{_SHARED} ")
+              for r in top]
     steps = "".join(
         f'<a class="step{" t" if labels[i] == bp.TIED else ""} p{i + 1}" href="/benchmark/vendors/{e(top[i].vendor)}"'
         f'{f" aria-label=\"{e(bp.name(top[i].vendor))}, {top[i].net:.1f}, tied for 1st place\"" if labels[i] == bp.TIED else ""}>'
@@ -228,7 +232,7 @@ def home_body() -> str:
 </section>
 <section>
   <h2>The leaders, test by test</h2>
-  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. 🏆 1st: the highest net score, alone. Tied for 1st place: two or more vendors on the same top score.</p>
+  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. 🏆 1st: the highest net score, alone. \U0001F3C5 Tied for 1st place: two or more vendors on the same top score.</p>
   <div class="boards">{cards}</div>
 </section>
 <section class="how" id="how">
@@ -418,7 +422,7 @@ def _post_claim(badge: bp.Badge) -> str:
 def _place(b: bp.Board, r: bp.Row) -> str:
     pos, n = bp.place(b, r)
     if r.rank_num == 1:
-        return bp.TIED if r.joint or pos > 1 else "🏆 1st"
+        return f"{_SHARED} {bp.TIED}" if r.joint or pos > 1 else "🏆 1st"
     return f"{bp.ordinal(pos)} of {n} vendors"
 
 
@@ -426,7 +430,7 @@ def _badge_place(x: bp.Badge) -> str:
     if x.headline == bp.WIN and x.kind == "rank":
         return "🏆 1st"
     if x.headline == bp.TIED:
-        return bp.TIED
+        return f"{_SHARED} {bp.TIED}"
     pos, n = bp.badge_place(x)
     return f"{bp.ordinal(pos)} of {n} vendors"
 
@@ -494,7 +498,7 @@ def vendor_body(vendor: str) -> str:
 {hero}
 <h2>Results by test</h2>
 <div class="tests"><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span></div>{rows}</div>
-<p class="mono legend">🏆 1st: the highest net score, alone. Tied 1st: the same top score as another vendor, so they share first place.</p>
+<p class="mono legend">🏆 1st: the highest net score, alone. \U0001F3C5 Tied 1st: the same top score as another vendor, so they share first place.</p>
 <details class="all"><summary>All inputs and endpoints ({len(res)})</summary>
 <div class="dt"><div class="dh mono"><span>Test</span><span>Input</span><span>Endpoint</span><span>Place</span><span>Net</span></div>{detail}</div>
 </details>

@@ -22,7 +22,7 @@ DARK = {"bg": "#101010", "edge": "#101010", "ink": "#ffffff", "mut": "#a7aea9", 
         "right": "#3ddc97", "wrong": "#ff6b5e", "none": "#2a2d2b", "mark_bg": "#ffffff", "mark_fg": "#101010"}
 
 
-TROPHIES = {"gold": "trophy.png", "tied": "trophy-grey.png"}
+TROPHIES = {"gold": "trophy.png", "tied": "trophy-tied.png"}
 
 # A 5x7 pixel face for the headline: one string per row, "#" is a lit pixel.
 GLYPHS = {

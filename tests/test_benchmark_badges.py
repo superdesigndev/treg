@@ -89,7 +89,7 @@ def _trophy_kind(svg: str) -> str | None:
     return pic.get("class").split()[1]
 
 
-def test_trophy_is_gold_alone_and_grey_when_tied():
+def test_trophy_is_gold_alone_and_muted_gold_when_tied():
     clear = bp.badge_for("anymailfinder", "work-email")
     tied = bp.badge_for("aiark", "people-search", "job-title-no-company")
     second = bp.badge_for("sixtyfour", "people-search", "search-description")
@@ -98,6 +98,10 @@ def test_trophy_is_gold_alone_and_grey_when_tied():
             assert _trophy_kind(draw(clear, theme)) == "gold"
             assert _trophy_kind(draw(tied, theme)) == "tied"
             assert _trophy_kind(draw(second, theme)) is None
+
+
+def test_tied_badges_draw_the_muted_gold_trophy():
+    assert bb.TROPHIES["tied"] == "trophy-tied.png"
 
 
 def test_trophy_pictures_stay_small():

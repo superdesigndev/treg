@@ -206,3 +206,12 @@ async def test_pages_use_the_trophy_picture_not_the_emoji():
     for path in ("/benchmark", "/benchmark/vendors/sixtyfour"):
         html = (await _get(path)).text
         assert "\U0001F3C6" not in html and 'src="/media/benchmark/trophy.png"' in html
+        assert "\U0001F3C5" not in html and "trophy-grey" not in html
+
+
+async def test_tied_first_carries_the_muted_gold_trophy_on_every_page():
+    tied = '<img class="tro" src="/media/benchmark/trophy-tied.png"'
+    vendor = (await _get("/benchmark/vendors/aiark")).text
+    assert re.search(r'trophy-tied\.png"[^>]*>\s*Tied 1st', vendor)
+    home = (await _get("/benchmark")).text
+    assert tied in home.split("The leaders, test by test")[1].split('class="boards"')[0]
