@@ -125,7 +125,7 @@ async def _resolve_call(
             on_host = (await db.execute(
                 select(Tool).where(Tool.host == host, Tool.org_id == org_id)
             )).scalars().all()
-        candidates = [t for t in on_host if access_policy._tool_usable(caller, t)]  # can't use it → can't 409 on it
+        candidates = [t for t in on_host if access_policy.tool_usable(caller, t)]  # can't use it → can't 409 on it
         # Match on a path-segment boundary, not a raw string prefix: base `.../v2` must NOT match
         # request `.../v20/...` (that would inject v2's credential onto an unregistered sibling path).
         def _prefix_match(base: str) -> bool:
@@ -196,7 +196,7 @@ async def _resolve_call(
                              + (f"; parameters: {', '.join(slots)}" if slots else "")),
                     "parameters": slots})
         # A DOTTED name that reached here was meant to be a catalog endpoint id and missed — a
-        # near-miss id, most often one segment off. Answering "no tool 'lusha.companies-signals' in
+        # near-miss id, most often one segment off. Answering "no tool 'lusha.company-signals' in
         # this org" describes the wrong half of treg and leaves the caller nothing to try; naming
         # the real id turns the dead end back into the next call.
         if (name not in cat.by_id and "." in name and not path
@@ -219,7 +219,7 @@ async def _resolve_call(
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
-            if access_policy._tool_usable(caller, t) and (
+            if access_policy.tool_usable(caller, t) and (
                 name.startswith(t.name + ".")
                 or t.name == first_segment
                 or t.name.startswith(first_segment + "-")
@@ -2603,7 +2603,7 @@ async def _provider_tool_grant(
             method = _authorization_method(secret)
             if method not in methods:
                 continue
-            if not access_policy._tool_usable(caller, tool):
+            if not access_policy.tool_usable(caller, tool):
                 denied = True
                 continue
             priority = methods.index(method)
@@ -2786,7 +2786,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
         estimate_micro=info_est, unit_micro=info_unit,
         reported_charge_unit_micro=reported_charge_unit_micro,
         settlement_basis=basis, request_data=request_data,
-        worst_case_micro=settlement_basis._micro(float(worst), unit_micro)
+        worst_case_micro=settlement_basis.ceil_micro(float(worst), unit_micro)
         if worst is not None and unit_micro > 0 else 0,
     )
 

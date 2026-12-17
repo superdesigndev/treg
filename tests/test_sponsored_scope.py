@@ -106,8 +106,8 @@ def platform_keys(monkeypatch):
 
 
 _UNSERVABLE = {
-    "x.x.delete-all-connections": "DELETE, which a sponsored call cannot send",
-    "x.x.add-lists-member": "served on the caller's own account",
+    "x.delete-all-connections": "DELETE, which a sponsored call cannot send",
+    "x.add-lists-member": "served on the caller's own account",
     "coingecko.coins.get": "not served on treg's key",
     "village.people.email.find": "not served on treg's key",
 }

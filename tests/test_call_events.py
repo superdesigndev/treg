@@ -597,7 +597,7 @@ async def test_the_worker_emits_the_terminal_event_of_a_routed_child(
     monkeypatch.setattr(call_service, "relay", Upstream(VERIFYING))
     monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.05)
     result = await clients.post("/call/treg.people.email.verify",
-                                headers={"X-Treg-Route-Prefer": "bounceban", "X-Treg-Route": "quality"},
+                                headers={"X-Treg-Route-Prefer": "bounceban", "X-Treg-Route": "max"},
                                 json={"email": EMAIL})
     assert result.status_code == 202, result.text
     # The submitted job says which order it ran: Prefer replaced the asked variant's rule.

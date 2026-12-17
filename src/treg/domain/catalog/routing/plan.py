@@ -17,7 +17,7 @@ MAX_ERROR_FALLBACKS = 2
 UNMEASURED_HIT_PRIOR = 0.5
 
 
-def _used_keys(adapter: Adapter) -> set[str]:
+def used_keys(adapter: Adapter) -> set[str]:
     return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
 
 
@@ -44,7 +44,7 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
     leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
     # An `always` row filter is applied to the answer's rows, whatever the provider takes.
-    used = _used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
+    used = used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)

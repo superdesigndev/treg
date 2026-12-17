@@ -30,7 +30,7 @@ source:
   - https://developers.facebook.com/docs/marketing-api/reference
   - https://developers.facebook.com/docs/graph-api/reference
 endpoints:
-- id: meta-ads.x.me-businesses
+- id: meta-ads.me-businesses
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -46,7 +46,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account
+- id: meta-ads.account
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -62,7 +62,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-activities
+- id: meta-ads.account-activities
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -78,7 +78,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-adcreatives
+- id: meta-ads.account-adcreatives
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -94,7 +94,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.adcreative-create
+- id: meta-ads.adcreative-create
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -112,7 +112,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
-- id: meta-ads.x.account-adimages
+- id: meta-ads.account-adimages
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -128,7 +128,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-adlabels
+- id: meta-ads.account-adlabels
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -144,7 +144,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-adrules-library
+- id: meta-ads.account-adrules-library
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -160,7 +160,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-ads
+- id: meta-ads.account-ads
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -176,7 +176,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.ad-create
+- id: meta-ads.ad-create
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -194,7 +194,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
-- id: meta-ads.x.account-adsets
+- id: meta-ads.account-adsets
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -210,7 +210,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.adset-create
+- id: meta-ads.adset-create
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -228,7 +228,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
-- id: meta-ads.x.account-adspixels
+- id: meta-ads.account-adspixels
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -244,7 +244,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-advideos
+- id: meta-ads.account-advideos
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -260,7 +260,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.campaign-create
+- id: meta-ads.campaign-create
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -278,7 +278,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
-- id: meta-ads.x.account-customaudiences
+- id: meta-ads.account-customaudiences
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -294,7 +294,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-customconversions
+- id: meta-ads.account-customconversions
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -310,7 +310,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-delivery-estimate
+- id: meta-ads.account-delivery-estimate
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -327,7 +327,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-reachestimate
+- id: meta-ads.account-reachestimate
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -344,7 +344,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-targetingbrowse
+- id: meta-ads.account-targetingbrowse
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -361,7 +361,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-targetingsearch
+- id: meta-ads.account-targetingsearch
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -378,7 +378,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.account-targetingsuggestions
+- id: meta-ads.account-targetingsuggestions
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -395,7 +395,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.ad
+- id: meta-ads.ad
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -411,7 +411,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.ad-update
+- id: meta-ads.ad-update
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -429,7 +429,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
-- id: meta-ads.x.ad-leads
+- id: meta-ads.ad-leads
   people_data: false
   added: '2026-07-28'
   tier: extended
@@ -447,7 +447,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs leads_retrieval
-- id: meta-ads.x.ad-previews
+- id: meta-ads.ad-previews
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -464,7 +464,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.adset
+- id: meta-ads.adset
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -480,7 +480,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.adset-update
+- id: meta-ads.adset-update
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -498,7 +498,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
-- id: meta-ads.x.adset-ads
+- id: meta-ads.adset-ads
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -514,7 +514,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.business-owned-ad-accounts
+- id: meta-ads.business-owned-ad-accounts
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -530,7 +530,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.campaign
+- id: meta-ads.campaign
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -546,7 +546,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.campaign-update
+- id: meta-ads.campaign-update
   added: '2026-07-28'
   kind: action
   tier: extended
@@ -564,7 +564,7 @@ endpoints:
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
   scope_gap: treg's OAuth app does not request this; needs ads_management
-- id: meta-ads.x.campaign-ads
+- id: meta-ads.campaign-ads
   added: '2026-07-28'
   tier: extended
   platform: meta-ads
@@ -580,7 +580,7 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-- id: meta-ads.x.campaign-adsets
+- id: meta-ads.campaign-adsets
   added: '2026-07-28'
   tier: extended
   platform: meta-ads

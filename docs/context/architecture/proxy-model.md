@@ -447,9 +447,9 @@ hosts, and only same-org secrets load. Two shapes:
 - **Named:** `rest = "<tool>/<path>"`, looked up by `Tool.name`; upstream = `base_url + path`. No path
   relays the base URL itself without a trailing slash (Stripe `404`s `/v1/charges/`).
 
-Passthrough candidates are filtered by the caller's ACL (`_tool_usable`) **before** the tiebreak, so
+Passthrough candidates are filtered by the caller's ACL (`tool_usable`) **before** the tiebreak, so
 a tool the caller cannot see can neither cause a `409` nor win; this only narrows, and whatever
-resolves still passes `_require_tool_use`. When ACL alone removed every match the answer is `403`
+resolves still passes `require_tool_use`. When ACL alone removed every match the answer is `403`
 naming only the host the caller supplied, never the hidden tool.
 
 A named miss falls through, in order: an exact catalog endpoint, then a **vendor path**, then, only
@@ -580,7 +580,7 @@ anchored at a segment boundary and compares `access.canonical_path`: every perce
 (twice-encoded included), `\` read as `/`, runs of `/` collapsed, so `/v1/%63harges`,
 `/v1/charges%2f` and `//v1/charges` meet a `/v1/charges` rule. The request is still relayed as sent. Rules apply to every role including owner (a guardrail, not a
 permission tier). A rule with `project_id` fires only on that project's tools; host/path/method,
-member and project are ANDed, each NULL-means-any. `_deny_match` is pure and mirrors
+member and project are ANDed, each NULL-means-any. `deny_match` is pure and mirrors
 `localrun.check_deny` (argv instead of URL).
 
 A method rule matches the method the request was sent with **and** every method the request asks

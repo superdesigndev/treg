@@ -14,7 +14,7 @@ from treg.infra import kv
 _ARGS = {
     "str": "tregtest", "int": 1, "float": 1.0, "bool": False, "int | None": None,
     "str | None": None, "float | None": None, "list[str]": ["tregtest"], "list[int]": [1],
-    "list[tuple[str, int]]": [("tregtest", 1)],
+    "list[tuple[str, int]]": [("tregtest", 1)], "dict[str, int]": {"tregtest": 1},
 }
 
 

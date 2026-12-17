@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import SignupPromoClaim, User
 from ...timeutil import utcnow_naive
-from .access import _norm_email
+from .access import norm_email
 
 # Providers that deliver every dot variant of a local part to one mailbox.
 _DOTLESS_DOMAINS = {"gmail.com": "gmail.com", "googlemail.com": "gmail.com"}
@@ -14,11 +14,11 @@ _DOTLESS_DOMAINS = {"gmail.com": "gmail.com", "googlemail.com": "gmail.com"}
 def promo_inbox(email: str) -> str:
     """The mailbox an address delivers to, as far as the signup gift is concerned.
 
-    Starts from the login identity (`_norm_email`: lowercased, trailing domain dots dropped), then
+    Starts from the login identity (`norm_email`: lowercased, trailing domain dots dropped), then
     drops `+tag` subaddressing for every domain and ignores Gmail's dots, so aliases of one inbox
     share a single gift. Each alias remains its own login; only the gift is shared.
     """
-    local, _, domain = _norm_email(email).rpartition("@")
+    local, _, domain = norm_email(email).rpartition("@")
     local = local.split("+", 1)[0]
     if domain in _DOTLESS_DOMAINS:
         local, domain = local.replace(".", ""), _DOTLESS_DOMAINS[domain]

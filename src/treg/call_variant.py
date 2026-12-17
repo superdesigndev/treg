@@ -2,7 +2,7 @@
 and stripped there, so nothing past the entry sees anything but the endpoint id
 (docs/context/architecture/policy-extensions.md, "Forwarding"). `:free` goes to the sponsored
 service, except on an endpoint already priced at $0 (`application.daily_free.priced_at_zero`). That one
-and a route variant (`:quality`, `:cheapest`) stay on the paid path as the `X-Treg-Route` header, which a
+and the route variant (`:max`) stay on the paid path as the `X-Treg-Route` header, which a
 caller may also send itself (docs/context/architecture/route-rules.md, "Route variants")."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import re
 SPONSORED = "free"
 SPONSORED_OUTCOME = "x-treg-sponsored-outcome"
 ROUTE_HEADER = "x-treg-route"
-ROUTE_VARIANTS = ("quality", "cheapest")
+ROUTE_VARIANTS = ("max",)
 ROUTE_VALUES = (*ROUTE_VARIANTS, SPONSORED)   # what `X-Treg-Route` takes; `free`: charge nothing, or refuse
 VARIANTS = (SPONSORED, *ROUTE_VARIANTS)
 _SEPARATOR = re.compile(r":|%3[Aa]")

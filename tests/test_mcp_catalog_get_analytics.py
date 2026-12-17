@@ -175,7 +175,7 @@ async def test_hub_catalog_get(clients, monkeypatch, posthog_events, listed, lim
 
 async def test_unknown_catalog_inputs_only_record_suggestion_counts(clients, posthog_events):
     cases = [
-        ("lusha.companies-signals", 404, True),
+        ("lusha.company-signals", 404, True),
         ("person+test@example.invalid", 404, False),
         ("dirty endpoint!", None, False),
         ("token=synthetic-secret", None, False),

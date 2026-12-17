@@ -69,7 +69,7 @@ async def test_a_paid_endpoint_no_pool_opens_still_goes_to_the_sponsored_service
 
 
 async def test_a_different_route_header_is_refused(clients, target, ashby_on):
-    r = await clients.get(f"/call/{ZERO}:free", params={"board": "example"}, headers={"X-Treg-Route": "quality"})
+    r = await clients.get(f"/call/{ZERO}:free", params={"board": "example"}, headers={"X-Treg-Route": "max"})
     assert r.status_code == 400 and r.headers["X-Treg-Error-Code"] == "route_variant_conflict"
     assert ashby_on == []
 

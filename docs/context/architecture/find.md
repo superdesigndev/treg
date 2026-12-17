@@ -59,8 +59,13 @@ those.
 TypeSafe's System One API (Jev). One request carries the query and every candidate as `state`, one
 Noul question per candidate, and returns a probability per row. A caller may attach Noul `criteria`
 and `extra` questions (Noul, or Choice with each option's probability); a candidate in `job_view`'s
-shape is asked about a whole job under `JOB_CRITERIA`. Answers are cached in-process by (model,
-query, candidate ids, criteria and extras).
+shape is asked about a whole job under `JOB_CRITERIA`. Answers are cached in-process by the request
+(model, state, questions).
+
+A question names its candidate by its key in the state (`job people.email.find`), never by position:
+asked about `candidates[24]`, Jev can score the neighbour. A kept job whose own endpoints score low
+is not by itself a misread: a representative is judged alone because it may not do its job's work,
+so `decide` has no rule against it.
 
 It never raises: a timeout, non-200 or malformed body returns `probs=None` with a reason and the
 caller serves the lexical page. A refusal every later request will also meet (401, 402, 403) is an
@@ -132,7 +137,7 @@ it names (`find_platform_seats` each), the best jobs (`find_jobs`), representati
 
 **The judge request** (`judge_v2`) asks of each job, via `infra.judge.job_view`, whether tools that
 do it accomplish the task; an endpoint keeps the v1 question. Two extras ride along: the name Noul
-and, off a shelf, a Choice over the platforms plus `none` (`platform_question`), which only
+and, off a shelf, a Choice over the platform slugs plus `none` (`platform_question`), which only
 classifies and records. An empty recall still sends the extras, so it is told apart as a gap or not
 a task.
 

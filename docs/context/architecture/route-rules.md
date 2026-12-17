@@ -118,13 +118,13 @@ So:
 
 ## Route variants
 
-A caller may ask for another published order than the default: a route variant, `quality` or
-`cheapest`, written after the endpoint id (`/call/treg.people.email.find:quality`, the MCP `call` tool's
-`endpoint_id` the same way, `treg call treg.people.email.find:quality`) or sent as the header
-`X-Treg-Route: quality` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
+A caller may ask for another published order than the default: the route variant `max`,
+written after the endpoint id (`/call/treg.people.email.find:max`, the MCP `call` tool's
+`endpoint_id` the same way, `treg call treg.people.email.find:max`) or sent as the header
+`X-Treg-Route: max` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
 tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
 "Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
-any other header value but `free` ("Free only", below) is a 400 on a routed call. treg computes no variant order itself: both are rules the operator
+any other header value but `free` ("Free only", below) is a 400 on a routed call. treg computes no variant order itself: its orders are rules the operator
 publishes with `variant` set, in the same set and version as the default rules.
 
 - The plan looks for a rule among the asked variant's rules only, most specific first as above.
@@ -162,8 +162,8 @@ envelope:
       {"id": "find-fr", "capability": "people.email.find", "match": {"tld": "fr"},
        "order": ["provider-a", "provider-b"], "max_hops": 5,
        "reason": "optional, at most 500 characters"},
-      {"id": "find-fr-quality", "capability": "people.email.find", "match": {"tld": "fr"},
-       "order": ["provider-b", "provider-a"], "variant": "quality", "verify": "strict"}
+      {"id": "find-fr-max", "capability": "people.email.find", "match": {"tld": "fr"},
+       "order": ["provider-b", "provider-a"], "variant": "max", "verify": "strict"}
     ]
   }
 }
@@ -172,7 +172,7 @@ envelope:
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
   `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused).
-- `variant` is optional: `quality` or `cheapest`. A rule with one is used only by calls that ask
+- `variant` is optional: `max`. A rule with one is used only by calls that ask
   for that route variant ("Route variants", below); a rule without one is the default order.
   `verify` is optional: `true`, `strict` or `name`, the `X-Treg-Route-Verify` value the rule
   applies, only on a rule with a `variant` (a default call never runs a rule's check), and only

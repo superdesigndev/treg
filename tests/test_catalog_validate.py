@@ -1659,6 +1659,11 @@ def test_the_base_names_rows_added_or_changed_and_rows_respelt(tmp_path, monkeyp
     assert changed == {"example.edited", "example.new", "example.moved"}
     assert respelt == ["example.moved: written in the legacy spelling on main, now v2"]
 
+    (catalog / "id_aliases.yaml").write_text("aliases: {example.moved: example.renamed}\n")
+    (catalog / "other.yaml").write_text((catalog / "other.yaml").read_text().replace("example.moved", "example.renamed"))
+    assert validator.compare_with_base("main")[1] == [
+        "example.renamed: written in the legacy spelling on main, now v2"]
+
 
 def test_validator_with_a_base_judges_the_text_of_touched_rows_only(tmp_path, monkeypatch, capsys):
     catalog = tmp_path / "src" / "treg" / "catalog"
@@ -1696,7 +1701,7 @@ def test_a_respelt_row_fails_unless_the_migration_label_allows_it(tmp_path, monk
     (catalog / "fx.yaml").write_text("credit_rates_usd: {}\n")
     (catalog / "tikhub.extended.yaml").write_text(
         "provider: tikhub\nsource: {spec_urls: [https://example.com/openapi.json]}\nendpoints:\n"
-        "  - id: tikhub.x.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
+        "  - id: tikhub.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
         "    summary: Public TikTok profile\n    added: '2026-09-01'\n")
     monkeypatch.setattr(validator, "CATALOG", catalog)
     line = "example.one: written in the legacy spelling on main, now v2"

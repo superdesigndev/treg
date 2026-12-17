@@ -225,7 +225,7 @@ Endpoints called through treg, in order, with what each cost:
 | News | `predictleads.companies.news_events`, `financing_events`, `connections` | 164 events, 7 rounds | $0.12 |
 | Pages | `predictleads.companies.website_evolution` | 404 from the provider, not billed | $0 |
 | Growth | `dataforseo.x.dataforseo-labs-google-historical-rank-overview-live` | 26 months, US | $0.151 |
-| Growth | `akta.x.website-traffic` | refused: needs the team's own Akta key | $0 |
+| Growth | `akta.website-traffic` | refused: needs the team's own Akta key | $0 |
 | Search | `dataforseo.google.domain.ranked_keywords` (1,000 rows) | 7,005 keywords total | $0.132 |
 | AI | `cloro.ai-search.chatgpt.scrape` × 3 | named first 3/3 | $0.008 |
 | Ads | Meta search + company ads, Google transparency, LinkedIn, TikTok | 692 / ~8,000 / 392 / 0 | $0.031 |

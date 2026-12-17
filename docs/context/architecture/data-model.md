@@ -102,6 +102,9 @@ sources:
   - src/treg/audit.py
   - src/treg/application/evidence_retention.py
   - src/treg/analytics.py
+  - src/treg/infra/call_event_quota.py
+  - src/treg/infra/provider_call_minutes.py
+  - tests/test_call_event_quota.py
   - src/treg/mcp.py
   - tests/test_mcp_refusal_and_read_analytics.py
   - src/treg/application/discovery_events.py
@@ -449,7 +452,7 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   the 422 mismatch, since `/table/` returns a reshaped answer. NULL on labels stored before 0128,
   which replay on either surface as before rather than becoming a new paid call; they expire
   within the window.
-- `request_fingerprint` also hashes the route variant (`:quality`, `X-Treg-Route`) when one was
+- `request_fingerprint` also hashes the route variant (`:max`, `X-Treg-Route`) when one was
   asked; `route_variant` (Alembic 0156) keeps the first answer's `X-Treg-Route-Variant`, which a
   replay restates rather than recomputing from rules published since. NULL on rows before 0156.
 - A `pending` row is a lease owned by one call's `call_ref`: the owner renews `created_at` every
@@ -642,6 +645,26 @@ Server events never carry URLs, search data, bodies or amounts beyond their decl
 `funnel_surface` accepts only fixed names. `tool_called`'s `failure_kind` is likewise a fixed
 failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
+
+**Call sampling.** `infra/call_event_quota.py` decides in the flusher, off the call path, which
+`tool_called` events are sent; `callrecord` and [call events](call-events.md) stay the complete
+records. A call is sent in full while its user in that team has made `TREG_TOOL_CALLED_FULL_LIMIT`
+(default 100) calls or fewer that UTC day, or while its session (`mcp_caller`, else `session`) has
+quota: its first 10 calls, and `TREG_TOOL_CALLED_FULL_LIMIT` more after each `catalog_search_called`,
+for the 30 minutes an episode lasts. Every other call is sent at `TREG_TOOL_CALLED_SAMPLE_PERCENT`
+(default 1; 100 turns sampling off), where the attempts of one routed call share a single draw, so
+they are kept or dropped together. `gateway_failed` is always sent and spends no quota. The counts
+are shared through `infra/kv.py`; while it cannot answer, every call is sampled. So sum
+`sample_weight` for calls, failures and money (a routed call grouped from its attempts weighs their
+minimum), count users, teams and sessions directly, and never read one busy user's events as their
+whole history.
+
+A sample cannot give a provider's calls per minute, which is what its rate limits are judged by. So
+`infra/provider_call_minutes.py` counts, before sampling, every uncached call on the server's own key
+(`tier` `platform`), and each process sends one `provider_call_minute` event per minute: `minute`
+(UTC) and `rows`, each with `endpoint_id`, `status_code`, `refused_by`, `capacity_signal`,
+`failure_kind` and `calls`. Sum `calls` over all events of a minute; a process may send a minute in
+more than one part.
 
 `catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
 property set for both MCP surfaces (`source` `mcp` or `claude-connector`) and the CLI's

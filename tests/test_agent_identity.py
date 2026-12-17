@@ -216,7 +216,7 @@ async def test_agents_are_listed_and_flagged_apart_from_people(env):
 
 # ---- it inherits the per-member controls for free -------------------------------------------
 async def test_agent_inherits_the_tool_acl(env):
-    """tool_access is enforced by _require_tool_access — the agent gets it with no new code."""
+    """tool_access is enforced by require_tool_access — the agent gets it with no new code."""
     tok = (await _agent(env, name="scoped", tool_access=["alpha"]))["token"]
     assert (await env.c.get("/call/alpha/ok", headers=_h(tok))).status_code == 200
     assert (await env.c.get("/call/beta/ok", headers=_h(tok))).status_code == 403

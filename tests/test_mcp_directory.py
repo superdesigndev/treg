@@ -654,14 +654,14 @@ async def test_catalog_calls_merge_inline_query_on_both_surfaces(clients):
 
 async def test_catalog_call_unknown_suggests_ids_and_search_on_both_surfaces(clients):
     token = clients.headers["X-Treg-Token"]
-    args = {"endpoint_id": "lusha.companies-signals?q=path/value"}
+    args = {"endpoint_id": "lusha.company-signals?q=path/value"}
     async with paired_mcp_session() as client:
         team = await _call_tool(client, "call", args, token, path="/mcp/")
         directory = await _call_tool(client, "catalog_call_read", args, token)
     assert team == directory
-    assert team["error"] == "unknown endpoint 'lusha.companies-signals'"
-    assert team["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert team["hint"] == ("did you mean lusha.x.companies-signals? Otherwise use catalog_search "
+    assert team["error"] == "unknown endpoint 'lusha.company-signals'"
+    assert team["did_you_mean"][0] == "lusha.companies-signals"
+    assert team["hint"] == (f"did you mean {', '.join(team['did_you_mean'])}? Otherwise use catalog_search "
                             "to find the endpoint id.")
 
 
@@ -951,7 +951,7 @@ async def test_catalog_call_cost_ceiling_refusal_names_the_available_controls(cl
 
 @pytest.mark.parametrize("endpoint,near", [
     ("treg.email.find", "treg.people.email.find"),
-    ("lusha.companies-signals", None),
+    ("lusha.company-signals", None),
     ("example.missing-tool", None),
 ])
 async def test_catalog_get_unknown_uses_mcp_recovery(clients, monkeypatch, endpoint, near):

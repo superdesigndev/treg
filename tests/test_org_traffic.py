@@ -325,7 +325,7 @@ async def test_pool_timeout_before_identity_logs_intake_failure_kind(
 
     path = "/call/"
     with monkeypatch.context() as patch:
-        patch.setattr(access, "_membership_by_token", AsyncMock(side_effect=PoolTimeoutError()))
+        patch.setattr(access, "membership_by_token", AsyncMock(side_effect=PoolTimeoutError()))
         response = await clients.get(path + "example/path")
     assert response.status_code == 503
     assert response.json()["treg_saturated"] is True

@@ -134,7 +134,7 @@ from ...domain.catalog.routing import paths as P
 from ...domain.catalog.routing import row_filters
 from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
-from ...domain.catalog.schema.v2 import is_v2
+from ...domain.catalog.schema import is_v2
 from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found,
                                                  flags_off, invalid_identity, miss_status)
@@ -273,7 +273,7 @@ UPGRADE_HEADER = "x-treg-route-upgrade"
 COMPLETE_HEADER = "x-treg-route-complete"
 DOMAIN_MATCH_HEADER = "x-treg-route-domain-match"
 AD_HASHES_HEADER = "x-treg-route-ad-hashes"
-ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: quality`, or `<endpoint_id>:quality`
+ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: max`, or `<endpoint_id>:max`
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding", b"idempotency-key",
                               b"host",
                               # the child's answer is parsed here: the relay then asks for identity
@@ -801,7 +801,7 @@ class RouteOptions:
     domain_strict: bool = False  # an off-domain email hit is weak (`X-Treg-Route-Domain-Match: strict`)
     ad_hashes: bool = False  # add the hit's email as ad-platform hashes (`X-Treg-Route-Ad-Hashes`)
     free_only: bool = False  # only children priced at $0, and nothing charged (`X-Treg-Route: free`, `:free`)
-    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:quality`)
+    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:max`)
     verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
 
     @classmethod

@@ -66,9 +66,9 @@ import yaml
 from pydantic import ValidationError
 
 try:  # Running as a script puts `scripts/` on sys.path; importing in tests puts the repo root there.
-    from catalog_added import base_texts  # type: ignore[import-not-found]
+    from catalog_added import base_texts, id_today  # type: ignore[import-not-found]
 except ModuleNotFoundError:
-    from scripts.catalog_added import base_texts
+    from scripts.catalog_added import base_texts, id_today
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
@@ -312,7 +312,8 @@ def _catalog_rows(texts) -> dict[str, tuple[dict, str]]:
 def compare_with_base(base: str) -> tuple[set[str], list[str]]:
     """The ids of the rows added or changed against `base`, wherever in the catalog they moved, and
     one line per row whose spelling (today's `cost` or v2) differs from its spelling on `base`."""
-    before = _catalog_rows(base_texts(base, CATALOG).values())
+    today = id_today(CATALOG)
+    before = {today(eid): row for eid, row in _catalog_rows(base_texts(base, CATALOG).values()).items()}
     after = _catalog_rows(p.read_text() for p in sorted(CATALOG.glob("*.yaml")))
     changed = {eid for eid, (ep, _) in after.items() if eid not in before or before[eid][0] != ep}
     respelt = [f"{eid}: written in the {before[eid][1]} spelling on {base}, now {spelt}"
@@ -1648,6 +1649,28 @@ def check_aliases(errors: list[str], warnings: list[str]) -> None:
                 warnings.append(f"{where}: alias {v!r} occurs nowhere in the catalog — dead weight")
 
 
+def check_ids(rows: dict[str, dict], aliases: dict[str, str], errors: list[str]) -> None:
+    """An alias is its own name for one tool of the same provider, and no tool takes a new id with
+    the old `.x.` tier marker: the second segment `x` is the platform X."""
+    for alias, endpoint_id in aliases.items():
+        where = f"id_aliases.yaml {alias}"
+        if alias in rows:
+            fail(errors, where, "is already a tool's id")
+        if endpoint_id not in rows:
+            fail(errors, where, f"names no tool: {endpoint_id}")
+        if alias.partition(".")[0] != endpoint_id.partition(".")[0]:
+            fail(errors, where, f"names another provider's tool: {endpoint_id}")
+        if ":" in alias:
+            fail(errors, where, "must not contain ':', which starts a call variant")
+    kept = set(aliases.values())
+    for eid, row in rows.items():
+        capability = str(row.get("capability") or "")
+        names_x = capability.startswith("x.") and eid.partition(".")[2].startswith(capability)
+        if eid.split(".")[1:2] == ["x"] and not names_x and eid not in kept:
+            fail(errors, eid, "new ids carry no `.x.` tier marker; write "
+                              f"'{eid.replace('.x.', '.', 1)}'")
+
+
 def _description_key(description: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(description or "").lower()).split())
 
@@ -2090,7 +2113,8 @@ def main(argv: list[str]) -> int:
 
     only = set(args.services)
     all_files = sorted(p for p in CATALOG.glob("*.yaml")
-                       if p.name not in ("capabilities.yaml", "fx.yaml", "aliases.yaml", "contracts.yaml", "adapters.yaml"))
+                       if p.name not in ("capabilities.yaml", "fx.yaml", "aliases.yaml", "contracts.yaml", "adapters.yaml",
+                                         "id_aliases.yaml"))
     # Successors can appear later in the same file or in another provider. Build the reference map
     # before validating any row; a one-pass lookup would make validity depend on filename order.
     # Every file and row goes through the strict models the loader uses (catalog schema v2); the
@@ -2119,6 +2143,9 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
+    id_aliases = CATALOG / "id_aliases.yaml"
+    check_ids(endpoint_index, (schema.read_yaml(id_aliases) or {}).get("aliases") or {}
+              if id_aliases.is_file() else {}, errors)
     try:
         loaded = store.load(directory=CATALOG)
     except (ValueError, schema.CatalogSchemaError) as exc:

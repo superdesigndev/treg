@@ -1880,7 +1880,7 @@ async def test_call_inline_query_in_a_passthrough_path_is_not_dropped(clients):
     assert q.get("limit") == "5"
 
 
-@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":quality", None, "quality")])
+@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":max", None, "max")])
 async def test_catalog_inline_query_preserves_call_variant(clients, monkeypatch, suffix, variant, route):
     seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
     endpoint_id = "serpapi.google.serp.organic"
@@ -1937,16 +1937,16 @@ async def test_call_refuses_ambiguous_params_plus_explicit_slot(clients):
 
 # ---- the bug reports of 2026-08-17: a day of real calls, five things that cost the caller -------
 async def test_an_id_that_misses_by_one_segment_names_the_real_one(clients):
-    """`lusha.companies-signals` for `lusha.x.companies-signals` — what a model produces relaying an
+    """`lusha.company-signals` for `lusha.companies-signals` — what a model produces relaying an
     id through a summary. It broke search → get → call at its FIRST step, and "use catalog_search"
     sends the agent back to the step that produced the wrong id in the first place."""
     token = (await verified_signup(clients, json={"email": "nearmiss@superdesign.dev"})).json()["token"]
     async with mcp_session(clients) as c:
-        got = await _call_tool(c, "catalog_get", {"endpoint_id": "lusha.companies-signals"}, token=token)
-        called = await _call_tool(c, "call", {"endpoint_id": "lusha.companies-signals"}, token=token)
-    assert got["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert called["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert "lusha.x.companies-signals" in called["hint"]
+        got = await _call_tool(c, "catalog_get", {"endpoint_id": "lusha.company-signals"}, token=token)
+        called = await _call_tool(c, "call", {"endpoint_id": "lusha.company-signals"}, token=token)
+    assert got["did_you_mean"][0] == "lusha.companies-signals"
+    assert called["did_you_mean"][0] == "lusha.companies-signals"
+    assert "lusha.companies-signals" in called["hint"]
 
 
 async def test_catalog_query_arrays_use_the_endpoints_declared_wire_encoding(monkeypatch):
@@ -2179,7 +2179,7 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     providers and the caller chooses."""
     from treg.domain.catalog import store as cs
     cat = cs.load()
-    assert cs.near_ids("lusha.companies-signals", cat) == ["lusha.x.companies-signals"]
+    assert cs.near_ids("lusha.company-signals", cat)[0] == "lusha.companies-signals"
     for crossing in ("apollo.people.email.find", "fake.companies-signals", "hunter.tiktok.video.comments"):
         for suggested in cs.near_ids(crossing, cat):
             assert cat.by_id[suggested]["provider"] == crossing.split(".")[0], suggested
@@ -2187,8 +2187,8 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     # POSITIVE cases for the two id shapes the same-provider rule silently killed. Without these the
     # assertion above is vacuous for them — "suggests nothing" trivially satisfies "suggests nothing
     # cross-provider", which is how a fix that helped no hyphenated provider kept a green test.
-    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.x."))
-    assert cs.near_ids(hyphenated.replace(".x.", ".", 1), cat) == [hyphenated], \
+    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.") and e["tier"] == "extended")
+    assert cs.near_ids(hyphenated.replace(".", ".x.", 1), cat) == [hyphenated], \
         "a provider whose name contains a hyphen must still resolve"
     x_owned = next(e["id"] for e in cat.endpoints if e["provider"] == "x")
     assert x_owned in cs.near_ids(x_owned, cat), \
@@ -4340,10 +4340,10 @@ def test_the_call_receipt_names_the_route_variant_that_ordered_the_call():
         reply = SimpleNamespace(response=httpx.Response(200, headers=headers), outcome={})
         return mcp._call_receipt("treg.people.email.find", reply, surface)
     assert receipt({"X-Treg-Route-Variant": "default"})["route_variant"] == "default"
-    assert receipt({"X-Treg-Route-Variant": "quality"})["route_variant"] == "quality"
+    assert receipt({"X-Treg-Route-Variant": "max"})["route_variant"] == "max"
     assert "route_variant" not in receipt({})
     # The directory surface (`/mcp/v2/`) keeps its receipt schema: it never declared the field.
-    assert "route_variant" not in receipt({"X-Treg-Route-Variant": "quality"}, mcp._DIRECTORY_SURFACE)
+    assert "route_variant" not in receipt({"X-Treg-Route-Variant": "max"}, mcp._DIRECTORY_SURFACE)
 
 
 def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():

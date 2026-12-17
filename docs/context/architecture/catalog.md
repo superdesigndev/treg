@@ -38,6 +38,7 @@ sources:
   - src/treg/alembic/versions/0155_routed_cost_day.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
+  - src/treg/catalog/id_aliases.yaml
   - src/treg/catalog/fx.yaml
   - src/treg/catalog/contracts.yaml
   - src/treg/catalog/adapters.yaml
@@ -56,6 +57,7 @@ sources:
   - tests/test_aigc_pr_b.py
   - tests/test_call_verdict.py
   - tests/test_catalog_api.py
+  - tests/test_catalog_id_aliases.py
   - tests/test_catalog_validate.py
   - tests/test_rankings.py
   - tests/test_route_cost_ceiling.py
@@ -234,6 +236,33 @@ routed rows over one, which `treg.<job>:free` routes among); every search marks 
 `daily_free`. Team MCP and HTTP detail lookups accept `<id>:free` and resolve its base catalog row.
 See [policy-extensions](policy-extensions.md) ("In the catalog") for offer and template selection.
 
+### `id_aliases.yaml` - other ids a tool answers to
+
+Callers keep ids in scripts, so an id never stops working: a renamed row takes the new id and its
+old one becomes an alias, for good. `Catalog.by_id` (`EndpointIndex`) finds a row by either and
+iterates each row once, so search and browse show ids only.
+
+- **Record, price and limit by the row's `id`**, never by the text that found it. `adapters` is the
+  same kind of map; a comparison with the caller's text, or a lookup in any other map keyed by id (a
+  quota, a setting), misses an alias.
+- A team's own tool named like an alias still wins on `/call/`.
+- **Ship an alias before the rename that needs it.** During a rolling deploy an instance without it
+  answers 404 to the id another instance just showed.
+- **Rows already stored keep the id they were written with; the reader joins them.** Ask for
+  `Catalog.recorded_as(ids)` and file each row under `Catalog.id_of(row.endpoint_id)`, as the
+  observation window, `/rankings`, the Web Arena's call numbers and the endpoint quota rules do. Nothing is rewritten, so a
+  rename can be undone.
+- **Before renaming a tool that an `async` block polls or fetches from**, or that a
+  `resource_ownership` kind names: a started job stores that id in its descriptor and its
+  `AsyncResourceRecord` / `EndUserJob` kind, and the ownership checks compare it as text. They do
+  not read aliases yet.
+- The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
+  so a renamed tool's earlier calls leave its window.
+
+The `.x.` marker generated tools used to carry is being dropped provider by provider. The CI checks
+that compare with the base branch (`added:` dates, spelling, the shrink-only list) follow a rename
+through this file.
+
 ### Domain sections - grouping endpoints for browse
 
 `catalog_store._domain` derives `domain:` (capability middle segment, else a path keyword, else the
@@ -277,7 +306,8 @@ must read as a natural title.
 ### `<service>.extended.yaml`
 
 Generated; re-run `uv run python scripts/catalog_ingest.py <service>` instead of editing. Ids are
-`<service>.x.<path-slug>`, keeping them out of the `<provider>.<capability>` namespace. Required:
+`<service>.<path-slug>`; `tier` says a row is generated, the id does not. Rows ingested while ids
+carried an `.x.` tier marker keep it (`extended_id`) until they are renamed. Required:
 `id`, `platform` (must exist in `capabilities.yaml`), `method`, `path`, `summary`. `capability`,
 `cost`, `input` and `test_request` are optional; a reviewed `capability` in an extended file is held
 to the full core rules, and AIGC generation coverage forbids inferred mappings entirely.
@@ -1099,7 +1129,7 @@ Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
 
 | Header | Asks for |
 |---|---|
-| `X-Treg-Route: quality` (or `<id>:quality`; `cheapest`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
+| `X-Treg-Route: max` (or `<id>:max`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
 | `X-Treg-Route: free` (or `<id>:free`, unless a sponsor's pool opens it) | only children priced at $0, and nothing charged ([route-rules.md](route-rules.md), "Free only") |
 | `X-Treg-Route-Prefer` / `-Exclude` | providers first / providers left out |
 | `X-Treg-Route-Max-Cost` | a ceiling on the whole call; each child gets what is left |

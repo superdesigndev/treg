@@ -47,7 +47,7 @@ class Org(SQLModel, table=True):
     name: str
     slug: str = Field(index=True, unique=True)
     # The slug before the last rename. Signed team keys, `~/.treg` and MCP pins carry the slug, so
-    # the old one keeps resolving (see access._resolve_org) instead of revoking every copied key.
+    # the old one keeps resolving (see access.resolve_org) instead of revoking every copied key.
     # ponytail: one alias only; a second rename overwrites it. An alias table if that ever bites.
     previous_slug: str | None = Field(default=None, index=True)
     suspended: bool = Field(default=False)  # a suspended org's members are locked out (403)
@@ -385,7 +385,7 @@ class Membership(SQLModel, table=True):
     daily_spend_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
     # Per-member tool ACL: NULL = ALL tools in the org (the default — no restriction, no regression); a
     # JSON list of tool NAMES = the ONLY tools this member may call or run. See
-    # governance.access._require_tool_access.
+    # governance.access.require_tool_access.
     tool_access: list | None = Field(default=None, sa_column=Column("tool_access", JSON, nullable=True))
     # Per-member PROJECT scope: NULL = the whole org (the default); a JSON list of project IDS = the
     # only projects whose tools this member may use. IDs, not slugs, so the hot-path check stays a pure

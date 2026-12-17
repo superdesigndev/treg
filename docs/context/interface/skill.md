@@ -96,9 +96,6 @@ the human the price or cap before any call over $0.01 or a batch loop. Both guid
 `call_id`. They explain when to use `fetch_call` to retrieve an artifact and `call_result` to
 recover a stored answer, including a routed child's result. See
 [MCP](../architecture/mcp-oauth.md#team-mcp-at-mcp) for the reply fields, hints and telemetry.
-The catalog's size (`{ENDPOINTS}`, `{PROVIDERS}`, rounded down) is the exception: `--check` accepts
-any size there, so a listing pull request never touches the copies, and the next regeneration
-brings them up to date.
 
 Sections that depend on a deployment switch sit inside comment blocks that the server keeps or
 drops per request (`routers.web._strip_routed`), in `llms.txt` as in `skill.md`: `<!--routed-->`
