@@ -715,7 +715,8 @@ A pending outcome (`202`, `X-Treg-Route-Outcome: pending`) sends no `X-Treg-Cost
 Paging is by cursor only. An adapter declaring `paging: {cursor: <upstream path>}` gets a treg cursor in
 `output.next_cursor` (`trg1.` + the serving endpoint, the provider's own `next_cursor` and a hash of
 the body); sent back as `cursor`, it pins the call to that endpoint with no waterfall, merge or fill,
-and puts the provider's token at that path. A cursor for another body is refused 422
+and puts the provider's token at that path. The cursor is good on the routed tool of the endpoint's
+own capability and on one its adapter also serves (`additional_capabilities`). A cursor for another body is refused 422
 `route_cursor_invalid`; a list from an adapter without `paging` names the candidates that have it on
 `_treg.paging`. Page numbers are not supported: a provider whose order changes between calls repeats
 and skips rows. Any other body paging key (`page`, `offset`, ...) the contract does not declare is
