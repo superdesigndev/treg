@@ -820,6 +820,9 @@ def _capture_tools_list_served(ctx: ServerRequestContext[Any, Any], headers: Any
             if "mcp_call_desc" not in arms and "mcp_schema_titles" not in arms:
                 return
             arm = None
+        weight = analytics.sample_weight(get_settings().mcp_tools_list_event_sample_percent)
+        if weight is None:
+            return
         exposed = False
         for tool in tools:
             wire = isinstance(tool, dict)
@@ -831,6 +834,7 @@ def _capture_tools_list_served(ctx: ServerRequestContext[Any, Any], headers: Any
             "projection_arm": arm,
             "response_fields_exposed": exposed,
             "tool_count": len(tools),
+            "sample_weight": weight,
         }, host=_host_of(ctx, headers))
     except Exception:  # noqa: BLE001 - telemetry must not interrupt tools/list
         pass
@@ -1460,10 +1464,16 @@ class _ToolUsage:
                 host: tuple[str, str] | None = None) -> None:
         try:
             props = {"tool": tool, "outcome": self.outcome, "duration_ms": _elapsed_ms(started)}
-            if tool == "balance" and self.failure_kind is not None:
-                props["failure_kind"] = self.failure_kind
-                if self.http_status is not None:
-                    props["http_status"] = self.http_status
+            if tool == "balance":
+                weight = (analytics.sample_weight(get_settings().mcp_balance_event_sample_percent)
+                          if self.outcome == "ok" else 1.0)
+                if weight is None:
+                    return
+                props["sample_weight"] = weight
+                if self.failure_kind is not None:
+                    props["failure_kind"] = self.failure_kind
+                    if self.http_status is not None:
+                        props["http_status"] = self.http_status
             if tool in ("my_tools", "resources_list"):
                 props["count"] = self.count
             if tool == "resources_list":
@@ -3907,12 +3917,17 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 out["hint"] = f"{out['hint']} {invite_hint}" if out.get("hint") else invite_hint
                 rendered = True
         finally:
-            _capture_mcp_event("mcp_hint_rendered", token, {
-                "kind": kind,
-                "call_ref": out.get("call_id"),
-                "rendered": rendered,
-                "reason": None if rendered else (reason or "error"),
-            }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
+            routine = rendered and kind in ("review", "feedback")
+            weight = (analytics.sample_weight(get_settings().hint_event_sample_percent)
+                      if routine else 1.0)
+            if weight is not None:
+                _capture_mcp_event("mcp_hint_rendered", token, {
+                    "kind": kind,
+                    "sample_weight": weight,
+                    "call_ref": out.get("call_id"),
+                    "rendered": rendered,
+                    "reason": None if rendered else (reason or "error"),
+                }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep, surface)
     recovery = _call_recovery_guidance(out, r, ep, surface, variant=asked_variant)
     if recovery is not None and ep is not None:

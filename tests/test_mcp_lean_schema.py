@@ -11,7 +11,7 @@ from mcp.types import ListToolsResult
 from conftest import OUTPUT_AA
 from test_mcp import _register_echo
 from test_mcp_directory import _rpc, paired_mcp_session
-from treg import mcp
+from treg import analytics, mcp
 from treg.application import discovery_events, output_experiments
 from treg.config import get_settings
 from treg.domain.identity import session
@@ -88,6 +88,26 @@ async def test_capture_failure_preserves_the_shaped_list(monkeypatch, posthog_ev
     call = next(t for t in response.json()["result"]["tools"] if t["name"] == "call")
     assert call["description"] == mcp._lean_call_description() and "title" not in call["inputSchema"]
     assert attempts == ["mcp_tools_list_served"]
+
+
+@pytest.mark.parametrize(("percent", "draw", "weights"), [
+    (0.0, 0.0, []),
+    (10.0, 0.05, [10.0]),
+    (10.0, 0.5, []),
+    (100.0, 0.99, [1.0]),
+])
+async def test_tools_list_served_sampling_preserves_shaping(
+    monkeypatch, posthog_events, percent, draw, weights,
+):
+    monkeypatch.setattr(get_settings(), "output_experiments", _config(lean=True, strip=True))
+    monkeypatch.setattr(get_settings(), "mcp_tools_list_event_sample_percent", percent)
+    monkeypatch.setattr(analytics.random, "random", lambda: draw)
+    async with paired_mcp_session() as client:
+        response = await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/")
+    call = next(t for t in response.json()["result"]["tools"] if t["name"] == "call")
+    assert call["description"] == mcp._lean_call_description() and "title" not in call["inputSchema"]
+    events = await posthog_events("mcp_tools_list_served")
+    assert [e["properties"]["sample_weight"] for e in events] == weights
 
 
 def _remove_title(node):
