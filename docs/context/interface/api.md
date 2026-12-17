@@ -535,7 +535,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 - What the CLI asked for in a second request, a view asks the router for in process (`view.get`:
   same headers, no view). `catalog get <job>` 404s as an endpoint; with the header it answers 200,
   as the job's routed endpoint (that route's body is `data`) or as every provider of the job
-  (`data` is that view's JSON). `limit` on `/catalog/endpoints/{id}` is read only by its view.
+  (`data` is that view's JSON). `limit` on `/catalog/endpoints/{id}` affects only the rendered text.
 - `/home`'s text leaves out the client's own lines: `treg:` (version and path) and `registry:`.
   `/feedback/{id}`'s refusal text never repeats the refusal body.
 

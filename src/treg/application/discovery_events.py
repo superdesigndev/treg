@@ -162,6 +162,7 @@ def search_properties(
 def get_properties(
     *, outcome: str, status_code: int | None, body: Any, started: float, cat: catalog_store.Catalog,
     raw_ep: dict | None, variant: str | None, call_template_variant: str | None = None,
+    requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
 ) -> dict[str, Any]:
     """`catalog_get_called`'s properties for one answer: `body` is what the caller was shown."""
     endpoint_id = capability = provider = kind = None
@@ -184,6 +185,14 @@ def get_properties(
             capability and kind != "routed" and catalog_store.routed_parent(cat, capability) is not None)
     answer = body if isinstance(body, dict) else {}
     plan = (answer.get("routing") or {}).get("plan") if outcome == "ok" else None
+    if type(requested_limit) is not int or not 1 <= requested_limit <= 1000:
+        requested_limit = None
+    if outcome != "ok":
+        routed_providers_truncated = None
+    elif routed_providers_truncated is not None:
+        routed_providers_truncated = bool(routed_providers_truncated)
+    elif isinstance(plan, list):
+        routed_providers_truncated = False
     offer = (answer.get("endpoint") or {}).get("daily_free")
     offer = offer if isinstance(offer, dict) else None
     return {
@@ -191,6 +200,7 @@ def get_properties(
         "status_code": status_code,
         "endpoint_id": endpoint_id,
         "variant": variant,
+        "requested_limit": requested_limit,
         "daily_free_offered": offer is not None,
         "daily_free_left": offer.get("left") if offer else None,
         "daily_free_used_up": daily_free.used_up(offer) if offer and offer.get("left") is not None else None,
@@ -202,6 +212,7 @@ def get_properties(
         "has_routed_alternative": has_routed_alternative,
         "siblings_count": len(answer.get("siblings") or []) if outcome == "ok" and body is not None else None,
         "routing_plan_count": len(plan) if isinstance(plan, list) else None,
+        "routed_providers_truncated": routed_providers_truncated,
         "did_you_mean_count": len(answer.get("did_you_mean") or []) if outcome == "unknown" and body is not None else None,
         "response_bytes": _bytes(body),
         "duration_ms": _elapsed_ms(started),

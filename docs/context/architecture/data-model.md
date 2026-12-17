@@ -675,6 +675,9 @@ property, never `$groups`.
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
 It distinguishes the requested `variant` from `call_template_variant` and reports `daily_free_offered`,
 `daily_free_left` and `daily_free_used_up`. Unknown balances leave both balance fields null.
+`requested_limit` records the caller's integer `limit` from 1 to 1000 on any outcome, otherwise null.
+For successful routed answers, `routed_providers_truncated` says whether the page omitted providers
+and offered a `limit` hint (false for full lists, null for other outcomes or non-routed tools).
 `catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
 is present only when the first result is in the public catalog. It carries no query text.
 `search_id` is random per answer, stored on the answer's `SearchLog` row too, and never shown to the
