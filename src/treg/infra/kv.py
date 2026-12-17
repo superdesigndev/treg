@@ -50,6 +50,22 @@ for i = 1, #KEYS do
 end
 return 0
 """
+# `count_call_events`: add each key's uses and read the totals, in one round trip. The first ARGV[1]
+# keys are users; the rest are sessions, which start at ARGV[3] uses when they have no count yet.
+_COUNT_CALL_EVENTS = """
+local totals = {}
+for i = 1, #KEYS do
+    local uses = ARGV[4 + i]
+    if i <= tonumber(ARGV[1]) then
+        totals[i] = redis.call('INCRBY', KEYS[i], uses)
+        redis.call('EXPIRE', KEYS[i], ARGV[2], 'NX')
+    else
+        redis.call('SET', KEYS[i], ARGV[3], 'EX', ARGV[4], 'NX')
+        totals[i] = redis.call('INCRBY', KEYS[i], uses)
+    end
+end
+return totals
+"""
 _READ_ORG_FLOW_CONTROL = """
 local kind = redis.call('TYPE', KEYS[1]).ok
 if kind == 'none' then return false end
@@ -465,6 +481,14 @@ class Store(Protocol):
         under one timeout: the 0-based index of the budget used, None when every one is spent
         OR the store cannot answer (spent, never free, as for `take`)."""
 
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int] | None:
+        """Add each key's uses and return every key's total, as one store operation. A session with
+        no count starts at `session_start`. None when the store cannot answer."""
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        """Set one session's count back to zero for `ttl_s`."""
+
     async def ping(self) -> bool: ...
 
     async def read_org_flow_control(self, org_id: int) -> FlowControlReadResult:
@@ -685,15 +709,27 @@ class LocalStore:
         return [await self.get_text(key) for key in keys]
 
     async def use(self, key: str, ttl_s: int) -> int:
+        return self._add(key, 1, ttl_s)
+
+    def _add(self, key: str, uses: int, ttl_s: int, *, start: int = 0) -> int:
         now = time.monotonic()
         expires, count = self._windows.get(key, (0.0, 0))
         if expires <= now:
             if len(self._windows) >= _LOCAL_MAX_KEYS:
                 self._evict(now)
-            expires, count = now + ttl_s, 0
-        count += 1
+            expires, count = now + ttl_s, start
+        count += uses
         self._windows[key] = (expires, count)
         return count
+
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int]:
+        return ({key: self._add(key, uses, user_ttl_s) for key, uses in users.items()}
+                | {key: self._add(key, uses, session_ttl_s, start=session_start) for key, uses in sessions.items()})
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        self._windows.pop(session, None)
+        self._add(session, 0, ttl_s)
 
     async def take(self, key: str, limit: int, ttl_s: int) -> bool:
         return await self.use(key, ttl_s) <= limit
@@ -930,6 +966,30 @@ class RedisStore:
         except Exception as exc:  # noqa: BLE001 — a store fault is a spent budget, never a call fault
             _note_fault(exc, op="take_first", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return None
+
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int] | None:
+        keys = [*users, *sessions]
+        if not keys:
+            return {}
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                totals = await self._client.eval(
+                    _COUNT_CALL_EVENTS, len(keys), *keys, len(users), user_ttl_s, session_start,
+                    session_ttl_s, *users.values(), *sessions.values())
+            return dict(zip(keys, map(int, totals), strict=True))
+        except Exception as exc:  # noqa: BLE001 - the caller decides what an unanswered count means
+            _note_fault(exc, op="count_call_events", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return None
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                await self._client.set(session, 0, ex=ttl_s)
+        except Exception as exc:  # noqa: BLE001 - the session keeps the count it had
+            _note_fault(exc, op="restart_call_events", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
 
     async def set_flag(self, key: str, ttl_s: int) -> bool:
         started = _clock()

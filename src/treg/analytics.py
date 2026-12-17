@@ -529,9 +529,17 @@ async def _flush_loop() -> None:
             while _queue:
                 batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
                 try:
-                    await _post(batch)
+                    await _send(batch)
                 except Exception:  # noqa: BLE001 - a failed batch is dropped, the loop survives
                     pass
+
+
+async def _send(batch: list[dict]) -> None:
+    from .infra import call_event_quota  # lazy: it imports this module
+
+    batch = await call_event_quota.select(batch)
+    if batch:
+        await _post(batch)
 
 
 async def _post(batch: list[dict]) -> None:
@@ -571,6 +579,6 @@ async def drain() -> None:
         while _queue:
             batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
             try:
-                await _post(batch)
+                await _send(batch)
             except Exception:  # noqa: BLE001 - drain runs in lifespan shutdown; never mask teardown
                 pass

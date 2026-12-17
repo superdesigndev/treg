@@ -450,6 +450,33 @@ async def test_a_client_that_does_not_say_never_gets_a_mark_and_spends_no_budget
     assert invite.accepted_kinds(' Review , MARK ,') == frozenset({'review', 'mark'})
 
 
+@pytest.mark.parametrize('draw,weights', [(0.005, [100.0]), (0.5, [])])
+async def test_a_routine_invitation_is_sent_whatever_its_event_sample_says(clients, monkeypatch, draw, weights):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
+    _platform_call(monkeypatch)
+    for field, value in {'review_sample_rate': 0, 'mark_hint_rate': 0, 'feedback_hint_rate': 1,
+                         'hint_event_sample_percent': 1.0}.items():
+        monkeypatch.setattr(get_settings(), field, value)
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append(args))
+    monkeypatch.setattr(analytics.random, 'random', lambda: draw)
+    assert (await clients.get('/call/example.search')).headers['X-Treg-Hint'] == 'feedback'
+    assert [a[2]['sample_weight'] for a in events if a[1] == 'hint_attached'] == weights
+
+
+async def test_a_mark_is_never_sampled_out(clients, monkeypatch):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
+    _platform_call(monkeypatch)
+    _mark_only(monkeypatch)
+    monkeypatch.setattr(get_settings(), 'hint_event_sample_percent', 0.0)
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append(args))
+    assert (await clients.get('/call/example.search', headers=SHOWS_ALL)).headers['X-Treg-Hint'] == 'mark'
+    assert [a[2]['sample_weight'] for a in events if a[1] == 'hint_attached'] == [1.0]
+
+
 @pytest.mark.parametrize('kind', ['review', 'feedback'])
 async def test_review_and_feedback_carry_server_words(clients, monkeypatch, kind):
     clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
