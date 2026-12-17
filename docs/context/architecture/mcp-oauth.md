@@ -125,12 +125,14 @@ the adapter to reproduce every supplied field. The template carries the mapped i
 `max_cost_usd` ceiling. Calls with custom headers, explicit authorization methods, or other body
 encodings keep the `catalog_get` guidance. An existing parameter-recovery template takes priority.
 
-On team `/mcp/`, `call` may name up to two alternative providers in `suggestion` when the resolved
-direct catalog tool reached its provider and returned 424, 429 or 5xx with a call ID. The adapter
-reads the root call's outcome in process. For `:free`, the sponsored service reports provider
-contact and finalization over the authenticated forward. The sponsored path checks team pins at
-admission and returns no pin or team tool list for filtering suggestions. On the direct path
-the adapter excludes pinned capabilities and ids shadowed by a team tool. It skips poll and
+On team `/mcp/`, `call` may name up to two alternative providers in `suggestion` for a resolved
+direct catalog tool with a call ID. A provider 424, 429 or 5xx requires evidence of provider
+contact. A treg 429 `provider_rate_limited` or 503 `provider_capacity_unavailable` or
+`sponsored_unavailable` can qualify before contact if the capability is unpinned. The adapter
+reads the root call's outcome in process. For `:free`, the sponsored service reports eligible
+refusals, provider contact and finalization over the authenticated forward, without sending
+team pins or tool names. On the direct path the adapter excludes pinned capabilities and ids
+shadowed by a team tool. It skips poll and
 utility calls, public demo teams and sessions acting for an end user. Candidates share the failed tool's primary
 capability and have either an anonymous offer or a platform account with capacity and all required
 credentials, including any paired secret. The list excludes routed, poll and utility tools

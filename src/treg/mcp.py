@@ -154,10 +154,10 @@ class _SurfacePolicy:
     endpoint_note: bool = True
     # The hint on a balance refusal. Neither surface carries a purchase link (see `_call_impl`); the
     # directory surface keeps the words it was submitted with.
-    balance_hint: str = ("the team's prepaid balance is not enough for this call. Do not retry paid "
-                         "catalog calls until a team admin adds funds under Team → Billing in the treg "
-                         "dashboard. Free tools, available :free variants and tools marked own_key: true "
-                         "can still run.")
+    balance_hint: str = ("Do not retry paid catalog calls until a team admin adds funds under Team → Billing "
+                         "in the treg dashboard. The team's prepaid balance is not enough for this call. "
+                         "Switching to another paid catalog provider will also fail. Free tools, available "
+                         ":free variants and tools marked own_key: true can still run.")
 
     def hides(self, ep: dict | None) -> bool:
         return bool(ep) and ep.get("platform") in self.hidden_platforms
@@ -1294,6 +1294,16 @@ def _balance_autotopup_on(body: Any) -> bool:
     return isinstance(detail, dict) and detail.get("autotopup_enabled") is True
 
 
+def _refusal_code(body: Any) -> str | None:
+    if not isinstance(body, dict):
+        return None
+    detail = body.get("detail")
+    code = detail.get("error") if isinstance(detail, dict) else None
+    if code is None:
+        code = body.get("error")
+    return code if isinstance(code, str) else None
+
+
 def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
                      surface: _SurfacePolicy) -> tuple[Any, str | None]:
     admitted_no = status == 403 and is_admission_refusal(headers, body)
@@ -1308,6 +1318,10 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
                           "to check Team → Billing in the treg dashboard. Free tools, available :free variants "
                           "and tools marked own_key: true can still run.")
         return body, surface.balance_hint
+    if (surface is _TEAM_SURFACE and status == 402 and headers.get("X-Treg-Error")
+            and not headers.get("X-Treg-Idempotent-Replay") and _refusal_code(body) == "own_key_out_of_credit"):
+        return body, ("Do not retry with this team key. The team's own provider account is out of credit. "
+                      "Ask a team admin to top up that provider account or connect another key.")
     if admitted_no:
         return body, "treg won't pay for this call on this team; the body names the way around it"
     return body, None
@@ -1798,13 +1812,7 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, catalog_only
         return {**_call_receipt(endpoint_id, reply, surface), "body": _body(reply.response)}
     if problem:
         refused("org_lookup_failed", org_problem=problem)
-        if surface is _TEAM_SURFACE and _org_failure_kind(problem) == "dead_key":
-            return {**problem, "hint": (
-                "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
-                "connection. Ask the user to re-authenticate and restart the MCP client. "
-                + problem["hint"]
-            )}
-        return problem
+        return _team_org_problem(problem, surface)
     return replace(grant, team=slug or grant.team)
 
 
@@ -1930,6 +1938,32 @@ def _org_failure_kind(problem: dict) -> str:
     if error == _AMBIGUOUS_TEAM_ERROR:
         return "ambiguous_team"
     return "org_lookup_failed"
+
+
+def _team_org_problem(problem: dict, surface: _SurfacePolicy) -> dict:
+    if surface is not _TEAM_SURFACE or _org_failure_kind(problem) != "dead_key":
+        return problem
+    return {**problem, "hint": (
+        "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
+        "connection. Ask the user to re-authenticate and restart the MCP client. "
+        + problem["hint"]
+    )}
+
+
+def _read_tool_with_org_hint(*, description: str):
+    """Keep the repair hint in structuredContent when the read tool's schema omits it."""
+    def register(tool):
+        @wraps(tool)
+        async def invoke(*args, **kwargs):
+            out = await tool(*args, **kwargs)
+            if isinstance(out, dict) and out.get("error") == _DEAD_KEY_ERROR:
+                return CallToolResult(content=[TextContent(type="text", text=jsontext.dumps(out, indent=2))],
+                                      structured_content=out)
+            return out
+
+        mcp.add_tool(invoke, description=description, annotations=_READS, structured_output=True)
+        return tool
+    return register
 
 
 def _dead_mcp_key_problem() -> dict:
@@ -4559,13 +4593,20 @@ def _credential_missing_hint(ep: dict, own_tool_names: frozenset[str]) -> str:
     return hint + " No substitute is available here without your own account."
 
 
+_CAPACITY_REASONS = {
+    (503, "provider_capacity_unavailable"): "treg's shared account for this provider is temporarily out of capacity",
+    (429, "provider_rate_limited"): "treg's shared account for this provider is temporarily rate-limited",
+    (503, "sponsored_unavailable"): "The daily free pool for this provider is temporarily unavailable",
+}
+
+
 def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
                                 surface: _SurfacePolicy, *, outcome: dict[str, Any], token: str,
                                 slug: str | None, ctx: Context | None) -> None:
     try:
         status = r.status_code
         if (surface is not _TEAM_SURFACE or (status not in (424, 429) and status < 500)
-                or out.get("whose_error") != "provider" or not out.get("call_id")
+                or not out.get("call_id")
                 or out.get("replayed") or r.headers.get("X-Treg-Idempotent-Replay")
                 or out.get("routed_tool") or out.get("suggestion")
                 or r.headers.get("X-Treg-Result-State") == "empty"
@@ -4575,9 +4616,15 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         if (_caller_end_user.get() is not None
                 or (ctx is not None and _inbound_end_user(ctx) is not None)):
             return
-        if (not outcome or outcome.get("resolved_endpoint_id") != ep["id"]
-                or outcome.get("capability_pinned")
-                or not outcome.get("reached_provider")):
+        if not outcome or outcome.get("resolved_endpoint_id") != ep["id"] or outcome.get("capability_pinned"):
+            return
+        if out.get("whose_error") == "provider" and outcome.get("reached_provider"):
+            reason = "This provider rate-limited the request" if status == 429 else "This provider failed"
+        elif out.get("whose_error") == "treg":
+            reason = _CAPACITY_REASONS.get((status, _refusal_code(out.get("body"))))
+            if not reason:
+                return
+        else:
             return
 
         from .application.call.resolve import async_utility
@@ -4632,9 +4679,8 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         charge = (", and nothing was charged"
                   if outcome.get("finalized") is True and r.headers.get("X-Treg-Cost-Micro") == "0"
                   and "reserved_usd" not in out else "")
-        reason = "rate-limited the request" if status == 429 else "failed"
         out["suggestion"] = (
-            f"This provider {reason} (HTTP {status}){charge}. "
+            f"{reason} (HTTP {status}){charge}. "
             f"Other providers for {capability}: {', '.join(items)}. "
             "Their inputs differ. Call catalog_get(endpoint_id=...) for exact parameters."
         )
@@ -5073,7 +5119,7 @@ async def _resources_list_impl(
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return problem
+            return _team_org_problem(problem, surface)
         try:
             listed = await provider_resource_app.list_for_caller(
                 await _member(grant, slug), provider=provider, kind=kind, include_deleted=False, source="auto",
@@ -5089,12 +5135,10 @@ async def _resources_list_impl(
         return {"team": slug, "source": listed.source, "count": count, "resources": listed.resources}
 
 
-@mcp.tool(
+@_read_tool_with_org_hint(
     description=("List durable resources created with treg-provided provider credentials for the "
                  "current team. Filter with provider='fishaudio', kind='voice' or "
                  "provider='crawl4ai', kind='monitor'."),
-    annotations=_READS,
-    structured_output=True,
 )
 async def resources_list(
     ctx: Context, provider: str = "", kind: str = "",
@@ -5380,7 +5424,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         _, slug, problem = await _resolve_org(grant)
         if problem:
             outcome = "org_error"
-            return problem
+            return _team_org_problem(problem, _TEAM_SURFACE)
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
@@ -5531,7 +5575,7 @@ def _coerce_max_items(value: Any) -> int | None:
     raise ValueError("max_items must be an integer")
 
 
-@mcp.tool(
+@_read_tool_with_org_hint(
     description=(
         "Recover a call you already made, typically one whose answer never reached you (your client "
         "timed out or the connection dropped while treg finished it). Without `call_id`: this team's "
@@ -5544,8 +5588,6 @@ def _coerce_max_items(value: Any) -> int | None:
         "Repeat the same projection arguments when paging with `offset`. "
         "Reading costs nothing; check here before calling again, so a finished call is not paid twice."
     ),
-    annotations=_READS,
-    structured_output=True
 )
 async def call_result(ctx: Context, call_id: str = "", limit: int = 10, offset: int = 0,
                       max_chars: int = MCP_RESULT_PAGE_CHARS, fields: list[str] | None = None,
@@ -5616,7 +5658,7 @@ def _fit_task_status(out: TaskStatusOut, limit: int, *, stored_ref: str | None, 
 
 def _task_status_lookup_error(call_id: str, status: int, body: dict, headers: Mapping[str, str]) -> TaskStatusOut:
     errors = {
-        401: ("unauthorized", _dead_mcp_key_problem()["hint"]),
+        401: ("unauthorized", _team_org_problem(_dead_mcp_key_problem(), _TEAM_SURFACE)["hint"]),
         403: ("forbidden", "Check that the credential can access the team that submitted the task."),
     }
     error, hint = errors.get(status, ("task_status_failed", "Check the task lookup error before retrying."))
@@ -5728,6 +5770,7 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
         grant = await _grant(token)
         _, slug, problem = await _resolve_org(grant)
         if problem:
+            problem = _team_org_problem(problem, _TEAM_SURFACE)
             out.update(error=problem["error"], detail=_cap_task_detail(problem.get("teams") or problem["error"]),
                        hint=problem.get("hint", "Use a credential for the team that submitted the task."))
             outcome = "error:org_error"
@@ -5842,7 +5885,7 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
         if problem:
             usage.outcome = "org_error"
             usage.failure_kind = _org_failure_kind(problem)
-            return problem
+            return _team_org_problem(problem, surface)
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
@@ -5892,7 +5935,7 @@ async def my_tools(ctx: Context) -> MyToolsOut:
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return problem
+            return _team_org_problem(problem, _TEAM_SURFACE)
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:

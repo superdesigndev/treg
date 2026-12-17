@@ -29,6 +29,7 @@ from .application.call.run import (
 )
 from .application.call.types import (
     CallerSnapshot,
+    CallContext,
     CallFailure,
     CallInput,
     CallOptions,
@@ -218,13 +219,17 @@ async def _answered(result: CallResult) -> Reply:
         await answer.close()
     context = result.context
     response = httpx.Response(answer.status, headers=list(await answer_headers(result)), content=content)
-    return Reply(response, {
+    return Reply(response, _call_outcome(context))
+
+
+def _call_outcome(context: CallContext) -> dict[str, Any]:
+    return {
         "resolved_endpoint_id": context.endpoint_id if context.target is None else None,
         "capability_pinned": bool(context.marketplace and context.marketplace.capability_pinned),
         "reached_provider": bool(context.reached_provider),
         "finalized": context.finalization is FinalizationState.FINALIZED,
         "own_tool_names": context.own_tool_names,
-    })
+    }
 
 
 def _ended(ended: CallEnded) -> Reply:
@@ -242,7 +247,10 @@ def _ended(ended: CallEnded) -> Reply:
         headers = dict(refusal.headers or {})
     else:
         headers = {"Retry-After": str(failure.retry_after_s)}
-    outcome = {"own_tool_names": ended.context.own_tool_names} if ended.context is not None else {}
+    if context := ended.alternative_context():
+        outcome = _call_outcome(context)
+    else:
+        outcome = {"own_tool_names": ended.context.own_tool_names} if ended.context is not None else {}
     return Reply(httpx.Response(failure.status_code, json={"detail": failure.detail},
                                 headers={**headers, "X-Treg-Error": "1", **receipt}), outcome)
 
@@ -286,9 +294,9 @@ async def _sponsored(method: str, endpoint_id: str, query: bytes, relayed, body:
     outcome = {}
     if signal == "db_pool" and answer.status_code == 503:
         outcome["local_saturated"] = True
-    elif signal in ("provider", "provider-finalized"):
-        outcome = {"resolved_endpoint_id": endpoint_id, "reached_provider": True,
-                   "finalized": signal == "provider-finalized", "capability_pinned": False,
+    elif signal in ("provider", "provider-finalized", "resolved", "resolved-finalized"):
+        outcome = {"resolved_endpoint_id": endpoint_id, "reached_provider": signal.startswith("provider"),
+                   "finalized": signal.endswith("-finalized"), "capability_pinned": False,
                    "own_tool_names": frozenset()}
     return Reply(httpx.Response(answer.status_code, headers=kept, content=content), outcome)
 

@@ -320,6 +320,27 @@ def _assert_dead_key(problem):
         assert phrase in problem["hint"]
 
 
+@pytest.mark.parametrize(("tool", "args"), [
+    ("call", {"endpoint_id": READ_ID}),
+    ("call_media", {"endpoint_id": WRITE_ID, "body": {}}),
+    ("balance", {}),
+    ("my_tools", {}),
+    ("call_result", {}),
+    ("task_status", {"call_id": CALL_ID}),
+    ("resources_list", {}),
+])
+async def test_dead_key_stops_team_tools_in_text_and_structured_content(clients, tool, args):
+    async with paired_mcp_session() as client:
+        reply = await _rpc(client, "tools/call", {"name": tool, "arguments": args}, "dead-token", path="/mcp/")
+    result = reply.json()["result"]
+    assert bool(result.get("isError")) is (tool == "call_media")
+    for body in (json.loads(result["content"][0]["text"]), result["structuredContent"]):
+        _assert_dead_key(body)
+        assert body["hint"].endswith(mcp._dead_mcp_key_problem()["hint"])
+        if tool == "task_status":
+            assert body["state"] == "error" and body["call_id"] == CALL_ID
+
+
 @pytest.mark.parametrize(("failure", "pinned", "me", "orgs"), [
     ("dead_key", None, (401, {}), (401, {})),
     ("team_unavailable", "missing-team", None, (200, [])),
@@ -356,7 +377,7 @@ async def test_org_refusals(monkeypatch, posthog_events, failure, pinned, me, or
     p = _assert_event(captured, token)
     _assert_refusal(p, failure, "call")
     balance = await mcp.balance(_context(token))
-    assert balance == (mcp._dead_mcp_key_problem() if failure == "dead_key" else result)
+    assert balance == result
     event, = await posthog_events("mcp_balance_called")
     props = _assert_event(event, token)
     assert props["outcome"] == "org_error" and props["failure_kind"] == failure

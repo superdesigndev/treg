@@ -33,6 +33,7 @@ from .types import (
     CallFailure,
     CallInput,
     ClientInfo,
+    ResolutionFailed,
     UpstreamResponse,
 )
 
@@ -69,6 +70,20 @@ class CallRefused(CallEnded):
         super().__init__(call_ref, cost_micro, failure_kind)
         self.failure = failure
         self.routed_tool = routed_tool
+
+    def alternative_context(self) -> CallContext | None:
+        """The resolved catalog call for a capacity refusal that permits other providers.
+
+        A preflight refusal can occur after checking a pin but before building the MarketplaceCall.
+        """
+        ctx, failure = self.context, self.failure
+        if (not isinstance(failure, CallFailure)
+                or failure.kind not in ("provider_capacity", "provider_rate_limited", "sponsored_unavailable")
+                or ctx is None or ctx.input.catalog_only or ctx.target is not None or not ctx.endpoint_id
+                or (ctx.marketplace and ctx.marketplace.capability_pinned)
+                or (isinstance(failure, ResolutionFailed) and failure.capability_pinned)):
+            return None
+        return ctx
 
 
 class CallSaturated(CallEnded):
