@@ -113,6 +113,19 @@ async def test_update_result_vocabulary(clients, relay_on):
     assert "source" not in props and "path" not in props
 
 
+async def test_skill_sync_vocabulary(clients, relay_on):
+    r = await clients.post("/cli/events", json={"events": [{
+        "event": "cli_skills_synced", "distinct_id": INSTALL_ID,
+        "properties": {"trigger": "daily", "outcome": "partial", "reason": "permission", "skills": "treg,lead-signals",
+                       "installed": 0, "updated": 2, "current": 1, "kept": 1, "backed_up": 1, "failed": 1,
+                       "cli_version": "1.3.0", "path": "/Users/a/.claude"}}, {
+        "event": "cli_skills_synced", "distinct_id": INSTALL_ID, "properties": {"skills": "/Users/a, b"}}]})
+    assert r.status_code == 204
+    props = relay_on[0]["properties"]
+    assert (props["trigger"], props["skills"], props["updated"], props["reason"]) == ("daily", "treg,lead-signals", 2, "permission")
+    assert "path" not in props and "skills" not in relay_on[1]["properties"]
+
+
 async def test_telemetry_cleanup_vocabulary(clients, relay_on):
     r = await clients.post("/cli/events", json={"events": [{
         "event": "cli_telemetry_cleanup", "distinct_id": INSTALL_ID,

@@ -30,13 +30,15 @@ func lastEvent(t *testing.T, argv ...string) map[string]any {
 }
 
 // queuedEvent runs one invocation against registry in a fresh config directory, and returns the
-// name and properties of the last usage event it queued.
+// name and properties of the first usage event it queued.
 func queuedEvent(t *testing.T, registry string, wantCode int, argv ...string) (string, map[string]any) {
 	t.Helper()
 	flush := startFlush
 	startFlush = func(string, http.RoundTripper) {}
 	t.Cleanup(func() { startFlush = flush })
 	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	t.Setenv("TREG_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("TREG_URL", registry)
 	t.Setenv("TREG_TELEMETRY", "")
@@ -55,7 +57,7 @@ func queuedEvent(t *testing.T, registry string, wantCode int, argv ...string) (s
 		Event      string         `json:"event"`
 		Properties map[string]any `json:"properties"`
 	}
-	if err := json.Unmarshal(lines[len(lines)-1], &event); err != nil {
+	if err := json.Unmarshal(lines[0], &event); err != nil {
 		t.Fatal(err)
 	}
 	return event.Event, event.Properties

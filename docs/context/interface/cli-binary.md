@@ -224,6 +224,9 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
 - **Where agents live.** `internal/agents` holds both tables: each agent's skill directories
   (honouring `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`) and the MCP writers. Every path
   is under the home directory, which is `%USERPROFILE%` on Windows.
+- **Skill bootstrap differs on purpose** from the frozen Python CLI, so `test_skill_sync.py` runs the
+  binary alone: the Python one stops at the first folder it cannot write and exits 0 for a skill it
+  could not find or download.
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
   included, where the Python CLI wrote the configured base URL), never the binary's path. Files
   holding a token are replaced atomically and are `0600` from the first byte. Codex's table is cut
@@ -328,8 +331,8 @@ package once, and only when the `treg` on PATH is this binary: their uninstaller
 binary run from anywhere else (an archive unpacked in Downloads) would leave no `treg` at all.
 Until that removal has run, a command starts the process once a minute rather than once a day, so
 a burst of commands right after an install starts one. It
-then installs a newer release, re-runs `skill bootstrap` as re-running
-the installer did, leaves its outcome in `update-state.json` and records it as
+then installs a newer release, if there is one, refreshes the agents' skill copies either way
+([skill](skill.md), "Workflow skills"), leaves its outcome in `update-state.json` and records it as
 `cli_update_completed` (below). `TREG_NO_AUTO_UPDATE` or
 `"auto_update": false` turn the background update off.
 
@@ -355,6 +358,11 @@ Each background update records `cli_update_completed`: its `outcome` (`updated`,
 `detail`, `mirror_detail`, `seconds`); a failed check's `detail` is its `FailureKind` or
 `http_<status>`. The process sends nothing itself: the event waits in the queue for the next
 command.
+
+Each pass over the agents' skill folders records `cli_skills_synced`: what started it (`trigger`:
+`install`, `update` or `daily`), its `outcome` (`ok`, `partial`, `failed`) and first failure's
+`reason`, the public names of the skills present (`skills`) and how many copies were `installed`,
+`updated`, `current`, `kept`, `backed_up` and `failed`. No path is sent.
 
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
