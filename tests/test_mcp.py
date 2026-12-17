@@ -1451,7 +1451,7 @@ def _assert_balance_refusal(out):
         assert urlsplit(url).hostname == urlsplit(get_settings().public_url).hostname, url
 
 
-async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch):
+async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch, posthog_events):
     """Drain the balance, call a metered endpoint through the MCP tool, and assert on what comes
     back: no link out, whichever host this deployment runs as, and the diagnosis intact. An agent
     still needs to know it ran out of money, how short it was, and that its own key is an
@@ -1469,6 +1469,7 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
     monkeypatch.setenv("TREG_REFERRAL_REFERRER_MICRO", "7000000")
     monkeypatch.setenv("TREG_REFERRAL_REFERRED_MICRO", "3000000")
     monkeypatch.setenv("TREG_REFERRAL_MIN_TOPUP_MICRO", "12500000")
+    monkeypatch.setenv("TREG_POSTHOG_KEY", "phc_test_suite")  # survives the settings rebuild
     get_settings.cache_clear()
 
     token = (await verified_signup(clients, json={"email": "broke402@superdesign.dev"})).json()["token"]
@@ -1498,6 +1499,13 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
     referral = out["referral"]
     assert referral["link"].startswith("https://anything.example/?ref=")
     assert referral["link"] in referral["message"]
+    # Tagged so the friend's team records it came from an MCP offer, not the Referrals page.
+    assert referral["link"].endswith("&utm_source=mcp")
+    shown = [e["properties"] for e in await posthog_events("mcp_referral_offer_shown")]
+    assert [(p["tool"], p["call_ref"]) for p in shown] == [("call", out.get("call_id"))]
+    # The code is built from the email's local part, so neither it nor the link is sent to analytics.
+    code = referral["link"].split("ref=")[1].split("&")[0]
+    assert code not in json.dumps(shown)
     assert "$7" in referral["message"] and "$3" in referral["message"] and "$12.50" in referral["message"]
     assert "$5" not in referral["message"]
 
@@ -2242,7 +2250,7 @@ async def test_balance_at_zero_carries_the_callers_referral_link(clients):
         out = await _call_tool(c, "balance", {}, token=token)
     s = get_settings()
     assert out["balance_micro"] == 0
-    assert out["referral"]["link"].endswith(f"/?ref={code}"), "the caller's own link, not anyone's"
+    assert out["referral"]["link"].endswith(f"/?ref={code}&utm_source=mcp"), "the caller's own link, not anyone's"
     assert f"you get ${s.referral_referrer_micro // 1_000_000} in credit" in out["referral"]["message"]
 
 

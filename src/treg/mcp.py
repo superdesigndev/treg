@@ -1340,9 +1340,12 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any,
     return body, None
 
 
-async def _referral_offer(user_id: int, ctx: Context | None) -> dict | None:
+async def _referral_offer(user_id: int, ctx: Context | None, *, token: str, tool: str,
+                          team_slug: str | None, call_ref: str | None = None) -> dict | None:
     """The caller's own referral link and its terms, for a team out of credit; None for an end user's
-    session, a person a referral would pay nothing, or any lookup failure."""
+    session, a person a referral would pay nothing, or any lookup failure. The link carries
+    `utm_source=mcp`, which signup stamps on the friend's team as first-touch attribution; each offer
+    shown queues `mcp_referral_offer_shown`, so offers can be compared with the signups they bring."""
     if ctx is not None and _inbound_end_user(ctx) is not None:
         return None
     try:
@@ -1354,20 +1357,24 @@ async def _referral_offer(user_id: int, ctx: Context | None) -> dict | None:
         return None
     if offer is None or not _allowed_link(offer["link"]):
         return None
+    link = f"{offer['link']}&utm_source=mcp"
+    _capture_mcp_event("mcp_referral_offer_shown", token, {"tool": tool, "call_ref": call_ref},
+                       team_slug=team_slug)
 
     def usd(micro: int) -> str:
         return f"${micro / 1_000_000:,.2f}".replace(".00", "")
 
     return {
-        "link": offer["link"],
-        "message": (f"Out of credit? Share your referral link {offer['link']}: when a friend signs up "
+        "link": link,
+        "message": (f"Out of credit? Share your referral link {link}: when a friend signs up "
                     f"through it and tops up at least {usd(offer['min_topup_micro'])}, you get "
                     f"{usd(offer['referrer_micro'])} in credit and they get {usd(offer['referred_micro'])}."),
     }
 
 
 async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapping[str, str],
-                                 grant: "_Grant", ctx: Context | None, surface: _SurfacePolicy) -> None:
+                                 grant: "_Grant", ctx: Context | None, surface: _SurfacePolicy, *,
+                                 token: str, tool: str) -> None:
     if not (surface is _TEAM_SURFACE and status == 402 and is_balance_refusal(headers, out.get("body"))
             and not _balance_autotopup_on(out.get("body"))):
         return
@@ -1376,7 +1383,8 @@ async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapp
     except Exception:
         logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
         return
-    if (offer := await _referral_offer(user_id, ctx)) is not None:
+    if (offer := await _referral_offer(user_id, ctx, token=token, tool=tool, team_slug=grant.team or None,
+                                       call_ref=out.get("call_id"))) is not None:
         out["referral"] = offer
 
 
@@ -4025,7 +4033,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     "reason": None if rendered else (reason or "error"),
                 }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep, surface)
-    await _attach_referral_offer(out, r.status_code, r.headers, grant, ctx, surface)
+    await _attach_referral_offer(out, r.status_code, r.headers, grant, ctx, surface,
+                                 token=token, tool=tool_name or "call")
     recovery = _call_recovery_guidance(out, r, ep, surface, variant=asked_variant)
     if recovery is not None and ep is not None:
         error_code, slot_kind, has_reason = recovery
@@ -5139,7 +5148,8 @@ async def _call_media_impl(
         _apply_opted_out_receipt(metadata, response)
     metadata["body"] = document
     _call_refusal_guidance(metadata, reply, ep, surface)
-    await _attach_referral_offer(metadata, response.status_code, response.headers, grant, ctx, surface)
+    await _attach_referral_offer(metadata, response.status_code, response.headers, grant, ctx, surface,
+                                 token=token, tool="call_media")
     metadata["body"] = metadata.pop("body")
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False, default=str))],
@@ -5971,7 +5981,8 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
         }
         if (surface is _TEAM_SURFACE and (body.get("balance_micro") or 0) <= 0
                 and not caller.org.autotopup_enabled
-                and (offer := await _referral_offer(caller.user.id, ctx)) is not None):
+                and (offer := await _referral_offer(caller.user.id, ctx, token=token, tool="balance",
+                                                    team_slug=slug)) is not None):
             out["referral"] = offer
         usage.outcome = "ok"
         return out

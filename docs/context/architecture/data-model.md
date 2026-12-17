@@ -784,6 +784,12 @@ It is null for other refusals or when no name survives filtering. Values and nes
 indicate whether recovery supplied a template and prepended a specific parameter reason.
 The event omits parameter names and values, error text, templates and bodies.
 
+`mcp_referral_offer_shown` records each team MCP reply that carried the caller's referral offer: the
+`tool` (`call`, `call_media` or `balance`) and the receipt's `call_ref` when there is one. It omits the
+link and code, because the code is built from the email's local part. Join it to signups through
+`Org.utm_source = 'mcp'`, which the offer's link sets on the friend's team (first touch only, so a
+friend who visited before counts elsewhere).
+
 Sponsored calls report `funding=sponsored` on `tool_called`,
 including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the
 sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` label.
