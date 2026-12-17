@@ -761,7 +761,14 @@ text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`
 price on each of its `routes`, in every arm. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
 top-level field as null in control.
 
-Every event about one call names it `call_ref`.
+Events that identify a call use `call_ref`.
+
+`mcp_routed_deadline` measures non-replayed team `call` replies for the unqualified
+`treg.people.email.find` ID in the two `mcp_email_deadline_rate` groups (off at zero).
+It records `arm`, `endpoint_id`, `budget_s` (null in control), `elapsed_ms`, `status_code`,
+non-skipped `attempts`, `async_polls`, `route_outcome` and the router's nullable `hit`.
+`budget_exhausted` means a shortened wait returned pending, including a wait that began
+with no time left. The event omits call and task IDs, inputs and answers.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a

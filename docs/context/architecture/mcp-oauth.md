@@ -21,6 +21,7 @@ sources:
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
   - tests/test_mcp_call_projection.py
+  - tests/test_mcp_routed_deadline.py
   - tests/test_mcp_direct.py
   - tests/test_in_process_requests.py
   - tests/test_jsonshape.py
@@ -257,6 +258,14 @@ shadowed by a same-named team tool.
   keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
   recent-call lists. In a session with `X-Treg-End-User` it reads only that end user's calls
   ([end-user connections](end-user-connections.md)).
+- For team `call` on `treg.people.email.find` without a variant, `TREG_MCP_EMAIL_DEADLINE_RATE`
+  defaults to zero. It assigns treatment and then control like projection, with an independent
+  caller hash. Only treatment limits each async wait to the time left in the routed parent's
+  `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by default). Earlier attempts count toward it.
+  The walk keeps its candidates and synchronous timeouts. Submissions and polls already under
+  way finish normally. At zero time left, an accepted task goes straight to the usual pending
+  receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
+  on fresh calls.
 - On `/mcp/`, metered deferred async submissions and routed pending (`202`) calls carry
   `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
   `call_media` (instead of reporting the hold as `cost_usd`; nonzero already-incurred routed charges
