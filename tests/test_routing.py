@@ -2845,6 +2845,33 @@ def test_no_result_on_site_is_true_only_when_every_row_is_off_the_requested_site
     assert P.evaluate("no_result_on_site(q, results)", {"q": q, "results": rows}) is off
 
 
+@pytest.mark.parametrize("site, row, match", [
+    ("example.org", {"url": "https://www.google.com/goto/token", "breadcrumb": "HTTPS://en.example.org › wiki › Coffee"}, True),
+    ("example.org", {"link": "https://google.com/goto?q=x", "breadcrumb": "http://other.example › Coffee"}, False),
+    ("example.org", {"href": "https://google.com/goto/", "breadcrumb": "2.4M+ followers"}, None),
+    ("example.org", {"url": "https://google.com/goto"}, None),
+    ("example.org", {"url": "https://google.com/goto", "breadcrumb": "https://[bad"}, None),
+    ("example.org", {"url": "https://google.com/url?q=x", "breadcrumb": "https://other.example"}, None),
+    ("example.org", {"link": "/url?q=x"}, None),
+    ("example.org", {"url": "https://other.example/goto/page", "breadcrumb": "https://example.org"}, False),
+    ("example.org", {"url": "https://google.com/gotopage", "breadcrumb": "https://example.org"}, False),
+    ("example.org", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › … › Coffee"}, True),
+    ("example.org/wiki", {"url": "https://google.com/goto", "breadcrumb": "https://en.example.org › Wiki › Coffee"}, True),
+    ("example.org/cz/support", {"href": "https://google.com/goto", "breadcrumb": "https://www.example.org/cz/support"}, True),
+    ("example.org/cz", {"link": "https://google.com/goto", "breadcrumb": "https://example.org/czech"}, False),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › Products › Coffee"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › ... › Coffee"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://example.org › … › Coffee"}, None),
+    ("example.org/cz", {"url": "https://google.com/goto", "breadcrumb": "https://other.example › … › Coffee"}, False),
+    ("a.com OR site:example.org/wiki", {"link": "https://google.com/goto", "breadcrumb": "https://example.org/wiki"}, True),
+])
+def test_site_search_judges_only_readable_destinations(site, row, match):
+    q = f"site:{site} coffee"
+    assert P.no_result_on_site(q, [row]) is (match is False)
+    assert P.no_result_on_site(q, [row, {"url": "https://elsewhere.example"}]) is (match is not True)
+
+
 @pytest.mark.parametrize("q, rows, absent", [
     ('"Dolby Family Ventures" digital health', [{"title": "Family - dictionary"}, {"title": "The Family (film)"}], True),
     ('"Dolby Family Ventures" digital health', [{"title": "x"}, {"snippet": "Dolby Family Ventures backs ..."}], False),
@@ -4572,6 +4599,63 @@ async def test_a_provider_that_reports_its_own_failure_does_not_count_toward_the
     assert [t["outcome"] for t in meta["tried"]] == ["miss", "weak", "weak", "hit"]
     assert meta["served_by"] == "serper.web.extract"
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def google_search_on(monkeypatch):
+    providers = "crawl4ai,scrapecreators,anyapi,dataforseo"
+    for name in providers.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name.upper()}", "login:password" if name == "dataforseo" else f"PLATFORM-{name}")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", providers)
+    get_settings.cache_clear()
+    yield providers
+    get_settings.cache_clear()
+
+
+def _google_items(rows):
+    return {"status_code": 20000, "cost": 0.002, "tasks": [
+        {"status_code": 20000, "result": [{"items": rows, "items_count": len(rows)}]}]}
+
+
+async def test_google_site_search_accepts_a_wrapped_destination_on_the_first_attempt(clients, monkeypatch, google_search_on):
+    row = {"type": "organic", "url": "https://www.google.com/goto/token", "breadcrumb": "https://en.example.org › wiki › Coffee"}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"dataforseo": [(200, _google_items([row]))]}, seen))
+    r = await clients.post("/call/treg.google.serp.organic", json={"q": "site:example.org/wiki coffee"},
+                           headers={"X-Treg-Route-Prefer": "dataforseo", "X-Treg-Route-Strict-Filters": "1"})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert [s[0] for s in seen] == ["dataforseo"]
+    assert [t["outcome"] for t in meta["tried"]] == ["hit"] and meta["outcome"] == "hit"
+    assert r.json()["output"]["results"] == [row]
+
+
+@pytest.mark.parametrize("q, strict", [("site:example.org coffee", False), ("site:example.org coffee", True), ('"coffee grinder"', False)])
+async def test_google_search_bounds_repeated_off_target_answers(clients, monkeypatch, google_search_on, q, strict):
+    assert catalog_store.load().contracts["google.serp.organic"].question_miss_bound is True
+    rows = [{"url": "https://other.example/coffee", "title": "Coffee"}]
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "crawl4ai": [(200, {"rows": rows})],
+        "scrapecreators": [(200, {"success": True, "results": rows})],
+        "anyapi": [(200, {"output": {"data": {"results": rows}}, "costUsd": 0.0004})],
+        "dataforseo": [(200, _google_items(rows))]}, seen))
+    headers = {"X-Treg-Route-Prefer": google_search_on}
+    if strict:
+        headers["X-Treg-Route-Strict-Filters"] = "1"
+    with mock.patch.object(call_route, "_summarize", wraps=call_route._summarize) as summarize:
+        r = await clients.post("/call/treg.google.serp.organic", json={"q": q}, headers=headers)
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert [s[0] for s in seen] == ["crawl4ai", "scrapecreators", "anyapi"]
+    assert len(meta["tried"]) == 1 + call_route.MAX_WEAK_FALLBACKS
+    assert all(t["outcome"] == "weak" and t["detail"].startswith("question_miss") for t in meta["tried"])
+    assert meta["outcome"] == "weak" and meta["served_by"] == "crawl4ai.google.serp.organic"
+    assert summarize.call_args.args[0].route_summary["hit"] is False
+    assert r.json()["raw"]["rows"] == rows
+    assert r.json()["output"]["results"] == ([] if strict else rows)
+    if strict:
+        assert meta["strict_filtered"]["by"] == {"q": 1}
 
 
 async def test_a_site_search_still_walks_on_to_the_provider_that_has_the_site(clients, monkeypatch):
