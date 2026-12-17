@@ -9,7 +9,7 @@ from ... import crypto as _crypto
 from ... import models as _models
 from ...infra import credential_cipher
 from ...infra.db import session_maker
-from ...domain.identity.access import _norm_email
+from ...domain.identity.access import norm_email
 from ...models import Invite, Org, User
 
 
@@ -68,7 +68,7 @@ async def seed_tool(*, org_id: int, owner_email: str) -> dict:
 
 async def accept_teammate(*, org_id: int, email: str) -> dict:
     async with session_maker() as db:
-        email = _norm_email(email)
+        email = norm_email(email)
         if not email.endswith("@" + demo_seed.DEMO_DOMAIN):
             raise OnboardError("not_demo_email")
         invite = (await db.execute(select(Invite).where(

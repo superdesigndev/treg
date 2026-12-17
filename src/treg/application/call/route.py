@@ -134,7 +134,7 @@ from ...domain.catalog.routing import paths as P
 from ...domain.catalog.routing import row_filters
 from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
-from ...domain.catalog.schema.v2 import is_v2
+from ...domain.catalog.schema import is_v2
 from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found,
                                                  flags_off, invalid_identity, miss_status)

@@ -47,6 +47,7 @@ sources:
   - tests/test_call_architecture.py
   - tests/test_import_lightness.py
   - tests/test_router_queries.py
+  - tests/test_domain_interfaces.py
 related:
   - architecture/composition.md
   - architecture/money.md
@@ -142,6 +143,11 @@ allowlist, and that the money primitives used inside a call transaction never `d
 self-checks. The allowlist includes the archive body PUT and the post-relay provider-resource
 ownership writes because each must be made by the call that received the provider's successful
 response, outside any DB transaction.
+
+`tests/test_domain_interfaces.py` pins a domain's interface, which import-linter cannot see: code
+outside a domain imports or reads no `_` name of it, and reaches a domain subpackage only through
+its `__init__` or a module `ENTRY_MODULES` names. A subpackage added later is closed until listed.
+A helper another domain or layer needs is public; drop its underscore rather than reach past it.
 
 The `test-postgres` CI job runs the whole suite on Postgres because SQLite's permissive adapter
 hides naive-UTC datetime mistakes that asyncpg rejects.

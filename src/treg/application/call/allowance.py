@@ -360,7 +360,7 @@ async def _current_team(org_id: int, db) -> allowance.TeamNow:
     row = (await db.execute(
         select(Org.daily_cap_micro, Org.balance_micro).where(Org.id == org_id)
         .with_for_update(key_share=True))).one_or_none()
-    return allowance.TeamNow(budget_policy._effective_daily_cap(row),
+    return allowance.TeamNow(budget_policy.effective_daily_cap(row),
                              int(row.balance_micro) if row is not None else 0)
 
 

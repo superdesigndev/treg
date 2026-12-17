@@ -412,9 +412,9 @@ async def set_price(db: AsyncSession, *, org_id: int, tool_id: str, price_usd: f
         # unlisted it (unlisting must not be a way round the review); check it now so the maker
         # hears a bad number at once, not from the reviewer.
         if row.kind == "script":
-            hub_manifest._money_micro("max_price_usd", price_usd, allow_zero=False)
+            hub_manifest.money_micro("max_price_usd", price_usd, allow_zero=False)
         else:
-            hub_manifest._validate_price(price_usd)
+            hub_manifest.validate_price(price_usd)
         lst.pending_pricing, lst.update_reason = {"price_usd": float(price_usd)}, ""
         db.add(lst)
         return row
@@ -424,12 +424,12 @@ async def set_price(db: AsyncSession, *, org_id: int, tool_id: str, price_usd: f
 async def _apply_price(db: AsyncSession, row: HubTool, price_usd: float) -> HubTool:
     from ...domain.hub import manifest as hub_manifest
     if row.kind == "script":
-        micro = hub_manifest._money_micro("max_price_usd", price_usd, allow_zero=False)
+        micro = hub_manifest.money_micro("max_price_usd", price_usd, allow_zero=False)
         row.manifest = {**{k: v for k, v in row.manifest.items() if k != "price_usd"},
                         "pricing": {"mode": "charge", "max_price_usd": micro / 1_000_000}}
         db.add(row)
         return row
-    micro = hub_manifest._validate_price(price_usd)
+    micro = hub_manifest.validate_price(price_usd)
     row.price_micro = micro
     row.manifest = {**row.manifest, "price_usd": micro / 1_000_000,
                     "pricing": {"mode": "per_call", "price_usd": micro / 1_000_000}}

@@ -1486,7 +1486,7 @@ async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
     await _allow_holdless(clients, monkeypatch)
     from treg.domain.governance import budgets as budget_policy
 
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def spent(_db, _org_id):
         return 101
@@ -1530,7 +1530,7 @@ async def test_free_call_past_both_limits_is_refused_for_the_member_first(
     from treg.domain.governance import budgets as budget_policy
 
     monkeypatch.setattr(budget_policy, "member_daily_spend_cap", lambda _member, _org: 500)
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def member_spent(_db, _membership_id, _since):
         return 1_000

@@ -266,7 +266,7 @@ def _validate_limits(raw: Any) -> dict[str, Any]:
     return {"steps": steps, "wall_s": wall, "cost_usd": cost}
 
 
-def _validate_price(raw: Any) -> int:
+def validate_price(raw: Any) -> int:
     import math
     if _is_number(raw) and not math.isfinite(float(raw)):
         raise _fail("price_usd", "a finite number")
@@ -278,7 +278,7 @@ def _validate_price(raw: Any) -> int:
     return int(micro)
 
 
-def _money_micro(field: str, raw: Any, *, allow_zero: bool) -> int:
+def money_micro(field: str, raw: Any, *, allow_zero: bool) -> int:
     """A dollar amount in the range 0..MAX_PRICE_USD, at most 6 decimals, as a micro-dollar int."""
     import math
     if not _is_number(raw) or not math.isfinite(float(raw)):
@@ -317,14 +317,14 @@ def _validate_pricing(raw: dict[str, Any], is_script: bool) -> tuple[dict[str, A
                         "in run.js sets the amount (a fee, per result, a margin, a vendor's cost)")
         if "max_price_usd" not in block:
             return {"mode": "charge", "max_price_usd": 0}, _micro_block("charge")
-        cap = _money_micro("pricing.max_price_usd", block["max_price_usd"], allow_zero=False)
+        cap = money_micro("pricing.max_price_usd", block["max_price_usd"], allow_zero=False)
         return {"mode": "charge", "max_price_usd": cap / 1_000_000}, _micro_block("charge", max_charge_micro=cap)
     bad = sorted(set(block) - {"price_usd"})
     if bad:
         raise _fail(f"pricing.{bad[0]}", "a JSON recipe's pricing is only `price_usd`, a fixed price per "
                     "successful run; a variable price needs a script and ctx.charge")
-    micro = (_money_micro("pricing.price_usd", block["price_usd"], allow_zero=True) if "price_usd" in block
-             else _validate_price(raw.get("price_usd", 0)))
+    micro = (money_micro("pricing.price_usd", block["price_usd"], allow_zero=True) if "price_usd" in block
+             else validate_price(raw.get("price_usd", 0)))
     return {"mode": "per_call", "price_usd": micro / 1_000_000}, _micro_block("per_call", price_micro=micro)
 
 

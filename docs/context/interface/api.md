@@ -118,7 +118,7 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
   [auth-secrets](../architecture/auth-secrets.md).
 - `POST /auth/logout` ends that one session on the server, not just in the browser: each session
   carries a random `jti`, logout records it in `Ephemeral` (`session_revoked`) until the cookie's
-  own expiry, and `_user_from_session` refuses it, so a copied cookie dies with the sign-out. The
+  own expiry, and `user_from_session` refuses it, so a copied cookie dies with the sign-out. The
   user's other sessions and keys keep working; `POST /auth/revoke-tokens` is "sign out
   everywhere". Logout still answers `{"ok": true}` with no, a forged or an expired cookie; only a
   validly signed one is recorded. A session minted before `jti` existed cannot be revoked one at a

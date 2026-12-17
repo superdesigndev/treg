@@ -4170,7 +4170,7 @@ def _coerce_query_value(spec: dict[str, Any] | None, value: Any) -> tuple[bool, 
     if not kinds or "string" in kinds:
         return True, value
     for kind in kinds:
-        fits, parsed = catalog_params._read(kind, value, text=True)
+        fits, parsed = catalog_params.read_as(kind, value, text=True)
         if not fits or parsed is None:
             continue
         if kind == "integer" and type(parsed) is not int:

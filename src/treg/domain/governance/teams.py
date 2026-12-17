@@ -89,7 +89,7 @@ from ...models import (
 )
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
-from ..identity.access import PAYER_DOMAIN, _membership_by_token, _resolve_org, lock_user
+from ..identity.access import PAYER_DOMAIN, membership_by_token, resolve_org, lock_user
 
 
 MAX_OWNED_TEAMS = 10
@@ -109,7 +109,7 @@ async def require_owned_team_slot(db: AsyncSession, user_id: int) -> None:
         raise OwnedTeamLimitReached
 
 
-def _slugify(text: str) -> str:
+def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "org"
 
 
@@ -128,7 +128,7 @@ def _random_slug(base: str) -> str:
     return f"{base[:SLUG_LEN[1] - len(suffix) - 1].rstrip('-')}-{suffix}"
 
 
-async def _unique_slug(base: str, db: AsyncSession) -> str:
+async def unique_slug(base: str, db: AsyncSession) -> str:
     """A free slug in two queries: the base, then base-2 .. base-9, else a random suffix.
 
     A popular name never costs one query per team that already took it. A slug claimed between
@@ -202,7 +202,7 @@ async def rename_org(db: AsyncSession, org: Org, *, name: str | None = None, slu
             raise ValueError("name must not be empty")
         org.name = name[:MAX_ORG_NAME]
     if slug is not None and slug != org.slug:
-        if slug != _slugify(slug) or not SLUG_LEN[0] <= len(slug) <= SLUG_LEN[1]:
+        if slug != slugify(slug) or not SLUG_LEN[0] <= len(slug) <= SLUG_LEN[1]:
             raise ValueError(
                 f"slug must be {SLUG_LEN[0]}-{SLUG_LEN[1]} lowercase letters, digits or hyphens")
         if slug.startswith("sbx-"):  # the removed landing sandbox's team shape; its rows may remain
@@ -212,7 +212,7 @@ async def rename_org(db: AsyncSession, org: Org, *, name: str | None = None, slu
         org.previous_slug, org.slug = org.slug, slug
 
 
-async def _make_org_membership(
+async def make_org_membership(
     db: AsyncSession, user: User, name: str, slug_base: str, role: str, webhook_url: str | None = None
 ) -> tuple[Org, str]:
     """Create an Org + human Membership with only its signed default credential.
@@ -221,7 +221,7 @@ async def _make_org_membership(
     identity token preserves the existing create-org response contract without manufacturing a
     second, hash-backed ``legacy_human`` key for a brand-new membership. Caller commits.
     """
-    slug = await _unique_slug(slug_base, db)
+    slug = await unique_slug(slug_base, db)
     if role == "owner":
         await require_owned_team_slot(db, user.id)
     org = Org(name=name, slug=slug)
@@ -254,7 +254,7 @@ async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
         user = User(email=email, onboarded=True)
         db.add(user)
         await db.flush()
-    org = Org(name=f"Payer {address[:10]}", slug=await _unique_slug(f"payer-{address[2:12]}", db))
+    org = Org(name=f"Payer {address[:10]}", slug=await unique_slug(f"payer-{address[2:12]}", db))
     db.add(org)
     await db.flush()
     db.add(Membership(user_id=user.id, org_id=org.id, role="member", token_hash=""))
@@ -277,7 +277,7 @@ async def list_user_orgs(
 ) -> list[dict]:
     # Active means the membership token's org, or the browser/identity token's selected org.
     current: int | None = None
-    if x_treg_token and (membership := await _membership_by_token(x_treg_token, db)):
+    if x_treg_token and (membership := await membership_by_token(x_treg_token, db)):
         current = membership.org_id
     else:
         claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
@@ -285,7 +285,7 @@ async def list_user_orgs(
         # keep header-first selection during the migration window.
         ref = ((claims or {}).get("org", "") if (claims or {}).get("scope") == sess.TEAM_SCOPE
                else x_treg_org or (claims or {}).get("org", ""))
-        org = await _resolve_org(ref, db)
+        org = await resolve_org(ref, db)
         current = org.id if org else None
     memberships = (
         await db.execute(select(Membership).where(Membership.user_id == user_id))

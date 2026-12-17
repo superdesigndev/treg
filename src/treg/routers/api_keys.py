@@ -12,7 +12,7 @@ from ..application import key_spend
 from ..domain.governance import teams
 from ..domain.identity import api_keys as managed
 from ..domain.identity import session as identity_session
-from ..domain.identity.access import Caller, _role_at_least, require_member
+from ..domain.identity.access import Caller, role_at_least, require_member
 from ..infra.db import get_session
 from ..models import ApiKey, ApiKeyEvent, EnterpriseSSO, Membership, Org, User
 from ..timeutil import utcnow_naive
@@ -35,7 +35,7 @@ def _name(value: str) -> str:
 
 
 def _admin(caller: Caller) -> bool:
-    return _role_at_least(caller.role, "admin")
+    return role_at_least(caller.role, "admin")
 
 
 def _assigned(caller: Caller, key: ApiKey) -> bool:

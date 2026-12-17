@@ -11,7 +11,7 @@ from sqlmodel import select
 from .. import archive, audit
 from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
-from ..domain.governance.usage import _day_start_utc as day_start_utc
+from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT32_MAX
 from ..models import AsyncTaskRecord, CallRecord
