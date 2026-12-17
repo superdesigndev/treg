@@ -72,13 +72,14 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .bd{border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;display:flex;flex-direction:column}
 .bd h3{font:600 16px var(--sans)}
 .bd h3 a{text-decoration:none}
-.podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:6px;margin:14px 0 10px;min-height:140px}
+.podium{position:relative;display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:6px;margin:14px 0 10px;min-height:140px}
 .step{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;text-decoration:none}
 .step small{font:500 11.5px/1.2 var(--sans)}
 .step small b{font:400 14px var(--px)}
 .blk{width:100%;border-radius:9px 9px 3px 3px;background:var(--card);display:grid;place-items:center;font:400 21px var(--px)}
 .p1 .blk{height:60px;background:var(--mint);color:var(--g)}.p2 .blk{height:44px}.p3 .blk{height:30px}
 .step.t .blk{height:52px;background:var(--mint);color:var(--g);font-size:16px}
+.bridge{position:absolute;left:0;bottom:13px;height:26px;display:flex;align-items:center;justify-content:center;gap:4px;background:var(--mint);color:var(--g);font:400 14px var(--px);white-space:nowrap;pointer-events:none}
 .more{margin-top:auto;color:var(--ink)}
 .how{margin-top:54px;max-width:760px}
 .steps{padding-left:20px}

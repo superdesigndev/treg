@@ -178,7 +178,10 @@ async def test_home_podiums_say_places_in_words():
     assert pods and not any(re.search(r'class="blk[^"]*">=', p) for p in pods)
     assert "Ties are marked =" not in html and "too close to call" in html
     phone = next(p for p in pods if "surfe" in p)
-    assert phone.count("Tied 1st") == 3 and phone.count('class="step t ') == 3
+    assert phone.count('class="step t ') == 3 and "Tied 1st" not in phone
+    assert phone.count('class="bridge') == 1
+    bridge = phone.split('class="bridge')[1]
+    assert "Tied for" in bridge and "1st place" in bridge and "trophy-tied.png" in bridge
     work = next(p for p in pods if "anymailfinder" in p)
     assert work.count('src="/media/benchmark/trophy.png"') == 1 and ">2nd<" in work and ">3rd<" in work
 

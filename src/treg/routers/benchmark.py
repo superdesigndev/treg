@@ -188,10 +188,17 @@ def _podium(slug: str) -> str:
     order = [1, 0, 2] if len(top) == 3 else list(range(len(top)))
     labels = [_place(b, r).removesuffix(f" of {len(bp.best_rows(b))} vendors") for r in top]
     steps = "".join(
-        f'<a class="step{" t" if labels[i] == bp.TIED else ""} p{i + 1}" href="/benchmark/vendors/{e(top[i].vendor)}">'
+        f'<a class="step{" t" if labels[i] == bp.TIED else ""} p{i + 1}" href="/benchmark/vendors/{e(top[i].vendor)}"'
+        f'{f" aria-label=\"{e(bp.name(top[i].vendor))}, {top[i].net:.1f}, tied for 1st place\"" if labels[i] == bp.TIED else ""}>'
         f'{_logo(top[i].vendor, "pl")}<small>{e(bp.name(top[i].vendor))}<br><b>{top[i].net:.1f}</b></small>'
-        f'<span class="blk">{e(labels[i])}</span></a>'
+        f'<span class="blk">{"" if labels[i] == bp.TIED else e(labels[i])}</span></a>'
         for i in order)
+    tied = labels.count(bp.TIED)
+    if tied > 1:
+        width = "100%" if tied == 3 else "calc((100% - 12px) * 2 / 3 + 6px)"
+        steps += (f'<span class="bridge" style="width:{width}">Tied for '
+                  '<img class="tro" src="/media/benchmark/trophy-tied.png" width="18" height="18" alt="">'
+                  ' 1st place</span>')
     count = len(bp.best_rows(b))
     return (f'<article class="bd"><h3><a href="/benchmark/{slug}">{e(b.name)}</a></h3>'
             f'<span class="mono">{e(b.input_label)} · {b.cases or 0:,} questions</span>'
@@ -222,7 +229,7 @@ def home_body() -> str:
 </section>
 <section>
   <h2>The leaders, test by test</h2>
-  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. 🏆 1st: first alone, ahead by more than the margin of error. Tied 1st: the top scores are too close to call.</p>
+  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. 🏆 1st: first alone, ahead by more than the margin of error. Tied for 1st place: the top scores are too close to call.</p>
   <div class="boards">{cards}</div>
 </section>
 <section class="how" id="how">
