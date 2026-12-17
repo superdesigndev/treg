@@ -21,11 +21,9 @@ LIGHT = {"bg": "#ffffff", "edge": "#dfe2df", "ink": "#101010", "mut": "#676e69",
 DARK = {"bg": "#101010", "edge": "#101010", "ink": "#ffffff", "mut": "#a7aea9", "head": "#3ddc97",
         "right": "#3ddc97", "wrong": "#ff6b5e", "none": "#2a2d2b", "mark_bg": "#ffffff", "mark_fg": "#101010"}
 
-# A vendor first alone (outside the margin of error) gets a solid card and a gold trophy in either theme.
-CLEAR = {"bg": "#05764e", "edge": "#05764e", "ink": "#ffffff", "mut": "#cdeee0", "head": "#ffffff",
-         "right": "#ffffff", "wrong": "#ff9b91", "none": "#3c9475", "mark_bg": "#ffffff", "mark_fg": "#05764e"}
 
-GOLD = "#e8b923"
+# Only a vendor first alone (outside the margin of error) gets the gold trophy.
+GOLD = "#e3a812"
 TROPHY = ["#.#####.#", "#.#####.#", ".#######.", "..#####..", "...###...", "....#....", "...###...", "..#####.."]
 
 # A 5x7 pixel face for the headline: one string per row, "#" is a lit pixel.
@@ -137,7 +135,7 @@ def _clear(badge: bp.Badge | None) -> bool:
 
 
 def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
-    c = CLEAR if _clear(badge) else DARK if theme == "dark" else LIGHT
+    c = DARK if theme == "dark" else LIGHT
     w, h = 250, 120
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">',
              f"<title>{esc(describe(badge))}</title>",
@@ -175,15 +173,14 @@ def card_svg(badge: bp.Badge | None, theme: str = "light") -> str:
 def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
     c = DARK if theme == "dark" else LIGHT
     inv = DARK if c is LIGHT else LIGHT
-    if _clear(badge):
-        c = CLEAR
     left = "treg benchmark"
     if badge is None:
         right = "independent tests of data APIs"
     else:
         right = f"{bp.claim(badge)} · {bp.badge_month(badge)}"
     lw = 22 + len(left) * 6.7 + 8
-    rw = len(right) * 6.4 + 16
+    icon = 17 if _clear(badge) else 0
+    rw = len(right) * 6.1 + 16 + icon
     w, h = round(lw + rw), 22
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">'
             f"<title>{esc(describe(badge))}</title>"
@@ -191,5 +188,6 @@ def strip_svg(badge: bp.Badge | None, theme: str = "light") -> str:
             f'<path d="M6 .5H{lw:.1f}V{h - .5}H6A5.5 5.5 0 0 1 .5 {h - 6}V6A5.5 5.5 0 0 1 6 .5Z" fill="{inv["bg"]}"/>'
             + _mark(6, 5, 12, inv["mark_bg"], inv["mark_fg"])
             + f'<text x="22" y="15" font-family="{MONO}" font-size="11" fill="{inv["ink"]}">{left}</text>'
-            f'<text x="{lw + 8:.1f}" y="15" font-family="{SANS}" font-size="11.5" font-weight="600" fill="{c["ink"]}">'
+            + (_trophy(lw + 8, 5.4, 1.4) if icon else "")
+            + f'<text x="{lw + 8 + icon:.1f}" y="15" font-family="{SANS}" font-size="11.5" font-weight="600" fill="{c["ink"]}">'
             f"{esc(right)}</text></svg>")

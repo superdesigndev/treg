@@ -26,8 +26,8 @@ def test_card_draws_the_vendors_grid():
     svg = bb.card_svg(bp.badge_for("anymailfinder", "work-email"))
     cells = [e for e in _parse(svg).iter(f"{NS}rect") if e.get("class") == "m"]
     assert len(cells) == 100
-    assert sum(1 for e in cells if e.get("fill") == bb.CLEAR["right"]) == 59
-    assert sum(1 for e in cells if e.get("fill") == bb.CLEAR["wrong"]) == 3
+    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["right"]) == 59
+    assert sum(1 for e in cells if e.get("fill") == bb.LIGHT["wrong"]) == 3
 
 
 def test_no_remote_references():
@@ -68,14 +68,13 @@ def _bg(svg: str) -> str:
     return next(_parse(svg).iter(f"{NS}rect")).get("fill")
 
 
-def test_clear_first_has_its_own_look():
+def test_only_the_winner_gets_the_trophy_on_a_plain_card():
     clear = bp.badge_for("anymailfinder", "work-email")
     tied = bp.badge_for("surfe", "phone")
-    for theme in ("light", "dark"):
-        assert _bg(bb.card_svg(clear, theme)) == bb.CLEAR["bg"]
-        assert _bg(bb.card_svg(tied, theme)) != bb.CLEAR["bg"]
-    assert bb.CLEAR["bg"] in bb.strip_svg(clear) and bb.CLEAR["bg"] not in bb.strip_svg(tied)
-    assert bb.GOLD in bb.card_svg(clear) and bb.GOLD not in bb.card_svg(tied)
+    for theme, c in (("light", bb.LIGHT), ("dark", bb.DARK)):
+        assert _bg(bb.card_svg(clear, theme)) == c["bg"]
+        assert bb.GOLD in bb.card_svg(clear, theme) and bb.GOLD in bb.strip_svg(clear, theme)
+        assert bb.GOLD not in bb.card_svg(tied, theme) and bb.GOLD not in bb.strip_svg(tied, theme)
 
 
 def test_pixel_face_draws_tied():

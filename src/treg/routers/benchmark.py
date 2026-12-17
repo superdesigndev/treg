@@ -349,6 +349,9 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
     alt = bb.describe(badge)
     html_code = f'<a href="{page}">\n  <img src="{light}"\n       alt="{alt}" width="250">\n</a>'
     md_code = f"[![{alt}]({light})]({page})"
+    strip_dark = _badge_url(vendor, b, "dark", style="strip")
+    html_strip = f'<a href="{page}">\n  <img src="{strip}"\n       alt="{alt}" height="22">\n</a>'
+    md_strip = f"[![{alt}]({strip})]({page})"
     claim = {"rank": _post_claim(badge),
              "award": f"We won {badge.headline.lower()} on treg's {b.name.lower()} benchmark"}.get(
         badge.kind, f"We were tested on treg's {b.name.lower()} benchmark")
@@ -361,14 +364,16 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
 <div class="share-in">
   <div class="stage">
     <img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="250" height="120">
-    <img src="{_local(strip)}" alt="" height="22">
+    <img class="strip-img" src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="" height="22">
+    <div><div class="seg small" role="group" aria-label="Badge style"><button aria-pressed="true" data-style="card">Card</button>
+    <button aria-pressed="false" data-style="strip">Strip</button></div>
     <div class="seg small" role="group" aria-label="Badge colour"><button aria-pressed="true" data-theme="light">Light</button>
-    <button aria-pressed="false" data-theme="dark">Dark</button></div>
+    <button aria-pressed="false" data-theme="dark">Dark</button></div></div>
   </div>
   <div class="code-col">
     <div class="seg small" role="tablist"><button aria-selected="true" data-tab="html">Website</button>
     <button aria-selected="false" data-tab="md">README</button><button aria-selected="false" data-tab="post">Social</button></div>
-    <pre class="code" data-pane="html">{e(html_code)}</pre><pre class="code" data-pane="md" hidden>{e(md_code)}</pre>
+    <pre class="code" data-pane="html" data-strip="{e(html_strip)}">{e(html_code)}</pre><pre class="code" data-pane="md" data-strip="{e(md_strip)}" hidden>{e(md_code)}</pre>
     <pre class="code" data-pane="post" hidden>{e(post + " " + page)}</pre>
     <div class="btns"><button class="btn dk" data-copy-code>Copy code</button>
       <a class="btn" href="{e(x)}" target="_blank" rel="noopener">Post on X</a>
@@ -446,7 +451,7 @@ def vendor_body(vendor: str) -> str:
     hero = ""
     if top:
         r, w = bp.grid(top.row.right, top.row.wrong)
-        hero = f"""<section class="best{" clear" if top.kind == "rank" and top.headline == bp.WIN else ""}">
+        hero = f"""<section class="best">
   <img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="250" height="120">
   <div><span class="mono">Best result</span><h2>{e(bp.claim(top))}</h2>
   <p class="note">{e(_first_note(top))}</p>
@@ -456,7 +461,7 @@ def vendor_body(vendor: str) -> str:
     rows = "".join(
         f'<a class="tr" href="{_href(x.board)}"><span><strong>{e(x.board.name)}</strong>'
         f'<span class="mono">{e(x.board.input_label)}{e(_when(x))}</span></span>'
-        f'<span class="pl{" g" if x.kind == "rank" else ""}{" c" if x.kind == "rank" and x.headline == bp.WIN else ""}">{e(_badge_place(x))}</span>'
+        f'<span class="pl{" g" if x.kind == "rank" else ""}">{e(_badge_place(x))}</span>'
         f'<span class="nt">{x.row.net:.1f}</span>{_cells(x.row.right, x.row.wrong, "matrix sm")}</a>'
         for x in best_per_test.values())
     detail = "".join(

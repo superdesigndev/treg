@@ -128,7 +128,7 @@ async def test_first_share_panel_is_the_best_result():
 
 async def test_vendor_page_leads_with_the_best_result():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
-    best = html.split('class="best clear"')[1].split("</section>")[0]
+    best = html.split('class="best"')[1].split("</section>")[0]
     assert "1st in People enrich" in best
     assert "best of 13 vendors" in best
     assert f'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain&amp;v={bp.version()}"' in best
@@ -157,3 +157,10 @@ async def test_place_never_exceeds_the_field():
         html = (await _get(f"/benchmark/vendors/{v}")).text
         for pos, n in re.findall(r"(\d+)(?:st|nd|rd|th) of (\d+)", html):
             assert int(pos) <= int(n), (v, pos, n)
+
+
+async def test_share_panel_gives_code_for_the_strip_too():
+    html = (await _get("/benchmark/vendors/anymailfinder")).text
+    panel = html.split('<details class="share" open>')[1].split("</details>")[0]
+    assert 'data-style="strip"' in panel
+    assert "work-email.svg?style=strip" in panel.split('data-strip="')[1].split('"')[0]

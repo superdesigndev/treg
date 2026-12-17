@@ -141,10 +141,6 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .best h2{font:400 clamp(26px,3.6vw,38px)/1.1 var(--px);margin:4px 0 8px;color:var(--g)}
 .best p{margin:0 0 14px}
 .best p.note{margin:0 0 6px}
-.best.clear{background:var(--g);color:#fff}
-.best.clear h2{color:#fff}
-.best.clear .mono{color:#cdeee0}
-.best.clear .btn.dk{background:#fff;color:var(--g)}
 .legend{margin:10px 0 0}
 .best .btns{display:flex;gap:8px;flex-wrap:wrap}
 .tests,.dt{border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:12px}
@@ -156,7 +152,6 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .tr strong{display:block;font-size:15px}
 .tr .pl{font:400 20px var(--px);color:var(--mut)}
 .tr .pl.g{color:var(--g)}
-.tr .pl.c{background:var(--g);color:#fff;border-radius:8px;padding:2px 8px;justify-self:start}
 .nt{font:400 18px var(--px);text-align:right}
 .matrix.sm{width:40px;gap:1px}
 .all{margin:0 0 30px}

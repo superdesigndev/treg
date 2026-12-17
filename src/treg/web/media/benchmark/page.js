@@ -50,23 +50,37 @@
 
   document.querySelectorAll('.share').forEach(function (box) {
     var img = box.querySelector('.badge-img');
+    var stripImg = box.querySelector('.strip-img');
     var panes = box.querySelectorAll('[data-pane]');
+    var state = { dark: false, strip: false };
     panes.forEach(function (p) {
-      p.lightText = p.textContent;
-      p.darkText = p.textContent.split(img.getAttribute('data-light')).join(img.getAttribute('data-dark'));
+      p.cardText = p.textContent;
+      p.stripText = p.getAttribute('data-strip') || p.textContent;
     });
-    box.querySelectorAll('[data-theme]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var dark = b.getAttribute('data-theme') === 'dark';
-        box.querySelectorAll('[data-theme]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
-        var to = img.getAttribute(dark ? 'data-dark' : 'data-light');
-        var u = new URL(to, location.href);
-        var v = new URL(img.src, location.href).searchParams.get('v');
-        if (v) u.searchParams.set('v', v);
-        img.src = u.pathname + u.search;
-        panes.forEach(function (p) { p.textContent = dark ? p.darkText : p.lightText; });
+    var swap = function (el) {
+      var u = new URL(el.getAttribute(state.dark ? 'data-dark' : 'data-light'), location.href);
+      var v = new URL(el.src, location.href).searchParams.get('v');
+      if (v) u.searchParams.set('v', v);
+      el.src = u.pathname + u.search;
+    };
+    var render = function () {
+      [img, stripImg].forEach(function (el) { if (el) swap(el); });
+      panes.forEach(function (p) {
+        var el = state.strip && stripImg ? stripImg : img;
+        var t = state.strip ? p.stripText : p.cardText;
+        p.textContent = state.dark ? t.split(el.getAttribute('data-light')).join(el.getAttribute('data-dark')) : t;
       });
-    });
+    };
+    var group = function (attr, set) {
+      box.querySelectorAll('[' + attr + ']').forEach(function (b) {
+        b.addEventListener('click', function () {
+          box.querySelectorAll('[' + attr + ']').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+          set(b.getAttribute(attr)); render();
+        });
+      });
+    };
+    group('data-theme', function (v) { state.dark = v === 'dark'; });
+    group('data-style', function (v) { state.strip = v === 'strip'; });
     box.querySelectorAll('[data-tab]').forEach(function (b) {
       b.addEventListener('click', function () {
         box.querySelectorAll('[data-tab]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });
@@ -79,10 +93,11 @@
     });
     var png = box.querySelector('[data-png]');
     if (png) png.addEventListener('click', function () {
-      fetch(img.src).then(function (r) { return r.text(); }).then(function (svg) {
+      var src = state.strip && stripImg ? stripImg : img;
+      fetch(src.src).then(function (r) { return r.text(); }).then(function (svg) {
         var pic = new Image(), k = 3;
         pic.onload = function () {
-          var c = document.createElement('canvas'); c.width = 250 * k; c.height = 120 * k;
+          var c = document.createElement('canvas'); c.width = pic.naturalWidth * k; c.height = pic.naturalHeight * k;
           c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height);
           c.toBlob(function (blob) {
             var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
