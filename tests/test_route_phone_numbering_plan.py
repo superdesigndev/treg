@@ -38,6 +38,8 @@ def test_only_the_phone_find_contract_asks_for_the_numbering_plan():
     ({"phone": "4155550100", "country_code": "US"}, {"region": "US", "line_type": "fixed_line_or_mobile"}),
     # The provider's country is wrong and the digits are no valid international number: nothing is read.
     ({"phone": "5126020333", "country_code": "FR"}, None),
+    # National digits that also parse as another country's valid number of the same line type are ambiguous.
+    ({"phone": "4930123456", "country_code": "BR"}, None),
     ({"phone": "020 7946 0123"}, None),
     ({"phone": None}, None),
     ({}, None),

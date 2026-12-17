@@ -634,7 +634,7 @@ def _numbering_plan(output: dict) -> dict | None:
     `toll_free`, `premium_rate`, ...). A number is read only when its reading is unambiguous: written
     internationally (`+` or `00`) it is read as such; otherwise it is read both as international
     digits and, when `output.country_code` names a region, as a national number there, and only
-    valid readings count. Readings that disagree on the type give nothing. None when the number
+    valid readings count. Readings that disagree on the number give nothing. None when the number
     cannot be read."""
     import phonenumbers
 
@@ -667,11 +667,10 @@ def _numbering_plan(output: dict) -> dict | None:
             read(text, country.strip().upper(), True)
     if not readings:
         return None
-    types = {phonenumbers.number_type(n) for n in readings}
-    if len(types) != 1:
+    if len({(n.country_code, n.national_number) for n in readings}) != 1:
         return None
     number = readings[0]
-    kind = phonenumbers.PhoneNumberType.to_string(types.pop()).lower()
+    kind = phonenumbers.PhoneNumberType.to_string(phonenumbers.number_type(number)).lower()
     return {"region": phonenumbers.region_code_for_number(number), "line_type": kind}
 
 
