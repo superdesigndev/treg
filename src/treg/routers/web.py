@@ -3353,6 +3353,13 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
     return resume
 
 
+@lru_cache(maxsize=2)
+def _site_footer(ref: str) -> str:
+    """The shared home v2 and benchmark footer, with page-specific click attribution."""
+    template = (_WEB_DIR / "site-footer.html").read_text(encoding="utf-8")
+    return template.replace("{FOOTER_REF}", ref)
+
+
 _SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
 _HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
 _HOME_FLAG = "home-v2"  # the PostHog experiment's flag; its variants are the keys above
@@ -3422,6 +3429,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         # Canonical and social URLs use the serving origin.
         html = _fill_headline(page.read_text(encoding="utf-8")).replace(
             "{BASE}", get_settings().public_url.rstrip("/"))
+        if arm == "v2":
+            html = html.replace("{SITE_FOOTER}", _site_footer("landing-footer"))
         html = html.replace("{SIGNED_IN}", "true" if signed_in else "false")
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:

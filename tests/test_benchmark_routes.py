@@ -297,3 +297,29 @@ async def test_board_tools_csv_by_the_search_and_no_copy_link():
     assert 'data-find' in tools and 'data-csv="work-email"' in tools and "<svg" in tools
     head = html.split('<div class="acts">')[1].split("</div>")[0]
     assert 'href="#method"' in head and "<svg" in head and "data-csv" not in head
+
+
+async def test_benchmark_footer_matches_home_v2_with_its_own_attribution():
+    home = (await _get("/?home=v2")).text
+    footer = re.search(r'<footer class="site-foot">.*?</footer>', home, re.S).group()
+    assert "landing-footer" in footer and "{FOOTER_REF}" not in footer
+    css = '/media/home-v2/site-footer.css'
+    assert css in home and (await _get(css)).status_code == 200
+    for path in ("/benchmark", "/benchmark/work-email", "/benchmark/vendors/anymailfinder"):
+        page = (await _get(path)).text
+        assert css in page
+        assert footer.replace("landing-footer", "benchmark-footer") in page
+
+
+async def test_overview_finder_includes_vendors_outside_the_podiums():
+    html = (await _get("/benchmark")).text
+    finder = html.split('id="vendors"')[1].split("</nav>")[0]
+    assert sorted(re.findall(r'href="/benchmark/vendors/([^"]+)"', finder)) == sorted(bp.vendors())
+
+
+async def test_test_menu_links_all_boards_and_marks_only_current_test():
+    for slug in bp.BOARDS:
+        html = (await _get(f"/benchmark/{slug}")).text
+        menu = html.split('<details class="jump">')[1].split("</details>")[0]
+        assert re.findall(r'href="/benchmark/([^"]+)"', menu) == list(bp.BOARDS)
+        assert re.findall(r'href="/benchmark/([^"]+)" aria-current=page', menu) == [slug]

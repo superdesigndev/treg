@@ -1,138 +1,225 @@
-/* /benchmark: grid fill on load, vendor search, CSV, copy, badge colour, code tabs and PNG download.
-   The page works without this file; it only adds these conveniences. */
+/* All rankings, test links and badge claims are rendered on the server. */
 (function () {
-  document.documentElement.classList.add('js');
-  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Pointer cues never delay a keystroke or move the keyboard focus target.
+  const root = document.documentElement;
+  document.addEventListener('pointerdown', () => root.classList.add('pointer'), true);
+  document.addEventListener('keydown', () => root.classList.remove('pointer'), true);
 
-  if (!still) {
-    document.querySelectorAll('.tbl .strip').forEach(function (s, k) {
-      s.querySelectorAll('i').forEach(function (c, i) { c.style.animationDelay = (k * 40 + i * 4) + 'ms'; });
-      s.classList.add('fill');
+  const jump = document.querySelector('.jump');
+  const finder = document.querySelector('.finder');
+  const list = finder?.querySelector('#vendors');
+  const input = finder?.querySelector('input');
+  const matches = (value, query) => value.toLowerCase().replace(/\s+/g, '').includes(query);
+  const queryFor = field => field.value.toLowerCase().replace(/\s+/g, '');
+
+  if (finder) {
+    finder.hidden = false;
+    const links = Array.from(list.querySelectorAll('a'));
+    function showMatches() {
+      const query = queryFor(input);
+      links.forEach(a => { a.hidden = !matches(a.textContent, query) && !matches(a.dataset.name, query); });
+      list.querySelector('p').hidden = links.some(a => !a.hidden);
+      list.hidden = false;
+      list.scrollTop = 0;
+    }
+    input.addEventListener('input', showMatches);
+    input.addEventListener('focus', showMatches);
+    input.addEventListener('click', showMatches);
+    finder.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        input.focus({ preventScroll: true });
+        list.hidden = true;
+        return;
+      }
+      if (event.key === 'Enter' && event.target === input) {
+        if (!list.hidden) links.find(a => !a.hidden)?.click();
+        return;
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      if (list.hidden) showMatches();
+      const options = [input, ...links.filter(a => !a.hidden)];
+      const next = options.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+      options[(next + options.length) % options.length].focus();
     });
   }
 
-  var find = document.querySelector('[data-find]');
-  if (find) find.addEventListener('input', function () {
-    var q = find.value.trim().toLowerCase();
-    var rest = document.querySelector('.rest');
-    if (q && rest) rest.open = true;
-    var seen = 0;
-    document.querySelectorAll('.tbl .row[data-v]').forEach(function (r) {
-      r.hidden = !!q && r.getAttribute('data-v').indexOf(q) < 0;
-      if (!r.hidden) seen++;
-    });
-    var none = document.querySelector('[data-none]');
-    if (none) {
+  function dismiss(event) {
+    if (jump.open && !jump.contains(event.target)) jump.open = false;
+    if (finder && !finder.contains(event.target)) list.hidden = true;
+  }
+  document.addEventListener('pointerdown', dismiss);
+  document.addEventListener('focusin', dismiss);
+  jump.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      jump.open = false;
+      jump.querySelector('summary').focus();
+    }
+  });
+  jump.addEventListener('click', event => {
+    if (event.target.closest('a')) jump.open = false;
+  });
+
+  const find = document.querySelector('[data-find]');
+  if (find) {
+    const rest = document.querySelector('.rest');
+    const table = find.closest('.tbl');
+    const rows = table.querySelectorAll('.row[data-v]');
+    const none = table.querySelector('[data-none]');
+    let expanded = false;
+    function filterRows() {
+      const query = queryFor(find);
+      if (rest) {
+        if (!table.classList.contains('filtering')) expanded = rest.open;
+        rest.open = !!query || expanded;
+      }
+      table.classList.toggle('filtering', !!query);
+      let seen = 0;
+      rows.forEach(row => {
+        row.hidden = !matches(row.dataset.v, query) && !matches(row.dataset.slug, query);
+        if (!row.hidden) seen++;
+      });
       none.hidden = seen > 0;
       none.querySelector('[data-q]').textContent = find.value.trim();
     }
-  });
-
-  function flash(btn, text) {
-    var was = btn.textContent; btn.textContent = text;
-    setTimeout(function () { btn.textContent = was; }, 1500);
+    // Collapsing a long list should leave the disclosure in view.
+    rest?.querySelector('summary').addEventListener('click', event => {
+      if (!rest.open) return;
+      const trigger = event.currentTarget;
+      requestAnimationFrame(() => trigger.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+    });
+    find.addEventListener('input', filterRows);
+    window.addEventListener('pageshow', filterRows);
   }
-  function copy(text, btn) {
-    if (!navigator.clipboard) return;
-    navigator.clipboard.writeText(text).then(function () { flash(btn, 'Copied'); });
+
+  document.querySelectorAll('[data-open]').forEach(button => {
+    button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
+  });
+  document.querySelectorAll('dialog.share').forEach(d => {
+    d.addEventListener('click', event => {
+      if (event.target !== d) return;
+      const rect = d.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) d.close();
+    });
+  });
+  const views = document.querySelectorAll('.rows [data-rows]');
+  views.forEach(button => {
+    button.addEventListener('click', () => {
+      views.forEach(view => view.setAttribute('aria-pressed', String(view === button)));
+      document.querySelector('.tests').classList.toggle('all', button.dataset.rows === 'all');
+    });
+  });
+
+  function download(blob, filename) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  document.querySelectorAll('[data-open]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var d = document.getElementById(b.getAttribute('data-open'));
-      if (d && d.showModal) d.showModal();
-    });
-  });
-  document.querySelectorAll('dialog.share').forEach(function (d) {
-    d.addEventListener('click', function (ev) { if (ev.target === d) d.close(); });
-  });
-  document.querySelectorAll('.rows [data-rows]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      b.parentNode.querySelectorAll('[data-rows]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
-      document.querySelector('.tests[data-rows]').classList.toggle('all', b.dataset.rows === 'all');
-    });
+  document.querySelector('[data-csv]')?.addEventListener('click', event => {
+    const rows = JSON.parse(document.getElementById('csv-data').textContent);
+    if (!rows.length) return;
+    const keys = Object.keys(rows[0]);
+    const cell = value => {
+      const text = String(value ?? '');
+      return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    };
+    const csv = [keys.join(','), ...rows.map(row => keys.map(key => cell(row[key])).join(','))].join('\n');
+    download(new Blob([csv], { type: 'text/csv' }), 'treg-benchmark-' + event.currentTarget.dataset.csv + '.csv');
   });
 
-  document.querySelectorAll('[data-csv]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var rows = JSON.parse(document.getElementById('csv-data').textContent);
-      if (!rows.length) return;
-      var keys = Object.keys(rows[0]);
-      var cell = function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-      var csv = [keys.join(',')].concat(rows.map(function (r) { return keys.map(function (k) { return cell(r[k]); }).join(','); })).join('\n');
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-      a.download = 'treg-benchmark-' + b.getAttribute('data-csv') + '.csv';
-      a.click(); URL.revokeObjectURL(a.href);
-    });
-  });
+  document.querySelectorAll('.share').forEach(box => {
+    const img = box.querySelector('.badge-img');
+    const strip = box.querySelector('.strip-img');
+    const panes = box.querySelectorAll('[data-pane]');
+    const copy = box.querySelector('[data-copy-code]');
+    const label = copy.querySelector('span');
+    const png = box.querySelector('[data-png]');
+    let feedback;
+    let change = 0;
 
-  document.querySelectorAll('.share').forEach(function (box) {
-    var img = box.querySelector('.badge-img');
-    var stripImg = box.querySelector('.strip-img');
-    var panes = box.querySelectorAll('[data-pane]');
-    var state = { dark: false, strip: false };
-    var target = function (el) {
-      var u = new URL(el.getAttribute(state.dark ? 'data-dark' : 'data-light'), location.href);
-      return u;
-    };
-    panes.forEach(function (p) {
-      p.cardText = p.textContent;
-      p.stripText = p.getAttribute('data-strip') || p.textContent;
-    });
-    var swap = function (el) {
-      var u = target(el);
-      var v = new URL(el.src, location.href).searchParams.get('v');
-      if (v) u.searchParams.set('v', v);
-      el.src = u.pathname + u.search;
-    };
-    var render = function () {
-      [img, stripImg].forEach(function (el) { if (el) swap(el); });
-      img.hidden = state.strip && !!stripImg;
-      if (stripImg) stripImg.hidden = !state.strip;
-      panes.forEach(function (p) {
-        var el = state.strip && stripImg ? stripImg : img;
-        var t = state.strip ? p.stripText : p.cardText;
-        p.textContent = t.split(el.getAttribute('data-light')).join(target(el).href);
+    panes.forEach(pane => { pane.cardText = pane.textContent; });
+
+    function resetCopy() {
+      change++;
+      clearTimeout(feedback);
+      label.textContent = box.dataset.tabOn === 'post' ? 'Copy post' : 'Copy code';
+    }
+
+    function update() {
+      resetCopy();
+      const dark = !!box.querySelector('[data-theme=dark][aria-pressed=true]');
+      const narrow = !!box.querySelector('[data-style=strip][aria-pressed=true]');
+      const preview = narrow ? strip : img;
+      img.hidden = narrow;
+      strip.hidden = !narrow;
+
+      // The preview uses the versioned local image. Embeds keep the public, live URL.
+      const url = new URL(dark ? preview.dataset.dark : preview.dataset.light);
+      const version = new URL(preview.src).searchParams.get('v');
+      if (version) url.searchParams.set('v', version);
+      const src = url.pathname + url.search;
+      if (preview.getAttribute('src') !== src) preview.src = src;
+      panes.forEach(pane => {
+        const code = narrow && pane.dataset.strip ? pane.dataset.strip : pane.cardText;
+        pane.textContent = dark ? code.replace(preview.dataset.light, preview.dataset.dark) : code;
+        pane.hidden = pane.dataset.pane !== (box.dataset.tabOn || 'html');
       });
-    };
-    var group = function (attr, set) {
-      box.querySelectorAll('[' + attr + ']').forEach(function (b) {
-        b.addEventListener('click', function () {
-          box.querySelectorAll('[' + attr + ']').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
-          set(b.getAttribute(attr)); render();
+    }
+
+    box.querySelectorAll('.seg button').forEach(button => {
+      button.addEventListener('click', () => {
+        if (button.getAttribute('aria-pressed') === 'true') return;
+        button.parentElement.querySelectorAll('button').forEach(other => {
+          other.setAttribute('aria-pressed', String(button === other));
         });
-      });
-    };
-    group('data-theme', function (v) { state.dark = v === 'dark'; });
-    group('data-style', function (v) { state.strip = v === 'strip'; });
-    box.querySelectorAll('[data-tab]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        box.querySelectorAll('[data-tab]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });
-        box.setAttribute('data-tab-on', b.getAttribute('data-tab'));
-        panes.forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== b.getAttribute('data-tab'); });
+        if (button.dataset.tab) box.dataset.tabOn = button.dataset.tab;
+        update();
       });
     });
-    var cc = box.querySelector('[data-copy-code]');
-    if (cc) cc.addEventListener('click', function () {
-      var p = box.querySelector('[data-pane]:not([hidden])'); if (p) copy(p.textContent, cc);
+    box.addEventListener('close', resetCopy);
+
+    copy.addEventListener('click', async () => {
+      const id = ++change;
+      clearTimeout(feedback);
+      const pane = box.querySelector('[data-pane]:not([hidden])');
+      try {
+        await navigator.clipboard.writeText(pane.textContent);
+        if (change === id) label.textContent = 'Copied';
+      } catch {
+        if (change !== id) return;
+        label.textContent = 'Select & copy';
+        const selection = window.getSelection();
+        selection.selectAllChildren(pane);
+      }
+      if (change === id) feedback = setTimeout(resetCopy, 1600);
     });
-    var png = box.querySelector('[data-png]');
-    if (png) png.addEventListener('click', function () {
-      var src = state.strip && stripImg ? stripImg : img;
-      fetch(src.src).then(function (r) { return r.text(); }).then(function (svg) {
-        var pic = new Image(), k = 3;
-        pic.onload = function () {
-          var c = document.createElement('canvas'); c.width = pic.naturalWidth * k; c.height = pic.naturalHeight * k;
-          c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height);
-          c.toBlob(function (blob) {
-            var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-            a.download = 'treg-benchmark-' + png.getAttribute('data-png') + '.png'; a.click();
-            URL.revokeObjectURL(a.href);
-          });
-        };
-        pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      });
+
+    png.addEventListener('click', async () => {
+      const src = img.hidden ? strip.src : img.src;
+      png.disabled = true;
+      try {
+        const response = await fetch(src);
+        if (!response.ok) throw new Error('Badge unavailable');
+        const pic = new Image();
+        pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(await response.text());
+        await pic.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = pic.naturalWidth * 3;
+        canvas.height = pic.naturalHeight * 3;
+        canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve));
+        download(blob, 'treg-benchmark-' + png.dataset.png + '.png');
+        png.lastChild.textContent = 'Download PNG';
+      } catch {
+        png.lastChild.textContent = 'Retry PNG';
+      } finally {
+        png.disabled = false;
+      }
     });
   });
 })();
