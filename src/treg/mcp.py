@@ -294,15 +294,22 @@ def _catalog_argument_hint(ep: dict, arguments: dict, unknown: list[str]) -> str
 
     url_names = set(inp.get("queryParams") or {}) | set(inp.get("pathParams") or {}) | _caller_path_params(ep)
     body_fields, _ = catalog_params.body_fields(inp.get("body"))
+    file_names = set(parts.files) if parts.body_type == "multipart" else set()
+    if parts.body_type == "multipart":
+        body_names = set(body_fields) - file_names
+    elif _call_body_kind(ep) == "object" and parts.method not in ("GET", "HEAD"):
+        body_names = set(body_fields)
+    else:
+        body_names = set()
     headers = inp.get("headers")
-    declared = ((url_slot, url_names), (body_slot, body_fields),
+    declared = ((url_slot, url_names), (body_slot, body_names),
                 ("headers", headers if isinstance(headers, dict) else {}))
     hints = []
     if "path_params" in unknown or "pathParams" in unknown:
         hints.append(f"Put path parameters in `{url_slot}`.")
     placements = {}
     for key in unknown:
-        if key in ("fields", "path_params", "pathParams"):
+        if key in ("fields", "path_params", "pathParams") or key in file_names:
             continue
         slots = {slot for slot, names in declared if key in names}
         if len(slots) == 1:

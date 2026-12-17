@@ -99,6 +99,15 @@ async def test_flat_catalog_arguments_follow_the_call_template(endpoint, key, sl
     assert f"`{key}` in `{slot}.{key}`" in hint
 
 
+async def test_multipart_files_and_array_bodies_do_not_get_object_placements():
+    file_only = await _refused_hint("call", {"endpoint_id": "fishaudio.voices.create"}, "voices")
+    assert "form.voices" not in file_only and "uploads=[...]" in file_only
+    mixed = await _refused_hint("call", {"endpoint_id": "fishaudio.voices.create"}, "title", "voices")
+    assert "`title` in `form.title`" in mixed and "form.voices" not in mixed and "uploads=[...]" in mixed
+    array_body = await _refused_hint("call", {"endpoint_id": "dataforseo.web.backlinks.summary"}, "target")
+    assert "params.target" not in array_body and "body.target" not in array_body and "`params=[...]`" in array_body
+
+
 def test_ambiguous_and_unrecognized_keys_fall_back_to_catalog_input_hint(monkeypatch):
     ep = {
         "id": "sample.create", "method": "POST", "path": "/{parent}",
