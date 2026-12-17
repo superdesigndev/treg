@@ -1245,6 +1245,61 @@ endpoints:
     verified: '2026-10-11'
     example_response: examples/crawl4ai.booking.hotel.detail.json
     added: '2026-10-11'
+  - id: crawl4ai.capterra.product.reviews
+    async: false
+    capability: capterra.product.reviews
+    platform: capterra
+    scope: any_account
+    method: POST
+    path: /tools/capterra-reviews
+    name: Reviews of a Capterra product
+    summary: List a software product's Capterra reviews with overall rating, ease of use, features, customer service
+      and value for money, likelihood to recommend (0-10), pros, cons, reviewer role, industry, company size and date.
+    note: Capterra shows only the day a review was written, so reviews from days next to each other can come slightly
+      out of order. Reviews written on G2's form are not listed.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        cursor:
+          type: string
+          required: false
+          note: the previous answer's next_cursor, to read on
+        limit:
+          type: integer
+          required: false
+          note: at most 100; default 25
+          example: 30
+        order:
+          type: string
+          required: false
+          note: most_recent (newest first) or most_helpful; default most_recent
+          example: most_recent
+        product:
+          type: string
+          required: true
+          note: a Capterra product URL (https://www.capterra.com/p/152373/HubSpot-CRM/), its id/slug (152373/hubspot-crm)
+            or the id alone
+          example: https://www.capterra.com/p/152373/HubSpot-CRM/
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-17'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        product: https://www.capterra.com/p/152373/HubSpot-CRM/
+    verified: '2026-12-17'
+    example_response: examples/crawl4ai.capterra.product.reviews.json
+    added: '2026-12-17'
   - id: crawl4ai.crunchbase.company.profile
     async: false
     capability: crunchbase.company.profile
@@ -1706,10 +1761,10 @@ endpoints:
     method: POST
     path: /tools/g2-reviews
     name: Reviews of a G2 product
-    summary: List a software product's G2 reviews with star rating, title, full text, reviewer role, company size
-      and date.
-    note: The liked and disliked fields read 'Show More' instead of the reviewer's text; the full text is in `text`.
-      Returns at most 50 reviews, at most 40 with one star level.
+    summary: List a software product's G2 reviews with star rating, title, full text, what the reviewer liked and
+      disliked, reviewer role, industry, company size, date and last update.
+    note: most_recent sorts by the date a review was first posted and leaves out old reviews G2 lists first because
+      they were edited lately, so fewer rows than the limit can come. Returns at most 50 reviews.
     body_allowlist: true
     input:
       bodyType: json
@@ -1717,13 +1772,12 @@ endpoints:
         limit:
           type: integer
           required: false
-          note: at most 50; past the first 10, more come from other orders and star levels, repeats removed; default
-            10
-          example: 10
+          note: at most 50; default 10
+          example: 20
         order:
           type: string
           required: false
-          note: 'sorts the first 10: most_recent, highest_rated, lowest_rated or most_helpful; default most_recent'
+          note: most_recent (newest first), highest_rated, lowest_rated or most_helpful; default most_recent
           example: most_recent
         product:
           type: string
@@ -1743,7 +1797,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-12-15'
+      checked: '2026-12-17'
       confidence: verified
       note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -1751,7 +1805,7 @@ endpoints:
     test_request:
       body:
         product: hubspot-sales-hub
-    verified: '2026-12-15'
+    verified: '2026-12-17'
     example_response: examples/crawl4ai.g2.product.reviews.json
     added: '2026-12-15'
   - id: crawl4ai.g2.search.products
