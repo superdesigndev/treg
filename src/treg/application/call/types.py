@@ -424,6 +424,7 @@ class CallOptions:
     run_max_cost: str | None = None
     max_age: str | None = None
     keep_reported_charge: str | None = None
+    routed_async_wait_budget_s: float | None = None
 
     def route_option(self, name: str) -> str | None:
         wanted = name.lower()
@@ -526,6 +527,10 @@ class CallContext:
     # A routed parent's outcome for its call event (route.py `_summarize`): identity, output,
     # served_by, tried_count, hit, verdict, check_verdict. Never read by money or relay.
     route_summary: dict | None = None
+    routed_async_wait_started: float | None = None
+    routed_attempts: int = 0
+    routed_async_polls: int = 0
+    routed_budget_exhausted: bool = False
     # A routed parent's served child (`CallRecord.served_call_ref`): set by the router before it
     # writes the parent row; a routed `:u` upgrade's own value is read back by its parent.
     served_call_ref: str | None = None

@@ -286,6 +286,8 @@ class Settings(BaseSettings):
     # previous call, sent along with the next one). 0 = nobody, the tool as before.
     mcp_prior_review_rate: float = Field(default=0, ge=0, le=1)
     mcp_call_projection_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_s: float = Field(default=55.0, ge=1.0, le=60.0)
     # The mark invitation: after a call on one of these capabilities (an endpoint id equal to one,
     # or ending in `.<capability>`; empty = every catalog call), sampled at `mark_hint_rate` and
     # capped per team per hour. Each text is one A/B variant, `{call_id}` filled in, chosen per
