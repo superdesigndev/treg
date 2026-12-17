@@ -184,6 +184,27 @@ def badge_for(vendor: str, slug: str, input_slug: str | None = None) -> Badge | 
     return Badge(vendor, b, row, "tested", f"{row.net:.1f}")
 
 
+_STRENGTH = ("#1", "#1 (joint)", "Top 3", "Top 10")
+
+
+def vendor_badges(vendor: str) -> list[Badge]:
+    """One badge per test and input the vendor took part in, strongest claim first."""
+    seen, out = set(), []
+    for b, _ in vendor_results(vendor):
+        if (b.slug, b.input_slug) in seen:
+            continue
+        seen.add((b.slug, b.input_slug))
+        badge = badge_for(vendor, b.slug, b.input_slug)
+        if badge:
+            out.append(badge)
+
+    def strength(x: Badge) -> tuple[int, float]:
+        tier = _STRENGTH.index(x.headline) if x.kind == "rank" else 4 if x.kind == "award" else 5
+        return tier, -x.row.net
+
+    return sorted(out, key=strength)
+
+
 def grid(right_pct: float | None, wrong_pct: float | None) -> tuple[int, int]:
     """The 100-square grid: right squares, wrong squares; never more than 100 together. Wrong
     squares are kept first when rounding would overflow, so a vendor's wrong answers never vanish."""

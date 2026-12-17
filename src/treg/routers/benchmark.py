@@ -397,15 +397,7 @@ def vendor_body(vendor: str) -> str:
         f'<div><div class="big{" g" if (r.rank_num or 99) <= 3 else ""}">{_rank(r)}</div><strong>{e(b.name)}</strong>'
         f'{ep(b, r)}<div class="mono">{e(b.input_label)} · net {r.net:.1f} · of {len(bp.best_rows(b))}</div></div>'
         f'{_cells(r.right, r.wrong, "matrix")}</a>' for b, r in res)
-    seen, shares = set(), []
-    for b, _ in res:
-        key = (b.slug, b.input_slug)
-        if key in seen:
-            continue
-        seen.add(key)
-        badge = bp.badge_for(vendor, b.slug, b.input_slug)
-        if badge:
-            shares.append(_share(vendor, badge, not shares))
+    shares = [_share(vendor, badge, i == 0) for i, badge in enumerate(bp.vendor_badges(vendor))]
     tests = len({b.slug for b, _ in res})
     subject = quote(f"Benchmark details for {bp.name(vendor)}")
     return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>

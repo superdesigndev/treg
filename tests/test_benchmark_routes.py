@@ -124,3 +124,9 @@ async def test_home_example_names_no_real_vendor():
     exam = html.split('class="exam"')[1].split("</section>")[0]
     assert "/logos/" not in exam
     assert not [v for v in bp.vendors() if re.search(rf"\b{re.escape(bp.name(v))}\b", exam)]
+
+
+async def test_first_share_panel_is_the_best_result():
+    html = (await _get("/benchmark/vendors/sixtyfour")).text
+    first = html.split('<details class="share" open>')[1].split("</summary>")[0]
+    assert "· #1</span>" in first

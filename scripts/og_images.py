@@ -213,9 +213,10 @@ def _benchmark_cards() -> list[dict]:
                       "logo": f"/logos/{top.vendor}.svg", "kicker": "API benchmark",
                       "grid": bp.grid(top.right, top.wrong), "foot": foot})
     for v in bp.vendors():
-        badge = _best_badge(bp, v)
-        if badge is None:
+        badges = bp.vendor_badges(v)
+        if not badges:
             continue
+        badge = badges[0]
         title = f"{badge.headline} {badge.board.name}" if badge.kind == "rank" else badge.headline
         r, w = bp.grid(badge.row.right, badge.row.wrong)
         cards.append({"path": f"/benchmark/vendors/{v}", "layout": "bench",
@@ -226,13 +227,6 @@ def _benchmark_cards() -> list[dict]:
                       "logo": f"/logos/{v}.svg", "kicker": bp.name(v),
                       "grid": bp.grid(badge.row.right, badge.row.wrong), "foot": foot})
     return cards
-
-
-def _best_badge(bp, vendor: str):
-    badges = [b for b, _ in bp.vendor_results(vendor)]
-    found = [x for x in (bp.badge_for(vendor, b.slug, b.input_slug) for b in badges) if x]
-    order = {"rank": 0, "award": 1, "tested": 2}
-    return min(found, key=lambda x: (order[x.kind], x.row.rank_num or 99, -x.row.net), default=None)
 
 
 # Each group lists its pages; add a function here to give another set of pages its own cards.

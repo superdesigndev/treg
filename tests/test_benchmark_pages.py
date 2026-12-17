@@ -82,3 +82,17 @@ def test_top_n_badges_match_the_real_position():
                     assert place == 1, (slug, b.input_slug, r.vendor)
     last = bp.badge_for("tomba", "work-email", "linkedin-url")
     assert last.kind != "rank"
+
+
+def test_vendor_badges_strongest_first():
+    strength = ["#1", "#1 (joint)", "Top 3", "Top 10"]
+
+    def key(x):
+        tier = strength.index(x.headline) if x.kind == "rank" else 4 if x.kind == "award" else 5
+        return (tier, -x.row.net)
+
+    for v in bp.vendors():
+        got = bp.vendor_badges(v)
+        assert got == sorted(got, key=key), v
+        assert len({(x.board.slug, x.board.input_slug) for x in got}) == len(got), v
+    assert bp.vendor_badges("sixtyfour")[0].headline == "#1"
