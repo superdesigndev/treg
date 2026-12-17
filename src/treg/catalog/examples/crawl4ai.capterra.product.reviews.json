@@ -1,0 +1,113 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 4270,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: capterra-reviews: read 30 reviews of 152373/hubspot-crm (most_recent) from 2 page fetches"
+      ]
+    },
+    "recipe": "capterra-reviews",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "private",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://www.capterra.co.uk/…"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 1499,
+        "requests": 1999,
+        "search": 0
+      },
+      "units": 3
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AUS722-O9-I4pRtEaiYHfNUXq9cqRITTdV1ArV7wi08ZzRNyUC11RbOZ9T6O8Ta31xr_bh3aTy0TPCYoyU0BbkKuP4GorQYEOhoqB-b96fGsuTMjj226l3cCbf2zhPWGSjLA_jdAfsdJaJ-nsddI7srLmyG_PNQwpTFf7_1RcdCvjRswiC_NL5JUL3ml5rXnTJgYYrJYWcdoCkTcgEzYv6zrVlK44YbYPTJSlG5oV8nrqiFg2w",
+  "request_id": "req_263bd83cf8f6465c",
+  "took_ms": 4273,
+  "tool": "capterra-reviews",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "alternatives": [],
+      "author": "[redacted]",
+      "company_size": "11–50 Employees",
+      "cons": "My only real complaint is that the reporting for call metrics just isn't built for telecom stuff, so I still have to export everything to a spreadsheet if I want to track drop rates by region. I also really wish the mobile app would ping a bit faster whenever a ticket gets reassigned to me.",
+      "country": "US",
+      "customer_service": 5.0,
+      "date": "2026-11-03",
+      "ease_of_use": 4.0,
+      "features": 5.0,
+      "incentivized": true,
+      "industry": "Telecommunications",
+      "likelihood_to_recommend": 10,
+      "pros": "Back then, any complaint about a network outage or a billing mess just sat in some random inbox or on a sticky note that was impossible to track down. Now, every ticket goes into one shared pipeline, tagged by account and status, so the whole team knows exactly who was working on it last.",
+      "rating": 4.0,
+      "review_id": "Capterra___7236537",
+      "role": "Technical Support Specialist",
+      "site": "capterra",
+      "switched_from": [],
+      "text": "Compared to the spreadsheet and shared-inbox mess we ran before, this platform cut my average ticket resolution time noticeably, it finally keeps the whole support floor on the same page. Setup took some patience, for sure, but the payoff shows every week now that we've got fewer missed callbacks. H…",
+      "time_used": "2+ years",
+      "title": "Ticket chaos finally replaced by one shared queue.",
+      "url": "https://www.capterra.co.uk/software/152373/hubspot-crm?review=Capterra___7236537",
+      "value_for_money": 4.0,
+      "verified_linkedin": false,
+      "why_chosen": null
+    },
+    {
+      "alternatives": [],
+      "author": "[redacted]",
+      "company_size": "2–10 Employees",
+      "cons": "The prices of paid subscriptions increase quickly as the contact database grows or when you want access to advanced features, which can represent a significant cost for a small business.",
+      "country": "Australia",
+      "customer_service": null,
+      "date": "2026-10-28",
+      "ease_of_use": 5.0,
+      "features": 5.0,
+      "incentivized": false,
+      "industry": "Real Estate",
+      "likelihood_to_recommend": 9,
+      "pros": "I use HubSpot CRM to centralise the management of my contacts, keep track of my prospects and organise my sales pipeline. The interface makes it easy to schedule interactions, send tracked emails and view the progress of sales opportunities on a clear dashboard. The automation tools and data synchro…",
+      "rating": 4.0,
+      "review_id": "Capterra___7233909",
+      "role": "Real Estate Agent",
+      "site": "capterra",
+      "switched_from": [],
+      "text": null,
+      "time_used": "1+ year",
+      "title": "HubSpot CRM for my contacts",
+      "url": "https://www.capterra.co.uk/software/152373/hubspot-crm?review=Capterra___7233909",
+      "value_for_money": null,
+      "verified_linkedin": false,
+      "why_chosen": null
+    }
+  ]
+}
