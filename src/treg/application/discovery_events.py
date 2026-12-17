@@ -65,7 +65,7 @@ class Asker:
         arms = self.arms
         if self.source != "mcp":
             arms = {name: arm for name, arm in arms.items()
-                    if name not in ("mcp_call_desc", "mcp_schema_titles", "mcp_call_nulls")}
+                    if name not in ("mcp_call_desc", "mcp_schema_titles", "mcp_call_nulls", "mcp_call_text")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
                 "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,

@@ -57,9 +57,10 @@ from decimal import Decimal, InvalidOperation
 from functools import partial, wraps
 from itertools import takewhile
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, TypedDict, get_type_hints
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, ValidationError, WithJsonSchema
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, TypeAdapter, ValidationError, WithJsonSchema
+from pydantic_core import PydanticSerializationError, to_json
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import httpx
@@ -3504,7 +3505,36 @@ def _lean_call_description() -> str:
     )
 
 
-@mcp.tool(
+def _register_team_call(*, description: str):
+    """Keep call's Python signature and dict result while letting the SDK accept a custom text block."""
+    adapter = TypeAdapter(TeamCallOut)
+    defaults = dict.fromkeys(get_type_hints(TeamCallOut))
+
+    def register[F: Callable[..., Awaitable[TeamCallOut]]](fn: F) -> F:
+        @wraps(fn)
+        async def invoke(*, ctx: Context, **kwargs: Any) -> TeamCallOut | CallToolResult:
+            out = await fn(ctx=ctx, **kwargs)
+            if output_experiments.arms(_bearer(ctx)).get("mcp_call_text") != "compact":
+                return out
+            try:
+                text = to_json(out, fallback=str).decode()
+            except PydanticSerializationError:
+                text = jsontext.dumps(out, separators=(",", ":"), default=str)
+                out = jsontext.scrub_surrogates(out)
+            # For an explicit CallToolResult the SDK validates but skips its usual null padding.
+            structured = adapter.validate_python(defaults | out)
+            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=structured)
+
+        result = Annotated[CallToolResult, TeamCallOut]
+        invoke.__annotations__ = {**get_type_hints(fn, include_extras=True), "return": result}
+        invoke.__signature__ = inspect.signature(fn, eval_str=True).replace(return_annotation=result)
+        del invoke.__wrapped__
+        mcp.add_tool(invoke, description=description, annotations=_CALLS, structured_output=True)
+        return fn
+    return register
+
+
+@_register_team_call(
     description=(
         "Call something through treg. `params` is the request body for a POST (an object, or an "
         "ARRAY when the endpoint's body is one: DataForSEO live routes take a one-element array, "
@@ -3544,8 +3574,6 @@ def _lean_call_description() -> str:
         "upstream distinguishes an absent parameter from an empty one, send the empty string "
         "explicitly rather than null."
     ),
-    annotations=_CALLS,
-    structured_output=True
 )
 async def call(endpoint_id: str, params: dict | list | None = None,
                method: str | None = None, idempotency_key: str | None = None,
