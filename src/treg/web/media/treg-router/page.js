@@ -613,11 +613,11 @@ function showPlatforms(inputs) {
   const params = new URLSearchParams(location.search);
   const vendors = Object.keys(inputs[0].competitors).sort();
   const tasks = [
-    ["Phone number", "Find phone number", "phone"],
-    ["Work email", "Find work email", "mail"],
-    ["Personal email", "Find personal email", "at"],
-    ["People enrichment", "People enrich", "person"],
-    ["Company enrichment", "Company enrich", "company"],
+    ["Phone number", "Phone number", "phone"],
+    ["Work email", "Work email", "mail"],
+    ["Personal email", "Personal email", "at"],
+    ["People enrichment", "People enrichment", "person"],
+    ["Company enrichment", "Company enrichment", "company"],
   ].map(([task, title, glyph]) => {
     const group = inputs.filter((r) => r.task === task);
     return { title, glyph, group, selected: group.find((r) => r.id === params.get("case")) || group[0] };
@@ -634,69 +634,85 @@ function showPlatforms(inputs) {
     .join("");
 
   const marks = {
-    Treg: "logos/treg.svg",
-    Clay: "v/clay.png",
-    Apollo: "b/apollo.svg",
-    Composio: "b/composio.png",
-    Deepline: "b/deepline.png",
-    Exa: "b/exa.svg",
+    Treg: "/media/home-v2/logos/treg.svg",
+    Clay: "/media/home-v2/v/clay.png",
+    Apollo: "/media/home-v2/b/apollo.svg",
+    Composio: "/media/home-v2/b/composio.png",
+    Deepline: "/media/home-v2/b/deepline.png",
+    Exa: "/media/home-v2/b/exa.svg",
+    Firecrawl: "/logos/firecrawl.svg",
+    Monid: "/media/compare/logos/monid.svg",
+    FullEnrich: "/media/treg-router/fullenrich.svg",
   };
-  function mark(name) {
-    const src =
-      name === "Firecrawl"
-        ? "/logos/firecrawl.svg"
-        : name === "Monid"
-          ? "/media/compare/logos/monid.svg"
-          : marks[name] && "/media/home-v2/" + marks[name];
-    return src
-      ? `<img src="${src}" alt="">`
-      : `<span class="platform-letter" aria-hidden="true">${escapeHTML(name[0])}</span>`;
+  const routes = { best: "Treg Router Max", default: "Treg Router" };
+  const mark = (key) => `<img src="${marks[key]}" alt="">`;
+  // Native menus can display brand marks in browsers with customizable selects.
+  if (CSS.supports("appearance", "base-select")) {
+    for (const select of [vendor, route]) {
+      for (const option of select.options) {
+        option.insertAdjacentHTML("afterbegin", mark(select === route ? "Treg" : option.value));
+      }
+    }
   }
-
   function headline(own, other) {
     const gap = own.score - other.score;
-    const score =
-      gap === 0 ? "Same quality score" : `<b>${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(1)}</b> quality pts`;
+    const score = gap === 0 ? "Same score" : `${gap > 0 ? "+" : "−"}${Number(Math.abs(gap).toFixed(1))} pts`;
     const less = own.cost < other.cost;
     let price = "Same cost";
     if (own.cost !== other.cost) {
       const ratio = other.cost ? own.cost / other.cost : null;
       const pct = other.cost ? Math.round((100 * Math.abs(own.cost - other.cost)) / other.cost) : 0;
       if (ratio === null || (less && pct === 100 && own.cost > 0)) {
-        price = `<b>${cost(Math.abs(own.cost - other.cost))}</b> ${less ? "less" : "more"}`;
+        price = `${cost(Math.abs(own.cost - other.cost))} ${less ? "less" : "more"}`;
       } else if (ratio >= 3) {
-        price = `<b>${ratio.toFixed(1)}×</b> the cost`;
+        price = `${ratio.toFixed(1)}× the cost`;
       } else {
-        price = `<b>${pct || "&lt;1"}%</b> ${less ? "cheaper" : "more expensive"}`;
+        price = `${pct || "&lt;1"}% ${less ? "lower" : "higher"}`;
       }
     }
-    return `<span class="${gap > 0 ? "gain" : ""}">${score}</span><span class="${less ? "gain" : ""}">${price}</span>`;
+    $("study-quality").textContent = score;
+    $("study-quality").classList.toggle("gain", gap > 0);
+    $("study-cost").innerHTML = price;
+    $("study-cost").classList.toggle("gain", less);
   }
 
-  function results(row, mode) {
-    return [{ key: "Treg", ...row[mode] }, ...vendors.map((key) => ({ key, ...row.competitors[key] }))].sort(
+  function results(row) {
+    // LinkedIn people enrichment has a single published result for the two routes.
+    const entries = row.default
+      ? [
+          { key: "best", name: routes.best, ...row.best },
+          { key: "default", name: routes.default, ...row.default },
+        ]
+      : [{ key: "shared", name: "Treg Router Max / Treg Router", ...row.best }];
+    return [...entries, ...vendors.map((key) => ({ key, name: key, ...row.competitors[key] }))].sort(
       (a, b) => b.score - a.score,
     );
   }
-  function drawChart(row, mode) {
-    const points = results(row, mode);
+  function drawChart(row) {
+    const points = results(row);
     const top = points[0].score;
     const high = Math.min(100, Math.ceil((top + 1) / 5) * 5);
     const low = Math.floor(Math.max(top - 40, points.at(-1).score) / 5) * 5;
     const position = (score) => (100 * (Math.max(low, score) - low)) / (high - low);
     const maxCost = Math.max(...points.map((p) => p.cost)) || 1;
-    chart.style.setProperty("--guide", position(row[mode].score) + "%");
+    for (const key of ["best", "default"])
+      chart.style.setProperty("--" + key, position((row[key] || row.best).score) + "%");
     chart.setAttribute("aria-label", row.task + " by " + row.input);
     chart.innerHTML = `<div class="study-row study-columns" role="row">
       <span role="columnheader">Platform</span>
-      <span role="columnheader">Quality<span> score</span> ↑ <small>${low}–${high}</small></span>
-      <span role="columnheader">Cost<span> per correct result</span> ↓</span>
+      <span role="columnheader"><span>Quality score&nbsp;↑ <small>${low}–${high}</small></span><strong id="study-quality" aria-live="polite"></strong></span>
+      <span role="columnheader"><span>Cost per correct result&nbsp;↓</span><strong id="study-cost" aria-live="polite"></strong></span>
     </div>${points
       .map((p) => {
-        const name = escapeHTML(p.key);
-        const own = p.key === "Treg";
+        const name = escapeHTML(p.name);
+        const own = Boolean(routes[p.key]) || p.key === "shared";
+        const key = escapeHTML(p.key);
+        const button =
+          p.key === "shared"
+            ? `${mark("Treg")}<span>Treg Router Max<br>Treg Router</span>`
+            : `<button data-compare="${key}" aria-label="${own ? "Select" : "Compare against"} ${name}">${mark(own ? "Treg" : p.key)}<span>${name}</span></button>`;
         return `<div role="row" class="study-row ${own ? "own" : "rival"}">
-        <span role="rowheader">${own ? mark("Treg") + "Treg Router" : `<button data-compare="${name}" aria-label="Compare Treg Router with ${name}">${mark(name)}${name}</button>`}</span>
+        <span role="rowheader">${button}</span>
         <span role="cell"><i class="study-score" aria-hidden="true"><i style="left:${position(p.score)}%" class="${p.score < low ? "clipped" : ""}"></i></i>${p.score.toFixed(1)}</span>
         <span role="cell"><i class="study-bar" aria-hidden="true" style="--width:${(100 * p.cost) / maxCost}%"></i>${cost(p.cost)}</span>
       </div>`;
@@ -705,18 +721,24 @@ function showPlatforms(inputs) {
   }
   function highlight() {
     const row = active.selected;
+    $("study-route-name").innerHTML = mark("Treg") + routes[strategy];
     $("study-vendor-name").innerHTML = mark(vendor.value) + escapeHTML(vendor.value);
-    $("platform-summary").innerHTML = headline(row[row.default ? strategy : "best"], row.competitors[vendor.value]);
-    for (const button of chart.querySelectorAll("[data-compare]")) {
-      const selected = button.dataset.compare === vendor.value;
-      button.setAttribute("aria-pressed", selected);
-      button.closest(".study-row").classList.toggle("chosen", selected);
+    route.value = strategy;
+    chart.style.setProperty("--guide", `var(--${strategy})`);
+    const path = strategy === "default" && row.defaultRoute ? row.defaultRoute : row.route;
+    $("study-path").innerHTML =
+      `${mark("Treg")}<strong>${row.default ? routes[strategy] : "Shared result"}</strong><span>${escapeHTML(path.join(" → "))}</span>`;
+    headline(row[strategy] || row.best, row.competitors[vendor.value]);
+    for (const line of chart.querySelectorAll(".study-row:not(.study-columns)")) {
+      const button = line.querySelector("[data-compare]");
+      const selected = !button || button.dataset.compare === (line.classList.contains("own") ? strategy : vendor.value);
+      button?.setAttribute("aria-pressed", selected);
+      line.classList.toggle("chosen", selected);
     }
     $("share-manual").hidden = true;
   }
   function render() {
     const row = active.selected;
-    const mode = row.default ? strategy : "best";
     tasks.forEach((task, i) => {
       const tab = tabs.children[i];
       tab.setAttribute("aria-selected", task === active);
@@ -730,12 +752,7 @@ function showPlatforms(inputs) {
         : active.group
             .map((r) => `<button data-case="${r.id}" aria-pressed="${r === row}">${escapeHTML(r.input)}</button>`)
             .join(""));
-    route.disabled = !row.default;
-    route.value = row.default ? strategy : "single";
-    const path = mode === "default" ? row.defaultRoute : row.route;
-    $("study-path").innerHTML =
-      `${mark("Treg")}<strong>${route.selectedOptions[0].text}</strong><span>${escapeHTML(path.join(" → "))}</span>`;
-    drawChart(row, mode);
+    drawChart(row);
     highlight();
   }
   function switchTask(index) {
@@ -766,25 +783,26 @@ function showPlatforms(inputs) {
   };
   route.onchange = () => {
     strategy = route.value;
-    render();
+    highlight();
   };
   vendor.onchange = highlight;
   chart.onclick = (e) => {
-    const button = e.target.closest(".rival")?.querySelector("[data-compare]");
+    const button = e.target.closest(".study-row")?.querySelector("[data-compare]");
     if (!button) return;
-    vendor.value = button.dataset.compare;
+    if (routes[button.dataset.compare]) strategy = button.dataset.compare;
+    else vendor.value = button.dataset.compare;
     highlight();
   };
 
   $("export-study").onclick = () => {
     const header = ["Date", "Test", "Task", "Input", "Platform", "Quality score", "USD per correct result"];
     const row = active.selected;
-    const lines = results(row, row.default ? strategy : "best").map((p) => [
+    const lines = results(row).map((p) => [
       "2026-12-16",
       "Offline replay",
       row.task,
       row.input,
-      p.key === "Treg" ? "Treg Router - " + route.selectedOptions[0].text : p.key,
+      p.name,
       p.score.toFixed(1),
       p.cost,
     ]);
@@ -793,7 +811,7 @@ function showPlatforms(inputs) {
       .join("\r\n");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    link.download = `treg-${row.id}-${route.value}.csv`;
+    link.download = `treg-${row.id}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
