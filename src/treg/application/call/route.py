@@ -48,9 +48,10 @@ and `_treg.limit_exceeded` / `X-Treg-Limit-Exceeded` say so — paid rows are ne
 `X-Treg-Route-Strict-Filters` also judges a list answer's rows by the contract's `row_filters`: a row
 whose own field breaks a filter the caller sent leaves `output`, counted in `_treg.strict_filtered`
 (`X-Treg-Strict-Filtered`), while `raw` keeps the child's body whole. The child settles at its own
-price either way. An answer left with no row is a miss and the walk goes on: at most two more
+price either way. A hit left with no row becomes a miss and the walk goes on: at most two more
 providers, counted with the weak answers (one bound), each billed as usual. When nothing better
-turns up, the first such answer comes back as the miss, its rows still in `raw`.
+turns up, the first such answer comes back as the miss, its rows still in `raw`. An answer kept
+as `weak` by `question_miss_bound` keeps that outcome even when the filters remove all its rows.
 A row filter marked `always` (a date lower bound a provider cannot apply itself) works the same way
 without the header.
 
@@ -2421,12 +2422,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             continue
         doc, core = outcome.doc, outcome.core
-        if outcome.kind == "hit" and plan.contract.row_filters:
+        bounded_miss = (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
+                        and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"})
+        if (outcome.kind == "hit" or bounded_miss) and plan.contract.row_filters:
             core, note = _strict_rows(plan.contract, plan.identity, given, core, options.strict_filters)
             if note is not None:
                 strict_notes[id(cand)] = note
                 outcome = replace(outcome, rows=note["kept"])
-                if not note["kept"]:
+                if not note["kept"] and not bounded_miss:
                     # The provider answered and its call settles at its own price; none of its rows
                     # meets the filters, so the walk goes on as after a miss. `raw` keeps the body.
                     tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
@@ -2454,8 +2457,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 winner = strict_emptied[0]
                 break
             continue
-        if (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
-                and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"}):
+        if bounded_miss:
             # An answer only the question rules out (a wall page) is kept like a weak hit and
             # bounded like one: every provider often returns the same answer, and some bill it, so
             # the walk asks at most MAX_WEAK_FALLBACKS more and then returns the first such answer,
@@ -2707,7 +2709,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     winner_attempt = next(t for t in reversed(tried)
                           if t.endpoint_id == served and t.outcome in ("hit", "weak", "miss"))
     winner_outcome = winner_attempt.outcome
-    # A wall page returned because nothing better turned up is answered, but it is no hit.
+    # An answer the question ruled out is no hit, even when nothing better turned up.
     ruled_out = winner_attempt.detail.startswith("question_miss")
     incomplete = False
     if winner_outcome == "miss" and any(t.outcome == "error" for t in tried):

@@ -1222,6 +1222,63 @@ def on_site(site: tuple[str, str], link: tuple[str, str]) -> bool:
     return (lh == sh or lh.endswith("." + sh)) and (not sp or lp == sp or lp.startswith(sp + "/"))
 
 
+def comparable_host(value: Any) -> str | None:
+    """A single domain a strict filter can compare, without a port or trailing dot."""
+    if isinstance(value, str) and "@" in value:
+        value = value.rsplit("@", 1)[1]
+    h = host(value) if isinstance(value, str) else None
+    h = (h or "").split(":")[0].rstrip(".")
+    return h if "." in h and "*" not in h and not h.startswith(".") else None
+
+
+def _breadcrumb_on_site(sites: list[tuple[str, str]], breadcrumb: Any, *, strict: bool = False) -> bool | None:
+    """Google display labels can confirm a path but cannot rule one out. Only a complete URL can."""
+    if not isinstance(breadcrumb, str) or not breadcrumb.lower().startswith(("https://", "http://")):
+        return None
+    head, *labels = breadcrumb.split("›")
+    token = head.split(maxsplit=1)[0]
+    try:
+        h, path = host_path(token)
+    except ValueError:
+        return None
+    if not h or "..." in h or "…" in h:
+        return None
+    if strict:
+        h = comparable_host(h)
+        if not h:
+            return None
+    if not any(on_site((sh, ""), (h, path)) for sh, _ in sites):
+        return False
+    if any(on_site(site, (h, path)) for site in sites):
+        return True
+    if "..." in breadcrumb or "…" in breadcrumb or "%" in path or head.strip() != token:
+        return None
+    if labels:
+        display_path = path + "/" + "/".join(label.strip().strip("/").lower() for label in labels)
+        return True if any(on_site(site, (h, display_path)) for site in sites) else None
+    return False if path else None
+
+
+def result_on_site(sites: list[tuple[str, str]], url: Any, breadcrumb: Any = None, *, strict: bool = False) -> bool | None:
+    """Judge the destination, leaving an opaque redirect unchecked. A Google /goto link carries
+    the destination only in the leading URL of the result's breadcrumb."""
+    if not isinstance(url, str) or not url:
+        return None
+    try:
+        h, path = host_path(url)
+    except ValueError:
+        return None
+    if h == "google.com" and (path == "/goto" or path.startswith("/goto/")):
+        return _breadcrumb_on_site(sites, breadcrumb, strict=strict)
+    if "/url?" in url and (strict or path == "/url"):
+        return None
+    if strict:
+        h = comparable_host(h)
+        if not h or "%" in url:
+            return None
+    return any(on_site(site, (h, path)) for site in sites)
+
+
 def no_result_on_site(q: Any, rows: Any) -> bool:
     """True when the question restricts results to sites (`site_restrictions`) and not one row's
     link is on any of them (`on_site`). A question with no `site:`, no rows, or no row with a
@@ -1231,15 +1288,16 @@ def no_result_on_site(q: Any, rows: Any) -> bool:
     sites = site_restrictions(q)
     if not sites:
         return False
-    links = []
+    off_site = False
     for row in rows:
         if isinstance(row, dict):
             link = next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
-            if link:
-                links.append(host_path(link))
-    if not links:
-        return False
-    return not any(on_site(s, ln) for s in sites for ln in links)
+            match = result_on_site(sites, link, row.get("breadcrumb"))
+            if match is True:
+                return False
+            if match is False:
+                off_site = True
+    return off_site
 
 
 _QUOTED = re.compile(r'"([^"]{2,})"|\u201c([^\u201d]{2,})\u201d')

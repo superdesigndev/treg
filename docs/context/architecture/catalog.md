@@ -1169,9 +1169,13 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   a host's tenants, and a first or last name by many people, so neither alone confirms a subject; an
   answer about another subject waits for a second provider before it can win. A tenant page on a
   hosting domain (a team on notion.so) is a miss for a company asked by its host.
-- **Walls** (`question_miss`, `wall_page`): extract providers often return the same wall page and
-  some bill it. The contract's `question_miss` only moves the walk on. A wall counts against
-  reliability and stays out of the archive only when each adapter's own `miss` calls `wall_page` or
+- **Off-target answers** (`question_miss`). `google.serp.organic` and `web.extract` set
+  `question_miss_bound` because the same search engine or page can repeat the same answer. If the
+  bounded walk finds nothing better, it returns that answer as `weak` and records no hit.
+  `web.search` keeps trying other engines. Both search routes judge `site:` against the destination
+  in the result, skipping opaque redirects and keeping uncheckable rows under strict filters.
+- **Walls** (`wall_page`). Extract providers often return the same wall page and some bill it.
+  A wall counts against reliability and stays out of the archive only when each adapter's own `miss` calls `wall_page` or
   `pages_miss`; on a `per_success` adapter that miss also stops billing, so add it there only where
   the provider does not bill a wall, or treg pays for walls it never charges.
 - **Strict place filters** remove a row only when it names another state or country, never another
