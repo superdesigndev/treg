@@ -67,3 +67,18 @@ def test_vendor_results_cover_every_row():
 def test_month_and_names():
     assert bp.month() == "Dec 2026"
     assert bp.name("anymailfinder") == "Anymail Finder"
+
+
+def test_top_n_badges_match_the_real_position():
+    for slug in bp.BOARDS:
+        for b in bp.boards(slug):
+            rows = bp.best_rows(b)
+            for r in rows:
+                badge = bp.badge_for(r.vendor, slug, b.input_slug)
+                place = 1 + sum(o.net > r.net for o in rows)
+                if badge.headline in ("Top 3", "Top 10"):
+                    assert place <= int(badge.headline.split()[1]), (slug, b.input_slug, r.vendor, place)
+                if badge.headline == "#1":
+                    assert place == 1, (slug, b.input_slug, r.vendor)
+    last = bp.badge_for("tomba", "work-email", "linkedin-url")
+    assert last.kind != "rank"

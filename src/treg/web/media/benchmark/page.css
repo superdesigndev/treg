@@ -50,6 +50,7 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .ans{display:grid;grid-template-columns:24px 1fr auto;gap:9px;align-items:center;background:#fff;border-radius:10px;
   padding:7px 10px;margin-top:6px;font:400 12.5px var(--mono)}
 .ans s{text-decoration-color:var(--red)}
+.ans .who{width:24px;height:24px;border-radius:7px;background:var(--card);display:grid;place-items:center;font-size:12px;color:var(--mut)}
 .v{font:600 11px var(--sans);border-radius:6px;padding:2px 8px;animation:stamp 5s var(--ease) infinite}
 .ans:nth-of-type(2) .v{animation-delay:.4s}.ans:nth-of-type(3) .v{animation-delay:.8s}
 .ans:nth-of-type(4) .v{animation-delay:1.2s}.ans:nth-of-type(5) .v{animation-delay:1.6s}

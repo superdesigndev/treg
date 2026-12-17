@@ -57,13 +57,23 @@ def platforms(site: dict, drop: frozenset[str] = frozenset()) -> dict:
     return out
 
 
+ROW_KEYS = ("e", "v", "s", "c", "l", "n", "r", "w", "rank")
+
+
+def _board(b: dict) -> dict:
+    return {"label": b["label"], "segment": b.get("segment"), "cases": b.get("cases"),
+            "rows": [{k: r.get(k) for k in ROW_KEYS} for r in b["rows"]]}
+
+
 def build(site: dict, base: dict, built: dt.date, drop: frozenset[str] = frozenset()) -> dict:
     jobs = []
     for j in base["jobs"]:
         c = site["caps"][j["cap"]]
         jobs.append({"name": j["name"], "cap": j["cap"], "desc": j["desc"], "win": c.get("win", ""),
-                     "costLabel": c.get("cl") or "Cost per right answer", "boards": j["boards"]})
-    return {"names": base["names"], "jobs": jobs,
+                     "costLabel": c.get("cl") or "Cost per right answer",
+                     "boards": [_board(b) for b in j["boards"]]})
+    names = {str(k): str(v) for k, v in base["names"].items()}
+    return {"names": names, "jobs": jobs,
             "round": {"month": built.strftime("%b %Y"), "built": built.isoformat()},
             "platforms": platforms(site, drop)}
 

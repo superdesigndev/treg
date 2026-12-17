@@ -51,14 +51,18 @@
   document.querySelectorAll('.share').forEach(function (box) {
     var img = box.querySelector('.badge-img');
     var panes = box.querySelectorAll('[data-pane]');
+    panes.forEach(function (p) {
+      p.lightText = p.textContent;
+      p.darkText = p.textContent.split(img.getAttribute('data-light')).join(img.getAttribute('data-dark'));
+    });
     box.querySelectorAll('[data-theme]').forEach(function (b) {
       b.addEventListener('click', function () {
         var dark = b.getAttribute('data-theme') === 'dark';
         box.querySelectorAll('[data-theme]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
-        var from = img.getAttribute(dark ? 'data-light' : 'data-dark'), to = img.getAttribute(dark ? 'data-dark' : 'data-light');
+        var to = img.getAttribute(dark ? 'data-dark' : 'data-light');
         var u = new URL(to, location.href);
         img.src = u.pathname + u.search;
-        panes.forEach(function (p) { p.textContent = p.textContent.split(from).join(to); });
+        panes.forEach(function (p) { p.textContent = dark ? p.darkText : p.lightText; });
       });
     });
     box.querySelectorAll('[data-tab]').forEach(function (b) {

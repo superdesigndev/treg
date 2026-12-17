@@ -169,15 +169,15 @@ def badge_for(vendor: str, slug: str, input_slug: str | None = None) -> Badge | 
     b = board(slug, input_slug)
     if b is None:
         return None
-    row = next((r for r in best_rows(b) if r.vendor == vendor), None)
+    rows = best_rows(b)
+    row = next((r for r in rows if r.vendor == vendor), None)
     if row is None:
         return None
-    if row.rank_num is not None and row.rank_num <= 10:
-        if row.rank_num == 1:
-            head = "#1 (joint)" if row.joint else "#1"
-        else:
-            head = "Top 3" if row.rank_num <= 3 else "Top 10"
-        return Badge(vendor, b, row, "rank", head)
+    place = 1 + sum(o.net > row.net for o in rows)
+    if row.rank_num == 1:
+        return Badge(vendor, b, row, "rank", "#1 (joint)" if row.joint or place > 1 else "#1")
+    if place <= 10:
+        return Badge(vendor, b, row, "rank", "Top 3" if place <= 3 else "Top 10")
     won = [k for k, r in awards(b).items() if r is not None and r.vendor == vendor]
     if won:
         return Badge(vendor, b, row, "award", _AWARD_HEADLINES[won[0]])

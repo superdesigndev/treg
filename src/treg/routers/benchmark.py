@@ -8,6 +8,7 @@ per address and kept in memory."""
 from __future__ import annotations
 
 import json
+from collections import Counter
 from functools import lru_cache
 from html import escape
 from urllib.parse import quote, urlencode
@@ -167,11 +168,11 @@ def _crumbs(trail: list[tuple[str, str]]) -> dict:
 
 # ---------------------------------------------------------------- overview
 
-_EXAMPLE = [("anymailfinder", "maya.ortiz@northwind.io", "ok", "right"),
-            ("enrow", "maya.ortiz@northwind.io", "ok", "right"),
-            ("forager", "<s>mortiz@northwind.io</s>", "no", "wrong"),
-            ("wiza", "no email found", "na", "no answer"),
-            ("findymail", "maya.ortiz@northwind.io", "ok", "right")]
+_EXAMPLE = [("A", "maya.ortiz@northwind.io", "ok", "right"),
+            ("B", "maya.ortiz@northwind.io", "ok", "right"),
+            ("C", "<s>mortiz@northwind.io</s>", "no", "wrong"),
+            ("D", "no email found", "na", "no answer"),
+            ("E", "maya.ortiz@northwind.io", "ok", "right")]
 
 
 def _podium(slug: str) -> str:
@@ -190,8 +191,8 @@ def _podium(slug: str) -> str:
 
 
 def home_body() -> str:
-    ans = "".join(f'<div class="ans">{_logo(v)}<span>{t}</span><span class="v {k}">{lab}</span></div>'
-                  for v, t, k, lab in _EXAMPLE)
+    ans = "".join(f'<div class="ans"><span class="who mono" title="Vendor {v}">{v}</span><span>{t}</span>'
+                  f'<span class="v {k}">{lab}</span></div>' for v, t, k, lab in _EXAMPLE)
     cards = "".join(_podium(s) for s in bp.BOARDS)
     return f"""<section class="hero">
   <div>
@@ -384,10 +385,17 @@ def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
 
 def vendor_body(vendor: str) -> str:
     res = bp.vendor_results(vendor)
+    per_board = Counter((b.slug, b.input_slug) for b, _ in res)
+
+    def ep(b: bp.Board, r: bp.Row) -> str:
+        if per_board[(b.slug, b.input_slug)] < 2:
+            return ""
+        return f'<span class="ep mono">{e(r.endpoint.split(".", 1)[-1])}</span>'
+
     cards = "".join(
         f'<a class="rc" href="{_board_href(b.slug, None if bp.board(b.slug).input_slug == b.input_slug else b.input_slug)}">'
         f'<div><div class="big{" g" if (r.rank_num or 99) <= 3 else ""}">{_rank(r)}</div><strong>{e(b.name)}</strong>'
-        f'<div class="mono">{e(b.input_label)} · net {r.net:.1f} · of {len(bp.best_rows(b))}</div></div>'
+        f'{ep(b, r)}<div class="mono">{e(b.input_label)} · net {r.net:.1f} · of {len(bp.best_rows(b))}</div></div>'
         f'{_cells(r.right, r.wrong, "matrix")}</a>' for b, r in res)
     seen, shares = set(), []
     for b, _ in res:

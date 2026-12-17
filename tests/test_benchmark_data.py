@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "src" / "treg" / "web" / "media" / "benchmark" / "benchmarks.json"
-ROW_KEYS = {"e", "v", "s", "c", "l", "n", "r", "w", "tier", "rank", "top"}
+ROW_KEYS = {"e", "v", "s", "c", "l", "n", "r", "w", "rank"}
+BOARD_KEYS = {"label", "segment", "cases", "rows"}
 PLATFORM_KEYS = {"name", "treg", "s", "ci", "n", "c", "l", "sub"}
 
 
@@ -19,9 +20,11 @@ def _d() -> dict:
 def test_only_public_fields():
     d = _d()
     assert set(d) == {"names", "jobs", "round", "platforms"}
+    assert all(isinstance(k, str) and isinstance(v, str) for k, v in d["names"].items())
     for j in d["jobs"]:
         assert set(j) == {"name", "cap", "desc", "win", "costLabel", "boards"}
         for b in j["boards"]:
+            assert set(b) <= BOARD_KEYS, set(b) - BOARD_KEYS
             for r in b["rows"]:
                 assert set(r) <= ROW_KEYS, r
     for by_input in d["platforms"].values():

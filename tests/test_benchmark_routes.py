@@ -110,3 +110,17 @@ async def test_no_private_fields_in_html():
 async def test_sitemap_lists_benchmark():
     xml = (await _get("/sitemap.xml")).text
     assert "/benchmark/work-email<" in xml and "/benchmark/vendors/anymailfinder<" in xml
+
+
+async def test_vendor_cards_name_the_endpoint_when_a_vendor_has_several():
+    html = (await _get("/benchmark/vendors/datalegion")).text
+    assert "people.search.base-contact" in html and "people.search.premium-no-contact" in html
+    single = (await _get("/benchmark/vendors/anymailfinder")).text
+    assert 'class="ep' not in single.split('<div class="report">')[1].split("</div>\n<h2>")[0]
+
+
+async def test_home_example_names_no_real_vendor():
+    html = (await _get("/benchmark")).text
+    exam = html.split('class="exam"')[1].split("</section>")[0]
+    assert "/logos/" not in exam
+    assert not [v for v in bp.vendors() if re.search(rf"\b{re.escape(bp.name(v))}\b", exam)]
