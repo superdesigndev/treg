@@ -20,7 +20,7 @@ source:
   spec_urls:
   - https://searchconsole.googleapis.com/$discovery/rest?version=v1
 endpoints:
-- id: google-search-console.x.searchconsole-urltestingtools-mobilefriendlytest-run
+- id: google-search-console.searchconsole-urltestingtools-mobilefriendlytest-run
   added: '2026-07-28'
   kind: utility
   tier: extended
@@ -43,7 +43,7 @@ endpoints:
       type: object
       required: true
       note: JSON body — the RunMobileFriendlyTestRequest resource; see the method's API reference for its fields
-- id: google-search-console.x.webmasters-sites-delete
+- id: google-search-console.webmasters-sites-delete
   added: '2026-07-28'
   kind: account
   tier: extended
@@ -61,7 +61,7 @@ endpoints:
         type: string
         required: true
         note: Pass the raw property URI; treg encodes it. **Examples:** `http://www.example.com/` or `sc-domain:example.com`.
-- id: google-search-console.x.webmasters-sites-get
+- id: google-search-console.webmasters-sites-get
   added: '2026-07-28'
   tier: extended
   platform: search-console
@@ -78,7 +78,7 @@ endpoints:
         type: string
         required: true
         note: Pass the raw property URI; treg encodes it. **Examples:** `http://www.example.com/` or `sc-domain:example.com`.
-- id: google-search-console.x.webmasters-sites-add
+- id: google-search-console.webmasters-sites-add
   added: '2026-07-28'
   kind: account
   tier: extended
@@ -96,7 +96,7 @@ endpoints:
         type: string
         required: true
         note: Pass the raw site URL/property id; treg encodes it.
-- id: google-search-console.x.webmasters-sitemaps-delete
+- id: google-search-console.webmasters-sitemaps-delete
   added: '2026-07-28'
   kind: account
   tier: extended
@@ -118,7 +118,7 @@ endpoints:
         type: string
         required: true
         note: 'Pass the raw property id; treg encodes it. For example: `http://www.example.com/` or `sc-domain:example.com`.'
-- id: google-search-console.x.webmasters-sitemaps-get
+- id: google-search-console.webmasters-sitemaps-get
   added: '2026-07-28'
   tier: extended
   platform: search-console
@@ -139,7 +139,7 @@ endpoints:
         type: string
         required: true
         note: 'Pass the raw property id; treg encodes it. For example: `http://www.example.com/` or `sc-domain:example.com`.'
-- id: google-search-console.x.webmasters-sitemaps-submit
+- id: google-search-console.webmasters-sitemaps-submit
   added: '2026-07-28'
   kind: account
   tier: extended

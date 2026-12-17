@@ -261,6 +261,19 @@ def test_catalog_search_free_asks_for_the_filter(tmp_path, go_bin, fake, argv, w
     assert sent == {"q": [words], "limit": ["25"], "free": ["1"]}
 
 
+@pytest.mark.parametrize("words", [["tiktok", "comments", "--limit", "3"], ["--new"], [], ["x", "--sort", "old"], ["--help"]],
+                         ids=lambda words: " ".join(words) or "no words")
+@pytest.mark.parametrize("json_flag", [False, True], ids=["text", "json"])
+def test_search_is_catalog_search(tmp_path, live, team, go_bin, words, json_flag):
+    home = tmp_path / "go"
+    write_config(home, base_url=live.url, **_signed_in(team))
+    flag = ["--json"] if json_flag else []
+    full, short = (run([str(go_bin), *flag, *command, *words], home=home, env=NO_PROXY)
+                   for command in (["catalog", "search"], ["search"]))
+    assert (short.code, short.out) == (full.code, full.out)
+    assert short.err.replace("treg search --help", "treg catalog --help") == full.err
+
+
 # ---- balance and feedback ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("argv", [["balance"], ["balance", "--limit", "1"], ["--json", "balance"]], ids=" ".join)

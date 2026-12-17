@@ -120,7 +120,7 @@ its latest successful attempt's endpoint/provider (`<call>:r<n>`; an async attem
 asked; read within the parent's run, as `/calls/{id}/result` reads its children, see
 [archive](archive.md)), keeping the parent as `routed_via`. `invited` is recomputed
 at submission from a 2xx, non-cached, `platform`-tier record and the current sampling rate, so it
-means "sampled, hence eligible"; the true count of invitations sent is the `hint_attached` event.
+means "sampled, hence eligible"; the invitations sent are the `sample_weight` sum of `hint_attached`.
 Volunteered reviews are accepted with `invited=false` and count through the team vote below. Retries
 return the original id with `already_reviewed`; a unique index arbitrates races, and the savepoint
 stays open until the application commit (SQLite deferred BEGIN). The sole writer is
@@ -188,8 +188,9 @@ body-classified on this path.
 `hints.accepted_kinds` parses the invitation kinds a client displays from `X-Treg-Hints`.
 An omitted header selects `LEGACY_KINDS` (review and feedback) for a named runtime and
 `UNNAMED_KINDS` (feedback) for an unnamed caller. An empty header opts out of every kind.
-The selection checks `review`, `mark` and `feedback` in that order, skipping any undeclared
-kind before spending its budget. Unknown tokens are ignored.
+The selection checks `custom`, `review`, `mark` and `feedback` in that order, skipping any
+undeclared kind before spending its budget. Unknown tokens are ignored. `custom` is never in
+`LEGACY_KINDS`: a client receives it only by declaring it.
 
 The team MCP `call` declares only the invitation kinds the caller's scopes permit (`review`, `mark`,
 and `feedback` need `treg:catalog`; team and identity tokens declare all three). `/mcp/v2/`, OpenAI clients and `call_media` send an empty `X-Treg-Hints` and
@@ -239,7 +240,8 @@ no-match guidance ahead of the rendered invitation text.
   budget's. Such a call tries both budgets in one store operation (`kv.take_first`, one Lua
   script under the one 200 ms optional deadline), so a slow store delays its response once. `invited`
   on a review recomputes with the snapshot of its moment, so near an endpoint's target it can
-  disagree with the invitation sent; `hint_attached` is the exact record.
+  disagree with the invitation sent. `hint_attached` records what was sent: `mark` and `custom` in
+  full, `review` and `feedback` at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`.
 - **Mark**: a successful, non-replayed, non-cached catalog call on any credential tier, a routed
   parent (`treg.<capability>`, which has no marketplace target) included, never an own tool, whose endpoint id equals or ends in `.<capability>` for one of `mark_hint_capabilities`
   (empty: every catalog call), sampled at `mark_hint_rate` and capped by
@@ -250,6 +252,24 @@ no-match guidance ahead of the rendered invitation text.
   renders it, so copy changes need no release; the frozen Python CLI ignores the kind.
 - **Feedback**: any other successful, non-replayed, non-cached call that samples in at
   `feedback_hint_rate`, own tools included. It asks for nothing, so it has no budget.
+- **Custom**: a configured campaign (`hint_campaigns`, a JSON list of `config.HintCampaign`, checked
+  at startup) on a successful, non-replayed, non-cached catalog call, never an own tool. A campaign
+  names its `clients` (`X-Treg-Client` values, default `mcp`), its `hosts` (each matched on the MCP
+  host's lower-cased `clientInfo.name` or its user agent's product, with its own text variants:
+  printable ASCII, at most `HINT_TEXT_MAX` characters, `{call_id}` filled), its `capabilities`
+  (an endpoint id past its provider segment equal to one or starting with `<capability>.`, so the
+  routed `treg.<capability>` counts too), a `trigger` and a `team_rate`; `orgs`, when set, limits it to those teams (a dry run on our own). Trigger `any` takes
+  every matching call; `repeat_capability` keeps the team's days on that capability inside the
+  window in the store (`hint-campaign-seen:`) and fires on a later day within `window_days`. Its text
+  may name `{days}` (how many earlier days) and `{last_day}` (the latest, like `Dec 8`); startup
+  refuses them on any other trigger, and `hint_eligible` records the count as `earlier_days`. A fired trigger takes
+  the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>`, then
+  the team's arm, `hints.campaign_treated` (a draw on the org id salted by the campaign, fixed per
+  team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`) and spend
+  the budget, so control and treatment are the same population; only a treated team gets
+  `X-Treg-Hint: custom` with its words in `X-Treg-Hint-Text` (one variant per team), and
+  `hint_attached` adds `campaign`, `host` and `capability`. A control call falls through to the
+  other kinds. Team MCP renders the words like a mark's; the Go CLI ignores the kind.
 
 Before deciding, the router removes any `X-Treg-Hint`, `X-Treg-Hint-Text` or `X-Treg-Review` the
 upstream sent (an own tool included): clients render that text as treg's, so it must be treg's.
@@ -274,6 +294,8 @@ writes; a fault can only lose the header. Sampling rates default to 0.
   observed. The local store reports leases unavailable rather than claim cross-process exclusion.
   Lease failure diagnostics are bounded in-memory counts drained by the money diagnostic runner; they
   never retain exception messages, keys, owner tokens or store URLs.
+- Call event sampling (`count_call_events`, `restart_call_events`): best-effort counts; a fault
+  samples the calls ([data model](data-model.md), "Call sampling").
 - Org admission and quotas: [org-flow-control](org-flow-control.md),
   [org-endpoint-quota](org-endpoint-quota.md).
 - Routed child health (`note_route_health`, `read_route_health`, and a `take` for the probe turn):

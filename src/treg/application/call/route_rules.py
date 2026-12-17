@@ -171,9 +171,9 @@ def enabled() -> bool:
     return get_settings().route_rules_enabled
 
 
-def decide(capability: str, segment: dict) -> Decision | None:
-    """The published set's say on this routed call; None when the feature is off or this worker
-    has not read the set yet."""
+def decide(capability: str, segment: dict, variant: str | None = None) -> Decision | None:
+    """The published set's say on this routed call, among the rules of its route `variant` (None:
+    the default rules); None when the feature is off or this worker has not read the set yet."""
     settings = get_settings()
     if not settings.route_rules_enabled:
         return None
@@ -184,4 +184,4 @@ def decide(capability: str, segment: dict) -> Decision | None:
         return None
     if not observed:
         return None
-    return Decision(snapshot.version if snapshot else 0, route_rules.match(snapshot, capability, segment))
+    return Decision(snapshot.version if snapshot else 0, route_rules.match(snapshot, capability, segment, variant))

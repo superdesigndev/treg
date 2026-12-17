@@ -4,6 +4,10 @@ status: shipped
 sources:
   - src/treg/web/skill.md
   - src/treg/web/integrate.md
+  - src/treg/web/calling.md
+  - src/treg/web/routing.md
+  - src/treg/web/hub.md
+  - src/treg/web/agent-payments.md
   - src/treg/web/install.sh
   - src/treg/web/skills/make-ugc/SKILL.md
   - src/treg/web/skills/lead-signals/SKILL.md
@@ -63,6 +67,22 @@ never in either file.
 when the API or CLI changes. Its feedback section links `{BASE}/feedback.md`; the contract is in
 [feedback](../architecture/feedback.md).
 
+**What only some readers need is served beside it.** Every reader loads `skill.md` whole, and a shell
+tool that truncates long output would cut it, so it keeps what most calls need plus one pointer,
+saying when to read, for the rest:
+
+| document | holds | served |
+|---|---|---|
+| `{BASE}/calling.md` | every failure and its charge, billing and idempotency detail, raw HTTP, the opt-out rules | always |
+| `{BASE}/routing.md` | a routed tool's options and `_treg` fields | while routed discovery is on |
+| `{BASE}/hub.md` | publishing a hub tool | while `TREG_HUB_ENABLED`, to every reader: an agent follows the link without a token, so following `TREG_HUB_TEAMS` would 404 for the listed teams too |
+| `{BASE}/agent-payments.md` | the wallet road | while agent payments are on |
+| `{BASE}/integrate.md`, section 6 | Managed Auth | always |
+
+A new error code or billing case goes in `calling.md`; it goes in the skill only when an agent must act
+differently from its body's `message`. Each gated pointer sits in its feature's switch block, so a copy
+that drops the block drops the pointer too. `tests/test_skill_md.py` caps the file's size.
+
 ## One source, many doors
 
 `scripts/build_plugin.py` generates the plugin skills from `src/treg/web/skill.md` or a connector-only
@@ -76,9 +96,6 @@ the human the price or cap before any call over $0.01 or a batch loop. Both guid
 `call_id`. They explain when to use `fetch_call` to retrieve an artifact and `call_result` to
 recover a stored answer, including a routed child's result. See
 [MCP](../architecture/mcp-oauth.md#team-mcp-at-mcp) for the reply fields, hints and telemetry.
-The catalog's size (`{ENDPOINTS}`, `{PROVIDERS}`, rounded down) is the exception: `--check` accepts
-any size there, so a listing pull request never touches the copies, and the next regeneration
-brings them up to date.
 
 Sections that depend on a deployment switch sit inside comment blocks that the server keeps or
 drops per request (`routers.web._strip_routed`), in `llms.txt` as in `skill.md`: `<!--routed-->`
@@ -91,6 +108,7 @@ other two: a static file cannot follow a team list or a switch.
 | served | `GET /skill.md` (`{BASE}` filled per request), `GET /.well-known/skills/index.json` + `/.well-known/skills/<name>/SKILL.md` | agentskills.io readers (Hermes) |
 | Skills over MCP | `connector-skill.md` as `treg`, plus the `lead-signals`, `web-access` and `recruit` workflow files | team MCP clients (same bearer gate as `tools/list`; content is public) when `TREG_MCP_SKILLS_ENABLED=true` |
 | installer | `install.sh` -> `treg skill bootstrap` writes the treg skill into every detected agent's skills dir | `curl {BASE}/install.sh \| sh` |
+| printed | `GET /skill.md` on stdout, no file written | `treg --skill` (binary CLI) |
 | bare skill | generated `skills/treg/SKILL.md` at the repo root, the served page unchanged plus `version:` | `npx skills add superdesigndev/treg -s treg` |
 | ClawHub skill | generated `plugins/clawhub/skills/treg/SKILL.md`, a marketplace build | `clawhub skill publish` ([CLAUDE-PLUGIN.md](../../CLAUDE-PLUGIN.md)); OpenClaw, and Hermes' Skills Hub behind it |
 | OpenClaw plugin + SDR Template | `plugins/openclaw/` (bundle plugin: `openclaw.plugin.json`, `.mcp.json`, generated marketplace build of the skill) and `plugins/openclaw-sdr/` (Template: `CLAW.md`, `BOOTSTRAP.md`, generated `package.json` and `lead-signals` copy) | `openclaw plugins install @superdesigndev/treg`; `openclaw templates add @superdesigndev/sdr` ([OPENCLAW-PLUGIN.md](../../OPENCLAW-PLUGIN.md)) |
@@ -156,9 +174,10 @@ Constraints the hosts impose, which the code cannot explain:
 - OpenAI's plugin review refuses a skill that downloads or runs code outside the package, so the
   Codex plugin carries a connector-only skill (`src/treg/web/connector-skill.md`) with no CLI and
   no `install.sh`. Skills over MCP serves the same file as `treg`.
-- The legacy `plugins/treg-claude/` bundle includes the connector-only `CLAUDE_DIRECTORY_SKILL`
-  for the deprecated `/mcp/v2/` surface. That surface is in maintenance-only compatibility mode
-  for existing connections migrating to `/mcp/`.
+- The Claude plugin directory bundle in `plugins/treg-claude/` connects to the team `/mcp/`
+  endpoint. Its connector-only `CLAUDE_DIRECTORY_SKILL` limits guidance to data APIs and requires
+  user consent for spending, writes and reports. The deprecated `/mcp/v2/` endpoint remains in
+  maintenance-only compatibility mode for existing connections migrating to `/mcp/`.
 - dsh reads no manifest and its MCP client sends a static header with no OAuth, so its MCP row is
   disabled until `TREG_TOKEN` is set, its tools are namespaced (`mcp__treg__call`), and
   `treg mcp install` lists dsh as a manual agent pointing at the bundle.

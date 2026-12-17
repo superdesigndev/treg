@@ -311,7 +311,6 @@ async def test_count_use_keys_never_meet_treg_keys(local_store):
 
 
 async def test_count_use_is_none_when_the_store_cannot_answer(monkeypatch):
-    monkeypatch.setattr(kv, "_note_fault", lambda exc: None)
     store = kv.RedisStore("redis://127.0.0.1:1/0")
     monkeypatch.setattr(kv, "store", lambda: store)
     try:

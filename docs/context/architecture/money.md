@@ -1762,7 +1762,7 @@ session the hold is then written on, so a database that cannot answer them canno
 either. A holdless $0 call (`_holdless_reserve`) is the exception: it spends nothing, so it is
 admitted and logged as `limit_check_unavailable_admitted`.
 
-`budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
+`budget_policy.effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
 through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `GET`
 (`platform_default_micro` beside it). Nothing is clamped.
@@ -1923,7 +1923,17 @@ upstream retry or extra ledger operation is introduced.
   is a `CallFailure` raised before the settle, so the hold is released once and treg absorbs what
   the provider charged its key. A team past its hourly count of such withheld answers on treg's key is
   paused for an hour (429, before any hold). An answer with rows removed settles from the provider's
-  own bytes, at the normal price.
+  own bytes, at the normal price. On overflow the aggregator's answer is checked before the child's
+  settle: withheld, the child hold is released and the aggregator's spend is still recorded once
+  (the budget claim's close); cut, the child settles from the aggregator's own bytes. A routed call
+  that ends on an `opted_out_answer` releases every child hold it kept open, an overflow child's
+  included (in enforce mode an upgrade's holds wait there too), so nothing is charged. In enforce
+  mode a child's async task waits there too (`asynctasks.JobHold`): its finished poll does not
+  settle it; the routed call settles it when it answers and releases it when it fails. An async
+  job's result withheld on a poll or by the worker releases the task's hold (`async_task_opted_out`)
+  once, under the task row's lock; a job already settled (at submission, or before the person was
+  listed) stays charged, since there is no refund entry, and the 451 says so. A hub script whose output names a listed person releases its price hold;
+  its steps stay charged.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
   rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
   but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`
@@ -2325,7 +2335,9 @@ ceiling it moves no money.
 
 With a `ceiling_param` declared (AGENTS.md non-negotiable 4), the appended USD figure is the largest
 provider charge that still settles within the ceiling after `with_margin` (which rounds up); at margin
-0 it is the ceiling. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
+0 it is the ceiling. A row whose rule says `value: hold` sends the raw amount its hold covers even
+when the caller sent no ceiling, so where the provider enforces it the settle cannot exceed the
+hold; the reserve, the settle and the release are unchanged. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
 routed waterfall treats as a failed attempt. For every other provider the ceiling is a
 pre-reservation guard only: provider-reported settlement can still exceed the estimate it checked.
 
@@ -2336,6 +2348,12 @@ The overflow child (`application.call.overflow`) is an ordinary metered cycle on
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
 ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
 the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+In a routed call the overflow child is a routed child like any other: its settle is deferred
+(`DeferredSettle`, at the aggregator's charge, with `cost_source: "aggregator"` and `served_via`
+in its meta) and the router settles or releases it with the rest (`close_deferred`), so a routed
+call that fails or ends on an `opted_out_answer` charges nothing for it. The budget claim's
+correction does not wait for that close: treg paid the aggregator either way. `route._unbill`
+releases a child's `{call_ref}:overflow` hold with the child's own.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 
@@ -2387,6 +2405,9 @@ An authorized, explicitly free final result GET, or a free `utility` reference l
 ownership rule, has no body-evidence consumers and streams unbuffered
 (`MarketplaceCall.streamable_free_result`), closing its settlement with an explicit zero before
 returning the stream (a no-op for a holdless call, above). It is not stored for idempotent replay. MIME type never decides billability.
+In the people opt-out's enforce mode a people row's is read whole up to the 8 MiB buffer and
+checked instead of streamed ([suppression](suppression.md#enforce-mode)), still settled at zero
+and kept nowhere.
 
 A metered 2xx on a `spooled_response` endpoint settles in `_spool_response` from the paths its row
 reads before headers go out, so `X-Treg-Cost-Micro` stays exact. A completed answer whose evidence is

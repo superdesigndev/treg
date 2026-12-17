@@ -11,14 +11,18 @@ import json
 import secrets
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 from .. import analytics
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
-from . import daily_free
+from ..infra import call_event_quota
+from . import daily_free, output_experiments
 from .caller_keys import caller_key
+
+if TYPE_CHECKING:
+    from .catalog_find import Found
 
 SEARCH_EVENT = "catalog_search_called"
 GET_EVENT = "catalog_get_called"
@@ -46,7 +50,8 @@ def auth_kind(token: str, *, oauth: bool = False) -> tuple[str, str | None]:
 
 @dataclass(frozen=True)
 class Asker:
-    """Who searched or got. `team`, `mcp_caller` and `session` join an episode."""
+    """Who searched or got. `team`, `mcp_caller` and `session` join an episode; `arms` are the
+    caller's output experiment arms, the ones its answer was shaped in."""
     source: str
     auth_kind: str
     team: str | None = None
@@ -54,11 +59,16 @@ class Asker:
     session: str | None = None
     mcp_client: str | None = None
     mcp_user_agent: str | None = None
+    arms: output_experiments.Arms = field(kw_only=True)
 
     def properties(self) -> dict[str, Any]:
+        arms = self.arms
+        if self.source != "mcp":
+            arms = {name: arm for name, arm in arms.items() if name not in ("mcp_call_desc", "mcp_schema_titles")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
-                "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent}
+                "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
+                **output_experiments.properties(arms)}
 
 
 @dataclass(frozen=True)
@@ -71,7 +81,10 @@ class Shown:
 
 
 def capture(event: str, token: str, asker: Asker, properties: dict[str, Any]) -> None:
-    analytics.capture(caller_key(token) or "anonymous", event, {**_PERSONLESS, **asker.properties(), **properties})
+    props = {**_PERSONLESS, **asker.properties(), **properties}
+    analytics.capture(caller_key(token) or "anonymous", event, props)
+    if event == SEARCH_EVENT:
+        call_event_quota.searched(props)
 
 
 def _bytes(body: Any) -> int | None:
@@ -84,13 +97,29 @@ def _elapsed_ms(started: float) -> int:
     return max(0, int((time.monotonic() - started) * 1000))
 
 
+def judge_scores(found: Found | None) -> dict[str, Any]:
+    """The judge's readings behind a v2 answer, as the event's properties; empty when no judge
+    answered. Each score is the value the verdict compared with its threshold."""
+    if found is None or found.judgement.probs is None:
+        return {}
+    platform = found.platform or {}
+    scores = {
+        "judge_top_fit": max((p for p in found.judgement.probs if p is not None), default=None),
+        "judge_kept": len(found.kept),
+        "judge_name_p": found.name_p,
+        "judge_platform": platform.get("choice"),
+        "judge_platform_conf": platform.get("confidence"),
+    }
+    return {name: value for name, value in scores.items() if value is not None}
+
+
 def search_properties(
     *, outcome: str, search_id: str | None, rows: list[Shown], body: Any, started: float, query: str,
-    total_matches: int | None, arm: str | None = None, verdict: str | None = None, sort: str | None = None,
+    total_matches: int | None, verdict: str | None = None, sort: str | None = None,
     added_within_days: int | None = None, free_only: bool = False, access_status: str | None = None,
     connected_shown: int | None = None, daily_free_template_shown: int | None = None,
     daily_free_unsupported: bool = False, judge_ms: int | None = None, judge_error: str | None = None,
-    baseline_empty: bool | None = None,
+    baseline_empty: bool | None = None, found: Found | None = None,
 ) -> dict[str, Any]:
     """`catalog_search_called`'s properties for a page of `rows`, in the order shown."""
     jobs: list[str] = []
@@ -103,7 +132,6 @@ def search_properties(
     return {
         "outcome": outcome,
         "search_id": search_id or new_search_id(),
-        "arm": arm,
         "verdict": verdict,
         "sort": sort,
         "added_within_days": added_within_days,
@@ -125,6 +153,7 @@ def search_properties(
         "judge_ms": judge_ms,
         "judge_error": judge_error,
         "baseline_empty": baseline_empty,
+        **judge_scores(found),
         "response_bytes": _bytes(body),
         "duration_ms": _elapsed_ms(started),
     }
@@ -133,6 +162,7 @@ def search_properties(
 def get_properties(
     *, outcome: str, status_code: int | None, body: Any, started: float, cat: catalog_store.Catalog,
     raw_ep: dict | None, variant: str | None, call_template_variant: str | None = None,
+    requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
 ) -> dict[str, Any]:
     """`catalog_get_called`'s properties for one answer: `body` is what the caller was shown."""
     endpoint_id = capability = provider = kind = None
@@ -155,6 +185,14 @@ def get_properties(
             capability and kind != "routed" and catalog_store.routed_parent(cat, capability) is not None)
     answer = body if isinstance(body, dict) else {}
     plan = (answer.get("routing") or {}).get("plan") if outcome == "ok" else None
+    if type(requested_limit) is not int or not 1 <= requested_limit <= 1000:
+        requested_limit = None
+    if outcome != "ok":
+        routed_providers_truncated = None
+    elif routed_providers_truncated is not None:
+        routed_providers_truncated = bool(routed_providers_truncated)
+    elif isinstance(plan, list):
+        routed_providers_truncated = False
     offer = (answer.get("endpoint") or {}).get("daily_free")
     offer = offer if isinstance(offer, dict) else None
     return {
@@ -162,6 +200,7 @@ def get_properties(
         "status_code": status_code,
         "endpoint_id": endpoint_id,
         "variant": variant,
+        "requested_limit": requested_limit,
         "daily_free_offered": offer is not None,
         "daily_free_left": offer.get("left") if offer else None,
         "daily_free_used_up": daily_free.used_up(offer) if offer and offer.get("left") is not None else None,
@@ -173,6 +212,7 @@ def get_properties(
         "has_routed_alternative": has_routed_alternative,
         "siblings_count": len(answer.get("siblings") or []) if outcome == "ok" and body is not None else None,
         "routing_plan_count": len(plan) if isinstance(plan, list) else None,
+        "routed_providers_truncated": routed_providers_truncated,
         "did_you_mean_count": len(answer.get("did_you_mean") or []) if outcome == "unknown" and body is not None else None,
         "response_bytes": _bytes(body),
         "duration_ms": _elapsed_ms(started),

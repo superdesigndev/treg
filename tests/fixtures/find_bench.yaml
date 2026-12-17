@@ -33,6 +33,12 @@ cases:
   - {q: "pinterest ads", stratum: name, gold: null, expect: name, target: "platform:pinterest-ads"}
   - {q: "leadmagic", stratum: name, gold: null, expect: name, target: "provider:leadmagic"}
   - {q: "semrush", stratum: name, gold: null, expect: name, target: "provider:semrush"}
+  - {q: "apollo", stratum: name, gold: null, expect: name, target: "provider:apollo"}
+  - {q: "company", stratum: name, gold: null, expect: name, target: "platform:companies"}
+  - {q: "people", stratum: name, gold: null, expect: name, target: "platform:people"}
+  - {q: "linkedin", stratum: name, gold: null, expect: name, target: "platform:linkedin"}
+  - {q: "google", stratum: name, gold: null, expect: name, target: "platform:google"}
+  - {q: "tiktok", stratum: name, gold: null, expect: name, target: "platform:tiktok"}
   # ---- a typing fragment ---------------------------------------------------------------------------
   - {q: "pinter", stratum: prefix, gold: null, expect: name|none, target: "platform:pinterest"}
   - {q: "yout", stratum: prefix, gold: null, expect: name|none, target: "platform:youtube"}

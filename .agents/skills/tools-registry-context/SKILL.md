@@ -1,58 +1,40 @@
 ---
 name: tools-registry-context
-description: tools-registry context + doc upkeep. Use to warm up a fresh session (orient on the architecture + recent commits) or when working on tools-registry — changing code, rules, content, data, or process (proxy · auth/secrets · API · CLI · the registry skill) — loads the relevant fragment(s) from docs/context so you act with accurate, cited context. Accepts an optional focus query (e.g. `/tools-registry-context <area>`). Also runs `/tools-registry-context sync` to update the doc fragments after changes (show → approve → apply). Mention it whenever a push to the main branch is near.
+description: Loads the docs/context design fragment for the tools-registry area you are working on (proxy, auth and secrets, money, catalog, API, CLI, the registry skill), or warms up a fresh session on the architecture. Accepts a focus query (`/tools-registry-context <area>`). `/tools-registry-context sync` checks the fragments a change touches before a push.
 argument-hint: "[sync | <focus query>]"
 metadata:
   internal: true  # repo tooling: hidden from `npx skills add superdesigndev/treg`
 ---
 
-# tools-registry-context — load the right design fragment, keep docs honest
+# tools-registry-context
 
-tools-registry's design docs are **fragments** under `docs/context/` (one per subsystem), each declaring the
-source files it covers in frontmatter. [`MAP.md`](MAP.md) (next to this file) is the generated reverse
-index: **source file → the fragment that documents it.** This skill has two modes.
+Design docs are fragments under `docs/context/`, one per subsystem. Each names the source files it
+covers in frontmatter `sources:`; `docs/context/README.md` is the generated index. A fragment holds
+what the code cannot say: invariants, decisions, gotchas. Code and tests are the truth for
+behavior; when a fragment disagrees with them, fix the fragment.
 
-## Mode A — LOAD context (default). Adapt to *when* you're called:
+## Load (default)
 
-**Cold start (a fresh session, little/no prior context) → warm up.** Read
-[`docs/context/README.md`](../../../docs/context/README.md) (the index), then the fragments that matter
-(the `foundation`-style overview fragments plus whichever subsystems the query or repo state points at).
-Run `git log --oneline -15` and `git status` to catch recent commits + uncommitted work. Then give a
-short orientation — what tools-registry is, the subsystems in play, what changed recently — and say you're ready.
+- **Fresh session:** read `docs/context/README.md`, run `git log --oneline -15` and `git status`,
+  then read the fragments they and the focus query point at. Give a short orientation.
+- **Mid-task:** read only the fragments naming the file you are changing:
+  `grep -rlF -- '- src/treg/<path>' docs/context`.
 
-**Mid-chat (a task/topic is already in play) → stay targeted.** Map the artifacts/topic at hand via
-[`MAP.md`](MAP.md)'s "Source file → fragment(s)" table, read **just** those fragment(s), and proceed.
-Don't re-warm the whole tree.
+## Sync (`/tools-registry-context sync`, before a push)
 
-**A focus query (`/tools-registry-context <query>`) always wins** — use it to pick the fragment(s) and
-focus the warm-up on that area, in either case.
+1. `bash .agents/skills/tools-registry-context/scripts/drift.sh` lists the fragments naming the
+   sources changed in `origin/main..HEAD` (pass another range as the first argument).
+2. In each, fix what your change made false. Add a sentence only if the next person would otherwise
+   change the code wrongly; leave the rest of the behavior to the code and tests.
+3. Commit the fix with the code.
 
-Always: read the data model / behavior / RCAs / symbol anchors before changing anything; load only
-what's relevant (never dump the whole tree); if an artifact you touch has **no** fragment, note it as a
-gap for Mode B.
+A fragment that starts or stops covering a file edits its `sources:`. A new, renamed or removed
+fragment, or a changed `title` or `status`, needs
+`python3 .agents/skills/tools-registry-context/scripts/build-index.py`; CI checks the index is
+current.
 
-## Mode B — SYNC docs (`/tools-registry-context sync`, or before a push)
+## Fragment format
 
-Before a push to the main branch, **remind the user** to run this; proceed only on their yes. Then
-follow [`MAINTAINING.md`](MAINTAINING.md) — the short version:
-
-1. **Detect drift:** `bash .agents/skills/tools-registry-context/scripts/drift.sh` (defaults to
-   `origin/main..HEAD`). It prints, per changed source, which fragment(s) document it — plus gaps.
-2. **Draft updates:** for each affected fragment, read it + the diff; update prose to match changed
-   behavior and verify cited **symbols** still exist (no line-number chasing — symbols don't drift).
-   New subsystem with no fragment → draft a new fragment from `fragment.md.tmpl`.
-3. **Show, then apply:** present proposed changes and get approval **before** writing.
-4. **Regenerate:** `python3 .agents/skills/tools-registry-context/scripts/build-map.py` (rewrites README + MAP).
-5. **Commit together:** doc updates ride with the code in the same commit/push.
-
-## Invariants
-
-- **Docs are the source of truth; this skill is a lens.** Fragments live in `docs/context/`; never
-  duplicate them into the skill. The skill holds only the generated `MAP.md` + scripts + config.
-- **Frontmatter drives everything.** A fragment's `sources:` feeds the index, the MAP, and drift. When a
-  fragment starts covering a new file, add it to `sources:` and rerun `build-map.py`.
-- **Cite stable symbols, not line numbers.** Anchor every claim to a grep-able symbol; bare line
-  numbers drift on every edit and slow sync. Describe what shipped, not intent.
-- **No automation behind the user's back.** Sync is reminder → approve → apply. There is no git hook.
-- **Handoffs and plans are NOT documentation.** They live outside `docs/context/` (e.g. `.context/`) and
-  are out of scope — never read, fold in, or scan them as fragment input.
+Frontmatter: `title`, `status`, `sources:` (repo-relative paths), `related:` (other fragments).
+Categories are the subfolders, ordered in `fragments.config`. Cite grep-able symbols, never line
+numbers. Plans and handoffs are not fragments.

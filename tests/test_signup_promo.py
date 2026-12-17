@@ -8,7 +8,7 @@ from conftest import unproven_member, verified_identity
 from treg.config import get_settings
 from treg.domain import money
 from treg.infra.db import session_maker
-from treg.domain.identity.access import _norm_email
+from treg.domain.identity.access import norm_email
 from treg.domain.identity.promotions import promo_inbox
 from treg.models import CreditBlock, Hold, LedgerEntry, Org, SignupPromoClaim, User
 
@@ -178,7 +178,7 @@ def test_promo_inbox_folds_aliases_of_one_mailbox(address, inbox):
     ('no-at-sign.', 'no-at-sign.'),
 ])
 def test_login_identity_drops_only_a_trailing_domain_dot(address, identity):
-    assert _norm_email(address) == identity
+    assert norm_email(address) == identity
 
 
 @pytest.mark.parametrize('concurrent', [False, True])
@@ -206,7 +206,7 @@ async def test_the_email_door_refuses_an_address_that_is_not_plain(clients, addr
     assert r.status_code == 400, r.text
     assert r.json()['detail'] == 'Use a plain email address, like name@example.com.'
     async with session_maker() as db:
-        assert (await db.execute(select(User).where(User.email == _norm_email(address)))).first() is None
+        assert (await db.execute(select(User).where(User.email == norm_email(address)))).first() is None
 
 
 async def test_distinct_inboxes_on_one_domain_each_get_a_grant(clients):

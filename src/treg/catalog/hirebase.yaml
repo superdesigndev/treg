@@ -60,6 +60,7 @@ endpoints:
         sort_order: {type: string, required: false, enum: [desc, asc], default: desc}
         page: {type: integer, required: false, default: 1, min: 1}
         limit: {type: integer, required: false, default: 10, min: 1, max: 100, note: "jobs per page, and the price: each job returned is charged", example: 1}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page; send it with the same body, without page. Later pages leave out jobs first saved after the first page was read, so new postings don't shift them"}
       note: "Unknown fields answer 422. A multi-location posting comes back as one row per location."
     test_request: {body: {company_domain: "ramp.com", limit: 1}}
     price: {value: '1', currency: credit, unit: record, note: "One credit per job returned; an empty page is free. treg holds limit jobs (10 when omitted)."}

@@ -11,7 +11,7 @@ from sqlmodel import select
 from .. import archive, audit
 from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
-from ..domain.governance.usage import _day_start_utc as day_start_utc
+from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT32_MAX
 from ..models import AsyncTaskRecord, CallRecord
@@ -148,13 +148,16 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
            "stored": False, "note": None, "request": None, "response": None}
     if not row.archive_key_hash or not row.archive_content_hash:
         if row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
-            task_status = (await db.execute(
-                select(AsyncTaskRecord.status).where(
+            task_status, task_error, task_descriptor = (await db.execute(
+                select(AsyncTaskRecord.status, AsyncTaskRecord.error, AsyncTaskRecord.descriptor).where(
                     AsyncTaskRecord.org_id == caller.org_id, AsyncTaskRecord.call_id == row.call_ref,
                     *pinned_tag_predicates(AsyncTaskRecord.tags, caller.membership.pinned_tags),
-                ))).scalar_one_or_none()
+                ))).one_or_none() or (None, None, None)
             if task_status == asynctasks.PENDING:
                 out["note"] = "not stored yet: the async task is still pending"
+                return out
+            if task_status == asynctasks.RELEASED and task_error == async_task_app.WITHHELD_ERROR:
+                out["note"] = _WITHHELD["opted_out"]
                 return out
             if task_status == asynctasks.RELEASED:
                 out["note"] = "not stored: the async task failed, so there is no terminal answer on file"
@@ -178,9 +181,18 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
                     text = masked.decode("utf-8")
                 except UnicodeDecodeError:
                     text = None
+                watched = suppression_answer.task_row(task_descriptor, row.endpoint_id)
+                checked = await suppression_answer.check_stored(
+                    watched["id"] if watched else row.endpoint_id, None, status, "application/json", text,
+                    job_endpoint_id=row.endpoint_id)
+                if text is not None and checked.text is None:
+                    out["note"] = _WITHHELD[checked.why]
+                    return out
                 out["stored"] = True
                 out["response"] = {"status_code": status, "media_type": "application/json",
-                                   "body_text": text, "size_bytes": len(masked)}
+                                   "body_text": checked.text, "size_bytes": len(masked)}
+                if checked.removed:
+                    out["response"]["opted_out_rows"] = checked.removed
                 if offset is not None or limit is not None:
                     _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
                 return out

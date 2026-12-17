@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 
 import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -21,6 +23,7 @@ from treg import analytics
 from treg.application.call.types import CallFailure
 from treg.bootstrap_handlers import _pool_saturated
 from treg.config import get_settings
+from treg.infra import kv
 from treg.routers.call import _translate_call_failure
 
 
@@ -194,6 +197,7 @@ async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeyp
     try:
         monkeypatch.setattr(get_settings(), "posthog_host", f"http://127.0.0.1:{server.server_port}", raising=False)
         monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
+        monkeypatch.setenv("NO_PROXY", "*")
         for i in range(1200):
             analytics.capture("a@b.c", "tool_called", {"i": i})
         assert analytics._flusher is not None
@@ -205,6 +209,14 @@ async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeyp
 
     assert batches == [500, 500, 200]
     assert len(client_ports) == 1
+
+
+@pytest.mark.parametrize("percent,draw,weight", [
+    (100, 0.999, 1.0), (0, 0.0, None), (10, 0.05, 10.0), (10, 0.1, None), (1, 0.009, 100.0),
+])
+def test_sample_weight_keeps_an_event_with_its_percent_and_weighs_it_back(monkeypatch, percent, draw, weight):
+    monkeypatch.setattr(analytics.random, "random", lambda: draw)
+    assert analytics.sample_weight(percent) == weight
 
 
 def test_build_id_prefers_setting_then_host_commit_then_version(monkeypatch):
@@ -321,15 +333,59 @@ def test_fault_payload_is_secret_minimal_and_truncated(enabled):
     assert "traceback" not in str(event).lower()
 
 
-def test_fault_value_redacts_query_credentials_before_capture(enabled):
-    analytics.capture_fault(RuntimeError(
-        "request failed for https://api.example.com/x?api_key=sk-SECRET&y=1"),
-        component="relay")
+@pytest.mark.parametrize("explicit", [False, True])
+def test_fault_value_redacts_query_credentials_before_capture(enabled, explicit):
+    message = "request failed for https://api.example.com/x?api_key=sk-SECRET&y=1"
+    exc = RuntimeError("original" if explicit else message)
+    analytics.capture_fault(exc, component="relay", value=message if explicit else None)
 
     value = _exception_events()[0]["properties"]["$exception_list"][0]["value"]
     assert value == "request failed for https://api.example.com/x?[redacted]"
     assert "sk-SECRET" not in value
     assert "api_key=" not in value
+
+
+async def test_kv_timeouts_roll_up_by_operation_with_their_own_budget(enabled, monkeypatch):
+    store = kv.RedisStore.__new__(kv.RedisStore)
+    store._client = SimpleNamespace(exists=AsyncMock(side_effect=TimeoutError))
+    ticks = iter([1, 1.25, 2, 3.125, 4, 4.5])
+    monkeypatch.setattr(kv, "_clock", lambda: next(ticks))
+
+    assert await store.has_flag("first") is False
+    assert await store.call_in_flight("second") is None
+    assert await store.has_flag("third") is False
+
+    assert {key: w.pending for key, w in analytics._fault_windows.items()} == {
+        ("TimeoutError", "kv.has_flag"): 1,
+        ("TimeoutError", "kv.call_in_flight"): 0,
+    }
+    first, second = _exception_events()
+    for event, op, budget, elapsed in (
+        (first, "has_flag", kv._OPTIONAL_TIMEOUT_S, 250),
+        (second, "call_in_flight", kv._TIMEOUT_S, 1125),
+    ):
+        props = event["properties"]
+        assert props["component"] == "kv" and props["logger"] == f"kv.{op}"
+        assert props["fault_type"] == "TimeoutError"
+        fields = dict(pair.split("=") for pair in props["$exception_list"][0]["value"].split())
+        assert fields["op"] == op
+        assert float(fields["timeout_s"]) == budget
+        assert float(fields["elapsed_ms"]) == elapsed
+
+
+async def test_kv_failure_keeps_command_and_connection_details_private(enabled, caplog):
+    store = kv.RedisStore.__new__(kv.RedisStore)
+    error = ConnectionError("SET private-key private-value at redis://cache.invalid private-token")
+    store._client = SimpleNamespace(set=AsyncMock(side_effect=error))
+    assert await store.set_text("private-key", "private-value", 60) is False
+
+    props = _exception_events()[0]["properties"]
+    assert props["logger"] == "kv.set_text" and props["fault_type"] == "ConnectionError"
+    value = props["$exception_list"][0]["value"]
+    assert "op=set_text" in value and value in caplog.text
+    assert "ConnectionError" in caplog.text
+    for detail in ("private-key", "private-value", "redis://", "private-token"):
+        assert detail not in caplog.text and detail not in value
 
 
 def _occurrences() -> int:

@@ -6,19 +6,12 @@ score with no boost, routed parents grouped with their children, cut
 to the page. Nothing here changes `store.search` or its scoring; the MCP layer only shapes the rows
 this returns.
 
-What the caller sees is the discovery experiment's say (`search_experiment`, one setting):
-
-- `off`: the lexical page, nothing recorded.
-- `shadow` / `interleave`: the v1 judged page beside it, served by arm (`search_experiment.run`).
-- `v2`: the job-first answer, the engine behind /catalog/find (`catalog_find`: recall by job and
-  by meaning, one judge request, nine rules, every vendor of a fitting job), laid out for an agent
-  by `agent_page`. Two holdouts keep the pure lexical page and the pure v1 judged page, so v2 is
-  read against what it replaces. An agent's input always means something, so the judge's "not a
-  task" serves the lexical page under verdict `keyword` (`decide`'s `not_task`); a `none` for a
-  catalog gap is served as an empty page that says so, which is the answer that stops an agent
-  re-querying. The holdout that sees the lexical page still has v2 computed and recorded, so v2's
-  verdicts can be read against what that caller did with the lexical page (the counterfactual on
-  a false `none`).
+While `v2_on`, what the caller sees is the job-first answer, the engine behind /catalog/find
+(`catalog_find`: recall by job and by meaning, one judge request, nine rules, every vendor of a
+fitting job), laid out for an agent by `agent_page`; otherwise the lexical page, nothing recorded.
+An agent's input always means something, so the judge's "not a task" serves the lexical page under
+verdict `keyword` (`decide`'s `not_task`); a `none` for a catalog gap is served as an empty page
+that says so, which is the answer that stops an agent re-querying.
 
 Session discipline: the hub read and the per-caller judge cap each open, commit and close their own
 session before any judge request, so no connection is held while the judge thinks.
@@ -40,15 +33,14 @@ from . import catalog_find as find
 from .caller_keys import identity_key
 from . import daily_free
 from . import hub as hub_app
-from . import search_experiment
 from .discovery_events import new_search_id
 
 log = logging.getLogger("treg.search")
 
 Rows = list[tuple[dict, float]]
 Observed = Callable[[list[str]], Awaitable[dict[str, dict]]]
-# (caller key, team id, email) for the experiment's log - resolved only while the experiment is on
-Identify = Callable[[], Awaitable[tuple[str | None, int | None, str | None]]]
+# (team id, email) for the judge cap and the SearchLog row - resolved only while v2 runs
+Identify = Callable[[], Awaitable[tuple[int | None, str | None]]]
 
 RATE_NS = "catalog_search"
 RATE_WINDOW_S = 3600
@@ -83,13 +75,13 @@ class Page:
     hidden: dict[str, int]
     steering: bool                             # routed discovery on: parents lead their groups
     lexical_empty: bool = False                # the shipped ranker admitted nothing (the miss log's signal)
-    arm: str | None = None                     # the experiment's arm, when it ran
-    log: dict = field(default_factory=dict)    # the experiment's SearchLog fields, when it ran
+    log: dict = field(default_factory=dict)    # v2's SearchLog fields, when it ran
     verdict: str | None = None                 # v2's verdict when v2 answered (keyword: the lexical page under it)
     reason: str = ""                           # why a none is empty, or a keyword page served
     platform: str | None = None                # the platform the judge read the task as needing, when it did
     jobs: list[Job] = field(default_factory=list)
     search_id: str = field(default_factory=new_search_id)   # this answer's id, on its event and SearchLog row
+    found: find.Found | None = None            # v2's decided answer, when v2 ran to the end
 
     @property
     def judged(self) -> bool:
@@ -167,7 +159,7 @@ async def _judge_request(text: str, cat: catalog_store.Catalog, provider_display
     found = await find.judge_and_decide(text, r.cands, cat, provider_display,
                                         timeout_s=float(get_settings().typesafe_timeout_s), not_task=find.KEYWORD,
                                         focus=r.focus)
-    await find.lay_out(found, text, cat, keyword_rows=False)
+    await find.lay_out(found, text, cat, agent=True)
     served = serve(found, cat, limit, hub=[], steer=catalog_store.routed_discovery_on())
     return [(row["ep"], 0.0) for row in served[0]] if served else []
 
@@ -183,12 +175,12 @@ async def judged_request_matches(text: str, cat: catalog_store.Catalog, provider
     """A long request's matches as an agent's v2 search picks them: recall by job and meaning, one
     judge request on the search's budget, the page `serve` lays out, with no hub rows and no
     observed stats. Only for a text of REQUEST_JUDGE_WORDS words or more, only while the search
-    judge runs (`search_experiment` at `v2`), and only within the caller's judged-search cap
+    judge runs (`v2_on`), and only within the caller's judged-search cap
     (`_judge_cap` on `cap_key`, shared with search; its session is closed before the judge). The
     judging is bounded by the embedding's and the judge's timeouts together. Empty when it did not
     run or gave no rows (capped, abstained, timed out, failed, kept nothing); the caller then runs
     the word search. Never raises."""
-    if len(catalog_store.content_words(text)) < REQUEST_JUDGE_WORDS or search_experiment.mode() != "v2":
+    if len(catalog_store.content_words(text)) < REQUEST_JUDGE_WORDS or not v2_on():
         return []
     s = get_settings()
     try:
@@ -280,14 +272,18 @@ def _leads(row: dict, high: float) -> bool:
     return row.get("fit_from") == find.FIT_FROM_ENDPOINT and (row.get("p") or 0.0) >= high
 
 
+def _names_platform(found: find.Found) -> bool:
+    return found.name is not None and found.name.kind == "platform"
+
+
 def _groups(found: find.Found, cat: catalog_store.Catalog, hub: Rows, steer: bool) -> list[find.Group]:
     """The answer's groups as the page lays them out: inside a job the members the judge rated on
     their own at or over high lead, then the evidence order; a listed hub tool of a kept job joins
     at the end, no lexical gate; a routed parent, where the job has one and routed discovery is
-    on, leads a strong or closest job's group (a name page is what the name offers, and "let treg
-    choose" is not one of its rows)."""
+    on, leads its job's group. A provider's or product's name page is what that name offers, and
+    neither joins it: the caller already chose."""
     high = float(get_settings().search_judge_high)
-    task = found.verdict in (find.STRONG, find.CLOSEST)
+    task = found.verdict in (find.STRONG, find.CLOSEST) or _names_platform(found)
     out = [find.Group(g.capability, g.p, list(g.rows), g.providers, g.hidden) for g in found.groups]
     by_job = {g.capability: g for g in out if g.capability}
     if task:
@@ -320,22 +316,44 @@ def page_groups(limit: int) -> int:
     return max(1, limit // 2)
 
 
+def _kept(found: find.Found, groups: list[find.Group], limit: int) -> list[find.Group]:
+    """The groups a page of `limit` rows is dealt from: a strong or closest answer's best
+    `page_groups`; a provider's or product's name, all of them; a platform's name, its first
+    `page_groups` jobs, then more while they leave rows empty (many platforms sell most jobs through
+    one vendor), an uncatalogued endpoint only once the jobs have run out."""
+    n = page_groups(limit)
+    if not _names_platform(found):
+        return groups[:n] if found.verdict in (find.STRONG, find.CLOSEST) else groups
+    kept: list[find.Group] = []
+    rows = 0
+    for g in groups:
+        if rows >= limit and (len(kept) >= n or not g.capability):
+            break
+        kept.append(g)
+        rows += len(g.rows)
+    return kept
+
+
+def _catalogued(g: find.Group) -> bool:
+    return bool(g.capability or g.rows[0]["ep"].get("capability"))
+
+
 def agent_page(found: find.Found, cat: catalog_store.Catalog, limit: int, *, hub: Rows,
                steer: bool) -> tuple[list[dict], int, list[Job], dict[str, int]]:
-    """A v2 answer cut to an agent's page. A judged answer keeps its best `page_groups` jobs (a
-    name page every job of the name); their rows are picked round-robin (the first row of every
-    job, then the second, ...), so a page of eight holds four jobs as 2+2+2+2 rather than eight
-    vendors of the first, and laid out job by job, each job's rows contiguous, the way the CLI
-    and the routed copy read a page. Returns the rows, the count before the cut, the jobs on the
-    page, and per job (on its first row) the vendors left out."""
+    """A v2 answer cut to an agent's page. The rows of the groups `_kept` keeps are picked
+    round-robin (the first row of every job, then the second, ...), so a page of eight holds four
+    jobs as 2+2+2+2 rather than eight vendors of the first, and laid out job by job, each job's rows
+    contiguous, the way the CLI and the routed copy read a page; uncatalogued endpoints come after
+    every job, whatever their fit. Returns the rows, the count before
+    the cut, the jobs on the page, and per job (on its first row) the vendors left out."""
     groups = _groups(found, cat, hub, steer)
-    kept = groups[:page_groups(limit)] if found.verdict in (find.STRONG, find.CLOSEST) else groups
+    kept = _kept(found, groups, limit)
     slots = sorted((depth, gi) for gi, g in enumerate(kept) for depth in range(len(g.rows)))[:limit]
     taken = Counter(gi for _, gi in slots)
     rows: list[dict] = []
     jobs: list[Job] = []
     hidden: dict[str, int] = {}
-    for gi, g in enumerate(kept):
+    for gi, g in sorted(enumerate(kept), key=lambda t: not _catalogued(t[1])):
         take = g.rows[:taken[gi]]
         if not take:
             continue
@@ -371,114 +389,78 @@ async def _judge_cap(key: str, *, atomic: bool = False) -> bool:
 
 
 async def _v2(query: str, cat: catalog_store.Catalog, limit: int, *, page: Page, observed: Observed,
-              provider_display, hub: Rows, serve_it: bool) -> dict:
+              provider_display, hub: Rows) -> dict:
     """The job-first answer over the lexical `page`, which it turns into the page to serve (v2's
-    rows, or the lexical ones under verdict `keyword`); returns the answer's SearchLog fields.
-    `serve_it=False` judges and records only (the lexical holdout): no rows are laid out."""
+    rows, or the lexical ones under verdict `keyword`); returns the answer's SearchLog fields."""
     r = await find.recall_with_meaning(query, cat, provider_display)
     found = await find.judge_and_decide(query, r.cands, cat, provider_display,
                                         timeout_s=float(get_settings().typesafe_timeout_s), not_task=find.KEYWORD,
                                         focus=r.focus)
-    if serve_it:
-        seen: dict[str, dict] = {}
+    seen: dict[str, dict] = {}
 
-        async def evidence(ids: list[str]) -> dict[str, dict]:
-            # the routed parents of the jobs read, too: a parent leads its group on the page
-            rows = catalog_store.with_routed_parents([(cat.by_id[i], 0.0) for i in ids], cat)
-            st = await observed([ep["id"] for ep, _ in rows])
-            seen.update(st)
-            return st
-        await find.lay_out(found, query, cat, evidence=evidence, keyword_rows=False)
-        page.verdict, page.reason = found.verdict, found.reason
-        choice = (found.platform or {}).get("choice")
-        page.platform = choice if choice and choice != "none" else None
-        served = serve(found, cat, limit, hub=hub, steer=page.steering)
-        if served is not None:
-            rows, page.total, page.jobs, page.hidden = served
-            page.rows = [(row["ep"], 0.0) for row in rows]
-            page.stats = {**page.stats, **seen}
+    async def evidence(ids: list[str]) -> dict[str, dict]:
+        # the routed parents of the jobs read, too: a parent leads its group on the page
+        rows = catalog_store.with_routed_parents([(cat.by_id[i], 0.0) for i in ids], cat)
+        st = await observed([ep["id"] for ep, _ in rows])
+        seen.update(st)
+        return st
+    await find.lay_out(found, query, cat, evidence=evidence, agent=True)
+    page.verdict, page.reason = found.verdict, found.reason
+    choice = (found.platform or {}).get("choice")
+    page.platform = choice if choice and choice != "none" else None
+    served = serve(found, cat, limit, hub=hub, steer=page.steering)
+    if served is not None:
+        rows, page.total, page.jobs, page.hidden = served
+        page.rows = [(row["ep"], 0.0) for row in rows]
+        page.stats = {**page.stats, **seen}
+    page.found = found
     return find.log_fields_v2(found, r)
+
+
+def v2_on() -> bool:
+    """The job-first answer runs: `search_experiment` is `v2` and the judge has a key."""
+    s = get_settings()
+    return str(s.search_experiment).strip().lower() == "v2" and bool(s.typesafe_api_key)
 
 
 async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: str, caller: Caller,
                  observed: Observed, identify: Identify, provider_display=lambda s: s,
                  client_ip: str | None = None) -> Page:
-    """The page this caller sees, recorded. The lexical page first; while the experiment is on, the
-    judge reads a wider recall (v1) or the jobs (v2) and the arm decides what is shown - whatever
-    it does, the result is a page. The miss log: in v1 modes it is judged by the LEXICAL page (it
-    measures the shipped ranker's coverage, and a judged page that found something is the
-    experiment's result, not a reason to stop recording the gap); a served v2 answer files a miss
-    when it is a gap, or when it fell back to an empty lexical page."""
+    """The page this caller sees, recorded. The lexical page first; while v2 runs, the job-first
+    answer over it - whatever that does, the result is a page. A served v2 answer files a miss when
+    it is a gap, or when it fell back to an empty lexical page."""
     hub = await _hub_rows(query, cat, caller)
     page = await lexical(query, cat, limit, observed=observed, hub=hub)
     page.lexical_empty = not page.rows and bool(query.strip())
-    mode = search_experiment.mode()
-    if not query.strip() or mode == "off":
+    if not query.strip() or not v2_on():
         if page.lexical_empty:
             audit.record_search_miss(query=query.strip(), source=source)
         return page
 
-    key, org_id, email = await identify()
-    identity = identity_key(org_id, email)
-    arm_key = identity or key
-    arm = search_experiment.arm_for(arm_key)
-    lexical_ids, lexical_total = [ep["id"] for ep, _ in page.rows], page.total
-
+    org_id, email = await identify()
+    lexical_total = page.total
     # Unresolved callers are capped by address when available and share a fallback bucket
     # otherwise. Rotating an unrecognized token does not give a caller a fresh cap.
     unresolved = f"ip:{client_ip}" if client_ip and client_ip != "?" else UNRESOLVED
-    if mode == "v2" and not await _judge_cap(identity or unresolved):
-        # past the cap no judge runs for this caller this hour, whichever arm: the lexical page,
-        # recorded as such (a search is not metered; this is the bound on what one can spend)
-        page.arm = arm
-        if arm == search_experiment.ARM_V2:
-            page.verdict, page.reason = find.KEYWORD, RATE_LIMITED       # a holdout's page carries no verdict
-        page.log = dict(mode="v2", arm=arm, engine="v2", judge_error=RATE_LIMITED,
-                        verdict=find.verdict_label(find.KEYWORD, RATE_LIMITED), baseline_ids=lexical_ids,
-                        baseline_total=lexical_total, differs=False,
-                        shown=find.shown_rows([ep for ep, _ in page.rows], "baseline"))
-        audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
-                        search_id=page.search_id, **page.log)
-        if page.lexical_empty:
-            audit.record_search_miss(query=query.strip(), source=source, engine="v2",
-                                     reason=find.miss_reason(find.KEYWORD, RATE_LIMITED))
-        return page
-
-    if mode != "v2" or arm == search_experiment.ARM_JUDGED:
-        # v1: the experiment deals the arm and builds what it serves (in v2 mode: the holdout on
-        # the v1 judged page)
-        async def finish(rows: Rows) -> tuple[Rows, dict[str, dict]]:
-            st = await observed([ep["id"] for ep, _ in rows])
-            grouped, _ = _group(catalog_store.rerank(rows, st, cat), limit)
-            return grouped, st
-        exp = await search_experiment.run(query, cat, baseline=page.rows, baseline_total=page.total,
-                                          limit=limit, caller=arm_key, finish=finish)
-        page.stats = {**exp.stats, **page.stats}
-        page.rows, page.arm, page.log = exp.shown, exp.arm, exp.log
-        audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
-                        search_id=page.search_id, **page.log)
-        if page.lexical_empty:
-            audit.record_search_miss(query=query.strip(), source=source)
-        return page
-
-    # v2 mode: `v2` is served the answer; `baseline` keeps the lexical page and records the answer
-    serve_it = arm == search_experiment.ARM_V2
-    try:
-        fields = await _v2(query, cat, limit, page=page, observed=observed, provider_display=provider_display,
-                           hub=hub[0], serve_it=serve_it)
-    except Exception:
-        log.warning("v2 search failed; serving the lexical page", exc_info=True)
-        if serve_it:
-            page.verdict, page.reason = find.KEYWORD, "error"       # a holdout's page carries no verdict
-        fields = dict(engine="v2", judge_error="error", verdict=find.verdict_label(find.KEYWORD, "error"))
-    page.arm = arm
-    page.log = dict(mode="v2", arm=arm, baseline_ids=lexical_ids, baseline_total=lexical_total, differs=False,
-                    shown=find.shown_rows([ep for ep, _ in page.rows], find.row_owner(page.verdict or "")), **fields)
+    if not await _judge_cap(identity_key(org_id, email) or unresolved):
+        # past the cap no judge runs for this caller this hour: the lexical page, recorded as such
+        # (a search is not metered; this is the bound on what one can spend)
+        page.verdict, page.reason = find.KEYWORD, RATE_LIMITED
+        page.log = dict(engine="v2", judge_error=RATE_LIMITED, verdict=find.verdict_label(find.KEYWORD, RATE_LIMITED),
+                        baseline_total=lexical_total, shown=find.shown_rows([ep for ep, _ in page.rows], "baseline"))
+    else:
+        try:
+            fields = await _v2(query, cat, limit, page=page, observed=observed, provider_display=provider_display,
+                               hub=hub[0])
+        except Exception:
+            log.warning("v2 search failed; serving the lexical page", exc_info=True)
+            page.verdict, page.reason = find.KEYWORD, "error"
+            fields = dict(engine="v2", judge_error="error", verdict=find.verdict_label(find.KEYWORD, "error"))
+        page.log = dict(baseline_total=lexical_total, **fields,
+                        shown=find.shown_rows([ep for ep, _ in page.rows], find.row_owner(page.verdict or "")))
     audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
                         search_id=page.search_id, **page.log)
-    if serve_it and (page.verdict == find.NONE or (page.verdict == find.KEYWORD and page.lexical_empty)):
+    if page.verdict == find.NONE or (page.verdict == find.KEYWORD and page.lexical_empty):
         audit.record_search_miss(query=query.strip(), source=source, engine="v2",
                                  reason=find.miss_reason(page.verdict, page.reason))
-    elif not serve_it and page.lexical_empty:
-        audit.record_search_miss(query=query.strip(), source=source)
     return page

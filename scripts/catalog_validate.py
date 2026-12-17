@@ -66,9 +66,9 @@ import yaml
 from pydantic import ValidationError
 
 try:  # Running as a script puts `scripts/` on sys.path; importing in tests puts the repo root there.
-    from catalog_added import base_texts  # type: ignore[import-not-found]
+    from catalog_added import base_texts, id_today  # type: ignore[import-not-found]
 except ModuleNotFoundError:
-    from scripts.catalog_added import base_texts
+    from scripts.catalog_added import base_texts, id_today
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
@@ -81,7 +81,9 @@ from treg.domain.catalog.store import CONFIDENCES as _CONFIDENCES  # noqa: E402
 from treg.domain.catalog.store import EXAMPLE_MAX_BYTES  # noqa: E402
 from treg.domain.catalog.store import _effective_cost, effective_async_descriptor  # noqa: E402
 from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
+from treg.application.call.settle import _CREDIT_HEADERS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
+from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
 from treg.domain.catalog import params, schema, store  # noqa: E402
@@ -310,7 +312,8 @@ def _catalog_rows(texts) -> dict[str, tuple[dict, str]]:
 def compare_with_base(base: str) -> tuple[set[str], list[str]]:
     """The ids of the rows added or changed against `base`, wherever in the catalog they moved, and
     one line per row whose spelling (today's `cost` or v2) differs from its spelling on `base`."""
-    before = _catalog_rows(base_texts(base, CATALOG).values())
+    today = id_today(CATALOG)
+    before = {today(eid): row for eid, row in _catalog_rows(base_texts(base, CATALOG).values()).items()}
     after = _catalog_rows(p.read_text() for p in sorted(CATALOG.glob("*.yaml")))
     changed = {eid for eid, (ep, _) in after.items() if eid not in before or before[eid][0] != ep}
     respelt = [f"{eid}: written in the {before[eid][1]} spelling on {base}, now {spelt}"
@@ -1141,6 +1144,45 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                      f", and may have {' or '.join(optional)}")
 
 
+def check_result_links(rule: object, where: str, example: object, errors: list[str]) -> None:
+    """`result_links: {paths, read_with}` - the answer paths of a job's direct download links to its
+    result on the provider's own server, and the row that reads the same result through treg. Each
+    path must hold a string in the row's example answer, read the way the call path reads it."""
+    if (not isinstance(rule, dict) or set(rule) - {"read_with"} != {"paths"}
+            or not isinstance(rule.get("paths"), list) or not rule["paths"]
+            or not all(isinstance(path, str) and JSON_PATH.fullmatch(path) for path in rule["paths"])
+            or len(set(rule["paths"])) != len(rule["paths"])
+            or not isinstance(rule.get("read_with", ""), str)):
+        fail(errors, where, "result_links needs paths, a non-empty list of distinct dotted JSON paths, "
+                            "and may have read_with, a catalog id")
+        return
+    if not isinstance(example, str) or not (CATALOG / example).is_file():
+        fail(errors, where, "result_links needs an example_response that shows its links")
+        return
+    text = (CATALOG / example).read_text()
+    for path in rule["paths"]:
+        if not result_links.replace(text, [path], "")[1]:
+            fail(errors, where, f"result_links path '{path}' holds no text in the example answer")
+
+
+def result_link_errors(cat) -> list[str]:
+    """A row declaring `result_links` is a people_data row, and its `read_with` names a people_data
+    row of the same provider."""
+    errors = []
+    for row in cat.by_id.values():
+        rule = row.get("result_links")
+        if not isinstance(rule, dict):
+            continue
+        if not row.get("people_data"):
+            errors.append(f"{row['id']}: result_links is read only on a people_data row")
+        target = rule.get("read_with")
+        reader = cat.by_id.get(target) if target else None
+        if target and (reader is None or reader["provider"] != row["provider"] or not reader.get("people_data")):
+            errors.append(f"{row['id']}: result_links.read_with must name a people_data row of "
+                          f"{row['provider']}, not {target}")
+    return sorted(errors)
+
+
 def check_managed_resource(rule: object, where: str, input_schema: object,
                            errors: list[str]) -> None:
     """Validate long-lived shared-account resource lifecycle declarations."""
@@ -1218,16 +1260,32 @@ def _unit_rate(provider: str | None, unit: object) -> object:
 _CEILING_PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
-def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str) -> None:
-    """A caller ceiling forwarded upstream: query name, USD, and nothing else.
+def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str,
+                        cost: dict | None = None, input_schema: object = None) -> None:
+    """A call's ceiling forwarded upstream. A file header declares the caller's ceiling as a USD
+    query pair and nothing else. A row (`cost`) may also place it in the JSON body, state it in the
+    provider's credits and fill it with the call's hold (`value: hold`).
 
     `in: header` is refused so a declaration the relay cannot honour is not silently ignored.
     """
-    if (not isinstance(rule, dict) or set(rule) != {"in", "name", "unit"}
-            or rule.get("in") != "query" or rule.get("unit") != "usd"
+    row = cost is not None
+    shape = "{in: query | body, name: <identifier>, unit: usd | credit, value: hold?}" if row \
+        else "{in: query, name: <identifier>, unit: usd}"
+    if (not isinstance(rule, dict) or not {"in", "name", "unit"} <= set(rule) <= {"in", "name", "unit", "value"}
+            or rule.get("in") not in (("query", "body") if row else ("query",))
+            or rule.get("unit") not in (("usd", "credit") if row else ("usd",))
+            or ("value" in rule and (not row or rule["value"] != "hold"))
             or not isinstance(rule.get("name"), str)
             or not _CEILING_PARAM_NAME.fullmatch(rule["name"])):
-        fail(errors, where, f"{prefix} must be {{in: query, name: <identifier>, unit: usd}}")
+        fail(errors, where, f"{prefix} must be {shape}")
+        return
+    if rule["unit"] == "credit" and cost.get("currency") != "credit":
+        fail(errors, where, f"{prefix} unit credit needs a cost priced in credits")
+    if rule["in"] == "body":
+        spec = input_schema if isinstance(input_schema, dict) else {}
+        body = spec.get("body") if isinstance(spec.get("body"), dict) else {}
+        if spec.get("bodyType") != "json" or rule["name"] not in body:
+            fail(errors, where, f"{prefix} in: body needs a JSON body that declares {rule['name']}")
 
 
 _CLIENT_HEADER_NAME = re.compile(r"x-[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -1310,7 +1368,8 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
     if "reserve" in cost:
         check_cost_reserve(cost, input_schema, where, errors)
     if "ceiling_param" in cost:
-        check_ceiling_param(cost.get("ceiling_param"), where, errors, prefix="cost.ceiling_param")
+        check_ceiling_param(cost.get("ceiling_param"), where, errors, prefix="cost.ceiling_param",
+                            cost=cost, input_schema=input_schema)
     if "call_fee" in cost:
         fee = cost["call_fee"]
         if (provider != "apify" or cost.get("type") != "per_result"
@@ -1384,7 +1443,7 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
             # the reserve, the reply's `usage.path` the charge (sync body or async terminal document).
             check_cost_fallback(cost, "cost.settle 'usage'", where, errors)
         check_usage_block(cost, settle, where, errors, provider)
-    check_cost_worst_case(cost, where, errors, warnings)
+    check_cost_worst_case(cost, where, errors, warnings, charge_header=provider in _CREDIT_HEADERS)
     modifiers = cost.get("modifiers")
     if modifiers is not None:
         if not isinstance(modifiers, dict) or not modifiers:
@@ -1460,18 +1519,21 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
         check_fresh(day, "cost.checked", where, warnings)
 
 
-def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str]) -> None:
+def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str],
+                          *, charge_header: bool = False) -> None:
     """`cost.worst_case` raises the hold of a row whose provider-reported figure settles the call
-    (`settle: usage`, `reported_charge`) to the most one call can cost; without it the hold is the
-    estimate, and calls in flight together may settle above what the team holds."""
+    (`settle: usage`, `reported_charge`, or a provider whose charge rides a response header:
+    `charge_header`) to the most one call can cost; without it the hold is the estimate, and calls
+    in flight together may settle above what the team holds."""
     settle, worst = cost.get("settle"), cost.get("worst_case")
     if worst is None:
         if settle == "usage" and cost.get("type") != "free":
             warnings.append(f"{where}: settle: usage without cost.worst_case holds only the estimate; "
                             "declare the most one call can cost")
         return
-    if settle != "usage" and "reported_charge" not in cost:
-        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge")
+    if settle != "usage" and "reported_charge" not in cost and not charge_header:
+        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge, "
+                            "or on a provider whose charge rides a response header")
         return
     if not _finite_number(worst) or worst <= 0:
         fail(errors, where, "cost.worst_case must be a positive number in the cost's currency")
@@ -1587,6 +1649,28 @@ def check_aliases(errors: list[str], warnings: list[str]) -> None:
                 warnings.append(f"{where}: alias {v!r} occurs nowhere in the catalog — dead weight")
 
 
+def check_ids(rows: dict[str, dict], aliases: dict[str, str], errors: list[str]) -> None:
+    """An alias is its own name for one tool of the same provider, and no tool takes a new id with
+    the old `.x.` tier marker: the second segment `x` is the platform X."""
+    for alias, endpoint_id in aliases.items():
+        where = f"id_aliases.yaml {alias}"
+        if alias in rows:
+            fail(errors, where, "is already a tool's id")
+        if endpoint_id not in rows:
+            fail(errors, where, f"names no tool: {endpoint_id}")
+        if alias.partition(".")[0] != endpoint_id.partition(".")[0]:
+            fail(errors, where, f"names another provider's tool: {endpoint_id}")
+        if ":" in alias:
+            fail(errors, where, "must not contain ':', which starts a call variant")
+    kept = set(aliases.values())
+    for eid, row in rows.items():
+        capability = str(row.get("capability") or "")
+        names_x = capability.startswith("x.") and eid.partition(".")[2].startswith(capability)
+        if eid.split(".")[1:2] == ["x"] and not names_x and eid not in kept:
+            fail(errors, eid, "new ids carry no `.x.` tier marker; write "
+                              f"'{eid.replace('.x.', '.', 1)}'")
+
+
 def _description_key(description: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(description or "").lower()).split())
 
@@ -1639,6 +1723,7 @@ PERSON_LIST_KEYS = frozenset({"people", "persons", "contacts", "employees", "lea
 ANSWER_PEOPLE_EXCEPTIONS = {
     "hunter.account.usage": "the caller's own account holder, not a third party",
     "scrapecreators.x.v1-google-search": "a web search: a result may link a LinkedIn profile, the tool looks up no person",
+    "apify.capterra.product.reviews": "software reviews: the reviewer object's verifiedLinkedIn is a yes/no badge, not a contact",
 }
 
 
@@ -1772,6 +1857,26 @@ def routed_people_data_errors(cat) -> list[str]:
     return errors
 
 
+def people_job_errors(cat) -> list[str]:
+    """An async people_data row's poll and result rows read the same person's result, so they are
+    people_data too; and a people_data row is never relayed from disk (`spooled_response`), where its
+    answer cannot be checked against the people opt-out list."""
+    errors = []
+    for row in cat.by_id.values():
+        if not row.get("people_data"):
+            continue
+        if row.get("spooled_response"):
+            errors.append(f"{row['id']}: a people_data row cannot declare spooled_response")
+        descriptor = row.get("async") or {}
+        for role, target in (("poll", (descriptor.get("poll") or {}).get("endpoint")),
+                             ("result fetch", (descriptor.get("result") or {}).get("fetch"))):
+            reader = cat.by_id.get(target) if target else None
+            if reader is not None and not reader.get("people_data"):
+                errors.append(f"{target}: the {role} row of people_data row {row['id']} must be "
+                              "people_data: true")
+    return sorted(set(errors))
+
+
 def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, dict]],
                                 errors: list[str], warnings: list[str]) -> None:
     """Keep `proposed_capabilities` a staging area, not a second taxonomy.
@@ -1828,8 +1933,9 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
     if tier == "core" and ep.get("price") is None:
         fail(errors, where, "a core row needs a price")
     if ep.get("ceiling_param") is not None:
-        fail(errors, where, "ceiling_param is read from the file header until the row key replaces "
-                            "it there (non-negotiable 4); declare it in the header")
+        rule = {k: v for k, v in ep["ceiling_param"].items() if v is not None}
+        check_ceiling_param(rule, where, errors, prefix="ceiling_param",
+                            cost=ep.get("price") or {}, input_schema=ep.get("input"))
     if (adapters.get(ep.get("id")) or {}).get("miss"):
         fail(errors, where, "a v2 row's miss is its own `miss` rule: remove the adapter's miss "
                             "from adapters.yaml")
@@ -2008,7 +2114,8 @@ def main(argv: list[str]) -> int:
 
     only = set(args.services)
     all_files = sorted(p for p in CATALOG.glob("*.yaml")
-                       if p.name not in ("capabilities.yaml", "fx.yaml", "aliases.yaml", "contracts.yaml", "adapters.yaml"))
+                       if p.name not in ("capabilities.yaml", "fx.yaml", "aliases.yaml", "contracts.yaml", "adapters.yaml",
+                                         "id_aliases.yaml"))
     # Successors can appear later in the same file or in another provider. Build the reference map
     # before validating any row; a one-pass lookup would make validity depend on filename order.
     # Every file and row goes through the strict models the loader uses (catalog schema v2); the
@@ -2037,6 +2144,9 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
+    id_aliases = CATALOG / "id_aliases.yaml"
+    check_ids(endpoint_index, (schema.read_yaml(id_aliases) or {}).get("aliases") or {}
+              if id_aliases.is_file() else {}, errors)
     try:
         loaded = store.load(directory=CATALOG)
     except (ValueError, schema.CatalogSchemaError) as exc:
@@ -2251,6 +2361,8 @@ def main(argv: list[str]) -> int:
                 check_resource_ownership(ep["resource_ownership"], where, inp, errors)
             if ep.get("managed_resource") is not None:
                 check_managed_resource(ep["managed_resource"], where, inp, errors)
+            if ep.get("result_links") is not None:
+                check_result_links(ep["result_links"], where, ep.get("example_response"), errors)
             if "spooled_response" in ep:
                 check_spooled_response(ep, effective_async, where, errors, v2=not legacy)
             if ep.get("example_response"):
@@ -2313,6 +2425,8 @@ def main(argv: list[str]) -> int:
         errors += violations.audit(uses, docs, hits)
         if loaded is not None:
             errors += routed_people_data_errors(loaded)
+            errors += people_job_errors(loaded)
+            errors += result_link_errors(loaded)
             errors += stale_answer_exceptions(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)

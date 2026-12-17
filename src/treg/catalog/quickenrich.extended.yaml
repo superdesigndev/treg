@@ -5,7 +5,7 @@ source:
   spec_urls:
   - https://app.quickenrich.io/docs
 endpoints:
-- id: quickenrich.x.country-codes
+- id: quickenrich.country-codes
   tier: extended
   platform: companies
   kind: utility
@@ -32,8 +32,8 @@ endpoints:
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
-  example_response: examples/quickenrich.x.country-codes.json
-- id: quickenrich.x.industries
+  example_response: examples/quickenrich.country-codes.json
+- id: quickenrich.industries
   tier: extended
   platform: companies
   kind: utility
@@ -60,8 +60,8 @@ endpoints:
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
-  example_response: examples/quickenrich.x.industries.json
-- id: quickenrich.x.employee-ranges
+  example_response: examples/quickenrich.industries.json
+- id: quickenrich.employee-ranges
   tier: extended
   platform: companies
   kind: utility
@@ -88,8 +88,8 @@ endpoints:
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
-  example_response: examples/quickenrich.x.employee-ranges.json
-- id: quickenrich.x.revenue-ranges
+  example_response: examples/quickenrich.employee-ranges.json
+- id: quickenrich.revenue-ranges
   tier: extended
   platform: companies
   kind: utility
@@ -116,8 +116,8 @@ endpoints:
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
-  example_response: examples/quickenrich.x.revenue-ranges.json
-- id: quickenrich.x.company-services
+  example_response: examples/quickenrich.revenue-ranges.json
+- id: quickenrich.company-services
   tier: extended
   platform: companies
   kind: utility
@@ -149,4 +149,4 @@ endpoints:
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
-  example_response: examples/quickenrich.x.company-services.json
+  example_response: examples/quickenrich.company-services.json

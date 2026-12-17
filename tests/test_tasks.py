@@ -863,7 +863,7 @@ async def test_team_mcp_task_status_poll_failures(clients, monkeypatch, replicat
 
 
 @pytest.mark.parametrize("status,error,hint", [
-    (402, "insufficient_balance", "the team's prepaid balance"),
+    (402, "insufficient_balance", "Do not retry paid catalog calls"),
     (403, "funds_required", "treg won't pay for this call on this team"),
     (403, "own_key_required", "treg won't pay for this call on this team"),
 ])

@@ -58,7 +58,7 @@ from ..config import get_settings
 from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
 from ..infra.db import session_maker
-from ..domain.identity.access import Caller, _role_at_least
+from ..domain.identity.access import Caller, role_at_least
 from .call import allowance as call_allowance
 from . import affiliate_bonus, affiliates, enterprise_sso
 
@@ -2888,7 +2888,7 @@ async def cleanup_canceled_workos(org_id: int) -> dict:
 async def balance_of(db: AsyncSession, caller: Caller, *, limit: int = 20, offset: int = 0) -> dict:
     """The caller's team's prepaid balance, as `GET /orgs/{id}/balance` answers it: the funding
     detail (credit blocks and ledger) only for admin+."""
-    detailed = _role_at_least(caller.role, "admin")
+    detailed = role_at_least(caller.role, "admin")
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
     balance = await call_allowance.spendable(db, caller.org_id)

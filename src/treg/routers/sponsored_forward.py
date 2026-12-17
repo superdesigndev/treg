@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import hmac
 import logging
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 from fastapi.responses import JSONResponse
@@ -83,25 +83,15 @@ class Refused(Exception):
         return headers
 
 
-def sponsored_endpoint(rest: str) -> str | None:
-    """The endpoint a `/call/<rest>` names when `rest` asks for the sponsored variant; None when it
-    names no variant. Raises `Refused` for a variant this deployment does not serve."""
-    try:
-        endpoint_id, variant = call_variant.split(rest)
-    except call_variant.UnknownVariant:
-        raise Refused(400, "unknown_call_variant", call_variant.unknown(rest), rest) from None
-    if variant is None:
-        return None
+async def forward(app, method: str, endpoint_id: str, query: bytes,
+                  headers: list[tuple[bytes, bytes]], body, origin: Origin) -> httpx.Response:
+    """Forward one sponsored call on `app`'s forward client and return its answer, streaming: the
+    caller closes it. `headers`
+    are the request's own, and `origin` the client's address and ASN as this service saw them.
+    Raises `Refused` when this deployment forwards no sponsored call, or the forward failed or was
+    refused as a forward."""
     if not daily_free.forwards():
         raise Refused(400, "sponsored_not_offered", policy.SPONSOR_NOT_OFFERED.message, endpoint_id)
-    return endpoint_id
-
-
-async def forward(http: httpx.AsyncClient, method: str, endpoint_id: str, query: bytes,
-               headers: list[tuple[bytes, bytes]], body, origin: Origin) -> httpx.Response:
-    """Forward one sponsored call and return its answer, streaming: the caller closes it. `headers`
-    are the request's own, and `origin` the client's address and ASN as this service saw them.
-    Raises `Refused` when the forward failed or was refused as a forward."""
     edge = {name.encode("latin-1") for name in client_ip.edge_headers()}
     sent = [(name, value) for name, value in headers if name.lower() not in _NOT_SENT_ON and name.lower() not in edge]
     sent += [(FORWARD_HEADER.encode(), get_settings().sponsored_forward_token.encode()),
@@ -111,6 +101,7 @@ async def forward(http: httpx.AsyncClient, method: str, endpoint_id: str, query:
     if query:
         url = f"{url}?{_ascii(query)}"
     try:
+        http: httpx.AsyncClient = app.state.sponsored_forward
         answer = await http.send(http.build_request(method, url, headers=sent, content=body), stream=True)
     except _ClientGone:
         raise
@@ -163,13 +154,28 @@ class SponsoredForwardMiddleware:
         raw_rest = raw_path[len(_PREFIX_BYTES):]
         if b":" not in raw_rest and b"%3" not in raw_rest:
             return await self.app(scope, receive, send)
+        rest = _ascii(raw_rest)
         try:
-            endpoint_id = sponsored_endpoint(_ascii(raw_rest))
-        except Refused as refused:
-            return await _refuse(scope, receive, send, refused)
-        if endpoint_id is None:
+            endpoint_id, variant = call_variant.split(rest)
+        except call_variant.UnknownVariant:
+            return await _refuse(scope, receive, send,
+                                 Refused(400, "unknown_call_variant", call_variant.unknown(rest), rest))
+        if variant is None:
             return await self.app(scope, receive, send)
+        if daily_free.as_route(unquote(endpoint_id), variant):
+            return await self._route(scope, receive, send, endpoint_id, variant, rest)
         await _forward(scope, receive, send, endpoint_id)
+
+    async def _route(self, scope, receive, send, endpoint_id: str, variant: str, rest: str):
+        """A variant that stays on the paid path: the endpoint id alone, and `X-Treg-Route`."""
+        name = call_variant.ROUTE_HEADER.encode()
+        sent = [value.decode("latin-1") for key, value in scope["headers"] if key.lower() == name]
+        if conflict := next((c for v in sent if (c := call_variant.route_conflict(v, variant))), None):
+            return await _refuse(scope, receive, send, Refused(400, "route_variant_conflict", conflict, rest))
+        headers = [(k, v) for k, v in scope["headers"] if k.lower() != name] + [(name, variant.encode())]
+        return await self.app({**scope, "path": PREFIX + unquote(endpoint_id),
+                               "raw_path": _PREFIX_BYTES + endpoint_id.encode(), "headers": headers},
+                              receive, send)
 
 
 async def _forward(scope, receive, send, endpoint_id: str) -> None:
@@ -177,7 +183,7 @@ async def _forward(scope, receive, send, endpoint_id: str) -> None:
     has_body = any(name.lower() in (b"content-length", b"transfer-encoding") for name, _ in scope["headers"])
     try:
         answer = await forward(
-            scope["app"].state.sponsored_forward, scope["method"], endpoint_id, scope.get("query_string") or b"",
+            scope["app"], scope["method"], endpoint_id, scope.get("query_string") or b"",
             list(scope["headers"]), _body(receive) if has_body else None,
             Origin(ip=client_ip.of(request), asn=client_ip.asn_of(request.headers)))
     except _ClientGone:

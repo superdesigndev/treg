@@ -17,8 +17,8 @@ async def test_optional_operations_keep_short_deadlines_and_propagate_cancellati
     monkeypatch, operation, cancel,
 ):
     entered, stopped = asyncio.Event(), asyncio.Event()
-    faults = []
-    monkeypatch.setattr(kv, '_note_fault', faults.append)
+    faults = MagicMock()
+    monkeypatch.setattr(kv, '_note_fault', faults)
 
     async def blocked():
         entered.set()
@@ -40,11 +40,14 @@ async def test_optional_operations_keep_short_deadlines_and_propagate_cancellati
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await task
-            assert not faults
+            faults.assert_not_called()
         else:
             assert await task is False
             assert 0.15 <= time.monotonic() - started < 0.6
-            assert len(faults) == 1 and isinstance(faults[0], TimeoutError)
+            faults.assert_called_once()
+            assert isinstance(faults.call_args.args[0], TimeoutError)
+            assert faults.call_args.kwargs['op'] == ('use' if operation == 'take' else 'ping')
+            assert faults.call_args.kwargs['timeout_s'] == kv._OPTIONAL_TIMEOUT_S
         assert stopped.is_set()
         if operation == 'take':
             pipe.__aexit__.assert_awaited_once()

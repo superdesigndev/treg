@@ -14,7 +14,7 @@ from .schema.v2 import is_v2
 STRICT_ENDPOINTS = frozenset({
     "leadsforge.people.email.find",
     "findymail.search.name",
-    "leadmagic.x.employee-finder",
+    "leadmagic.employee-finder",
     "seranking.google.keywords.volume",
 })
 
@@ -185,7 +185,11 @@ def judged_outcome(endpoint_id: str, status: int, body: bytes) -> str | None:
 
 def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = False) -> Result:
     """`terminal`: the body is an async task's terminal poll answer, which the row's `expect`
-    (a rule about the submission) does not describe."""
+    (a rule about the submission) does not describe. `endpoint_id` may be a stored row's, so a
+    tool's former id is judged by the rules written for the tool."""
+    from .store import load
+
+    endpoint_id = load().id_of(endpoint_id)
     if not 200 <= status < 300:
         # A declared miss is an answer ("nobody has it"), not a failure: without this every miss
         # of a provider that errors its misses stayed undecided, and its hit rate read 100%.
@@ -198,8 +202,6 @@ def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = Fal
         doc = json.loads(body)
     except (ValueError, RecursionError):
         return Result("unknown", "invalid_json")
-    from .store import load
-
     endpoint = load().by_id.get(endpoint_id) or {}
     if is_v2(endpoint):
         return _judged(endpoint, status, body, doc)
@@ -210,15 +212,12 @@ def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = Fal
     if isinstance(doc, dict) and (doc.get("error") or doc.get("errors")):
         empty = False
         if endpoint_id not in STRICT_ENDPOINTS:
-            from .store import load
             try:
                 empty = bool(load().adapters[endpoint_id].is_miss(doc))
             except Exception:  # noqa: BLE001 - a predicate failure is no verdict
                 empty = False
         return Result("error", "provider_error", empty=empty)
     if endpoint_id not in STRICT_ENDPOINTS:
-        from .store import load
-
         if not isinstance(doc, (dict, list)):
             return Result("unknown", "invalid_shape")
         try:

@@ -47,6 +47,7 @@ present a per-org token directly.
 | Command | Options | What it does |
 |---|---|---|
 | `treg` | `--json` | no arguments: the registry, your account, the active team and role, its balance, its own tools, and the next commands to run (`help[]`). Every line is best-effort and it always exits 0 |
+| `treg` | `--skill` · `--json` | binary CLI only. Print treg's current skill, the guide for agents, without installing it |
 | `treg config` | `--base-url URL` | show or set the endpoint (prints base URL, email, active org, logged-in) — use `treg org ls` for the full org list |
 | `treg login` | _(none)_ | GitHub browser sign-in (register-or-login), stores one identity token |
 | `treg login` | `--email EMAIL` | email one-time-code sign-in (register-or-login); prompts for the code. A server that requires a browser check finishes the sign-in in the browser instead |
@@ -359,9 +360,9 @@ kept. With `X-Treg-Route-Waterfall: 0`, or on a routed tool without deciding ver
 header is refused (422, unbilled).
 
 `X-Treg-Route-Complete: 1` keeps looking past a thin hit: one missing a field the contract lists as
-`complete`, or under half the output when it lists none. `treg catalog get <routed id>` shows both
-bars: `stops_at` is the answer a call ends on without the header, `complete` the fields it waits for
-with it. The fullest answer so far is kept if nothing fuller turns up; adapters that cannot map a
+`complete`, or under half the output when it lists none. Without the header a
+call ends on any answer but the one `not_found_when` in `treg catalog get <routed id>` describes;
+`routing.contract.complete` in its `--json` lists the fields the header waits for. The fullest answer so far is kept if nothing fuller turns up; adapters that cannot map a
 complete answer are asked last. It only runs with the waterfall on (`X-Treg-Route-Waterfall: 0`
 makes the header a no-op).
 
