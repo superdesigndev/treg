@@ -4292,7 +4292,7 @@ def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_s
                           query_pairs: list[tuple[str, str]], body: dict | list | None,
                           *, max_cost_usd: float | None) -> None:
     routed_ep = cat.by_id.get(out["routed_tool"])
-    endpoint_id = out["endpoint_id"]
+    endpoint_id = (cat.by_id.get(out["endpoint_id"]) or {}).get("id")
     if (not routed_ep or routed_ep.get("kind") != "routed"
             or endpoint_id not in routed_ep.get("routed_children", ())
             or not (contract := cat.contracts.get(routed_ep["capability"]))

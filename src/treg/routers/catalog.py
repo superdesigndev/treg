@@ -947,6 +947,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         # Out of search while paused, but a held id is told why instead of "unknown endpoint".
         raise HTTPException(status_code=503, detail=oauth_providers.paused_detail(
             ep["provider"], endpoint_id))
+    endpoint_id = ep["id"]
     view = (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat, detail=True)
             | catalog_store.endpoint_context(ep, cat))
     if ep.get("team_label") or ep.get("caller_email"):
@@ -1250,7 +1251,7 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
                                               base_url=get_settings().public_url, arms=arms,
                                               routed_costs=await _routed_costs(request, arms, routed))
-    if endpoint_id != e["id"] and "daily_free" not in e:
+    if call_variant.read(endpoint_id)[1] and "daily_free" not in e:
         ep = catalog_store.load().by_id[e["id"]]
         help_lines.insert(0, daily_free.zero_price_hint(ep) if daily_free.priced_at_zero(ep)
                           else daily_free.not_offered_hint(e["id"]))

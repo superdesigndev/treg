@@ -37,6 +37,7 @@ FX_FILE = "fx.yaml"
 ALIASES_FILE = "aliases.yaml"
 CONTRACTS_FILE = "contracts.yaml"   # capability contracts (routing)
 ADAPTERS_FILE = "adapters.yaml"     # per-endpoint adapters (routing)
+ID_ALIASES_FILE = "id_aliases.yaml"  # another id a tool answers to -> its id
 
 # What an endpoint IS, so the marketplace can browse the useful surface and tuck the plumbing away:
 #   data    — fetch/scrape/enrich a resource (the DEFAULT when `kind:` is absent).
@@ -79,6 +80,26 @@ def paused(ep: dict) -> bool:
 # machine-computable and provenanced. `account`-kind routes are the provider's own bookkeeping —
 # never worth spending on — and `own_account` scope needs the caller's own credential by definition.
 PLATFORM_INELIGIBLE_KINDS = frozenset({"account"})
+
+
+class EndpointIndex(dict):
+    """Endpoint rows by id. A lookup also finds a row by any alias of its id; iterating yields each
+    row once, under its own id. The id to record, price or limit by is the row's `id`, never the
+    text that found it."""
+
+    def __init__(self, rows: dict[str, dict], aliases: dict[str, str]):
+        super().__init__(rows)
+        self._aliases = aliases
+
+    def __missing__(self, key: str) -> dict:
+        return super().__getitem__(self._aliases[key])
+
+    def __contains__(self, key: object) -> bool:
+        return super().__contains__(key) or key in self._aliases
+
+    def get(self, key, default=None):
+        row = super().get(key)
+        return row if row is not None else super().get(self._aliases.get(key), default)
 
 
 @dataclass(frozen=True)
@@ -523,7 +544,7 @@ def _parse(directory: Path) -> Catalog:
     # provider's core operations from the long tail across two files). Reading the core file first
     # makes it authoritative: its header facts and its endpoint ids win over the extended file's.
     docs = [schema.read_endpoint_file(path) for path in sorted(directory.glob("*.yaml"), key=_core_first)
-            if path.name not in (CAPABILITIES_FILE, FX_FILE, ALIASES_FILE, CONTRACTS_FILE, ADAPTERS_FILE)]
+            if path.name not in (CAPABILITIES_FILE, FX_FILE, ALIASES_FILE, CONTRACTS_FILE, ADAPTERS_FILE, ID_ALIASES_FILE)]
     defaults = schema.provider_defaults(docs)
     files = [(d.path, d.raw) for d in docs]
     doc_tier = {d.path: d.tier for d in docs}
@@ -642,6 +663,7 @@ def _parse(directory: Path) -> Catalog:
     # Routing: contracts + adapters, each adapter verified against its endpoint's fixtures, then one
     # GENERATED `treg.<capability>` row per capability with ≥ 2 verified children (routing/synthetic).
     contracts, adapters = _load_routing(directory, by_id)
+    by_id = EndpointIndex(by_id, _read_id_aliases(directory, by_id))
     aliases = {
         str(k).lower(): [str(v).lower() for v in (vals if isinstance(vals, list) else [vals])]
         for k, vals in (_read_yaml(directory / ALIASES_FILE).get("aliases") or {}).items()
@@ -693,6 +715,16 @@ def _parse(directory: Path) -> Catalog:
             by_id[row["id"]] = row
             endpoints.append(row)
     return cat
+
+
+def _read_id_aliases(directory: Path, by_id: dict[str, dict]) -> dict[str, str]:
+    aliases = _read_yaml(directory / ID_ALIASES_FILE).get("aliases") or {}
+    for alias, endpoint_id in aliases.items():
+        if alias in by_id:
+            raise schema.CatalogSchemaError(f"{ID_ALIASES_FILE}: {alias} is already a tool's id")
+        if endpoint_id not in by_id:
+            raise schema.CatalogSchemaError(f"{ID_ALIASES_FILE}: {alias} names no tool: {endpoint_id}")
+    return aliases
 
 
 def _people_data_map(value: object, where: str) -> dict[str, bool]:
@@ -1304,10 +1336,8 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
 
     An id is not free text: an agent that has one and is told only "no endpoint 'x'" has hit a dead
     end mid-plan, and the usual next move is to invent another id and fail again. Almost every real
-    miss is one of three shapes — a dropped tier segment (`lusha.companies-signals` for
-    `lusha.x.companies-signals`, which is what a model does when it relays an id through a summary),
-    a singular/plural slip, or a stale id we retired — and all three are one comparison away from
-    the right answer.
+    miss is a singular/plural slip (`lusha.company-signals` for `lusha.x.companies-signals`) or a
+    stale id we retired, and both are one comparison away from the right answer.
 
     Deliberately cheap and predictable, in this order: same provider and the same remaining segments
     ignoring the tier marker, then a shared-token overlap ranked by how much of the id matched. No
