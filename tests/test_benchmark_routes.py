@@ -52,6 +52,12 @@ async def test_board_numbers_match_data():
     assert "55.7" in html and "$0.0086" in html and "1,331" in html
 
 
+def test_answer_cells_follow_legend_order():
+    grid = ET.fromstring(route._cells(72, 12, "score-grid"))
+    assert [cell.get("class") for cell in grid] == ["r"] * 72 + ["w"] * 12 + [""] * 16
+    assert grid.get("aria-label") == "72 right, 12 wrong, 16 no answer, out of 100"
+
+
 async def test_input_switch():
     html = (await _get("/benchmark/phone?input=name-company-domain")).text
     assert re.search(r'aria-current="true"[^>]*>Name \+ company domain<', html)

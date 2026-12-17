@@ -210,6 +210,94 @@
     podiums.forEach(podium => reveal.observe(podium));
   }
 
+  const scorecard = document.querySelector('.scorecard');
+  if (scorecard) {
+    const grid = scorecard.querySelector('.score-grid');
+    const keys = [...scorecard.querySelectorAll('.score-key button')];
+    const note = scorecard.querySelector('.score-total p');
+    const caption = note.textContent;
+    const replay = scorecard.querySelector('.replay');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const ease = getComputedStyle(scorecard).getPropertyValue('--ease-out').trim();
+    let pinned;
+    let effects = [];
+    grid.removeAttribute('title');
+
+    function finish() {
+      observer.disconnect();
+      scorecard.classList.remove('pending');
+      effects.forEach(effect => effect.cancel());
+      effects = [];
+    }
+    function highlight(key) {
+      if (key) finish();
+      scorecard.dataset.highlight = key?.dataset.grade || '';
+      note.textContent = key?.dataset.rule || caption;
+      keys.forEach(button => {
+        button.classList.toggle('lit', button === key);
+        button.setAttribute('aria-pressed', String(button === pinned));
+      });
+    }
+    function score() {
+      finish();
+      pinned = null;
+      highlight(null);
+      if (reduced.matches) return;
+      function reveal(node, delay, duration, start) {
+        effects.push(node.animate([start, { opacity: 1, transform: 'none' }],
+          { delay, duration, easing: ease, fill: 'backwards' }));
+      }
+      [...grid.children].forEach((cell, i) => {
+        const delay = Math.floor(i / 10) * 70 + (i % 10) * 15;
+        reveal(cell, delay, 220, { opacity: .08, transform: 'translateY(2px) scale(.7)' });
+      });
+      keys.forEach((key, i) => reveal(key.querySelector('b'), 500 + i * 90, 230,
+        { opacity: 0, transform: 'translateY(5px)' }));
+      reveal(scorecard.querySelector('.equation'), 760, 240, { opacity: 0, transform: 'translateY(4px)' });
+      reveal(scorecard.querySelector('.equation strong'), 880, 260,
+        { opacity: 0, transform: 'scale(.85)' });
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio >= .4) score();
+    }, { threshold: .4 });
+    if (!reduced.matches) {
+      scorecard.classList.add('pending');
+      observer.observe(scorecard);
+    }
+    replay.hidden = reduced.matches;
+    replay.addEventListener('click', score);
+    reduced.addEventListener('change', () => {
+      replay.hidden = reduced.matches;
+      if (reduced.matches) finish();
+    });
+    keys.forEach(key => {
+      key.disabled = false;
+      key.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') highlight(key);
+      });
+      key.addEventListener('pointerleave', () => highlight(pinned));
+      key.addEventListener('focus', () => {
+        if (key.matches(':focus-visible')) highlight(key);
+      });
+      key.addEventListener('click', () => {
+        pinned = pinned === key ? null : key;
+        highlight(pinned);
+      });
+    });
+    scorecard.addEventListener('focusout', event => {
+      if (!scorecard.contains(event.relatedTarget)) {
+        pinned = null;
+        highlight(null);
+      }
+    });
+    scorecard.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        pinned = null;
+        highlight(null);
+      }
+    });
+  }
+
   const jump = document.querySelector('.jump');
   const finder = document.querySelector('.finder');
   const list = finder?.querySelector('#vendors');

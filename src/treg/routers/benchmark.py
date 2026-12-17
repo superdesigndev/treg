@@ -73,8 +73,9 @@ def _logo(vendor: str, cls: str = "lg") -> str:
 
 def _cells(right: float | None, wrong: float | None, cls: str) -> str:
     r, w = bp.grid(right, wrong)
-    inner = "".join(f'<i class="{"r" if i < r else "w" if i >= 100 - w else ""}"></i>' for i in range(100))
-    label = f"{r} right, {w} wrong, {100 - r - w} no answer, out of 100"
+    unanswered = 100 - r - w
+    inner = '<i class="r"></i>' * r + '<i class="w"></i>' * w + '<i class=""></i>' * unanswered
+    label = f"{r} right, {w} wrong, {unanswered} no answer, out of 100"
     return f'<div class="{cls}" role="img" aria-label="{label}" title="{label}">{inner}</div>'
 
 
@@ -397,6 +398,72 @@ def _vendor_finder() -> str:
 </div>"""
 
 
+def _scoring_example() -> str:
+    right, wrong = 72, 12
+    grades = (
+        ("right", "Right", right, "Each right answer earns 1 point."),
+        ("wrong", "Wrong", wrong, "Each wrong answer costs 1 point."),
+        ("miss", "No answer", 100 - right - wrong, "Unanswered questions score zero."),
+    )
+    legend = "".join(f"""<button disabled aria-pressed="false" aria-controls="sample-grid"
+          data-grade="{grade}" data-rule="{rule}" aria-label="{label}. Highlight {count} questions. {rule}">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><use href="#mark-{grade}"/></svg>
+        {label}<b>{count}</b>
+      </button>""" for grade, label, count, rule in grades)
+    return f"""<div class="scorecard" role="group" aria-label="Example score for one vendor">
+    <div class="score-head mono"><span><i class="pixel-mark"></i>Example · 100 questions</span>
+      <button class="replay" hidden aria-label="Replay scoring example" title="Replay scoring example">{_REPLAY}</button>
+    </div>
+    <div class="score-body">
+      <div id="sample-grid">{_cells(right, wrong, 'score-grid')}</div>
+      <div class="score-key">{legend}</div>
+    </div>
+    <div class="score-total">
+      <div>Net score <span class="equation"><span>{right}</span> − <span>{wrong}</span> = <strong>{right - wrong}</strong></span></div>
+      <p>Equal scores share a rank, such as =3.</p>
+    </div>
+  </div>"""
+
+
+def _how_we_test() -> str:
+    return f"""<section class="how" id="how" aria-labelledby="how-title">
+  <div class="method-copy">
+    <h2 id="how-title">How we test</h2>
+    <ol class="steps">
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="#162b21" d="M2 5h4V1h12v2h2v2h2v14h-4v4H2z"/>
+          <path fill="#fff" d="M8 3h8v4h4v10h-2V5H8zM4 7h12v14H4z"/>
+          <path fill="#bdebcf" d="M4 7h12v2H4zm0 12h12v2H4z"/>
+          <path fill="#118453" d="M6 11h8v2H6zm0 4h6v2H6z"/>
+        </svg>
+        <div><b>Real agent questions</b>We sample calls through treg under our <a href="/privacy">privacy policy</a>. Test sets stay private.</div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="#162b21" d="M1 3h4V1h2v2h8V1h2v2h4v18H1z"/>
+          <path fill="#fff" d="M3 9h16v10H3z"/>
+          <path fill="#81d7aa" d="M3 5h16v2H3zM5 11h2v2H5zm4 0h2v2H9zm-4 4h2v2H5zm4 0h2v2H9z"/>
+          <path fill="#118453" d="M15 11h6v2h2v8h-2v2h-8v-2h-2v-6h2v-2h2z"/>
+          <path fill="#fff" d="M16 13h2v4h3v2h-5z"/>
+        </svg>
+        <div><b>Same questions, same day</b>We send every question to each vendor’s live API.</div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="#162b21" d="M5 1h10v2h2v2h2v10h-2v2h2v2h2v2h2v2h-4v-2h-2v-2h-2v-2h-2v2H5v-2H3v-2H1V5h2V3h2z"/>
+          <path fill="#caf2da" d="M5 3h10v2h2v10h-2v2H5v-2H3V5h2z"/>
+          <path fill="#fff" d="M5 3h10v2H5v10H3V5h2z"/>
+          <path fill="#118453" d="M5 9h2v2h2V9h2V7h2V5h2v4h-2v2h-2v2H9v2H7v-2H5z"/>
+        </svg>
+        <div><b>Checked answers</b>We verify answers against known facts. Missing or uncertain answers score zero.</div>
+      </li>
+    </ol>
+  </div>
+  {_scoring_example()}
+</section>"""
+
+
 def home_body() -> str:
     cards = "".join(_podium(s) for s in bp.BOARDS)
     return f"""<section class="hero">
@@ -415,16 +482,7 @@ def home_body() -> str:
   <div class="explain"><span>Net score is right minus wrong per 100 questions.</span>
     <span>🏆 Highest net score</span><span>🏅 Tied for the same top score</span></div>
   <div class="boards">{cards}
-    <section class="how" id="how">
-      <h2>How we test</h2>
-      <ol class="steps">
-        <li><b>Real questions</b>We sample agent calls through treg under our <a href="/privacy">privacy policy</a>.
-          We never publish the test sets.</li>
-        <li><b>Same day, same questions</b>Every vendor gets every question, live, through its own API.</li>
-        <li><b>Checked answers</b>We check answers against confirmed facts. Missing or uncertain answers score zero.</li>
-        <li><b>Net score</b>Right minus wrong, per 100 questions. Vendors on the same score share a rank, shown with =.</li>
-      </ol>
-    </section>
+    {_how_we_test()}
   </div>
 </section>"""
 

@@ -334,11 +334,115 @@ h3 { font-size: 21px; letter-spacing: -.028em }
   .compare { gap: 4px; font-size: 12px }
   .board-foot .mono { font-size: 10.5px }
 }
-#how { grid-column: span 2; padding: clamp(24px,2.5vw,36px); border-radius: 20px; background: var(--soft); align-content: center }
-#how h2 { font-size: 26px }
-.steps { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 36px; margin: 24px 0 0; padding: 0; color: var(--mut); font-size: 14px }
-.steps b { display: block; color: var(--ink); font-weight: 500; font-size: 15px; margin-bottom: 4px }
+
+/* Method and worked score */
+#how {
+  grid-column: span 2; display: grid; grid-template-columns: 1fr 1.05fr; align-items: center;
+  padding: clamp(22px,2.5vw,36px); gap: clamp(22px,2.6vw,42px); border-radius: 20px;
+  background: radial-gradient(ellipse 40% 64% at 80% 50%,transparent,var(--soft)),
+    radial-gradient(circle,#86968b70 .9px,transparent 1px) center / 13px 13px var(--soft);
+}
+#how h2 { font-size: 28px }
+.steps {
+  --icon: 28px; --space: clamp(16px,4vw - 32px,22px);
+  list-style: none; display: grid; gap: var(--space); margin: var(--space) 0 0; padding: 0;
+  color: var(--mut); font-size: 14px; line-height: 1.45; letter-spacing: -.01em;
+}
+.steps li { display: flex; gap: 14px; position: relative; text-wrap: pretty }
+.steps li:not(:last-child)::after {
+  content: ""; position: absolute; left: calc(var(--icon) / 2);
+  top: calc(var(--icon) + 7px); bottom: calc(6px - var(--space));
+  width: 1px; background: repeating-linear-gradient(#b8bdb5 0 2px,transparent 2px 5px);
+}
+.steps svg { width: var(--icon); height: var(--icon); margin-top: 1px }
+.steps b { display: block; color: var(--ink); font-size: 16px; font-weight: 500; letter-spacing: -.022em; margin-bottom: 3px }
 .steps a { text-decoration: underline; text-underline-offset: 3px }
+.scorecard {
+  container-type: inline-size; width: 100%; max-width: 366px; justify-self: center;
+  background: white; border-radius: 14px;
+  box-shadow: 0 0 0 1px #10110f12, 0 2px 4px -2px #10110f1a, 0 8px 20px -10px #10110f21, 0 20px 32px -20px #10110f24;
+}
+.score-head, .score-body, .score-total { padding-inline: 6cqw }
+.score-head {
+  display: flex; align-items: center; justify-content: space-between; padding-top: 5cqw;
+  color: #555753; font-size: clamp(11px,3.8cqw,13px); letter-spacing: -.018em;
+}
+.score-head span { display: flex; align-items: center; gap: 8px }
+.score-head .replay { height: 30px; width: 30px }
+.score-body { display: grid; grid-template-columns: 47fr 53fr; align-items: center; column-gap: 5cqw; padding-block: 5cqw 6.5cqw }
+.score-grid { display: grid; grid-template-columns: repeat(10,1fr); gap: .87cqw }
+.score-grid i {
+  aspect-ratio: 1; border-radius: .55cqw; background: #e1e2dd;
+  box-shadow: inset 0 0 0 1px #10110f0f, inset 0 1px #ffffff42, inset 0 -2px #10110f1a;
+}
+.score-grid .r { background: var(--green) }
+.score-grid .w { background: var(--red) }
+.score-key { display: grid; min-width: 0; margin-inline: -1.5cqw }
+.score-key button {
+  --tone: var(--green); display: flex; align-items: center; gap: 2cqw; position: relative;
+  padding: 0 1.5cqw; height: max(38px,13cqw); border-radius: 7px;
+  border: 0; background: none; font-size: clamp(12px,4cqw,14px); letter-spacing: -.02em;
+}
+.score-key button + button::before {
+  content: ""; position: absolute; top: 0; inset-inline: 1.5cqw; border-top: 1px dotted #10110f30;
+}
+.score-key .lit::before, .score-key .lit + button::before { visibility: hidden }
+.score-key button:disabled { cursor: default }
+.score-key [data-grade="wrong"] { --tone: #cc3d2b }
+.score-key [data-grade="miss"] { --tone: var(--mut) }
+.score-key svg { width: 4.7cqw; height: 4.7cqw; fill: var(--tone) }
+.score-key b { margin-left: auto; font: 400 clamp(18px,6.6cqw,24px)/1 var(--pixel); letter-spacing: -.045em }
+.score-key .lit { background: color-mix(in srgb,var(--tone) 8%,white); color: color-mix(in srgb,var(--tone) 85%,black) }
+.scorecard[data-highlight="right"] .score-grid i:not(.r), .scorecard[data-highlight="wrong"] .score-grid i:not(.w),
+.scorecard[data-highlight="miss"] .score-grid i:is(.w,.r) { opacity: .12 }
+.scorecard[data-highlight="miss"] .score-grid i:not(.w,.r) { background: #999c94 }
+.score-total { position: relative; padding-block: 5cqw; border-top: 1px dashed #10110f40 }
+.score-total::before, .score-total::after {
+  content: ""; position: absolute; top: -10px; width: 10px; height: 20px;
+  border-radius: 0 10px 10px 0; background: var(--soft); box-shadow: inset -1px 0 #10110f0f;
+}
+.score-total::before { left: -1px }
+.score-total::after { right: -1px; transform: scaleX(-1) }
+.score-total > div { display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 500; letter-spacing: -.02em }
+.equation { display: flex; align-items: center; gap: 2cqw; font: 400 7.6cqw/1 var(--pixel); letter-spacing: -.04em }
+.equation strong { font: 400 11.5cqw/1 var(--pixel); color: var(--green); margin-left: .5cqw }
+.scorecard[data-highlight="right"] .equation span:first-child { color: var(--green) }
+.scorecard[data-highlight="wrong"] .equation span:last-of-type { color: #cc3d2b }
+.score-total p { margin: 2cqw 0 0; font-size: clamp(11px,3.8cqw,13px); letter-spacing: -.01em; color: var(--mut) }
+@media (prefers-reduced-motion: no-preference) {
+  .scorecard.pending .score-grid i { opacity: .08; transform: translateY(2px) scale(.7); transition: none }
+  .scorecard.pending :is(.equation, .score-key b) { opacity: 0 }
+  .score-grid i { transition: opacity 160ms ease-out, background-color 160ms ease-out }
+  .score-key button { transition: color 140ms, background-color 140ms }
+}
+@media (max-width: 1150px) {
+  #how { padding: 22px; gap: 20px }
+  #how h2 { font-size: 25px }
+  .steps { --icon: 24px; --space: 18px; font-size: 13px }
+  .steps li { gap: 10px }
+  .steps b { font-size: 15px }
+}
+@media (min-width: 661px) and (max-width: 1000px) {
+  #how { grid-column: auto; grid-template-columns: 1fr; padding: 16px; gap: 12px; background: var(--soft) }
+  #how h2 { font-size: 22px }
+  .steps { --icon: 20px; --space: 9px; line-height: 1.35; margin-top: 13px }
+  .steps li { gap: 8px; text-wrap: initial }
+  .steps b { display: inline; font-size: inherit; margin-right: 4px }
+  .steps b::after { content: "." }
+  .scorecard { max-width: none }
+  .score-head, .score-body, .score-total { padding-inline: 5cqw }
+  .score-head { padding-top: 9px }
+  .score-head .replay { height: 26px; width: 26px }
+  .score-body { gap: 6cqw; grid-template-columns: min(36cqw,111px) 1fr; padding-block: 5px 12px }
+  .score-grid { gap: 2.5px }
+  .score-key button { height: 34px; font-size: 13px }
+  .score-key b { font-size: 19px }
+  .score-total { padding-block: 9px 11px }
+  .score-total > div { font-size: 14px }
+  .equation { font-size: 20px; gap: 5px }
+  .equation strong { font-size: 25px }
+  .score-total p { font-size: 12px; margin-top: 2px }
+}
 
 /* Test controls and vendor marks */
 img:is(.lg,.al,.pl,.pv,.vl) {
@@ -505,10 +609,6 @@ html:has(.share[open]) { overflow: hidden }
   .hero .lede { font-size: 16px }
   .boards { grid-template-columns: repeat(2,minmax(0,1fr)) }
   .bd { --edge: 18px }
-  #how { grid-column: auto; padding: 22px }
-  .steps { grid-template-columns: 1fr; gap: 10px; margin-top: 14px; font-size: 13px }
-  .steps b { display: inline; font-size: inherit; margin-right: 5px }
-  .steps b::after { content: "." }
   .awards { gap: 8px }
   .aw { grid-template-columns: auto minmax(0,1fr); padding: 14px }
   .aw small { grid-column: 1 / -1; margin-bottom: 5px }
@@ -587,10 +687,8 @@ html:has(.share[open]) { overflow: hidden }
 }
 @media (max-width: 660px) {
   .boards { grid-template-columns: minmax(0,1fr); gap: 16px; margin-top: 22px }
-  #how { padding: 24px }
-  .steps { font-size: 14px; gap: 18px }
-  .steps b { display: block; margin-bottom: 3px }
-  .steps b::after { content: none }
+  #how { grid-column: auto; grid-template-columns: 1fr; padding: clamp(16px,5vw,30px); gap: 26px; background: var(--soft) }
+  .steps { font-size: 14px }
   .hero { padding-block: 40px }
   .hero h1 { font-size: 8.95vw; margin: 18px 0 16px }
   .stats { margin-top: 22px }
