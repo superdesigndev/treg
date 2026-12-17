@@ -110,6 +110,7 @@ img.vl{width:68px;height:68px;border-radius:18px;padding:9px}
 .tbl{border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .tools{padding:10px 12px;border-bottom:1px solid var(--line)}
 .tools input{width:100%;max-width:280px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font:400 13px var(--sans)}
+.row[hidden]{display:none}
 .row{display:grid;grid-template-columns:34px minmax(140px,1.2fr) 64px minmax(150px,1.4fr) 92px 60px;gap:12px;
   align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
 .row.hd{border-top:0;font:400 11.5px var(--mono);color:var(--mut);padding:9px 14px}
