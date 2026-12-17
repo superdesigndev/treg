@@ -311,8 +311,7 @@ with no colon or `%3` takes the paid path with no other work.
 
 - **Where a variant is.** Only the endpoint-id form takes one: a single path segment, with no `/`
   or `%2F`. `:`, `%3A` and `%3a` all separate it, and the variant itself is matched exactly against
-  `call_variant.VARIANTS` (`free`, and the route variant `max`; its old name `quality` reads as
-  `max`), so `:FREE` or
+  `call_variant.VARIANTS` (`free`, and the route variant `max`), so `:FREE` or
   `%3A%66ree` is refused rather than served. An
   edge rule that matches `:free` and `%3Afree` on a normalized URL therefore sees every sponsored
   call. A colon in a vendor path (`models/x:generateContent`) or a URL is the upstream's and is never

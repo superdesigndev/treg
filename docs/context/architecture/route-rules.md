@@ -121,8 +121,7 @@ So:
 A caller may ask for another published order than the default: the route variant `max`,
 written after the endpoint id (`/call/treg.people.email.find:max`, the MCP `call` tool's
 `endpoint_id` the same way, `treg call treg.people.email.find:max`) or sent as the header
-`X-Treg-Route: max` (`/catalog/call/` takes only the header). `quality`, its name until 2026-12-17, still
-reads as `max` in a suffix, the header and a rule (`call_variant.ALIASES`). The `/call/` middleware and the MCP
+`X-Treg-Route: max` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
 tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
 "Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
 any other header value but `free` ("Free only", below) is a 400 on a routed call. treg computes no variant order itself: its orders are rules the operator
