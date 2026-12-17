@@ -17,7 +17,6 @@ proposed_capabilities:
   jobs.match: "Find open jobs that match a resume or candidate profile"
   companies.jobs.expired: "List job postings that closed since a date"
   jobs.task.status: "Read an asynchronous job-data task's state and result"
-  companies.jobs.new: "New job postings for a saved search since the last check"
 defaults:
   provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-11-14', confidence: verified}
 
