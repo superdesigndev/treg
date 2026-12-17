@@ -5,7 +5,7 @@ reads it. A rule names a capability, a `match` over the segment values a call ev
 `input_meta` (plus `input_type`, the identity variant), and an `order` of providers asked first.
 It reorders: every other candidate still follows in the contract's order, unless `max_hops` ends
 the walk after that many providers were asked. A rule with a `variant` applies only to calls that
-ask for that route variant (`<endpoint_id>:quality`); its `verify` runs the contract's check as
+ask for that route variant (`<endpoint_id>:max`); its `verify` runs the contract's check as
 `X-Treg-Route-Verify` would.
 """
 from __future__ import annotations
@@ -25,7 +25,9 @@ _KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 _VALUE_MAX = 100
 _FIELDS = frozenset({"id", "capability", "match", "order", "reason", "max_hops", "variant", "verify"})
 # Route variants a caller may ask for (`call_variant.ROUTE_VARIANTS`); a rule without one is the default order.
-VARIANTS = ("quality", "cheapest")
+VARIANTS = ("max",)
+# A rule written with an old variant name reads as the current one (`call_variant.ALIASES`).
+_ALIASES = {"quality": "max"}
 # `X-Treg-Route-Verify` values a rule may set: the contract's check, strict, or its name check.
 VERIFY = ("true", "strict", "name")
 
@@ -101,6 +103,7 @@ def parse(raw: str) -> RuleSet:
         if "max_hops" in raw_rule and (type(max_hops) is not int or not 1 <= max_hops <= MAX_HOPS):
             raise ValueError(f"rule {rid}: max_hops is a whole number from 1 to {MAX_HOPS}")
         variant = raw_rule.get("variant")
+        variant = _ALIASES.get(variant, variant) if isinstance(variant, str) else variant
         if "variant" in raw_rule and variant not in VARIANTS:
             raise ValueError(f"rule {rid}: variant is one of {', '.join(VARIANTS)}")
         verify = raw_rule.get("verify")

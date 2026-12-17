@@ -60,7 +60,7 @@ def test_a_rule_may_belong_to_a_route_variant_and_set_its_check(variant):
 
 def test_each_variant_counts_its_own_rules_toward_the_capability_limit():
     many = [_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY)]
-    more = [_rule(id=f"q{i}", variant="quality") for i in range(R.MAX_RULES_PER_CAPABILITY)]
+    more = [_rule(id=f"q{i}", variant="max") for i in range(R.MAX_RULES_PER_CAPABILITY)]
     assert len(R.parse(envelope(rules=many + more)).rules) == 2 * R.MAX_RULES_PER_CAPABILITY
 
 
@@ -87,7 +87,7 @@ def _rule(**overrides):
     envelope(rules=[_rule(max_hops=2.0)]), envelope(rules=[_rule(max_hops=None)]),
     envelope(rules=[_rule(variant="default")]), envelope(rules=[_rule(variant="Quality")]),
     envelope(rules=[_rule(variant=None)]), envelope(rules=[_rule(verify=True)]),
-    envelope(rules=[_rule(verify="false", variant="quality")]), envelope(rules=[_rule(verify=None, variant="quality")]),
+    envelope(rules=[_rule(verify="false", variant="max")]), envelope(rules=[_rule(verify=None, variant="max")]),
     envelope(rules=[_rule(verify="strict")]),               # a check on a default rule would never run
     envelope(rules=[_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY + 1)]),
 ])
@@ -105,14 +105,14 @@ def test_a_rule_must_be_able_to_take_effect():
     check(_rule(match={"input_type": "domain+full_name"}, order=["aviato"]))
     check(_rule(match={"tld": "中国"}))
     check(_rule(max_hops=3))
-    check(_rule(variant="quality", verify="strict"))
+    check(_rule(variant="max", verify="strict"))
     check(_rule(capability="people.phone.find", match={"input_type": "linkedin_url"}, order=["surfe"],
-                variant="quality", verify="name"))
+                variant="max", verify="name"))
     for rule, why in (
             # people.email.find has a check but no name check
-            (_rule(verify="name", variant="quality"), "has no check for verify name"),
+            (_rule(verify="name", variant="max"), "has no check for verify name"),
             (_rule(capability="people.search", match={"input_type": "q"}, order=["exa"], verify="true",
-                   variant="quality"),
+                   variant="max"),
              "has no check for verify true"),
             (_rule(capability="no.such"), "no contract"),
             (_rule(match={"seniority": "vp"}), "records no seniority"),
@@ -167,14 +167,14 @@ def test_the_most_specific_rule_wins_then_the_first_listed():
 def test_a_variant_call_matches_only_its_variants_rules():
     parsed = R.parse(envelope(rules=[
         _rule(id="fr", order=["hunter"]),
-        _rule(id="fr-quality", order=["tomba"], variant="quality"),
-        _rule(id="any-quality", match={"input_type": "domain+full_name"}, order=["enrow"], variant="quality"),
+        _rule(id="fr-max", order=["tomba"], variant="max"),
+        _rule(id="any-max", match={"input_type": "domain+full_name"}, order=["enrow"], variant="max"),
     ]))
     find = "people.email.find"
     assert R.match(parsed, find, {"tld": "fr"}).id == "fr"
-    assert R.match(parsed, find, {"tld": "fr"}, "quality").id == "fr-quality"
-    assert R.match(parsed, find, {"tld": "de", "input_type": "domain+full_name"}, "quality").id == "any-quality"
-    assert R.match(parsed, find, {"tld": "fr"}, "cheapest") is None
+    assert R.match(parsed, find, {"tld": "fr"}, "max").id == "fr-max"
+    assert R.match(parsed, find, {"tld": "de", "input_type": "domain+full_name"}, "max").id == "any-max"
+    assert R.match(parsed, find, {"tld": "fr"}, "other") is None
 
 
 # ---- the worker's snapshot ---------------------------------------------------------------------
@@ -836,19 +836,19 @@ async def test_only_an_approved_version_can_be_published(rule_table):
     assert got.publish_status == "published" and got.config["rules"][0]["id"] == "find-fr"
 
 
-# ---- route variants: `<endpoint_id>:quality`, or `X-Treg-Route: quality` -------------------------
+# ---- route variants: `<endpoint_id>:max`, or `X-Treg-Route: max` -------------------------
 
 VARIANT_RULES = [_rule(order=["leadmagic"], max_hops=1),
-                 _rule(id="q", order=["tomba"], max_hops=1, variant="quality", verify="strict")]
+                 _rule(id="q", order=["tomba"], max_hops=1, variant="max", verify="strict")]
 
 
 async def test_a_variant_call_is_ordered_by_its_variants_rule(
         clients, enrichment_on, events_on, monkeypatch, published):
     await published(envelope(version=2, rules=VARIANT_RULES))
     routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
-                                      headers={"X-Treg-Route": "quality", "X-Treg-Route-Verify": "false"})
-    assert asked == ["tomba"] and routed.headers["x-treg-route-variant"] == "quality"
-    assert meta["route_rule"] == "q" and meta["route_variant"] == "quality"
+                                      headers={"X-Treg-Route": "max", "X-Treg-Route-Verify": "false"})
+    assert asked == ["tomba"] and routed.headers["x-treg-route-variant"] == "max"
+    assert meta["route_rule"] == "q" and meta["route_variant"] == "max"
     assert "route_variant_fallback" not in meta
     routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch)
     assert asked == ["leadmagic"] and "x-treg-route-variant" not in routed.headers
@@ -859,27 +859,58 @@ async def test_the_variant_suffix_orders_the_call_as_the_header_does(
         clients, enrichment_on, monkeypatch, published):
     await published(envelope(version=2, rules=VARIANT_RULES))
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
-    routed = await clients.post(f"/call/{ROUTED}:quality", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+    routed = await clients.post(f"/call/{ROUTED}:max", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
                                 headers={"X-Treg-Route-Verify": "false"})
     assert routed.status_code == 200, routed.text
     assert [t["provider"] for t in routed.json()["_treg"]["tried"]] == ["tomba"]
-    assert routed.headers["x-treg-route-variant"] == "quality"
+    assert routed.headers["x-treg-route-variant"] == "max"
+
+
+# A max rule for another segment: a `.fr` call asking for max has none, so takes the default.
+ELSEWHERE_RULES = [VARIANT_RULES[0], _rule(id="q-de", match={"tld": "de"}, order=["tomba"], max_hops=1,
+                                           variant="max", verify="strict")]
 
 
 async def test_a_variant_with_no_rule_for_the_segment_takes_the_default_rule(
         clients, enrichment_on, events_on, monkeypatch, published):
-    await published(envelope(version=2, rules=VARIANT_RULES))
+    await published(envelope(version=2, rules=ELSEWHERE_RULES))
     routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
-                                      headers={"X-Treg-Route": "cheapest"})
+                                      headers={"X-Treg-Route": "max"})
     assert asked == ["leadmagic"] and routed.headers["x-treg-route-variant"] == "default"
-    assert meta["route_rule"] == "r" and meta["route_variant"] == "cheapest"
+    assert meta["route_rule"] == "r" and meta["route_variant"] == "max"
     assert meta["route_variant_fallback"] == "default"
 
 
 async def test_an_unknown_route_variant_header_is_a_400(clients, enrichment_on, published):
     routed = await clients.post(f"/call/{ROUTED}", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
                                 headers={"X-Treg-Route": "fastest"})
-    assert routed.status_code == 400 and "X-Treg-Route must be one of quality, cheapest" in routed.text
+    assert routed.status_code == 400 and "X-Treg-Route must be one of max, free" in routed.text
+
+
+async def test_quality_the_old_name_still_reads_as_max(clients, enrichment_on, monkeypatch, published):
+    """`quality` was renamed `max` on 2026-12-17: a rule, a suffix and the header that still say it
+    run the max order and answer with the new name."""
+    old = [VARIANT_RULES[0], {**VARIANT_RULES[1], "variant": "quality"}]
+    assert R.parse(envelope(rules=old)).rules[1].variant == "max"
+    await published(envelope(version=2, rules=old))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
+    call = dict(json={"full_name": "Jean Dupont", "domain": "acme.fr"}, headers={"X-Treg-Route-Verify": "false"})
+    for path, headers in ((f"/call/{ROUTED}:quality", {}), (f"/call/{ROUTED}", {"X-Treg-Route": "quality"}),
+                          (f"/call/{ROUTED}:quality", {"X-Treg-Route": "max"})):
+        routed = await clients.post(path, json=call["json"], headers={**call["headers"], **headers})
+        assert routed.status_code == 200, routed.text
+        assert [t["provider"] for t in routed.json()["_treg"]["tried"]] == ["tomba"]
+        assert routed.headers["x-treg-route-variant"] == "max"
+
+
+async def test_cheapest_is_no_longer_a_route_variant(clients, enrichment_on, published):
+    body = {"full_name": "Jean Dupont", "domain": "acme.fr"}
+    suffix = await clients.post(f"/call/{ROUTED}:cheapest", json=body)
+    assert suffix.status_code == 400 and suffix.json()["detail"]["error"] == "unknown_call_variant"
+    header = await clients.post(f"/call/{ROUTED}", json=body, headers={"X-Treg-Route": "cheapest"})
+    assert header.status_code == 400
+    with pytest.raises(ValueError, match="variant is one of max"):
+        R.parse(envelope(rules=[_rule(variant="cheapest")]))
 
 
 async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(published):
@@ -887,23 +918,24 @@ async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(publishe
     await published(envelope(version=2, rules=VARIANT_RULES))
     contract = catalog_store.load().contracts["people.email.find"]
     given = {"full_name": "Jean Dupont", "domain": "acme.fr"}
-    options = route_app.RouteOptions.from_headers({"x-treg-route": "quality"}.get)
+    options = route_app.RouteOptions.from_headers({"x-treg-route": "max"}.get)
     route_app._variant_verify(route_app.resolve_rules(contract, given, options), options)
     assert (options.verify, options.verify_strict, options.verify_name) == (True, True, False)
-    default = route_app.RouteOptions.from_headers({"x-treg-route": "cheapest"}.get)
+    default = route_app.RouteOptions.from_headers({"x-treg-route": "max"}.get)
+    await published(envelope(version=3, rules=ELSEWHERE_RULES))
     route_app._variant_verify(route_app.resolve_rules(contract, given, default), default)
     assert not default.verify
-    sent = route_app.RouteOptions.from_headers({"x-treg-route": "quality", "x-treg-route-verify": "false"}.get)
+    sent = route_app.RouteOptions.from_headers({"x-treg-route": "max", "x-treg-route-verify": "false"}.get)
     assert sent.verify_sent and not sent.verify
 
 
-@pytest.mark.parametrize("before, after", [("quality", "none"), ("none", "quality")])
+@pytest.mark.parametrize("before, after", [("max", "none"), ("none", "max")])
 async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolved(
         clients, enrichment_on, events_on, monkeypatch, published, before, after):
     """The check, the order, the header and the event come from one decision, even when a refresh
     lands between resolving the rules and planning the call."""
     from treg.application.call import route as route_app
-    sets = {"quality": envelope(version=2, rules=VARIANT_RULES),
+    sets = {"max": envelope(version=2, rules=VARIANT_RULES),
             "none": envelope(version=3, rules=[VARIANT_RULES[0]])}
     await published(sets[before])
     swapped = R.parse(sets[after])
@@ -918,24 +950,24 @@ async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolv
     monkeypatch.setattr(route_app, "_variant_verify",
                         lambda decision, options: verified.append(decision[0].rule.id if decision[0].rule else None))
     routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
-                                      headers={"X-Treg-Route": "quality"})
-    if before == "quality":
+                                      headers={"X-Treg-Route": "max"})
+    if before == "max":
         assert asked == ["tomba"] and meta["route_rule"] == "q" and verified == ["q"]
-        assert routed.headers["x-treg-route-variant"] == "quality"
+        assert routed.headers["x-treg-route-variant"] == "max"
     else:
         assert asked == ["leadmagic"] and meta["route_rule"] == "r" and verified == ["r"]
         assert routed.headers["x-treg-route-variant"] == "default"
 
 
-@pytest.mark.parametrize("variant, ran", [("quality", "quality"), ("cheapest", "default")])
+@pytest.mark.parametrize("rules, ran", [(VARIANT_RULES, "max"), (ELSEWHERE_RULES, "default")])
 async def test_an_mcp_variant_call_names_the_order_that_ran_in_text_and_structured_results(
-        clients, enrichment_on, monkeypatch, published, variant, ran):
+        clients, enrichment_on, monkeypatch, published, rules, ran):
     from test_sponsored_forward import _mcp_call
-    await published(envelope(version=2, rules=VARIANT_RULES))
+    await published(envelope(version=2, rules=rules))
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
     # `_call_tool` reads the text block through `mcp_text_result`, which fails when
     # structuredContent drops a key the text carries.
-    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}:{variant}",
+    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}:max",
                                     "params": {"full_name": "Jean Dupont", "domain": "acme.fr"},
                                     "headers": {"X-Treg-Route-Verify": "false"}})
     assert out["status"] == 200, out
@@ -949,11 +981,11 @@ async def test_a_replay_restates_the_variant_that_ran_the_first_time(
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, asked))
     call = dict(json={"full_name": "Jean Dupont", "domain": "acme.fr"},
                 headers={"X-Treg-Route-Verify": "false", "Idempotency-Key": "variant-replay-2"})
-    first = await clients.post(f"/call/{ROUTED}:quality", **call)
-    assert first.status_code == 200 and first.headers["x-treg-route-variant"] == "quality"
-    # The quality rule is withdrawn: a fresh call would now fall back to the default order.
+    first = await clients.post(f"/call/{ROUTED}:max", **call)
+    assert first.status_code == 200 and first.headers["x-treg-route-variant"] == "max"
+    # The max rule is withdrawn: a fresh call would now fall back to the default order.
     await published(envelope(version=3, rules=[VARIANT_RULES[0]]))
     seen = len(asked)
-    again = await clients.post(f"/call/{ROUTED}:quality", **call)
+    again = await clients.post(f"/call/{ROUTED}:max", **call)
     assert again.status_code == 200 and again.headers["x-treg-idempotent-replay"] == "true"
-    assert again.headers["x-treg-route-variant"] == "quality" and len(asked) == seen
+    assert again.headers["x-treg-route-variant"] == "max" and len(asked) == seen

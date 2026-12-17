@@ -271,7 +271,7 @@ UPGRADE_HEADER = "x-treg-route-upgrade"
 COMPLETE_HEADER = "x-treg-route-complete"
 DOMAIN_MATCH_HEADER = "x-treg-route-domain-match"
 AD_HASHES_HEADER = "x-treg-route-ad-hashes"
-ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: quality`, or `<endpoint_id>:quality`
+ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: max`, or `<endpoint_id>:max`
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding", b"idempotency-key",
                               b"host",
                               # the child's answer is parsed here: the relay then asks for identity
@@ -799,7 +799,7 @@ class RouteOptions:
     domain_strict: bool = False  # an off-domain email hit is weak (`X-Treg-Route-Domain-Match: strict`)
     ad_hashes: bool = False  # add the hit's email as ad-platform hashes (`X-Treg-Route-Ad-Hashes`)
     free_only: bool = False  # only children priced at $0, and nothing charged (`X-Treg-Route: free`, `:free`)
-    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:quality`)
+    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:max`)
     verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
 
     @classmethod
@@ -829,7 +829,7 @@ class RouteOptions:
         cp = str(get(COMPLETE_HEADER) or "").strip().lower()
         dm = str(get(DOMAIN_MATCH_HEADER) or "").strip().lower()
         ah = str(get(AD_HASHES_HEADER) or "").strip().lower()
-        rv = str(get(ROUTE_HEADER) or "").strip().lower()
+        rv = call_variant.canonical(str(get(ROUTE_HEADER) or "").strip().lower())
         if rv not in ("", *call_variant.ROUTE_VALUES):
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
                                    detail=f"X-Treg-Route must be one of {', '.join(call_variant.ROUTE_VALUES)}")
