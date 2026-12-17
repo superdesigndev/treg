@@ -129,7 +129,9 @@ async def test_a_checked_hit_drops_the_advice(
     monkeypatch.setattr(call_service, "relay", _relay(
         {"tomba": [unverified, unverified], "bounceban": [_bb("deliverable")]}, seen))
     r = await clients.post(f"/call/{FIND}", json=ASK, headers=ON)
-    assert r.json()["_treg"]["verification"]["verdict"] == "valid" and "advice" not in r.json()["_treg"]
+    contract = catalog_store.load().contracts["people.email.find"]
+    assert r.json()["_treg"]["verification"]["verdict"] == "valid"
+    assert r.json()["_treg"]["advice"] == contract.check.unverified_valid_advice, "the valid check wins"
     r = await clients.post(f"/call/{FIND}", json=ASK)
     assert "X-Treg-Route-Verify" in r.json()["_treg"]["advice"], "the advice names the header"
 
@@ -154,6 +156,48 @@ async def test_the_check_wins_over_a_verified_claim_it_does_not_confirm(
     assert (d["_treg"].get("advice") == advice) is disagrees
     if not disagrees:
         assert "advice" not in d["_treg"]
+
+
+@pytest.mark.parametrize(("finder_status", "result", "flags", "advised"), [
+    ("accept_all", "deliverable", {}, True),
+    ("invalid", "deliverable", {}, True),
+    ("accept_all", "undeliverable", {}, False),
+    ("accept_all", "risky", {"is_accept_all": True}, False),
+    ("valid", "deliverable", {}, False),
+])
+async def test_a_valid_check_says_it_wins_over_an_unverified_claim(
+    clients: AsyncClient, verifiers_on, monkeypatch, finder_status, result, flags, advised,
+):
+    """A hit the finder did not vouch for that the check finds valid: the answer says the verdict
+    wins. `output.verified` stays the provider's claim, and the charge is find plus check."""
+    hit = (200, {"data": {"email": "a@stripe.com", "score": 90, "verification": {"status": finder_status}}})
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [hit], "bounceban": [_bb(result, **flags)]}, []))
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers=ON)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["output"]["verified"] is (finder_status == "valid")
+    assert d["_treg"]["verification"]["checked"] is True
+    contract = catalog_store.load().contracts["people.email.find"]
+    if advised:
+        assert d["_treg"].get("advice") == contract.check.unverified_valid_advice
+    else:
+        assert d["_treg"].get("advice") != contract.check.unverified_valid_advice
+        assert "advice" not in d["_treg"]
+    assert int(r.headers["X-Treg-Cost-Micro"]) == d["_treg"]["charged_micro"]
+    assert d["_treg"]["charged_micro"] == TOMBA_FIND_PRICE + d["_treg"]["verification"]["cost_micro"]
+
+
+def test_unverified_valid_advice_needs_a_verified_output():
+    from treg.domain.catalog.routing import contracts as C
+    base = {"identity": [{"email": "string"}], "output": {"email": {"type": "string"}, "verified": {"type": "boolean"}}}
+    check = {"endpoint": VERIFY, "field": "email"}
+    with pytest.raises(ValueError, match="verified"):
+        C.parse_contracts({"contracts": {"x.find": {
+            **base, "output": {"email": {"type": "string"}}, "check": {**check, "unverified_valid_advice": "x"}}}})
+    c = C.parse_contracts({"contracts": {"x.find": {**base, "check": {**check, "unverified_valid_advice": "x"}}}})
+    assert c["x.find"].check.unverified_valid_advice == "x"
+    for cap in ("people.email.find", "people.email.find.personal"):
+        assert catalog_store.load().contracts[cap].check.unverified_valid_advice
 
 
 def test_disagree_advice_needs_a_verified_output():

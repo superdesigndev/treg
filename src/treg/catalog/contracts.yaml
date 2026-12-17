@@ -57,6 +57,8 @@ contracts:
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
+      # The other direction: the finder did not vouch for the address and the check found it valid.
+      unverified_valid_advice: "The provider did not mark this address verified, but treg's check found it valid: read _treg.verification.verdict, which wins over output.verified."
     # `X-Treg-Route-Confirm`: a hit counts only once a second provider returns the same address.
     # Finders that guess from the same name patterns can still agree on a wrong one.
     confirm: email
@@ -89,6 +91,8 @@ contracts:
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
+      # The other direction: the finder did not vouch for the address and the check found it valid.
+      unverified_valid_advice: "The provider did not mark this address verified, but treg's check found it valid: read _treg.verification.verdict, which wins over output.verified."
     # Descovo rarely hits and its miss takes 3 to 9 s. Airscale's miss takes up to 28 s. LeadOcean and
     # LeadMagic answer cheaply but wrongly more often than the finders ahead of them; only a route
     # rule that stops early puts them first.
