@@ -522,11 +522,14 @@ async def _flush_scope():
 
 
 async def _flush_loop() -> None:
+    from .infra import provider_call_minutes  # lazy: it imports this module
+
     async with _flush_scope():
-        while _queue or _fault_summaries_pending() or _quota_summary_pending():
+        while _queue or _fault_summaries_pending() or _quota_summary_pending() or provider_call_minutes.pending():
             await asyncio.sleep(_FLUSH_INTERVAL_S)
             _emit_fault_summaries()
             _emit_quota_summary()
+            provider_call_minutes.emit()
             while _queue:
                 batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
                 try:
@@ -536,8 +539,9 @@ async def _flush_loop() -> None:
 
 
 async def _send(batch: list[dict]) -> None:
-    from .infra import call_event_quota  # lazy: it imports this module
+    from .infra import call_event_quota, provider_call_minutes  # lazy: they import this module
 
+    provider_call_minutes.count(batch)
     batch = await call_event_quota.select(batch)
     if batch:
         await _post(batch)
@@ -566,6 +570,8 @@ async def drain() -> None:
     Sweeps the fault windows first, unconditionally: a restart mid-incident is exactly when the
     counts nobody has reported yet are worth the most, and after this there is no later.
     """
+    from .infra import provider_call_minutes  # lazy: it imports this module
+
     global _flusher
     _emit_fault_summaries(force=True)
     _emit_quota_summary(force=True)
@@ -577,7 +583,9 @@ async def drain() -> None:
             pass
     _flusher = None
     async with _flush_scope():
-        while _queue:
+        while _queue or provider_call_minutes.pending():
+            if not _queue:  # every call is counted: send the minutes they made
+                provider_call_minutes.emit(force=True)
             batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
             try:
                 await _send(batch)

@@ -103,6 +103,7 @@ sources:
   - src/treg/application/evidence_retention.py
   - src/treg/analytics.py
   - src/treg/infra/call_event_quota.py
+  - src/treg/infra/provider_call_minutes.py
   - tests/test_call_event_quota.py
   - src/treg/mcp.py
   - tests/test_mcp_refusal_and_read_analytics.py
@@ -657,6 +658,13 @@ are shared through `infra/kv.py`; while it cannot answer, every call is sampled.
 `sample_weight` for calls, failures and money (a routed call grouped from its attempts weighs their
 minimum), count users, teams and sessions directly, and never read one busy user's events as their
 whole history.
+
+A sample cannot give a provider's calls per minute, which is what its rate limits are judged by. So
+`infra/provider_call_minutes.py` counts, before sampling, every uncached call on the server's own key
+(`tier` `platform`), and each process sends one `provider_call_minute` event per minute: `minute`
+(UTC) and `rows`, each with `endpoint_id`, `status_code`, `refused_by`, `capacity_signal`,
+`failure_kind` and `calls`. Sum `calls` over all events of a minute; a process may send a minute in
+more than one part.
 
 `catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
 property set for both MCP surfaces (`source` `mcp` or `claude-connector`) and the CLI's
