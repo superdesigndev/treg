@@ -4928,6 +4928,27 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+RADAR = OAuthProvider(
+    service="radar", display_name="Radar", auth_kind="key",
+    token_label="API key", token_placeholder="rk_…",
+    token_header="X-API-Key", token_format="{secret}",
+    setup_url="https://radarbg.com/api/trial-key",
+    setup_action_label="Get a Radar trial API key (100 calls, no signup)",
+    setup_steps=(
+        "POST https://radarbg.com/api/trial-key (or open it) to mint an instant rk_ key; 100 free calls, no signup.",
+        "Copy the rk_ key.",
+    ),
+    setup_note="Free 100-call trial key; monthly plans EUR 9/24/69; x402 per-call $0.001-$0.10 USDC, never charged on 4xx. Usage check GET /v1/usage is free; invalid key returns 401 unknown_key.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="EU compliance, company, web extraction and crypto/prediction-market data APIs for agents.",
+    base_url="https://radarbg.com/v1",
+    docs_url="https://radarbg.com/apis",
+    probe_path="/usage",
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4939,6 +4960,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
+        RADAR,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
