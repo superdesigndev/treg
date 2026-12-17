@@ -1,0 +1,195 @@
+# Korzy public API listing for treg. Prices are in Korzy credits at the
+# entry-level Professional plan rate (see fx.yaml).
+# Do not write `verified:` or `example_response`; maintainers add those.
+provider: korzy
+source:
+  docs: https://korzy.co/docs/
+  openapi: https://korzy.co/openapi.json
+  curated: '2026-12-17'
+limits: "Free tier: 60 requests/min (56 starter credits). Professional: 300 requests/min. Business: 1,200 requests/min. POST bodies are limited to 64 KB; batch requests take up to 25 items."
+pricing_url: https://korzy.co/pricing/
+proposed_capabilities:
+  places.layers.list: "List available US land, parcel, utility, energy, environmental, and logistics layers with schemas, defaults, coverage, and credit costs"
+  places.property.lookup: "Look up US tax parcels, zoning, flood zones, utilities, energy, environmental, and logistics features at and near an address or point"
+  places.property.batch: "Run the same US parcel, zoning, utility, energy, environmental, and logistics lookup for up to 25 addresses, points, or parcel IDs"
+  places.property.detail: "Retrieve one US parcel, utility, energy, environmental, or logistics feature by ID with all properties and GeoJSON geometry"
+proposed_people_data:
+  places.layers.list: false
+  places.property.lookup: false
+  places.property.batch: false
+  places.property.detail: false
+defaults:
+  provenance: {source: observed, source_url: 'https://korzy.co/pricing/', checked: '2026-12-17', confidence: verified}
+endpoints:
+  - id: korzy.places.layers.list
+    added: '2026-12-17'
+    capability: places.layers.list
+    platform: places
+    domain: search
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /v1/layers
+    name: "List Korzy layers and prices"
+    summary: "List all 48 US land, parcel, utility, energy, environmental, and logistics layers with relations, radius limits, fields, coverage, live data dates, and credit costs"
+    note: "Free. Call before lookup or batch to inspect valid at/near layer IDs, kinds filters, default and maximum near radii and limits, and coverage classes."
+    people_data: false
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://korzy.co/docs/#layers
+
+  - id: korzy.places.property.lookup
+    added: '2026-12-17'
+    capability: places.property.lookup
+    platform: places
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/lookup
+    name: "Look up US parcel and infrastructure layers at a location"
+    summary: "Return tax parcels and requested containment (at) and nearby (near) layers for one US street address or WGS 84 coordinate"
+    note: "Send exactly one of address or point (neither or both returns 422, free). Parcel options require parcel in at (the default). Owner fields are org opt-in and omitted here. Layers reported as not_covered or unavailable in coverage are refunded via credits.refunded; layers reported as unknown on partial-coverage datasets are charged."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        address:
+          type: string
+          required: false
+          minLength: 3
+          maxLength: 160
+          example: "1600 Glenarm Pl, Denver, CO 80202"
+          note: "One-line US street address (3-160 characters). Send address or point, not both. An address alone with default at=['parcel'] acts as a 1-credit geocode and parcel lookup."
+        point:
+          type: object
+          required: false
+          note: "WGS 84 coordinates {longitude: -180..180, latitude: -85..85}. Send point or address, not both."
+          properties:
+            longitude: {type: number, required: true, min: -180, max: 180, example: -77.4874}
+            latitude: {type: number, required: true, min: -85, max: 85, example: 39.0438}
+        at:
+          type: array
+          items: {type: string}
+          required: false
+          example: ["parcel", "zoning", "flood_zone"]
+          note: "Containment layers (or '*' for all 25 at layers: 24 paid + free parcel). Defaults to ['parcel']. Valid IDs: parcel, state, county, county_subdivision, place, metro_area, tribal_area, congressional_district, state_legislative_upper, state_legislative_lower, school_district, zcta, tract, block_group, zoning, flood_zone, wetlands, protected_areas, critical_habitat, air_quality_areas, superfund_sites, water_service, sewer_service, ports, freight_regions."
+        near:
+          type: object
+          required: false
+          note: "Map of near layer ID to {radius_km?, limit?, kinds?} ({} uses layer defaults). Each near layer adds 1 credit. Valid IDs: addresses, wetlands, protected_areas, critical_habitat, superfund_sites, brownfields, grid_capacity, transmission_lines, power_plants, substations, gas_pipelines, petroleum_pipelines, petroleum_facilities, natural_gas_facilities, coal_mines, treatment_plants, fiber_routes, roads, freight_corridors, bridges, rail_lines, rail_crossings, freight_terminals, ports, waterways, navigation_facilities, warehouses, datacenters."
+        parcel:
+          type: object
+          required: false
+          note: "Parcel field groups and includes; valid only when parcel is in at (or at is omitted or '*')."
+          properties:
+            fields:
+              type: array
+              items: {type: string, enum: [identity, address, location, land, building, value, sale]}
+              required: false
+              note: "Standard parcel field groups to return (default: all 7 standard groups). The opt-in owner group is omitted."
+            include:
+              type: array
+              items: {type: string, enum: [shape, terrain]}
+              required: false
+              note: "shape (GeoJSON parcel polygon, free) and/or terrain (elevation and low-slope acreage summary, +2 credits)."
+    test_request:
+      body: {address: "1600 Glenarm Pl, Denver, CO 80202"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1 credit base (address match + parcels), plus 1 credit per additional at or near layer (47 paid layers; parcel is free) and +2 credits for parcel.include=['terrain'] (max 55 credits without opt-in owner fields). Failed 4xx/5xx calls are free; not_covered and unavailable layers refund via credits.refunded."
+    settle: {reported: {path: response.credits.charged, unit: credit}, worst_case: '55'}
+    miss: {status: [404], means: "No US address matched (address_not_found); refunded in full."}
+    docs_url: https://korzy.co/docs/#lookup
+
+  - id: korzy.places.property.batch
+    added: '2026-12-17'
+    capability: places.property.batch
+    platform: places
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/batch
+    name: "Batch look up up to 25 US locations"
+    summary: "Run the same at, near, and parcel layer lookup across 1 to 25 US addresses, coordinates, or parcel korzy_ids in one request"
+    note: "A valid batch returns HTTP 200 with results in input order; failed items carry an error object and are refunded via credits.refunded. Each item must provide exactly one of address, point, or korzy_id."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        items:
+          type: array
+          items: {type: object}
+          required: true
+          minItems: 1
+          maxItems: 25
+          example: [{address: "1600 Glenarm Pl, Denver, CO 80202"}]
+          note: "1 to 25 items, each {address}, {point: {longitude, latitude}}, or {korzy_id}."
+        at:
+          type: array
+          items: {type: string}
+          required: false
+          example: ["parcel", "zoning"]
+          note: "Containment layers applied to every item (default ['parcel']; or '*' for all 25 at layers)."
+        near:
+          type: object
+          required: false
+          note: "Nearby layer map applied to every item, same shape as korzy.places.property.lookup."
+        parcel:
+          type: object
+          required: false
+          note: "Parcel fields (excluding opt-in owner) and includes (shape, terrain) applied to every item; requires parcel in at."
+          properties:
+            fields:
+              type: array
+              items: {type: string, enum: [identity, address, location, land, building, value, sale]}
+              required: false
+            include:
+              type: array
+              items: {type: string, enum: [shape, terrain]}
+              required: false
+    test_request:
+      body: {items: [{address: "1600 Glenarm Pl, Denver, CO 80202"}]}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "Sum of each item's lookup credits (1 credit base + 1 per paid at/near layer + 2 for terrain, up to 25 items; max 1,375 credits). Failed items and not_covered/unavailable layers refund via credits.refunded."
+    settle: {reported: {path: response.credits.charged, unit: credit}, worst_case: '1375'}
+    docs_url: https://korzy.co/docs/#batch
+
+  - id: korzy.places.property.detail
+    added: '2026-12-17'
+    capability: places.property.detail
+    platform: places
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/records/{id}
+    name: "Get one Korzy feature record by ID"
+    summary: "Fetch all properties, data date, and full WGS 84 GeoJSON geometry for one feature ID returned by lookup or batch"
+    note: "Parcel records never include owner fields. Pass the full <layer>:<record id> string (URL-encoded automatically)."
+    people_data: false
+    input:
+      pathParams:
+        id:
+          type: string
+          required: true
+          minLength: 1
+          maxLength: 400
+          example: "power_plants:57695"
+          note: "Item ID from lookup or batch, formatted as <layer>:<record id> (for example parcel:37183-676db8ae68362b7a3685 or power_plants:57695)."
+    test_request:
+      pathParams: {id: "power_plants:57695"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "Flat 1 credit per found record; 404 record_not_found and 422 invalid_id are free."
+    settle: {reported: {path: response.credits.charged, unit: credit}}
+    miss: {status: [404], means: "No record exists for this ID (record_not_found); refunded in full."}
+    docs_url: https://korzy.co/docs/#records
