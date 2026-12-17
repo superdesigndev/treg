@@ -1,0 +1,91 @@
+/* /benchmark: grid fill on load, vendor search, CSV, copy, badge colour, code tabs and PNG download.
+   The page works without this file; it only adds these conveniences. */
+(function () {
+  document.documentElement.classList.add('js');
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (!still) {
+    document.querySelectorAll('.tbl .strip').forEach(function (s, k) {
+      s.querySelectorAll('i').forEach(function (c, i) { c.style.animationDelay = (k * 40 + i * 4) + 'ms'; });
+      s.classList.add('fill');
+    });
+  }
+
+  var find = document.querySelector('[data-find]');
+  if (find) find.addEventListener('input', function () {
+    var q = find.value.trim().toLowerCase();
+    var rest = document.querySelector('.rest');
+    if (q && rest) rest.open = true;
+    document.querySelectorAll('.tbl .row[data-v]').forEach(function (r) {
+      r.hidden = !!q && r.getAttribute('data-v').indexOf(q) < 0;
+    });
+  });
+
+  function flash(btn, text) {
+    var was = btn.textContent; btn.textContent = text;
+    setTimeout(function () { btn.textContent = was; }, 1500);
+  }
+  function copy(text, btn) {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(text).then(function () { flash(btn, 'Copied'); });
+  }
+
+  document.querySelectorAll('[data-copy-link]').forEach(function (b) {
+    b.addEventListener('click', function () { copy(location.href, b); });
+  });
+
+  document.querySelectorAll('[data-csv]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var rows = JSON.parse(document.getElementById('csv-data').textContent);
+      if (!rows.length) return;
+      var keys = Object.keys(rows[0]);
+      var cell = function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var csv = [keys.join(',')].concat(rows.map(function (r) { return keys.map(function (k) { return cell(r[k]); }).join(','); })).join('\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'treg-benchmark-' + b.getAttribute('data-csv') + '.csv';
+      a.click(); URL.revokeObjectURL(a.href);
+    });
+  });
+
+  document.querySelectorAll('.share').forEach(function (box) {
+    var img = box.querySelector('.badge-img');
+    var panes = box.querySelectorAll('[data-pane]');
+    box.querySelectorAll('[data-theme]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var dark = b.getAttribute('data-theme') === 'dark';
+        box.querySelectorAll('[data-theme]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+        var from = img.getAttribute(dark ? 'data-light' : 'data-dark'), to = img.getAttribute(dark ? 'data-dark' : 'data-light');
+        var u = new URL(to, location.href);
+        img.src = u.pathname + u.search;
+        panes.forEach(function (p) { p.textContent = p.textContent.split(from).join(to); });
+      });
+    });
+    box.querySelectorAll('[data-tab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        box.querySelectorAll('[data-tab]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });
+        panes.forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== b.getAttribute('data-tab'); });
+      });
+    });
+    var cc = box.querySelector('[data-copy-code]');
+    if (cc) cc.addEventListener('click', function () {
+      var p = box.querySelector('[data-pane]:not([hidden])'); if (p) copy(p.textContent, cc);
+    });
+    var png = box.querySelector('[data-png]');
+    if (png) png.addEventListener('click', function () {
+      fetch(img.src).then(function (r) { return r.text(); }).then(function (svg) {
+        var pic = new Image(), k = 3;
+        pic.onload = function () {
+          var c = document.createElement('canvas'); c.width = 250 * k; c.height = 120 * k;
+          c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height);
+          c.toBlob(function (blob) {
+            var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+            a.download = 'treg-benchmark-' + png.getAttribute('data-png') + '.png'; a.click();
+            URL.revokeObjectURL(a.href);
+          });
+        };
+        pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      });
+    });
+  });
+})();

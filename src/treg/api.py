@@ -60,6 +60,7 @@ from .routers import api_keys as api_key_routes
 from .routers import arena as arena_routes
 from .routers import web_arena as web_arena_routes
 from .routers import rankings as rankings_routes
+from .routers import benchmark as benchmark_routes
 from .routers import compare as compare_routes
 from .routers import showcase as showcase_routes
 from .routers import suppression as suppression_routes
@@ -834,6 +835,7 @@ router.routes.extend(showcase_routes.router.routes)
 router.routes.extend(suppression_routes.router.routes)
 router.routes.extend(rankings_routes.router.routes)
 router.routes.extend(compare_routes.router.routes)
+router.routes.extend(benchmark_routes.router.routes)
 router.routes.extend(images_routes.router.routes)
 
 

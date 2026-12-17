@@ -1,0 +1,506 @@
+"""The benchmark pages: `/benchmark`, `/benchmark/<test>`, `/benchmark/vendors/<vendor>`, and the
+live vendor badges at `/benchmark/badge/<vendor>/<test>.svg`.
+
+Every number comes from `benchmark_pages` (the bundled, published boards); this module only lays it
+out. The boards describe treg.to's own benchmark runs, so like `/compare` the pages exist on the
+hosted deployment only. Nothing here touches the database or the network: a page is rendered once
+per address and kept in memory."""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from html import escape
+from urllib.parse import quote, urlencode
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+
+from .. import benchmark_badges as bb
+from .. import benchmark_pages as bp
+from ..config import get_settings
+from .compare import _respond
+from .web import _hosted, og_image
+
+router = APIRouter()
+
+CONTACT = "dev@treg.to"
+_FONTS = ("https://fonts.googleapis.com/css2?family=Geist+Pixel&family=Geist+Mono:wght@400;500"
+          "&family=Inter:wght@400;500;600;700&display=swap")
+_MARK = ('<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/>'
+         '<rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/>'
+         '<rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg>')
+# The question each test asks, in the reader's words.
+ASKS = {
+    "work-email": "Give a person and their company. Get back their work email.",
+    "personal-email": "Give a LinkedIn profile. Get back the person's personal email.",
+    "phone": "Give a person. Get back their mobile number.",
+    "people-search": "Describe the people you want. Get back the right people.",
+    "people-enrich": "Give one detail about a person. Get back their profile.",
+    "company-search": "Describe the companies you want. Get back the right companies.",
+    "company-enrich": "Give a company domain. Get back the company's facts.",
+}
+TOP = 10
+
+
+def e(s: object) -> str:
+    return escape(str(s), quote=True)
+
+
+def _base() -> str:
+    return get_settings().public_url.rstrip("/")
+
+
+def money(c: float | None) -> str:
+    if c is None:
+        return "–"
+    if c == 0:
+        return "no charge recorded"
+    return f"${c:.2f}" if c >= 1 else f"${c:.3f}" if c >= 0.1 else f"${c:.4f}"
+
+
+def secs(s: float | None) -> str:
+    return "–" if s is None else (f"{s:.1f} s" if s < 10 else f"{s:.0f} s")
+
+
+def _pct(x: float | None) -> str:
+    return "–" if x is None else f"{x:.1f}%"
+
+
+def _logo(vendor: str, cls: str = "lg") -> str:
+    return (f'<img class="{cls}" src="/logos/{e(vendor)}.svg" alt="" width="20" height="20" loading="lazy" '
+            f'decoding="async" onerror="this.style.visibility=\'hidden\'">')
+
+
+def _cells(right: float | None, wrong: float | None, cls: str) -> str:
+    r, w = bp.grid(right, wrong)
+    inner = "".join(f'<i class="{"r" if i < r else "w" if i >= 100 - w else ""}"></i>' for i in range(100))
+    return (f'<div class="{cls}" role="img" aria-label="{r} right, {w} wrong, {100 - r - w} no answer, '
+            f'out of 100">{inner}</div>')
+
+
+def _rank(r: bp.Row) -> str:
+    return e(r.rank_label or "–")
+
+
+def _board_href(slug: str, input_slug: str | None = None, segment: str | None = None) -> str:
+    q = {k: v for k, v in (("input", input_slug), ("segment", segment)) if v}
+    return f"/benchmark/{slug}" + (f"?{urlencode(q)}" if q else "")
+
+
+def _badge_url(vendor: str, b: bp.Board, theme: str = "light", style: str = "") -> str:
+    q = {}
+    first = bp.board(b.slug)
+    if first and first.input_slug != b.input_slug:
+        q["input"] = b.input_slug
+    if theme == "dark":
+        q["theme"] = "dark"
+    if style:
+        q["style"] = style
+    return f"{_base()}/benchmark/badge/{quote(vendor)}/{b.slug}.svg" + (f"?{urlencode(q)}" if q else "")
+
+
+# ---------------------------------------------------------------- shell
+
+def _shell(*, title: str, description: str, path: str, body: str, ld: list[dict], ref: str) -> str:
+    base = _base()
+    url = e(base + path)
+    og_url, og_alt = (e(x) for x in og_image(base, path, title))
+    blocks = "\n".join('<script type="application/ld+json">'
+                       + json.dumps(b, separators=(",", ":")).replace("<", "\\u003c") + "</script>" for b in ld)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(title)}</title>
+<meta name="description" content="{e(description)}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1"/>
+<link rel="canonical" href="{url}"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:url" content="{url}"/>
+<meta property="og:title" content="{e(title)}"/>
+<meta property="og:description" content="{e(description)}"/>
+<meta property="og:image" content="{og_url}"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="{og_alt}"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:site" content="@treg_ai"/>
+<meta name="twitter:title" content="{e(title)}"/>
+<meta name="twitter:description" content="{e(description)}"/>
+<meta name="twitter:image" content="{og_url}"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="{_FONTS}">
+<link rel="stylesheet" href="/media/benchmark/page.css">
+{blocks}
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="/" aria-label="treg home">{_MARK}treg</a>
+  <span class="nav-r"><a href="/catalog">Catalog</a><a href="/benchmark" aria-current="page">Benchmark</a>
+  <a class="pill" href="/app?ref={e(ref)}">Setup</a></span>
+</nav>
+<main class="wrap">
+{body}
+</main>
+<footer class="foot">
+  <span class="brand">{_MARK}treg benchmark</span>
+  <span class="mono">Round of {e(bp.month())}. Questions sampled from real agent calls; every vendor asked the
+  same questions and judged the same way.</span>
+  <span><a href="/benchmark">All tests</a><a href="/catalog">Catalog</a><a href="mailto:{CONTACT}">Contact</a></span>
+</footer>
+<script src="/media/benchmark/page.js" defer></script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
+</body>
+</html>"""
+
+
+def _crumbs(trail: list[tuple[str, str]]) -> dict:
+    base = _base()
+    return {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": i, "name": n, "item": base + p} for i, (n, p) in enumerate(trail, 1)]}
+
+
+# ---------------------------------------------------------------- overview
+
+_EXAMPLE = [("anymailfinder", "maya.ortiz@northwind.io", "ok", "right"),
+            ("enrow", "maya.ortiz@northwind.io", "ok", "right"),
+            ("forager", "<s>mortiz@northwind.io</s>", "no", "wrong"),
+            ("wiza", "no email found", "na", "no answer"),
+            ("findymail", "maya.ortiz@northwind.io", "ok", "right")]
+
+
+def _podium(slug: str) -> str:
+    b = bp.board(slug)
+    top = bp.best_rows(b)[:3]
+    order = [1, 0, 2] if len(top) == 3 else list(range(len(top)))
+    steps = "".join(
+        f'<a class="step p{i + 1}" href="/benchmark/vendors/{e(top[i].vendor)}">{_logo(top[i].vendor, "pl")}'
+        f'<small>{e(bp.name(top[i].vendor))}<br><b>{top[i].net:.1f}</b></small><span class="blk">{_rank(top[i])}</span></a>'
+        for i in order)
+    count = len(bp.best_rows(b))
+    return (f'<article class="bd"><h3><a href="/benchmark/{slug}">{e(b.name)}</a></h3>'
+            f'<span class="mono">{e(b.input_label)} · {b.cases or 0:,} questions</span>'
+            f'<div class="podium">{steps}</div>'
+            f'<a class="more mono" href="/benchmark/{slug}">See all {count} vendors</a></article>')
+
+
+def home_body() -> str:
+    ans = "".join(f'<div class="ans">{_logo(v)}<span>{t}</span><span class="v {k}">{lab}</span></div>'
+                  for v, t, k, lab in _EXAMPLE)
+    cards = "".join(_podium(s) for s in bp.BOARDS)
+    return f"""<section class="hero">
+  <div>
+    <h1>Same questions. Every vendor. Every answer checked.</h1>
+    <p class="lede">We take real questions agents ask, send each one to every data vendor on the same day,
+    and grade what comes back. A wrong answer counts against the vendor, because a wrong email hurts
+    more than no email.</p>
+    <div class="stats"><div><b>{len(bp.vendors())}</b><span class="mono">vendors</span></div>
+      <div><b>{len(bp.BOARDS)}</b><span class="mono">tests</span></div>
+      <div><b>{e(bp.month().split()[0])}</b><span class="mono">{e(bp.month().split()[-1])} round</span></div></div>
+  </div>
+  <div class="exam" aria-label="An example question, graded">
+    <div class="qcard"><span class="mono">Example · work email</span>
+      <strong>Find the work email of Maya Ortiz at northwind.io</strong></div>
+    {ans}
+    <div class="tally mono"><span>Graded against the confirmed address</span><span>3 right · 1 wrong · 1 no answer</span></div>
+  </div>
+</section>
+<section>
+  <h2>The leaders, test by test</h2>
+  <p class="mono">Net score: right answers minus wrong answers, per 100 questions. Ties are marked =.</p>
+  <div class="boards">{cards}</div>
+</section>
+<section class="how" id="how">
+  <h2>How we test</h2>
+  <ol class="steps">
+    <li><b>Real questions.</b> Each test set is sampled from calls agents made through treg, with personal
+      details handled under our privacy policy. Test sets are never published.</li>
+    <li><b>Same day, same questions.</b> Every vendor gets every question, live, through its own API.</li>
+    <li><b>Checked answers.</b> Answers are judged against confirmed facts. Uncertain and missing answers
+      score zero; wrong answers count against.</li>
+    <li><b>Net score.</b> Right minus wrong, per 100 questions. Vendors close enough to be within the
+      margin of error share a rank, shown with =.</li>
+  </ol>
+</section>"""
+
+
+# ---------------------------------------------------------------- one test
+
+def _awards(b: bp.Board) -> str:
+    a = bp.awards(b)
+    tiles = [("quality", "best quality", lambda r: f"net {r.net:.1f}", " q"),
+             ("cheapest", b.cost_label.lower().replace("cost ", "cheapest ", 1) if b.cost_label.lower().startswith("cost ")
+              else "cheapest per right answer", lambda r: money(r.cost), ""),
+             ("fastest", "fastest", lambda r: f"{secs(r.latency)} median", "")]
+    out = []
+    for key, label, val, cls in tiles:
+        r = a[key]
+        if r is None:
+            continue
+        out.append(f'<a class="aw{cls}" href="/benchmark/vendors/{e(r.vendor)}">{_logo(r.vendor, "al")}'
+                   f'<small>{e(label)}</small><strong>{e(bp.name(r.vendor))} <span class="mono">{e(val(r))}</span>'
+                   f'</strong></a>')
+    return f'<div class="awards">{"".join(out)}</div>'
+
+
+def _row(r: bp.Row, b: bp.Board, dup: set[str]) -> str:
+    note = (f'<span class="ep mono">{e(r.endpoint.split(".", 1)[-1])}</span>' if r.vendor in dup else "")
+    top = " top" if (r.rank_num or 99) <= 3 else ""
+    return (f'<div class="row{top}" data-v="{e(bp.name(r.vendor).lower())}"><span class="rk">{_rank(r)}</span>'
+            f'<a class="vn" href="/benchmark/vendors/{e(r.vendor)}">{_logo(r.vendor)}<span>{e(bp.name(r.vendor))}{note}</span></a>'
+            f'<span class="sc">{r.net:.1f}</span>{_cells(r.right, r.wrong, "strip")}'
+            f'<span class="c num">{e(money(r.cost))}</span><span class="t num">{e(secs(r.latency))}</span></div>')
+
+
+def _platforms(b: bp.Board) -> str:
+    p = bp.platforms(b.slug, b.input_label)
+    if not p or b.segment:
+        return ""
+    rows = sorted(p["rows"], key=lambda r: -r["s"])
+    body = "".join(
+        f'<div class="row{" me" if r["treg"] else ""}"><span class="vn">'
+        f'{"<span class=mk>" + _MARK + "</span>" if r["treg"] else ""}<span>{e("treg, default route" if r["treg"] else r["name"])}'
+        f'{"<span class=ep>" + e(r["sub"]) + "</span>" if r.get("sub") else ""}</span></span>'
+        f'<span class="sc">{r["s"]:.1f}</span><span class="c num">{e(money(r["c"]))} <span class="mono">{e(p["unit"])}</span></span>'
+        f'<span class="t num">{e(secs(r["l"]))}</span></div>' for r in rows)
+    n = max((r["n"] or 0) for r in rows) if rows else 0
+    ref = ""
+    if p.get("ref"):
+        leader, score, total = p["ref"]
+        ref = (f'<p class="mono">These platforms ran on {n:,} of this test\'s {total:,} questions. On the same '
+               f'{n:,}, the board leader, {e(leader)}, scores {score:.1f}.</p>')
+    return f"""<section class="plat">
+  <h2>Data platforms on the same questions</h2>
+  <p class="mono">Same questions, same judge, each platform set up the way it recommends. Compared here,
+  not ranked with the vendors above.</p>{ref}
+  <div class="row hd"><span>Platform</span><span>Net</span><span>Cost</span><span>Time</span></div>
+  {body}
+</section>"""
+
+
+def board_body(b: bp.Board) -> str:
+    inputs = bp.boards(b.slug)
+    tabs = "".join(
+        f'<a href="{_board_href(b.slug, None if i == 0 else x.input_slug)}"'
+        f'{" aria-current=" + chr(34) + "true" + chr(34) if x.input_slug == b.input_slug else ""}>{e(x.input_label)}</a>'
+        for i, x in enumerate(inputs))
+    segs = bp.segments(b.slug, b.input_slug)
+    seg_links = ""
+    if segs:
+        inp = None if b.input_slug == inputs[0].input_slug else b.input_slug
+        items = [f'<a href="{_board_href(b.slug, inp)}"{" aria-current=" + chr(34) + "true" + chr(34) if not b.segment else ""}>All</a>']
+        items += [f'<a href="{_board_href(b.slug, inp, bp.slugify(s.segment))}"'
+                  f'{" aria-current=" + chr(34) + "true" + chr(34) if s.segment == b.segment else ""}>{e(s.segment)}</a>'
+                  for s in segs]
+        seg_links = f'<details class="segs"{" open" if b.segment else ""}><summary>Segment: {e(b.segment or "all")}</summary><nav>{"".join(items)}</nav></details>'
+    rows = list(b.rows)
+    names = [r.vendor for r in rows]
+    dup = {v for v in names if names.count(v) > 1}
+    shown = "".join(_row(r, b, dup) for r in rows[:TOP])
+    rest = "".join(_row(r, b, dup) for r in rows[TOP:])
+    more = (f'<details class="rest"><summary>Show all {len(rows)} results</summary>{rest}</details>' if rest else "")
+    csv = json.dumps([{"rank": r.rank_label, "vendor": bp.name(r.vendor), "endpoint": r.endpoint, "net": r.net,
+                       "right_pct": r.right, "wrong_pct": r.wrong, "cost_per_right": r.cost,
+                       "median_s": r.latency, "questions": r.cases} for r in rows]).replace("<", "\\u003c")
+    return f"""<header class="bhead">
+  <div><h1>{e(b.name)}</h1><p class="lede">{e(ASKS.get(b.slug, b.desc))}</p>
+  <span class="mono">{b.cases or 0:,} questions{(" · " + e(b.segment)) if b.segment else ""}. {e(b.win)}</span></div>
+  <div class="acts"><a class="btn" href="#method">Method</a><button class="btn" data-csv="{e(b.slug)}">CSV</button>
+  <button class="btn" data-copy-link>Copy link</button></div>
+</header>
+<nav class="seg" aria-label="Input">{tabs}</nav>{seg_links}
+{_awards(b)}
+<div class="tbl">
+  <div class="tools"><input type="search" placeholder="Find a vendor" aria-label="Find a vendor" data-find></div>
+  <div class="row hd"><span>#</span><span>Vendor</span><span>Net</span><span>100 questions, graded</span>
+  <span>{e(b.cost_label.replace("Cost ", "", 1).replace("treg price ", ""))}</span><span>Time</span></div>
+  {shown}{more}
+  <div class="key"><span><i class="r"></i>right</span><span><i class="w"></i>wrong</span><span><i></i>no answer</span>
+  <span class="mono">Net score: right minus wrong per 100 questions.</span></div>
+</div>
+<script type="application/json" id="csv-data">{csv}</script>
+{_platforms(b)}
+<section class="how" id="method">
+  <h2>How this test works</h2>
+  <p>{e(b.desc)}</p>
+  <p class="mono">{e(b.win)}</p>
+  <p class="mono">Cost is the cost per right answer at each vendor's list price, paid misses included. Current
+  prices may differ. Vendors within the margin of error share a rank, shown with =.</p>
+</section>"""
+
+
+def _local(url: str) -> str:
+    return url.removeprefix(_base())
+
+
+# ---------------------------------------------------------------- vendor
+
+def _share(vendor: str, badge: bp.Badge, open_: bool) -> str:
+    b = badge.board
+    page = f"{_base()}/benchmark/vendors/{quote(vendor)}"
+    light, dark, strip = _badge_url(vendor, b), _badge_url(vendor, b, "dark"), _badge_url(vendor, b, style="strip")
+    alt = bb.describe(badge)
+    html_code = f'<a href="{page}">\n  <img src="{light}"\n       alt="{alt}" width="250">\n</a>'
+    md_code = f"[![{alt}]({light})]({page})"
+    claim = {"rank": f"We placed {badge.headline} on treg's {b.name.lower()} benchmark",
+             "award": f"We won {badge.headline.lower()} on treg's {b.name.lower()} benchmark"}.get(
+        badge.kind, f"We were tested on treg's {b.name.lower()} benchmark")
+    post = f"{claim}: {b.cases or 0:,} real questions, every answer checked."
+    x = "https://x.com/intent/tweet?" + urlencode({"text": post, "url": page})
+    li = "https://www.linkedin.com/sharing/share-offsite/?" + urlencode({"url": page})
+    r, w = bp.grid(badge.row.right, badge.row.wrong)
+    return f"""<details class="share"{" open" if open_ else ""}>
+<summary><b>{e(b.name)}</b> <span class="mono">{e(b.input_label)} · {e(badge.headline)}</span></summary>
+<div class="share-in">
+  <div class="stage">
+    <img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="250" height="120">
+    <img src="{_local(strip)}" alt="" height="22">
+    <div class="seg small" role="group" aria-label="Badge colour"><button aria-pressed="true" data-theme="light">Light</button>
+    <button aria-pressed="false" data-theme="dark">Dark</button></div>
+  </div>
+  <div class="code-col">
+    <div class="seg small" role="tablist"><button aria-selected="true" data-tab="html">Website</button>
+    <button aria-selected="false" data-tab="md">README</button><button aria-selected="false" data-tab="post">Social</button></div>
+    <pre class="code" data-pane="html">{e(html_code)}</pre><pre class="code" data-pane="md" hidden>{e(md_code)}</pre>
+    <pre class="code" data-pane="post" hidden>{e(post + " " + page)}</pre>
+    <div class="btns"><button class="btn dk" data-copy-code>Copy code</button>
+      <a class="btn" href="{e(x)}" target="_blank" rel="noopener">Post on X</a>
+      <a class="btn" href="{e(li)}" target="_blank" rel="noopener">Post on LinkedIn</a>
+      <button class="btn" data-png="{e(vendor)}-{b.slug}">Download PNG</button></div>
+    <div class="post"><div class="by">{_logo(vendor, "pv")}<div><b>{e(bp.name(vendor))}</b>
+      <div class="mono">preview of your post</div></div></div><p>{e(post)}</p>
+      <div class="og"><div><b>{e(badge.headline)} {e(b.name)}</b><span class="mono">{e(bp.name(vendor))} · treg benchmark · {e(bp.month())}</span></div>
+      {_cells(badge.row.right, badge.row.wrong, "matrix")}</div></div>
+    <p class="mono">The badge updates itself after each round, so it always shows your latest result. ({r} right, {w} wrong of 100.)</p>
+  </div>
+</div>
+</details>"""
+
+
+def vendor_body(vendor: str) -> str:
+    res = bp.vendor_results(vendor)
+    cards = "".join(
+        f'<a class="rc" href="{_board_href(b.slug, None if bp.board(b.slug).input_slug == b.input_slug else b.input_slug)}">'
+        f'<div><div class="big{" g" if (r.rank_num or 99) <= 3 else ""}">{_rank(r)}</div><strong>{e(b.name)}</strong>'
+        f'<div class="mono">{e(b.input_label)} · net {r.net:.1f} · of {len(bp.best_rows(b))}</div></div>'
+        f'{_cells(r.right, r.wrong, "matrix")}</a>' for b, r in res)
+    seen, shares = set(), []
+    for b, _ in res:
+        key = (b.slug, b.input_slug)
+        if key in seen:
+            continue
+        seen.add(key)
+        badge = bp.badge_for(vendor, b.slug, b.input_slug)
+        if badge:
+            shares.append(_share(vendor, badge, not shares))
+    tests = len({b.slug for b, _ in res})
+    subject = quote(f"Benchmark details for {bp.name(vendor)}")
+    return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
+<span class="mono">Tested on {tests} of {len(bp.BOARDS)} tests · {e(bp.month())} round</span></div></header>
+<div class="report">{cards}</div>
+<h2>Share your result</h2>
+{"".join(shares)}
+<div class="mail"><span>Want to see the questions you missed?</span>
+<a class="btn" href="mailto:{CONTACT}?subject={subject}">Email the benchmark team</a></div>"""
+
+
+# ---------------------------------------------------------------- routes
+
+def _need_hosted() -> None:
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+
+
+@lru_cache(maxsize=512)
+def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
+    base = _base()
+    if kind == "home":
+        title = "Data API benchmark: every vendor, every answer checked"
+        desc = ("Independent tests of work email, phone, people and company data APIs. Real questions, asked "
+                "to every vendor on the same day, judged the same way.")
+        ld = [{"@context": "https://schema.org", "@type": "CollectionPage", "name": title, "url": base + "/benchmark",
+               "description": desc, "mainEntity": {"@type": "ItemList", "itemListElement": [
+                   {"@type": "ListItem", "position": i, "name": bp.board(s).name, "url": f"{base}/benchmark/{s}"}
+                   for i, s in enumerate(bp.BOARDS, 1)]}},
+              _crumbs([("treg", "/"), ("Benchmark", "/benchmark")])]
+        return _shell(title=title[:65], description=desc, path="/benchmark", body=home_body(), ld=ld, ref="benchmark")
+    if kind == "board":
+        brd = bp.board(a, b or None)
+        if brd is None:
+            return None
+        if c:
+            brd = bp.segment(a, brd.input_slug, c)
+            if brd is None:
+                return None
+        title = f"{brd.name} API benchmark: {len(bp.best_rows(brd))} vendors tested"
+        desc = (f"{ASKS.get(a, brd.desc)} {brd.cases or 0:,} real questions, every vendor asked on the same day. "
+                f"Ranked by right minus wrong answers.")[:160]
+        path = f"/benchmark/{a}"
+        ld = [{"@context": "https://schema.org", "@type": "Dataset", "name": f"treg {brd.name} benchmark",
+               "description": desc, "url": base + path, "creator": {"@type": "Organization", "name": "treg"},
+               "dateModified": bp.built(), "variableMeasured": "Net score: right minus wrong answers per 100"},
+              _crumbs([("treg", "/"), ("Benchmark", "/benchmark"), (brd.name, path)])]
+        return _shell(title=title[:65], description=desc, path=path, body=board_body(brd), ld=ld,
+                      ref=f"benchmark-{a}")
+    if kind == "vendor":
+        if a not in bp.vendors():
+            return None
+        n = bp.name(a)
+        title = f"{n} on the treg data API benchmark"
+        desc = f"How {n} scored on treg's independent tests of data APIs, with live badges to share."[:160]
+        path = f"/benchmark/vendors/{a}"
+        ld = [{"@context": "https://schema.org", "@type": "ProfilePage", "name": title, "url": base + path,
+               "about": {"@type": "Organization", "name": n}, "dateModified": bp.built()},
+              _crumbs([("treg", "/"), ("Benchmark", "/benchmark"), (n, path)])]
+        return _shell(title=title[:65], description=desc, path=path, body=vendor_body(a), ld=ld,
+                      ref=f"benchmark-vendor-{a}")
+    return None
+
+
+@router.get("/benchmark", include_in_schema=False)
+async def benchmark_home(request: Request):
+    _need_hosted()
+    return _respond(_render("home"), request)
+
+
+@router.get("/benchmark/vendors/{vendor}", include_in_schema=False)
+async def benchmark_vendor(vendor: str, request: Request):
+    _need_hosted()
+    html = _render("vendor", vendor)
+    if html is None:
+        raise HTTPException(status_code=404, detail="not found")
+    return _respond(html, request)
+
+
+@router.get("/benchmark/badge/{vendor}/{badge_file}", include_in_schema=False)
+async def benchmark_badge(vendor: str, badge_file: str, input: str | None = None, theme: str = "light",
+                          style: str = ""):
+    _need_hosted()
+    if not badge_file.endswith(".svg"):
+        raise HTTPException(status_code=404, detail="not found")
+    badge = bp.badge_for(vendor, badge_file.removesuffix(".svg"), input)
+    theme = "dark" if theme == "dark" else "light"
+    svg = bb.strip_svg(badge, theme) if style == "strip" else bb.card_svg(badge, theme)
+    return Response(svg, media_type="image/svg+xml; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff",
+                             "Access-Control-Allow-Origin": "*"})
+
+
+@router.get("/benchmark/{board}", include_in_schema=False)
+async def benchmark_board(board: str, request: Request, input: str | None = None, segment: str | None = None):
+    _need_hosted()
+    html = _render("board", board, input or "", segment or "")
+    if html is None:
+        raise HTTPException(status_code=404, detail="not found")
+    return _respond(html, request)
+
+
+def sitemap_paths() -> list[tuple[str, str]]:
+    day = bp.built()
+    return ([("/benchmark", day)] + [(f"/benchmark/{s}", day) for s in bp.BOARDS]
+            + [(f"/benchmark/vendors/{v}", day) for v in bp.vendors()])

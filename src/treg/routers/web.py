@@ -3736,6 +3736,9 @@ async def sitemap_xml():
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
             add(path, day, "0.7")
+        from . import benchmark  # imports this module; a top-level import would be circular
+        for path, day in benchmark.sitemap_paths():
+            add(path, day, "0.7")
     out.append("</urlset>")
     return Response("\n".join(out), media_type="application/xml; charset=utf-8",
                     headers={"Cache-Control": "max-age=3600"})

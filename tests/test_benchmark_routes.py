@@ -1,0 +1,104 @@
+"""The /benchmark pages and badges: they render the published numbers, exist only where treg.to
+serves them, never show private fields, and answer unknown slugs without an error page leak."""
+
+from __future__ import annotations
+
+import json
+import re
+import xml.etree.ElementTree as ET
+
+from httpx import ASGITransport, AsyncClient
+
+from treg import benchmark_pages as bp
+from treg.api import app
+from treg.config import get_settings
+
+PAGES = ["/benchmark", *(f"/benchmark/{s}" for s in bp.BOARDS), "/benchmark/vendors/anymailfinder"]
+
+
+def _ld(html: str) -> list[dict]:
+    return [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
+
+
+async def _get(path: str):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://treg.to") as c:
+        return await c.get(path)
+
+
+async def test_pages_render():
+    base = get_settings().public_url.rstrip("/")
+    for path in PAGES:
+        r = await _get(path)
+        assert r.status_code == 200, path
+        html = r.text
+        assert len(re.findall(r"<h1[ >]", html)) == 1, path
+        assert f'<link rel="canonical" href="{base}{path}"/>' in html, path
+        assert 'property="og:image"' in html, path
+        assert _ld(html), path
+        assert "/sitetrack.js" in html and "/click-id.js" in html, path
+
+
+async def test_board_numbers_match_data():
+    html = (await _get("/benchmark/work-email")).text
+    assert "55.7" in html and "$0.0086" in html and "1,331" in html
+
+
+async def test_input_switch():
+    html = (await _get("/benchmark/phone?input=name-company-domain")).text
+    assert re.search(r'aria-current="true"[^>]*>Name \+ company domain<', html)
+
+
+async def test_rows_link_to_vendor_pages():
+    html = (await _get("/benchmark/work-email")).text
+    assert 'href="/benchmark/vendors/anymailfinder"' in html
+
+
+async def test_share_preview_loads_badge_from_this_host():
+    base = get_settings().public_url.rstrip("/")
+    html = (await _get("/benchmark/vendors/anymailfinder")).text
+    assert 'class="badge-img" src="/benchmark/badge/anymailfinder/work-email.svg"' in html
+    assert f'data-light="{base}/benchmark/badge/anymailfinder/work-email.svg"' in html
+
+
+async def test_badge_svg():
+    r = await _get("/benchmark/badge/anymailfinder/work-email.svg")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("image/svg+xml")
+    assert "max-age=3600" in r.headers["cache-control"]
+    ET.fromstring(r.text)
+    assert "#101010" in (await _get("/benchmark/badge/anymailfinder/work-email.svg?theme=dark")).text
+    strip = ET.fromstring((await _get("/benchmark/badge/anymailfinder/work-email.svg?style=strip")).text)
+    assert strip.get("height") == "22"
+
+
+async def test_unknowns():
+    assert (await _get("/benchmark/nope")).status_code == 404
+    assert (await _get("/benchmark/vendors/nope")).status_code == 404
+    assert (await _get("/benchmark/work-email?input=nope")).status_code == 404
+    r = await _get("/benchmark/badge/nope/work-email.svg")
+    assert r.status_code == 200 and "#" not in r.text.split("<title>")[1].split("</title>")[0]
+    assert (await _get("/benchmark/badge/anymailfinder/work-email.png")).status_code == 404
+
+
+async def test_self_hosted_404(monkeypatch):
+    monkeypatch.setenv("TREG_PUBLIC_URL", "https://registry.example.internal")
+    get_settings.cache_clear()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
+            for path in [*PAGES, "/benchmark/badge/anymailfinder/work-email.svg"]:
+                assert (await c.get(path)).status_code == 404, path
+            assert "/benchmark" not in (await c.get("/sitemap.xml")).text
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_no_private_fields_in_html():
+    for path in PAGES:
+        html = (await _get(path)).text
+        for word in ("vcost", "percase", "tok", "usage"):
+            assert f'"{word}"' not in html, (path, word)
+
+
+async def test_sitemap_lists_benchmark():
+    xml = (await _get("/sitemap.xml")).text
+    assert "/benchmark/work-email<" in xml and "/benchmark/vendors/anymailfinder<" in xml

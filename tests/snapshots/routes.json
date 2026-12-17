@@ -3948,6 +3948,42 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "benchmark_home",
+    "path": "/benchmark"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "benchmark_vendor",
+    "path": "/benchmark/vendors/{vendor}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "benchmark_badge",
+    "path": "/benchmark/badge/{vendor}/{badge_file}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "benchmark_board",
+    "path": "/benchmark/{board}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "POST"
     ],
     "name": "upload_image",
