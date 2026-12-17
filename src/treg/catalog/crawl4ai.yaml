@@ -213,7 +213,6 @@ endpoints:
     example_response: examples/crawl4ai.web.search.rich.json
 
   - id: crawl4ai.web.extract.structured
-    async: false
     capability: web.extract.structured
     platform: web
     domain: extract
@@ -238,20 +237,16 @@ endpoints:
         url: "https://example.com"
         instruction: "the page title"
         schema: {type: object, properties: {title: {type: string}}, required: [title]}
-    cost:
-      type: per_success
-      value: 1.76
-      worst_case: 50
-      ceiling_param: {in: body, name: max_credits, unit: credit, value: hold}
+    price:
+      value: '1.76'
       currency: credit
-      per: 1
       unit: call
-      source: observed
-      source_url: https://api.crawl4ai.com/v1/prices
-      checked: '2026-12-16'
-      confidence: verified
       display: {unit: success, variable: true}
       note: "A 0.15-credit base plus the model's tokens: most calls cost under 10 credits ($0.01), a long page more. The listed price is the typical charge. The hold is 50 credits, and on treg's key the call is sent with max_credits 50 unless you send your own: a page that needs more answers a free 422 with estimated_credits. The x-c4-cost header settles the actual charge."
+    provenance: {source: observed, source_url: "https://api.crawl4ai.com/v1/prices", checked: '2026-12-16', confidence: verified}
+    settle: {reported: {header: x-c4-cost, unit: credit}, worst_case: '50'}
+    ceiling_param: {in: body, name: max_credits, unit: credit, value: hold}
+    miss: {when: {path: response.rows, op: absent}}
     verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt

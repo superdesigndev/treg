@@ -18,6 +18,7 @@ from treg.domain.capacity import signatures
 from treg.domain.catalog import stats
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import health
+from treg.domain.catalog.routing.plan import bills_miss
 
 from test_marketplace_call import _DropleadsJSONStream, _balance, _entries, _telemetry
 
@@ -59,9 +60,9 @@ async def _post(clients: AsyncClient, content: bytes = SENT, **headers):
 
 
 def test_the_row_declares_the_body_ceiling_in_credits_filled_with_its_hold():
-    cost = catalog_store.load().by_id[EP]["cost"]
-    assert cost["ceiling_param"] == RULE
-    assert cost["worst_case"] == 50
+    row = catalog_store.load().by_id[EP]
+    assert row["ceiling_param"] == RULE
+    assert row["cost"]["worst_case"] == 50
 
 
 async def test_the_hold_is_sent_as_the_last_body_member_and_every_other_byte_is_the_callers(clients, vendor):
@@ -110,9 +111,46 @@ async def test_a_refusal_at_the_limit_is_free_and_releases_the_hold(clients, ven
     assert "release" in kinds and "settle" not in kinds
 
 
+async def test_a_refusal_that_reports_a_charge_settles_it_within_the_hold(clients, vendor):
+    vendor.answer.update(status=422, doc=AT_LIMIT, cost="3.200")
+    before = await _balance(clients)
+    response = await _post(clients)
+    assert response.status_code == 422, response.text
+    assert response.json() == AT_LIMIT
+    assert response.headers["x-treg-cost-micro"] == "3200"
+    assert before - await _balance(clients) == 3_200
+    kinds = [entry["kind"] for entry in await _entries(clients)]
+    assert kinds.count("settle") == 1 and "release" not in kinds
+    row = await _telemetry(clients)
+    assert (row["cost_observed_micro"], row["cost_charged_micro"]) == (3_200, 3_200)
+
+
+@pytest.mark.parametrize(("doc", "cost", "charged"), [
+    ({"rows": [{"title": "Example Domain"}]}, "50.000", 50_000),   # an answer charged at the limit
+    ({"rows": [{"title": "Example Domain"}]}, "0.150", 150),
+    ({"rows": []}, "0.150", 150),                                  # an empty list is an answer
+])
+async def test_an_answer_settles_at_the_reported_charge(clients, vendor, doc, cost, charged):
+    vendor.answer.update(doc=doc, cost=cost)
+    before = await _balance(clients)
+    response = await _post(clients)
+    assert response.status_code == 200, response.text
+    assert response.headers["x-treg-cost-micro"] == str(charged)
+    assert before - await _balance(clients) == charged <= 50_000
+
+
+def test_a_miss_stays_free_in_the_plan_and_on_the_routed_row():
+    cat = catalog_store.load()
+    assert bills_miss(cat.by_id[EP]["cost"]) is False
+    routed = cat.by_id["treg.web.extract.structured"]
+    assert EP in routed["routed_children"] and EP not in routed["miss_billed_by"]
+    assert cat.adapters[EP].verified
+
+
 def test_a_refusal_at_the_limit_is_held_against_nobody():
     body = json.dumps(AT_LIMIT).encode()
     assert signatures.classify("crawl4ai", 422, {}, body) is None
+    assert signatures.classify("crawl4ai", 422, {"x-c4-cost": "3.200"}, body) is None
     assert stats.decided(422, None, None, False) == (False, False)
     assert health.failed_status(422) is False
 
@@ -191,6 +229,16 @@ def test_a_row_rule_may_name_the_body_credits_and_the_hold(rule, currency, input
     validator.check_ceiling_param(rule, "x", errors, prefix="cost.ceiling_param",
                                   cost={"currency": currency}, input_schema=input_schema)
     assert (errors == []) is ok, errors
+
+
+def test_a_v2_row_takes_the_rule_under_the_same_checks():
+    row = {"id": "demo.one", "price": {"value": "1", "currency": "credit", "unit": "call"},
+           "input": _INPUT, "ceiling_param": RULE}
+    errors: list[str] = []
+    validator.check_v2_row(row, "demo", "core", {}, "x", errors)
+    assert errors == []
+    validator.check_v2_row(row | {"input": {"bodyType": "json", "body": {}}}, "demo", "core", {}, "x", errors)
+    assert any("in: body needs a JSON body" in e for e in errors)
 
 
 @pytest.mark.parametrize("rule", [RULE, {"in": "query", "name": "cap", "unit": "credit"},

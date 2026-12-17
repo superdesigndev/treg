@@ -463,6 +463,8 @@ def _ceiling_rule(endpoint_id: str, provider: str | None) -> dict | None:
     cost = ep.get("cost") if isinstance(ep.get("cost"), dict) else {}
     rule = cost.get("ceiling_param")
     if not isinstance(rule, dict):
+        rule = ep.get("ceiling_param")  # a row in the v2 spelling
+    if not isinstance(rule, dict):
         rule = cat.ceiling_params.get(str(ep.get("provider") or provider or ""))
     name = rule.get("name") if isinstance(rule, dict) else None
     if (not isinstance(rule, dict) or rule.get("in") not in ("query", "body")
