@@ -3,6 +3,7 @@ serves them, never show private fields, and answer unknown slugs without an erro
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -61,6 +62,48 @@ def test_answer_cells_follow_legend_order():
 async def test_input_switch():
     html = (await _get("/benchmark/phone?input=name-company-domain")).text
     assert re.search(r'aria-current="true"[^>]*>Name \+ company domain<', html)
+
+
+async def test_company_search_uses_the_current_cloud_icon_in_both_places():
+    html = (await _get("/benchmark/company-search")).text
+    path = "/media/benchmark/board-pixels.svg"
+    sprite = (await _get(path)).content
+    version = hashlib.sha256(sprite).hexdigest()[:10]
+    assert ET.fromstring(sprite).find(".//*[@id='cloud']") is not None
+    assert html.count(f'href="{path}?v={version}#cloud"') == 2
+
+
+async def test_board_examples_follow_every_published_input():
+    sources = {
+        "name-company-domain": ("Maya Ortiz", "northwind.io"),
+        "linkedin-url": ("linkedin.com/in/maya-ortiz",),
+        "job-title-company-domain": ("Head of Design", "northwind.io"),
+        "company-domain": ("northwind.io",),
+        "job-title-no-company": ("Head of Design",),
+        "search-description": ("Design leaders at Northwind",),
+        "personal-email": ("maya.ortiz@example.com",),
+        "work-email": ("maya.ortiz@northwind.io",),
+        "structured-filters": ("Cloud hosting", "Seattle"),
+    }
+    for slug in bp.BOARDS:
+        options = bp.boards(slug)
+        urls = [f"/benchmark/{slug}" + (f"?input={b.input_slug}" if i else "") for i, b in enumerate(options)]
+        for url, board in zip(urls, options, strict=True):
+            html = (await _get(url)).text
+            intro = html.split('<div class="board-intro">')[1].split('<div class="awards">')[0]
+            assert f'data-test="{slug}"' in intro
+            assert route._EXAMPLES[slug][1][1] in intro
+            source = intro.split('<div class="demo-source">')[1].split('</div>')[0]
+            assert tuple(re.findall(r'</svg>([^<]+)</span>', source)) == sources[board.input_slug]
+            lede = intro.split('<p class="lede">')[1].split('</p>')[0]
+            assert _ld(html)[0]["description"].startswith(lede)
+            if len(options) == 1:
+                assert 'class="only-input"' in intro and board.input_label in intro
+                assert '<nav' not in intro
+            else:
+                nav = intro.split('<nav class="seg"')[1].split('</nav>')[0]
+                assert re.findall(r'href="([^"]+)"', nav) == urls
+                assert re.findall(r'href="([^"]+)" aria-current="true"', nav) == [url]
 
 
 async def test_rows_link_to_vendor_pages():

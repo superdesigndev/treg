@@ -110,7 +110,7 @@ h3 { font-size: 21px; letter-spacing: -.028em }
 }
 .qcard {
   width: min(100%,422px); padding: 14px 14px 14px 19px; position: relative;
-  display: grid; grid-template-columns: 1fr 34px; align-items: center; gap: 16px;
+  display: grid; grid-template-columns: 1fr 34px; align-items: center; gap: 12px;
 }
 .question { grid-area: 1 / 1; display: flex; align-items: center; gap: inherit }
 .question[aria-hidden=true] { visibility: hidden }

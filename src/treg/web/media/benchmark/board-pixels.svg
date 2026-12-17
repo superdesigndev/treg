@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Each little portrait uses the same 16-unit grid as the input chips. -->
+  <symbol id="maya" viewBox="0 0 16 16">
+    <path fill="#2d261f" d="M5 0h6v1h2v2h1v6h1v3H1V9h1V3h1V1h2z"/>
+    <path fill="#ffcf9d" d="M4 5h3V4h2V3h1v1h1v1h1v4h-1v1H9v3H7v-3H5V9H4z"/>
+    <path fill="#241f1b" d="M6 6h1v2H6zm4 0h1v2h-1z"/>
+    <path fill="#118453" d="M1 16v-2h1v-1h2v-1h3v1h2v-1h3v1h2v1h1v2z"/>
+  </symbol>
+  <symbol id="curly" viewBox="0 0 16 16">
+    <path fill="#704832" d="M4 4h8v6h-2v1H9v3H7v-3H6v-1H4z"/>
+    <path fill="#262520" d="M2 3h1V1h3V0h4v1h3v1h1v4h-2V5h-2V4H8v1H6V4H5v3H3V6H2zM6 6h1v2H6zm4 0h1v2H9z"/>
+    <path fill="#d0803a" d="M1 16v-2h1v-1h3v-1h2v1h2v-1h2v1h3v1h1v2z"/>
+    <path fill="#fff0c8" d="M5 12h2v1h2v-1h2v2H5z"/>
+  </symbol>
+  <symbol id="specs" viewBox="0 0 16 16">
+    <path fill="#f3bd89" d="M4 3h8v7h-2v1H9v3H7v-3H5v-1H4z"/>
+    <path fill="#995c31" d="M3 6V2h2V1h2V0h6v1h1v2h-1v1H6v1H5v1z"/>
+    <path fill="#2b302e" fill-rule="evenodd" d="M3 6h10v3H9V7H7v2H3zM4 7v1h2V7zm6 0v1h2V7z"/>
+    <path fill="#45659f" d="M1 16v-2h2v-1h2v-1h2v1h2v-1h2v1h2v1h2v2z"/>
+  </symbol>
+  <symbol id="bob" viewBox="0 0 16 16">
+    <path fill="#642f1a" d="M2 4h1V2h1V1h2V0h4v1h2v1h1v2h1v7H2z"/>
+    <path fill="#fac796" d="M4 5h4V3h1v1h1v1h2v5h-2v1H9v2H7v-2H6v-1H4z"/>
+    <path fill="#211b15" d="M5 6h1v2H5zm4 0h1v2H9z"/>
+    <path fill="#934c77" d="M1 16v-2h1v-1h2v-1h3v1h2v-1h3v1h2v1h1v2z"/>
+  </symbol>
+  <symbol id="beard" viewBox="0 0 16 16">
+    <path fill="#cd885c" d="M3 3h10v6h-2v1H9v4H7v-4H5V9H3z"/>
+    <path fill="#443527" d="M3 6V2h1V1h3V0h4v1h2v5h-1V4H9V3H6v1H4v2zm1 2h1v1h2V8h3v1h1V8h1v3h-2v1H6v-1H4zM6 5h1v2H6zm4 0h1v2h-1z"/>
+    <path fill="#54726b" d="M1 16v-2h2v-1h3v-1h1v1h2v-1h1v1h3v1h2v2z"/>
+  </symbol>
+  <symbol id="domain" viewBox="0 0 16 16">
+    <path fill="#153427" d="M0 15v-2h1V1h9v4h5v8h1v2z"/>
+    <path fill="#cef1d9" d="M3 3h5v10H3zm7 4h3v6h-3z"/>
+    <path fill="#118453" d="M4 4h1v2H4zm2 0h1v2H6zM4 7h1v2H4zm2 0h1v2H6zM5 11h2v2H5zm5-3h2v1h-2zm0 2h2v1h-2z"/>
+  </symbol>
+  <symbol id="linkedin" viewBox="0 0 16 16">
+    <rect width="16" height="16" rx="3" fill="#1369b4"/>
+    <path fill="white" d="M3 3h2v2H3zM3 6h2v7H3zM7 6h2v1h1V6h2v1h1v6h-2V8H9v5H7z"/>
+  </symbol>
+  <symbol id="job" viewBox="0 0 16 16">
+    <path fill="#1a3525" d="M0 5h1V4h4V2h6v2h4v1h1v9H0z"/>
+    <path fill="#90dfb1" d="M6 3h4v1H6zM1 5h14v3H1z"/>
+    <path fill="#138555" d="M1 9h14v4H1z"/><path fill="white" d="M7 8h2v2H7z"/>
+  </symbol>
+  <symbol id="search" viewBox="0 0 16 16">
+    <path fill="#173c2b" d="M1 3h2V1h7v2h2v7h-1v1h2v2h2v2h-3v-2h-2v-2H3V9H1z"/>
+    <path fill="#a0efba" d="M3 4h1V3h5v1h1v4H9v1H4V8H3z"/>
+    <path fill="white" d="M4 5h1V4h2v1H6v1H4z"/>
+  </symbol>
+  <symbol id="email" viewBox="0 0 16 16">
+    <path fill="#133924" d="M0 2h16v12H0z"/>
+    <path fill="#d2f6df" d="M3 4h10v1h-2v1H9v1H7V6H5V5H3z"/>
+    <path fill="#59c48b" d="M2 6h2v1h2v1h1v1h2V8h1V7h2V6h2v6H2z"/>
+  </symbol>
+  <symbol id="cloud" viewBox="0 0 20 14">
+    <path fill="#123d2b" d="M0 7h1V5h2V4h2V2h1V1h2V0h5v1h2v1h1v3h2v1h1v1h1v5h-1v1h-2v1H3v-1H1v-2H0z"/>
+    <path fill="#9de9b9" d="M1 7h1V6h2V5h2V3h1V2h2V1h3v1h2v1h1v3h2v1h1v1h1v3h-1v1h-2v1H4v-1H2v-1H1z"/>
+    <path fill="#47bd83" d="M2 10h1v1h1v1h12v-1h1v-1h1V8h1v3h-1v1h-2v1H4v-1H2z"/>
+    <path fill="#ebfff0" d="M7 3h2V2h3v1H9v1H7zM2 7h2v1H3v1H2z"/>
+  </symbol>
+  <symbol id="pin" viewBox="0 0 16 20">
+    <path fill="#093925" d="M0 4h1V2h2V1h2V0h6v1h2v1h2v2h1v8h-2v2h-2v2h-2v2H9v2H7v-2H6v-2H4v-2H2v-2H0z"/>
+    <path fill="#14945a" d="M1 5h1V3h2V2h2V1h4v1h2v1h2v2h1v6h-2v2h-2v2H9v2H7v-2H5v-2H3v-2H1z"/>
+    <path fill="#81e5a5" d="M2 5h1V4h1V3h3v1H5v1H4v2H2z"/>
+    <path fill="#fff" d="M5 6h1V5h4v1h1v4h-1v1H6v-1H5z"/>
+  </symbol>
+  <symbol id="check" viewBox="0 0 12 12">
+    <path fill="currentColor" d="M1 5h2v2h2V6h1V5h1V4h1V3h1V2h2v3h-1v1H9v1H8v1H7v1H6v1H4V9H3V8H2V7H1z"/>
+  </symbol>
+  <symbol id="handset" viewBox="0 0 16 16">
+    <path fill="#143c29" d="M1 1h5v2h1v3H6v1H5v1h1v1h1v1h1v1h1v-1h1V9h3v1h2v5H9v-1H7v-1H5v-1H4v-1H3V9H2V7H1z"/>
+    <path fill="#6fcb8c" d="M2 2h2v1H3v2H2zm9 8h2v1h-2z"/>
+  </symbol>
+  <symbol id="heart" viewBox="0 0 12 10">
+    <path fill="#f3fff4" d="M0 1h1V0h4v1h2V0h4v1h1v4h-1v1h-1v1H9v1H8v1H7v1H5V9H4V8H3V7H2V6H1V5H0z"/>
+    <path fill="#87d9a6" d="M2 2h2v1H3v1H2z"/>
+  </symbol>
+</svg>

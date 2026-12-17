@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from .. import benchmark_badges as bb
+from .. import benchmark_heroes as heroes
 from .. import benchmark_pages as bp
 from ..config import get_settings
 from .compare import _respond
@@ -29,16 +30,6 @@ _FONTS = ("https://fonts.googleapis.com/css2?family=Geist:wght@300..600"
 _MARK = ('<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/>'
          '<rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/>'
          '<rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg>')
-# The question each test asks, in the reader's words.
-ASKS = {
-    "work-email": "Give a person and their company. Get back their work email.",
-    "personal-email": "Give a LinkedIn profile. Get back the person's personal email.",
-    "phone": "Give a person. Get back their mobile number.",
-    "people-search": "Describe the people you want. Get back the right people.",
-    "people-enrich": "Give one detail about a person. Get back their profile.",
-    "company-search": "Describe the companies you want. Get back the right companies.",
-    "company-enrich": "Give a company domain. Get back the company's facts.",
-}
 TOP = 10
 
 
@@ -124,6 +115,12 @@ def _shell(*, title: str, description: str, path: str, body: str, ld: list[dict]
     tests = "".join(
         f'<a href="/benchmark/{slug}"{" aria-current=page" if path == f"/benchmark/{slug}" else ""}>'
         f'{e(bp.board(slug).name)}</a>' for slug in bp.BOARDS)
+    # Opt in before external stylesheets load, so a switch can start on first paint.
+    board_assets = ""
+    if path.removeprefix("/benchmark/") in bp.BOARDS:
+        board_assets = ('<style>@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>'
+                        '<link rel="stylesheet" href="/media/benchmark/board.css">'
+                        '<script src="/media/benchmark/board.js" defer></script>')
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -154,6 +151,7 @@ def _shell(*, title: str, description: str, path: str, body: str, ld: list[dict]
 <link rel="preload" href="/media/home-v2/fonts/GeistPixel-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/media/home-v2/site-footer.css">
 <link rel="stylesheet" href="/media/benchmark/page.css">
+{board_assets}
 {blocks}
 </head>
 <body>
@@ -240,7 +238,7 @@ _EXAMPLES = {
                       ("BCE", "Maya Ortiz"), ("D", "Leo Chen"), ("A", "No match found")),
     "people-enrich": ("What’s Maya Ortiz’s job title?",
                       ("ACD", "Head of Design"), ("B", "Product Designer"), ("E", "No title found")),
-    "company-search": ("Find a bike maker in Seattle",
+    "company-search": ("Find a cloud hosting company in Seattle",
                        ("DE", "Northwind · Seattle"), ("AC", "Hilltop · Austin"), ("B", "No match found")),
     "company-enrich": ("Where is northwind.io based?",
                        ("ABD", "Seattle, WA"), ("E", "Portland, OR"), ("C", "No location found")),
@@ -553,12 +551,36 @@ def _platforms(b: bp.Board) -> str:
 </section>"""
 
 
+_BRIEFCASE = _ICON.format('<rect x="1.5" y="5" width="13" height="9" rx="2"/><path d="M6 5V2h4v3M2 9h12M8 9v1"/>')
+_INPUT_ICONS = {
+    "linkedin-url": _ICON.format('<path d="M6 10l4-4M7 4l1.5-1.5a3.5 3.5 0 0 1 5 5L12 9M9 12l-1.5 1.5a3.5 3.5 0 0 1-5-5L4 7"/>'),
+    "name-company-domain": _ICON.format('<circle cx="8" cy="5" r="3"/><path d="M2.5 14a5.5 4.5 0 0 1 11 0"/>'),
+    "job-title-company-domain": _BRIEFCASE,
+    "job-title-no-company": _ICON.format('<path d="M3 4h10M3 8h10M3 12h6"/>'),
+    "search-description": _SEARCH,
+    "company-domain": _ICON.format('<path d="M2 14h12M3 14V2h7v12M10 6h3v8M6 5h1M6 8h1M6 11h1"/>'),
+    "work-email": _BRIEFCASE,
+    "personal-email": _ICON.format('<rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M2 4l6 5 6-5"/>'),
+    "structured-filters": _ICON.format('<path d="M2 5h3m3 0h6M2 11h6m3 0h3"/><circle cx="6" cy="5" r="1.5"/><circle cx="10" cy="11" r="1.5"/>'),
+}
+
+
+def _input_selector(board: bp.Board, options: list[bp.Board]) -> str:
+    if len(options) == 1:
+        return f'<span class="only-input">{_INPUT_ICONS[board.input_slug]}{e(board.input_label)}</span>'
+    choices = []
+    for i, option in enumerate(options):
+        href = _board_href(board.slug, option.input_slug if i else None)
+        current = ' aria-current="true"' if option.input_slug == board.input_slug else ""
+        thumb = '<i aria-hidden="true"></i>' if current else ""
+        choices.append(f'<span class="input-choice">{thumb}<a href="{href}"{current}>'
+                       f'{e(option.input_label)}{_INPUT_ICONS[option.input_slug]}</a></span>')
+    return f'<nav class="seg" aria-label="Input">{"".join(choices)}</nav>'
+
+
 def board_body(b: bp.Board) -> str:
     inputs = bp.boards(b.slug)
-    tabs = "".join(
-        f'<a href="{_board_href(b.slug, None if i == 0 else x.input_slug)}"'
-        f'{" aria-current=" + chr(34) + "true" + chr(34) if x.input_slug == b.input_slug else ""}>{e(x.input_label)}</a>'
-        for i, x in enumerate(inputs))
+    selector = _input_selector(b, inputs)
     segs = bp.segments(b.slug, b.input_slug)
     seg_links = ""
     if segs:
@@ -581,13 +603,16 @@ def board_body(b: bp.Board) -> str:
     cost = b.cost_label.replace("treg price ", "Price ")
     pricing = ("Prices are treg rates per 10 companies." if b.cost_label.startswith("treg price ") else
                f"{cost} at each vendor's list price includes paid misses.")
-    return f"""<header class="bhead">
+    demo = heroes.example(b, _EXAMPLES[b.slug][1][1], _REPLAY)
+    return f"""<div class="board-intro"><div>
+<header class="bhead">
   <div><span class="eyebrow"><i class="pixel-mark"></i>{b.cases or 0:,} questions · {len(set(names))} vendors{(" · " + e(b.segment)) if b.segment else ""}</span>
-    <h1>{e(b.name)}</h1><p class="lede">{e(ASKS.get(b.slug, b.desc))}</p></div>
+    <h1>{e(b.name)}</h1><p class="lede">{e(heroes.question(b))}</p></div>
   <div class="acts"><a class="btn" href="#method">{_INFO}Method</a></div>
 </header>
 <div class="input-bar"><span class="mono">Input</span>
-  <nav class="seg" aria-label="Input">{tabs}</nav>{seg_links}</div>
+  {selector}{seg_links}</div>
+</div>{demo}</div>
 {_awards(b)}
 <div class="tbl">
   <div class="tools"><label class="search">{_SEARCH}<input type="search" placeholder="Find a vendor" aria-label="Find a vendor" data-find></label>
@@ -803,7 +828,7 @@ def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
             if brd is None:
                 return None
         title = f"{brd.name} API benchmark: {len(bp.best_rows(brd))} vendors tested"
-        desc = (f"{ASKS.get(a, brd.desc)} {brd.cases or 0:,} real questions, every vendor asked on the same day. "
+        desc = (f"{heroes.question(brd)} {brd.cases or 0:,} real questions, every vendor asked on the same day. "
                 f"Ranked by right minus wrong answers.")[:160]
         path = f"/benchmark/{a}"
         ld = [{"@context": "https://schema.org", "@type": "Dataset", "name": f"treg {brd.name} benchmark",
