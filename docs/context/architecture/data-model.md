@@ -739,14 +739,16 @@ and passes the arms to the view and to `catalog_search_called` / `catalog_get_ca
 one flat `exp_<factor>` property per applicable factor.
 
 On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independently.
-`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s
-`structuredContent`, preserving `body` even when null. Team discovery events and
-`_capture_mcp_event` carry the bearer's assignments, including controls, even if a host cached
-its tool list. CLI and `/mcp/v2/` discovery events omit all three team-only factors.
+`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s `structuredContent`,
+preserving `body` even when null, while `mcp_call_text=compact` switches `call`'s text block to
+compact JSON. Team discovery events and `_capture_mcp_event` carry the bearer's assignments when
+enabled, including controls, even if a host cached its tool list. CLI and `/mcp/v2/` discovery
+events omit all four team-only factors.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
 It requires a bearer enrolled in either tool-list factor or the projection experiment, including
-controls. Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
+controls. Enrollment in `mcp_call_nulls` or `mcp_call_text` alone never triggers this event.
+Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
 `control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
 `call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
 `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT` (default 1; 100 turns sampling off) and carries no

@@ -23,6 +23,7 @@ sources:
   - tests/test_mcp_call_nulls.py
   - tests/test_mcp_call_projection.py
   - tests/test_mcp_routed_deadline.py
+  - tests/test_mcp_call_text.py
   - tests/test_mcp_direct.py
   - tests/test_in_process_requests.py
   - tests/test_jsonshape.py
@@ -561,6 +562,10 @@ Each tool declares its output schema (ChatGPT's connector review asks for it).
   null, and leaves nested values, text blocks, `isError` and the advertised schema unchanged.
 - A field whose payloads vary in shape is `Any`, not a union (`call.body`;
   `catalog_get.example_response`, an array for list-shaped providers).
+- Only team `call` opts into compact JSON text when `mcp_call_text=compact`. The registration
+  wrapper encodes the original dict once, with the receipt and hints before `body`. Control
+  and unenrolled callers keep the SDK's indented text. Both paths preserve the same
+  `structuredContent` padding and `projection` visibility. Direct Python calls return the dict.
 
 ## Responses are gzip-compressed at the origin
 

@@ -37,6 +37,7 @@ FACTORS: dict[str, tuple[str, ...]] = {
     "mcp_call_desc": ("control", "lean"),
     "mcp_schema_titles": ("control", "strip"),
     "mcp_call_nulls": ("control", "omit"),
+    "mcp_call_text": ("control", "compact"),
 }
 
 
