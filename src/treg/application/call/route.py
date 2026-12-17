@@ -242,8 +242,10 @@ def _read_cursor(ep: dict, token, given: dict) -> tuple[str, object]:
     except (ValueError, KeyError, TypeError) as exc:
         raise refuse("The cursor is damaged.") from exc
     adapter = cat.adapters.get(eid)
-    if (key != _question_key(given) or (cat.by_id.get(eid) or {}).get("capability") != ep["capability"]
-            or adapter is None or not adapter.paging):
+    # The serving row answers this routed tool as its own capability or as one it is verified for.
+    serves = (adapter is not None and ep["capability"] in
+              ((cat.by_id.get(eid) or {}).get("capability"), *adapter.verified_capabilities))
+    if key != _question_key(given) or not serves or not adapter.paging:
         raise refuse("The cursor belongs to another question: the body changed since the page it came from.")
     return eid, value
 
