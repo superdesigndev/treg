@@ -210,6 +210,7 @@ async def test_smart_router_landing(clients: AsyncClient):
     sections = ['id="benchmarks"', 'id="agent"', 'id="tools"', 'id="pricing"']
     offsets = [page.text.index(section) for section in sections]
     assert offsets == sorted(offsets)
+    assert "Connect best APIs &amp; tools with best price" in page.text
     assert "#1 On people search bench" in page.text
     endpoints, _ = catalog_store.headline_counts(catalog_store.load())
     assert f"{endpoints}</span> data &amp; tools" in page.text

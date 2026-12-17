@@ -482,38 +482,110 @@ function showLinkedTask() {
   if (i >= 0) requestAnimationFrame(() => $("benchmarks").scrollIntoView());
 }
 
+// Position the vendor field around the actual text and prompt, including when they wrap.
 function network() {
-  const coords = [
-    [14, 52, 51],
-    [62, 105, 61],
-    [31, 169, 47],
-    [80, 218, 49],
-    [14, 275, 63],
-    [54, 337, 53],
-    [21, 389, 42],
+  const field = $("vendor-field");
+  const prompt = document.querySelector(".compare");
+  const title = $("hero-title");
+  const sides = [
+    ["firecrawl", "bravesearch", "exa", "perplexity", "tavily", "apify", "serpapi",
+      "openrouter", "dataforseo", "hunter", "enrow", "findymail", "icypeas", "crunchbase",
+      "brightdata", "semrush", "moz", "crawl4ai"],
+    ["blitzapi", "quickenrich", "leadocean", "crustdata", "lusha", "contactout", "oceanio",
+      "airscale", "leadsforge", "linkedin", "fiber-ai", "wiza", "leadmagic", "aiark",
+      "companyenrich", "forager", "pdl", "apollo"],
   ];
-  const groups = [
-    ["icypeas", "apollo", "blitzapi", "hunter", "crustdata", "lusha", "oceanio"],
-    ["findymail", "leadocean", "contactout", "fiber-ai", "aiark", "wiza", "leadmagic"],
+  // Position across the side gutter, height in the field, and relative tile size.
+  const positions = [
+    [0.28, 0.11, 45], [0.34, 0.32, 48], [0.72, 0.40, 58],
+    [0.04, 0.24, 33], [0.58, 0.07, 32], [0.85, 0.18, 42],
+    [0.15, 0.47, 38], [0.50, 0.49, 32], [0.65, 0.24, 29],
+    [0.78, 0.67, 53], [0.43, 0.75, 42], [0.27, 0.91, 46],
+    [0.12, 0.68, 32], [0.37, 0.60, 39], [0.87, 0.51, 32],
+    [0.65, 0.94, 34], [0.88, 0.83, 36], [0.03, 0.96, 26],
   ];
-  $("wings").innerHTML = groups
-    .map((group, k) => {
-      let tracks = "",
-        hubs = "";
-      group.forEach((id, i) => {
-        let [x, y, size] = coords[i];
-        if (k) {
-          y += [12, -7, 2, 9, -14, 1, -6][i];
-          x += [3, -3, -4, -1, 4, 3, 7][i];
+  const caps = [
+    ["x", "instagram", "google-ads", "youtube", "google", "slack", "facebook", "tiktok", "meta-ads"],
+    ["serper", "datagma", "dropleads", "anymailfinder", "seranking", "branddev", "surfe", "linkup", "zerobounce"],
+  ];
+  const draw = () => {
+    const w = field.clientWidth, h = field.clientHeight;
+    if (w < 120 || !h) return;
+    const gap = (w - prompt.offsetWidth) / 2;
+    const wide = gap >= 138;
+    const scale = Math.min(1, Math.max(0.68, gap / 330));
+    const middle = w / 2, top = title.offsetTop, bottom = prompt.offsetTop + prompt.offsetHeight;
+    const nodes = [], paths = [];
+    function tile(name, x, y, size, end = false) {
+      const index = nodes.length;
+      const src = name === "google" ? "/media/home-v2/plat/google.svg" : `/logos/${name}.svg`;
+      nodes.push(`<span class="brand-node${end ? " destination" : ""}" style="left:${x}px;top:${y}px;--size:${size}px;--turn:${(index * 7) % 13 - 6}deg;--delay:${(index * 83) % 420}ms">
+        <img alt="" src="${src}">${end ? icon("check") : ""}</span>`);
+      return [x, y];
+    }
+    function line(points, route = false) {
+      const d = "M" + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L");
+      paths.push(`<path d="${d}" class="${route ? "route" : "spoke"}"/>`);
+      if (route || paths.length % 3 === 0) {
+        const delay = -((paths.length * 0.79) % 4);
+        paths.push(`<path d="${d}" pathLength="100" class="pulse${route ? " routed" : ""}" style="animation-delay:${delay}s"/>`);
+        if (route) {
+          paths.push(`<path d="${d}" pathLength="100" class="pulse routed spark" style="animation-delay:${delay}s"/>`);
         }
-        const path = `M${x * 4} ${y} H${x * 4 + 8} C${Math.max(x * 4 + 40, 203)} ${y},${Math.max(x * 4 + 39, 205)} ${264 + i * 5},382 ${264 + i * 5} H400`;
-        tracks += `<path d="${path}" vector-effect="non-scaling-stroke" stroke="${i % 2 ? "#9bcab3" : "#c5d5ce"}" stroke-width="1.15"/>
-     <path d="${path}" pathLength="100" class="pulse" vector-effect="non-scaling-stroke" style="animation-delay:-${(i * 1.71 + k * 0.93) % 4.3}s;animation-duration:${3.5 + i * 0.27}s"/>`;
-        hubs += `<span class="brand-node" style="left:${k ? 100 - x : x}%;top:${(100 * y) / 424}%;--size:${size}px"><img alt="" src="/logos/${id}.svg"></span>`;
+      }
+    }
+    if (wide) {
+      sides.forEach((vendors, side) => {
+        const edge = (distance) => side ? w - distance : distance;
+        const extent = gap - 48;
+        const points = positions.map(([u, v, size], i) => {
+          if (gap < 245 && i >= 13) return;
+          if (gap < 210 && [3, 4, 8].includes(i)) return;
+          const y = side && gap >= 210 ? v + [0.035, -0.025, -0.04, -0.01][i % 4] : v;
+          const x = side && gap >= 210 ? u + [0.05, -0.02, -0.04][i % 3] : u;
+          return tile(vendors[i], edge(24 + extent * x), h * y, size * scale, i === 0 || i === 11);
+        });
+        points.forEach((point, i) => {
+          if (!point) return;
+          const y = prompt.offsetTop + prompt.offsetHeight * (0.09 + positions[i][1] * 0.82);
+          line([[edge(gap + 5), y], point]);
+        });
+        line([[edge(gap + 3), prompt.offsetTop + 22], points[2], points[1], points[0]], true);
+        line([[edge(gap + 3), bottom - 24], points[9], points[10], points[11]], true);
       });
-      return `<div class="wing ${k ? "right" : "left"}"><svg aria-hidden="true" viewBox="0 0 400 424" preserveAspectRatio="none" fill="none">${tracks}</svg>${hubs}</div>`;
-    })
-    .join("");
+    }
+    caps.forEach((names, row) => {
+      const span = wide ? prompt.offsetWidth : w - 56;
+      const count = Math.min(names.length, Math.floor(span / 45) + 1);
+      const points = [];
+      const start = paths.length;
+      for (let i = 0; i < count; i++) {
+        const t = i / (count - 1);
+        const x = middle + (t - 0.5) * span;
+        const depth = [0.35, 0.68, 0.23, 0.55, 0.32, 0.72, 0.42, 0.22, 0.62][row ? count - 1 - i : i];
+        const y = row ? bottom + (h - bottom) * (1 - depth) : top * depth;
+        const size = (wide ? 1 : 0.8) * [36, 43, 32, 39, 46, 34, 42, 32, 36][i];
+        const point = tile(names[i], x, y, size, !wide && i === (row ? count - 1 : 0));
+        points.push(point);
+        line([[middle + (x - middle) * 0.65, row ? bottom - 3 : top + 6], point]);
+      }
+      if (!wide) {
+        const route = row ? points.slice(-3) : points.slice(0, 3).reverse();
+        line([[middle, row ? bottom : top + 6], ...route], true);
+      }
+      if (!row) paths.push(`<g mask="url(#title-fade)">${paths.splice(start).join("")}</g>`);
+    });
+    field.innerHTML = `<svg width="100%" height="100%" fill="none">
+      <defs>
+        <linearGradient id="fade-out" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${top * 0.65}" y2="${top}">
+          <stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+        </linearGradient>
+        <mask id="title-fade"><rect width="100%" height="100%" fill="url(#fade-out)"/></mask>
+      </defs>${paths.join("")}</svg>` + nodes.join("");
+  };
+  const observer = new ResizeObserver(draw);
+  observer.observe(field);
+  observer.observe(prompt);
 }
 for (const link of document.querySelectorAll(".agent-setup, .vendor-cta")) {
   link.append(agentIcons.cloneNode(true));

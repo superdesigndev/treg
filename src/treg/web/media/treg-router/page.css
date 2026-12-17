@@ -1088,7 +1088,6 @@ dialog p {
 .fusion {
   position: relative;
   --fw: 740px;
-  --half: 370px;
 }
 /* Carry the same dot field behind the nav and fade it out through the benchmark heading. */
 .hero-bg {
@@ -1107,7 +1106,7 @@ dialog p {
   mask-image: linear-gradient(to right, #0009, black 15%, transparent 37% 63%, black 85%, #0009);
 }
 .hero-body {
-  padding: 65px 0 49px;
+  padding: 132px 0 114px;
   position: relative;
   text-align: center;
 }
@@ -1217,50 +1216,39 @@ dialog p {
   background: #b2f0cf;
 }
 
-.wings {
+#vendor-field {
   position: absolute;
   inset: 0;
+  max-width: 1720px;
+  margin: auto;
   pointer-events: none;
-  z-index: -1;
-}
-.wing {
-  position: absolute;
-  top: 50%;
-  width: calc(50vw - var(--half) - 1px);
-  height: 424px;
-  transform: translateY(-66%);
-  max-width: 680px;
-}
-.wing.left {
-  right: 100%;
-}
-.wing.right {
-  left: 100%;
-}
-.wing > svg {
-  width: 100%;
-  height: 100%;
-  display: block;
   overflow: hidden;
 }
-.wing.right > svg {
-  transform: scaleX(-1);
+#vendor-field svg {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.spoke {
+  stroke: #bed4ca;
+  stroke-width: 1;
+  opacity: 0.68;
+}
+.route {
+  stroke: #48b486;
+  stroke-width: 1.65;
 }
 .brand-node {
   position: absolute;
-  transform: translate(-50%, -50%);
   width: var(--size);
   height: var(--size);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  translate: -50% -50%;
+  rotate: var(--turn);
+  display: grid;
+  place-items: center;
   border-radius: 26%;
-  background: linear-gradient(145deg, #fff, #f8fbf9);
-  border: 1px solid #dbe3db;
-  box-shadow:
-    0 7px 16px -6px #253a3326,
-    0 1px 2px #1e272412,
-    inset 0 0 0 3px white;
+  background: #fff;
+  border: 1px solid #dae3dd;
+  box-shadow: 0 5px 12px -6px #173a302b, 0 1px 2px #172c2412;
 }
 .brand-node img {
   width: 62%;
@@ -1268,26 +1256,48 @@ dialog p {
   object-fit: contain;
   border-radius: 18%;
 }
+.brand-node.destination {
+  border-color: #54bd93;
+  box-shadow: 0 0 0 4px #b3f2d84d, 0 6px 16px -4px #14744933;
+}
+.destination .ico {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid white;
+  border-radius: 50%;
+  padding: 1px;
+  background: #098255;
+  stroke: white;
+  stroke-width: 3;
+}
 .pulse {
-  animation: travel 4.3s linear infinite;
-  stroke-linecap: round;
-  stroke-dasharray: 3 135;
-  stroke: #1caa71;
-  stroke-width: 2.4;
+  stroke: #39ab80;
+  stroke-width: 2;
+  stroke-dasharray: 5 113;
+  animation: travel 4s linear infinite;
+}
+.pulse.routed {
+  stroke: #008453;
+  stroke-width: 3;
+  stroke-dasharray: 8 110;
+  filter: drop-shadow(0 0 4px #31d591);
+  animation-duration: 2.8s;
+}
+.pulse.spark {
+  stroke: #41cf8b;
+  stroke-width: 6;
+  stroke-dasharray: 0.1 117.9;
 }
 @keyframes travel {
-  0% {
-    stroke-dashoffset: 6;
-    opacity: 0;
-  }
-  8%,
-  72% {
-    opacity: 0.97;
-  }
-  86%,
-  100% {
-    stroke-dashoffset: -103;
-    opacity: 0;
+  from { stroke-dashoffset: 10; }
+  to { stroke-dashoffset: -108; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes arrive {
+    from { opacity: 0; scale: 0.7; }
   }
 }
 @keyframes land {
@@ -1355,31 +1365,16 @@ dialog.long-prompt {
   height: 41px;
 }
 @media (max-width: 1180px) {
-  .brand-node {
-    width: calc(var(--size) * 0.84);
-    height: calc(var(--size) * 0.84);
-  }
   .lead {
     max-width: 560px;
   }
   .fusion {
     --fw: 630px;
-    --half: 315px;
   }
 }
 @media (max-width: 1000px) {
-  .wing {
-    width: calc(50vw - var(--half) - 3px);
-  }
-  .brand-node {
-    width: calc(var(--size) * 0.73);
-    height: calc(var(--size) * 0.73);
-  }
   .hero-body {
-    padding-block: 46px 39px;
-  }
-  .wing {
-    height: 370px;
+    padding-block: 120px 105px;
   }
   .lead {
     max-width: 510px;
@@ -1389,15 +1384,11 @@ dialog.long-prompt {
   }
   .fusion {
     --fw: 598px;
-    --half: 299px;
   }
 }
 @media (max-width: 900px) {
   .fusion {
-    --fw: 740px;
-  }
-  .wing {
-    display: none;
+    --fw: 640px;
   }
   .hero-bg:after {
     opacity: 0.55;
@@ -1408,7 +1399,7 @@ dialog.long-prompt {
     margin-bottom: 29px;
   }
   .hero-body {
-    padding-block: 39px 33px;
+    padding-block: 108px 100px;
   }
 }
 @media (max-width: 650px) {
@@ -1429,7 +1420,7 @@ dialog.long-prompt {
     margin: 13px auto 26px;
   }
   .hero-body {
-    padding: 35px 0 27px;
+    padding: 99px 0 90px;
   }
   .gb-cmd {
     gap: 14px;
