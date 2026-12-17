@@ -62,7 +62,7 @@ async def change(code: str, changes: dict) -> dict:
 async def listing() -> list[dict]:
     async with admin_session_maker() as db:
         campaigns = (await db.execute(select(PromoCampaign).order_by(PromoCampaign.id))).scalars().all()
-        usage = dict(((cid, (teams, left)) for cid, teams, left in (await db.execute(
+        usage = dict(((cid, (int(teams), int(left))) for cid, teams, left in (await db.execute(
             select(CreditBlock.campaign_id, func.count(func.distinct(CreditBlock.org_id)),
                    func.coalesce(func.sum(CreditBlock.remaining_micro), 0))
             .where(CreditBlock.kind == "campaign", CreditBlock.campaign_id.is_not(None))

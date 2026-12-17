@@ -9,7 +9,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream, unproven_member, verified_signup
+from conftest import make_upstream, unproven_member, verified_identity, verified_signup
 from treg.api import app
 from treg.config import get_settings
 from treg.domain import money
@@ -85,7 +85,16 @@ async def test_once_the_spots_are_gone_a_signup_gets_the_normal_gift(c):
 
 async def test_two_signups_racing_for_the_last_spot_take_it_once(c):
     await _campaign(c, cap=1)
-    orgs = await asyncio.gather(*(_signup(c, f"racer{i}@example.org", "creator") for i in range(4)))
+    # Prove the four inboxes one by one (the OTP helper is sequential), then race the team creations.
+    tokens = [await verified_identity(c, f"racer{i}@example.org") for i in range(4)]
+
+    async def team(index, token):
+        r = await c.post("/orgs", json={"name": f"racer-team-{index}"},
+                         headers={"X-Treg-Token": token, **_promo("creator")})
+        assert r.status_code == 200, r.text
+        return r.json()["org_id"]
+
+    orgs = await asyncio.gather(*(team(i, token) for i, token in enumerate(tokens)))
     kinds = sorted([kind for org_id in orgs for kind, _, _ in await _blocks(org_id)])
     assert kinds == ["campaign", "promotional", "promotional", "promotional"]
     assert await _claimed("creator") == 1
