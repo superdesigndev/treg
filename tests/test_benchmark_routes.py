@@ -272,7 +272,8 @@ async def test_segments_are_hidden_for_now():
 async def test_platform_table_shows_both_router_rows():
     html = (await _get("/benchmark/company-enrich")).text
     plat = html.split('<section class="plat">')[1].split("</section>")[0]
-    assert plat.count('class="row me"') == 2
+    assert plat.count('class="row me"') == 1 and plat.count('class="row me pro"') == 1
+    assert plat.index('class="row me pro"') < plat.index("treg Router Pro")
     assert plat.index("treg Router Pro") < plat.index("Composio") < plat.index("treg Router Flash")
     assert "Best route found on these questions: CompanyEnrich" in plat
     other = (await _get("/benchmark/company-search")).text.split('<section class="plat">')[1]
