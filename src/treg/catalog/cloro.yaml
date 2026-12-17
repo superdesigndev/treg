@@ -421,9 +421,10 @@ endpoints:
       source_url: 'https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai'
       checked: '2026-12-17'
       confidence: documented
+      worst_case: 10
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "4 base + the 2-credit sync surcharge. include.markdown, html and rawResponse are free. include.placeDetails adds 2, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
+      note: "4 base + the 2-credit sync surcharge. include.markdown, html and rawResponse are free. include.placeDetails adds 2 and `state` adds 2, so one call costs at most 10, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai
 
   # --- Google -----------------------------------------------------------------------------------
