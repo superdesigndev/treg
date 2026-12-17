@@ -2253,6 +2253,7 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
             continue
         actual = _document_value(document, path)
         if actual != expected or (isinstance(expected, bool) and type(actual) is not bool):
+            literal = json.dumps(expected, separators=(",", ":"), ensure_ascii=False)
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400, rule="platform", detail={
                     "error": "catalog_parameter_invalid",
@@ -2260,7 +2261,7 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                     "parameter": f"body.{path}",
                     "expected": expected,
                     "message": (
-                        f"{ep['id']} fixes body.{path} to {expected!r}; "
+                        f"{ep['id']} fixes body.{path} to {literal}; "
                         "use the required value for a platform call"
                     ),
                 },

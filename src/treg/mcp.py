@@ -256,9 +256,11 @@ def _call_body_kind(ep: dict) -> Literal["array", "string", "object"]:
     return "object"
 
 
-def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False) -> str:
+def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False,
+                        parts: catalog_store.CallTemplateParts | None = None, body_slot: str | None = None) -> str:
     inp = ep.get("input") or {}
-    parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+    if parts is None:
+        parts = catalog_store.call_template_parts(ep, merge_path_params=True)
     if parts.body_type == "multipart":
         return _MULTIPART_INPUT_HINT
     reads_query = method in _PARAMS_AS_QUERY
@@ -272,24 +274,73 @@ def _catalog_input_hint(ep: dict, method: str, *, body_conflict: bool = False) -
 
     kind = _call_body_kind(ep)
     shape = {"array": "[...]", "string": '"..."', "object": "{...}"}[kind]
+    if body_slot is None:
+        body_slot = "body" if has_url_params or reads_query or body_conflict or kind == "string" else "params"
     if has_url_params:
         url = "params" if reads_query else "query"
-        hint = f"Send path and query parameters in `{url}={{...}}` and the request body in `body={shape}`."
+        hint = f"Send path and query parameters in `{url}={{...}}` and the request body in `{body_slot}={shape}`."
     else:
-        slot = "body" if reads_query or body_conflict or kind == "string" else "params"
-        hint = f"Send the request body in `{slot}={shape}`."
+        hint = f"Send the request body in `{body_slot}={shape}`."
     return hint + (" Omit `params`." if body_conflict else "")
 
 
-def _unknown_argument_hint(name: str, arguments: dict, surface: _SurfacePolicy) -> str:
+def _catalog_argument_hint(ep: dict, arguments: dict, unknown: list[str]) -> str:
+    inp = ep.get("input") or {}
+    parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+    url_slot, body_slot = _mcp_argument_slots(parts)
+    explicit_body = arguments.get("body") is not None and parts.method not in _PARAMS_AS_QUERY
+    if explicit_body and body_slot == "params":
+        body_slot = "body"
+
+    url_names = set(inp.get("queryParams") or {}) | set(inp.get("pathParams") or {}) | _caller_path_params(ep)
+    body_fields, _ = catalog_params.body_fields(inp.get("body"))
+    file_names = set(parts.files) if parts.body_type == "multipart" else set()
+    if parts.body_type == "multipart":
+        body_names = set(body_fields) - file_names
+    elif _call_body_kind(ep) == "object" and parts.method not in ("GET", "HEAD"):
+        body_names = set(body_fields)
+    else:
+        body_names = set()
+    headers = inp.get("headers")
+    declared = ((url_slot, url_names), (body_slot, body_names),
+                ("headers", headers if isinstance(headers, dict) else {}))
+    hints = []
+    if "path_params" in unknown or "pathParams" in unknown:
+        hints.append(f"Put path parameters in `{url_slot}`.")
+    placements = {}
+    for key in unknown:
+        if key in ("fields", "path_params", "pathParams") or key in file_names:
+            continue
+        slots = {slot for slot, names in declared if key in names}
+        if len(slots) == 1:
+            placements[key] = slots.pop()
+            if len(placements) == 4:
+                break
+    if placements:
+        moves = ", ".join(f"`{key}` in `{slot}.{key}`" for key, slot in placements.items())
+        hints.append(f"Put {moves}.")
+    hints.append(_catalog_input_hint(ep, ep["method"], body_conflict=explicit_body, parts=parts,
+                                     body_slot=body_slot if body_slot in placements.values() else None))
+    return " ".join(hints)
+
+
+def _unknown_argument_hint(name: str, arguments: dict, unknown: list[str], surface: _SurfacePolicy) -> str:
     if surface is not _TEAM_SURFACE:
         return ("The request body goes in `body` (or `params` for a POST), "
                 "the query string in `query` (or `params` for a GET)")
-    if name == "call_media":
-        return "Send the request payload in `body`."
     ep, _ = _refusal_endpoint(arguments.get("endpoint_id"))
-    if ep is not None and not surface.hides(ep) and ep.get("kind") != "hub":
-        return _catalog_input_hint(ep, ep["method"])
+    if ep is not None and (surface.hides(ep) or ep.get("kind") == "hub"):
+        ep = None
+    if name == "call_media":
+        if ep is not None and not surface.uses_call_media(ep):
+            return (f"Use `call` instead of `call_media` for `{ep['id']}`. "
+                    "Only raw media endpoints use `call_media`.")
+        return "Send the request payload in `body`."
+    if name == "call" and ep is not None:
+        return _catalog_argument_hint(ep, arguments, unknown)
+    if name == "call" and ("path_params" in unknown or "pathParams" in unknown):
+        return ("Put path parameters in `params` for GET/HEAD/DELETE or `query` for POST/PUT/PATCH "
+                "(omit `params` when sending `body`).")
 
     method = arguments.get("method") if name == "call" else None
     method = method.upper() if isinstance(method, str) else ""
@@ -308,8 +359,15 @@ def _call_arguments(fn: Callable, *, show_projection: bool = False) -> list[str]
 
 def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], accepted: list[str],
                               surface: _SurfacePolicy) -> dict:
-    hint = (f"arguments are {', '.join(p for p in accepted if p != 'prior')}. "
-            f"{_unknown_argument_hint(name, arguments, surface)}")
+    hint = f"arguments are {', '.join(p for p in accepted if p != 'prior')}. "
+    endpoint_id = arguments.get("endpoint_id")
+    if surface is _TEAM_SURFACE and not (isinstance(endpoint_id, str) and endpoint_id.strip()):
+        aliases = sorted({"tool", "tool_id", "endpoint"}.intersection(unknown))
+        if aliases:
+            keys = ", ".join(f"`{key}`" for key in aliases)
+            hint += (f"Use `endpoint_id` instead of {keys} to name the catalog tool. "
+                     "Call `catalog_search` if you need an `endpoint_id`. ")
+    hint += _unknown_argument_hint(name, arguments, unknown, surface)
     if name == "call" and "fields" in unknown:
         if "response_fields" in accepted:
             hint = hint.rstrip(".") + (". Use response_fields to select JSON paths from the reply, "
@@ -319,7 +377,7 @@ def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], ac
     return {
         "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
         "hint": hint,
-        "endpoint_id": arguments.get("endpoint_id"),
+        "endpoint_id": endpoint_id,
     }
 
 
@@ -4604,10 +4662,56 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
     return template
 
 
-def _refused_fields(fields: dict, slot: str) -> str:
+def _json_literal(value: Any) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def _recovery_sections(ep: dict, slot_kind: str) -> dict[str, dict]:
+    inp = ep.get("input") or {}
+    if slot_kind == "url":
+        return {key: inp.get(key) or {} for key in ("queryParams", "pathParams")}
+    if slot_kind == "body":
+        return {"body": catalog_params.body_fields(inp.get("body"))[0]}
+    return {}
+
+
+def _deterministic_catalog_value(ep: dict, slot_kind: str, path: str) -> tuple[bool, Any]:
+    """Only an exact catalog constraint can supply a missing argument."""
+    sections = _recovery_sections(ep, slot_kind)
+    fixed = ep.get("fixed_inputs") or {}
+    for section in sections:
+        key = f"{section}.{path}"
+        if key in fixed:
+            return True, fixed[key]
+    for fields in sections.values():
+        root, *nested = path.split(".") if slot_kind == "body" and path not in fields else [path]
+        spec = fields.get(root)
+        for part in nested:
+            if not isinstance(spec, dict):
+                return False, None
+            spec = (spec.get("properties") or {}).get(part)
+        if not isinstance(spec, dict):
+            continue
+        enum = spec.get("enum")
+        if isinstance(enum, list) and len(enum) == 1:
+            return True, enum[0]
+        if catalog_params.list_only(spec) and spec.get("maxItems") == 0 and spec.get("minItems") in (None, 0):
+            return True, []
+    return False, None
+
+
+def _refused_fields(fields: dict, slot: str, *, ep: dict | None = None, slot_kind: str = "") -> str:
     """Prioritize corrections over the full schema and notes in the HTTP refusal."""
-    def names(keys) -> str:
-        return ", ".join(f"{slot}.{key}" for key in keys[:6]) + (", …" if len(keys) > 6 else "")
+    def names(keys, *, limit: int = 6, with_values: bool = False) -> str:
+        entries = []
+        for key in keys[:limit]:
+            entry = f"{slot}.{key}"
+            if with_values and ep is not None:
+                known, value = _deterministic_catalog_value(ep, slot_kind, key)
+                if known:
+                    entry += "=" + _json_literal(value)
+            entries.append(entry)
+        return ", ".join(entries) + (", …" if len(keys) > limit else "")
 
     parts = []
     if unknown := fields.get("undeclared"):
@@ -4617,17 +4721,21 @@ def _refused_fields(fields: dict, slot: str) -> str:
     if missing := fields.get("missing"):
         required = fields.get("requires") or {}
         paths = [path for key in missing for path in required.get(key, [key])]
-        parts.append(f"Required: {names(paths)}.")
+        parts.append(f"Required: {names(paths, with_values=True)}.")
     if unknown and "accepted" in fields:
         accepted = list(fields["accepted"])
-        parts.append(f"Accepted: {names(accepted)}." if accepted else f"Omit `{slot}`.")
+        if ep is not None:
+            required_keys = {key for section in _recovery_sections(ep, slot_kind).values()
+                             for key, spec in section.items() if isinstance(spec, dict) and spec.get("required")}
+            accepted.sort(key=lambda key: key not in required_keys)
+        parts.append(f"Accepted: {names(accepted, limit=25)}." if accepted else f"Omit `{slot}`.")
     return " ".join(parts)
 
 
-def _text_parameter_guidance(message: str, url: str, body: str) -> tuple[str, str]:
+def _text_parameter_guidance(ep: dict, message: str, url: str, body: str) -> tuple[str, str]:
     """The HTTP string refusals keep their CLI spelling for existing clients."""
     if missing := re.findall(r"--query ([^\s=]+)=<value>", message):
-        return "url", _refused_fields({"missing": missing}, url)
+        return "url", _refused_fields({"missing": missing}, url, ep=ep, slot_kind="url")
     if match := re.fullmatch(r"does not accept (\S+) with (\S+); choose (.+) or remove \S+", message):
         name, method, allowed = match.groups()
         return "url", (f"{url}.{name} is incompatible with authorization_method={method}. "
@@ -4661,7 +4769,7 @@ def _text_parameter_guidance(message: str, url: str, body: str) -> tuple[str, st
 def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallTemplateParts) -> tuple[str, str]:
     url, body = _mcp_argument_slots(parts)
     if isinstance(detail, str):
-        return _text_parameter_guidance(detail.removeprefix(ep["id"] + " "), url, body)
+        return _text_parameter_guidance(ep, detail.removeprefix(ep["id"] + " "), url, body)
 
     fields = detail.get("constraint") or detail
     parameter = fields.get("parameter") or ""
@@ -4683,7 +4791,7 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
         kind, slot = "other", parameter
 
     if fields.get("undeclared") or fields.get("missing"):
-        return kind, _refused_fields(fields, slot)
+        return kind, _refused_fields(fields, slot, ep=ep, slot_kind=kind)
     if parameter == "body" and fields.get("rule") == "undeclared":
         return "query_only", ""
 
@@ -4696,8 +4804,13 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
         return kind, f"Set {field} to your team label {detail['expected']}."
     if "expected" in detail and parameter in (ep.get("caller_email") or ()):
         return kind, f"Use your verified email {detail['expected']} for {field} or omit it."
-    if not message and "expected" in detail:
-        message = "Expected " + catalog_params.wire(detail["expected"])
+    if "expected" in detail:
+        expected = detail["expected"]
+        if not message or message in (f"requires query parameter {name}={expected}",
+                                      f"requires header {name}: {expected}"):
+            message = "Expected " + _json_literal(expected)
+        elif message.startswith((f"requires {parameter}=", f"fixes {parameter} to ")):
+            message = message.replace(f"{expected!r};", f"{_json_literal(expected)};", 1)
     if parameter and parameter in message and ("." in parameter or message.startswith(parameter + " ")):
         message = message.replace(parameter, field, 1)
         if message.startswith(("requires ", "fixes ", "needs ")):
@@ -4763,7 +4876,7 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         return
     if surface is _TEAM_SURFACE and (template := _recovery_call_template(ep, slot_kind, variant=variant)):
         out["call_template"] = template
-        hint = "Use `call_template` for the retry arguments."
+        hint = "Keep your original input values. Use `call_template` for the retry arguments."
     else:
         retry_id = call_variant.spell(ep["id"], variant)
         hint = f"Use catalog_get(endpoint_id={retry_id!r}) for the retry arguments."
@@ -4796,7 +4909,10 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
             hint = f"Send the {kind} body in `params={shape}`. {hint}"
     has_reason = bool(surface is _TEAM_SURFACE and reason and "--query" not in reason and "--method" not in reason)
     if has_reason:
-        reason = reason[:280].rstrip() + "…" if len(reason) > 280 else reason.removesuffix(".") + "."
+        reason = reason.removesuffix(".") + "."
+        if len(reason) > 480:
+            head = reason[:477].rpartition(", ")[0]
+            reason = head + ", …" if "Accepted: " in head else reason[:479].rstrip() + "…"
         hint = f"{reason} {hint}"
     out["hint"] = hint
     return error, slot_kind, has_reason
