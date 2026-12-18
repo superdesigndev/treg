@@ -116,7 +116,7 @@ def test_a_non_boolean_row_value_is_refused(tmp_path):
 
 
 async def test_people_data_is_never_in_a_public_view(clients: AsyncClient, monkeypatch, tmp_path):
-    """Every catalog route, the catalog HTML pages, llms.txt and both MCP surfaces pick the fields
+    """Every catalog route, the catalog HTML pages, llms.txt and both MCP paths pick the fields
     they serve; neither key may appear."""
     (tmp_path / "other.yaml").write_text(
         "provider: other\nendpoints:\n" + _row("email", "people.email.find", V2).replace("demo.email", "other.email"))

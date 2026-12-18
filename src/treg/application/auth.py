@@ -1186,43 +1186,17 @@ async def _store_cimd_client(client_id: str, doc: dict, db: AsyncSession) -> OAu
     raise AssertionError("unreachable")
 
 
+_RETIRED_CONNECTOR = "the legacy /mcp/v2/ connector has been retired; reconnect using /mcp/"
+
+
 def _wrong_resource(resource: str) -> str | None:
-    """Is this `resource` one we actually protect? Returns an error message, or None if fine.
-
-    Refusing early matters more than it looks. `resource` becomes the token's audience, and the MCP
-    server accepts only its own — so accepting a resource we do not serve mints a token that is
-    valid, well-formed, and silently useless. That failure surfaces later, at the first tool call,
-    as "not signed in", which points the reader at authentication when the real problem was the
-    audience. Found exactly that way: an independent MCP client sent the URL it was connecting to
-    rather than the canonical identifier from our metadata, and got a token that could never work.
-
-    Empty is allowed: a client that omits `resource` gets our canonical one, which is what it would
-    have discovered anyway.
-    """
-    if not resource:
+    if not resource or mcp_oauth.normalize_resource(resource) in mcp_oauth.mcp_resource_audiences():
         return None
-    canonical = mcp_oauth.mcp_resource_url()
-    # Host aliases and slash variants stay valid within one surface. V1 and V2 stay distinct.
-    version = mcp_oauth.mcp_resource_version(resource)
-    if version == "v2" and not get_settings().claude_connector_enabled:
-        return "the Claude catalog connector is not enabled on this deployment"
-    if version is not None:
-        return None
-    return (f"this server issues tokens for {canonical} or {mcp_oauth.mcp_resource_url('v2')} only "
-            "— use the `resource` value from "
-            f"/.well-known/oauth-protected-resource")
+    return (f"this server issues tokens for {mcp_oauth.mcp_resource_url()} only "
+            "— use the `resource` value from /.well-known/oauth-protected-resource")
 
 
-def _effective_mcp_resource(resource: str, scope: str) -> str:
-    """Use an explicit resource, or the V2 scope marker when hosted Claude omits it."""
-    if resource:
-        return mcp_oauth.normalize_resource(resource)
-    requested_scopes = set((scope or "").split())
-    version = "v2" if mcp_oauth.DIRECTORY_SCOPE in requested_scopes else "v1"
-    return mcp_oauth.mcp_resource_url(version)
-
-
-def _client_resource(client: OAuthClient, resource: str, scope: str) -> str:
+def _client_resource(client: OAuthClient, resource: str) -> str:
     """The resource a grant is for, checked against the client: "treg for Sheets" gets the `/table`
     resource and nothing else, and no other client may ask for it. A Sheets token names a person
     with several teams, so it must never be minted for a client the owner has not reviewed."""
@@ -1241,18 +1215,17 @@ def _client_resource(client: OAuthClient, resource: str, scope: str) -> str:
         return mcp_oauth.vendor_console_resource_url()
     if mcp_oauth.is_vendor_console_resource(resource):
         raise _redirect_refusal("invalid_target", "this resource is only for the vendor console")
-    effective = _effective_mcp_resource(resource, scope)
-    if (bad_target := _wrong_resource(effective)) is not None:
+    if (bad_target := _wrong_resource(resource)) is not None:
         raise _redirect_refusal("invalid_target", bad_target)
-    return effective
+    return mcp_oauth.normalize_resource(resource) if resource else mcp_oauth.mcp_resource_url()
 
 
-def _granted_scope(client: OAuthClient, resource: str, requested: str) -> str:
+def _granted_scope(client: OAuthClient, requested: str) -> str:
     if client.client_id == mcp_oauth.SHEETS_CLIENT_ID:
         return requested
     if client.client_id == mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
         return mcp_oauth.VENDOR_CONSOLE_SCOPE
-    return mcp_oauth.granted_mcp_scope(requested, mcp_oauth.mcp_resource_version(resource) or "v1")
+    return mcp_oauth.granted_mcp_scope(requested)
 
 
 def _same_mcp_resource(a: str, b: str) -> bool:
@@ -1263,13 +1236,11 @@ def _same_mcp_resource(a: str, b: str) -> bool:
     na, nb = mcp_oauth.normalize_resource(a), mcp_oauth.normalize_resource(b)
     if a == b or na == nb:
         return True
-    a_version = mcp_oauth.mcp_resource_version(na)
-    b_version = mcp_oauth.mcp_resource_version(nb)
-    return a_version is not None and a_version == b_version
+    audiences = mcp_oauth.mcp_resource_audiences()
+    return na in audiences and nb in audiences
 
 
-async def _authorize_request(client_id: str, redirect_uri: str, response_type: str,
-                             code_challenge: str, code_challenge_method: str,
+async def _authorize_request(client_id: str, redirect_uri: str, resource: str, scope: str,
                              db: AsyncSession) -> OAuthClient:
     """Validate the client and redirect before any refusal is allowed to redirect.
 
@@ -1289,6 +1260,8 @@ async def _authorize_request(client_id: str, redirect_uri: str, response_type: s
             "invalid_request",
             "redirect_uri does not exactly match one registered for this client",
         )
+    if mcp_oauth.is_legacy_v2_resource(resource, scope):
+        raise _redirect_refusal("invalid_target", _RETIRED_CONNECTOR)
     return client
 
 
@@ -1301,9 +1274,7 @@ async def prepare_oauth_authorization(
     code_challenge_method: str, resource: str, scope: str, session_cookie: str,
 ) -> OAuthAuthorizationView | None:
     async with database.session_maker() as db:
-        client = await _authorize_request(
-            client_id, redirect_uri, response_type, code_challenge, code_challenge_method, db,
-        )
+        client = await _authorize_request(client_id, redirect_uri, resource, scope, db)
         if response_type != "code":
             raise _redirect_refusal(
                 "unsupported_response_type", "only the authorization code flow is supported",
@@ -1312,7 +1283,8 @@ async def prepare_oauth_authorization(
             raise _redirect_refusal(
                 "invalid_request", "PKCE with code_challenge_method=S256 is required",
             )
-        granted = _granted_scope(client, _client_resource(client, resource, scope), scope)
+        _client_resource(client, resource)
+        granted = _granted_scope(client, scope)
 
         user = await user_from_session(session_cookie, db)
         if user is None:
@@ -1369,13 +1341,11 @@ async def approve_oauth_authorization(
     affiliate_cookie: str = "", ref_code: str = "", client_country: str = "", promo_cookie: str = "",
 ) -> str:
     async with database.session_maker() as db:
-        client = await _authorize_request(
-            client_id, redirect_uri, response_type, code_challenge, code_challenge_method, db,
-        )
+        client = await _authorize_request(client_id, redirect_uri, resource, scope, db)
         if decision != "allow":
             # Cancel is a real answer and the client is entitled to hear it, rather than hang.
             raise _redirect_refusal("access_denied", "the user declined")
-        effective_resource = _client_resource(client, resource, scope)
+        effective_resource = _client_resource(client, resource)
         if not code_challenge or code_challenge_method != "S256":
             raise _redirect_refusal(
                 "invalid_request", "PKCE with code_challenge_method=S256 is required",
@@ -1423,7 +1393,7 @@ async def approve_oauth_authorization(
             code=_secrets.token_urlsafe(32), client_id=client.client_id, user_id=user.id, org_id=org_id,
             redirect_uri=redirect_uri, code_challenge=code_challenge,
             resource=effective_resource,
-            scope=_granted_scope(client, effective_resource, scope),
+            scope=_granted_scope(client, scope),
             sso_org_id=sso_org_id,
             expires_at=datetime.now(timezone.utc).replace(tzinfo=None)
             + timedelta(seconds=AUTH_CODE_TTL_S))
@@ -1433,7 +1403,7 @@ async def approve_oauth_authorization(
 
 
 async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
-                         client_secret: str) -> dict:
+                         client_secret: str, scope: str = "") -> dict:
     """Exchange a refresh token for a new access token, ROTATING the refresh token as we go.
 
     The retired row is kept, not deleted. That is what makes a replay recognisable: a deleted token
@@ -1441,14 +1411,19 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
     been spent — and at that point the safe reading is that it was copied.
     """
     async with database.session_maker() as db:
+        row = (await db.execute(select(OAuthRefresh).where(
+            OAuthRefresh.token_hash == crypto.hash_token(refresh_token)))).scalar_one_or_none() if refresh_token else None
+        if row is not None:
+            _authenticate_client(row.client_id, client_secret)
+            # Hosted Claude repeats the retired resource and reconnects only on invalid_grant.
+            if mcp_oauth.is_legacy_v2_resource(row.resource):
+                raise OAuthServerError("invalid_grant", _RETIRED_CONNECTOR)
+        if mcp_oauth.is_legacy_v2_resource(resource, scope):
+            raise OAuthServerError("invalid_target", _RETIRED_CONNECTOR)
         if not refresh_token:
             raise OAuthServerError("invalid_request", "refresh_token is required")
-        row = (await db.execute(select(OAuthRefresh).where(
-            OAuthRefresh.token_hash == crypto.hash_token(refresh_token)))).scalar_one_or_none()
         if row is None:
             raise OAuthServerError("invalid_grant", "unknown refresh token")
-        # Before the replay check: without the secret, a copied refresh token cannot even revoke.
-        _authenticate_client(row.client_id, client_secret)
 
         if row.retired_at is not None:
             # Already spent. Either a client retried after a dropped response, or someone else has a
@@ -1537,13 +1512,15 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
 
 async def exchange_oauth_token(
     *, grant_type: str, code: str, redirect_uri: str, client_id: str, code_verifier: str,
-    resource: str, refresh_token: str, client_secret: str = "",
+    resource: str, refresh_token: str, client_secret: str = "", scope: str = "",
 ) -> dict:
     if grant_type == "refresh_token":
         return await _refresh_grant(
             refresh_token=refresh_token, client_id=client_id, resource=resource,
-            client_secret=client_secret,
+            client_secret=client_secret, scope=scope,
         )
+    if mcp_oauth.is_legacy_v2_resource(resource, scope):
+        raise OAuthServerError("invalid_target", _RETIRED_CONNECTOR)
     if grant_type != "authorization_code":
         raise OAuthServerError(
             "unsupported_grant_type", "supported grants: authorization_code, refresh_token",
@@ -1554,6 +1531,9 @@ async def exchange_oauth_token(
                ).scalar_one_or_none() if code else None
         if row is None:
             raise OAuthServerError("invalid_grant", "unknown or already-redeemed code")
+
+        if mcp_oauth.is_legacy_v2_resource(row.resource):
+            raise OAuthServerError("invalid_target", _RETIRED_CONNECTOR)
 
         # DELETE FIRST. A code is single-use, and holding it while validating leaves a window where two
         # redemptions both read it. Everything below is validated against values already in hand.

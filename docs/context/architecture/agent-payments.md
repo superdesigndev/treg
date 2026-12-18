@@ -98,7 +98,7 @@ While the feature is on, catalog search rows and tool details carry `wallet`
 The agent-facing files (`llms.txt`, `skill.md`) carry the wallet road inside
 `<!--agentpay-->...<!--/agentpay-->` blocks, kept only while `agent_payments.enabled()`
 (`routers.web._strip_routed`), so a deployment with the feature off never teaches it. Only `/call/` takes this
-path; `/catalog/call/`, `/table/` and MCP do not.
+path.
 
 ## The payer team: how a keyless payer fits the money rules
 

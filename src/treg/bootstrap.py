@@ -505,9 +505,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
 _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ("/call/{rest:path}", ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"), "call_tool"),
     ("/agentpay/credit", ("GET",), "agent_payment_credit"),
-    ("/catalog/call/{rest:path}",
-     ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"),
-     "call_catalog_endpoint"),
     ("/table/{rest:path}", ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"), "table_tool"),
     ("/tasks/{call_id}", ("POST",), "task_submission"),
     ("/tasks/{call_id}", ("GET",), "task_look"),
@@ -515,8 +512,8 @@ _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     # dataplane. Token issuance (consent, /oauth/*) stays on control; the dataplane only validates.
     ('/.well-known/oauth-protected-resource/mcp', ('GET',), 'oauth_protected_resource'),
     ('/.well-known/oauth-protected-resource/mcp/', ('GET',), 'oauth_protected_resource'),
-    ('/.well-known/oauth-protected-resource/mcp/v2', ('GET',), 'oauth_protected_resource_v2'),
-    ('/.well-known/oauth-protected-resource/mcp/v2/', ('GET',), 'oauth_protected_resource_v2'),
+    ('/.well-known/oauth-protected-resource/mcp/v2', ('GET',), 'oauth_protected_resource'),
+    ('/.well-known/oauth-protected-resource/mcp/v2/', ('GET',), 'oauth_protected_resource'),
 })
 
 ROLE_BACKGROUND_TASKS: dict[AppRole, tuple[str, ...]] = {
@@ -997,9 +994,6 @@ def _lifespan(role: AppRole):
             try:
                 if role == "control" or _mcp is None:
                     yield
-                elif get_settings().claude_connector_enabled:
-                    async with _mcp.all_mcp_lifespans():
-                        yield
                 else:
                     async with _mcp.mcp_lifespan():
                         yield
@@ -1107,9 +1101,6 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     if role != "control" and _mcp is not None:
         # Claude removes the final slash and does not follow redirects. Normalize before any mount.
         app.add_middleware(_mcp.NormalizeMCPPath)
-        if get_settings().claude_connector_enabled:
-            # Register the nested mount first so the /mcp parent does not consume it.
-            app.mount("/mcp/v2", _mcp.directory_mcp_app)
         app.mount("/mcp", _mcp.mcp_app)
 
     startup_checks = list(ROLE_STARTUP_CHECKS[role])

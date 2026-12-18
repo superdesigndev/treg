@@ -550,7 +550,7 @@ async def catalog_page(slug: str):
 
 class _ShelfSlug(Convertor):
     """A platform slug that is never one of the catalog's own API segments (`_CATALOG_RESERVED`).
-    `/catalog/call/<id>` and friends share the `/catalog/<a>/<b>` shape with the comparison page, and route
+    `/catalog/endpoints/<id>` and friends share the `/catalog/<a>/<b>` shape with the comparison page, and route
     order across the app roles is not something this page should depend on: the path simply does
     not match them."""
     regex = rf"(?!(?:{'|'.join(sorted(_CATALOG_RESERVED))})(?:/|$))[^/]+"

@@ -38,7 +38,6 @@ from .application.call.types import (
     Origin,
 )
 from .bootstrap_handlers import SATURATED, SATURATED_HEADERS, capture_call_intake_failure, token_refusal
-from .config import get_settings
 from .domain.identity import api_keys as managed_keys
 from .domain.identity.access import require_member
 from .ids import new_id
@@ -84,9 +83,9 @@ class _Body:
 
 
 async def call(request: httpx.Request, *, credential: str, org: str, client: ClientInfo,
-               end_user: str | None, origin: Origin, catalog_only: bool, app: Any,
+               end_user: str | None, origin: Origin, app: Any,
                variant: str | None = None, routed_async_wait_budget_s: float | None = None) -> Reply:
-    """Run `request`, a `/call/<rest>` or `/catalog/call/<rest>` request built by `REQUESTS`, on
+    """Run `request`, a `/call/<rest>` request built by `REQUESTS`, on
     the running `app`, as the member `credential` and `org` resolve to. `client` and `end_user` are
     MCP's own: the request's headers never set them, past the user agent the provider receives.
     `variant` is the call variant the caller asked for, read from the endpoint id the caller wrote
@@ -98,9 +97,9 @@ async def call(request: httpx.Request, *, credential: str, org: str, client: Cli
                                      credential=credential, org=org, client=call.client, options=call.options,
                                      origin=origin, app=app)
             return reply, reply.outcome.get("forward_refusal")
-        return await _member_call(call, credential=credential, org=org, origin=origin, catalog_only=catalog_only,
+        return await _member_call(call, credential=credential, org=org, origin=origin,
                                   http=app.state.http, routed_async_wait_budget_s=routed_async_wait_budget_s)
-    return await _run(request, run, client=client, end_user=end_user, catalog_only=catalog_only)
+    return await _run(request, run, client=client, end_user=end_user)
 
 
 async def call_as(request: httpx.Request, caller: CallerSnapshot, *, client: ClientInfo,
@@ -109,8 +108,8 @@ async def call_as(request: httpx.Request, caller: CallerSnapshot, *, client: Cli
     the running `app`, as `caller`, whom its entry resolved itself (a hub tool's check run, as its
     maker)."""
     async def run(call: _Call) -> tuple[Reply, str | None]:
-        return await _caller_call(call, caller, origin=origin, catalog_only=False, http=app.state.http)
-    return await _run(request, run, client=client, end_user=None, catalog_only=False)
+        return await _caller_call(call, caller, origin=origin, http=app.state.http)
+    return await _run(request, run, client=client, end_user=None)
 
 
 @dataclass(frozen=True)
@@ -124,21 +123,19 @@ class _Call:
     options: CallOptions
     traffic: org_traffic.Observation
 
-    def path(self, catalog_only: bool) -> str:
-        return ("/catalog/call/" if catalog_only else "/call/") + unquote(self.rest)
+    @property
+    def path(self) -> str:
+        return "/call/" + unquote(self.rest)
 
 
-async def _run(request: httpx.Request, run, *, client: ClientInfo, end_user: str | None,
-               catalog_only: bool) -> Reply:
-    prefix = "/catalog/call/" if catalog_only else "/call/"
+async def _run(request: httpx.Request, run, *, client: ClientInfo, end_user: str | None) -> Reply:
     raw_path, _, _ = request.url.raw_path.decode("ascii").partition("?")
     relayed, _, options = call_request.split(request.headers.raw)
-    surface = "catalog_call" if catalog_only else "call"
-    traffic = org_traffic.adapter_call(surface, request.method)
+    traffic = org_traffic.adapter_call("call", request.method)
     status, outcome, call_ref, failure_kind = None, "completed", None, None
     try:
         reply, failure_kind = await run(_Call(
-            method=request.method, rest=raw_path[len(prefix):], query=request.url.query,
+            method=request.method, rest=raw_path.removeprefix("/call/"), query=request.url.query,
             relayed=relayed, body=await request.aread(),
             # What the provider's edge sees, as on `/call/`.
             client=replace(client, user_agent=request.headers.get("user-agent", "")),
@@ -158,14 +155,11 @@ async def _run(request: httpx.Request, run, *, client: ClientInfo, end_user: str
         traffic.finish(status, outcome, call_ref=call_ref, failure_kind=failure_kind)
 
 
-async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin, catalog_only: bool,
+async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin,
                        http: httpx.AsyncClient, routed_async_wait_budget_s: float | None = None) -> tuple[Reply, str | None]:
     """A call as the member the credential proves, on the call road; with the failure kind its
     traffic log names. Raises `CallCrashed` for an exception treg did not expect."""
-    path = call.path(catalog_only)
-    if catalog_only and not get_settings().claude_connector_enabled:
-        return _unstarted(404, "Claude catalog connector is not enabled", method=call.method, path=path,
-                          rest=call.rest, client=call.client), None
+    path = call.path
     try:
         async with session_maker() as db:
             member = await require_member(None, credential, org, "", db)
@@ -176,28 +170,28 @@ async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin
     except Exception as exc:
         if not answers_db_busy(exc):
             raise
-        return _intake_saturated(exc, call, catalog_only)
+        return _intake_saturated(exc, call)
     if routed_async_wait_budget_s is not None:
         call = replace(call, options=replace(call.options, routed_async_wait_budget_s=routed_async_wait_budget_s))
-    return await _caller_call(call, CallerSnapshot.capture(member), origin=origin, catalog_only=catalog_only,
+    return await _caller_call(call, CallerSnapshot.capture(member), origin=origin,
                               http=http)
 
 
-def _intake_saturated(exc: Exception, call: _Call, catalog_only: bool) -> tuple[Reply, str]:
+def _intake_saturated(exc: Exception, call: _Call) -> tuple[Reply, str]:
     capture_call_intake_failure(call.method, call.client, surface=call.traffic.surface)
     analytics.capture_fault(exc, component="db_pool")
-    return _unstarted(503, None, method=call.method, path=call.path(catalog_only),
+    return _unstarted(503, None, method=call.method, path=call.path,
                       rest=call.rest, client=call.client), "db_pool"
 
 
-async def intake_saturated(request: httpx.Request, exc: Exception, *, client: ClientInfo, catalog_only: bool) -> Reply:
+async def intake_saturated(request: httpx.Request, exc: Exception, *, client: ClientInfo) -> Reply:
     """Record a connection refusal during MCP grant or team resolution just like one at membership."""
     async def run(call: _Call) -> tuple[Reply, str]:
-        return _intake_saturated(exc, call, catalog_only)
-    return await _run(request, run, client=client, end_user=None, catalog_only=catalog_only)
+        return _intake_saturated(exc, call)
+    return await _run(request, run, client=client, end_user=None)
 
 
-async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin, catalog_only: bool,
+async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin,
                        http: httpx.AsyncClient) -> tuple[Reply, str | None]:
     """A call as `caller`, on the call road; with the failure kind its traffic log names. Raises
     `CallCrashed` for an exception treg did not expect."""
@@ -205,9 +199,9 @@ async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin, c
         method=call.method, raw_rest=call.rest, raw_headers=call.relayed,
         query_items=tuple(parse_qsl(call.query.decode("latin-1"), keep_blank_values=True)),
         raw_query=call.query.decode("latin-1"), body=_Body(call.body), caller=caller,
-        origin=origin, client=call.client, options=call.options, catalog_only=catalog_only)
+        origin=origin, client=call.client, options=call.options)
     try:
-        return await run_call(call_input, http, exit_path=call.path(catalog_only), traffic=call.traffic,
+        return await run_call(call_input, http, exit_path=call.path, traffic=call.traffic,
                               finish=_answered), None
     except (CallRefused, CallSaturated) as ended:
         return _ended(ended), ended.failure_kind

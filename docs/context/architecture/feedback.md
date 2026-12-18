@@ -87,8 +87,8 @@ or adjusts charges.
 `GET /admin/feedback` is superadmin-only on the admin pool. There is no external notification, issue
 sync or public feed. `Feedback` is in `ORG_SCOPED_MODELS`.
 
-The team `/mcp/` exposes `feedback` (relays to the same HTTP intake). `/mcp/v2/` does not: its tools
-match the Claude directory submission. `skill.md` links `{BASE}/feedback.md`, the one document with
+The team `/mcp/` exposes `feedback` (relays to the same HTTP intake).
+`skill.md` links `{BASE}/feedback.md`, the one document with
 syntax and privacy guidance; CLI help and MCP share `FEEDBACK_DESCRIPTION`. Self-hosted submissions
 stay on the configured registry.
 
@@ -151,7 +151,7 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
   rejects a mark. `basis` is the caller's account of how it knows.
 - **Surfaces.** The binary CLI's `treg mark` (the frozen Python CLI has none; its users POST
   `/marks`), the team `/mcp/` tool `mark` (relaying to the same intake; hidden from OpenAI's clients
-  with `review`, and absent from `/mcp/v2/`), `skill.md` and `{BASE}/feedback.md` ("Mark").
+  with `review`), `skill.md` and `{BASE}/feedback.md` ("Mark").
 - **Rows on a review.** `POST /reviews` takes optional `rows` (mark items) and `basis` (default
   `impression`). A new review with rows writes one mark in the same transaction with `review_id`
   set, the review's attribution and no `replaces`; the response carries `mark_id`. Rows spend the
@@ -193,7 +193,7 @@ undeclared kind before spending its budget. Unknown tokens are ignored. `custom`
 `LEGACY_KINDS`: a client receives it only by declaring it.
 
 The team MCP `call` declares only the invitation kinds the caller's scopes permit (`review`, `mark`,
-and `feedback` need `treg:catalog`; team and identity tokens declare all three). `/mcp/v2/`, OpenAI clients and `call_media` send an empty `X-Treg-Hints` and
+and `feedback` need `treg:catalog`; team and identity tokens declare all three). OpenAI clients and `call_media` send an empty `X-Treg-Hints` and
 spend no invitation budget. When the router attaches `X-Treg-Hint`, it emits `hint_attached`
 (`kind`, `call_id`, `client`, `endpoint_id`, which is `treg.<capability>` for a routed parent;
 a review adds `budget`, `main` or `extra`, and `credited_endpoint`, the endpoint its review would
@@ -326,7 +326,7 @@ closed an idle one.
 
 The HTTP routes still require a team member. `GET /comparisons/next` accepts `compact` and
 returns 204. `POST /comparisons` accepts the existing verdict body and returns 404, which
-older CLIs treat as a missing comparison. The frozen `/mcp/v2/` call output schema retains
+older CLIs treat as a missing comparison. The `call` output schema retains
 the optional, nullable `compare` property; call results never populate it (leaving it `null` in
 structured output).
 

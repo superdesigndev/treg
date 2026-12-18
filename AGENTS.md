@@ -262,9 +262,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   `/catalog/*`, `/calls/*`) updates both `packages/sdk-ts` and `packages/sdk-python`, with tests and
   readmes, in the same PR, or the PR says why not. Published versions keep working. See
   `docs/context/architecture/sdks.md`.
-- `/mcp/v2/` is deprecated and in maintenance-only compatibility mode during migration. New MCP
-  features, copy, and schema changes go to `/mcp/` only and do not require `/mcp/v2/` parity.
-  Changes to shared call, search, or auth code must preserve existing `/mcp/v2/` behavior until retirement.
+- Keep `/mcp/v2` and `/mcp/v2/` as redirect-free aliases of `/mcp/` with the same discovery
+  metadata. Legacy grants require reconnection. Retired tool names return migration errors.
+  See [MCP OAuth](docs/context/architecture/mcp-oauth.md).
 - **Every tool row carries `added:`**, the UTC day it reached main (`scripts/catalog_added.py`
   writes today's where it is missing). Never change an existing one without the
   `added-date-change` label; CI compares every tool id with the base branch.

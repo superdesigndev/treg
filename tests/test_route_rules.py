@@ -1067,7 +1067,7 @@ async def test_a_routed_entry_offers_pro_only_where_a_pro_rule_exists(clients, e
         assert "\\" not in pro_lines[0] and "Treg Router Pro" in text, pro_lines
     else:
         assert pro_lines == [] and "Treg Router Pro" not in text, text
-    # Both MCP surfaces; their hint names the receipt's route_variant, and call_template stays plain.
+    # Both MCP paths; their hint names the receipt's route_variant, and call_template stays plain.
     async with paired_mcp_session() as client:
         for path in ("/mcp/", "/mcp/v2/"):
             out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},

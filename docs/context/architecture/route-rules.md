@@ -120,8 +120,8 @@ So:
 
 A caller may name the published order it wants: the route variant `pro` or `flash`, written
 after the endpoint id (`/call/treg.people.email.find:pro`, the MCP `call` tool's `endpoint_id` the
-same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-Route: pro`
-(`/catalog/call/` takes only the header). `flash` is the default order's name
+same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-Route: pro`.
+`flash` is the default order's name
 (`call_variant.DEFAULT_ROUTE`): a call that asks for no variant runs it, and `:flash` names it
 explicitly, so a caller keeps it if the default later changes. `max` was `pro`'s old name: as a
 suffix or header it is refused like any unknown variant. The `/call/` middleware and the MCP

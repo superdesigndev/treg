@@ -157,21 +157,18 @@ async def test_other_team_tools_bypass_call_filtering(monkeypatch):
     assert shared["structuredContent"] == {"error": None, "detail": None}
 
 
-@pytest.mark.parametrize("tool,endpoint", [
-    ("catalog_call_read", EP), ("catalog_call_write", "exa.web.search.deep"),
-])
-async def test_directory_calls_keep_identical_bytes(clients, monkeypatch, tool, endpoint):
+@pytest.mark.parametrize("endpoint", [EP, "exa.web.search.deep"])
+async def test_alias_calls_apply_the_same_null_filter(clients, monkeypatch, endpoint):
     token = clients.headers["X-Treg-Token"]
     stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"value": None}))
-    params = {"name": tool, "arguments": {"endpoint_id": endpoint}}
+    params = {"name": "call", "arguments": {"endpoint_id": endpoint}}
+    monkeypatch.setattr(get_settings(), "output_experiments", _config())
     async with paired_mcp_session() as client:
-        monkeypatch.setattr(get_settings(), "output_experiments", "")
-        before = await _rpc(client, "tools/call", params, token, path="/mcp/v2/")
-        monkeypatch.setattr(get_settings(), "output_experiments", _config())
+        before = await _rpc(client, "tools/call", params, token, path="/mcp/")
         after = await _rpc(client, "tools/call", params, token, path="/mcp/v2/")
     assert before.content == after.content
     content = after.json()["result"]["structuredContent"]
-    assert content["status"] == 200 and content["body"] == {"value": None} and content["error"] is None
+    assert content["status"] == 200 and content["body"] == {"value": None} and "error" not in content
 
 
 @pytest.mark.parametrize("arm", ["control", "omit"])
@@ -186,11 +183,10 @@ async def test_only_team_events_carry_the_assignment(clients, monkeypatch, posth
             await _rpc(client, "tools/list", token=token, path=path)
         await _rpc(client, "tools/call", {"name": "call", "arguments": {"unknown": 1}}, token, path="/mcp/")
 
-    discovery = {e["properties"]["source"]: e["properties"] for e in await posthog_events("catalog_get_called")}
-    assert discovery.keys() == {"cli", "mcp", "claude-connector"}
-    for source in ("cli", "claude-connector"):
-        assert "exp_mcp_call_nulls" not in discovery[source]
-    assert discovery["mcp"]["exp_mcp_call_nulls"] == arm
-    for event in ("mcp_tools_list_served", "mcp_call_refused"):
-        captured, = await posthog_events(event)
-        assert captured["properties"]["exp_mcp_call_nulls"] == arm
+    discovery = [e["properties"] for e in await posthog_events("catalog_get_called")]
+    assert sorted(p["source"] for p in discovery) == ["cli", "mcp", "mcp"]
+    assert all("exp_mcp_call_nulls" not in p for p in discovery if p["source"] == "cli")
+    assert [p["exp_mcp_call_nulls"] for p in discovery if p["source"] == "mcp"] == [arm, arm]
+    for event, count in (("mcp_tools_list_served", 2), ("mcp_call_refused", 1)):
+        captured = await posthog_events(event)
+        assert [e["properties"]["exp_mcp_call_nulls"] for e in captured] == [arm] * count

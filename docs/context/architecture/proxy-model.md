@@ -430,7 +430,7 @@ the call starts and with no session open; the database work around it is short s
 ## Tool resolution (`application.call.resolve`)
 
 `* /call/{rest:path}` -> `routers.call.call_tool()` -> `routers.call.run_call_surface()` (shared
-with `/catalog/call/` and `/table/`, which differ only in `finish`: see [table](table.md)) ->
+with [`/table/`](table.md), which supplies a different `finish`) ->
 `application.call.run.run_call()` -> `service.execute_call()` -> `resolve_call_target(...)` -> `ResolvedTarget(tool, upstream)`. Each
 resolution use case owns and closes its read session.
 
@@ -469,7 +469,7 @@ consumes, so pricing, holds, capacity and the archive key are the id call's; a q
 repeating one is `400`. A path on a row's other method is `400`; no match is `404` naming the base
 URL (with "drop the leading `/v3`" when the path repeats it) and relays nothing. Rows on another
 host than the base URL, with `authorization_paths`, or with a fixed query in `path` are id-only.
-`/catalog/call/` and keyless agent payments take ids only. Hub runs take a per-team `hub_limits.slot()` and refuse with
+Keyless agent payments take ids only. Hub runs take a per-team `hub_limits.slot()` and refuse with
 `429 hub_busy` past `MAX_RUNS_PER_TEAM` rather than queue ([hub](hub.md)).
 
 Named-miss diagnostics, all on the error path:
@@ -483,10 +483,8 @@ Named-miss diagnostics, all on the error path:
   `_capability_alternatives(ep)`: same-capability endpoints, cheapest first, marked callable on
   treg's key or own-credential-only. Synchronous, no DB reads; it suggests, never substitutes.
 
-`* /catalog/call/{rest:path}` (catalog-only MCP surfaces, gated on `claude_connector_enabled`) sets
-`catalog_only` and accepts only an exact catalog endpoint id, never calling `resolve_call_target`,
-so a private team tool or passthrough path cannot shadow the catalog entry. Everything after
-resolution is shared.
+Internal calls such as catalog task polls and own-key fallback can set `CallInput.catalog_only`
+to resolve the exact catalog id even when a team tool shares its name.
 
 ### Catalog targets
 

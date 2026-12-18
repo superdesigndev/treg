@@ -66,9 +66,8 @@ def unit_of(token: str) -> str | None:
         return None
     if (claims := session.signed_claims(token)) is not None:
         return f"user:{claims['uid']}"
-    for version in ("v1", "v2"):
-        if (claims := mcp_oauth.read_access_token_any(token, version)) is not None:
-            return f"user:{claims['sub']}"
+    if (claims := mcp_oauth.read_access_token_any(token)) is not None:
+        return f"user:{claims['sub']}"
     return f"token:{caller_key(token)}"
 
 

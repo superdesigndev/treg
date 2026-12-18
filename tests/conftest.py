@@ -122,9 +122,6 @@ os.environ["TREG_ORG_FLOW_CONTROL_ENABLED"] = "false"
 os.environ["TREG_EMAIL_DEV_MODE"] = "true"  # tests need the returned OTP code (prod default is now False)
 os.environ["TREG_RESEND_API_KEY"] = ""  # never fire a real Resend send from the test suite (send_otp/send_invite skip when empty)
 os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
-# The production default is OFF. The established connector tests and committed route snapshots test
-# the enabled product surface; dedicated tests below also prove the disabled deployment shape.
-os.environ["TREG_CLAUDE_CONNECTOR_ENABLED"] = "true"
 for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT",
            "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT",
            "MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
@@ -946,7 +943,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
     """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
     a tool built and returns the `httpx.Response` the road would have answered, or a
     `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
-    attribution it ran with, its `slug`, `catalog_only` and the call `variant`."""
+    attribution it ran with, its `slug` and the call `variant`."""
     import inspect
     from types import SimpleNamespace
 
@@ -954,8 +951,8 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, catalog_only, client_name, invites=False, variant=None):
-        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only, variant=variant,
+    async def run(token, grant, request, *, client_name, invites=False, variant=None):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
         if inspect.isawaitable(answer):
