@@ -187,9 +187,9 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
 - **Idempotency labels** are scoped by the end user's row under a control-character prefix no tag
   value can carry, so one label never replays another end user's answer, a removed one's whose id was
   given again, or a tagged team call's.
-- **MCP** takes the end user from the transport header (team surface only) and strips it from
+- **MCP** takes the end user from the transport header and strips it from
   model-filled tool arguments, as it does `X-Treg-Meta`: the model cannot pick or switch the
-  account. `/mcp/v2/` refuses a connection that carries the header.
+  account.
 - **Reading calls back.** `GET /calls`, `GET /calls/{call_ref}` (ledger and job details included) and
   `GET /calls/{id}/result` with the header keep only the calls made as that end user
   (`end_users.call_predicates`), child calls included; an unknown end user has none, and another's call

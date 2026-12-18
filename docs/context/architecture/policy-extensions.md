@@ -400,8 +400,7 @@ with no colon or `%3` takes the paid path with no other work.
 - **MCP.** The `/mcp/` `call` tool splits the variant off `endpoint_id` before the catalog lookup and
   method inference (an unknown one gets the same message), and calls `/call/<id>:free` in process, so
   this one forward serves both; it passes on the caller's address and ASN as it does for per-IP
-  limits. Its team lookup (`_resolve_org`) still reads on the main service. `/mcp/v2/` and
-  `/catalog/call/` take no variant.
+  limits. Its team lookup (`_resolve_org`) still reads on the main service.
 
 **In the catalog** (`application/daily_free.py`). Search and `catalog get` mark each sponsored
 endpoint so an agent learns to write `:free` where it picks a tool; nothing else shows the numbers

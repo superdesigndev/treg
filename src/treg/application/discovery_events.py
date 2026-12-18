@@ -1,5 +1,5 @@
 """The discovery events, `catalog_search_called` and `catalog_get_called`: one property set for
-every surface that searches or gets (both MCP surfaces and the CLI's routes).
+every surface that searches or gets (MCP and the CLI's routes).
 
 An episode is a search, the gets after it and the call it led to. Search, get and `tool_called`
 name their caller with the same join properties, `team`, `mcp_caller` and `session`; the contract

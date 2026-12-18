@@ -674,7 +674,7 @@ A sample cannot give a provider's calls per minute, which is what its rate limit
 more than one part.
 
 `catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
-property set for both MCP surfaces (`source` `mcp` or `claude-connector`) and the CLI's
+property set for MCP (`source` `mcp`) and the CLI's
 `/catalog/search` and `/catalog/endpoints/{id}` (`source` `cli`: a request that sends
 `X-Treg-Client-Version`). They are personless (`$process_person_profile: false`,
 `$geoip_disable: true`, a bearer digest as distinct ID), so they name the team as a plain `team`
@@ -749,8 +749,8 @@ On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independe
 `mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s `structuredContent`,
 preserving `body` even when null, while `mcp_call_text=compact` switches `call`'s text block to
 compact JSON. Team discovery events and `_capture_mcp_event` carry the bearer's assignments when
-enabled, including controls, even if a host cached its tool list. CLI and `/mcp/v2/` discovery
-events omit all four team-only factors.
+enabled, including controls, even if a host cached its tool list. CLI discovery events omit
+all four MCP factors.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
 It requires a bearer enrolled in either tool-list factor or the projection experiment, including
@@ -793,8 +793,7 @@ For `unknown_argument`, `unknown_arguments` holds up to
 ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
 It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
 
-`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`, `catalog_call_read` and
-`catalog_call_write`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
+`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
 `provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
 `rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
 `slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`

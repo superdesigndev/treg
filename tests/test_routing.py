@@ -2476,7 +2476,7 @@ async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(
     plain = [{"id": "a", "capability": "x", "kind": "data"}, {"id": "b", "capability": "y", "kind": "data"}]
     assert group_routed(plain) == plain, "no routed row → order untouched"
     from treg import mcp as M
-    out = await M._catalog_search_impl("find work email", 12, surface=M._TEAM_SURFACE)
+    out = await M._catalog_search_impl("find work email", 12)
     mcp_ids = [row["endpoint_id"] for row in out["results"]]
     assert out["results"][mcp_ids.index(ROUTED)]["routed"].startswith("treg picks among"), "MCP search labels the routed parent"
 
@@ -2496,7 +2496,7 @@ async def test_a_routed_rows_line_counts_its_own_children_left_off_the_page(clie
     async def served(*_a, **_k):
         return page
     with mock.patch.object(search_app, "search", served):
-        out = await M._catalog_search_impl("find work email", 8, ctx=None, surface=M._TEAM_SURFACE)
+        out = await M._catalog_search_impl("find work email", 8, ctx=None)
     line = out["results"][0]["routed"]
     assert line == (f"treg picks among {len(children)} providers — {len(children) - 1} of them not shown here; "
                     f"catalog_get('{ROUTED}') ranks them all")

@@ -41,9 +41,8 @@ def test_a_result_stored_under_a_former_id_is_read_by_the_tools_own_adapter():
     assert sorted(cat.recorded_as([tool, "no.such.tool"])) == [tool, former, "no.such.tool"]
 
 
-@pytest.mark.parametrize("surface", ["call", "catalog/call"])
 async def test_a_call_by_alias_is_priced_limited_and_recorded_as_the_tool(
-        clients: AsyncClient, monkeypatch, platform_on, surface):
+        clients: AsyncClient, monkeypatch, platform_on):
     admitted, paths = [], []
 
     async def admit(org_id, endpoint_id):
@@ -61,7 +60,7 @@ async def test_a_call_by_alias_is_priced_limited_and_recorded_as_the_tool(
         for i, tool in enumerate((EP_CALL, ALIAS)):
             before = await _balance(clients)
             # a different question each time, so the second is never an archive hit
-            response = await clients.get(f"/{surface}/{tool}", params={"group_id": str(366190054572553 + i)})
+            response = await clients.get(f"/call/{tool}", params={"group_id": str(366190054572553 + i)})
             assert response.status_code == 200, response.text
             row = await _telemetry(clients)
             seen.append((before - await _balance(clients), row["tool_name"], row["endpoint_id"],

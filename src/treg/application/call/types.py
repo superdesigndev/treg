@@ -452,7 +452,6 @@ class CallInput:
     origin: Origin = Origin()
     client: ClientInfo = ClientInfo()
     options: CallOptions = CallOptions()
-    # The reviewed /catalog/call surface accepts only a catalog id — team tools never shadow it.
     catalog_only: bool = False
     # The surface the call came through when it is not `/call/`: "table" (recorded on its audit row).
     surface: str | None = None

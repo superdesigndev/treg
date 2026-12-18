@@ -152,12 +152,9 @@ async def test_compact_text_escapes_a_lone_surrogate_in_plain_text(clients, monk
     assert result["structuredContent"]["call_id"] == "call-cut"
 
 
-@pytest.mark.parametrize("path,name,args", [
-    ("/mcp/v2/", "catalog_call_read", {"endpoint_id": EP}),
-    ("/mcp/v2/", "catalog_call_write", {"endpoint_id": "exa.web.search.deep", "body": {}}),
-    ("/mcp/", "call_media", {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {}}),
-])
-async def test_call_text_leaves_other_tools_byte_identical(clients, monkeypatch, path, name, args):
+@pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
+async def test_call_text_leaves_call_media_byte_identical(clients, monkeypatch, path):
+    name, args = "call_media", {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {}}
     token = clients.headers["X-Treg-Token"]
     stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"items": [{"name": "雪"}]}))
     async with paired_mcp_session() as client:
@@ -191,8 +188,8 @@ async def test_only_team_events_carry_call_text_without_enrolling_lists(
     assert refusal["properties"]["exp_mcp_call_text"] == arm
     for event in ("catalog_search_called", "catalog_get_called"):
         props = [e["properties"] for e in await posthog_events(event)]
-        assert sorted(p["source"] for p in props) == ["claude-connector", "cli", "mcp"]
-        assert [p["exp_mcp_call_text"] for p in props if p["source"] == "mcp"] == [arm]
+        assert sorted(p["source"] for p in props) == ["cli", "mcp", "mcp"]
+        assert [p["exp_mcp_call_text"] for p in props if p["source"] == "mcp"] == [arm, arm]
         assert all("exp_mcp_call_text" not in p for p in props if p["source"] != "mcp")
 
 

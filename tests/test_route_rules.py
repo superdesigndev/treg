@@ -1124,7 +1124,7 @@ async def test_a_routed_entry_says_its_default_runs_pro_and_offers_flash(clients
         assert lines["call_flash"].startswith(f"call_flash: treg call {ROUTED}:flash ") and "\\" not in lines["call_flash"]
     else:
         assert set(lines) == {"call"} and "Treg Router" not in text, text
-    # Both MCP surfaces; their hints name the receipt's route_variant, and call_template stays plain.
+    # Both MCP paths; their hints name the receipt's route_variant, and call_template stays plain.
     async with paired_mcp_session() as client:
         for path in ("/mcp/", "/mcp/v2/"):
             out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},

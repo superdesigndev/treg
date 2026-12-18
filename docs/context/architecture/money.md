@@ -2184,7 +2184,7 @@ still pay the provider twice.
   is known written, even after the call has answered or been cancelled.
   A process that dies leaves it to expire before the claim reads stale.
 - A reserve admission 429 never reaches `_store_idempotent`; `run_call`'s exit record releases its pending
-  claim (both MCP surfaces too). If that cleanup fails twice, the row stays pending until the
+  claim (including MCP calls). If that cleanup fails twice, the row stays pending until the
   stale-claim resolver stores 410 `idempotency_outcome_unknown` when no money evidence exists.
 
 ## Tag-based billing - a builder reselling treg to their own users
@@ -2402,8 +2402,8 @@ Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancell
 authenticated caller and releases under that org.
 
 The relay price is disclosed wherever a price is read: `X-Treg-Served-Via: overflow:<aggregator>`
-with the child's charge on `/call/`, `served_via` plus a `hint` in the MCP `call` result on both
-surfaces (MCP clients never see headers), and `overflow_price_usd` / `overflow_price_unit` /
+with the child's charge on `/call/`, `served_via` plus a `hint` in the MCP `call` result
+(MCP clients never see headers), and `overflow_price_usd` / `overflow_price_unit` /
 `overflow_via` on catalog detail when the deployment can relay, so a catalog-free endpoint is never
 silently a paid one. Not disclosed up front: *when* a free endpoint is diverted (the route enables
 whenever the aggregator price is at most `FREE_ROUTE_MAX_USD`); the caller learns it from the answer.

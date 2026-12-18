@@ -232,7 +232,7 @@ async def test_hub_tools_are_listed_only_to_a_team_that_may_use_the_hub(clients,
 
 
 @pytest.mark.parametrize("mime", ["audio/mpeg", "image/png", "video/mp4", "application/pdf", "application/octet-stream"])
-async def test_call_reports_binary_size_and_only_team_audio_suggests_call_media(clients, monkeypatch, mime):
+async def test_call_reports_binary_size_and_only_audio_suggests_call_media(clients, monkeypatch, mime):
     from test_mcp_directory import _checked_call_reply, paired_mcp_session
 
     data = b"\xff\x00\xfe" * 4096
@@ -241,11 +241,11 @@ async def test_call_reports_binary_size_and_only_team_audio_suggests_call_media(
     token = clients.headers["X-Treg-Token"]
     args = {"endpoint_id": "treg.web.search", "body": {"query": "music"}}
     async with paired_mcp_session() as client:
-        for path, tool in (("/mcp/", "call"), ("/mcp/v2/", "catalog_call_write")):
-            out = await _checked_call_reply(client, tool, args, token, path=path)
+        for path in ("/mcp/", "/mcp/v2/"):
+            out = await _checked_call_reply(client, "call", args, token, path=path)
             assert out["call_id"] == "binary-call" and out["status"] == 200
             assert "\ufffd" not in str(out)
-            if path == "/mcp/" and mime == "audio/mpeg":
+            if mime == "audio/mpeg":
                 assert "call_media(endpoint_id=..., body=...)" in out["body"].pop("hint")
             else:
                 assert "call_media" not in str(out)
@@ -1807,7 +1807,6 @@ async def test_call_relays_a_non_ascii_upstream_header(clients):
     assert out["body"] == {"error": "expired"}
 
 
-@pytest.mark.parametrize("directory", [False, True], ids=["team", "directory"])
 @pytest.mark.parametrize(("body", "options", "expected"), [
     ("<xml/>", {"headers": {"content-type": "application/xml"}}, "application/xml"),
     ("<xml/>", {"headers": {"Content-Type": "application/xml"}}, "application/xml"),
@@ -1816,15 +1815,14 @@ async def test_call_relays_a_non_ascii_upstream_header(clients):
     ("hello", {}, "text/plain"),
     ("hello", {"headers": {"Content-Type": ""}}, "text/plain"),
 ])
-async def test_call_raw_string_sends_one_content_type(clients, monkeypatch, directory, body, options, expected):
+async def test_call_raw_string_sends_one_content_type(clients, monkeypatch, body, options, expected):
     from types import SimpleNamespace
 
     from treg import mcp
 
     seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={}))
     ctx = SimpleNamespace(headers={"authorization": f"Bearer {clients.headers['X-Treg-Token']}"})
-    call = mcp.directory_catalog_call_write if directory else mcp.call
-    await call("tavily.web.search", body=body, ctx=ctx, **options)
+    await mcp.call("tavily.web.search", body=body, ctx=ctx, **options)
     request = seen[0].request
     assert request.content == body.encode()
     assert request.headers.get_list("content-type") == [expected]
@@ -2405,25 +2403,10 @@ async def test_a_direct_call_carries_no_served_via(clients, platform_on):
     assert "served_via" not in out and "overflow" not in (out.get("hint") or "")
 
 
-async def test_the_directory_surface_discloses_the_relay_the_same_way(clients, overflow_on, monkeypatch):
-    """`/mcp/v2/` builds the same result through `_call_impl`; reviewed against both on purpose."""
-    from test_mcp_directory import _call_tool as _directory_call, directory_session
-
-    token = clients.headers["X-Treg-Token"]
-    await _overflow_rescued(monkeypatch)
-    async with directory_session() as client:
-        out = await _directory_call(client, "catalog_call_read",
-                                    {"endpoint_id": "tikhub.tiktok.video.comments",
-                                     "params": {"aweme_id": "7"}}, token)
-    assert out.get("status") == 200, out
-    assert out["served_via"] == "overflow:orthogonal" and out["cost_usd"] == 0.003
-    assert "overflow relay (orthogonal)" in (out.get("hint") or "")
-
-
 async def test_catalog_get_shows_what_a_FREE_endpoint_bills_through_the_relay(clients, overflow_on):
     """The price an agent quotes before calling must include the one it may actually pay."""
     from test_capacity_overflow import APOLLO_SEARCH_EP, APOLLO_SEARCH_PATH
-    from test_mcp_directory import _call_tool as _directory_call, directory_session
+    from test_mcp_directory import _call_tool as _alias_call, paired_mcp_session
 
     token = clients.headers["X-Treg-Token"]
     await _route(endpoint_id=APOLLO_SEARCH_EP, provider="apollo", method="POST", path=APOLLO_SEARCH_PATH,
@@ -2432,9 +2415,9 @@ async def test_catalog_get_shows_what_a_FREE_endpoint_bills_through_the_relay(cl
     overflow_hint = next(h for h in rest["hints"] if "overflow relay (orthogonal)" in h)
     async with mcp_session(clients) as c:
         team = await _call_tool(c, "catalog_get", {"endpoint_id": APOLLO_SEARCH_EP}, token=token)
-    async with directory_session() as client:
-        directory = await _directory_call(client, "catalog_get", {"endpoint_id": APOLLO_SEARCH_EP}, token)
-    for out in (team, directory):
+    async with paired_mcp_session() as client:
+        alias = await _alias_call(client, "catalog_get", {"endpoint_id": APOLLO_SEARCH_EP}, token)
+    for out in (team, alias):
         assert out["endpoint"]["cost"]["usd"] == 0, out["endpoint"]["cost"]
         assert out["overflow_price_usd"] == 0.002 and out["overflow_via"] == "orthogonal"
         assert out["overflow_price_unit"] == "call"
@@ -2452,32 +2435,31 @@ def test_catalog_get_builds_the_overflow_hint_from_billing_fields():
         "overflow_price_unit": "result",
     }
     unrelated = {"hints": ["old route prose about an overflow relay (wrong)"]}
-    for surface in (mcp._TEAM_SURFACE, mcp._DIRECTORY_SURFACE):
-        plain_hint, = mcp._mcp_catalog_hints(unrelated, ep, surface=surface)
-        primary, overflow = mcp._mcp_catalog_hints(billing | unrelated, ep, surface=surface)
-        assert primary == plain_hint
-        assert "treg's own example account is out" in overflow
-        assert "overflow relay (relay)" in overflow and "$0.125 per result" in overflow
-        assert "X-Treg-Served-Via / served_via" in overflow
+    plain_hint, = mcp._mcp_catalog_hints(unrelated, ep)
+    primary, overflow = mcp._mcp_catalog_hints(billing | unrelated, ep)
+    assert primary == plain_hint
+    assert "treg's own example account is out" in overflow
+    assert "overflow relay (relay)" in overflow and "$0.125 per result" in overflow
+    assert "X-Treg-Served-Via / served_via" in overflow
 
 
 @pytest.mark.parametrize(("endpoint_id", "auth_note", "other_note"), [
     ("ashby.companies.jobs", "no provider key required", "key injected server-side"),
     ("tikhub.tiktok.video.comments", "key injected server-side", "no provider key required"),
 ])
-async def test_catalog_get_explains_provider_auth_on_both_surfaces(
+async def test_catalog_get_explains_provider_auth_on_both_paths(
     clients, platform_on, endpoint_id, auth_note, other_note,
 ):
-    from test_mcp_directory import _call_tool as _directory_call, directory_session
+    from test_mcp_directory import _call_tool as _alias_call, paired_mcp_session
 
     token = clients.headers["X-Treg-Token"]
     args = {"endpoint_id": endpoint_id}
     rest = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
     async with mcp_session(clients) as client:
         team = await _call_tool(client, "catalog_get", args, token)
-    async with directory_session() as client:
-        directory = await _directory_call(client, "catalog_get", args, token)
-    for out in (team, directory, rest):
+    async with paired_mcp_session() as client:
+        alias = await _alias_call(client, "catalog_get", args, token)
+    for out in (team, alias, rest):
         assert auth_note in out["hints"][0] and other_note not in out["hints"][0]
         assert "my_tools" not in out["hints"][0]
 
@@ -2502,13 +2484,13 @@ async def test_catalog_get_requires_a_connected_credential(
     provider = rest["endpoint"]["provider"]
     async with paired_mcp_session() as client:
         team = await call_tool(client, "catalog_get", args, token, path="/mcp/")
-        directory = await call_tool(client, "catalog_get", args, token)
+        alias = await call_tool(client, "catalog_get", args, token)
         end_user = await call_tool(client, "catalog_get", args, token, {"X-Treg-End-User": "user"}, path="/mcp/")
-    for out in (team, directory, rest, end_user):
+    for out in (team, alias, rest, end_user):
         hint = out["hints"][0]
         assert f"own connected {provider} credential" in hint
         assert "key injected server-side" not in hint and "no provider key required" not in hint
-        assert ("my_tools" in hint) == (out is team)
+        assert ("my_tools" in hint) == (out is team or out is alias)
     assert f"connect {provider}" in team["hints"][0]
 
 
@@ -3006,16 +2988,15 @@ def provider_failure_call(monkeypatch):
     monkeypatch.setattr(mcp, "_resolve_org", resolve_org)
     ctx = SimpleNamespace(headers={"authorization": "Bearer test"})
 
-    async def run(status, *, body=None, headers=None, directory=False, endpoint_id="tomba.lookup.direct",
+    async def run(status, *, body=None, headers=None, endpoint_id="tomba.lookup.direct",
                   with_call_id=True, record_outcome=True, **outcome_overrides):
         response_headers = {"X-Treg-Call-Id": "provider-call"} if with_call_id else {}
         response_headers.update(headers or {})
         response = httpx.Response(status, json=body if body is not None else {"error": "provider failure"},
                                   headers=response_headers)
-        route = "/catalog/call" if directory else "/call"
 
         def respond(request):
-            assert request.url.path == f"{route}/{endpoint_id}"
+            assert request.url.path == f"/call/{endpoint_id}"
             outcome = {
                 "resolved_endpoint_id": endpoint_id,
                 "capability_pinned": False,
@@ -3027,8 +3008,7 @@ def provider_failure_call(monkeypatch):
             return response, outcome
 
         stub_mcp_calls(monkeypatch, respond)
-        tool = mcp.directory_catalog_call_read if directory else mcp.call
-        return await tool(endpoint_id, ctx=ctx)
+        return await mcp.call(endpoint_id, ctx=ctx)
 
     return SimpleNamespace(run=run, cat=cat, reader=reader, source=source, events=events, settings=settings,
                            now=now, observed=observed)
@@ -3091,7 +3071,7 @@ async def test_treg_capacity_refusal_suggests_other_providers_before_egress(
 
 
 @pytest.mark.parametrize("options", [
-    {"directory": True}, {"capability_pinned": True}, {"with_call_id": False}, {"record_outcome": False},
+    {"capability_pinned": True}, {"with_call_id": False}, {"record_outcome": False},
     {"resolved_endpoint_id": "other"}, {"endpoint_id": "treg.lookup.routed"},
     {"endpoint_id": "hunter.lookup.utility"}, {"endpoint_id": "hunter.lookup.poll"},
     {"headers": {"X-Treg-Idempotent-Replay": "true"}}, {"headers": {"X-Treg-Idempotent-Replay": "1"}},
@@ -3165,21 +3145,20 @@ async def test_provider_failure_only_suggests_servable_alternatives(provider_fai
         assert case.events == []
 
 
-@pytest.mark.parametrize(("status", "headers", "body", "directory", "endpoint_id"), [
-    (429, {"X-Treg-Error": "1"}, {"detail": {"error": "team_backpressure"}}, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Routed-Tool": "treg.lookup.routed"}, None, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Idempotent-Replay": "true"}, None, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Idempotent-Replay": "1"}, None, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Result-State": "empty"}, None, False, "tomba.lookup.direct"),
-    (403, {}, None, False, "tomba.lookup.direct"),
-    (503, {}, None, False, "treg.lookup.routed"),
-    (503, {}, None, True, "tomba.lookup.direct"),
+@pytest.mark.parametrize(("status", "headers", "body", "endpoint_id"), [
+    (429, {"X-Treg-Error": "1"}, {"detail": {"error": "team_backpressure"}}, "tomba.lookup.direct"),
+    (503, {"X-Treg-Routed-Tool": "treg.lookup.routed"}, None, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "true"}, None, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "1"}, None, "tomba.lookup.direct"),
+    (503, {"X-Treg-Result-State": "empty"}, None, "tomba.lookup.direct"),
+    (403, {}, None, "tomba.lookup.direct"),
+    (503, {}, None, "treg.lookup.routed"),
 ])
-async def test_provider_failure_skips_other_guidance_and_directory(
-    provider_failure_call, status, headers, body, directory, endpoint_id,
+async def test_provider_failure_skips_other_guidance(
+    provider_failure_call, status, headers, body, endpoint_id,
 ):
     case = provider_failure_call
-    result = await case.run(status, headers=headers, body=body, directory=directory, endpoint_id=endpoint_id)
+    result = await case.run(status, headers=headers, body=body, endpoint_id=endpoint_id)
     assert result["whose_error"] == ("treg" if "X-Treg-Error" in headers else "provider")
     if "X-Treg-Routed-Tool" in headers:
         assert "then call treg.lookup.routed for automatic fallback." in result["suggestion"]
@@ -3345,7 +3324,7 @@ async def catalog_provider_failure(clients, monkeypatch):
     monkeypatch.setattr(analytics, "enabled", lambda: True)
     monkeypatch.setattr(analytics, "capture", capture)
 
-    async def call(headers=None, *, endpoint_id=_FAILING_CATALOG_ENDPOINT, query=None, directory=False,
+    async def call(headers=None, *, endpoint_id=_FAILING_CATALOG_ENDPOINT, query=None,
                    status=503, body=None, response_headers=None):
         def upstream(request):
             seen.append(request)
@@ -3362,11 +3341,6 @@ async def catalog_provider_failure(clients, monkeypatch):
         async with AsyncClient(transport=httpx.MockTransport(upstream)) as upstream_client:
             with monkeypatch.context() as patch:
                 patch.setattr(app.state, "http", upstream_client)
-                if directory:
-                    from test_mcp_directory import _call_tool as directory_call_tool, paired_mcp_session
-
-                    async with paired_mcp_session() as client:
-                        return await directory_call_tool(client, "catalog_call_read", args, token)
                 async with mcp_session(clients) as client:
                     client.headers.update(headers or {})
                     return await _call_tool(client, "call", args, token)
@@ -3638,9 +3612,8 @@ async def test_mcp_provider_failure_requires_a_complete_paired_account(
         assert case.events == []
 
 
-@pytest.mark.parametrize("directory", [False, True], ids=["team", "directory"])
 async def test_mcp_call_distinguishes_pool_saturation_from_provider_failure(
-    catalog_provider_failure, monkeypatch, directory,
+    catalog_provider_failure, monkeypatch,
 ):
     from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -3651,9 +3624,9 @@ async def test_mcp_call_distinguishes_pool_saturation_from_provider_failure(
 
     case = catalog_provider_failure
     monkeypatch.setattr(service, "resolve_marketplace_target", no_pool_slot)
-    result = await case.call(directory=directory)
+    result = await case.call()
     assert result["status"] == 503
-    assert result["whose_error"] == ("provider" if directory else "treg")
+    assert result["whose_error"] == "treg"
     assert result["body"]["treg_saturated"] is True
     assert result["retry_after"] == "2"
     assert result["call_id"]
@@ -4130,9 +4103,7 @@ async def test_team_call_tools_expose_result_state_in_output_schema():
         {"type": "string"}, {"type": "null"},
     ]
     assert "call_template" not in tools["call_media"].output_schema["properties"]
-    directory_tools = {t.name: t for t in await mcp.directory_mcp.list_tools()}
-    for name in ("catalog_call_read", "catalog_call_write"):
-        assert "reserved_usd" not in directory_tools[name].output_schema["properties"]
+
 
 
 def test_body_falls_back_to_text_on_deeply_nested_json_recursion_error():
@@ -4492,17 +4463,15 @@ def test_call_result_fit_drops_outline_when_empty_body_still_exceeds_budget():
     assert 0 < len(response["body_text"]) == out["page"]["next_offset"]
 
 
-async def test_call_result_projection_schema_is_team_only():
+async def test_call_result_projection_schema():
     from treg import mcp
 
     team = {t.name: t for t in await mcp.mcp.list_tools()}
-    directory = {t.name: t for t in await mcp.directory_mcp.list_tools()}
     assert {"fields", "max_items"} <= team["call_result"].input_schema["properties"].keys()
     assert team["call_result"].input_schema["properties"]["max_items"]["anyOf"] == [
         {"type": "integer"}, {"type": "null"},
     ]
     assert "outline" in team["call_result"].output_schema["properties"]
-    assert "call_result" not in directory
 
 
 @pytest.mark.parametrize(("headers", "client_name", "expected"), [
@@ -4558,17 +4527,15 @@ def test_the_call_receipt_names_the_route_variant_that_ordered_the_call():
 
     from types import SimpleNamespace
 
-    def receipt(headers, surface=mcp._TEAM_SURFACE):
+    def receipt(headers):
         reply = SimpleNamespace(response=httpx.Response(200, headers=headers), outcome={})
-        return mcp._call_receipt("treg.people.email.find", reply, surface)
+        return mcp._call_receipt("treg.people.email.find", reply)
     assert receipt({"X-Treg-Route-Variant": "flash"})["route_variant"] == "flash"
     assert receipt({"X-Treg-Route-Variant": "pro"})["route_variant"] == "pro"
     assert "route_variant" not in receipt({})
-    # The directory surface (`/mcp/v2/`) keeps its receipt schema: it never declared the field.
-    assert "route_variant" not in receipt({"X-Treg-Route-Variant": "pro"}, mcp._DIRECTORY_SURFACE)
 
 
-def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():
+def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending():
     import httpx
 
     from treg import mcp
@@ -4579,12 +4546,8 @@ def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scop
         "X-Treg-Reserved-Micro": "2500",
     })
     out: dict = {}
-    mcp._apply_charge_receipt(out, routed_with_incurred, surface=mcp._TEAM_SURFACE)
+    mcp._apply_charge_receipt(out, routed_with_incurred)
     assert out == {"cost_usd": 0.0005, "reserved_usd": 0.0025}
-
-    v2_out: dict = {}
-    mcp._apply_charge_receipt(v2_out, routed_with_incurred, surface=mcp._DIRECTORY_SURFACE)
-    assert v2_out == {"cost_usd": 0.0005}
 
 
 async def test_call_idempotency_key_rides_the_call_request(monkeypatch):

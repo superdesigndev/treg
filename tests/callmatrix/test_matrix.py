@@ -6,7 +6,6 @@ import asyncio
 from collections import Counter
 import logging
 
-import pytest
 
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
@@ -976,12 +975,8 @@ async def test_h2_unexpected_500_is_reported_once_as_treg_owned(
     assert {key: event["properties"][key] for key in expected} == expected
 
 
-@pytest.mark.parametrize(("path", "surface"), [
-    ("/call/tikhub.tiktok.video.comments", "call"),
-    (f"/catalog/call/{EP}?aweme_id=7", "catalog_call"),
-])
 async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
-    matrix_clients: AsyncClient, monkeypatch, posthog_events, path: str, surface: str,
+    matrix_clients: AsyncClient, monkeypatch, posthog_events,
 ) -> None:
     """The first database checkout is authentication. If that checkout times out, no caller or
     target has been resolved, so the attempt must not enter the attributed `tool_called` funnel.
@@ -990,7 +985,7 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
         raise PoolTimeoutError("QueuePool limit of size 5 overflow 10 reached, connection timed out")
 
     monkeypatch.setattr(identity_access, "membership_by_token", _no_auth_slot)
-    response = await matrix_clients.get(path)
+    response = await matrix_clients.get("/call/tikhub.tiktok.video.comments")
 
     assert response.status_code == 503
     assert response.json()["treg_saturated"] is True
@@ -1003,7 +998,7 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
         "outcome": "gateway_failed",
         "failure_kind": "db_pool",
         "phase": "caller_identity",
-        "surface": surface,
+        "surface": "call",
     }
     assert {key: event["properties"][key] for key in expected} == expected
     assert "$groups" not in event["properties"]
@@ -1014,7 +1009,6 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
 async def test_h4_catalog_saturation_releases_idempotency_claim(
     matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on, monkeypatch, posthog_events,
 ) -> None:
-    """The catalog-only call surface has the same failure and retry contract as `/call/`."""
     original_reserve = call_service._platform_reserve
     attempts = 0
 
@@ -1029,8 +1023,8 @@ async def test_h4_catalog_saturation_releases_idempotency_claim(
     monkeypatch.setattr(call_service, "_platform_reserve", _fail_once)
     headers = {"Idempotency-Key": "catalog-saturation-retry"}
 
-    first = await matrix_clients.get(f"/catalog/call/{EP}?aweme_id=7", headers=headers)
-    second = await matrix_clients.get(f"/catalog/call/{EP}?aweme_id=7", headers=headers)
+    first = await matrix_clients.get(f"/call/{EP}?aweme_id=7", headers=headers)
+    second = await matrix_clients.get(f"/call/{EP}?aweme_id=7", headers=headers)
     await audit.drain()
 
     assert first.status_code == 503

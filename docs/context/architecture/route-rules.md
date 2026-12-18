@@ -120,8 +120,8 @@ So:
 
 A caller may name the published order it wants: the route variant `pro` or `flash`, written
 after the endpoint id (`/call/treg.people.email.find:pro`, the MCP `call` tool's `endpoint_id` the
-same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-Route: pro`
-(`/catalog/call/` takes only the header). `pro` is the default (`call_variant.DEFAULT_ROUTE`): a
+same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-Route: pro`.
+`pro` is the default (`call_variant.DEFAULT_ROUTE`): a
 paid call that names no variant runs it, as if it sent `X-Treg-Route: pro` (`route._default_route`).
 `flash` names the rules without a variant (`call_variant.BASE_ROUTE`): `:flash` runs them, and so
 does a free call (`:free`, `X-Treg-Route: free`), which names no variant and does not get the

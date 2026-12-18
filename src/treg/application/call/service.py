@@ -636,7 +636,7 @@ def _tool_called_props(method: str, client: ClientInfo, *, tool_name: str, statu
                        optout_seen: bool = False) -> dict:
     """The `tool_called` event, minus the provider block. No params, bodies or full URL: per-call
     detail stays in the DB, joined on `call_ref`. The UA is kept because relay forwards it verbatim,
-    so it is what the vendor's edge saw. A call made through either MCP surface also names its host.
+    so it is what the vendor's edge saw. An MCP call also names its host.
     `optout_seen` flags a call to a tool that is not checked whose query or path names someone on
     the opt-out list; never who. `team`, `mcp_caller` and `session` join the call to the searches
     and gets before it (`application.discovery_events`)."""
