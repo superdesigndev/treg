@@ -1,0 +1,315 @@
+# Tarkle Public API (v1): file sharing, transfers, file requests, brand pages, and AI document Q&A
+# for Tarkle workspaces. Account-level Bearer tokens (tk_...) work across every workspace the creator
+# can access. Call tarkle.tarkle.workspaces.list (GET /workspaces) first to retrieve each workspace's
+# 8-character workspace_key, then pass workspace_key as a query parameter (or X-Workspace-Key header)
+# on workspace endpoints.
+#
+# POST /brand-lookup is account-level (no workspace_key needed) and looks up public brand assets for
+# any domain, so it is scope: any_account under companies.brand.assets. All other endpoints operate
+# on the caller's own Tarkle workspaces and are scope: own_account.
+provider: tarkle
+source:
+  docs: https://tarkle.tech/docs/api
+  openapi: https://tarkle.tech/api/v1/openapi.json
+  curated: 2026-12-11
+
+limits: "50 / 250 / 500 requests a minute per key and 2,500 / 25,000 / 100,000 requests a day per org on Free / Pro / Agency; search and AI endpoints are 5 / 25 / 50 a minute"
+pricing_url: https://tarkle.tech/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://tarkle.tech/pricing', checked: '2026-12-11', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected Tarkle plan (Free, Pro, or Agency)"}
+
+proposed_capabilities:
+  companies.brand.assets: "Logos, brand colors and imagery for a company domain"
+  tarkle.workspaces.list: "List the Tarkle workspaces your API token can access and their 8-character workspace keys"
+  tarkle.usage.detail: "Get a Tarkle workspace's storage usage, limit, and free space"
+  tarkle.files.list: "List files and folders inside a Tarkle workspace folder or recursively across a tree"
+  tarkle.files.search: "Search text inside PDFs, Word docs, Markdown, and subtitles in a Tarkle workspace"
+  tarkle.file.detail: "Get metadata, checksum, and full path for one file or folder in a Tarkle workspace"
+  tarkle.file.download: "Get a short-lived signed download URL for a file in a Tarkle workspace"
+  tarkle.file.text: "Read extracted text from a document in a Tarkle workspace by page range"
+  tarkle.folder.create: "Create a new folder in a Tarkle workspace"
+  tarkle.upload.start: "Start a single or multipart file upload into a Tarkle workspace and get signed PUT URLs"
+  tarkle.transfer.create: "Create a shareable transfer link from existing files or folders in a Tarkle workspace"
+  tarkle.file_requests.list: "List public file request upload links in a Tarkle workspace"
+  tarkle.brands.list: "List brand pages and brand kits in a Tarkle workspace"
+  tarkle.brand.markdown: "Fetch a Tarkle brand page as structured brand.md for AI agents"
+  tarkle.files.ask: "Ask a natural-language question about files in a Tarkle workspace and get a cited answer"
+
+endpoints:
+  - id: tarkle.tarkle.workspaces.list
+    added: '2026-12-11'
+    capability: tarkle.workspaces.list
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /workspaces
+    name: "List your Tarkle workspaces and workspace keys"
+    summary: "List every Tarkle workspace your API token can reach, returning each workspace's 8-character workspace_key, name, URL slug, and relationship"
+    test_request: {queryParams: {}}
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.companies.brand.assets
+    added: '2026-12-11'
+    domain: companies
+    capability: companies.brand.assets
+    platform: companies
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /brand-lookup
+    name: "Company brand profile, logos, and colors by domain"
+    summary: "Retrieve a company's name, summary, story, industry, social links, colors, and logo URLs from its website domain"
+    input:
+      body:
+        domain: {type: string, required: true, note: "public website domain or URL", example: "stripe.com"}
+    test_request:
+      body: {domain: "stripe.com"}
+    miss: {when: {path: response.brand.summary, op: absent}}
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.usage.detail
+    added: '2026-12-11'
+    capability: tarkle.usage.detail
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /usage
+    name: "Get Tarkle workspace storage usage"
+    summary: "Read a Tarkle workspace's storage in use, plan limit, and remaining free bytes"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+    unverified: "requires a workspace_key from the connected Tarkle account"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.files.list
+    added: '2026-12-11'
+    capability: tarkle.files.list
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /files
+    name: "List files and folders in a Tarkle workspace"
+    summary: "List files and folders inside one folder (or recursively across the workspace tree) with ids, sizes, paths, and SHA-256 checksums"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+        folder: {type: string, required: false, note: "folder UUID; omit for library root"}
+        path: {type: string, required: false, note: "folder path such as /photos/2026; do not combine with folder", example: "/photos/2026"}
+        recursive: {type: boolean, required: false, note: "true returns a flat descendant list; requires type=file or type=folder", example: false}
+        type: {type: string, required: false, enum: [file, folder], note: "required when recursive=true"}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 100, example: 50}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page"}
+    unverified: "requires a workspace_key from the connected Tarkle account"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.files.search
+    added: '2026-12-11'
+    capability: tarkle.files.search
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /files/search
+    name: "Search text inside Tarkle workspace files"
+    summary: "Search indexed PDFs, Word documents, text, Markdown, and subtitles in a Tarkle workspace and return matching passages with file ids and pages"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+        q: {type: string, required: true, note: "search query", example: "invoice"}
+        folder: {type: string, required: false, note: "limit search to one folder UUID and its subfolders"}
+        limit: {type: integer, required: false, min: 1, max: 20, default: 8, example: 8}
+    unverified: "requires a workspace_key from the connected Tarkle account"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.file.detail
+    added: '2026-12-11'
+    capability: tarkle.file.detail
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /files/{id}
+    name: "Get one Tarkle file or folder by id"
+    summary: "Read one file or folder entry in a Tarkle workspace, including its full library path, size, SHA-256 checksum, and protection status"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric file id or folder UUID from tarkle.account.files.list"}
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+    unverified: "takes a workspace_key and file or folder id from the connected workspace"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.file.download
+    added: '2026-12-11'
+    capability: tarkle.file.download
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /files/{id}/download
+    name: "Get a signed download URL for a Tarkle file"
+    summary: "Return a short-lived signed download URL (expires_in 900 seconds) to fetch a file's bytes directly from storage"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric file id from tarkle.account.files.list"}
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+    unverified: "takes a workspace_key and file id from the connected workspace"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.file.text
+    added: '2026-12-11'
+    capability: tarkle.file.text
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /files/{id}/text
+    name: "Read extracted text of a Tarkle file by page range"
+    summary: "Return up to ~12,000 characters of extracted text from a document in a Tarkle workspace for a chosen page range"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric file id from tarkle.account.files.list"}
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+        from_page: {type: integer, required: false, min: 1, example: 1}
+        to_page: {type: integer, required: false, min: 1, example: 5}
+    unverified: "takes a workspace_key and file id from the connected workspace"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.folder.create
+    added: '2026-12-11'
+    kind: action
+    capability: tarkle.folder.create
+    platform: tarkle
+    scope: own_account
+    method: POST
+    path: /folders
+    name: "Create a folder in a Tarkle workspace"
+    summary: "Create a new folder in a Tarkle workspace root or inside a parent folder"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+      body:
+        name: {type: string, required: true, note: "folder name, up to 255 bytes", example: "Client Deliverables"}
+        parent_id: {type: string, required: false, note: "parent folder UUID; omit for library root"}
+        visibility: {type: string, required: false, enum: [private, workspace], note: "default private"}
+    unverified: "write action: creates a folder in the connected workspace"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.upload.start
+    added: '2026-12-11'
+    kind: action
+    capability: tarkle.upload.start
+    platform: tarkle
+    scope: own_account
+    method: POST
+    path: /uploads
+    name: "Start a file upload to a Tarkle workspace"
+    summary: "Reserve a single or multipart upload into a Tarkle workspace and return signed PUT URLs (size 0 creates an empty file immediately)"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+      body:
+        name: {type: string, required: true, note: "file name, up to 255 bytes", example: "report.pdf"}
+        size: {type: integer, required: true, min: 0, note: "file size in bytes", example: 102400}
+        folder_id: {type: string, required: false, note: "destination folder UUID; omit for library root"}
+        content_type: {type: string, required: false, note: "MIME type; default application/octet-stream", example: "application/pdf"}
+        sha256: {type: string, required: false, note: "64-character hex SHA-256 checksum"}
+        on_conflict: {type: string, required: false, enum: [version, separate, skip], note: "duplicate handling on Pro/Agency workspaces"}
+    unverified: "write action: starts a file upload in the connected workspace"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.transfer.create
+    added: '2026-12-11'
+    kind: action
+    capability: tarkle.transfer.create
+    platform: tarkle
+    scope: own_account
+    method: POST
+    path: /transfers
+    name: "Create a shareable transfer link in Tarkle"
+    summary: "Create a shareable public or password-protected transfer link from existing files or folders in a Tarkle workspace"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+      body:
+        type: {type: string, required: false, enum: [standard, video, audio, canvas], note: "default standard"}
+        items: {type: array, items: {type: object}, required: true, note: "array of existing library file or folder items to share"}
+        access: {type: string, required: true, enum: [public, password], example: "public"}
+        password: {type: string, required: false, note: "required when access is password"}
+        title: {type: string, required: false, example: "Q4 Media Kit"}
+        expires_at: {type: string, required: false, note: "ISO 8601 expiry timestamp in the future"}
+        burn_after_read: {type: boolean, required: false}
+        view_only: {type: boolean, required: false}
+    unverified: "write action: creates a shareable transfer link in the connected workspace"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.file_requests.list
+    added: '2026-12-11'
+    capability: tarkle.file_requests.list
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /file-requests
+    name: "List file requests in a Tarkle workspace"
+    summary: "List the public upload links (file requests) in a Tarkle workspace with their URLs, destination folders, and status"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 25}
+        cursor: {type: string, required: false}
+    unverified: "requires a workspace_key from the connected Tarkle account"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.brands.list
+    added: '2026-12-11'
+    capability: tarkle.brands.list
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /brands
+    name: "List brand pages in a Tarkle workspace"
+    summary: "List brand kits and brand pages in a Tarkle workspace with slugs, titles, domains, and access settings"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 25}
+        cursor: {type: string, required: false}
+    unverified: "requires a workspace_key from the connected Tarkle account"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.brand.markdown
+    added: '2026-12-11'
+    capability: tarkle.brand.markdown
+    platform: tarkle
+    scope: own_account
+    method: GET
+    path: /brands/{brand}/markdown
+    name: "Get a Tarkle brand page as brand.md"
+    summary: "Fetch a Tarkle brand page rendered as structured brand.md Markdown with colors, typography, logos, and usage guidelines"
+    input:
+      pathParams:
+        brand: {type: string, required: true, note: "brand slug or id from tarkle.account.brands.list"}
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+    unverified: "takes a workspace_key and brand slug or id from the connected workspace"
+    docs_url: https://tarkle.tech/docs/api
+
+  - id: tarkle.tarkle.files.ask
+    added: '2026-12-11'
+    capability: tarkle.files.ask
+    platform: tarkle
+    scope: own_account
+    method: POST
+    path: /ai/ask
+    name: "Ask a question about files in a Tarkle workspace"
+    summary: "Ask a natural-language question over a Tarkle workspace's files and return a cited answer with file ids, page numbers, and AI credits used"
+    input:
+      queryParams:
+        workspace_key: {type: string, required: true, note: "8-character workspace_key from tarkle.account.workspaces.list", example: "abcd1234"}
+      body:
+        question: {type: string, required: true, note: "question up to 4,000 characters", example: "Summarize the deliverables in the latest brief"}
+        folder: {type: string, required: false, note: "restrict reading to one folder UUID and its subfolders"}
+        mode: {type: string, required: false, enum: [basic, deep], note: "deep requires Pro or an organization AI key; default basic"}
+    price: {value: '0', currency: USD, unit: call, note: "uses the connected workspace's Tarkle AI credits (included in plan or BYOK AI key); response reports credits_used"}
+    unverified: "requires a workspace_key and spends the connected workspace's AI credits"
+    docs_url: https://tarkle.tech/docs/api
