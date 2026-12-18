@@ -1,0 +1,299 @@
+# Matric Data Cities: US metro areas, counties and cities, from Census (ACS, PEP), BLS (LAUS, CES,
+# QCEW, OEWS, CPS), BEA (Regional Price Parities), FHFA (House Price Index) and FEMA (National
+# Risk Index). Every route is GET with query parameters and costs 5 cents a call. A caller error
+# (400, 404) is a call and is charged; a 5xx is refunded.
+provider: matricdata-cities
+source:
+  docs: https://matricdata.com/cities
+  openapi: https://cities.matricdata.com/openapi.json
+  curated: 2026-12-13
+pricing_url: https://matricdata.com/plans
+proposed_capabilities:
+  # economics.indicators.search finds national series by keyword. No capability gives the figures
+  # of one US metro, county or city, so these follow the platform's `<object>.<action>` pattern.
+  economics.metro.filters: "List the states, regions, divisions and industries US metros can be filtered by"
+  economics.search.metros: "Find or sort US metro areas by rent, income, prices, jobs or unemployment"
+  economics.metro.detail: "Get a US metro's population, housing costs, prices, jobs, pay and hazard losses"
+  economics.metro.history: "Get the full history of one series (jobs, home prices, unemployment, wages) for a US metro"
+  economics.metro.compare: "Compare 2 to 10 US metro areas side by side, with US values"
+  economics.search.counties: "Find or sort US counties by rent, income, home values, jobs or unemployment"
+  economics.county.detail: "Get a US county's own population, housing costs, jobs, pay and hazard losses"
+  economics.county.compare: "Compare 2 to 10 US counties side by side, with US values"
+  economics.search.cities: "Find US cities, towns and census-designated places by name, state, county or metro"
+  economics.city.detail: "Get a US city's type and the counties and metros it lies in"
+  economics.occupation.wages: "Compare one occupation's pay and employment across US metro areas"
+proposed_people_data:
+  economics.metro.filters: false
+  economics.search.metros: false
+  economics.metro.detail: false
+  economics.metro.history: false
+  economics.metro.compare: false
+  economics.search.counties: false
+  economics.county.detail: false
+  economics.county.compare: false
+  economics.search.cities: false
+  economics.city.detail: false
+  economics.occupation.wages: false
+defaults:
+  provenance: {source: docs, source_url: 'https://matricdata.com/plans', checked: '2026-12-13', confidence: documented}
+  bill: {miss: charged}
+endpoints:
+  - id: matricdata-cities.economics.metro.filters
+    added: '2026-12-13'
+    capability: economics.metro.filters
+    platform: economics
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /list_facets
+    name: "List metro filters"
+    summary: "List the states, Census regions and divisions, and QCEW industries US metros can be filtered by, each with its metro count, and the period of each data block"
+    test_request: {queryParams: {}}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.search.metros
+    added: '2026-12-13'
+    capability: economics.search.metros
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /list_metros
+    name: "Search metro areas"
+    summary: "Find US metro areas by name, place or county, filter them by population, income, rent, home value, price level and unemployment, or sort them by one measure, with each metro's headline figures"
+    note: "Rows with no value for the sort measure are left out, so total counts only the rows it sorts."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "part of the metro title, a Census place in it, or a county name", example: "Austin"}
+        state: {type: string, required: false, note: "a 2-letter state code; a metro that reaches into the state counts", example: "TX"}
+        region: {type: string, required: false, enum: [Northeast, Midwest, South, West], example: "South"}
+        division: {type: string, required: false, note: "a Census division from list_facets (\"South Atlantic\")", example: "West South Central"}
+        industry: {type: string, required: false, note: "a NAICS sector code from list_facets; adds that sector's employment, pay and location quotient", example: "52"}
+        min_population: {type: integer, required: false, min: 0, note: "0 is no filter", example: 1000000}
+        max_population: {type: integer, required: false, min: 0, note: "0 is no filter", example: 0}
+        min_income: {type: integer, required: false, min: 0, note: "median household income, USD, at least", example: 70000}
+        max_rent: {type: integer, required: false, min: 0, note: "median gross rent, USD a month, at most", example: 1500}
+        max_newcomer_rent: {type: integer, required: false, min: 0, note: "median rent of recent movers, USD a month, at most", example: 1600}
+        max_home_value: {type: integer, required: false, min: 0, note: "median home value, USD, at most", example: 400000}
+        max_rpp: {type: number, required: false, min: 0, note: "BEA price level (100 is the US average), at most", example: 100}
+        max_unemployment: {type: number, required: false, min: 0, note: "latest unemployment rate, percent, at most", example: 4.5}
+        sort: {type: string, required: false, note: "one measure: population, median_household_income, income_price_adjusted, median_gross_rent, newcomer_rent, rent_to_income, median_home_value, median_real_estate_taxes, hpi_change_1yr_pct, rpp_all_items, unemployment_rate, payroll_jobs, payroll_jobs_change_1yr_pct, employment, avg_annual_pay, population_change_1yr_pct, hazard_loss_total_usd, building_loss_per_1000_usd, a hazard_* loss, or an industry_* sort with industry", example: "median_household_income"}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 25, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {query: "Austin", limit: 1}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.metros, op: empty}}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.metro.detail
+    added: '2026-12-13'
+    capability: economics.metro.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /get_metro
+    name: "Get a metro area"
+    summary: "Get one US metro in full: ACS population, income, rent and home value, BEA price level, FHFA home prices, BLS unemployment, payroll jobs, pay and largest occupations, industries, and FEMA hazard losses"
+    input:
+      queryParams:
+        cbsa: {type: string, required: true, note: "a 5-digit CBSA code, as list_metros returns it", example: "12420"}
+    test_request:
+      queryParams: {cbsa: "12420"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no metro has that CBSA code"}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.metro.history
+    added: '2026-12-13'
+    capability: economics.metro.history
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /get_metro_history
+    name: "Get a metro's series history"
+    summary: "Get every stored point of one series for one US metro, oldest first: payroll jobs, home prices, unemployment, prices, QCEW jobs or one occupation's wages"
+    input:
+      queryParams:
+        cbsa: {type: string, required: true, note: "a 5-digit CBSA code", example: "12420"}
+        series: {type: string, required: true, enum: [payroll, home_prices, unemployment, prices, jobs, occupation_wages], example: "unemployment"}
+        occupation: {type: string, required: false, note: "a SOC code (\"15-1252\"); required with series occupation_wages and refused with any other", example: "15-1252"}
+        min_year: {type: integer, required: false, min: 0, note: "the first calendar year to include; 0 is the whole series", example: 2024}
+    test_request:
+      queryParams: {cbsa: "12420", series: "unemployment", min_year: 2025}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no metro has that CBSA code, or no metro has wages for that occupation"}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.metro.compare
+    added: '2026-12-13'
+    capability: economics.metro.compare
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /compare_metros
+    name: "Compare metro areas"
+    summary: "Put 2 to 10 US metros side by side on every get_metro block, with the US values for the same periods"
+    input:
+      queryParams:
+        cbsas: {type: string, required: true, note: "2 to 10 different 5-digit CBSA codes, comma-separated", example: "12420,19740"}
+    test_request:
+      queryParams: {cbsas: "12420,19740"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "a CBSA code matches no metro"}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.search.counties
+    added: '2026-12-13'
+    capability: economics.search.counties
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /list_counties
+    name: "Search counties"
+    summary: "Find US counties by name, state or metro, filter them by population, income, rent, home value, jobs and unemployment, or sort them by one measure, with each county's own figures"
+    note: "The ACS filters and sorts read the 5-year estimates, which every county has."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "part of the county name", example: "Travis"}
+        cbsa: {type: string, required: false, note: "a metro's 5-digit CBSA code, for its counties", example: "12420"}
+        state: {type: string, required: false, note: "a 2-letter state code", example: "TX"}
+        region: {type: string, required: false, enum: [Northeast, Midwest, South, West], example: "South"}
+        division: {type: string, required: false, note: "a Census division from list_facets", example: "West South Central"}
+        min_population: {type: integer, required: false, min: 0, note: "0 is no filter", example: 100000}
+        max_population: {type: integer, required: false, min: 0, note: "0 is no filter", example: 0}
+        min_income: {type: integer, required: false, min: 0, note: "median household income, USD, at least", example: 70000}
+        min_employment: {type: integer, required: false, min: 0, note: "QCEW annual average employment, at least", example: 50000}
+        max_rent: {type: integer, required: false, min: 0, note: "median gross rent, USD a month, at most", example: 1500}
+        max_newcomer_rent: {type: integer, required: false, min: 0, note: "median rent of recent movers, USD a month, at most", example: 1600}
+        max_home_value: {type: integer, required: false, min: 0, note: "median home value, USD, at most", example: 400000}
+        max_unemployment: {type: number, required: false, min: 0, note: "latest unemployment rate, percent, at most", example: 4.5}
+        sort: {type: string, required: false, enum: [employment, avg_annual_pay, hazard_loss_total_usd, building_loss_per_1000_usd, population, median_household_income, median_gross_rent, newcomer_rent, median_home_value, unemployment_rate, population_change_1yr_pct, hpi_change_1yr_pct], example: "median_household_income"}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 25, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {query: "Travis", state: "TX", limit: 1}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.counties, op: empty}}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.county.detail
+    added: '2026-12-13'
+    capability: economics.county.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /get_county
+    name: "Get a county"
+    summary: "Get one US county in full: its metro, its Census places, and its own ACS, population change, unemployment, FHFA home prices, QCEW jobs and pay, and FEMA hazard losses"
+    note: "Figures are the county's own, never a sum of other areas. The ACS 1-year block covers counties of 65,000 people or more; acs_5yr covers every county."
+    input:
+      queryParams:
+        fips: {type: string, required: true, note: "a 5-digit county FIPS code, as list_counties returns it", example: "48453"}
+    test_request:
+      queryParams: {fips: "48453"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no county has that FIPS code"}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.county.compare
+    added: '2026-12-13'
+    capability: economics.county.compare
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /compare_counties
+    name: "Compare counties"
+    summary: "Put 2 to 10 US counties side by side on every get_county block, with the US values for the same periods"
+    input:
+      queryParams:
+        fips_list: {type: string, required: true, note: "2 to 10 different 5-digit county FIPS codes, comma-separated", example: "48453,48491"}
+    test_request:
+      queryParams: {fips_list: "48453,48491"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "a FIPS code matches no county"}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.search.cities
+    added: '2026-12-13'
+    capability: economics.search.cities
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /list_cities
+    name: "Search cities"
+    summary: "Find US cities, towns, villages and census-designated places by name, state, county or metro, with the counties and metros each one reaches"
+    note: "A CDP is a census-designated place, not a city: place_type says which."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "part of the place name", example: "Round Rock"}
+        state: {type: string, required: false, note: "a 2-letter state code", example: "TX"}
+        county: {type: string, required: false, note: "a 5-digit county FIPS code", example: "48491"}
+        cbsa: {type: string, required: false, note: "a 5-digit CBSA code", example: "12420"}
+        place_type: {type: string, required: false, note: "one type word as Census writes it (\"city\", \"town\", \"village\", \"CDP\")", example: "city"}
+        principal_only: {type: boolean, required: false, note: "true: only the principal cities of metros", example: false}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 25, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {query: "Round Rock", state: "TX", limit: 1}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.cities, op: empty}}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.city.detail
+    added: '2026-12-13'
+    capability: economics.city.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /get_city
+    name: "Get a city"
+    summary: "Get one US city, town, village or census-designated place: its type, every county it has land in, and every metro those counties are in"
+    note: "The answer has no figures of the place's own yet: get_county and get_metro have the figures of the areas it names."
+    input:
+      queryParams:
+        geoid: {type: string, required: true, note: "the 7-digit Census place GEOID, as list_cities returns it", example: "4805000"}
+    test_request:
+      queryParams: {geoid: "4805000"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no place has that GEOID"}
+    people_data: false
+    docs_url: https://matricdata.com/cities
+
+  - id: matricdata-cities.economics.occupation.wages
+    added: '2026-12-13'
+    capability: economics.occupation.wages
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /list_occupation_wages
+    name: "Search occupation wages"
+    summary: "Get what one occupation pays and how many people do it in each US metro, from BLS OEWS, filtered by state, region or division, or sorted by one wage or employment measure"
+    note: "A wage at or above $239,200 a year is null with status at_or_above_cap. A title that names several occupations is refused with a list of the matches and their SOC codes."
+    input:
+      queryParams:
+        occupation: {type: string, required: true, note: "a SOC code (\"15-1252\") or part of a title (\"software developers\")", example: "15-1252"}
+        state: {type: string, required: false, note: "a 2-letter state code", example: "TX"}
+        region: {type: string, required: false, enum: [Northeast, Midwest, South, West], example: "South"}
+        division: {type: string, required: false, note: "a Census division from list_facets", example: "West South Central"}
+        sort: {type: string, required: false, enum: [annual_median, hourly_median, annual_mean, annual_p10, annual_p90, employment, jobs_per_1000, location_quotient], example: "annual_median"}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 25, example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {occupation: "15-1252", state: "TX", limit: 1}
+    price: {value: '0.05', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no occupation has that SOC code or title"}
+    people_data: false
+    docs_url: https://matricdata.com/cities
