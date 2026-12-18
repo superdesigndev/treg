@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import functools
 import os
+import re
 import shutil
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -187,16 +187,31 @@ def _companion_count(database: Path) -> int:
         ).fetchone()[0]
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+def _await_reported_port(
+    stderr_path: Path, stdout_path: Path, process: subprocess.Popen[str], deadline: float
+) -> int | None:
+    """The port the server bound, as the server reports it.
+
+    A port picked here and handed over in PORT is a race: the socket used to find a free number is
+    closed, and any other process on the machine can take that number before the server binds it.
+    Letting the server bind port 0 and reading back the number it got removes the window.
+    """
+    pattern = re.compile(r"Uvicorn running on\s+\w+://[^\s:]+:(\d+)")
+    while time.monotonic() < deadline:
+        for path in (stderr_path, stdout_path):
+            match = pattern.search(path.read_text(errors="replace"))
+            if match:
+                return int(match.group(1))
+        if process.poll() is not None:
+            return None
+        time.sleep(0.05)
+    return None
 
 
 def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
-    port = _free_port()
-    base_url = f"http://127.0.0.1:{port}"
-    env = {**env, "PORT": str(port), "TREG_PUBLIC_URL": base_url, "NO_COLOR": "1"}
+    # TREG_PUBLIC_URL keeps the value from _env: naming the bound port here would mean knowing it
+    # before the spawn, which is the guess this change removes, and no assertion reads it.
+    env = {**env, "PORT": "0", "NO_COLOR": "1"}
     # The assertions read the server's log text. Rich honours FORCE_COLOR even into a file and
     # then highlights numbers with escape codes ("Database revision \x1b[1;36m9999"), so a shell
     # that forces colour (agent harnesses do) would fail the revision checks for no reason.
@@ -216,7 +231,7 @@ def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
                 "--host",
                 "127.0.0.1",
                 "--port",
-                str(port),
+                "0",
             ],
             cwd=ROOT,
             env=env,
@@ -226,7 +241,9 @@ def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
         )
         try:
             deadline = time.monotonic() + 30
-            while time.monotonic() < deadline:
+            port = _await_reported_port(stderr_path, stdout_path, process, deadline)
+            base_url = f"http://127.0.0.1:{port}" if port else None
+            while base_url is not None and time.monotonic() < deadline:
                 if process.poll() is not None:
                     break
                 try:
@@ -251,9 +268,7 @@ def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
 
 def test_real_serve_path_can_query_database_after_pre_serve_maintenance(tmp_path):
     env, _, token_file = _env(tmp_path, single_user=True)
-    port = _free_port()
-    base_url = f"http://127.0.0.1:{port}"
-    env.update({"PORT": str(port), "TREG_PUBLIC_URL": base_url})
+    env.update({"PORT": "0"})
     stdout_path = tmp_path / "server.stdout"
     stderr_path = tmp_path / "server.stderr"
     ready = False
@@ -271,7 +286,9 @@ def test_real_serve_path_can_query_database_after_pre_serve_maintenance(tmp_path
         )
         try:
             deadline = time.monotonic() + 30
-            while time.monotonic() < deadline:
+            port = _await_reported_port(stderr_path, stdout_path, process, deadline)
+            base_url = f"http://127.0.0.1:{port}" if port else None
+            while base_url is not None and time.monotonic() < deadline:
                 if process.poll() is not None:
                     break
                 try:
