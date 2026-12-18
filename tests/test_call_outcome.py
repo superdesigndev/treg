@@ -98,3 +98,41 @@ async def test_a_wall_page_context_dev_billed_is_charged_when_the_route_answers(
     assert tried[SCRAPE]["outcome"] != "hit" and tried[SCRAPE]["charged_micro"] > 0
     assert before - await _balance(clients) == sum(t["charged_micro"] for t in tried.values())
     get_settings.cache_clear()
+
+
+async def test_partial_scrape_holds_all_selected_formats_but_charges_only_reported_usage(
+        clients: AsyncClient, branddev_on, monkeypatch):
+    from treg.domain.catalog import store
+
+    credit = round(store.load().credit_rates["branddev"] * 1_000_000)
+    body = {"url": "https://x.test/partial", "formats": {"markdown": True, "json": True},
+            "jsonParams": {"schema": {"type": "object"}}}
+    answer = {**_answer(1, success=True, data="One usable page"), "isPartial": True,
+              "json": {"requested": True, "success": False, "data": None, "error_code": "REQUEST_TIMEOUT"}}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, answer)]}, seen))
+    before = await _balance(clients)
+    capped = await clients.post(f"/call/{SCRAPE}", json=body,
+                                headers={"X-Treg-Route-Max-Cost": str(credit * 4 / 1_000_000)})
+    assert capped.status_code == 402 and not seen, capped.text
+    assert capped.json()["detail"]["estimated_cost_micro"] == 5 * credit
+    result = await clients.post(f"/call/{SCRAPE}", json=body)
+    assert result.status_code == 200 and seen[0][3] == body, result.text
+    assert before - await _balance(clients) == credit
+    await audit.drain()
+    async with session_maker() as db:
+        rows = (await db.execute(select(CallRecord).where(CallRecord.endpoint_id == SCRAPE)
+                                 .order_by(CallRecord.id))).scalars().all()
+    assert [(row.status_code, row.hit, row.outcome) for row in rows] == [(402, None, None), (200, True, "hit")]
+
+
+async def test_paid_file_options_are_refused_before_the_shared_key_sends_bytes(
+        clients: AsyncClient, branddev_on, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": []}, seen))
+    before = await _balance(clients)
+    for option in ("ocr", "forceOcr", "describeFigures", "newPageOption"):
+        result = await clients.post("/call/branddev.documents.parse", params={option: "true"},
+                                    content=b"%PDF-1.5", headers={"content-type": "application/octet-stream"})
+        assert result.status_code == 400 and result.json()["detail"]["error"] == "catalog_parameter_invalid"
+    assert not seen and await _balance(clients) == before

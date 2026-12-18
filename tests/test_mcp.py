@@ -3810,7 +3810,7 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
     ("perplexity.web.research.status", {"params": {"id": "%2e%2e"}}, ("params.id", "path segment")),
     ("branddev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),
     ("branddev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
-     ("params.maxLinks", "10, 25, 50, 100")),
+     ("params.maxLinks", "one of the declared values, e.g. 1, 2, 3, 4, 5.")),
     ("branddev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
      ("params.domain", "once")),
     ("branddev.web.map", {"params": {"unknown": "private-input"}},

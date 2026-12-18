@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "id": "arxiv:1706.03762v7",
+      "title": "Attention Is All You Need",
+      "url": "https://arxiv.org/abs/1706.03762v7",
+      "published_at": "2017-06-12T17:57:34.000Z",
+      "full_text_url": "https://arxiv.org/pdf/1706.03762v7",
+      "full_text_format": "pdf"
+    }
+  ],
+  "has_more": false,
+  "next_cursor": null,
+  "meta": {
+    "count": 1
+  }
+}

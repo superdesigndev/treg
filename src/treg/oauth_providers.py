@@ -4041,8 +4041,8 @@ BRANDDEV = OAuthProvider(
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
-    summary="Search, scrape, map and crawl the web, or turn a company identifier into a brand "
-            "profile with logos, colors, fonts, socials and industry codes.",
+    summary="Search the web, news, papers, companies and people. Scrape, map and crawl sites, "
+            "parse documents, research answers and retrieve brand assets.",
     base_url="https://api.context.dev/v1",
     docs_url="https://docs.context.dev",
     # Usage is free and needs logs:read. A scoped key can still serve data calls.

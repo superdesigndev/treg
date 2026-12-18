@@ -1,0 +1,17 @@
+{
+  "match": {
+    "status": "candidate",
+    "score": 100,
+    "person": {
+      "name": {"full": "Example Person", "first": "Example", "last": "Person"},
+      "location": {"display": "Redmond"},
+      "social_urls": ["https://example.com/profile"],
+      "current_role": {
+        "title": "Chief Executive Officer",
+        "organization": {"name": "Example", "domain": "example.com"}
+      }
+    }
+  },
+  "key_metadata": {"credits_consumed": 20, "credits_remaining": 1000},
+  "request_id": "00000000-0000-0000-0000-000000000000"
+}
