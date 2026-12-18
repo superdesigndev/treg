@@ -3960,6 +3960,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "benchmark_compare",
+    "path": "/benchmark/compare"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "benchmark_compare_image",
+    "path": "/benchmark/compare/share.jpg"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "benchmark_vendor",
     "path": "/benchmark/vendors/{vendor}"
   },

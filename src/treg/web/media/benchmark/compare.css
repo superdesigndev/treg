@@ -113,6 +113,9 @@
   background: var(--paper); color: var(--mut); text-align: center; font-size: 13px; text-wrap: balance;
 }
 .pair-summary strong { font-weight: 600; color: var(--ink) }
+.pair-summary span { text-align: left }
+.pair-summary a { margin-left: auto; font-weight: 500; color: var(--deep); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap }
+.pair-summary a:hover { text-decoration: underline; text-underline-offset: 3px }
 .pair-summary:not(.won) .pixel-cup { display: none }
 .pair-summary.won { background: #f0f9f3; border-color: #11845340; color: var(--deep) }
 .pair-summary.won strong { color: inherit }

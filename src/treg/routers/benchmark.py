@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from .. import benchmark_badges as bb
+from .. import benchmark_compare as bc
 from .. import benchmark_heroes as heroes
 from .. import benchmark_pages as bp
 from ..config import get_settings
@@ -117,10 +118,9 @@ def _badge_url(vendor: str, b: bp.Board, theme: str = "light", style: str = "") 
 @lru_cache(maxsize=1)
 def _comparison_tray() -> str:
     boards = [{"test": b.name, "input": b.input_label, "href": _board_href(b.slug, b.input_slug),
-               "scores": {r.vendor: f"{r.net:.1f}" for r in bp.best_rows(b)}}
-              for slug in bp.BOARDS for b in bp.boards(slug)]
-    vendors = {v: bp.name(v) for board in boards for v in board["scores"]}
-    data = json.dumps({"vendors": vendors, "boards": boards}, separators=(",", ":")).replace("<", "\\u003c")
+               "scores": {v: f"{r.net:.1f}" for v, r in rows.items()}}
+              for b, rows in bc.boards()]
+    data = json.dumps({"vendors": bc.vendors(), "boards": boards}, separators=(",", ":")).replace("<", "\\u003c")
     slot = f"""<div class="pair-slot">
       <button class="pair-pick" type="button" aria-controls="pair-picker" aria-expanded="false">
         <span class="pair-add">{_PLUS}</span><span class="pair-name">Add vendor</span>
@@ -142,31 +142,43 @@ def _comparison_tray() -> str:
   </section>
   <section class="pair-panel" id="pair-preview" aria-label="Net scores by test and input" hidden>
     <div class="pair-results"></div>
-    <p class="pair-summary">{_trophy(bp.WIN)}<span></span></p>
+    <p class="pair-summary">{_trophy(bp.WIN)}<span></span><a href="/benchmark/compare">Full comparison {_ARROW}</a></p>
   </section>
   <span class="pair-status" role="status"></span>
 </aside>"""
 
 
-def _compare_button(label: str, *, vendor: str = "", board: bp.Board | None = None) -> str:
-    context = _board_href(board.slug, board.input_slug) if board else ""
-    cancel = f'<span>{_CLOSE}Cancel</span>' if board else ""
+def _compare_link(vendor: str = "") -> str:
+    href = bc.PATH + (f"?left={quote(vendor)}" if vendor else "")
+    label = "Compare with…" if vendor else "Compare vendors"
+    return f'<a class="btn pair-trigger" href="{href}">{_COMPARE}{label}</a>'
+
+
+def _compare_button(board: bp.Board) -> str:
+    context = _board_href(board.slug, board.input_slug)
     return (f'<button class="btn pair-trigger" type="button" hidden aria-controls="pair" aria-expanded="false" '
-            f'data-vendor="{e(vendor)}" data-board="{e(context)}"><span>{_COMPARE}{label}</span>{cancel}</button>')
+            f'data-board="{e(context)}"><span>{_COMPARE}Compare</span><span>{_CLOSE}Cancel</span></button>')
 
 
-def _shell(*, title: str, description: str, path: str, body: str, ld: list[dict], ref: str) -> str:
+def _shell(*, title: str, description: str, path: str, body: str, ld: list[dict], ref: str,
+           share_path: str = "", image_path: str = "") -> str:
     base = _base()
     url = e(base + path)
     og_url, og_alt = (e(x) for x in og_image(base, path, title))
+    if image_path:
+        og_url, og_alt = e(base + image_path), e(title)
     blocks = "\n".join('<script type="application/ld+json">'
                        + json.dumps(b, separators=(",", ":")).replace("<", "\\u003c") + "</script>" for b in ld)
     tests = "".join(
         f'<a href="/benchmark/{slug}"{" aria-current=page" if path == f"/benchmark/{slug}" else ""}>'
         f'{e(bp.board(slug).name)}</a>' for slug in bp.BOARDS)
     # Opt in before external stylesheets load, so a switch can start on first paint.
+    is_board = path.removeprefix("/benchmark/") in bp.BOARDS
     board_assets = ""
-    if path.removeprefix("/benchmark/") in bp.BOARDS:
+    if path == bc.PATH:
+        board_assets = ('<link rel="stylesheet" href="/media/benchmark/scoreboard.css">'
+                        '<script src="/media/benchmark/scoreboard.js" defer></script>')
+    elif is_board:
         board_assets = ('<style>@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>'
                         '<link rel="stylesheet" href="/media/benchmark/board.css">'
                         '<script src="/media/benchmark/board.js" defer></script>')
@@ -181,7 +193,7 @@ def _shell(*, title: str, description: str, path: str, body: str, ld: list[dict]
 <link rel="canonical" href="{url}"/>
 <meta property="og:type" content="website"/>
 <meta property="og:site_name" content="treg"/>
-<meta property="og:url" content="{url}"/>
+<meta property="og:url" content="{e(base + share_path) if share_path else url}"/>
 <meta property="og:title" content="{e(title)}"/>
 <meta property="og:description" content="{e(description)}"/>
 <meta property="og:image" content="{og_url}"/>
@@ -223,9 +235,9 @@ def _shell(*, title: str, description: str, path: str, body: str, ld: list[dict]
     <a href="/benchmark#leaders">All tests</a><a href="mailto:{CONTACT}">Contact {_UP_RIGHT}</a></div>
 </main>
 {_site_footer("benchmark-footer")}
-{_comparison_tray()}
+{_comparison_tray() if is_board else ""}
 <script src="/media/benchmark/page.js" defer></script>
-<script src="/media/benchmark/compare.js" defer></script>
+{'<script src="/media/benchmark/compare.js" defer></script>' if is_board else ''}
 <script src="/sitetrack.js"></script>
 <script src="/click-id.js"></script>
 </body>
@@ -477,7 +489,7 @@ def home_body() -> str:
 </section>
 <section class="leaders" id="leaders">
   <div class="rh"><h2>The leaders, test by test</h2>
-    <div class="vendor-tools">{_vendor_finder()}{_compare_button("Compare vendors")}</div></div>
+    <div class="vendor-tools">{_vendor_finder()}{_compare_link()}</div></div>
   <div class="explain"><span>Net score is right minus wrong per 100 questions.</span>
     <span>{_trophy(bp.WIN)} Highest net score</span><span>{_trophy(bp.TIED)} Tied for the same top score</span></div>
   <div class="boards">{cards}
@@ -618,7 +630,7 @@ def board_body(b: bp.Board) -> str:
 {_awards(b)}
 <div class="tbl">
   <div class="tools"><label class="search">{_SEARCH}<input type="search" placeholder="Find a vendor" aria-label="Find a vendor" data-find></label>
-  {_compare_button("Compare", board=b)}
+  {_compare_button(b)}
   <button class="btn" data-csv="{e(b.slug)}" aria-label="Download CSV">{_DOWNLOAD}CSV</button>
   <span class="key"><span><i class="r"></i>Right</span><span><i class="w"></i>Wrong</span><span><i></i>No answer</span></span></div>
   <div class="row hd"><span>#</span><span>Vendor</span><span>Net</span><span>Per 100 questions</span>
@@ -780,7 +792,7 @@ def _vendor_header(vendor: str, badges: list[bp.Badge]) -> str:
                      f"<b>{earned}</b> {'badge' if earned == 1 else 'badges'} earned</span>")
     summary = f'<div class="vendor-stats">{"".join(stats)}</div>' if stats else ""
     return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
-<div class="vendor-meta"><span class="mono">{e(date)}</span>{_compare_button("Compare with…", vendor=vendor) if current else ""}</div></div>
+<div class="vendor-meta"><span class="mono">{e(date)}</span>{_compare_link(vendor) if current else ""}</div></div>
 {summary}</header>"""
 
 
@@ -880,6 +892,128 @@ def vendor_body(vendor: str) -> str:
 <a class="btn" href="mailto:{CONTACT}?subject={subject}">Email the benchmark team {_UP_RIGHT}</a></div>"""
 
 
+# ---------------------------------------------------------------- comparison
+
+_MEASURES = {
+    "quality": _ICON.format('<path d="m2.5 8.5 3.4 3.3 7.7-8"/>'),
+    "cost": _ICON.format('<circle cx="8" cy="8" r="6.5"/><path d="M10 5.5H7.2a1.3 1.3 0 0 0 0 2.6h1.6a1.3 1.3 0 0 1 0 2.6H6M8 4v1.5M8 11v1"/>'),
+    "speed": _ICON.format('<path d="M2.4 12.5a6.5 6.5 0 1 1 11.2 0M8 9l3-3"/><circle cx="8" cy="9" r=".75"/>'),
+}
+
+
+def _selector(score: bc.Score, side: int) -> str:
+    vendor, other = score.pair[side], score.pair[1 - side]
+    names = bc.vendors()
+    name = e(names[vendor]) if vendor else "Add vendor"
+    label = f"Change {name}" if vendor else "Add vendor"
+    placeholder = f"Compare with {e(names[other])}" if other else "Find a vendor"
+    if vendor:
+        pin = f'<span class="winner-pin"{" hidden" if score.leader != side else ""}>{_trophy(bp.WIN, 26)}</span>'
+        cap = f'<span class="keycap">{_logo(vendor, "vl")}{pin}</span>'
+    else:
+        cap = ('<span class="keycap empty-cap" aria-hidden="true">'
+               '<svg viewBox="0 0 20 20" shape-rendering="crispEdges" fill="currentColor">'
+               '<path d="M8 2h4v6h6v4h-6v6H8v-6H2V8h6Z"/></svg></span>')
+    options = []
+    for slug, n in bc.opponents(other):
+        pair = (other, slug) if side else (slug, other)
+        active = ' aria-current="true"' if slug == vendor else ""
+        count = f'{n} {"shared " if other else ""}test{"s" if n != 1 else ""}'
+        options.append(f'<a class="pair-option" href="{e(bc.href(*pair, score.metric))}" data-id="{e(slug)}"{active}>'
+                       f'{_logo(slug, "pair-logo")}<span>{e(names[slug])}</span>'
+                       f'<small class="mono">{count}</small></a>')
+    return f"""<div class="contender" data-side="{side}">
+  <button type="button" class="switch-vendor" popovertarget="choices-{side}" aria-label="{label}">
+    {cap}
+    <span class="contender-name">{name} {_DOWN}</span>
+  </button>
+  <div id="choices-{side}" popover class="choices" aria-label="Choose a vendor">
+    <label class="pair-search">{_SEARCH}<input type="search" placeholder="{placeholder}"
+      aria-label="{placeholder}" autocomplete="off" autofocus></label>
+    <div class="candidates">{"".join(options)}</div>
+    <p class="pair-empty" role="status" hidden>No matching vendors</p>
+  </div>
+</div>"""
+
+
+def _match_key(score: bc.Score, match: bc.Match) -> str:
+    b = match.board
+    unit = {"quality": "Net score", "cost": b.cost_label.replace("treg price ", "Price "),
+            "speed": "Median response time"}[score.metric]
+    fmt = {"quality": lambda n: f"{n:.1f}", "cost": money, "speed": secs}[score.metric]
+    values = [fmt(v) if v is not None else "–" for v in match.values]
+    outcome = "unscored" if None in match.values else "tie"
+    if match.winner is not None:
+        outcome = "right" if match.winner else "left"
+        if values[0] == values[1]:
+            values = [f"${v:g}" if score.metric == "cost" else f"{v:g} s" for v in match.values]
+    rows = "".join(f'<span class="reading{" better" if match.winner == i else ""}">{_logo(v, "pair-logo")}'
+                   f'{e(bc.vendors()[v])}<b>{e(values[i])}</b></span>' for i, v in enumerate(score.pair))
+    summary = ", ".join([b.name, b.input_label, unit, *(f"{bc.vendors()[v]} {values[i]}" for i, v in enumerate(score.pair))])
+    return f"""<button type="button" class="match-key {outcome}" aria-label="{e(summary)}" aria-expanded="false">
+    <span class="match-tip" role="tooltip">
+      <strong>{e(b.name)}</strong><small>{e(b.input_label)}</small>
+      <small class="mono">{e(unit)}</small>{rows}
+    </span>
+  </button>"""
+
+
+def _score_face(score: bc.Score) -> str:
+    cards = []
+    for i, count in enumerate(score.wins):
+        value = count if score.total else "–"
+        cards.append(f'<span class="flap{" ahead" if score.leader == i else ""}">'
+                     f'<span class="face{" double" if count >= 10 else ""}">{value}</span></span>')
+    digits = f"{cards[0]}<i></i>{cards[1]}"
+    if not score.pair[1]:
+        return f"""<div class="score-face" data-metric="{score.metric}">
+    <div class="digits" aria-hidden="true">{digits}</div>
+    <div class="outcome"><p>Choose a second vendor to compare results.</p></div>
+  </div>"""
+    left, right = (bc.vendors()[v] for v in score.pair)
+    label = f"{left} {score.wins[0]}, {right} {score.wins[1]}" if score.total else score.verdict
+    keys = "".join(_match_key(score, m) for m in score.matches)
+    ties = score.total - sum(score.wins)
+    missing = len(score.matches) - score.total
+    notes = [f"{bc.METRICS[score.metric]} wins"] if score.total else ["Both vendors need a measurement"]
+    if ties:
+        notes.append(f"{ties} tie{'s' if ties != 1 else ''}")
+    if missing:
+        notes.append(f"{missing} unscored")
+    return f"""<div class="score-face" data-metric="{score.metric}" data-leader="{score.leader}">
+    <div class="digits" role="img" aria-label="{e(label)}">{digits}</div>
+    <div class="outcome">
+      <h2>{e(score.verdict)}</h2>
+      <p>{" · ".join(notes)}</p>
+    </div>
+    <div class="match-keys" style="--columns:{(len(score.matches) + 1) // 2}" role="group" aria-label="Results by test and input">{keys}</div>
+  </div>"""
+
+
+def _comparison(score: bc.Score) -> str:
+    tabs = "".join(f'<a href="{e(bc.href(*score.pair, m))}" data-metric="{m}"'
+                   f'{" aria-current=true" if score.metric == m else ""}>{_MEASURES[m]}{m.title()}</a>'
+                   for m in bc.METRICS)
+    others = "".join(f'<template>{_score_face(bc.score(*score.pair, m))}</template>'
+                     for m in bc.METRICS if m != score.metric)
+    note = '<p class="match-note">Select a square to see both results for the same test and input.</p>'
+    return f"""<section class="match" data-left="{e(score.pair[0])}" data-right="{e(score.pair[1])}">
+  <div class="match-head">
+    <h1 class="eyebrow"><i class="pixel-mark"></i>Vendor comparison · {e(bp.month())} <span>round</span></h1>
+    <button class="copy-match btn" type="button" hidden>{_SHARE}<span>Copy link</span></button>
+  </div>
+  <nav class="seg metrics" aria-label="Compare by">{tabs}</nav>
+  <div class="stage">
+    {_selector(score, 0)}
+    {_score_face(score)}
+    {_selector(score, 1)}
+  </div>
+  {note if score.pair[1] else ""}
+  <div role="status" class="announcement"></div>
+  {others}
+</section>"""
+
+
 # ---------------------------------------------------------------- routes
 
 def _need_hosted() -> None:
@@ -890,6 +1024,20 @@ def _need_hosted() -> None:
 @lru_cache(maxsize=512)
 def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
     base = _base()
+    if kind == "compare":
+        score = bc.score(a, b, c)
+        ld = [_crumbs([("treg", "/"), ("Benchmark", "/benchmark"), ("Compare vendors", bc.PATH)])]
+        query = bc.href(a, b, c)
+        desc = f"Compare quality, cost and speed on the same inputs in treg’s {bp.month()} benchmark."
+        if b:
+            title = f"{bc.vendors()[a]} vs {bc.vendors()[b]} · {c.title()} | treg"
+            desc = f"{score.verdict}. {desc}"
+            image = query.replace("?", "/share.jpg?") + "&v=" + bp.version()
+        else:
+            title = f"Compare {bc.vendors()[a]} with another vendor | treg"
+            image = f"/media/og/benchmark/vendors/{a}.jpg"
+        return _shell(title=title, description=desc, path=bc.PATH, body=_comparison(score), ld=ld,
+                      ref="benchmark-compare", share_path=query, image_path=image)
     if kind == "home":
         title = "Data API benchmark: every vendor, every answer checked"
         desc = ("Independent tests of work email, phone, people and company data APIs. Real questions, asked "
@@ -916,8 +1064,10 @@ def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
                "description": desc, "url": base + path, "creator": {"@type": "Organization", "name": "treg"},
                "dateModified": bp.built(), "variableMeasured": "Net score: right minus wrong answers per 100"},
               _crumbs([("treg", "/"), ("Benchmark", "/benchmark"), (brd.name, path)])]
+        alternate = brd.input_slug != bp.board(a).input_slug
         return _shell(title=title[:65], description=desc, path=path, body=board_body(brd), ld=ld,
-                      ref=f"benchmark-{a}")
+                      ref=f"benchmark-{a}", share_path=_board_href(a, brd.input_slug) if alternate else "",
+                      image_path=f"/media/og{path}/{brd.input_slug}.jpg" if alternate else "")
     if kind == "vendor":
         if a not in bp.vendors():
             return None
@@ -937,6 +1087,30 @@ def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
 async def benchmark_home(request: Request):
     _need_hosted()
     return _respond(_render("home"), request)
+
+
+def _comparison_params(left: str, right: str, metric: str, *, allow_picker: bool = False) -> tuple[str, str, str]:
+    if not left and not right:
+        left, right = bc.default_pair()
+    if metric not in bc.METRICS or left not in bc.vendors():
+        raise HTTPException(status_code=404, detail="not found")
+    options = dict(bc.opponents(left))
+    if right not in options and not (allow_picker and not right and options):
+        raise HTTPException(status_code=404, detail="not found")
+    return left, right, metric
+
+
+@router.get("/benchmark/compare", include_in_schema=False)
+async def benchmark_compare(request: Request, left: str = "", right: str = "", metric: str = "quality"):
+    _need_hosted()
+    return _respond(_render("compare", *_comparison_params(left, right, metric, allow_picker=True)), request)
+
+
+@router.get("/benchmark/compare/share.jpg", include_in_schema=False)
+def benchmark_compare_image(left: str = "", right: str = "", metric: str = "quality"):
+    _need_hosted()
+    return Response(bc.share_image(*_comparison_params(left, right, metric)), media_type="image/jpeg",
+                    headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/benchmark/vendors/{vendor}", include_in_schema=False)
@@ -975,5 +1149,5 @@ async def benchmark_board(board: str, request: Request, input: str | None = None
 
 def sitemap_paths() -> list[tuple[str, str]]:
     day = bp.built()
-    return ([("/benchmark", day)] + [(f"/benchmark/{s}", day) for s in bp.BOARDS]
+    return ([("/benchmark", day), (bc.PATH, day)] + [(f"/benchmark/{s}", day) for s in bp.BOARDS]
             + [(f"/benchmark/vendors/{v}", day) for v in bp.vendors()])

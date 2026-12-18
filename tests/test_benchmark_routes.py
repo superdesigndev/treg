@@ -4,18 +4,21 @@ serves them, never show private fields, and answer unknown slugs without an erro
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import xml.etree.ElementTree as ET
 
 from httpx import ASGITransport, AsyncClient
+from PIL import Image
 
+from treg import benchmark_compare as bc
 from treg import benchmark_pages as bp
 from treg.api import app
 from treg.config import get_settings
 from treg.routers import benchmark as route
 
-PAGES = ["/benchmark", *(f"/benchmark/{s}" for s in bp.BOARDS), "/benchmark/vendors/anymailfinder"]
+PAGES = ["/benchmark", "/benchmark/compare", *(f"/benchmark/{s}" for s in bp.BOARDS), "/benchmark/vendors/anymailfinder"]
 
 
 def _ld(html: str) -> list[dict]:
@@ -179,7 +182,7 @@ async def test_self_hosted_404(monkeypatch):
     get_settings.cache_clear()
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-            for path in [*PAGES, "/benchmark/badge/anymailfinder/work-email.svg"]:
+            for path in [*PAGES, "/benchmark/badge/anymailfinder/work-email.svg", "/benchmark/compare/share.jpg"]:
                 assert (await c.get(path)).status_code == 404, path
             assert "/benchmark" not in (await c.get("/sitemap.xml")).text
     finally:
@@ -195,6 +198,7 @@ async def test_no_private_fields_in_html():
 
 async def test_sitemap_lists_benchmark():
     xml = (await _get("/sitemap.xml")).text
+    assert "/benchmark/compare<" in xml
     assert "/benchmark/work-email<" in xml and "/benchmark/vendors/anymailfinder<" in xml
 
 
@@ -451,7 +455,7 @@ async def test_overview_finder_includes_vendors_outside_the_podiums():
 
 
 async def test_comparison_uses_each_vendors_best_score_for_the_same_input():
-    html = (await _get("/benchmark")).text
+    html = (await _get("/benchmark/work-email")).text
     data = json.loads(html.split('id="pair-data">')[1].split("</script>")[0])
     by_input = {b["href"]: b for b in data["boards"]}
     current = set()
@@ -471,16 +475,99 @@ async def test_comparison_uses_each_vendors_best_score_for_the_same_input():
 async def test_comparison_tray_keeps_the_page_context():
     for ext in ("js", "css"):
         assert (await _get(f"/media/benchmark/compare.{ext}")).status_code == 200
-    contexts = [("/benchmark", "", ""), ("/benchmark/vendors/sixtyfour", "sixtyfour", "")]
     for slug in bp.BOARDS:
         for board in bp.boards(slug):
             path = f"/benchmark/{slug}?input={board.input_slug}"
-            contexts.append((path, "", path))
-    for path, vendor, board_path in contexts:
+            html = (await _get(path)).text
+            assert html.count('id="pair"') == 1
+            assert 'href="/benchmark/compare">Full comparison' in html
+            assert f'data-board="{path}"' in html
+            assert '/media/benchmark/compare.js' in html and '/media/benchmark/compare.css' in html
+
+
+async def test_overview_and_vendor_pages_link_straight_to_comparison():
+    for path, target in [("/benchmark", bc.PATH), ("/benchmark/vendors/anymailfinder", bc.PATH + "?left=anymailfinder"),
+                         ("/benchmark/vendors/sixtyfour", bc.PATH + "?left=sixtyfour")]:
         html = (await _get(path)).text
-        assert html.count('id="pair"') == 1
-        assert f'data-vendor="{vendor}" data-board="{board_path}"' in html
-        assert '/media/benchmark/compare.js' in html and '/media/benchmark/compare.css' in html
+        assert f'<a class="btn pair-trigger" href="{target}">' in html
+        assert 'id="pair"' not in html and 'id="pair-data"' not in html
+        assert '/media/benchmark/compare.js' not in html
+
+
+async def test_comparison_with_one_vendor_has_an_empty_key_and_only_compatible_choices():
+    for metric in bc.METRICS:
+        page = (await _get(f"{bc.PATH}?left=anymailfinder&metric={metric}")).text
+        assert 'data-left="anymailfinder" data-right=""' in page
+        assert '/media/og/benchmark/vendors/anymailfinder.jpg' in page
+        assert 'id="pair"' not in page and 'class="match-key ' not in page
+        assert page.split("<template>")[0].count('class="face">–') == 2
+        assert 'class="keycap empty-cap"' in page and 'aria-label="Add vendor"' in page
+        choices = page.split('id="choices-1"')[1].split('</div>')[0]
+        assert set(re.findall(r'data-id="([^"]+)"', choices)) == set(dict(bc.opponents("anymailfinder")))
+        assert f'left=anymailfinder&amp;right=sixtyfour&amp;metric={metric}' in choices
+        assert 'right=anymailfinder' not in page and 'right=&amp;' not in page
+
+
+async def test_each_board_input_and_vendor_has_a_dedicated_image():
+    images = set()
+    for slug in bp.BOARDS:
+        for board in bp.boards(slug):
+            html = (await _get(route._board_href(slug, board.input_slug))).text
+            image = re.search(r'property="og:image" content="([^"]+)"', html)[1]
+            assert image not in images and "/media/og/benchmark/" in image
+            assert (await _get(image)).status_code == 200
+            images.add(image)
+    for vendor in bp.vendors():
+        assert (await _get(f"/media/og/benchmark/vendors/{vendor}.jpg")).status_code == 200
+
+
+async def test_compare_renders_and_shares_the_requested_pair_and_metric():
+    images = set()
+    for metric in bc.METRICS:
+        path = bc.href("sixtyfour", "apollo", metric)
+        result = bc.score("sixtyfour", "apollo", metric)
+        page = (await _get(path)).text
+        assert 'id="pair"' not in page
+        assert f'class="score-face" data-metric="{metric}"' in page.split("<template>")[0]
+        assert result.verdict in page.split("<template>")[0]
+        assert path.replace("&", "&amp;") in re.search(r'property="og:url" content="([^"]+)"', page)[1]
+        image = re.search(r'property="og:image" content="([^"]+)"', page)[1].replace("&amp;", "&")
+        assert f"left=sixtyfour&right=apollo&metric={metric}" in image
+        response = await _get(image)
+        assert response.headers["content-type"] == "image/jpeg"
+        with Image.open(io.BytesIO(response.content)) as jpg:
+            assert jpg.size == (1200, 630)
+        images.add(response.content)
+    assert len(images) == len(bc.METRICS)
+
+
+async def test_compare_rejects_invalid_pairs_and_metrics():
+    assert (await _get("/benchmark/compare/share.jpg?left=apollo")).status_code == 404
+    for path in ("/benchmark/compare", "/benchmark/compare/share.jpg"):
+        for query in ("left=unknown&right=apollo", "left=apollo&right=apollo", "metric=invalid",
+                      "left=anymailfinder&right=companyenrich", "left=unknown", "right=apollo", "left=apollo&metric=x"):
+            assert (await _get(f"{path}?{query}")).status_code == 404
+
+
+def test_comparison_scores_use_only_matching_inputs_and_price_and_time_measurements():
+    _, artwork = bc._artwork()
+    for left in bc.vendors():
+        assert "vendor-" + left in artwork
+        for right, tests in bc.opponents(left):
+            if left > right:
+                continue
+            shared = [(b, rows[left], rows[right]) for b, rows in bc.boards() if left in rows and right in rows]
+            assert tests == len({b.slug for b, _, _ in shared})
+            for metric, value in (("quality", lambda r: round(r.net, 1)),
+                                  ("cost", lambda r: -r.cost if r.cost else None),
+                                  ("speed", lambda r: -r.latency if r.latency is not None else None)):
+                result = bc.score(left, right, metric)
+                assert [m.board for m in result.matches] == [b for b, _, _ in shared]
+                valid = [(value(a), value(b)) for _, a, b in shared if None not in (value(a), value(b))]
+                assert result.total == len(valid)
+                assert result.wins == (sum(a > b for a, b in valid), sum(a < b for a, b in valid))
+                if result.wins[0] == result.wins[1]:
+                    assert result.leader is None
 
 
 async def test_test_menu_links_all_boards_and_marks_only_current_test():

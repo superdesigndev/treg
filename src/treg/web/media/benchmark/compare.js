@@ -1,10 +1,10 @@
 (() => {
   const trigger = document.querySelector('.pair-trigger');
   const tray = document.getElementById('pair');
-  if (!tray) return;
+  if (!tray || !trigger) return;
   const { vendors, boards } = JSON.parse(document.getElementById('pair-data').textContent);
-  const current = boards.find(b => b.href === trigger?.dataset.board);
-  const vendor = trigger?.dataset.vendor;
+  const current = boards.find(b => b.href === trigger.dataset.board);
+  if (!current) return;
   const slots = Array.from(tray.querySelectorAll('.pair-slot'));
   const picker = document.getElementById('pair-picker');
   const search = picker.querySelector('input');
@@ -17,20 +17,16 @@
   let pair = [null, null];
   let editing = null;
 
-  function shared(a, b) {
-    return boards.filter(board => board.scores[a] && (!b || board.scores[b]));
-  }
-
   function restore() {
     let saved;
-    try { saved = JSON.parse(sessionStorage.getItem(storageKey)); } catch { return; }
+    try { saved = JSON.parse(sessionStorage.getItem(storageKey)); } catch { /* Start empty. */ }
     pair = [null, null];
     if (Array.isArray(saved) && saved.length === 2) {
-      pair = saved.map(id => typeof id === 'string' && Object.hasOwn(vendors, id) ? id : null);
-      if (pair.every(Boolean) && (pair[0] === pair[1] || !shared(...pair).length)) pair[1] = null;
+      pair = saved.map(id => typeof id === 'string' && Object.hasOwn(current.scores, id) ? id : null);
+      if (pair[0] === pair[1]) pair[1] = null;
     }
     hidePanels();
-    render(pair.some(Boolean));
+    render(false);
   }
 
   function element(tag, cls, text) {
@@ -50,7 +46,7 @@
   function render(open) {
     tray.hidden = !open;
     document.documentElement.classList.toggle('pair-open', open);
-    trigger?.setAttribute('aria-expanded', open);
+    trigger.setAttribute('aria-expanded', open);
     const full = pair.every(Boolean);
     compare.disabled = !full;
     const first = pair.find(Boolean);
@@ -73,7 +69,7 @@
     });
     for (const { id, check } of checks) {
       check.checked = pair.includes(id);
-      check.disabled = !check.checked && (full || (first && !shared(first, id).length));
+      check.disabled = !check.checked && full;
     }
   }
 
@@ -100,7 +96,7 @@
 
   function close() {
     update([null, null], false);
-    trigger?.focus({ preventScroll: true });
+    trigger.focus({ preventScroll: true });
   }
 
   function filter() {
@@ -120,21 +116,14 @@
     hidePanels();
     editing = index;
     const other = pair[1 - index];
-    const onBoard = current && (!other || current.scores[other]);
-    const candidates = Object.keys(onBoard ? current.scores : vendors)
-      .filter(id => id !== other)
-      .map(id => ({ id, count: new Set(shared(id, other).map(b => b.test)).size }));
-    if (!onBoard) candidates.sort((a, b) => (other ? b.count - a.count : 0) || vendors[a.id].localeCompare(vendors[b.id]));
     options.replaceChildren();
-    for (const { id, count } of candidates) {
+    for (const [id, score] of Object.entries(current.scores)) {
+      if (id === other) continue;
       const item = element('button', 'pair-option');
       item.type = 'button';
       item.dataset.id = id;
-      item.disabled = !count;
       item.setAttribute('aria-pressed', id === pair[index]);
-      const detail = onBoard ? current.scores[id] + ' net'
-        : count + (other ? ' shared' : '') + (count === 1 ? ' test' : ' tests');
-      item.append(logo(id), element('span', '', vendors[id]), element('small', 'mono', detail));
+      item.append(logo(id), element('span', '', vendors[id]), element('small', 'mono', score + ' net'));
       options.append(item);
     }
     slots[index].querySelector('.pair-pick').setAttribute('aria-expanded', 'true');
@@ -166,16 +155,15 @@
       detail = ties ? ` with ${ties} ${ties === 1 ? 'tie' : 'ties'}.` : '. No clear winner.';
     }
     summary.querySelector('span').replaceChildren(element('strong', '', title), detail);
-    status.textContent = summary.textContent;
+    status.textContent = title + detail;
+    summary.querySelector('a').href = '/benchmark/compare?' + new URLSearchParams({ left: pair[0], right: pair[1] });
   }
 
   function showResults() {
     hidePanels();
-    const matches = shared(...pair);
-    if (current) {
-      const priority = b => b === current ? 0 : b.test === current.test ? 1 : 2;
-      matches.sort((a, b) => priority(a) - priority(b));
-    }
+    const matches = boards.filter(board => pair.every(id => board.scores[id]));
+    const priority = b => b === current ? 0 : b.test === current.test ? 1 : 2;
+    matches.sort((a, b) => priority(a) - priority(b));
     const head = element('div', 'pair-line pair-head');
     head.append(element('span', 'mono', 'Net score'));
     for (const id of pair) {
@@ -207,34 +195,23 @@
     preview.querySelector('a')?.focus({ preventScroll: true });
   }
 
-  if (current) {
-    for (const row of document.querySelectorAll('.tbl .row[data-slug]')) {
-      const id = row.dataset.slug;
-      const label = element('label', 'pair-check');
-      const check = document.createElement('input');
-      check.type = 'checkbox';
-      check.setAttribute('aria-label', 'Compare ' + vendors[id]);
-      label.append(check);
-      row.querySelector('.rk').prepend(label);
-      checks.push({ id, check });
-      check.addEventListener('change', () => {
-        if (check.checked) select(pair.indexOf(null), id);
-        else select(pair.indexOf(id), null);
-      });
-    }
+  for (const row of document.querySelectorAll('.tbl .row[data-slug]')) {
+    const id = row.dataset.slug;
+    const label = element('label', 'pair-check');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.setAttribute('aria-label', 'Compare ' + vendors[id]);
+    label.append(check);
+    row.querySelector('.rk').prepend(label);
+    checks.push({ id, check });
+    check.addEventListener('change', () => {
+      if (check.checked) select(pair.indexOf(null), id);
+      else select(pair.indexOf(id), null);
+    });
   }
 
-  if (trigger) trigger.hidden = false;
-  trigger?.addEventListener('click', () => {
-    if (current && !tray.hidden) return close();
-    if (vendor && !pair.includes(vendor)) {
-      const keep = pair.find(id => id && shared(id, vendor).length);
-      update(keep ? [keep, vendor] : [vendor, null]);
-    } else render(true);
-    if (current) return;
-    if (pair.every(Boolean)) showResults();
-    else choose(pair.indexOf(null));
-  });
+  trigger.hidden = false;
+  trigger.addEventListener('click', () => tray.hidden ? render(true) : close());
   slots.forEach((slot, index) => {
     const pick = slot.querySelector('.pair-pick');
     pick.addEventListener('click', () => editing === index ? hidePanels() : choose(index));

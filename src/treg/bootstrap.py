@@ -274,6 +274,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/compare', ('GET',), 'compare_hub'),
     ('/compare/{slug}', ('GET',), 'compare_page'),
     ('/benchmark', ('GET',), 'benchmark_home'),
+    ('/benchmark/compare', ('GET',), 'benchmark_compare'),
+    ('/benchmark/compare/share.jpg', ('GET',), 'benchmark_compare_image'),
     ('/benchmark/vendors/{vendor}', ('GET',), 'benchmark_vendor'),
     ('/benchmark/badge/{vendor}/{badge_file}', ('GET',), 'benchmark_badge'),
     ('/benchmark/{board}', ('GET',), 'benchmark_board'),

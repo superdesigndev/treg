@@ -308,6 +308,21 @@
   if (finder) {
     finder.hidden = false;
     const links = Array.from(list.querySelectorAll('a'));
+    const compare = document.querySelector('.vendor-tools a.pair-trigger');
+    const comparePath = compare.pathname;
+    window.addEventListener('pageshow', () => {
+      compare.href = comparePath;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('benchmark.pair'));
+        if (!Array.isArray(saved) || saved.length !== 2) return;
+        const [left, right] = saved.filter(id => links.some(a => a.dataset.name === id));
+        if (left) {
+          const query = new URLSearchParams({ left });
+          if (right && right !== left) query.set('right', right);
+          compare.search = query;
+        }
+      } catch { /* The plain link still works when storage is blocked. */ }
+    });
     function showMatches() {
       const query = queryFor(input);
       links.forEach(a => { a.hidden = !matches(a.textContent, query) && !matches(a.dataset.name, query); });
