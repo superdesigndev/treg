@@ -15,6 +15,7 @@ import os
 import time
 from dataclasses import dataclass
 
+from ... import call_variant
 from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...domain.catalog.routing import rules as route_rules
@@ -185,6 +186,14 @@ def has_variant(capability: str, variant: str) -> bool:
     if not observed or snapshot is None or not snapshot.enabled:
         return False
     return any(r.capability == capability and r.variant == variant for r in snapshot.rules)
+
+
+def offered(capability: str) -> tuple[str, ...]:
+    """The route variants a catalog entry for `capability` offers beside its default call: those of
+    `call_variant.offered_routes()` with a published rule of their own. A call with no suffix reads
+    the rules without a variant, and `:<variant>` falls back to them, so only a rule of that variant
+    makes it run differently (`route.resolve_rules`)."""
+    return tuple(v for v in call_variant.offered_routes() if has_variant(capability, v))
 
 
 def decide(capability: str, segment: dict, variant: str | None = None) -> Decision | None:

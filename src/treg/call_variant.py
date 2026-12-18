@@ -19,18 +19,34 @@ VARIANTS = (SPONSORED, *ROUTE_VARIANTS)
 _SEPARATOR = re.compile(r":|%3[Aa]")
 
 
-PRO = "pro"
+NAMES = {"pro": "Treg Router Pro", "flash": "Treg Router Flash"}
+# What each route variant does, beside the other one, on the inputs where they differ.
+_DOES = {"pro": ("the order published for the best answer on some inputs. It may ask more providers and "
+                 "check the answer, so it can cost more and take longer"),
+         "flash": ("the cheaper, faster order. On some inputs it asks fewer providers and skips the check "
+                   "Treg Router Pro runs, so it can cost less and find less")}
+_SHORT = {"pro": "more providers and checks on some inputs; can cost more and take longer",
+          "flash": "fewer providers and no check on some inputs; cheaper and faster, can find less"}
 
 
-def pro_hint(endpoint_id: str, *, mcp: bool = False) -> str:
-    """What a catalog entry says about `:pro` on a routed endpoint the published rules order for it;
-    over MCP the receipt, not a header, names the order that ran."""
-    return (f'"{endpoint_id}:pro" runs Treg Router Pro: the order published for the best answer on '
-            "some inputs. It may ask more providers and check the answer, so it can cost more and take "
-            f'longer. Other inputs, and "{endpoint_id}" with no suffix (or :flash), run Treg Router '
-            "Flash, the default. "
+def offered_routes() -> tuple[str, ...]:
+    """The route variants a catalog entry offers beside its default call: every one but `DEFAULT_ROUTE`."""
+    return tuple(v for v in ROUTE_VARIANTS if v != DEFAULT_ROUTE)
+
+
+def route_hint(endpoint_id: str, variant: str, *, mcp: bool = False) -> str:
+    """What a catalog entry says about `<endpoint_id>:<variant>` where the published rules make it
+    differ from the default call; over MCP the receipt, not a header, names the order that ran."""
+    return (f'"{endpoint_id}:{variant}" runs {NAMES[variant]}: {_DOES[variant]}. Other inputs, and '
+            f'"{endpoint_id}" with no suffix (or :{DEFAULT_ROUTE}), run {NAMES[DEFAULT_ROUTE]}, the default. '
             + ("The receipt's route_variant names the order that ran." if mcp
                else "X-Treg-Route-Variant names the order that ran."))
+
+
+def route_note(variant: str) -> str:
+    """The one line `treg catalog get` prints beside `call_<variant>`."""
+    return (f"{NAMES[variant]}: {_SHORT[variant]}. Without :{variant} the call runs "
+            f"{NAMES[DEFAULT_ROUTE]}, the default")
 
 
 def unknown(rest: str) -> str:

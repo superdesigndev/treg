@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from treg import call_variant
 from treg.application import call_events as ev
 from treg.application.call import route_rules as reader_app
 from treg.application.call import service as call_service
@@ -1053,7 +1054,7 @@ async def test_a_routed_entry_offers_pro_only_where_a_pro_rule_exists(clients, e
     pro_hints = [h for h in entry["hints"] if "Treg Router Pro" in h]
     if pro_rule:
         assert offered == {"pro": {"call_template": catalog_store.call_template(
-            catalog_store.load().by_id[ROUTED], "pro")}}
+            catalog_store.load().by_id[ROUTED], "pro"), "note": call_variant.route_note("pro")}}
         assert len(pro_hints) == 1 and f'"{ROUTED}:pro"' in pro_hints[0]
     else:
         assert offered is None and pro_hints == []
@@ -1075,6 +1076,44 @@ async def test_a_routed_entry_offers_pro_only_where_a_pro_rule_exists(clients, e
             assert bool(hints) is pro_rule, (path, out)
             assert all("route_variant" in h and "X-Treg-Route-Variant" not in h for h in hints), hints
             assert ":pro" not in json.dumps(out.get("call_template")), (path, out)
+
+async def test_with_pro_the_default_the_catalog_offers_flash_instead(clients, enrichment_on, published, monkeypatch):
+    """The offer follows `call_variant.DEFAULT_ROUTE`: the default is never offered, the other
+    variant is, with its own call, note and hint."""
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    monkeypatch.setattr(call_variant, "DEFAULT_ROUTE", "pro")
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="q", order=["tomba"], variant="flash")]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    assert list(entry["endpoint"]["route_variants"]) == ["flash"]
+    [hint] = [h for h in entry["hints"] if "Treg Router" in h]
+    assert hint.startswith(f'"{ROUTED}:flash" runs Treg Router Flash') and "Treg Router Pro, the default" in hint
+    text = (await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"X-Treg-View": "1"})).json()["text"]
+    lines = {line.split(":", 1)[0]: line for line in text.splitlines() if line.startswith("call")}
+    assert set(lines) == {"call", "call_flash", "call_flash_note"}, text
+    assert lines["call_flash"].startswith(f"call_flash: treg call {ROUTED}:flash ") and "\\" not in lines["call_flash"]
+    assert "Treg Router Pro, the default" in lines["call_flash_note"]
+    async with paired_mcp_session() as client:
+        for path in ("/mcp/", "/mcp/v2/"):
+            out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},
+                                   clients.headers["X-Treg-Token"], path=path)
+            assert [h for h in out["hints"] if "Treg Router" in h][0].startswith(f'"{ROUTED}:flash"'), (path, out)
+
+
+async def test_a_flash_rule_without_a_pro_rule_offers_no_pro(clients, enrichment_on, published):
+    """`:pro` with no pro rule runs the rules without a variant, as a call with no suffix does, so
+    the catalog does not offer it; a `flash` rule changes only what `:flash` runs."""
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="f", order=["tomba"], variant="flash")]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    assert "route_variants" not in entry["endpoint"]
+    assert not [h for h in entry["hints"] if "Treg Router" in h], entry["hints"]
+    text = (await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"X-Treg-View": "1"})).json()["text"]
+    assert "call_pro" not in text and "call_flash" not in text, text
+    async with paired_mcp_session() as client:
+        for path in ("/mcp/", "/mcp/v2/"):
+            out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},
+                                   clients.headers["X-Treg-Token"], path=path)
+            assert not [h for h in out.get("hints") or () if "Treg Router" in h], (path, out)
 
 async def test_a_rule_set_turned_off_offers_no_pro(clients, enrichment_on, published):
     await published(envelope(version=2, enabled=False, rules=[_rule(id="q", order=["tomba"], variant="pro")]))

@@ -1071,13 +1071,13 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
-    # `:pro` is offered where the published rules order some of this capability's calls for it.
-    pro = (ep.get("kind") == "routed" and ep.get("capability")
-           and route_rules_app.has_variant(ep["capability"], call_variant.PRO))
-    if pro:
-        view["route_variants"] = {call_variant.PRO: {
-            "call_template": catalog_store.call_template(ep, call_variant.PRO)}}
-        hints.append(call_variant.pro_hint(endpoint_id))
+    # The route variants other than the default, where the published rules make them differ from it.
+    offered = (route_rules_app.offered(ep["capability"])
+               if ep.get("kind") == "routed" and ep.get("capability") else ())
+    if offered:
+        view["route_variants"] = {v: {"call_template": catalog_store.call_template(ep, v),
+                                      "note": call_variant.route_note(v)} for v in offered}
+        hints.extend(call_variant.route_hint(endpoint_id, v) for v in offered)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),
         "provider": {"service": ep["provider"], "display_name": _provider_display(ep["provider"]),
