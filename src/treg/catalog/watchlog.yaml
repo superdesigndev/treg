@@ -1,0 +1,115 @@
+provider: watchlog
+source:
+  docs: https://www.watchlog.dev/docs
+  openapi: https://www.watchlog.dev/openapi.json
+  curated: '2026-12-03'
+limits: 30 searches and 600 history reads an hour per account, and a daily cap on different products read (200 on the free
+  plan, 1,000 on Starter); a 429 names the limit. The free plan has 200 API requests a month.
+pricing_url: https://www.watchlog.dev/pricing
+proposed_capabilities:
+  markets.search.products: Search a store or marketplace for products and their ids, with current prices
+  markets.product.price.history: Get the price history recorded for a product by its id in a store or marketplace
+proposed_people_data:
+  markets.search.products: false
+  markets.product.price.history: false
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.watchlog.dev/pricing
+    checked: '2026-12-03'
+    confidence: documented
+endpoints:
+- id: watchlog.markets.search.products
+  added: '2026-12-03'
+  capability: markets.search.products
+  platform: markets
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Search the watch market
+  summary: Search watch models by keyword, with each reference number and its lowest asking price across the market, then
+    current listings with their asking price.
+  note: A search reads current listings live and can take up to a minute; give it a client timeout of at least 90
+    seconds.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: submariner
+        note: keywords
+      marketplace: &id001
+        type: string
+        required: false
+        default: com
+        enum:
+        - com
+        - eu
+        - co.uk
+        note: 'Currency of the prices: com (USD), eu (EUR), co.uk (GBP)'
+  test_request:
+    queryParams:
+      query: submariner
+      marketplace: com
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      any:
+      - path: response.results
+        op: absent
+      - path: response.results
+        op: empty
+  provenance: {source: observed, source_url: 'https://www.watchlog.dev/api/v1/account', checked: '2026-12-03', confidence: verified}
+  docs_url: https://www.watchlog.dev/docs
+- id: watchlog.markets.product.price.history
+  added: '2026-12-03'
+  capability: markets.product.price.history
+  platform: markets
+  scope: any_account
+  method: GET
+  path: /history
+  name: Get a price history
+  summary: Get every price read for a watch reference or listing over a period, oldest first, with sellers' country, plus
+    the lowest, highest and average price.
+  note: 'Reads only prices Watchlog already recorded, whoever tracked them: an id nobody tracked yet has an empty history.
+    Over 5,000 points the history is thinned evenly.'
+  input:
+    queryParams:
+      watch_id:
+        type: string
+        required: true
+        example: 126610LN
+        note: watch reference number (126610LN), optionally narrowed to a condition and sellers' region (126610LN:used:europe),
+          or listing id (id49860660)
+      marketplace: *id001
+      days:
+        type: integer
+        required: false
+        default: 90
+        min: 1
+        max: 730
+        example: 30
+        note: Days of history. The free plan returns the last 30; history_days says which period came back.
+  test_request:
+    queryParams:
+      watch_id: 126610LN
+      marketplace: com
+      days: 30
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      path: response.history
+      op: empty
+  provenance: {source: observed, source_url: 'https://www.watchlog.dev/api/v1/account', checked: '2026-12-03', confidence: verified}
+  docs_url: https://www.watchlog.dev/docs
