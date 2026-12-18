@@ -1039,3 +1039,44 @@ async def test_a_replay_restates_the_variant_that_ran_the_first_time(
     again = await clients.post(f"/call/{ROUTED}:pro", **call)
     assert again.status_code == 200 and again.headers["x-treg-idempotent-replay"] == "true"
     assert again.headers["x-treg-route-variant"] == "pro" and len(asked) == seen
+
+
+# ---- the catalog offers `:pro` where the published rules order some calls for it ---------------
+
+@pytest.mark.parametrize("pro_rule", [True, False])
+async def test_a_routed_entry_offers_pro_only_where_a_pro_rule_exists(clients, enrichment_on, published, pro_rule):
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    rules = [_rule(order=["leadmagic"])] + ([_rule(id="q", order=["tomba"], variant="pro")] if pro_rule else [])
+    await published(envelope(version=2, rules=rules))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    offered = entry["endpoint"].get("route_variants")
+    pro_hints = [h for h in entry["hints"] if "Treg Router Pro" in h]
+    if pro_rule:
+        assert offered == {"pro": {"call_template": catalog_store.call_template(
+            catalog_store.load().by_id[ROUTED], "pro")}}
+        assert len(pro_hints) == 1 and f'"{ROUTED}:pro"' in pro_hints[0]
+    else:
+        assert offered is None and pro_hints == []
+    # The CLI's view: `call_pro` is written verbatim like `call`, so it pastes into a shell as is.
+    view = await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"X-Treg-View": "1"})
+    text = view.json()["text"]
+    pro_lines = [line for line in text.splitlines() if line.startswith("call_pro:")]
+    if pro_rule:
+        assert pro_lines == [f"call_pro: treg call {ROUTED}:pro" + pro_lines[0].split(":pro", 1)[1]], text
+        assert "\\" not in pro_lines[0] and "Treg Router Pro" in text, pro_lines
+    else:
+        assert pro_lines == [] and "Treg Router Pro" not in text, text
+    # Both MCP surfaces; their hint names the receipt's route_variant, and call_template stays plain.
+    async with paired_mcp_session() as client:
+        for path in ("/mcp/", "/mcp/v2/"):
+            out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},
+                                   clients.headers["X-Treg-Token"], path=path)
+            hints = [h for h in out.get("hints") or () if "Treg Router Pro" in h]
+            assert bool(hints) is pro_rule, (path, out)
+            assert all("route_variant" in h and "X-Treg-Route-Variant" not in h for h in hints), hints
+            assert ":pro" not in json.dumps(out.get("call_template")), (path, out)
+
+async def test_a_rule_set_turned_off_offers_no_pro(clients, enrichment_on, published):
+    await published(envelope(version=2, enabled=False, rules=[_rule(id="q", order=["tomba"], variant="pro")]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    assert "route_variants" not in entry["endpoint"]

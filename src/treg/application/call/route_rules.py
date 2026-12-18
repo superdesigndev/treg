@@ -171,6 +171,22 @@ def enabled() -> bool:
     return get_settings().route_rules_enabled
 
 
+def has_variant(capability: str, variant: str) -> bool:
+    """Whether the published set orders some `capability` calls that ask for `variant`; a call
+    asking for one with no rule runs the default rules. False when off or not read yet."""
+    settings = get_settings()
+    if not settings.route_rules_enabled:
+        return False
+    try:
+        observed, snapshot = _reader.current(settings.route_rules_refresh_s)
+    except Exception:  # a catalog view must not fail on rules
+        log.warning("route rules unavailable", exc_info=True)
+        return False
+    if not observed or snapshot is None or not snapshot.enabled:
+        return False
+    return any(r.capability == capability and r.variant == variant for r in snapshot.rules)
+
+
 def decide(capability: str, segment: dict, variant: str | None = None) -> Decision | None:
     """The published set's say on this routed call, among the rules of its route `variant` (None:
     the default rules); None when the feature is off or this worker has not read the set yet."""

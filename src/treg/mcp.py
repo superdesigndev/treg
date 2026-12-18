@@ -85,6 +85,7 @@ from .application import discovery_events, output_experiments
 from .application.caller_keys import caller_key
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
+from .application.call import route_rules as route_rules_app
 from .application.call import suppression_answer
 from .application.call.run import CallCrashed, CallSaturated
 from .application.call.types import CallOptions, ClientInfo, Origin
@@ -3416,6 +3417,9 @@ async def _catalog_get_impl(
                          "cost. Once used up, call the same id without :free at its listed price.")
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
+        if (raw_ep is not None and raw_ep.get("kind") == "routed" and raw_ep.get("capability")
+                and route_rules_app.has_variant(raw_ep["capability"], call_variant.PRO)):
+            hints.append(call_variant.pro_hint(raw_ep["id"], mcp=True))
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]
