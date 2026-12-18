@@ -15,7 +15,7 @@ from ..domain.identity.access import (
 from ..models import User
 from .auth_helpers import require_managed_cli
 from .orgs import _require_admin_of, _owned_team_limit_error, _signup_http_error
-from .signup_cookies import REFERRAL_COOKIE, _take_promo, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
+from .signup_cookies import REFERRAL_COOKIE, _take_promo, _client_country, _forget_affiliate, _forget_promo, _take_affiliate_click, _take_partner_code
 from ..domain.governance.teams import OwnedTeamLimitReached
 
 
@@ -100,6 +100,7 @@ async def onboard_team(
         raise _owned_team_limit_error() from exc
     response.headers["Cache-Control"] = "no-store"
     _forget_affiliate(response)
+    _forget_promo(response)
     return result
 
 

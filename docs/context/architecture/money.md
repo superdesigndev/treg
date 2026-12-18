@@ -958,8 +958,8 @@ waited for against the snapshot it began with, so the queue could be older than 
 letting a reserve spend a refund that a queued overrun already owes, or refusing one because a
 fold was counted in both. A charge queued after the read is one the reserve was ahead of.
 
-**Block consumption order** follows `_KIND_ORDER`: the free kinds (promotional, referral, bonus, campaign)
-first, then `earned`, then purchased, oldest first within a kind. Promo
+**Block consumption order** follows `_KIND_ORDER`: the free kinds (promotional, referral, bonus)
+first, then `campaign`, then `earned`, then purchased, oldest first within a kind. Promo
 credit is marketing spend and never refundable; purchased credit is a refundable, disputable
 liability, so spending promo first keeps the refundable pool small.
 
@@ -1307,8 +1307,9 @@ is a rollback floor: dropping it would reopen a gift to every alias of an alread
 A promo link `/?promo=<code>` (`application/promo_campaigns.py`, `PromoCampaign`) changes what the
 signup claim above pays; it never changes who may claim. The landing page parks the code in the
 `treg_promo` cookie (30 days, last link wins) and, for a signed-out visitor while the campaign still
-has a spot, shows a bar with the amount. Every team-creation door passes the cookie to
-`signup.create_org`. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
+has a spot, shows a bar offering the amount to new accounts. Every team-creation door passes the
+cookie to `signup.create_org` and then drops it, so a later account on that browser needs the link
+again. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
 take_campaign_spot` runs one conditional UPDATE that adds 1 to `claimed` while the campaign is
 `active`, `claimed < cap` and `ends_at` has not passed, returning the amount. A spot pays that amount
 as one block of kind `campaign` carrying `campaign_id`, in place of `promo_grant_micro`, with
@@ -1317,11 +1318,15 @@ commit together, so a refused, deferred or failed claim takes no spot, and concu
 take more than `cap`. A team made before its owner's inbox is proven is funded later by
 `grant_signup_promo_on_proof`, which has no cookie and pays the ordinary gift.
 
-`campaign` credit burns with the other free kinds and never counts as a payment: every "has this team
-paid" check (referral qualification, call admission, lifecycle email, the partner offer) still reads
-`kind == "purchased"`, and the lifecycle email's free-credit check counts it as free credit. Its campaign's `video_allowed` is the one difference: it is read live by the
-purchased-only gate and draw, so switching it off also stops credit already granted from paying for a
-purchased-only platform.
+`campaign` credit is free credit and never counts as a payment: every "has this team paid" check
+(referral qualification, call admission, lifecycle email, the partner offer) still reads
+`kind == "purchased"`, and the lifecycle email's free-credit check counts it as free credit. Its
+campaign's `video_allowed` is the one difference: it is read live by the purchased-only gate and
+draw, so switching it off also stops credit already granted from paying for a purchased-only
+platform. It burns after the other free kinds, so ordinary calls spend credit that can never pay for
+video before the credit that may. `CreditBlock.campaign_id` has no foreign key; the gate reads the
+campaign's switch live through it. A deployment whose signup gift is zero still pays campaigns: the
+claim runs when the gift is above zero or the code names a campaign with a spot left.
 
 Staff create, change and list campaigns through `/admin/promo-campaigns` (superadmin). Amount, cap,
 end date, `video_allowed`, `active` and the note can change at any time; `claimed` cannot be set. A

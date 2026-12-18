@@ -13,6 +13,7 @@ from conftest import make_upstream, unproven_member, verified_identity, verified
 from treg.api import app
 from treg.config import get_settings
 from treg.domain import money
+from treg.domain.identity import promotions
 from treg.infra.db import reset_db, session_maker
 from treg.models import CreditBlock, LedgerEntry, Org, PromoCampaign
 from treg.routers.signup_cookies import PROMO_COOKIE
@@ -189,11 +190,11 @@ async def test_the_landing_page_shows_the_offer_and_parks_the_code(c):
     await _campaign(c, amount_usd=20, cap=1)
     r = await c.get("/?promo=creator")
     assert r.status_code == 200
-    assert "Claim $20" in r.text and "$20 in free credit" in r.text
+    assert "New treg accounts" in r.text and "$20 in free credit" in r.text
     assert r.cookies.get(PROMO_COOKIE) == "creator"
     await _signup(c, "taken@example.org", "creator")
     full = await c.get("/?promo=creator")
-    assert "Claim $20" not in full.text
+    assert "$20 in free credit" not in full.text
     assert (await c.get("/?promo=nothing")).status_code == 200
 
 
@@ -201,8 +202,8 @@ async def test_the_offer_bar_is_pinned_to_the_bottom_clear_of_the_navigation(c):
     await _campaign(c, amount_usd=20, cap=1)
     r = await c.get("/?promo=creator")
     bar = r.text[r.text.index('<div role="note"'):]
-    assert "position:fixed" in bar and "bottom:0" in bar and "Claim $20" in bar
-    assert bar.index("Claim $20") < bar.index("</body>")
+    assert "position:fixed" in bar and "bottom:0" in bar and "Create account" in bar
+    assert bar.index("Create account") < bar.index("</body>")
 
 
 async def test_an_existing_user_gets_nothing_for_another_team(c):
@@ -217,3 +218,50 @@ async def test_an_existing_user_gets_nothing_for_another_team(c):
                          headers={"X-Treg-Token": first.json()["token"], **_promo("creator")})
     assert await _blocks(third.json()["org_id"]) == []
     assert await _claimed("creator") == 0
+
+
+async def test_ordinary_calls_spend_other_free_credit_before_campaign_credit(c):
+    await _campaign(c, video_allowed=True)
+    org_id = await _signup(c, "order@example.org", "creator")
+    async with session_maker() as db:
+        await money.grant(db, org_id, amount_micro=5_000_000, kind="referral", once=False)
+        await db.commit()
+        hold = await money.reserve(db, org_id, "search", 1_000_000)
+        assert await money.settle(db, hold) == 1_000_000
+    async with session_maker() as db:
+        left = {b.kind: b.remaining_micro for b in (await db.execute(
+            select(CreditBlock).where(CreditBlock.org_id == org_id))).scalars().all()}
+    assert left == {"campaign": 20_000_000, "referral": 4_000_000}
+
+
+async def test_a_campaign_pays_when_the_signup_gift_is_zero(c, monkeypatch):
+    monkeypatch.setenv("TREG_PROMO_GRANT_MICRO", "0")
+    get_settings.cache_clear()
+    await _campaign(c, cap=1)
+    assert await _blocks(await _signup(c, "zero@example.org", "creator")) == [("campaign", 20_000_000, 1)]
+    assert await _blocks(await _signup(c, "plain@example.org")) == []
+    assert await _blocks(await _signup(c, "late@example.org", "creator")) == []
+
+
+async def test_making_a_team_drops_the_parked_promo_code(c):
+    await _campaign(c, cap=5)
+    first = await verified_signup(c, json={"email": "shared@example.org"})
+    r = await c.post("/orgs", json={"name": "again"},
+                     headers={"X-Treg-Token": first.json()["token"], **_promo("creator")})
+    assert r.status_code == 200, r.text
+    assert any(h.startswith(f'{PROMO_COOKIE}=""') or h.startswith(f"{PROMO_COOKIE}=;")
+               for h in r.headers.get_list("set-cookie"))
+
+
+async def test_a_duplicate_code_that_slips_past_the_check_is_a_400(c, monkeypatch):
+    await _campaign(c, cap=1)
+
+    async def unchecked(db, *, code, amount_micro, cap, ends_at=None, video_allowed=False, note=""):
+        campaign = PromoCampaign(code=code, amount_micro=amount_micro, cap=cap)
+        db.add(campaign)
+        return campaign
+
+    monkeypatch.setattr(promotions, "create_campaign", unchecked)
+    r = await c.post("/admin/promo-campaigns", headers=STAFF,
+                     json={"code": "creator", "amount_usd": 20, "cap": 1})
+    assert r.status_code == 400 and "already exists" in r.text

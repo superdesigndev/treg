@@ -877,7 +877,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
             "error": "free_credit_excludes_video",
             "message": (f"Free credit does not cover video generation. {mk.endpoint_id} would cost "
                         f"~${ledger.usd(exc.required_micro):g} and this team has "
-                        f"${ledger.usd(exc.purchased_micro):g} of purchased credit for it. "
+                        f"${ledger.usd(exc.purchased_micro):g} of credit that can pay for it. "
                         f"Add funds to the team's balance to use it: "
                         f"{get_settings().public_url}/app#billing. Nothing was charged."),
             "balance_micro": exc.balance_micro,

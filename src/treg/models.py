@@ -1243,8 +1243,6 @@ class CreditBlock(SQLModel, table=True):
     stripe_payment_intent: str | None = Field(
         default=None, index=True, sa_column_kwargs={"unique": True})
     created_at: NaiveUTC = Field(default_factory=_now)
-    # The promo campaign a `campaign` block came from (`PromoCampaign.id`); NULL for every other kind.
-    # No foreign key: the video gate reads the campaign's switch live through it.
     campaign_id: int | None = Field(default=None)
 
 

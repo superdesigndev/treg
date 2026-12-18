@@ -20,7 +20,7 @@ from ..domain import referrals
 from ..domain.governance.teams import make_org_membership, slugify, reserved_reason
 from ..domain.identity.access import email_domain, is_blocked_email, is_machine_email, norm_email
 from ..domain.identity.promotions import (
-    claim_signup_promo, promo_inbox, signup_promo_email, take_campaign_spot,
+    claim_signup_promo, open_campaign, promo_inbox, signup_promo_email, take_campaign_spot,
 )
 from ..infra import dub
 from ..infra.db import session_maker
@@ -188,7 +188,8 @@ async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conve
     org_id = org.id
     amount = get_settings().promo_grant_micro
     try:
-        claimed = amount > 0 and await _policy_grants(db, org_id, user_id) and await claim_signup_promo(db, user_id)
+        pays = amount > 0 or (bool(promo_code) and await open_campaign(db, promo_code) is not None)
+        claimed = pays and await _policy_grants(db, org_id, user_id) and await claim_signup_promo(db, user_id)
         try:
             if conversion:
                 await adsconv.queue(db, org, adsconv.ACTION_SIGNUP)
@@ -196,13 +197,13 @@ async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conve
             logging.getLogger("treg").warning("ad conversion queue failed for org %s: %s", org_id, exc)
         if claimed:
             spot = await take_campaign_spot(db, promo_code) if promo_code else None
-            if spot is None:
-                await ledger.grant(db, org_id, amount_micro=amount, once=False,
-                                   meta={"source": "signup", "user_id": user_id})
-            else:
+            if spot is not None:
                 await ledger.grant(db, org_id, amount_micro=spot.amount_micro, kind="campaign", once=False,
                                    campaign_id=spot.id,
                                    meta={"source": "campaign", "user_id": user_id, "campaign_id": spot.id})
+            elif amount > 0:
+                await ledger.grant(db, org_id, amount_micro=amount, once=False,
+                                   meta={"source": "signup", "user_id": user_id})
         await db.commit()
     except Exception as exc:  # noqa: BLE001 - team creation already committed
         await db.rollback()

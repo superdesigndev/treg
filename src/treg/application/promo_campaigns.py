@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -32,7 +33,6 @@ def _row(campaign: PromoCampaign, teams: int = 0, remaining_micro: int = 0) -> d
         "video_allowed": campaign.video_allowed,
         "active": campaign.active,
         "note": campaign.note,
-        # Teams still holding a block from this campaign (a deleted team's block goes with it).
         "teams": teams,
         "unspent_micro": remaining_micro,
         "created_at": campaign.created_at.isoformat(),
@@ -46,7 +46,10 @@ async def create(*, code: str, amount_micro: int, cap: int, ends_at: datetime | 
         campaign = await promotions.create_campaign(
             db, code=code, amount_micro=amount_micro, cap=cap, ends_at=ends_at,
             video_allowed=video_allowed, note=note)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError as exc:
+            raise promotions.CampaignError(f"campaign {campaign.code!r} already exists") from exc
         await db.refresh(campaign)
         return _row(campaign)
 

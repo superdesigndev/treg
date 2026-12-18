@@ -106,3 +106,9 @@ def _remember_promo(resp, request: Request, code: str) -> None:
 def _take_promo(request: Request) -> str:
     """The parked promo code, revalidated: a cookie is attacker-supplied."""
     return campaign_code(request.cookies.get(PROMO_COOKIE))
+
+
+def _forget_promo(resp) -> None:
+    """Drop the parked promo code once a team is made, so a later account on the same browser does not
+    take a spot without the link."""
+    resp.delete_cookie(PROMO_COOKIE)

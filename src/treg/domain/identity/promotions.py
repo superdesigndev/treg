@@ -67,9 +67,7 @@ async def claim_signup_promo(db: AsyncSession, user_id: int) -> bool:
     return claimed.rowcount == 1
 
 
-# A campaign code as it appears in `/?promo=<code>`: lowercase letters, digits and inner hyphens.
 _CAMPAIGN_CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
-# The largest amount one campaign may give a team, a guard against a typo in an admin call.
 MAX_CAMPAIGN_AMOUNT_MICRO = 1_000 * 1_000_000
 _CHANGEABLE = frozenset({"amount_micro", "cap", "ends_at", "video_allowed", "active", "note"})
 

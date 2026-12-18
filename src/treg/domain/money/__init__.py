@@ -83,8 +83,7 @@ from . import tag_rollup
 # marketing spend keyed to a payment, never refundable, so it burns first too.
 # `earned`: a hub seller's credit - spent after the free kinds and
 # before purchased money, so a maker's own dollars are used last.
-# `campaign`: a promo link's credit in place of the signup gift (`promotional` in all but its source).
-_KIND_ORDER = {"promotional": 0, "referral": 0, "bonus": 0, "campaign": 0, "earned": 1, "purchased": 2}
+_KIND_ORDER = {"promotional": 0, "referral": 0, "bonus": 0, "campaign": 1, "earned": 2, "purchased": 3}
 
 
 class InsufficientBalance(Exception):

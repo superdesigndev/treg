@@ -3370,9 +3370,9 @@ def _promo_banner(html: str, amount_micro: int) -> str:
            'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
            'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
            'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
-           f'<span>Your link gives you <b>{label} in free credit</b> when you create your treg account.</span>'
+           f'<span>New treg accounts made through this link get <b>{label} in free credit</b>.</span>'
            '<button type="button" onclick="openSignin()" style="border:0;border-radius:999px;padding:6px 14px;'
-           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Claim {label}</button>'
+           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Create account</button>'
            '</div>')
     return re.sub(r"(</body>)", lambda m: bar + m.group(1), html, count=1)
 
