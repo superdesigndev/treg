@@ -500,6 +500,7 @@ async def test_comparison_with_one_vendor_has_an_empty_key_and_only_compatible_c
         assert 'data-left="anymailfinder" data-right=""' in page
         assert '/media/og/benchmark/vendors/anymailfinder.jpg' in page
         assert 'id="pair"' not in page and 'class="match-key ' not in page
+        assert 'class="duels"' not in page and 'class="coverage"' not in page
         assert page.split("<template>")[0].count('class="face">–') == 2
         assert 'class="keycap empty-cap"' in page and 'aria-label="Add vendor"' in page
         choices = page.split('id="choices-1"')[1].split('</div>')[0]
@@ -539,6 +540,42 @@ async def test_compare_renders_and_shares_the_requested_pair_and_metric():
             assert jpg.size == (1200, 630)
         images.add(response.content)
     assert len(images) == len(bc.METRICS)
+
+
+async def test_each_square_targets_a_shared_input_with_the_same_winners_and_answer_grids():
+    pair = ("datalegion", "blitzapi")
+    for metric in bc.METRICS:
+        score = bc.score(*pair, metric)
+        page = (await _get(bc.href(*pair, metric))).text
+        assert f'id="head-to-head" class="leaders head-to-head" data-metric="{metric}"' in page
+        targets = re.findall(r'aria-controls="(result-[^"]+)"', page.split("<template>")[0])
+        assert targets == re.findall(r'<details class="duel" id="([^"]+)">', page)
+        for target, match in zip(targets, score.matches, strict=True):
+            detail = page.split(f'id="{target}">')[1].split("</details>")[0]
+            assert route._board_href(match.board.slug, match.board.input_slug) in detail
+            stats = detail.split(f'class="duel-values" data-measure="{metric}"')[1].split('class="duel-gap"')[0]
+            winners = re.findall(r'class="duel-value( better)?"', stats)
+            assert winners == [" better" if match.winner == i else "" for i in range(2)]
+            grids = re.findall(r'<div class="matrix".*?</div>', detail)
+            for grid, row in zip(grids, match.rows, strict=True):
+                assert grid == route._cells(row.right, row.wrong, "matrix")
+        extra = page.split('class="coverage"')[1]
+        expected = {route._board_href(b.slug, b.input_slug) for b, rows in bc.boards()
+                    if (pair[0] in rows) != (pair[1] in rows)}
+        assert set(re.findall(r'href="(/benchmark/[^"]+\?input=[^"]+)"', extra)) == expected
+
+
+def test_gaps_use_the_correct_units_and_distinguish_missing_data_from_a_tie():
+    for left, right, metric, label in [
+        ("datalegion", "blitzapi", "quality", "8.7 pts"),
+        ("datalegion", "blitzapi", "cost", "$0.1118"),
+        ("datalegion", "blitzapi", "speed", "0.1 s"),
+        ("datalegion", "blitzapi", "speed", "Unscored"),
+        ("aiark", "leadsforge", "cost", "Unscored"),
+        ("airscale", "wiza", "quality", "Tie"),
+    ]:
+        score = bc.score(left, right, metric)
+        assert any(f'class="duel-gap">{label}</span>' in route._duel_values(score, m) for m in score.matches)
 
 
 async def test_compare_rejects_invalid_pairs_and_metrics():

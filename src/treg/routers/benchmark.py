@@ -936,21 +936,31 @@ def _selector(score: bc.Score, side: int) -> str:
 </div>"""
 
 
+def _measure(metric: str, value: float | None) -> str:
+    if value is None:
+        return "–"
+    if metric == "cost":
+        return f"${value:.5f}".rstrip("0").rstrip(".")
+    return f"{value:.1f} s" if metric == "speed" else f"{value:.1f}"
+
+
+def _measure_name(metric: str, board: bp.Board) -> str:
+    return {"quality": "Net score", "cost": board.cost_label.replace("treg price ", "Price "),
+            "speed": "Median response time"}[metric]
+
+
 def _match_key(score: bc.Score, match: bc.Match) -> str:
     b = match.board
-    unit = {"quality": "Net score", "cost": b.cost_label.replace("treg price ", "Price "),
-            "speed": "Median response time"}[score.metric]
-    fmt = {"quality": lambda n: f"{n:.1f}", "cost": money, "speed": secs}[score.metric]
-    values = [fmt(v) if v is not None else "–" for v in match.values]
+    unit = _measure_name(score.metric, b)
+    values = [_measure(score.metric, v) for v in match.values]
     outcome = "unscored" if None in match.values else "tie"
     if match.winner is not None:
         outcome = "right" if match.winner else "left"
-        if values[0] == values[1]:
-            values = [f"${v:g}" if score.metric == "cost" else f"{v:g} s" for v in match.values]
     rows = "".join(f'<span class="reading{" better" if match.winner == i else ""}">{_logo(v, "pair-logo")}'
                    f'{e(bc.vendors()[v])}<b>{e(values[i])}</b></span>' for i, v in enumerate(score.pair))
     summary = ", ".join([b.name, b.input_label, unit, *(f"{bc.vendors()[v]} {values[i]}" for i, v in enumerate(score.pair))])
-    return f"""<button type="button" class="match-key {outcome}" aria-label="{e(summary)}" aria-expanded="false">
+    return f"""<button type="button" class="match-key {outcome}" aria-label="{e(summary)}"
+      aria-controls="result-{b.slug}-{b.input_slug}">
     <span class="match-tip" role="tooltip">
       <strong>{e(b.name)}</strong><small>{e(b.input_label)}</small>
       <small class="mono">{e(unit)}</small>{rows}
@@ -990,13 +1000,141 @@ def _score_face(score: bc.Score) -> str:
   </div>"""
 
 
+def _duel_values(score: bc.Score, match: bc.Match) -> str:
+    metric = score.metric
+    values = []
+    for side, value in enumerate(match.values):
+        name = bc.vendors()[score.pair[side]]
+        reading = _measure(metric, value)
+        label = f"{name}, {reading if value is not None else 'unavailable'}"
+        if match.winner == side:
+            label += ", winner"
+        state = " better" if match.winner == side else ""
+        values.append(f'<span class="duel-value{state}"><span class="pair-status">{e(label)}</span>'
+                      f'<span aria-hidden="true">{e(reading)}</span></span>')
+    if match.winner is None:
+        gap = "Unscored" if match.gap is None else "Tie"
+        width = 0
+    else:
+        gap = _measure(metric, match.gap)
+        if metric == "quality":
+            gap += " pt" if gap == "1.0" else " pts"
+        scale = (max(m.gap or 0 for m in score.matches) if metric == "quality" else max(match.values))
+        width = round(100 * match.gap / scale, 2)
+    return f"""<span class="duel-values" data-measure="{metric}">
+      {values[0]}
+      <span class="margin-bar" aria-hidden="true" style="--fill:{width}%"><i></i><i></i></span>
+      {values[1]}
+      <span class="duel-gap">{gap}</span>
+    </span>"""
+
+
+def _duel_detail(matches: dict[str, bc.Match]) -> str:
+    b = matches["quality"].board
+    grids = []
+    for row in matches["quality"].rows:
+        if row.right is None or row.wrong is None:
+            grids.append("<span>Unavailable</span>")
+            continue
+        r, w = bp.grid(row.right, row.wrong)
+        grids.append(f"""<div class="answer-split" role="group" aria-label="{e(bc.vendors()[row.vendor])}">
+        {_cells(row.right, row.wrong, "matrix")}
+        <div class="key" aria-hidden="true"><span><i class="r"></i>{r} right</span>
+          <span><i class="w"></i>{w} wrong</span><span><i></i>{100 - r - w} no answer</span></div>
+      </div>""")
+    measures = []
+    for metric, match in matches.items():
+        values = "".join(f'<span class="num{" better" if match.winner == i else ""}">'
+                         f'<span class="pair-status">{e(bc.vendors()[match.rows[i].vendor])} </span>{_measure(metric, v)}</span>'
+                         for i, v in enumerate(match.values))
+        measures.append(f'<div class="spec"><span>{e(_measure_name(metric, b))}</span>{values}</div>')
+    return f"""<div class="duel-detail">
+    <div class="spec answers-per"><span>Answers per 100</span>{"".join(grids)}</div>
+    {"".join(measures)}
+    <div class="duel-foot">
+      <span class="mono">{b.cases or 0:,} questions</span>
+      <a href="{e(_board_href(b.slug, b.input_slug))}">View rankings {_ARROW}</a>
+    </div>
+  </div>"""
+
+
+def _duel(scores: dict[str, bc.Score], index: int) -> str:
+    matches = {metric: score.matches[index] for metric, score in scores.items()}
+    b = matches["quality"].board
+    values = "".join(_duel_values(scores[metric], match) for metric, match in matches.items())
+    return f"""<details class="duel" id="result-{b.slug}-{b.input_slug}">
+  <summary class="duel-line">
+    <span class="duel-test">{bb.test_icon(b.slug, 26)}
+      <span>{e(b.name)}<small>{e(b.input_label)}</small>
+      <small data-measure="cost">{e(_measure_name("cost", b))}</small></span>
+    </span>
+    {values}
+    {_DOWN}
+  </summary>
+  {_duel_detail(matches)}
+</details>"""
+
+
+def _coverage(pair: tuple[str, str]) -> str:
+    groups = []
+    for i, vendor in enumerate(pair):
+        boards = bc.exclusive_inputs(vendor, pair[1 - i])
+        if not boards:
+            continue
+        links = "".join(f'<a href="{e(_board_href(b.slug, b.input_slug))}">{bb.test_icon(b.slug, 20)}'
+                        f'<span>{e(b.name)} <small>{e(b.input_label)}</small></span>{_ARROW}</a>' for b in boards)
+        groups.append(f"""<details>
+      <summary>{_logo(vendor, "pair-logo")}{e(bc.vendors()[vendor])} only
+        <span class="mono">{len(boards)} input{"s" if len(boards) != 1 else ""}</span>{_DOWN}</summary>
+      <div>{links}</div>
+    </details>""")
+    if not groups:
+        return ""
+    return f"""<section class="coverage">
+    <h3>Additional coverage</h3>
+    <p>Only one vendor was tested on these inputs. They don’t count toward the score.</p>
+    <div class="coverage-groups">{"".join(groups)}</div>
+  </section>"""
+
+
+def _breakdown(score: bc.Score, scores: dict[str, bc.Score]) -> str:
+    vendors = [f'<a class="duel-vendor" href="/benchmark/vendors/{e(v)}">{_logo(v, "pair-logo")}'
+               f'{e(bc.vendors()[v])}</a>' for v in score.pair]
+    rows = "".join(_duel(scores, i) for i in range(len(score.matches)))
+    tests = len({m.board.slug for m in score.matches})
+    count = len(score.matches)
+    return f"""<section id="head-to-head" class="leaders head-to-head" data-metric="{score.metric}" aria-label="Head to head">
+  <div class="rh">
+    <div><h2>Head to head</h2>
+      <p>{count} comparison{"s" if count != 1 else ""} across {tests} shared test{"s" if tests != 1 else ""}</p>
+    </div>
+    <button class="btn expand-duels" type="button" hidden><span>Expand all</span>{_DOWN}</button>
+  </div>
+  <div class="duels">
+    <div class="duel-line duel-head">
+      <span>Test and input</span>{vendors[0]}
+      <span class="duel-unit"><span data-measure="quality">Net score</span><span data-measure="cost">Cost</span>
+        <span data-measure="speed">Median time</span></span>
+      {vendors[1]}<span>Gap</span>
+    </div>
+    {rows}
+  </div>
+  <p class="duel-note">Bars point toward the winner.
+    <span data-measure="quality">The longest bar marks the largest net score gap.</span>
+    <span data-measure="cost">Length shows the percentage saved against the higher price.</span>
+    <span data-measure="speed">Length shows the percentage of time saved against the slower response.</span>
+  </p>
+  {_coverage(score.pair)}
+</section>"""
+
+
 def _comparison(score: bc.Score) -> str:
     tabs = "".join(f'<a href="{e(bc.href(*score.pair, m))}" data-metric="{m}"'
                    f'{" aria-current=true" if score.metric == m else ""}>{_MEASURES[m]}{m.title()}</a>'
                    for m in bc.METRICS)
-    others = "".join(f'<template>{_score_face(bc.score(*score.pair, m))}</template>'
-                     for m in bc.METRICS if m != score.metric)
-    note = '<p class="match-note">Select a square to see both results for the same test and input.</p>'
+    scores = {m: score if m == score.metric else bc.score(*score.pair, m) for m in bc.METRICS}
+    others = "".join(f'<template>{_score_face(s)}</template>' for s in scores.values() if s is not score)
+    note = '<p class="match-note">Select a square to jump to its test and input.</p>'
     return f"""<section class="match" data-left="{e(score.pair[0])}" data-right="{e(score.pair[1])}">
   <div class="match-head">
     <h1 class="eyebrow"><i class="pixel-mark"></i>Vendor comparison · {e(bp.month())} <span>round</span></h1>
@@ -1011,7 +1149,8 @@ def _comparison(score: bc.Score) -> str:
   {note if score.pair[1] else ""}
   <div role="status" class="announcement"></div>
   {others}
-</section>"""
+</section>
+{_breakdown(score, scores) if score.pair[1] else ""}"""
 
 
 # ---------------------------------------------------------------- routes

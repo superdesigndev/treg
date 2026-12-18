@@ -56,6 +56,14 @@ class Match:
     board: bp.Board
     values: tuple[float | None, float | None]
     winner: int | None
+    rows: tuple[bp.Row, bp.Row]
+
+    @property
+    def gap(self) -> float | None:
+        left, right = self.values
+        if left is None or right is None:
+            return None
+        return abs(left - right)
 
 
 @dataclass(frozen=True)
@@ -108,8 +116,12 @@ def score(left: str, right: str, metric: str) -> Score:
             if a != b:
                 winner = int(b > a if metric == "quality" else b < a)
                 wins[winner] += 1
-        matches.append(Match(board, (a, b), winner))
+        matches.append(Match(board, (a, b), winner, (rows[left], rows[right])))
     return Score((left, right), metric, matches, (wins[0], wins[1]), total)
+
+
+def exclusive_inputs(vendor: str, other: str) -> list[bp.Board]:
+    return [b for b, rows in boards() if vendor in rows and other not in rows]
 
 
 @lru_cache(maxsize=1)

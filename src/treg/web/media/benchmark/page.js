@@ -371,7 +371,7 @@
 
   const find = document.querySelector('[data-find]');
   const grids = document.querySelectorAll('[data-answer-vendor]');
-  if (grids.length) {
+  if (grids.length || document.querySelector('.duels')) {
     // Browser zoom and moving between displays can change the physical pixel size.
     function syncPixelSize() {
       const ratio = window.devicePixelRatio;
@@ -379,7 +379,8 @@
       matchMedia(`(resolution: ${ratio}dppx)`).addEventListener('change', syncPixelSize, { once: true });
     }
     syncPixelSize();
-
+  }
+  if (grids.length) {
     const tip = document.createElement('div');
     tip.className = tip.id = 'answer-tip';
     tip.setAttribute('role', 'tooltip');

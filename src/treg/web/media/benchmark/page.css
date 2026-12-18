@@ -96,7 +96,7 @@ h3 { font-size: 21px; letter-spacing: -.028em }
 .stats { display: flex; align-items: baseline; gap: clamp(12px,1.6vw,24px); margin-top: 28px; font: 400 13px var(--mono); color: var(--mut) }
 .stats span + span { border-left: 1px solid var(--line); padding-left: clamp(12px,1.6vw,24px) }
 .stats b { font: 400 25px/1 var(--pixel); letter-spacing: -.025em; color: var(--ink); vertical-align: -1px }
-.bd, .tbl, .comparisons, .tests, .best { border: 1px solid var(--line); border-radius: 20px; background: white; box-shadow: var(--shadow) }
+.bd, .tbl, .comparisons, .tests, .best, .duels { border: 1px solid var(--line); border-radius: 20px; background: white; box-shadow: var(--shadow) }
 /* The example is a circuit on the same dot paper as the home illustration. */
 .exam { position: relative; isolation: isolate; container-type: inline-size; min-width: 0 }
 .exam::before {
@@ -473,7 +473,7 @@ img.vl { --size: 66px; padding: 10px; box-shadow: 0 0 0 1px var(--line), var(--s
 .aw.q .metric { color: var(--deep) }
 
 /* Keep all 100 answers square. The table absorbs spare width, never the cells. */
-.tbl, .tests, .og {
+.tbl, .tests, .og, .duels {
   --box: 6px;
   --space: 2px;
   --answer-size: var(--box);
@@ -481,7 +481,7 @@ img.vl { --size: 66px; padding: 10px; box-shadow: 0 0 0 1px var(--line), var(--s
   --answer-width: calc(25 * var(--answer-size) + 24 * var(--answer-gap));
 }
 @supports (width: round(1px, 1px)) {
-  .tbl, .tests, .og {
+  .tbl, .tests, .og, .duels {
     /* Keep the gaps open and the edges on physical pixels at fractional zoom. */
     --px: var(--device-pixel, 1px);
     --answer-size: max(var(--px), round(var(--box), var(--px)));
@@ -525,7 +525,7 @@ i.w { background: var(--red) }
   @keyframes show-answers { from { opacity: 0; translate: 0 2px } }
 }
 
-.tbl, .tests, .comparisons { overflow: clip }
+.tbl, .tests, .comparisons, .duels { overflow: clip }
 .row, .tr, .th {
   display: grid; align-items: center; gap: clamp(12px,2vw,32px);
   padding: 13px 24px; min-height: 58px; border-top: 1px solid var(--light);

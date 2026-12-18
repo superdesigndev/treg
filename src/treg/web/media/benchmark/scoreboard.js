@@ -5,6 +5,7 @@
   const choices = [...match.querySelectorAll('.choices')];
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   const pair = [match.dataset.left, match.dataset.right];
+  const breakdown = document.querySelector('.head-to-head');
   const copy = match.querySelector('.copy-match');
   let active = stage.querySelector('.score-face');
   const faces = [active, ...Array.from(match.querySelectorAll('template'), t => t.content.firstElementChild)];
@@ -52,6 +53,7 @@
     const old = readings();
     active.replaceWith(next);
     active = next;
+    if (breakdown) breakdown.dataset.metric = metric;
     flipScores(old);
     match.querySelector('.announcement').textContent = next.querySelector('.outcome').innerText;
     for (const tab of tabs) {
@@ -168,15 +170,37 @@
     if (previous?.to === location.href) flipScores(previous.old);
   } catch { /* Private browsing. */ }
 
+  if (breakdown) {
+    const all = breakdown.querySelector('.expand-duels');
+    const rows = [...breakdown.querySelectorAll('.duel')];
+    function syncDisclosure() {
+      const expanded = rows.every(row => row.open);
+      all.querySelector('span').textContent = expanded ? 'Collapse all' : 'Expand all';
+      all.classList.toggle('expanded', expanded);
+    }
+    all.hidden = rows.length < 2;
+    all.addEventListener('click', () => {
+      const expand = rows.some(row => !row.open);
+      for (const row of rows) row.open = expand;
+    });
+    for (const row of rows) row.addEventListener('toggle', syncDisclosure);
+    syncDisclosure();
+  }
+  function resultFor(key) {
+    return document.getElementById(key.getAttribute('aria-controls'));
+  }
   function closeKey() {
-    openKey?.setAttribute('aria-expanded', 'false');
+    if (!openKey) return;
+    openKey.classList.remove('inspected');
+    resultFor(openKey).classList.remove('inspected');
     openKey = null;
   }
   function inspect(key) {
     closeKey();
     if (!key) return;
     openKey = key;
-    key.setAttribute('aria-expanded', 'true');
+    key.classList.add('inspected');
+    resultFor(key).classList.add('inspected');
     const tip = key.querySelector('.match-tip');
     const rect = key.getBoundingClientRect();
     const center = rect.left + rect.width / 2;
@@ -190,10 +214,12 @@
       key.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') closeKey(); });
       key.addEventListener('focus', () => { if (key.matches(':focus-visible')) inspect(key); });
       key.addEventListener('blur', closeKey);
-      key.addEventListener('click', event => {
-        if (event.pointerType === 'mouse') inspect(key);
-        else if (openKey === key) closeKey();
-        else inspect(key);
+      key.addEventListener('click', () => {
+        closeKey();
+        const row = resultFor(key);
+        row.open = true;
+        row.querySelector('summary').focus({ preventScroll: true });
+        row.scrollIntoView({ block: 'center', behavior: motion.matches ? 'smooth' : 'instant' });
       });
     }
   }
