@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import asyncio
 from copy import deepcopy
 import json
@@ -162,6 +163,8 @@ def test_expression_language():
     assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", "2016-03-05", 0, "999",
                                                        "0000-00-00", "2000 or 2001", "2016-13-01", "n/a", True)] \
         == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
+    assert [P.evaluate("iso_time(v)", {"v": v}) for v in (1789483497, 1789483497.9, 0, -1, None, True, "1789483497", 10**30)] \
+        == ["2026-09-15T14:44:57Z"] * 2 + [None] * 6
     assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
         == ["51-200", "10001+", "47", None, None, None]
     assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
@@ -5245,6 +5248,11 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert free_row["miss_billed_by"] == []
     assert free_row["cost"]["note"] == "a call that finds nothing is free"
     assert free_row["cost"].get("varies") is not True
+
+    # one child is a routed row only where the contract asks for it
+    assert synthetic.routed_endpoint(contract, free_only[:1], free_adapters, cost_view) is None
+    lone = synthetic.routed_endpoint(dataclasses.replace(contract, single_provider=True), free_only[:1], free_adapters, cost_view)
+    assert lone["routed_children"] == ["b.find"] and lone["name"] == "routed: one provider"
 
 
 # ---- a provider first by the domain's suffix (`prefer_by_domain_suffix`) ---------------------------

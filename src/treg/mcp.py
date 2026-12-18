@@ -2658,6 +2658,8 @@ def _routed_line(ep: dict, on_page: set[str]) -> str:
     out (the job's other vendors are `more_providers`)."""
     children = ep.get("routed_children") or []
     unseen = sum(child not in on_page for child in children)
+    if len(children) == 1:
+        return f"served by {children[0]}, the job's one provider today"
     return f"treg picks among {len(children)} providers" + (
         f" — {unseen} of them not shown here; catalog_get('{ep['id']}') ranks them all" if unseen else " below")
 

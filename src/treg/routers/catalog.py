@@ -648,7 +648,7 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
                     else _run_hint(cat.by_id.get(top['id'], ranked[0][0])))
         hints = [f"treg catalog get {top['id']}   # params, cost and an example response", run_hint]
         routed_row = next((r for r in results if r.get("kind") == "routed"), None)
-        if routed_row is not None:
+        if routed_row is not None and len(routed_row.get("routed_children") or []) > 1:
             hints.insert(1, f"{routed_row['id']} is ROUTED: treg picks among {len(routed_row.get('routed_children') or [])} "
                             f"providers and names the one that served; "
                             f"call a child id to choose the provider yourself")
