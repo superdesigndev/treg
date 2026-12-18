@@ -1,0 +1,305 @@
+provider: everyinfra
+source:
+  docs: https://everyinfra.com/en/docs
+  openapi: https://api.everyinfra.com/openapi.json
+  curated: 2026-12-14
+pricing_url: https://everyinfra.com/en/pricing
+defaults:
+  # Every answer states its own charge, so treg settles what the API metered.
+  settle: {reported: {path: response.billing.charged_usd, unit: usd}}
+  miss: {when: {path: response.results, op: empty}}
+  provenance: {source: observed, source_url: 'https://everyinfra.com/en/pricing', checked: '2026-12-14', confidence: verified}
+endpoints:
+  - id: everyinfra.douyin.search.videos
+    added: '2026-12-14'
+    capability: douyin.search.videos
+    platform: douyin
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/search
+    name: "Search Douyin videos"
+    summary: "Search Douyin videos by keyword, with play links, engagement counts and author details"
+    note: "One call returns one page, about 10 videos. Without `page_token` the answer has no next page."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        sort: {type: string, required: false, enum: [relevance, newest, most_liked], default: relevance}
+        publish_time: {type: string, required: false, enum: [unlimited, one_day, one_week, half_year], default: unlimited}
+        page_token: {type: string, required: false, note: "send an empty string to start paging, then `next_page_token` from the previous answer; a token lasts about 1 hour"}
+    test_request:
+      body: {keyword: "咖啡"}
+    price: {value: '0.008333', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/douyin-api/search
+
+  - id: everyinfra.douyin.video.detail
+    added: '2026-12-14'
+    capability: douyin.video.detail
+    platform: douyin
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/video
+    name: "Douyin video detail"
+    summary: "Get a Douyin video by URL: caption, play link, engagement counts, author, music and publish time"
+    input:
+      body:
+        url: {type: string, required: true, note: "https://www.douyin.com/video/<video_id>", example: "https://www.douyin.com/video/7411423755882253618"}
+    test_request:
+      body: {url: "https://www.douyin.com/video/7411423755882253618"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/douyin-api/video
+
+  - id: everyinfra.douyin.user.profile
+    added: '2026-12-14'
+    capability: douyin.user.profile
+    platform: douyin
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/profile
+    name: "Douyin user profile"
+    summary: "Get a Douyin account by sec_uid: nickname, bio, verification, follower, like and video counts"
+    input:
+      body:
+        user_id: {type: string, required: true, note: "the sec_uid, starting MS4w, or the profile URL; `author_id` in video answers", example: "MS4wLjABAAAA8oK4GK-9oIJV61HFiWp2MNkgiJbP0QqVpjbiA6CZT4g"}
+    test_request:
+      body: {user_id: "MS4wLjABAAAA8oK4GK-9oIJV61HFiWp2MNkgiJbP0QqVpjbiA6CZT4g"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/douyin-api/profile
+
+  - id: everyinfra.douyin.video.comments
+    added: '2026-12-14'
+    capability: douyin.video.comments
+    platform: douyin
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/comments
+    name: "Douyin video comments"
+    summary: "List top-level comments on a Douyin video, with text, likes, reply count and region"
+    note: "One call returns one page of up to 20 comments. Replies are not included."
+    input:
+      body:
+        url: {type: string, required: true, note: "https://www.douyin.com/video/<video_id>", example: "https://www.douyin.com/video/7411423755882253618"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {url: "https://www.douyin.com/video/7411423755882253618"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    # A video with no comments answers 200 with no rows and is charged as one call.
+    bill: {miss: charged}
+    docs_url: https://everyinfra.com/en/douyin-api/comments
+
+  - id: everyinfra.xiaohongshu.search.notes
+    added: '2026-12-14'
+    capability: xiaohongshu.search.notes
+    platform: xiaohongshu
+    scope: any_account
+    method: POST
+    path: /api/v1/social/xiaohongshu/search
+    name: "Search Xiaohongshu notes"
+    summary: "Search Xiaohongshu (RedNote) notes by keyword, with title, text, images, author and engagement counts"
+    note: "One call returns one page of up to 20 notes. A short page is not the last one: continue while `next_page_token` is set."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        sort: {type: string, required: false, enum: [relevance, newest, most_liked], default: relevance}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡"}
+    price: {value: '0.005556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/xiaohongshu-api/search
+
+  - id: everyinfra.xiaohongshu.note.detail
+    added: '2026-12-14'
+    capability: xiaohongshu.note.detail
+    platform: xiaohongshu
+    scope: any_account
+    method: POST
+    path: /api/v1/social/xiaohongshu/note
+    name: "Xiaohongshu note detail"
+    summary: "Get a Xiaohongshu (RedNote) note by URL or id: title, text, images, tags, author and engagement counts"
+    input:
+      body:
+        url: {type: string, required: true, note: "note URL, share link or 24-character note id", example: "https://www.xiaohongshu.com/explore/6addf237000000002c017168"}
+    test_request:
+      body: {url: "https://www.xiaohongshu.com/explore/6addf237000000002c017168"}
+    price: {value: '0.005556', currency: USD, per: 1, unit: call}
+    # A note the platform is not showing answers 200 with no result and `empty_reason.code`
+    # note_unavailable, and is charged; other empty answers report a charge of 0.
+    bill: {miss: charged}
+    docs_url: https://everyinfra.com/en/xiaohongshu-api/note
+
+  - id: everyinfra.taobao.search.items
+    added: '2026-12-14'
+    capability: taobao.search.items
+    platform: taobao
+    scope: any_account
+    method: POST
+    path: /api/v1/social/taobao/search
+    name: "Search Taobao products"
+    summary: "Search Taobao and Tmall products by keyword, with price, shop, location and image"
+    note: "One call returns up to 20 products. `price_basis` says what each `price` is: page, list or promotion."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡机"}
+        page: {type: integer, required: false, min: 1, max: 50, default: 1, note: "above 1 only without price filters, `tmall_only` or a `sort` other than relevance"}
+        sort: {type: string, required: false, enum: [relevance, popular, price_desc], default: relevance}
+        min_price: {type: number, required: false, note: "CNY"}
+        max_price: {type: number, required: false, note: "CNY"}
+        tmall_only: {type: boolean, required: false, default: false}
+    test_request:
+      body: {keyword: "咖啡机"}
+    price: {value: '0.0135', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/taobao-api/search
+
+  - id: everyinfra.taobao.item.detail
+    added: '2026-12-14'
+    capability: taobao.item.detail
+    platform: taobao
+    scope: any_account
+    method: POST
+    path: /api/v1/social/taobao/product_detail
+    name: "Taobao product detail"
+    summary: "Get a Taobao or Tmall product by URL or item id: title, price, stock, SKUs, images and shop"
+    input:
+      body:
+        url: {type: string, required: true, note: "product URL or numeric item id", example: "https://item.taobao.com/item.htm?id=1027743700632"}
+    test_request:
+      body: {url: "https://item.taobao.com/item.htm?id=1027743700632"}
+    price: {value: '0.0045', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/taobao-api/product_detail
+
+  - id: everyinfra.jd.search.items
+    added: '2026-12-14'
+    capability: jd.search.items
+    platform: jd
+    scope: any_account
+    method: POST
+    path: /api/v1/social/jd/search
+    name: "Search JD.com products"
+    summary: "Search JD.com products by keyword, with price, shop, review count and image"
+    note: "One call returns one page of 5 products."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡机"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡机"}
+    price: {value: '0.002472', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/jd-api/search
+
+  - id: everyinfra.jd.item.detail
+    added: '2026-12-14'
+    capability: jd.item.detail
+    platform: jd
+    scope: any_account
+    method: POST
+    path: /api/v1/social/jd/product_detail
+    name: "JD.com product detail"
+    summary: "Get a JD.com product by item id: title, price, stock state, brand, model, variants, images and shop"
+    input:
+      body:
+        item_id: {type: string, required: true, note: "digits from the product URL", example: "100255090464"}
+    test_request:
+      body: {item_id: "100255090464"}
+    price: {value: '0.002444', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/jd-api/product_detail
+
+  - id: everyinfra.1688.search.items
+    added: '2026-12-14'
+    capability: 1688.search.items
+    platform: '1688'
+    scope: any_account
+    method: POST
+    path: /api/v1/social/alibaba1688/search
+    name: "Search 1688 wholesale listings"
+    summary: "Search 1688 wholesale listings by keyword, with price, supplier, location and image"
+    note: "One call returns one page of up to 20 listings."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "保温杯"}
+        sort: {type: string, required: false, enum: [relevance, popular, price_asc, price_desc], default: relevance}
+        min_price: {type: number, required: false, note: "CNY"}
+        max_price: {type: number, required: false, note: "CNY"}
+        city: {type: string, required: false, note: "supplier city, in Chinese", example: "杭州"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "保温杯"}
+    price: {value: '0.002778', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/alibaba1688-api/search
+
+  - id: everyinfra.1688.item.detail
+    added: '2026-12-14'
+    capability: 1688.item.detail
+    platform: '1688'
+    scope: any_account
+    method: POST
+    path: /api/v1/social/alibaba1688/product_detail
+    name: "1688 listing detail"
+    summary: "Get a 1688 wholesale listing by URL or offer id: price range, minimum order, stock, SKUs, images and supplier"
+    note: "When `source_notice` is present, the fields named in its `missing_fields` are empty in this answer."
+    input:
+      body:
+        url: {type: string, required: true, note: "listing URL or numeric offer id", example: "https://detail.1688.com/offer/674035283676.html"}
+    test_request:
+      body: {url: "https://detail.1688.com/offer/674035283676.html"}
+    price: {value: '0.002444', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/alibaba1688-api/product_detail
+
+  - id: everyinfra.xianyu.search.items
+    added: '2026-12-14'
+    capability: xianyu.search.items
+    platform: xianyu
+    scope: any_account
+    method: POST
+    path: /api/v1/social/xianyu/search
+    name: "Search Xianyu listings"
+    summary: "Search Xianyu (Goofish) second-hand listings by keyword, with price, condition tags, region and seller name"
+    note: "One call returns up to 20 listings. There is no next page."
+    input:
+      body:
+        keyword: {type: string, required: true, minLength: 1, maxLength: 100, example: "相机"}
+    test_request:
+      body: {keyword: "相机"}
+    price: {value: '0.008', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/xianyu-api/search
+
+  - id: everyinfra.weibo.search.posts
+    added: '2026-12-14'
+    capability: weibo.search.posts
+    platform: weibo
+    scope: any_account
+    method: POST
+    path: /api/v1/social/weibo/search
+    name: "Search Weibo posts"
+    summary: "Search public Weibo posts by keyword, newest first, with text, media, author and engagement counts"
+    note: "One call returns one page of up to 11 posts."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        since: {type: string, required: false, note: "YYYY-MM-DD, Beijing time, within the last 365 days", example: "2026-12-01"}
+        until: {type: string, required: false, note: "YYYY-MM-DD, Beijing time, not before `since`", example: "2026-12-14"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡"}
+    price: {value: '0.000806', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/weibo-api/search
+
+  - id: everyinfra.bilibili.search.videos
+    added: '2026-12-14'
+    capability: bilibili.search.videos
+    platform: bilibili
+    scope: any_account
+    method: POST
+    path: /api/v1/social/bilibili/search
+    name: "Search Bilibili videos"
+    summary: "Search Bilibili videos by keyword, with views, likes, duration, tags and uploader"
+    note: "One call returns one page of up to 20 videos."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        sort: {type: string, required: false, enum: [relevance, newest, most_viewed, most_liked, most_commented], default: relevance}
+        since: {type: string, required: false, note: "YYYY-MM-DD, Beijing time; not with sort most_commented", example: "2026-12-01"}
+        until: {type: string, required: false, note: "YYYY-MM-DD, Beijing time; not with sort most_commented", example: "2026-12-14"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/bilibili-api/search
