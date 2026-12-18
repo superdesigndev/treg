@@ -13,12 +13,56 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from treg.bootstrap_http import _is_public_web_redirect_path
 from treg.domain.identity import session as sess
 from treg.api import app
-from treg.config import get_settings
+from treg.config import LEGACY_PUBLIC_HOSTS, PUBLIC_HOST_ALIASES, get_settings
 
 LEGACY = {"host": "treg.superdesign.dev"}
+TREG_IO = {"host": "treg.io"}
 OFF_HOST_CODES = (301, 302, 303, 307, 308)   # any of these off-host would strand a client
+
+_DEEP_PUBLIC_PATHS = (
+    "/",
+    "/people-search?utm_source=x&utm_medium=social&ref=abc",
+    "/docs",
+    "/rankings",
+    "/catalog/people",
+    "/catalog/people/search",
+    "/tools/crawl4ai",
+    "/compare/treg-vs-clay",
+    "/robots.txt",
+    "/sitemap.xml",
+)
+
+_EXCLUDED_IN_PLACE_PATHS = (
+    "/catalog/search?q=email",
+    "/catalog/find?q=email",
+    "/catalog/platforms",
+    "/catalog/platforms/google",
+    "/catalog/providers/apollo",
+    "/catalog/endpoints/foo",
+    "/catalog/examples/foo",
+    "/catalog/call/x",
+    "/tools/by-name/example",
+    "/docs/api",
+    "/docs/oauth2-redirect",
+    "/rankings/data/tools",
+    "/rankings/badge/apollo.svg",
+    "/enrich-arena/arena.js",
+    "/compare/treg-vs-clay.md",
+    "/use-cases/x.md",
+    "/workflows/x.md",
+    "/agents/claude.md",
+    "/docs/mcp.md",
+    "/tutorial.md",
+    "/rea-growth.md",
+    "/llms.txt",
+    "/install.sh",
+    "/call/x/y",
+    "/mcp",
+    "/.well-known/oauth-protected-resource",
+)
 
 
 @pytest.fixture
@@ -252,3 +296,88 @@ async def test_self_hosted_defaults_accept_only_the_configured_public_host(monke
             assert mcp._allowed_origins().count(f"https://{host}") == 0
     finally:
         get_settings.cache_clear()
+
+
+async def test_treg_io_redirects_public_pages_with_query_string(raw_client):
+    for host in ("treg.io", "www.treg.io", "www.treg.to"):
+        for path in _DEEP_PUBLIC_PATHS:
+            for method in ("GET", "HEAD"):
+                r = await raw_client.request(method, path, headers={"host": host})
+                assert r.status_code == 301, (host, method, path)
+                assert r.headers["location"] == f"https://treg.to{path}", (host, method, path)
+
+
+async def test_legacy_superdesign_redirects_deep_public_seo_routes(raw_client):
+    for path in _DEEP_PUBLIC_PATHS:
+        for method in ("GET", "HEAD"):
+            r = await raw_client.request(method, path, headers=LEGACY)
+            assert r.status_code == 301, (method, path)
+            assert r.headers["location"] == f"https://treg.to{path}", (method, path)
+
+
+async def test_legacy_exclusions_stay_in_place(raw_client):
+    from treg.routers.web import _CATALOG_RESERVED
+
+    for host in ("treg.superdesign.dev", "treg.io"):
+        for path in _EXCLUDED_IN_PLACE_PATHS:
+            r = await raw_client.get(path, headers={"host": host})
+            assert not (r.status_code in OFF_HOST_CODES
+                        and "treg.to" in r.headers.get("location", "")), (host, path, r.status_code)
+
+    for seg in _CATALOG_RESERVED:
+        assert not _is_public_web_redirect_path(f"/catalog/{seg}"), seg
+        assert not _is_public_web_redirect_path(f"/catalog/{seg}/item"), seg
+
+
+async def test_treg_io_auth_entries_redirect_302(raw_client):
+    for path in ("/auth/github?state=s", "/auth/google?state=s", "/oauth/authorize?client_id=c"):
+        for cookies in ({}, {sess.COOKIE: "any-value"}):
+            r = await raw_client.get(path, headers=TREG_IO, cookies=cookies)
+            assert r.status_code == 302, path
+            assert r.headers["location"] == f"https://treg.to{path}", path
+
+
+async def test_treg_io_not_in_mcp_or_oauth_audiences(raw_client):
+    from treg import mcp
+    from treg.domain.identity import mcp_oauth
+
+    assert "treg.to" not in LEGACY_PUBLIC_HOSTS
+    assert "treg.io" not in PUBLIC_HOST_ALIASES
+    hosts = mcp._allowed_hosts()
+    origins = mcp._allowed_origins()
+    audiences = mcp_oauth.mcp_resource_audiences() | mcp_oauth.mcp_resource_audiences("v2")
+    for host in ("treg.io", "www.treg.io", "www.treg.to"):
+        assert hosts.count(host) == 0, host
+        assert hosts.count(f"{host}:443") == 0, host
+        assert origins.count(f"https://{host}") == 0, host
+        assert origins.count(f"https://{host}:443") == 0, host
+        assert all(host not in aud for aud in audiences), (host, audiences)
+
+
+async def test_tools_by_name_stays_in_place_while_public_tool_pages_redirect(raw_client):
+    assert len(LEGACY_PUBLIC_HOSTS) == 4
+    assert not _is_public_web_redirect_path("/tools/by-name")
+    assert not _is_public_web_redirect_path("/tools/by-name/example")
+    for host in LEGACY_PUBLIC_HOSTS:
+        r = await raw_client.get("/tools/by-name/example", headers={"host": host})
+        assert r.status_code not in OFF_HOST_CODES, (host, r.status_code)
+        assert "treg.to" not in r.headers.get("location", ""), host
+
+        pub = await raw_client.get("/tools/crawl4ai", headers={"host": host})
+        assert pub.status_code == 301, host
+        assert pub.headers["location"] == "https://treg.to/tools/crawl4ai", host
+
+
+async def test_enrich_arena_pages_redirect_while_assets_stay_in_place(raw_client):
+    assert len(LEGACY_PUBLIC_HOSTS) == 4
+    for host in LEGACY_PUBLIC_HOSTS:
+        for path in ("/enrich-arena/leaderboard", "/enrich-arena/people-search-bench"):
+            for method in ("GET", "HEAD"):
+                r = await raw_client.request(method, path, headers={"host": host})
+                assert r.status_code == 301, (host, method, path)
+                assert r.headers["location"] == f"https://treg.to{path}", (host, method, path)
+
+        for asset in ("/enrich-arena/arena.js", "/enrich-arena/arena.css", "/enrich-arena/bench.js"):
+            r = await raw_client.get(asset, headers={"host": host})
+            assert r.status_code not in OFF_HOST_CODES, (host, asset, r.status_code)
+            assert "treg.to" not in r.headers.get("location", ""), (host, asset)

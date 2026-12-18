@@ -69,13 +69,32 @@ async def test_every_sitemap_url_answers_200(clients: AsyncClient):
 
 
 async def test_sitemap_redirects_from_a_legacy_host(clients: AsyncClient):
-    """A sitemap served on treg.superdesign.dev but full of treg.to URLs is a cross-submission a
+    """A sitemap served on a legacy host but full of treg.to URLs is a cross-submission a
     crawler may discard wholesale. Send it to the canonical copy instead."""
-    for path in ("/robots.txt", "/sitemap.xml"):
-        r = await clients.get(path, headers={"Host": "treg.superdesign.dev"},
-                              follow_redirects=False)
-        assert r.status_code == 301, path
-        assert r.headers["location"] == f"{_base()}{path}"
+    for host in ("treg.superdesign.dev", "treg.io", "www.treg.io", "www.treg.to"):
+        for path in ("/robots.txt", "/sitemap.xml"):
+            r = await clients.get(path, headers={"Host": host},
+                                  follow_redirects=False)
+            assert r.status_code == 301, (host, path)
+            assert r.headers["location"] == f"{_base()}{path}", (host, path)
+
+
+def test_static_html_templates_never_hardcode_legacy_hosts_in_canonical_or_og_tags():
+    """No static HTML template under src/treg/web/ may hardcode treg.io or treg.superdesign.dev
+    in canonical links or OpenGraph/Twitter tags."""
+    from pathlib import Path
+
+    web_dir = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
+    tag_re = re.compile(
+        r"<(?:link\b[^>]*rel=[\"']canonical[\"'][^>]*|meta\b[^>]*(?:property=[\"']og:|name=[\"']twitter:)[^>]*)>",
+        re.IGNORECASE,
+    )
+    for html_file in sorted(web_dir.rglob("*.html")):
+        text = html_file.read_text(encoding="utf-8")
+        for tag in tag_re.findall(text):
+            low = tag.lower()
+            assert "treg.io" not in low, (html_file.name, tag)
+            assert "treg.superdesign.dev" not in low, (html_file.name, tag)
 
 
 # ------------------------------------------------------------------------------------------ HEAD
