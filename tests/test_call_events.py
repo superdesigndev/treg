@@ -543,23 +543,35 @@ async def test_a_routed_miss_records_the_empty_answer_it_returned(clients: Async
         "rows_country_match": "0", "rows_country_known": "0", "segments_version": "3"}
 
 
-@pytest.mark.parametrize("answers, body, status", [
-    ([(200, {"data": {"email": "a@sample.example", "score": 96}})], {"full_name": "A Person"}, 200),
-    ([(503, {})] * 20, {"full_name": "A Person"}, 502),
-    ([], {"full_name": "A Person", "page": 2}, 422),
+@pytest.mark.parametrize("answers, body, status, includes_close", [
+    ([(200, {"data": {"email": "a@sample.example", "score": 96}})], {"full_name": "A Person"}, 200, False),
+    ([(503, {})] * 20, {"full_name": "A Person"}, 502, True),
+    ([], {"full_name": "A Person", "page": 2}, 422, True),
 ], ids=["hit", "provider failure", "refusal"])
 async def test_a_routed_parent_event_carries_its_rows_duration(
-        clients: AsyncClient, enrichment_on, events_on, monkeypatch, answers, body, status):
+        clients: AsyncClient, enrichment_on, events_on, monkeypatch, answers, body, status, includes_close):
     from sqlalchemy import select
 
     from treg import audit
     from treg.infra.db import session_maker
     from treg.models import CallRecord
 
-    # Every reading of the clock differs, so two measurements of one call could not agree.
-    ticks = itertools.count(1000, 17)
-    monkeypatch.setattr(call_service, "_now_ms", lambda: next(ticks))
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": answers}, []))
+    # A provider request takes 1 s and closing the holds 100 s. Each reading of the clock also adds
+    # 1 ms, so two measurements of one call could not agree.
+    ticks, spent, seen = itertools.count(), [0], []
+    monkeypatch.setattr(call_service, "_now_ms", lambda: spent[0] + next(ticks))
+    relay, close = _relay_by_provider({"*": answers}, seen), call_route.close_deferred
+
+    async def slow_relay(*args, **kwargs):
+        spent[0] += 1_000
+        return await relay(*args, **kwargs)
+
+    async def slow_close(*args, **kwargs):
+        spent[0] += 100_000
+        return await close(*args, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", slow_relay)
+    monkeypatch.setattr(call_route, "close_deferred", slow_close)
     r = await clients.post(f"/call/{ROUTED}", json={"domain": "sample.example", **body},
                            headers={"X-Treg-Route-Prefer": "tomba", "X-Treg-Route-Waterfall": "0"})
     assert r.status_code == status, r.text
@@ -568,7 +580,11 @@ async def test_a_routed_parent_event_carries_its_rows_duration(
     await audit.drain()
     async with session_maker() as db:
         row = (await db.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
-    assert parent["duration_ms"] == row.duration_ms > 0
+    assert spent[0] == 1_000 * len(seen) + 100_000
+    assert parent["duration_ms"] == row.duration_ms
+    # An answer's time stops before its holds settle; a failure's after they are released.
+    expected = 1_000 * len(seen) + (100_000 if includes_close else 0)
+    assert expected < row.duration_ms < expected + 1_000
     assert "upstream_ms" not in parent
 
 
