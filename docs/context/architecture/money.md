@@ -2144,7 +2144,8 @@ still pay the provider twice.
   key order and whitespace do not make a retry a different request; a body over
   `_CANONICAL_MAX_BYTES`, or one whose parse could merge two requests, keeps its raw bytes.
 - Metered successes keep status, body, charge and call id for 24 hours.
-  `response_retention: forbidden` keeps a body-free 410 receipt instead, for BYOK too. Uncharged
+  `response_retention: forbidden` keeps a body-free 410 receipt instead, for BYOK and for an own
+  tool whose provider forbids it ([catalog](catalog.md)). Uncharged
   failures (including every routed failure and a 2xx that fails the endpoint's `expect` rule and
   whose settlement committed at zero with no provider-reported or billable cost), other BYOK calls
   and owned free polls release the label at once. A 2xx failing `expect` that was charged, whose
