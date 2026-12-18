@@ -17,7 +17,7 @@ Checks (the success criteria from docs/context/architecture/catalog.md):
   - a `cost` block is BILLABLE, not decorative: a null `value` and `confidence: unknown` appear
     together or not at all; a verified/documented price names its `source_url`; every priced entry
     carries `checked` (WARN past 90 days); free is spelled exactly one way
-  - `cost.table` rows reference safe input fields, linear `times` fields have a maximum, and the
+  - `cost.table` and `price.table` reference declared inputs, `times` fields have a maximum, and the
     explicit fallback covers every row's maximum computable price
   - merged provider/endpoint `async` descriptors have exactly one poll mode and result mode,
     same-provider endpoint references, a dynamic-URL host allow-list, and per-success or per-call
@@ -88,7 +88,7 @@ from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
 from treg.domain.catalog import params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
-from treg.domain.catalog.schema.paths import leaves, parse_path  # noqa: E402
+from treg.domain.catalog.schema.paths import Leaf, leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import _legacy_location  # noqa: E402
 
 COST_TYPES = {"per_call", "per_result", "per_success", "free"}
@@ -750,11 +750,70 @@ def check_public_provider_row(ep: dict, provider, where: str, errors: list[str])
         fail(errors, where, "a public provider's every row must be platform_auth: anonymous")
 
 
+def _check_table_when(when: dict, fields: dict, prior_conditions: list[dict], where: str,
+                      errors: list[str], *, needs_default: bool) -> None:
+    """Check equality maps for shadowed rows and impossible comparisons."""
+    for previous in prior_conditions:
+        if all(field in when and when[field] == value for field, value in previous.items()):
+            fail(errors, where, "when is shadowed by an earlier subset row")
+            break
+    prior_conditions.append(when)
+    for field, expected in when.items():
+        spec = fields.get(str(field))
+        if spec is None:
+            fail(errors, where, f"when field '{field}' is not declared in input")
+        elif needs_default and spec.get("required") is not True and "default" not in spec:
+            fail(errors, where, f"when field '{field}' must be required or declare a default")
+        elif isinstance(expected, (dict, list)) or expected is None:
+            fail(errors, where, f"when field '{field}' must compare a scalar value")
+        elif isinstance(expected, float) and not math.isfinite(expected):
+            fail(errors, where, f"when field '{field}' must compare a finite number")
+        else:
+            if isinstance(spec.get("enum"), list) and expected not in spec["enum"]:
+                fail(errors, where, f"when value {expected!r} is not in input enum for '{field}'")
+            if _finite_number(expected):
+                lower = spec.get("min")
+                upper = spec.get("max")
+                if _finite_number(lower) and float(expected) < float(lower):
+                    fail(errors, where, f"when value {expected!r} is below input min for '{field}'")
+                if _finite_number(upper) and float(expected) > float(upper):
+                    fail(errors, where, f"when value {expected!r} is above input max for '{field}'")
+
+
+def _table_upper(row: dict, fields: dict, where: str, errors: list[str]) -> int | float | None:
+    """The largest multiplier a table row admits, or one for a flat price."""
+    if "times" not in row:
+        if "times_min" in row:
+            fail(errors, where, "times_min is only valid on a row with times")
+        return 1
+    times = row["times"]
+    if not isinstance(times, str) or not times.strip():
+        fail(errors, where, "times must name an input field")
+        return None
+    spec = fields.get(times)
+    if spec is None:
+        fail(errors, where, f"times field '{times}' is not declared in input")
+        return None
+    listed = spec.get("type") == "array"
+    upper = spec.get("maxItems" if listed else "max")
+    if (listed and not _finite_number(upper)) or spec.get("type") not in ("array", "integer", "number"):
+        fail(errors, where, f"times field '{times}' must be numeric or a list with maxItems")
+        return None
+    if not _finite_number(upper) or upper <= 0:
+        fail(errors, where, f"times field '{times}' must declare a positive input max")
+        return None
+    if "times_min" in row:
+        low = row["times_min"]
+        field_min = spec.get("minItems" if listed else "min")
+        if (not _finite_number(low) or low <= 0 or low > upper
+                or (_finite_number(field_min) and low < field_min)):
+            fail(errors, where, "times_min must be a number within the times field's declared range")
+    return upper
+
+
 def check_cost_table(cost: dict, input_schema: object, where: str, errors: list[str],
-                     provider: str | None = None, *, needs_default: bool = True) -> None:
-    """Validate a first-match AIGC price table and its explicit reserve upper bound. A v2 table
-    (`needs_default=False`) may compare an optional field without a default: an equality on an
-    absent field does not hold, so a later row or the fallback prices that request."""
+                     provider: str | None = None) -> None:
+    """Validate a legacy cost table and its explicit reserve upper bound."""
     table = cost.get("table")
     if not isinstance(table, list) or not table:
         fail(errors, where, "cost.table must be a non-empty list")
@@ -774,70 +833,14 @@ def check_cost_table(cost: dict, input_schema: object, where: str, errors: list[
         if not isinstance(when, dict):
             fail(errors, rwhere, "when must be a mapping (empty matches every request)")
         else:
-            for previous in prior_conditions:
-                if all(field in when and when[field] == value for field, value in previous.items()):
-                    fail(errors, rwhere, "when is shadowed by an earlier subset row")
-                    break
-            prior_conditions.append(when)
-            for field, expected in when.items():
-                spec = fields.get(str(field))
-                if spec is None:
-                    fail(errors, rwhere, f"when field '{field}' is not declared in input")
-                elif needs_default and spec.get("required") is not True and "default" not in spec:
-                    fail(errors, rwhere, f"when field '{field}' must be required or declare a default")
-                elif isinstance(expected, (dict, list)) or expected is None:
-                    fail(errors, rwhere, f"when field '{field}' must compare a scalar value")
-                elif isinstance(expected, float) and not math.isfinite(expected):
-                    fail(errors, rwhere, f"when field '{field}' must compare a finite number")
-                else:
-                    if isinstance(spec.get("enum"), list) and expected not in spec["enum"]:
-                        fail(errors, rwhere, f"when value {expected!r} is not in input enum for '{field}'")
-                    if _finite_number(expected):
-                        lower = spec.get("min")
-                        upper = spec.get("max")
-                        if _finite_number(lower) and float(expected) < float(lower):
-                            fail(errors, rwhere, f"when value {expected!r} is below input min for '{field}'")
-                        if _finite_number(upper) and float(expected) > float(upper):
-                            fail(errors, rwhere, f"when value {expected!r} is above input max for '{field}'")
+            _check_table_when(when, fields, prior_conditions, rwhere, errors, needs_default=True)
         value = row.get("value")
         if not _finite_number(value) or float(value) < 0:
             fail(errors, rwhere, "value must be a finite non-negative number")
             continue
-        maximum = float(value)
-        if "times" in row:
-            times = row.get("times")
-            if not isinstance(times, str) or not times.strip():
-                fail(errors, rwhere, "times must name an input field")
-                continue
-            spec = fields.get(times)
-            if spec is None:
-                fail(errors, rwhere, f"times field '{times}' is not declared in input")
-                continue
-            listed = spec.get("type") == "array"
-            if not listed and spec.get("type") not in ("integer", "number"):
-                fail(errors, rwhere, f"times field '{times}' must be numeric or a list with maxItems")
-                continue
-            upper = spec.get("maxItems" if listed else "max")
-            if listed and not _finite_number(upper):
-                fail(errors, rwhere, f"times field '{times}' must be numeric or a list with maxItems")
-                continue
-            if not _finite_number(upper) or float(upper) <= 0:
-                fail(errors, rwhere, f"times field '{times}' must declare a positive input max")
-                continue
-            maximum *= float(upper)
-            # `times_min`: this row's own lower bound on the `times` field, when the model it names
-            # accepts less than the field-wide minimum. Display only (the price floor); it must sit
-            # inside the field's declared range.
-            if "times_min" in row:
-                low = row.get("times_min")
-                field_min = spec.get("minItems" if listed else "min")
-                if not _finite_number(low) or float(low) <= 0 \
-                        or (_finite_number(field_min) and float(low) < float(field_min)) \
-                        or float(low) > float(upper):
-                    fail(errors, rwhere, "times_min must be a number within the times field's declared range")
-        elif "times_min" in row:
-            fail(errors, rwhere, "times_min is only valid on a row with times")
-        maximums.append(maximum)
+        upper = _table_upper(row, fields, rwhere, errors)
+        if upper is not None:
+            maximums.append(float(value) * upper)
 
     if not check_cost_fallback(cost, "cost.table", where, errors):
         return
@@ -1976,7 +1979,8 @@ def _v2_field(path: str, input_schema: object) -> str:
     return _legacy_location(path, input_schema if isinstance(input_schema, dict) else {})
 
 
-def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors: list[str]) -> None:
+def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors: list[str],
+                  *, async_default: object = None) -> None:
     """What the strict model cannot see alone: every money unit resolves to a rate, and every
     request path a price or a hold reads names a declared input field of the right kind."""
     inp = ep.get("input") or {}
@@ -1994,6 +1998,9 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
                                               rule.unit):
             fail(errors, where, f"{name}.unit '{rule.unit}' is not usd, credit or an fx.yaml "
                                 f"unit_rates_usd meter of '{provider}'")
+    asynchronous = row.async_ is not None or ("async" not in ep and async_default is not None)
+    if asynchronous and settle and settle.reported and settle.reported.header:
+        fail(errors, where, "async submission billing cannot read settle.reported.header")
     if settle is not None and settle.reported is not None and _v2_price_is_free(ep.get("price")):
         fail(errors, where, "a free price never settles from a reported charge: opt out of the "
                             "provider's settle with `settle: null`")
@@ -2021,15 +2028,30 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
             fail(errors, where, "reserve.money needs a price beside it")
     if price is None or price.table is None:
         return
-    view = schema.served(row, inp)["cost"]
-    if "table" in view:
-        check_cost_table({"table": view["table"], "fallback": view["fallback"]}, inp, where, errors, provider,
-                         needs_default=False)
-        return
+    assert price.fallback is not None
+    if not price.fallback.note.strip():
+        fail(errors, where, "price.fallback.note must explain the explicit upper bound")
+    equalities = all(isinstance(c, Leaf) and c.op == "equals" for entry in price.table for c in entry.when)
+    prior_conditions: list[dict] = []
     for index, entry in enumerate(price.table):
-        for path in [leaf.path for leaf in leaves(entry.when)] + [entry.times] * bool(entry.times):
-            if fields.get(_v2_field(path, inp)) is None:
-                fail(errors, f"{where}:price.table[{index}]", f"'{path}' is not a declared input field")
+        rwhere = f"{where}:price.table[{index}]"
+        if equalities:
+            when = {_v2_field(leaf.path, inp): leaf.value for leaf in leaves(entry.when)}
+            _check_table_when(when, fields, prior_conditions, rwhere, errors, needs_default=False)
+        else:
+            for leaf in leaves(entry.when):
+                if _v2_field(leaf.path, inp) not in fields:
+                    fail(errors, rwhere, f"'{leaf.path}' is not a declared input field")
+        multiplier = entry.model_dump(include={"times", "times_min"}, exclude_none=True)
+        if entry.times is not None:
+            multiplier["times"] = _v2_field(entry.times, inp)
+        upper = _table_upper(multiplier, fields, rwhere, errors)
+        if upper is None:
+            continue
+        maximum = entry.value if entry.times is None else entry.value * Decimal(str(upper))
+        if price.fallback.value < maximum:
+            fail(errors, rwhere, "price.fallback.value must be at least every table row's maximum "
+                                f"computable price ({price.fallback.value} < {maximum})")
 
 
 def check_routing(errors: list[str], endpoints: dict[str, dict] | None = None,
@@ -2222,7 +2244,7 @@ def main(argv: list[str]) -> int:
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
                 check_v2_row(ep, service, tier, adapter_rows, where, errors)
-                check_v2_cost(row, ep, service, where, errors)
+                check_v2_cost(row, ep, service, where, errors, async_default=data.get("async"))
                 if row.settle is not None and row.settle.usage is not None and row.settle.worst_case is None:
                     warnings.append(f"{where}: settle.usage without settle.worst_case holds only the "
                                     "estimate; declare the most one call can cost")

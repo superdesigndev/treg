@@ -493,9 +493,9 @@ def test_cost_table_when_fields_need_required_or_default_and_times_needs_max():
     optional["body"]["duration"].pop("default")
     errors = _table_errors(_valid_table(), optional)
     assert any("must be required or declare a default" in error for error in errors)
-    v2: list[str] = []
-    validator.check_cost_table(_valid_table(), optional, "demo.yaml:submit", v2, needs_default=False)
-    assert v2 == [], "a v2 table's equality on an absent optional field just does not hold"
+    price = {"table": [{"when": [{"path": "body.duration", "op": "equals", "value": 6}], "value": "1"}],
+             "fallback": {"value": "1", "note": "ceiling"}}
+    assert _v2_cost_errors(GEMINI, input=optional, price=price) == []
 
     no_max = _valid_input()
     no_max["body"]["duration"].pop("max")
@@ -1515,14 +1515,14 @@ def test_a_v2_row_ships_priced_on_core_with_its_miss_on_the_row(tmp_path, monkey
     assert "a core row needs a price" in out and "remove the adapter's miss" in out
     assert "ceiling_param" not in out
 
-def _v2_cost_errors(endpoint_id: str, **keys) -> list[str]:
+def _v2_cost_errors(endpoint_id: str, *, async_default=None, **keys) -> list[str]:
     from treg.domain.catalog.schema import parse_row
     provider = endpoint_id.split(".")[0]
     raw = next(ep for ep in validator.schema.read_yaml(validator.CATALOG / f"{provider}.yaml")["endpoints"]
                if ep["id"] == endpoint_id)
     ep = {**raw, **keys}
     errors: list[str] = []
-    validator.check_v2_cost(parse_row(ep, "test"), ep, provider, "test", errors)
+    validator.check_v2_cost(parse_row(ep, "test"), ep, provider, "test", errors, async_default=async_default)
     return errors
 
 
@@ -1558,6 +1558,51 @@ GEMINI = "google-ai.image-gen.gemini-3-1-flash-image"
 ])
 def test_the_v2_cost_checks_refuse_a_unit_without_a_rate_and_a_path_to_no_declared_field(endpoint_id, keys, message):
     assert any(message in error for error in _v2_cost_errors(endpoint_id, **keys))
+
+
+def test_a_v2_fallback_covers_every_row_even_when_the_conditions_cannot_be_shown():
+    price = {"table": [
+        {"when": [{"path": "query.query", "op": "contains", "value": "facet"}], "value": "100"},
+        {"when": [{"path": "query.query", "op": "present"}], "value": "25"},
+    ], "fallback": {"value": "25", "note": "ceiling"}}
+    inputs = {"queryParams": {"query": {"type": "string"}}}
+    errors = _v2_cost_errors(GEMINI, input=inputs, price=price)
+    assert any("price.table[0]" in e and "price.fallback.value" in e for e in errors)
+    price["fallback"]["value"] = "100"
+    assert _v2_cost_errors(GEMINI, input=inputs, price=price) == []
+
+
+@pytest.mark.parametrize("multiplier,ceiling,error", [
+    ({"times": "query.n"}, "0.29", "price.fallback.value"),
+    ({"times": "query.n", "times_min": 2}, "0.3", None),
+    ({"times": "body.items"}, "0.39", "price.fallback.value"),
+    ({"times": "body.items", "times_min": 4}, "0.4", None),
+    ({"times": "body.items", "times_min": 1}, "0.4", "within the times field's declared range"),
+    ({"times": "query.n", "times_min": 4}, "0.4", "within the times field's declared range"),
+    ({"times_min": 1}, "0.4", "only valid on a row with times"),
+    ({"times": "query.unbounded"}, "0.4", "positive input max"),
+    ({"times": "body.unknown"}, "0.4", "is not declared in input"),
+])
+def test_v2_multipliers_are_bounded_even_on_nested_predicates(multiplier, ceiling, error):
+    inputs = {"queryParams": {"n": {"type": "integer", "min": 1, "max": 3},
+                              "unbounded": {"type": "number"}},
+              "body": {"items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 4}}}
+    when = [{"any": [{"path": "query.n", "op": "present"}, {"path": "body.items", "op": "present"}]}]
+    price = {"table": [{"when": when, "value": "0.1", **multiplier}],
+             "fallback": {"value": ceiling, "note": "ceiling"}}
+    errors = _v2_cost_errors(GEMINI, input=inputs, price=price)
+    assert errors == [] if error is None else any(error in e for e in errors)
+
+
+def test_async_submission_cannot_read_a_v2_charge_from_a_header():
+    header = {"reported": {"header": "x-cost", "unit": "usd"}}
+    path = {"reported": {"path": "response.cost", "unit": "usd"}}
+    assert _v2_cost_errors(GEMINI, settle=header) == []
+    assert _v2_cost_errors(GEMINI, settle=header, async_default=_valid_async(), **{"async": None}) == []
+    assert _v2_cost_errors(GEMINI, settle=path, **{"async": _valid_async()}) == []
+    errors = _v2_cost_errors(GEMINI, settle=header, **{"async": _valid_async()})
+    assert any("async submission billing cannot read settle.reported.header" in e for e in errors)
+    assert _v2_cost_errors(GEMINI, settle=header, async_default=_valid_async()) == errors
 
 
 @pytest.mark.parametrize("display,valid", [
