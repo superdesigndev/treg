@@ -6251,3 +6251,31 @@ def test_lusha_asks_the_state_in_every_country_whatever_their_order(countries):
     sent = body["filters"]["companies"]["include"]["locations"]
     assert sorted(sent, key=lambda x: x["country"]) == [
         {"country": "Canada", "state": "Ontario"}, {"country": "United States", "state": "Ontario"}]
+
+
+def test_instagram_post_detail_derives_the_post_url_from_a_shortcode():
+    contract = catalog_store.load().contracts["instagram.post.detail"]
+    ident, variant = canonical_identity(contract, {"shortcode": "DPwhVB-jo9k"})
+    assert variant == ("shortcode",) and ident["url"] == "https://www.instagram.com/p/DPwhVB-jo9k/"
+    ident, _ = canonical_identity(contract, {"url": "https://www.instagram.com/reel/DPwhVB-jo9k/"})
+    assert ident["url"] == "https://www.instagram.com/reel/DPwhVB-jo9k/" and "shortcode" not in ident
+    for bad in ("https://www.instagram.com/p/DPwhVB-jo9k/", "a/b", "a?b", "", 12):
+        assert P.instagram_post_url(bad) is None
+
+
+async def test_instagram_post_detail_by_shortcode_reaches_the_url_children(clients, platform_on, monkeypatch):
+    """A shortcode-only call used to drop every URL child (`needs {url}`) and go to the one
+    shortcode child; the URL built from the shortcode now lets the cheaper URL children serve it."""
+    post = {"data": {"id": "3742637871112032100", "shortcode": "DPwhVB-jo9k", "owner": {"username": "someone"}}}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [(200, post)], "brightdata": [(200, [{"post_id": "3742637871112032100", "shortcode": "DPwhVB-jo9k"}])],
+         "anyapi": [(200, {"data": {"id": "3742637871112032100", "shortcode": "DPwhVB-jo9k"}})]}, seen))
+    r = await clients.post("/call/treg.instagram.post.detail", json={"shortcode": "DPwhVB-jo9k"})
+    assert r.status_code == 200, r.text
+    treg = r.json()["_treg"]
+    assert treg["served_by"] != "justoneapi.x.instagram-get-post-detail-v1", treg
+    assert treg["outcome"] == "hit" and treg["charged_micro"] <= 1_500, treg
+    assert [row[0] for row in seen] != ["justoneapi"]
+    assert "DPwhVB-jo9k" in json.dumps(seen[0][2:]) and "/p/DPwhVB-jo9k/" in json.dumps(seen[0][2:])
+    assert not any(d["why"] == "needs {url}" for d in treg.get("dropped", [])), treg.get("dropped")

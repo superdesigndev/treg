@@ -1408,6 +1408,18 @@ def linkedin_job_id(v: Any) -> str | None:
     return m.group(1) if m else None
 
 
+_IG_SHORTCODE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def instagram_post_url(v: Any) -> str | None:
+    """`DPwhVB-jo9k` → `https://www.instagram.com/p/DPwhVB-jo9k/`; None unless the value is a bare
+    shortcode, so a URL or other text sent as `shortcode` is never written into a URL."""
+    if not isinstance(v, str):
+        return None
+    v = v.strip()
+    return f"https://www.instagram.com/p/{v}/" if _IG_SHORTCODE.fullmatch(v) else None
+
+
 def reddit_post_id(v: Any) -> str | None:
     """`reddit.com/r/rust/comments/1w38wm2/...`, `redd.it/1w38wm2`, `1w38wm2` or `t3_1w38wm2` →
     `t3_1w38wm2`, the post's fullname."""
@@ -1573,6 +1585,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
+              "instagram_post_url": instagram_post_url,
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
