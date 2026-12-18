@@ -3196,15 +3196,15 @@ GAINFLOW = OAuthProvider(
     ),
     setup_note=(
         "Gainflow meters calls in credits and every answer reports meta.credits_used: a page "
-        "costs one credit (two when it needs Stealth Browser), Search two, Map one and a brand "
-        "lookup five. Connecting checks the free balance endpoint."
+        "costs one credit (two for more complex pages), Search two, Map one and a brand "
+        "lookup five, KYB included. Connecting checks the free balance endpoint."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
-    category="SEO",
-    summary="Read web pages as clean Markdown, search the web, map sites, and get a company's "
-            "logos, colors and fonts from its domain.",
+    category="Enrichment",
+    summary="Get a company's logos, colors, fonts and KYB data (MCC, NAICS, legal entity) from "
+            "its domain, and read web pages as clean Markdown, search the web and map sites.",
     base_url="https://api.gainflow.ai",
     docs_url="https://docs.gainflow.ai",
     probe_path="/v1/account/balance",  # free; an invalid key gets a 401 here
@@ -4865,11 +4865,11 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, GAINFLOW, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, GAINFLOW, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
