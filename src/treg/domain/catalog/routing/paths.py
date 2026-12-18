@@ -1026,6 +1026,27 @@ def e164_digits(v: Any) -> str | None:
     return digits if 7 <= len(digits) <= 15 else None
 
 
+_PHONE_CHARS = re.compile(r"^\+?[\d\s\-.()]+$")
+
+
+def dialable_phone(v: Any) -> str | None:
+    """Return `v` when it holds enough digits to be a dialable phone number, else None.
+
+    International (`+…` or `00…`): 7–15 digits via `e164_digits`, excluding a `0` country code.
+    National (no international prefix): 8–15 digits and standard phone punctuation only, rejecting
+    7-digit fragments with no country or area code while keeping valid 8+ digit national numbers."""
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    if not s or not _PHONE_CHARS.fullmatch(s):
+        return None
+    if s.startswith("+") or s.startswith("00"):
+        digits = e164_digits(s)
+        return v if digits is not None and digits[0] != "0" else None
+    digits = re.sub(r"\D", "", s)
+    return v if 8 <= len(digits) <= 15 else None
+
+
 # ITU country calling codes are prefix-free: one digit for 1 and 7, these two-digit codes, and
 # three digits for every other country.
 _CC2 = frozenset({"20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43", "44", "45", "46",
@@ -1574,7 +1595,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
-              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
+              "e164_digits": e164_digits, "dialable_phone": dialable_phone, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
