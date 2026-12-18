@@ -69,7 +69,8 @@ async def claim_signup_promo(db: AsyncSession, user_id: int) -> bool:
 
 _CAMPAIGN_CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
 MAX_CAMPAIGN_AMOUNT_MICRO = 1_000 * 1_000_000
-_CHANGEABLE = frozenset({"amount_micro", "cap", "ends_at", "video_allowed", "active", "note"})
+MAX_CAMPAIGN_TIERS = 5
+_CHANGEABLE = frozenset({"amount_micro", "tiers", "cap", "ends_at", "video_allowed", "active", "note"})
 
 
 class CampaignSpot(NamedTuple):
@@ -90,6 +91,21 @@ def campaign_code(raw: str | None) -> str:
     never be one. Called on every read, so a junk cookie is dropped rather than queried."""
     code = (raw or "").strip().strip('"').lower()
     return code if _CAMPAIGN_CODE_RE.match(code) else ""
+
+
+def spot_amount(amount_micro: int, tiers: list | None, spot: int) -> int:
+    """What spot number `spot` (1 = the first signup) pays: the tier it falls in, else `amount_micro`."""
+    upto = 0
+    for tier in tiers or ():
+        upto += int(tier["spots"])
+        if spot <= upto:
+            return int(tier["amount_micro"])
+    return int(amount_micro)
+
+
+def next_amount(campaign: PromoCampaign) -> int:
+    """What the next signup through `campaign` would get."""
+    return spot_amount(campaign.amount_micro, campaign.tiers, campaign.claimed + 1)
 
 
 def _live(now: datetime) -> tuple:
@@ -118,30 +134,44 @@ async def take_campaign_spot(db: AsyncSession, code: str) -> CampaignSpot | None
     row = (await db.execute(
         update(PromoCampaign).where(PromoCampaign.code == code, *_live(now))
         .values(claimed=PromoCampaign.claimed + 1, updated_at=now)
-        .returning(PromoCampaign.id, PromoCampaign.amount_micro))).first()
-    return CampaignSpot(int(row[0]), int(row[1])) if row else None
+        .returning(PromoCampaign.id, PromoCampaign.amount_micro, PromoCampaign.tiers,
+                   PromoCampaign.claimed))).first()
+    return CampaignSpot(int(row[0]), spot_amount(row[1], row[2], int(row[3]))) if row else None
+
+
+def _check_amount(amount: int) -> None:
+    if not 0 < int(amount) <= MAX_CAMPAIGN_AMOUNT_MICRO:
+        raise CampaignError(f"amount must be above 0 and at most {MAX_CAMPAIGN_AMOUNT_MICRO // 1_000_000} USD")
 
 
 def _check(values: dict) -> None:
     amount = values.get("amount_micro")
-    if amount is not None and not 0 < int(amount) <= MAX_CAMPAIGN_AMOUNT_MICRO:
-        raise CampaignError(f"amount must be above 0 and at most {MAX_CAMPAIGN_AMOUNT_MICRO // 1_000_000} USD")
+    if amount is not None:
+        _check_amount(amount)
+    tiers = values.get("tiers")
+    if tiers is not None:
+        if not 0 < len(tiers) <= MAX_CAMPAIGN_TIERS:
+            raise CampaignError(f"give 1 to {MAX_CAMPAIGN_TIERS} tiers, or clear them")
+        for tier in tiers:
+            if set(tier) != {"spots", "amount_micro"} or int(tier["spots"]) <= 0:
+                raise CampaignError("each tier needs a positive number of spots and an amount")
+            _check_amount(tier["amount_micro"])
     cap = values.get("cap")
     if cap is not None and int(cap) < 0:
         raise CampaignError("cap must not be negative")
 
 
 async def create_campaign(db: AsyncSession, *, code: str, amount_micro: int, cap: int,
-                          ends_at: datetime | None = None, video_allowed: bool = False,
-                          note: str = "") -> PromoCampaign:
+                          tiers: list | None = None, ends_at: datetime | None = None,
+                          video_allowed: bool = False, note: str = "") -> PromoCampaign:
     """Stage a new campaign. The caller commits."""
     canonical = campaign_code(code)
     if not canonical or canonical != (code or "").strip().lower():
         raise CampaignError("code must be 1-40 lowercase letters, digits or inner hyphens")
-    _check({"amount_micro": amount_micro, "cap": cap})
+    _check({"amount_micro": amount_micro, "cap": cap, "tiers": tiers})
     if (await db.execute(select(PromoCampaign.id).where(PromoCampaign.code == canonical))).first():
         raise CampaignError(f"campaign {canonical!r} already exists")
-    campaign = PromoCampaign(code=canonical, amount_micro=int(amount_micro), cap=int(cap),
+    campaign = PromoCampaign(code=canonical, amount_micro=int(amount_micro), tiers=tiers, cap=int(cap),
                              ends_at=ends_at, video_allowed=video_allowed, note=note)
     db.add(campaign)
     return campaign
@@ -149,11 +179,13 @@ async def create_campaign(db: AsyncSession, *, code: str, amount_micro: int, cap
 
 async def change_campaign(db: AsyncSession, code: str, changes: dict) -> PromoCampaign:
     """Stage new settings on an existing campaign; `claimed` is never set by hand. The caller commits.
-    A lower `amount_micro` or `cap` applies to spots taken from now on; granted credit stays."""
+    A new `amount_micro`, `tiers` or `cap` applies to spots taken from now on; granted credit stays.
+    Tiers count spots from the campaign's first signup, so spots already taken count toward them.
+    `tiers: None` clears them."""
     unknown = set(changes) - _CHANGEABLE
     if unknown:
         raise CampaignError(f"cannot change {', '.join(sorted(unknown))}")
-    _check(changes)
+    _check({key: value for key, value in changes.items() if key != "tiers" or value is not None})
     campaign = (await db.execute(select(PromoCampaign).where(
         PromoCampaign.code == campaign_code(code)).with_for_update())).scalar_one_or_none()
     if campaign is None:
