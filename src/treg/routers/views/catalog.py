@@ -373,6 +373,9 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         if routing.get("headers"):
             help_lines.append(f"treg --json catalog get {e['id']} | jq .routing.headers   "
                               "# options such as a cost cap or choosing providers")
+        if pro := (e.get("route_variants") or {}).get("pro"):
+            help_lines.append(f"{pro['call_template']}   # Treg Router Pro: more providers and checks on some "
+                              "inputs; can cost more and take longer")
     elif routed:
         total = view.get("compare_total")
         help_lines.append(f"treg catalog get {routed}{f' --limit {total}' if total else ''}   # let treg pick the "

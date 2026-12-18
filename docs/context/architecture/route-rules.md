@@ -151,6 +151,12 @@ publishes with `variant` set, in the same set and version as the default rules.
   receipt's `route_variant`; one refused before routing does not. The parent's event records `route_variant` (asked) and, when its rules did not order
   the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
 
+- The catalog offers `:pro` on a routed endpoint whose capability has a published `pro` rule
+  (`route_rules.has_variant`): `GET /catalog/endpoints/<id>` adds `endpoint.route_variants.pro`
+  with its `call_template` and a hint, the MCP `catalog_get` the hint, and `treg catalog get` a
+  help line. The `call_template` itself stays the default call. Off, unread or disabled rules
+  offer nothing.
+
 ## Free only
 
 `X-Treg-Route: free` (what `:free` becomes on an endpoint priced at $0, [policy-extensions](policy-extensions.md),

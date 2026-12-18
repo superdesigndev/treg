@@ -20,6 +20,7 @@ from ..application import discovery_events
 from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import view_context
+from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
 from ..config import get_settings
 from ..infra.db import get_session
@@ -1070,6 +1071,13 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
+    # `:pro` is offered where the published rules order some of this capability's calls for it.
+    pro = (ep.get("kind") == "routed" and ep.get("capability")
+           and route_rules_app.has_variant(ep["capability"], call_variant.PRO))
+    if pro:
+        view["route_variants"] = {call_variant.PRO: {
+            "call_template": catalog_store.call_template(ep, call_variant.PRO)}}
+        hints.append(call_variant.pro_hint(endpoint_id))
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),
         "provider": {"service": ep["provider"], "display_name": _provider_display(ep["provider"]),

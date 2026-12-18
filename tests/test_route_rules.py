@@ -1039,3 +1039,34 @@ async def test_a_replay_restates_the_variant_that_ran_the_first_time(
     again = await clients.post(f"/call/{ROUTED}:pro", **call)
     assert again.status_code == 200 and again.headers["x-treg-idempotent-replay"] == "true"
     assert again.headers["x-treg-route-variant"] == "pro" and len(asked) == seen
+
+
+# ---- the catalog offers `:pro` where the published rules order some calls for it ---------------
+
+@pytest.mark.parametrize("pro_rule", [True, False])
+async def test_a_routed_entry_offers_pro_only_where_a_pro_rule_exists(clients, enrichment_on, published, pro_rule):
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    rules = [_rule(order=["leadmagic"])] + ([_rule(id="q", order=["tomba"], variant="pro")] if pro_rule else [])
+    await published(envelope(version=2, rules=rules))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    offered = entry["endpoint"].get("route_variants")
+    pro_hints = [h for h in entry["hints"] if "Treg Router Pro" in h]
+    if pro_rule:
+        assert offered == {"pro": {"call_template": catalog_store.call_template(
+            catalog_store.load().by_id[ROUTED], "pro")}}
+        assert len(pro_hints) == 1 and f'"{ROUTED}:pro"' in pro_hints[0]
+    else:
+        assert offered is None and pro_hints == []
+    text = (await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"Accept": "text/plain"})).text
+    assert (f"treg call {ROUTED}:pro" in text) is pro_rule, text
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED}, clients.headers["X-Treg-Token"])
+    assert any("Treg Router Pro" in h for h in out["hints"]) is pro_rule, out["hints"]
+    # The call_template stays the default call: Pro is the caller's choice.
+    assert ":pro" not in json.dumps(out["call_template"])
+
+
+async def test_a_rule_set_turned_off_offers_no_pro(clients, enrichment_on, published):
+    await published(envelope(version=2, enabled=False, rules=[_rule(id="q", order=["tomba"], variant="pro")]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    assert "route_variants" not in entry["endpoint"]
