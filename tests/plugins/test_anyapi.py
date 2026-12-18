@@ -59,3 +59,30 @@ def test_scrape_miss_reads_the_target_status_and_the_markdown(body, missed):
 ])
 def test_scrape_error_is_an_envelope_beside_a_page(body, errored):
     assert anyapi.scrape_error(None, _answer(body)) is errored
+
+
+def _listing(rows: object, items: int = 3, **extra: object) -> dict:
+    return {"output": {"found": bool(rows), "data": {"posts": rows, "nextCursor": "c"}},
+            "costUsd": 0.0007, "items": items, **extra}
+
+
+@pytest.mark.parametrize("body,missed", [
+    (_listing([{"id": "1"}]), False),
+    (_listing([], items=0), True),
+    ({"output": {"found": False, "data": {}}, "items": 0}, True),
+    ({"output": {"found": False}, "items": 0}, True),
+    ({"output": {"found": True, "data": None}, "items": 0}, True),
+    # `jq` replaced `output`: the envelope's row list is gone, the top-level `items` still counts rows
+    ({"output": [{"id": "1"}, {"id": "2"}], "items": 2}, False),
+    ({"output": {"n": 2, "captions": ["a", "b"]}, "items": 2}, False),
+    ({"output": {"posts": [{"id": "1"}]}, "items": 1}, False),
+    ({"output": None, "items": 4}, False),
+    ({"output": [], "items": 0}, True),
+    ({"output": {}, "items": 0}, True),
+    ({"output": [], }, False),
+    ({"output": [], "items": True}, False),
+    ([], False),
+    (None, False),
+])
+def test_list_miss_reads_the_envelope_or_the_row_count_after_jq(body, missed):
+    assert anyapi.list_miss(None, _answer(body)) is missed

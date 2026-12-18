@@ -32,3 +32,22 @@ def scrape_error(request: Request | None, answer: Answer) -> bool:
     body = answer.body
     enveloped = isinstance(body, dict) and (body.get("error") is not None or body.get("errors") is not None)
     return enveloped and not scrape_miss(request, answer)
+
+
+def list_miss(request: Request | None, answer: Answer) -> bool:
+    """A list answer that brought back no rows. While `output` is still AnyAPI's envelope (an object
+    with `found` or `data`), a miss is an envelope whose `output.data` holds no non-empty list, as
+    the rows' former `output.data.<rows>` absent-or-empty rules read it. The `jq` query parameter
+    replaces `output` with the expression's result, and the envelope's row list goes with it; the
+    top-level `items`, the number of rows the run returned, stays, so a reshaped answer is a miss
+    only when `items` is 0."""
+    body = answer.body
+    if not isinstance(body, dict):
+        return False
+    output = body.get("output")
+    if isinstance(output, dict) and ("found" in output or "data" in output):
+        data = output.get("data")
+        rows = [v for v in data.values() if isinstance(v, list)] if isinstance(data, dict) else []
+        return not any(rows)
+    items = body.get("items")
+    return type(items) is int and items == 0
