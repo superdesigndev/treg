@@ -57,9 +57,10 @@ from decimal import Decimal, InvalidOperation
 from functools import partial, wraps
 from itertools import takewhile
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, TypedDict, get_type_hints
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, ValidationError, WithJsonSchema
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, TypeAdapter, ValidationError, WithJsonSchema
+from pydantic_core import PydanticSerializationError, to_json
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import httpx
@@ -188,6 +189,7 @@ _DIRECTORY_SURFACE = _SurfacePolicy(
 )
 
 _TEAM_CALL_TOOLS = {"call": "call", "call_media": "call_media"}
+_EMAIL_DEADLINE_ENDPOINT = "treg.people.email.find"
 _DIRECTORY_CALL_TOOLS = {
     "catalog_call_read": "directory_catalog_call_read",
     "catalog_call_write": "directory_catalog_call_write",
@@ -638,6 +640,12 @@ def _shows_projection(ctx: ServerRequestContext[Any, Any]) -> bool:
     return _call_projection_arm(raw.removeprefix("Bearer ").removeprefix("bearer ").strip()) == "treatment"
 
 
+def _experiment_bearer(headers: Any) -> str:
+    raw = headers.get("authorization") or headers.get("Authorization") or ""
+    scheme, _, rest = raw.strip().partition(" ")
+    return rest.strip() if scheme.lower() == "bearer" else ""
+
+
 class _CallSchemaGate:
     """Hide optional call features independently without editing the SDK's shared tool."""
 
@@ -645,15 +653,26 @@ class _CallSchemaGate:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call" and not _shows_projection(ctx):
-            # The SDK fills absent optional output fields with null in structuredContent.
+        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call":
+            headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
+            hide_projection = not _shows_projection(ctx)
+            omit_nulls = output_experiments.arms(_experiment_bearer(headers)).get("mcp_call_nulls") == "omit"
             content = (result.get("structuredContent") if isinstance(result, dict)
                        else getattr(result, "structured_content", None))
-            if isinstance(content, dict) and "projection" in content:
-                content = {k: v for k, v in content.items() if k != "projection"}
-                if isinstance(result, dict):
-                    return {**result, "structuredContent": content}
-                return result.model_copy(update={"structured_content": content})
+            if not isinstance(content, dict) or not (hide_projection or omit_nulls):
+                return result
+            # The SDK pads optional fields with null. A null body can be the upstream answer.
+            required = TeamCallOut.__required_keys__
+            stripped = {
+                k: v for k, v in content.items()
+                if not (hide_projection and k == "projection")
+                and (not omit_nulls or v is not None or k == "body" or k in required)
+            }
+            if len(stripped) == len(content):
+                return result
+            if isinstance(result, dict):
+                return {**result, "structuredContent": stripped}
+            return result.model_copy(update={"structured_content": stripped})
         if ctx.method != "tools/list":
             return result
         hidden_inputs = set()
@@ -776,9 +795,7 @@ class _LeanSchemaGate:
         if ctx.method != "tools/list":
             return result
         headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
-        raw = headers.get("authorization") or headers.get("Authorization") or ""
-        scheme, _, rest = raw.strip().partition(" ")
-        token = rest.strip() if scheme.lower() == "bearer" else ""
+        token = _experiment_bearer(headers)
         arms = output_experiments.arms(token)
         lean = arms.get("mcp_call_desc") == "lean"
         strip = arms.get("mcp_schema_titles") == "strip"
@@ -1418,13 +1435,20 @@ def _mcp_caller_id(token: str) -> str | None:
 
 
 def _call_projection_arm(token: str) -> str:
-    rate = get_settings().mcp_call_projection_rate
+    return _caller_arm(token, get_settings().mcp_call_projection_rate, "call-projection")
+
+
+def _email_deadline_arm(token: str) -> str:
+    return _caller_arm(token, get_settings().mcp_email_deadline_rate, "email-deadline")
+
+
+def _caller_arm(token: str, rate: float, salt: str) -> str:
     if rate <= 0 or not token:
         return "off"
     caller_id = _mcp_caller_id(token)
     if not caller_id:
         return "off"
-    digest = hashlib.sha256(f"call-projection:{caller_id}".encode()).digest()
+    digest = hashlib.sha256(f"{salt}:{caller_id}".encode()).digest()
     bucket = int.from_bytes(digest[:8], "big") / 2**64
     if bucket < rate:
         return "treatment"
@@ -1817,7 +1841,8 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, catalog_only
 
 
 async def _run_call(token: str, grant: _Grant, request: httpx.Request, *, catalog_only: bool,
-                    client_name: str, invites: bool = False, variant: str | None = None) -> mcp_calls.Reply:
+                    client_name: str, invites: bool = False, variant: str | None = None,
+                    routed_async_wait_budget_s: float | None = None) -> mcp_calls.Reply:
     """A call tool's `request` on the call road, as the member `grant` proves, with
     MCP's attribution and from the address of the MCP request: never as the request's own headers
     say."""
@@ -1825,7 +1850,7 @@ async def _run_call(token: str, grant: _Grant, request: httpx.Request, *, catalo
         request, credential=grant.credential, org=grant.team,
         client=_client_info(token, client_name=client_name, invites=invites), end_user=_caller_end_user.get(),
         origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), catalog_only=catalog_only, app=_app(),
-        variant=variant)
+        variant=variant, routed_async_wait_budget_s=routed_async_wait_budget_s)
 
 
 _UNSAFE_SEGMENTS = frozenset({".", ".."})
@@ -3480,7 +3505,36 @@ def _lean_call_description() -> str:
     )
 
 
-@mcp.tool(
+def _register_team_call(*, description: str):
+    """Keep call's Python signature and dict result while letting the SDK accept a custom text block."""
+    adapter = TypeAdapter(TeamCallOut)
+    defaults = dict.fromkeys(get_type_hints(TeamCallOut))
+
+    def register[F: Callable[..., Awaitable[TeamCallOut]]](fn: F) -> F:
+        @wraps(fn)
+        async def invoke(*, ctx: Context, **kwargs: Any) -> TeamCallOut | CallToolResult:
+            out = await fn(ctx=ctx, **kwargs)
+            if output_experiments.arms(_bearer(ctx)).get("mcp_call_text") != "compact":
+                return out
+            try:
+                text = to_json(out, fallback=str).decode()
+            except PydanticSerializationError:
+                text = jsontext.dumps(out, separators=(",", ":"), default=str)
+                out = jsontext.scrub_surrogates(out)
+            # For an explicit CallToolResult the SDK validates but skips its usual null padding.
+            structured = adapter.validate_python(defaults | out)
+            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=structured)
+
+        result = Annotated[CallToolResult, TeamCallOut]
+        invoke.__annotations__ = {**get_type_hints(fn, include_extras=True), "return": result}
+        invoke.__signature__ = inspect.signature(fn, eval_str=True).replace(return_annotation=result)
+        del invoke.__wrapped__
+        mcp.add_tool(invoke, description=description, annotations=_CALLS, structured_output=True)
+        return fn
+    return register
+
+
+@_register_team_call(
     description=(
         "Call something through treg. `params` is the request body for a POST (an object, or an "
         "ARRAY when the endpoint's body is one: DataForSEO live routes take a one-element array, "
@@ -3520,8 +3574,6 @@ def _lean_call_description() -> str:
         "upstream distinguishes an absent parameter from an empty one, send the empty string "
         "explicitly rather than null."
     ),
-    annotations=_CALLS,
-    structured_output=True
 )
 async def call(endpoint_id: str, params: dict | list | None = None,
                method: str | None = None, idempotency_key: str | None = None,
@@ -3884,14 +3936,34 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     except httpx.InvalidURL:
         refused("invalid_url", team_slug=slug)
         raise
+    deadline_arm = "off"
+    if (surface is _TEAM_SURFACE and ep is not None and ep["id"] == _EMAIL_DEADLINE_ENDPOINT
+            and asked_variant is None):
+        deadline_arm = _email_deadline_arm(token)
+    budget_s = get_settings().mcp_email_deadline_s if deadline_arm == "treatment" else None
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request(method, url, **kw),
                             catalog_only=catalog_only, client_name=surface.client_name,
-                            invites=surface.invites, variant=variant)
+                            invites=surface.invites, variant=variant,
+                            **({"routed_async_wait_budget_s": budget_s} if budget_s is not None else {}))
     r, outcome = reply.response, reply.outcome
     if forward_refusal := outcome.get("forward_refusal"):
         refused(forward_refusal, team_slug=grant.team, arguments=None)
 
     out = _call_receipt(endpoint_id, reply, surface)
+    if deadline_arm in ("treatment", "control") and analytics.enabled() and not out.get("replayed"):
+        route_outcome = r.headers.get("X-Treg-Route-Outcome")
+        _capture_mcp_event("mcp_routed_deadline", token, {
+            "arm": deadline_arm,
+            "endpoint_id": _EMAIL_DEADLINE_ENDPOINT,
+            "budget_s": budget_s,
+            "elapsed_ms": _elapsed_ms(started),
+            "status_code": r.status_code,
+            "attempts": outcome.get("routed_attempts"),
+            "async_polls": outcome.get("routed_async_polls", 0),
+            "budget_exhausted": bool(outcome.get("routed_budget_exhausted")),
+            "route_outcome": route_outcome if route_outcome in ("hit", "weak", "miss", "pending", "error") else None,
+            "hit": outcome.get("routed_hit"),
+        }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     out["body"] = _body(r, surface=surface)
     if out.get("replayed"):
         out["hint"] = ("this is the stored answer from the earlier call with the same "

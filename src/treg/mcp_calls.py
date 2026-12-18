@@ -85,7 +85,7 @@ class _Body:
 
 async def call(request: httpx.Request, *, credential: str, org: str, client: ClientInfo,
                end_user: str | None, origin: Origin, catalog_only: bool, app: Any,
-               variant: str | None = None) -> Reply:
+               variant: str | None = None, routed_async_wait_budget_s: float | None = None) -> Reply:
     """Run `request`, a `/call/<rest>` or `/catalog/call/<rest>` request built by `REQUESTS`, on
     the running `app`, as the member `credential` and `org` resolve to. `client` and `end_user` are
     MCP's own: the request's headers never set them, past the user agent the provider receives.
@@ -99,7 +99,7 @@ async def call(request: httpx.Request, *, credential: str, org: str, client: Cli
                                      origin=origin, app=app)
             return reply, reply.outcome.get("forward_refusal")
         return await _member_call(call, credential=credential, org=org, origin=origin, catalog_only=catalog_only,
-                                  http=app.state.http)
+                                  http=app.state.http, routed_async_wait_budget_s=routed_async_wait_budget_s)
     return await _run(request, run, client=client, end_user=end_user, catalog_only=catalog_only)
 
 
@@ -159,7 +159,7 @@ async def _run(request: httpx.Request, run, *, client: ClientInfo, end_user: str
 
 
 async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin, catalog_only: bool,
-                       http: httpx.AsyncClient) -> tuple[Reply, str | None]:
+                       http: httpx.AsyncClient, routed_async_wait_budget_s: float | None = None) -> tuple[Reply, str | None]:
     """A call as the member the credential proves, on the call road; with the failure kind its
     traffic log names. Raises `CallCrashed` for an exception treg did not expect."""
     path = call.path(catalog_only)
@@ -177,6 +177,8 @@ async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin
         if not answers_db_busy(exc):
             raise
         return _intake_saturated(exc, call, catalog_only)
+    if routed_async_wait_budget_s is not None:
+        call = replace(call, options=replace(call.options, routed_async_wait_budget_s=routed_async_wait_budget_s))
     return await _caller_call(call, CallerSnapshot.capture(member), origin=origin, catalog_only=catalog_only,
                               http=http)
 
@@ -211,6 +213,17 @@ async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin, c
         return _ended(ended), ended.failure_kind
 
 
+def _routed_outcome(context: CallContext | None) -> dict[str, int | bool | None]:
+    if context is None or context.route_summary is None:
+        return {}
+    return {
+        "routed_attempts": context.routed_attempts,
+        "routed_async_polls": context.routed_async_polls,
+        "routed_budget_exhausted": context.routed_budget_exhausted,
+        "routed_hit": context.route_summary.get("hit"),
+    }
+
+
 async def _answered(result: CallResult) -> Reply:
     answer = result.answer
     try:
@@ -229,6 +242,7 @@ def _call_outcome(context: CallContext) -> dict[str, Any]:
         "reached_provider": bool(context.reached_provider),
         "finalized": context.finalization is FinalizationState.FINALIZED,
         "own_tool_names": context.own_tool_names,
+        **_routed_outcome(context),
     }
 
 
@@ -239,7 +253,7 @@ def _ended(ended: CallEnded) -> Reply:
     if isinstance(ended, CallSaturated):
         analytics.capture_fault(ended.__cause__, component="db_pool")
         return Reply(httpx.Response(503, json=SATURATED, headers={**SATURATED_HEADERS, **receipt}),
-                     {"local_saturated": True})
+                     {"local_saturated": True, **_routed_outcome(ended.context)})
     assert isinstance(ended, CallRefused)
     failure = ended.failure
     if isinstance(failure, CallFailure):
@@ -251,6 +265,7 @@ def _ended(ended: CallEnded) -> Reply:
         outcome = _call_outcome(context)
     else:
         outcome = {"own_tool_names": ended.context.own_tool_names} if ended.context is not None else {}
+        outcome.update(_routed_outcome(ended.context))
     return Reply(httpx.Response(failure.status_code, json={"detail": failure.detail},
                                 headers={**headers, "X-Treg-Error": "1", **receipt}), outcome)
 

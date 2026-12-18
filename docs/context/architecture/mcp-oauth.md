@@ -20,7 +20,10 @@ sources:
   - tests/test_mcp.py
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
+  - tests/test_mcp_call_nulls.py
   - tests/test_mcp_call_projection.py
+  - tests/test_mcp_routed_deadline.py
+  - tests/test_mcp_call_text.py
   - tests/test_mcp_direct.py
   - tests/test_in_process_requests.py
   - tests/test_jsonshape.py
@@ -257,6 +260,14 @@ shadowed by a same-named team tool.
   keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
   recent-call lists. In a session with `X-Treg-End-User` it reads only that end user's calls
   ([end-user connections](end-user-connections.md)).
+- For team `call` on `treg.people.email.find` without a variant, `TREG_MCP_EMAIL_DEADLINE_RATE`
+  defaults to zero. It assigns treatment and then control like projection, with an independent
+  caller hash. Only treatment limits each async wait to the time left in the routed parent's
+  `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by default). Earlier attempts count toward it.
+  The walk keeps its candidates and synchronous timeouts. Submissions and polls already under
+  way finish normally. At zero time left, an accepted task goes straight to the usual pending
+  receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
+  on fresh calls.
 - On `/mcp/`, metered deferred async submissions and routed pending (`202`) calls carry
   `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
   `call_media` (instead of reporting the hold as `cost_usd`; nonzero already-incurred routed charges
@@ -546,8 +557,15 @@ Each tool declares its output schema (ChatGPT's connector review asks for it).
   which fills every absent key as `null` in `structuredContent`, and a strict client validating
   against `type: string` refuses the whole answer with -32602. FastMCP's own client is lenient, so the
   suite validates real `structuredContent` with `jsonschema` playing the strict client.
+- Only for `/mcp/`'s `call`, the opt-in `mcp_call_nulls=omit` arm drops optional top-level null
+  metadata from `structuredContent` after SDK validation. It keeps `body` last, including a JSON
+  null, and leaves nested values, text blocks, `isError` and the advertised schema unchanged.
 - A field whose payloads vary in shape is `Any`, not a union (`call.body`;
   `catalog_get.example_response`, an array for list-shaped providers).
+- Only team `call` opts into compact JSON text when `mcp_call_text=compact`. The registration
+  wrapper encodes the original dict once, with the receipt and hints before `body`. Control
+  and unenrolled callers keep the SDK's indented text. Both paths preserve the same
+  `structuredContent` padding and `projection` visibility. Direct Python calls return the dict.
 
 ## Responses are gzip-compressed at the origin
 

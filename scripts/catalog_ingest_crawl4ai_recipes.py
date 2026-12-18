@@ -62,6 +62,7 @@ CAPABILITY = {
     "facebook-page-posts": "facebook.user.posts",
     "facebook-post": "facebook.post.detail",
     "facebook-profile": "facebook.user.profile",
+    "capterra-reviews": "capterra.product.reviews",
     "g2-category": "g2.category.products",
     "g2-product": "g2.product.detail",
     "g2-reviews": "g2.product.reviews",
@@ -227,8 +228,10 @@ PRICE = {
 DEFAULT_PRICE = 0.15
 
 # Example inputs replaced where the recipe's own example trips the catalog's credential scan (a
-# Facebook pfbid post id reads like a token); the replacement is a public post of the same page.
-EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013"}
+# Facebook pfbid post id reads like a token; the replacement is a public post of the same page), or
+# where the routed contract the row serves takes a page URL and the recipe's example is a short id.
+EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013",
+           ("capterra-reviews", "product"): "https://www.capterra.com/p/152373/HubSpot-CRM/"}
 # A recipe whose `session` input is required cannot run on a call treg relays: the input is secret,
 # so it is never declared.
 NEEDS_LOGIN = "Needs the caller's own {} login, which treg does not send: every call answers 400 bad_input, free."
@@ -335,6 +338,18 @@ TEXT: dict[str, dict] = {
                    "rating and verified badge.",
         "input": {"profile": "the name after facebook.com/, a profile.php?id= number, or the URL"},
     },
+    "capterra-reviews": {
+        "summary": "List a software product's Capterra reviews with overall rating, ease of use, features, "
+                   "customer service and value for money, likelihood to recommend (0-10), pros, cons, reviewer "
+                   "role, industry, company size and date.",
+        "note": "Capterra shows only the day a review was written, so reviews from days next to each other can "
+                "come slightly out of order. Reviews written on G2's form are not listed.",
+        "input": {"product": "a Capterra product URL (https://www.capterra.com/p/152373/HubSpot-CRM/), its "
+                             "id/slug (152373/hubspot-crm) or the id alone",
+                  "order": "most_recent (newest first) or most_helpful",
+                  "limit": "at most 100",
+                  "cursor": "the previous answer's next_cursor, to read on"},
+    },
     "g2-category": {
         "summary": "List the software products G2 ranks in one category, with position, star rating, review "
                    "count, price range and logo.",
@@ -353,15 +368,15 @@ TEXT: dict[str, dict] = {
         "input": {"product": "the product's G2 slug (slack) or any G2 product URL"},
     },
     "g2-reviews": {
-        "summary": "List a software product's G2 reviews with star rating, title, full text, reviewer role, "
-                   "company size and date.",
-        "note": "The liked and disliked fields read 'Show More' instead of the reviewer's text; the full text "
-                "is in `text`. Returns at most 50 reviews, at most 40 with one star level.",
+        "summary": "List a software product's G2 reviews with star rating, title, full text, what the reviewer "
+                   "liked and disliked, reviewer role, industry, company size, date and last update.",
+        "note": "most_recent sorts by the date a review was first posted and leaves out old reviews G2 lists "
+                "first because they were edited lately, so fewer rows than the limit can come. Returns at most "
+                "50 reviews.",
         "input": {"product": "the product's G2 slug (hubspot-sales-hub) or a G2 product URL",
-                  "order": "sorts the first 10: most_recent, highest_rated, lowest_rated or most_helpful",
+                  "order": "most_recent (newest first), highest_rated, lowest_rated or most_helpful",
                   "stars": "1 to 5 keeps one star level (5 = 4.5 to 5 stars); all keeps every level",
-                  "limit": "at most 50; past the first 10, more come from other orders and star levels, "
-                           "repeats removed"},
+                  "limit": "at most 50"},
     },
     "g2-search": {
         "summary": "Search G2 for software products and service providers, in G2's order, with vendor, star "

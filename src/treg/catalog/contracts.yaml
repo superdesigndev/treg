@@ -419,6 +419,7 @@ contracts:
       count: {type: integer}
     miss: "results == []"
     question_miss: "choose(no_result_on_site(q, results), true, quoted_absent(q, results))"   # a site: question answered from other sites, or a quoted phrase no row mentions
+    question_miss_bound: true   # providers query the same search engine and can repeat the same off-target results
     row_filters:   # strict filters: a row off the question's site: leaves output
       q: {test: site, field: [url, link]}
     idempotent: true

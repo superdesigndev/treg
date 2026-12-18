@@ -722,7 +722,7 @@ not carry them: arms are fixed per unit for as long as a factor's config is unch
 search's arms are the call's.
 
 **Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
-catalog search and get answers and the [team MCP tool list](mcp-oauth.md#team-mcp-at-mcp).
+catalog search and get answers and the [team MCP tool list and call replies](mcp-oauth.md#team-mcp-at-mcp).
 A factor and its arms are named in code
 (`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
 (JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
@@ -738,14 +738,17 @@ binary CLI sends on every catalog page) is dealt. The router or MCP tool deals o
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
 one flat `exp_<factor>` property per applicable factor.
 
-On `/mcp/`, `tools/list` deals `mcp_call_desc` and `mcp_schema_titles` independently. The team
-discovery events and `_capture_mcp_event` carry the bearer's assignments, including control arms.
-These properties record assignment even if a host cached its tool list. CLI and `/mcp/v2/`
-discovery events omit both tool-list factors and retain their other experiment properties.
+On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independently.
+`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s `structuredContent`,
+preserving `body` even when null, while `mcp_call_text=compact` switches `call`'s text block to
+compact JSON. Team discovery events and `_capture_mcp_event` carry the bearer's assignments when
+enabled, including controls, even if a host cached its tool list. CLI and `/mcp/v2/` discovery
+events omit all four team-only factors.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
 It requires a bearer enrolled in either tool-list factor or the projection experiment, including
-controls. Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
+controls. Enrollment in `mcp_call_nulls` or `mcp_call_text` alone never triggers this event.
+Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
 `control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
 `call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
 `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT` (default 1; 100 turns sampling off) and carries no
@@ -762,7 +765,14 @@ text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`
 price on each of its `routes`, in every arm. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
 top-level field as null in control.
 
-Every event about one call names it `call_ref`.
+Events that identify a call use `call_ref`.
+
+`mcp_routed_deadline` measures non-replayed team `call` replies for the unqualified
+`treg.people.email.find` ID in the two `mcp_email_deadline_rate` groups (off at zero).
+It records `arm`, `endpoint_id`, `budget_s` (null in control), `elapsed_ms`, `status_code`,
+non-skipped `attempts`, `async_polls`, `route_outcome` and the router's nullable `hit`.
+`budget_exhausted` means a shortened wait returned pending, including a wait that began
+with no time left. The event omits call and task IDs, inputs and answers.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a

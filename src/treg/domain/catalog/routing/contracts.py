@@ -63,8 +63,8 @@ class Contract:
     # an answer is off target (a `site:` search whose rows are all on other sites).
     question_miss: str = ""
     # True = an answer `question_miss` rules out is kept like a weak hit and the walk asks at most
-    # MAX_WEAK_FALLBACKS more providers (every provider returns the same wall page). False = the
-    # walk goes on to the end, as a `site:` search needs (the next provider may hold the site).
+    # MAX_WEAK_FALLBACKS more providers. False = the walk goes on to the end, as for a search
+    # across different engines where the next one may hold the site.
     question_miss_bound: bool = False
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
