@@ -3543,7 +3543,8 @@ adapters:
       body.per_page: limit
     out: {people: data, count: "len(data)", next_cursor: meta.next_cursor}
     miss: "coalesce(data, []) == []"
-    row: {name: "join(first_name, last_name)", title: title, company: company_name, company_domain: "host(company_url)", location: "place(city, region_code, country_code)", profile_url: employee_linkedin}
+    # city/region_code/country_code are the company HQ; locality is the person's place.
+    row: {name: "join(first_name, last_name)", title: title, company: company_name, company_domain: "host(company_url)", location: "coalesce(null_if(locality, '', 'n/a', 'null', 'none'), place(city, region_code, country_code))", profile_url: employee_linkedin}
     paging: {cursor: body.cursor}
   quickenrich.companies.search:
     # Its industry list is closed and holds LinkedIn's current labels; a value outside it is a 422.
