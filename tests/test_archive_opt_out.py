@@ -680,6 +680,7 @@ async def test_a_provider_erasure_takes_every_teams_answers_of_that_provider_onl
         await archive.drain()
         assert len(store.objects) >= 2
 
+        monkeypatch.setattr(archive_erasure, "provider_async_rows", lambda provider: [])
         with pytest.raises(archive_erasure.ProviderStillStored):
             await archive_erasure.erase_provider("tikhub")
         monkeypatch.setattr(archive_erasure.archive, "storable",
@@ -696,8 +697,8 @@ async def test_a_provider_erasure_takes_every_teams_answers_of_that_provider_onl
         assert await worker._admin_erase_archive(
             argparse.Namespace(org=None, provider="tikhub", dry_run=True)) == 0
         counted = json.loads(capsys.readouterr().out)
-        assert counted == {"provider": "tikhub", "storable_rows": [], "keys": 2, "snapshots": 2,
-                           "bodies": 2}
+        assert counted == {"provider": "tikhub", "async_rows": [], "storable_rows": [], "keys": 2,
+                           "snapshots": 2, "bodies": 2}
 
         assert await worker._admin_erase_archive(
             argparse.Namespace(org=None, provider="tikhub", dry_run=False)) == 0
@@ -710,3 +711,17 @@ async def test_a_provider_erasure_takes_every_teams_answers_of_that_provider_onl
     finally:
         await archive.drain()
         bootstrap.configure_archive_object_store(None)
+
+
+async def test_a_provider_erasure_refuses_a_provider_with_async_jobs(clients: AsyncClient, monkeypatch):
+    """A finished job's terminal answer is stored whatever the cache policy, so forbidding the
+    cache cannot make the provider's erasure safe."""
+    from treg.domain.catalog import store as catalog_store
+
+    rows = [e for e in catalog_store.load().by_id.values() if e.get("async")]
+    provider = rows[0]["provider"]
+    monkeypatch.setattr(archive_erasure.archive, "storable", lambda entry: False)
+    assert rows[0]["id"] in archive_erasure.provider_async_rows(provider)
+    with pytest.raises(archive_erasure.ProviderHasAsyncJobs, match="async jobs"):
+        await archive_erasure.erase_provider(provider)
+    assert rows[0]["id"] in (await archive_erasure.count_provider(provider))["async_rows"]

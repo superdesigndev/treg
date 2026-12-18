@@ -59,6 +59,11 @@ class ProviderStillStored(ValueError):
     """A row of the provider still lets the archive keep answers: forbid it in the catalog first."""
 
 
+class ProviderHasAsyncJobs(ValueError):
+    """The provider has async rows: their terminal answers are stored as settlement evidence
+    whatever the cache policy (`archive.store_terminal_response`), so this erasure cannot cover it."""
+
+
 async def _bounded(db) -> None:
     """Cap every statement of this transaction. A pass is a few indexed statements over one key
     batch; one that runs longer is cancelled and the job fails loud, rather than holding a
@@ -263,16 +268,30 @@ def provider_storable_rows(provider: str) -> list[str]:
                   if e.get("provider") == provider and archive.storable(e))
 
 
+def provider_async_rows(provider: str) -> list[str]:
+    """The provider's endpoint ids that start an async job (an `async` descriptor). Each finished
+    job's terminal answer is stored under `treg://asynctasks/<call_id>` independent of the cache
+    policy, so forbidding the cache does not stop that provider's answers being recorded."""
+    return sorted(e["id"] for e in catalog_store.load().by_id.values()
+                  if e.get("provider") == provider and e.get("async"))
+
+
 async def erase_provider(provider: str, *, session_factory=session_maker,
                          progress: Progress | None = None) -> dict:
     """Erase every stored answer of one provider, for every team and scope: objects first, then
     the keys with their snapshots and request shapes, in the same bounded passes as `erase_org`.
 
-    Refuses (`ProviderStillStored`) while any of the provider's catalog rows is storable: with all
+    Refuses (`ProviderHasAsyncJobs`) for a provider with async rows, whose terminal answers are
+    stored whatever the policy. Refuses (`ProviderStillStored`) while any of the provider's catalog
+    rows is storable: with all
     of them forbidden no answer bytes are recorded meanwhile, so there is nothing to coordinate
     with. A metered call may still record a hash-only key under a forbidden policy; a later run
     removes it. Marks (`ArchiveKeyOrg`) stay: a forbidden question is never stored again, so they
     price nothing."""
+    if jobs := provider_async_rows(provider):
+        raise ProviderHasAsyncJobs(
+            f"{provider} has async jobs ({', '.join(jobs[:3])}{', ...' if len(jobs) > 3 else ''}) "
+            "whose terminal answers are still stored; this command does not cover it")
     if still := provider_storable_rows(provider):
         raise ProviderStillStored(
             f"{provider} still lets the archive keep answers ({', '.join(still[:3])}"
@@ -287,7 +306,8 @@ async def erase_provider(provider: str, *, session_factory=session_maker,
 
 async def count_provider(provider: str, *, session_factory=session_maker) -> dict:
     """Preview what `erase_provider` would remove; reads only."""
-    result: dict = {"provider": provider, "storable_rows": provider_storable_rows(provider)}
+    result: dict = {"provider": provider, "async_rows": provider_async_rows(provider),
+                    "storable_rows": provider_storable_rows(provider)}
     result["keys"], result["snapshots"], result["bodies"] = await _count_passes(
         provider, provider_archive_key_ids, session_factory)
     return result

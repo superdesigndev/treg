@@ -292,6 +292,8 @@ the bodies only they point at, in the same objects-then-rows passes. It needs no
 because it refuses while any catalog row of the provider is still storable
 (`provider_storable_rows`): once every row is `cache: forbidden`, no answer bytes of the provider
 are recorded meanwhile. A metered call can still leave a hash-only key, which a later run removes.
+It also refuses a provider with any async row (`provider_async_rows`): a finished job's terminal
+answer is stored as settlement evidence whatever the cache policy, so this command does not cover it.
 Marks stay, since a forbidden question is never priced as a repeat again. `--dry-run`
 (`count_provider`) lists the storable rows and counts keys, snapshots and bodies.
 

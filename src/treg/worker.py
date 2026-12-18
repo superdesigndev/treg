@@ -705,7 +705,7 @@ async def _admin_erase_provider_archive(args) -> int:
     try:
         async with bootstrap.archive_object_store():
             result = await archive_erasure.erase_provider(args.provider, progress=progress)
-    except archive_erasure.ProviderStillStored as exc:
+    except (archive_erasure.ProviderHasAsyncJobs, archive_erasure.ProviderStillStored) as exc:
         print(json.dumps({"error": str(exc)}, sort_keys=True))
         return 1
     print(json.dumps(result, sort_keys=True))
