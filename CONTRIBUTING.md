@@ -60,7 +60,7 @@ require a frontend build, so CLI and background-worker development remains indep
 
 ## What to work on
 
-The roadmap lives at the end of [`README.md`](README.md) (MCP support, finer permission tiers,
+The roadmap lives at the end of [`README.md`](README.md) (finer permission tiers,
 key-management hardening). Bug reports and small fixes are welcome anytime; for a larger feature,
 open an issue first so we can agree on the approach before you invest in it.
 
