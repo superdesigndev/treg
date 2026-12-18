@@ -143,6 +143,7 @@ platforms:
   zillow: {label: "Zillow", category: "E-commerce", summary: "Homes, prices and listing facts from Zillow."}
   etsy: {label: "Etsy", category: "E-commerce", summary: "Products and shops from Etsy search."}
   shopify: {label: "Shopify stores", category: "E-commerce", summary: "The product catalog of any Shopify store."}
+  sellfy: {label: "Sellfy", category: "E-commerce", summary: "The license keys and storefront orders of your own Sellfy store."}
   steam: {label: "Steam", category: "E-commerce", summary: "Games, prices and reviews from the Steam store."}
   crunchbase: {label: "Crunchbase", category: "Enrichment", summary: "Company profiles from Crunchbase."}
   indeed: {label: "Indeed", category: "Community", summary: "Job search results from Indeed."}
