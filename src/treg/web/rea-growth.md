@@ -239,7 +239,7 @@ Checked again on 2026-10-29, for the page's evidence cards:
 
 | Step | Endpoint | Result | Cost |
 |---|---|---|---:|
-| Ads | `scrapecreators.x.v1-facebook-adlibrary-company-ads` × 3 pages | 90 most-seen of 711 active ads: the top 4 in Portuguese, 45 linking to `/pt-br/`, 72 on 2 captions | $0.006 |
+| Ads | `scrapecreators.v1-facebook-adlibrary-company-ads` × 3 pages | 90 most-seen of 711 active ads: the top 4 in Portuguese, 45 linking to `/pt-br/`, 72 on 2 captions | $0.006 |
 | Links | `dataforseo.web.backlinks.list`, filtered to `?via=` and to "Edit with" anchors from `*.lovable.app` | 918 domains with an affiliate code; 17,118 app domains with the badge | $0.052 |
 
 - **Limits:**

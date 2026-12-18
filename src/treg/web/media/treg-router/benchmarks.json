@@ -2333,7 +2333,7 @@
               "w": 5.8
             },
             {
-              "e": "hunter.x.discover-companies",
+              "e": "hunter.discover-companies",
               "v": "hunter",
               "s": 85.3,
               "c": 0.0,
@@ -2839,7 +2839,7 @@
               "w": 1.1
             },
             {
-              "e": "hunter.x.discover-companies",
+              "e": "hunter.discover-companies",
               "v": "hunter",
               "s": 86.9,
               "c": 0.0022,

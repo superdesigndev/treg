@@ -96,7 +96,7 @@ Every step saves dated rows (date, brand, channel, what, link, views) so steps 9
 
 ### 2 · Paid ads — ~$0.15
 - **Meta, every ad, both seasons.** pageId from
-  `scrapecreators.x.v1-facebook-adlibrary-search-companies` {"query":BRAND}. Then page
+  `scrapecreators.v1-facebook-adlibrary-search-companies` {"query":BRAND}. Then page
   `anyapi.facebook.company_ads` {pageId, country, status ALL, startDate, endDate, sortBy recent}
   with a `jq` query that returns only id, start day and end day per ad plus nextCursor, until
   nextCursor is empty. Check the row count against the library total. Take ad copy and format
@@ -114,7 +114,7 @@ Every step saves dated rows (date, brand, channel, what, link, views) so steps 9
   results save to files), for: BRAND + each HOLIDAY_TERM, "tiktok shop", "deal", "code",
   "gifted", "partner", "haul", and one search per product name. 10+ searches a brand, page 2
   (cursor 30) on the main ones. Also `tikhub.x.instagram-v2-fetch-user-tagged-posts`,
-  `scrapecreators.x.v1-instagram-search-hashtag`, `treg.youtube.search.videos`.
+  `scrapecreators.v1-instagram-search-hashtag`, `treg.youtube.search.videos`.
 - **Clean.** Keep the report's country (`region`), drop the brand's own accounts, dedupe by
   video id, keep posts inside the window.
 - **Label each post** from the raw item: paid (`is_paid_partnership`,

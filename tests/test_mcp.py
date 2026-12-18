@@ -2108,7 +2108,7 @@ async def test_search_breaks_ties_on_what_treg_has_MEASURED(clients):
     ranked, _, truncated = cs.rank_band("ad library", cat, 8)
     assert not truncated, "24 matches sit well inside the band"
     ids = [ep["id"] for ep, _ in ranked]
-    good, broken = "scrapecreators.x.v1-tiktok-ad-library-search", "tikhub.x.tiktok-ads-search-ads"
+    good, broken = "scrapecreators.v1-tiktok-ad-library-search", "tikhub.x.tiktok-ads-search-ads"
     assert {good, broken} <= set(ids), "both are in the band before any evidence is applied"
 
     stats = {good: {"samples": 16, "ok_rate": 1.0},

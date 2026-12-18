@@ -18,7 +18,7 @@ from treg.domain.catalog import store as catalog_store
 from treg.domain.hub.manifest import ManifestError, _validate_uses
 from treg.infra import org_endpoint_quota
 
-ALIAS = "scrapecreators.v1-facebook-group"
+ALIAS = "scrapecreators.x.v1-facebook-group"
 
 
 def test_a_lookup_finds_the_row_by_either_id_and_iteration_lists_it_once():
