@@ -178,6 +178,30 @@ h1 { font: 500 86px/1.08 Geist, Inter, sans-serif; letter-spacing: -.061em; }
 .prize .cup { width: 100px; height: 100px; }
 .strip { display: flex; gap: 24px; }
 .wiring { z-index: -1; }
+.compare h1 { font-size: 76px; line-height: 1.08; }
+.compare .pixel { display: block; font-size: 1.16em; margin-top: 5px; color: #118453; }
+.measures { display: flex; gap: 20px; align-items: center; margin-top: 34px;
+  font-size: 32px; letter-spacing: -.035em; color: #434741; }
+.measures i { width: 7px; height: 7px; background: #118453; }
+.compare .display::before { inset: -55px -60px; }
+.compare .cup { width: 100px; height: 100px; }
+.bracket { margin-top: -6px; }
+.flags { display: flex; gap: 16px; }
+.flag {
+  position: relative; display: grid; place-items: center; width: 144px; height: 168px;
+  border-radius: 23px; border: 2px solid #8bc4a2; color: #08673e;
+  font: 400 132px/1 TregPixel;
+  background: linear-gradient(#19312542 2px, #fff9 2px) center / 100% 3px no-repeat,
+    linear-gradient(#edfff3, #c7eed5 49.5%, #e6fff0 50%, #bae7ca);
+  box-shadow: inset 0 0 0 3px #ffffff99, 0 3px white, 0 8px #b6e0c7, 0 9px #80bb94, 0 20px 26px -15px #15281b40;
+  text-shadow: 0 3px #fffa;
+}
+.flag::before, .flag::after { content: ""; position: absolute; top: calc(50% - 10px); width: 6px; height: 20px;
+  border-radius: 2px; background: linear-gradient(#66a782, #ddf4df 44%, #67ac81);
+  box-shadow: 0 0 0 1px #142a1630; }
+.flag::before { left: -3px; }
+.flag::after { right: -3px; }
+.sparkles { position: absolute; top: 0; }
 """
 
 
@@ -201,6 +225,9 @@ def _bench(card: dict) -> str:
 
     month = bp.month()
     kind = card["kind"]
+    if kind in ("home", "compare"):
+        stats = stat(len(bp.vendors()), "vendors") + stat(len(bp.BOARDS), "data API tests")
+        path = card["path"]
     if kind == "home":
         copy = ('<h1 data-fit>Same questions.<br>Every vendor.<br>'
                 'Every answer <span class="pixel">checked.</span></h1>')
@@ -210,8 +237,20 @@ def _bench(card: dict) -> str:
             <path d="M148 0v20q0 12-12 12H46q-12 0-12 12v28M164 0v31q0 12-12 12h-14q-12 0-12 12v17
                      M196 0v20q0 12 12 12h90q12 0 12 12v28M180 0v31q0 12 12 12h14q12 0 12 12v17"/>
           </svg><div class="strip">{strip}</div>"""
-        stats = stat(len(bp.vendors()), "vendors") + stat(len(bp.BOARDS), "data API tests")
-        path = "/benchmark"
+    elif kind == "compare":
+        copy = ('<h1 data-fit>Compare data APIs<span class="pixel">head to head.</span></h1>'
+                '<div class="measures">Quality<i></i>Cost<i></i>Speed</div>')
+        side = f"""{cup()}
+          <svg class="sparkles" width="272" height="100" fill="#118453" shape-rendering="crispEdges">
+            <path id="spark" d="M0 -16h6v10h5v4h8v6h-8v4H6v10H0V8h-5V4h-8v-6h8v-4h5Z" transform="translate(51 48)"/>
+            <use href="#spark" transform="translate(247 48) scale(-.65 .65)"/>
+            <path fill="#7dc69c" d="M7 74h8v8H7zm237-58h10v10h-10z"/>
+          </svg>
+          <svg class="wiring bracket" width="304" height="42" fill="none" stroke="#8fb5a0" stroke-width="2">
+            <path d="M152 0v18M72 42V30q0-12 12-12h136q12 0 12 12v12"/>
+            <path fill="#118453" stroke="none" d="M148 14h8v8h-8z"/>
+          </svg>
+          <div class="flags"><span class="flag">V</span><span class="flag">S</span></div>"""
     else:
         badge = card["badge"]
         b, row = badge.board, badge.row
@@ -318,7 +357,8 @@ def _benchmark_cards() -> list[dict]:
     from treg import benchmark_pages as bp
     leaders = list(dict.fromkeys(bp.best_rows(bp.board(slug))[0].vendor for slug in bp.BOARDS))
     cards = [{"path": "/benchmark", "layout": "bench", "kind": "home", "leaders": leaders[:4]},
-             {"path": "/benchmark/compare", "layout": "score"}]
+             {"path": "/benchmark/compare", "layout": "bench", "kind": "compare"},
+             {"path": "/benchmark/compare/share.jpg", "layout": "score"}]
     for slug in bp.BOARDS:
         for i, b in enumerate(bp.boards(slug)):
             path = f"/benchmark/{slug}" + (f"/{b.input_slug}" if i else "")
@@ -344,6 +384,10 @@ GROUPS = {
 def out_file(path: str) -> Path:
     if path == "/":
         return WEB / "media" / "og.png"
+    if path == "/benchmark/compare/share.jpg":
+        from treg import benchmark_compare as bc
+
+        return bc.PARTS
     return OUT / ((path.strip("/") or "index") + ".jpg")
 
 
@@ -411,13 +455,11 @@ def render(cards: list[dict]) -> None:
         for job in jobs:
             if "parts" in job:
                 from PIL import Image, PngImagePlugin
-                from treg import benchmark_compare as bc
 
                 info = PngImagePlugin.PngInfo()
                 info.add_text("boxes", Path(job["parts"] + ".json").read_text())
                 with Image.open(job["parts"]) as parts:
-                    parts.save(bc.PARTS, pnginfo=info, optimize=True)
-                Path(job["out"]).write_bytes(bc.share_image(*bc.default_pair(), "quality"))
+                    parts.save(job["out"], pnginfo=info, optimize=True)
 
 
 def main() -> None:

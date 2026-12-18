@@ -278,9 +278,11 @@ result with its 100-question grid). It runs for one page
 `test_every_comparison_shares_its_own_image` fails for a comparison with no card.
 
 Run `scripts/og_images.py --group benchmark` after a benchmark refresh. Each alternate input has its
-own card under the test slug. The `score` template also builds `comparison-parts.png` with positions
-stored inside the PNG. The hosted `/benchmark/compare/share.jpg` route combines those vendor and
-score tiles for the linked pair and metric, using the same round and scoring as the HTML.
+own card under the test slug. The bare `/benchmark/compare` URL shares a vendor-neutral card while
+the live scoreboard opens on the default pair. Regenerate that card alone with
+`scripts/og_images.py /benchmark/compare`. The separate `/benchmark/compare/share.jpg` target builds
+`comparison-parts.png` with tile positions stored inside the PNG. The hosted route combines those
+tiles for the linked pair and metric, using the same round and scoring as the HTML.
 
 ## Agent pages - `/agents/<agent>` and `/agents`
 

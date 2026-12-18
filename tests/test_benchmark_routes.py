@@ -522,6 +522,22 @@ async def test_each_board_input_and_vendor_has_a_dedicated_image():
         assert (await _get(f"/media/og/benchmark/vendors/{vendor}.jpg")).status_code == 200
 
 
+async def test_compare_overview_shares_a_neutral_card_without_changing_the_default_scoreboard():
+    base = get_settings().public_url.rstrip("/")
+    left, right = bc.default_pair()
+    overview = (await _get(bc.PATH)).text
+    pair = (await _get(bc.href(left, right, "quality"))).text
+    image = f"{base}/media/og/benchmark/compare.jpg"
+    assert f'property="og:url" content="{base}{bc.PATH}"' in overview
+    assert f'property="og:image" content="{image}"' in overview
+    assert f'name="twitter:image" content="{image}"' in overview
+    assert 'property="og:title" content="Compare data APIs head to head | treg benchmark"' in overview
+    assert f'property="og:image" content="{base}{bc.PATH}/share.jpg?left={left}&amp;right={right}' in pair
+    assert overview.split("<body", 1)[1] == pair.split("<body", 1)[1]
+    with Image.open(io.BytesIO((await _get(image)).content)) as jpg:
+        assert jpg.format == "JPEG" and jpg.size == (1200, 630)
+
+
 async def test_compare_renders_and_shares_the_requested_pair_and_metric():
     images = set()
     for metric in bc.METRICS:

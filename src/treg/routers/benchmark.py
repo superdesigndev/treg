@@ -1164,11 +1164,14 @@ def _need_hosted() -> None:
 def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
     base = _base()
     if kind == "compare":
-        score = bc.score(a, b, c)
+        score = bc.score(a, b, c) if a else bc.score(*bc.default_pair(), "quality")
         ld = [_crumbs([("treg", "/"), ("Benchmark", "/benchmark"), ("Compare vendors", bc.PATH)])]
-        query = bc.href(a, b, c)
+        query = bc.href(a, b, c) if a else bc.PATH
         desc = f"Compare quality, cost and speed on the same inputs in treg’s {bp.month()} benchmark."
-        if b:
+        if not a:
+            title = "Compare data APIs head to head | treg benchmark"
+            image = ""
+        elif b:
             title = f"{bc.vendors()[a]} vs {bc.vendors()[b]} · {c.title()} | treg"
             desc = f"{score.verdict}. {desc}"
             image = query.replace("?", "/share.jpg?") + "&v=" + bp.version()
@@ -1242,6 +1245,8 @@ def _comparison_params(left: str, right: str, metric: str, *, allow_picker: bool
 @router.get("/benchmark/compare", include_in_schema=False)
 async def benchmark_compare(request: Request, left: str = "", right: str = "", metric: str = "quality"):
     _need_hosted()
+    if not left and not right and "metric" not in request.query_params:
+        return _respond(_render("compare"), request)
     return _respond(_render("compare", *_comparison_params(left, right, metric, allow_picker=True)), request)
 
 
