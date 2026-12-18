@@ -390,6 +390,17 @@ async def private_archive_key_ids(db: AsyncSession, org_id: int, *, limit: int |
     return [int(r[0]) for r in rows]
 
 
+async def provider_archive_key_ids(db: AsyncSession, provider: str, *, limit: int | None = None,
+                                   after: int = 0) -> list[int]:
+    """Every archive key recorded for one provider's endpoints, whatever its scope or team.
+    Ascending by id from `after`, so a bounded pass is resumable and a count still moves forward."""
+    rows = await db.execute(
+        select(ArchiveKey.id)
+        .where(ArchiveKey.provider == provider, ArchiveKey.id > after)
+        .order_by(ArchiveKey.id).limit(limit or sys.maxsize))
+    return [int(r[0]) for r in rows]
+
+
 async def archive_mark_hashes(db: AsyncSession, org_id: int, *, limit: int,
                               after: str = "") -> list[str]:
     """The question hashes the team's `ArchiveKeyOrg` marks name, ascending from `after`: one

@@ -30,12 +30,13 @@ from collections.abc import Callable
 
 from sqlalchemy import select, text
 
-from .. import archive_bodies
+from .. import archive, archive_bodies
+from ..domain.catalog import store as catalog_store
 from ..domain.feedback import comparisons
 from ..domain.governance.teams import (
     archive_bodies_only_under, archive_mark_count, archive_mark_hashes, archive_snapshots_under,
-    erase_archive_keys, erase_archive_rows, private_archive_key_ids, sole_public_archive_key_ids,
-    still_sole_public,
+    erase_archive_keys, erase_archive_rows, private_archive_key_ids, provider_archive_key_ids,
+    sole_public_archive_key_ids, still_sole_public,
 )
 from ..infra.db import session_maker
 from ..models import Org
@@ -52,6 +53,10 @@ Progress = Callable[[dict], None]
 
 class NotOptedOut(ValueError):
     """The team is still in the archive: opt it out first, so nothing is recorded meanwhile."""
+
+
+class ProviderStillStored(ValueError):
+    """A row of the provider still lets the archive keep answers: forbid it in the catalog first."""
 
 
 async def _bounded(db) -> None:
@@ -122,7 +127,7 @@ async def erase_org(org_id: int, *, include_sole_public: bool = False,
     return result
 
 
-async def _erase_passes(org_id: int, find, erase, session_factory,
+async def _erase_passes(owner: int | str, find, erase, session_factory,
                         progress: Progress | None = None) -> tuple[int, int]:
     """Run `find` -> objects -> `erase` passes until `find` returns nothing -> (keys, objects)."""
     keys = objects = 0
@@ -130,7 +135,7 @@ async def _erase_passes(org_id: int, find, erase, session_factory,
     while True:
         async with session_factory() as db:
             await _bounded(db)
-            key_ids = await find(db, org_id, limit=_KEY_BATCH, after=after)
+            key_ids = await find(db, owner, limit=_KEY_BATCH, after=after)
             orphans = await archive_bodies_only_under(db, key_ids) if key_ids else set()
         if not key_ids:
             return keys, objects
@@ -144,7 +149,8 @@ async def _erase_passes(org_id: int, find, erase, session_factory,
             await db.commit()
         after = key_ids[-1]
         if progress:
-            progress({"phase": "private", "keys": keys, "objects": objects})
+            progress({"phase": "private" if isinstance(owner, int) else "provider",
+                      "keys": keys, "objects": objects})
 
 
 async def _sole_public_candidates(org_id: int, session_factory) -> list[int]:
@@ -233,14 +239,14 @@ async def count_org(org_id: int, *, include_sole_public: bool = False,
     return result
 
 
-async def _count_passes(org_id: int, find, session_factory) -> tuple[int, int, int]:
+async def _count_passes(owner: int | str, find, session_factory) -> tuple[int, int, int]:
     keys = snapshots = 0
     hashes: set[str] = set()
     after = 0
     while True:
         async with session_factory() as db:
             await _bounded(db)
-            key_ids = await find(db, org_id, limit=_KEY_BATCH, after=after)
+            key_ids = await find(db, owner, limit=_KEY_BATCH, after=after)
             per_hash = await archive_snapshots_under(db, key_ids)
         if not key_ids:
             return keys, snapshots, len(hashes)
@@ -248,3 +254,40 @@ async def _count_passes(org_id: int, find, session_factory) -> tuple[int, int, i
         snapshots += sum(per_hash.values())
         hashes.update(per_hash)
         after = key_ids[-1]
+
+
+def provider_storable_rows(provider: str) -> list[str]:
+    """The provider's endpoint ids whose answers the archive may still keep. Empty means nothing of
+    the provider is recorded any more, which is what makes erasing it without a team opt-out safe."""
+    return sorted(e["id"] for e in catalog_store.load().by_id.values()
+                  if e.get("provider") == provider and archive.storable(e))
+
+
+async def erase_provider(provider: str, *, session_factory=session_maker,
+                         progress: Progress | None = None) -> dict:
+    """Erase every stored answer of one provider, for every team and scope: objects first, then
+    the keys with their snapshots and request shapes, in the same bounded passes as `erase_org`.
+
+    Refuses (`ProviderStillStored`) while any of the provider's catalog rows is storable: with all
+    of them forbidden no answer bytes are recorded meanwhile, so there is nothing to coordinate
+    with. A metered call may still record a hash-only key under a forbidden policy; a later run
+    removes it. Marks (`ArchiveKeyOrg`) stay: a forbidden question is never stored again, so they
+    price nothing."""
+    if still := provider_storable_rows(provider):
+        raise ProviderStillStored(
+            f"{provider} still lets the archive keep answers ({', '.join(still[:3])}"
+            f"{', ...' if len(still) > 3 else ''}); set cache: forbidden first")
+    result: dict = {"provider": provider}
+    result["keys"], result["objects"] = await _erase_passes(
+        provider, provider_archive_key_ids, erase_archive_keys,
+        session_factory, progress)
+    _log.info("archive erasure for provider %s: %s", provider, result)
+    return result
+
+
+async def count_provider(provider: str, *, session_factory=session_maker) -> dict:
+    """Preview what `erase_provider` would remove; reads only."""
+    result: dict = {"provider": provider, "storable_rows": provider_storable_rows(provider)}
+    result["keys"], result["snapshots"], result["bodies"] = await _count_passes(
+        provider, provider_archive_key_ids, session_factory)
+    return result

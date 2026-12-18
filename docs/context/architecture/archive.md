@@ -283,6 +283,18 @@ upload only after one `head` confirms the object still exists. Accepted race (do
 module): another team records identical bytes between the orphan judgment and the delete; its
 snapshot then reads as "bytes not on file", which every reader treats as a miss.
 
+### Erasing one provider's answers
+
+`treg-worker admin erase-archive --provider <service>` (`archive_erasure.erase_provider`) removes
+every key recorded for one provider's endpoints (`teams.provider_archive_key_ids`, by
+`ArchiveKey.provider`), every team's and every scope's, with their snapshots, request shapes and
+the bodies only they point at, in the same objects-then-rows passes. It needs no team opt-out,
+because it refuses while any catalog row of the provider is still storable
+(`provider_storable_rows`): once every row is `cache: forbidden`, no answer bytes of the provider
+are recorded meanwhile. A metered call can still leave a hash-only key, which a later run removes.
+Marks stay, since a forbidden question is never priced as a repeat again. `--dry-run`
+(`count_provider`) lists the storable rows and counts keys, snapshots and bodies.
+
 ### Erasing specific call data
 
 An erasure request about specific calls (a person asking that their data go, or a team that looked

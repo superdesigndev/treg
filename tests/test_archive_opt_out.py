@@ -6,6 +6,8 @@ Runs in the sqlite suite and in CI's serial Postgres job like test_archive.py.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -650,3 +652,61 @@ async def test_erasure_moves_endpoint_totals_in_endpoint_order(monkeypatch):
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert order == ["aa.order", "mm.order", "zz.order"]
+
+
+# ---------------------------------------------------------------------------------------------
+# Erasing one provider's answers, every team's, once the catalog forbids keeping them
+
+
+async def test_a_provider_erasure_takes_every_teams_answers_of_that_provider_only(
+        clients: AsyncClient, own_key_serve, monkeypatch, capsys):
+    import argparse
+    from treg import worker
+
+    store = MemoryObjectStore()
+    bootstrap.configure_archive_object_store(store)
+    monkeypatch.setattr(archive.get_settings(), "archive_body_write", "both")
+    try:
+        org_id = await _org_id(clients)
+        await _record_own_answer(org_id, b'{"own": 1}')
+        await archive._store(
+            method="GET", endpoint_id=EP, provider="tikhub", url="https://api.tikhub.io/x?aweme_id=9",
+            caller_body=b"", headers={}, status_code=200, media_type="application/json",
+            body=b'{"public": 1}')
+        await archive._store(
+            method="GET", endpoint_id="hunter.people.email.find", provider="hunter",
+            url="https://api.hunter.io/v2/email-finder?domain=example.com", caller_body=b"",
+            headers={}, status_code=200, media_type="application/json", body=b'{"other": 1}')
+        await archive.drain()
+        assert len(store.objects) >= 2
+
+        with pytest.raises(archive_erasure.ProviderStillStored):
+            await archive_erasure.erase_provider("tikhub")
+        monkeypatch.setattr(archive_erasure.archive, "storable",
+                            lambda entry: (entry or {}).get("provider") != "tikhub")
+
+        monkeypatch.setattr(worker, "_need_server", lambda: None)
+        import contextlib
+
+        @contextlib.asynccontextmanager
+        async def configured_store():
+            yield                                           # the memory store above stays in place
+
+        monkeypatch.setattr(bootstrap, "archive_object_store", configured_store)
+        assert await worker._admin_erase_archive(
+            argparse.Namespace(org=None, provider="tikhub", dry_run=True)) == 0
+        counted = json.loads(capsys.readouterr().out)
+        assert counted == {"provider": "tikhub", "storable_rows": [], "keys": 2, "snapshots": 2,
+                           "bodies": 2}
+
+        assert await worker._admin_erase_archive(
+            argparse.Namespace(org=None, provider="tikhub", dry_run=False)) == 0
+        result = json.loads(capsys.readouterr().out)
+        assert result == {"provider": "tikhub", "keys": 2, "objects": 2}
+        keys, _ = await _rows()
+        assert [k.provider for k in keys] == ["hunter"]
+        import hashlib
+        assert set(store.objects) <= {hashlib.sha256(b'{"other": 1}').hexdigest()}
+    finally:
+        await archive.drain()
+        bootstrap.configure_archive_object_store(None)

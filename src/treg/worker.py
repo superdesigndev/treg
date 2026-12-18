@@ -34,6 +34,7 @@
     treg-worker admin rotate-fernet [--dry-run]            # re-encrypt Fernet payloads under the first key
     treg-worker admin erase-archive --org <id> --dry-run   # count what that would remove; delete nothing
     treg-worker admin erase-archive --org <id> --include-sole-public  # also public answers only that team paid for
+    treg-worker admin erase-archive --provider <service> [--dry-run]  # every team's stored answers of one provider
     treg-worker enterprise reconcile [--org <id>]          # repair missed Directory Sync removals
     treg-worker enterprise cleanup [--org <id>]            # remove WorkOS setup after paid SSO ends
     treg-worker enterprise purge-audit [--days 400]        # delete expired SSO audit evidence
@@ -664,6 +665,8 @@ async def _admin_erase_archive(args) -> int:
     from .infra.db import verify_db
 
     await verify_db()
+    if getattr(args, "provider", None):
+        return await _admin_erase_provider_archive(args)
     sole_public = getattr(args, "include_sole_public", False)
     if getattr(args, "dry_run", False):
         print(json.dumps(await archive_erasure.count_org(args.org, include_sole_public=sole_public),
@@ -677,6 +680,32 @@ async def _admin_erase_archive(args) -> int:
             result = await archive_erasure.erase_org(args.org, include_sole_public=sole_public,
                                                      progress=progress)
     except archive_erasure.NotOptedOut as exc:
+        print(json.dumps({"error": str(exc)}, sort_keys=True))
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+async def _admin_erase_provider_archive(args) -> int:
+    """Erase every team's stored answers of one provider (archive_erasure.erase_provider). Refuses
+    while a row of the provider is still storable; `--dry-run` counts and touches nothing."""
+    from . import bootstrap
+    from .application import archive_erasure
+
+    if getattr(args, "include_sole_public", False):
+        print(json.dumps({"error": "--include-sole-public is for --org; --provider takes every "
+                                   "team's answers already"}, sort_keys=True))
+        return 2
+    if args.dry_run:
+        print(json.dumps(await archive_erasure.count_provider(args.provider), sort_keys=True))
+        return 0
+    def progress(totals: dict) -> None:
+        print(json.dumps({"progress": totals}, sort_keys=True), file=sys.stderr, flush=True)
+
+    try:
+        async with bootstrap.archive_object_store():
+            result = await archive_erasure.erase_provider(args.provider, progress=progress)
+    except archive_erasure.ProviderStillStored as exc:
         print(json.dumps({"error": str(exc)}, sort_keys=True))
         return 1
     print(json.dumps(result, sort_keys=True))
@@ -1207,7 +1236,11 @@ def main(argv: list[str] | None = None) -> int:
     clicks = adminsub.add_parser("purge-ad-clicks", help="delete email-to-click stash rows past 90 days")
     clicks.set_defaults(fn=_admin_purge_ad_clicks)
     erase = adminsub.add_parser("erase-archive", help="erase what an opted-out team stored in the archive")
-    erase.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    erase_whose = erase.add_mutually_exclusive_group(required=True)
+    erase_whose.add_argument("--org", type=_positive_int, help="the team's org id")
+    erase_whose.add_argument("--provider", metavar="SERVICE",
+                             help="every team's stored answers of one provider, once all its "
+                                  "catalog rows say cache: forbidden; no opt-out needed")
     erase.add_argument("--dry-run", action="store_true",
                        help="count the keys, snapshots, bodies and marks that would go; delete nothing")
     erase.add_argument("--include-sole-public", action="store_true",
