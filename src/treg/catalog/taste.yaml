@@ -14,18 +14,12 @@ proposed_capabilities:
   web.design.extract.status: "Check a design extraction's progress and read its result"
   web.design.adherence: "Check how well a web page follows a reference brand"
   web.design.adherence.status: "Check a brand adherence check's progress and read its verdict"
-  companies.brand.guidelines.extract: "Extract a brand's design system from its brand guidelines PDF"
-  companies.brand.photography.extract: "Describe a brand's photography style from sample photos"
-  companies.brand.asset.extract: "Extract the design of one marketing image: layout, colors, type"
 proposed_people_data:
   web.design.search: false
   web.design.extract: true
   web.design.extract.status: true
   web.design.adherence: true
   web.design.adherence.status: true
-  companies.brand.guidelines.extract: true
-  companies.brand.photography.extract: true
-  companies.brand.asset.extract: true
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://api.tastelabs.com/v2/account', checked: '2026-12-18', confidence: documented}
   error: {when: {path: response.error.code, op: present}}
@@ -89,73 +83,6 @@ endpoints:
       body: {url: "https://linear.app", sections: ["colors"]}
     price: {value: '20', currency: credit, per: 1, unit: call, note: "a failed extraction is refunded"}
     docs_url: https://docs.tastelabs.com/concepts/website
-
-  - id: taste.companies.brand.guidelines.extract
-    added: '2026-12-18'
-    capability: companies.brand.guidelines.extract
-    platform: companies
-    domain: extract
-    scope: any_account
-    method: POST
-    path: /v2/extract/brand-kit
-    body_allowlist: true
-    async: *extraction_async
-    name: "Extract a brand's design system from its guidelines PDF"
-    summary: "Read a brand guidelines PDF and return its design system: logos, colors, typography, photography, graphics and usage rules, with hosted asset files."
-    note: "A job: poll taste.web.design.extract.status with the returned id. The PDF is downloaded after the call returns; a URL that gives no PDF fails the job, refunded."
-    input:
-      bodyType: form
-      body:
-        url: {type: string, required: true, format: url, note: "an https URL of the PDF", example: "https://www.nasa.gov/wp-content/uploads/2015/01/nasa_graphics_manual_nhb_1430-2_jan_1976.pdf"}
-    test_request:
-      bodyType: form
-      body: {url: "https://www.nasa.gov/wp-content/uploads/2015/01/nasa_graphics_manual_nhb_1430-2_jan_1976.pdf"}
-    price: {value: '20', currency: credit, per: 1, unit: call, note: "a failed extraction is refunded"}
-    docs_url: https://docs.tastelabs.com/concepts/brand-kit
-
-  - id: taste.companies.brand.photography.extract
-    added: '2026-12-18'
-    capability: companies.brand.photography.extract
-    platform: companies
-    domain: extract
-    scope: any_account
-    method: POST
-    path: /v2/extract/photography
-    body_allowlist: true
-    async: *extraction_async
-    name: "Describe a brand's photography style"
-    summary: "Read 1 to 12 photos of one brand and return its photography profile: subjects, lighting, color treatment, composition and mood."
-    note: "A job: poll taste.web.design.extract.status with the returned id."
-    input:
-      body:
-        photos: {type: array, items: {type: object}, required: true, minItems: 1, maxItems: 12, note: "each {url} (https) or {image_b64} (PNG, JPEG or WebP). A photo the service cannot download counts as missing; with none left the job fails, refunded", example: [{url: "https://images.unsplash.com/photo-1501594907352-04cda38ebc29?w=960"}]}
-    test_request:
-      body: {photos: [{url: "https://images.unsplash.com/photo-1501594907352-04cda38ebc29?w=960"}]}
-    price: {value: '20', currency: credit, per: 1, unit: call, note: "a failed extraction is refunded"}
-    docs_url: https://docs.tastelabs.com/concepts/photography-profile
-
-  - id: taste.companies.brand.asset.extract
-    added: '2026-12-18'
-    capability: companies.brand.asset.extract
-    platform: companies
-    domain: extract
-    scope: any_account
-    method: POST
-    path: /v2/extract/brand-asset
-    body_allowlist: true
-    async: *extraction_async
-    name: "Extract the design of one marketing image"
-    summary: "Read one marketing piece (an ad, a poster, a social post) and return its medium, layout, colors, typography and graphic elements."
-    note: "A job: poll taste.web.design.extract.status with the returned id."
-    input:
-      bodyType: form
-      body:
-        url: {type: string, required: true, format: url, note: "an https URL of a PNG, JPEG or WebP image", example: "https://tastelabs.com/media/cases/taste-x-brainbase.jpg"}
-    test_request:
-      bodyType: form
-      body: {url: "https://tastelabs.com/media/cases/taste-x-brainbase.jpg"}
-    price: {value: '20', currency: credit, per: 1, unit: call, note: "a failed extraction is refunded"}
-    docs_url: https://docs.tastelabs.com/concepts/brand-asset-extraction
 
   - id: taste.web.design.extract.status
     added: '2026-12-18'
