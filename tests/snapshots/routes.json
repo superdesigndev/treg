@@ -3247,6 +3247,31 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "admin_create_promo_campaign",
+    "path": "/admin/promo-campaigns"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PATCH"
+    ],
+    "name": "admin_change_promo_campaign",
+    "path": "/admin/promo-campaigns/{code}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_promo_campaigns",
+    "path": "/admin/promo-campaigns"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],

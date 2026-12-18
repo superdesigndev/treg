@@ -342,7 +342,7 @@ the provider.
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable`, `trial_allowance_unavailable` | A spend limit that applies to the call could not be read (the database pool timed out, a statement was cancelled, any other error): fail-closed, so no hold and no upstream request, and `Retry-After` jittered like `money_admission_timeout`. treg's own capacity, not the caller's limit: recorded `refused_by=capacity`, never `cap`, and logged once per call as `limit_check_unavailable check=<name> org_id=<id> cause=<db_busy|statement_timeout|error>`. A holdless $0 call is admitted instead (`limit_check_unavailable_admitted`). Not stored under `Idempotency-Key`. |
 | 499 `client_disconnected` | The caller closed its connection before treg read the request body; nothing held, nothing sent upstream. The answer reaches no one; it is logged as the caller-side `caller_disconnected` class, never as a 500. The same holds on the keyless payment road, before any payment is opened. A caller that hangs up while its body is already streaming to the provider is not this refusal. |
 | 429 `member_spend_cap_reached` | The caller's own daily spend limit on treg's keys is reached ([money](../architecture/money.md)); refused before it is sent, not charged. `detail` carries `spent_today_micro`, `daily_spend_cap_micro`, `resets_at` (the next 00:00 UTC) and `retry_after_s`, with `Retry-After` the same. `member_spend_cap_unavailable` (503) when the limit cannot be checked. |
-| 402 `free_credit_excludes_video` | The endpoint's platform is `purchased_credit_only` (no platform sets it today) and the team's purchased credit, less its open purchased-only holds, cannot cover the reserve; free credit (promotional, referral, bonus, earned) never pays for it. Refused before any upstream request, nothing held; `detail` carries `purchased_balance_micro`, `balance_micro`, `estimated_cost_micro`, `topup_url`. A routed job stops on it. |
+| 402 `free_credit_excludes_video` | The endpoint's platform is `purchased_credit_only` (no platform sets it today) and the team's purchased credit, less its open purchased-only holds, cannot cover the reserve; free credit (promotional, referral, bonus, earned) never pays for it, nor `campaign` credit unless its promo campaign allows video. Refused before any upstream request, nothing held; `detail` carries `purchased_balance_micro`, `balance_micro`, `estimated_cost_micro`, `topup_url`. A routed job stops on it. |
 | 403 `funds_required`, `own_key_required` | An installed policy extension's `call_admission` point refused treg's money for this call ([policy extensions](../architecture/policy-extensions.md)); refused before any hold or provider request, never naming the rule. `funds_required` (a team that never bought credit) names `topup_url` and the own-key alternative, `own_key_required` only the own-key alternative. Not charged; `refused_by=policy`; MCP strips the top-up link. |
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
 | 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
@@ -604,12 +604,15 @@ authenticated identity.
 (`referrer_user_id == caller.id`), never filtered afterwards, and pinned by a test. `privacy.html`
 discloses this.
 
-**`/?ref=CODE` and `/?dub_id=CLICK` are the query strings the landing route serves.** `GET /`
-otherwise treats any query string as the SPA's. A `ref` and/or `dub_id`, alone or with only `utm_*`
+**`/?ref=CODE`, `/?promo=CODE` and `/?dub_id=CLICK` are the query strings the landing route
+serves.** `GET /` otherwise treats any query string as the SPA's. A `ref`, `promo` and/or `dub_id`, alone or with only `utm_*`
 tags and the tracking-only parameters in `web._SHARE_LINK_PARAMS` (Dub's `via`, ad-click ids),
 counts as parameterless. The code is parked in `treg_ref` (httponly, lax, 30 days), revalidated
 on read because a cookie is attacker-supplied and reaches a query; an affiliate's Dub click id is
 parked in `treg_dub` the same way ([affiliates](../architecture/affiliates.md)).
+A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
+signed-out visitor sees a bar offering its amount to new accounts, and every team-creation door
+drops the cookie once it has read it ([promo campaigns](../architecture/money.md#promo-campaigns)).
 A terminal signup can name an affiliate partner instead: `POST /orgs` and `POST /onboard/team` take an
 optional `ref` body field, a Dub partner's link key only (allowlisted; ignored when it is a treg
 friend-referral code or Dub is off), and `/login?cli=…&ref=CODE` parks it in its own `treg_partner`

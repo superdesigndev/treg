@@ -78,6 +78,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
 
     # Referral page journeys use API; authenticated affiliate administration stays in ADMIN.
     "application/referrals.py": {API, ADMIN}, "application/signup.py": {API},
+    # Staff create, change and list promo campaigns; the landing page reads one on the caller's session.
+    "application/promo_campaigns.py": {ADMIN},
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},

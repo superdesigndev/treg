@@ -19,7 +19,9 @@ from ..domain import money as ledger
 from ..domain import referrals
 from ..domain.governance.teams import make_org_membership, slugify, reserved_reason
 from ..domain.identity.access import email_domain, is_blocked_email, is_machine_email, norm_email
-from ..domain.identity.promotions import claim_signup_promo, promo_inbox, signup_promo_email
+from ..domain.identity.promotions import (
+    claim_signup_promo, open_campaign, promo_inbox, signup_promo_email, take_campaign_spot,
+)
 from ..infra import dub
 from ..infra.db import session_maker
 from ..models import AdClickStash, Membership, Org, User
@@ -167,28 +169,41 @@ async def grant_signup_promo_on_proof(user_id: int) -> None:
             await _grant_signup_promo(db, org, user_id=user_id, conversion=False)
 
 
-async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conversion: bool = True) -> None:
+async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conversion: bool = True,
+                              promo_code: str = "") -> None:
     """Queue team attribution and grant at most once to its verified creator.
 
     The user claim, money block, balance and ledger entry share one transaction. A
     failed grant rolls the claim back too; the already-created team remains usable.
     Unverified and legacy accounts get no automatic credit. Ads remain per-team and
     independent of eligibility. Demo teams never receive real funding or conversions.
+
+    `promo_code` (the `/?promo=` link) changes only what the claim pays: a spot of a live campaign
+    pays the campaign's amount as `campaign` credit in place of the gift; with no spot to take, the
+    gift is paid as usual. The spot is taken in the same transaction, after the claim succeeded, so
+    a refused or failed claim never uses one.
     """
     if org is None or org.id is None or org.demo:
         return
     org_id = org.id
     amount = get_settings().promo_grant_micro
     try:
-        claimed = amount > 0 and await _policy_grants(db, org_id, user_id) and await claim_signup_promo(db, user_id)
+        pays = amount > 0 or (bool(promo_code) and await open_campaign(db, promo_code) is not None)
+        claimed = pays and await _policy_grants(db, org_id, user_id) and await claim_signup_promo(db, user_id)
         try:
             if conversion:
                 await adsconv.queue(db, org, adsconv.ACTION_SIGNUP)
         except Exception as exc:  # noqa: BLE001 - marketing cannot take away the signup benefit
             logging.getLogger("treg").warning("ad conversion queue failed for org %s: %s", org_id, exc)
         if claimed:
-            await ledger.grant(db, org_id, amount_micro=amount, once=False,
-                               meta={"source": "signup", "user_id": user_id})
+            spot = await take_campaign_spot(db, promo_code) if promo_code else None
+            if spot is not None:
+                await ledger.grant(db, org_id, amount_micro=spot.amount_micro, kind="campaign", once=False,
+                                   campaign_id=spot.id,
+                                   meta={"source": "campaign", "user_id": user_id, "campaign_id": spot.id})
+            elif amount > 0:
+                await ledger.grant(db, org_id, amount_micro=amount, once=False,
+                                   meta={"source": "signup", "user_id": user_id})
         await db.commit()
     except Exception as exc:  # noqa: BLE001 - team creation already committed
         await db.rollback()
@@ -401,10 +416,11 @@ async def _partner_code(db: AsyncSession, code: str) -> str:
 
 async def create_org(
     *, user: User, name: str, ad_cookie: str, utm_cookie: str, referral_cookie: str,
-    affiliate_cookie: str = "", ref_code: str = "", client_country: str = "",
+    affiliate_cookie: str = "", ref_code: str = "", client_country: str = "", promo_cookie: str = "",
 ) -> dict:
     """`ref_code` is a Dub partner's code typed at a CLI or agent signup; a Dub link click
-    (`affiliate_cookie`) wins over it. The friend referral comes only from `referral_cookie`."""
+    (`affiliate_cookie`) wins over it. The friend referral comes only from `referral_cookie`.
+    `promo_cookie` is the promo campaign code from a `/?promo=` link."""
     async with session_maker() as db:
         # Previously registered identities may still hold tokens, so check this door too.
         if blocked_email(user.email, "create_org"):
@@ -450,7 +466,7 @@ async def create_org(
             "role": "owner",
             "token": token,
         }
-        await _grant_signup_promo(db, org, user_id=user.id)
+        await _grant_signup_promo(db, org, user_id=user.id, promo_code=promo_cookie)
         if not affiliate:
             await _redeem_referral(db, referral_cookie, user, org)
         return response

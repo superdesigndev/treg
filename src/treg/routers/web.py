@@ -28,6 +28,7 @@ from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
 from ..config import PUBLIC_HOST_ALIASES, get_settings
 from ..application import agent_payments
+from ..application import promo_campaigns
 from ..application import signup as signup_use_cases
 from ..infra.db import get_session
 from ..models import User
@@ -36,8 +37,9 @@ from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platfor
                       _provider_display, catalog_platform,
                       _platforms_payload)
 from ..domain.identity.access import user_from_session
+from ..domain.identity.promotions import campaign_code
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
-from .signup_cookies import _remember_affiliate_click, _remember_referral
+from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral
 
 
 def _dashboard_index() -> Path:
@@ -3353,7 +3355,29 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
     return resume
 
 
-_SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+def _usd_label(micro: int) -> str:
+    cents = round(micro / 10_000)
+    return f"${cents // 100}" if cents % 100 == 0 else f"${cents // 100}.{cents % 100:02d}"
+
+
+def _promo_banner(html: str, amount_micro: int) -> str:
+    """A bar pinned to the bottom of the viewport saying what a promo link gives. Both landing arms pin
+    their navigation to the top, so the bottom keeps it clear; its z-index sits above the page and
+    below the sign-in dialogs (100 and 120). Both arms define `openSignin`."""
+    label = _usd_label(amount_micro)
+    bar = ('<style>body{padding-bottom:72px}</style>'
+           '<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
+           'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
+           'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
+           'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
+           f'<span>New treg accounts made through this link get <b>{label} in free credit</b>.</span>'
+           '<button type="button" onclick="openSignin()" style="border:0;border-radius:999px;padding:6px 14px;'
+           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Create account</button>'
+           '</div>')
+    return re.sub(r"(</body>)", lambda m: bar + m.group(1), html, count=1)
+
+
+_SHARE_LINK_PARAMS = frozenset({"ref", "promo", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
 _HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
 _HOME_FLAG = "home-v2"  # the PostHog experiment's flag; its variants are the keys above
 _HOME_COOKIE = "treg_home"
@@ -3399,6 +3423,7 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     controls on the landing page.
     """
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
+    promo = campaign_code(request.query_params.get("promo", ""))
     dub_click = bool(request.query_params.get("dub_id"))
     # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
     # appends utm_* to the ref, and Dub's partner redirect appends `via` (the partner's link key)
@@ -3408,7 +3433,7 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
     query = [k for k in request.query_params.keys() if k != "home"]
-    if not query or ((ref or dub_click) and ref_only) or sso_result:
+    if not query or ((ref or promo or dub_click) and ref_only) or sso_result:
         # Before any database read: the session holds no connection while PostHog is asked.
         arm, bootstrap = await _home_arm(request)
         page = _WEB_DIR / _HOME_PAGES[arm]
@@ -3426,6 +3451,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:
             html = re.sub(r"<!--signed-out-->.*?<!--/signed-out-->", "", html, flags=re.S)
+        elif promo and (offer := await promo_campaigns.landing_offer(db, promo)) is not None:
+            html = _promo_banner(html, offer)
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
@@ -3440,6 +3467,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
                             secure=_is_https(request))
         if ref:
             _remember_referral(resp, request, ref)
+        if promo:
+            _remember_promo(resp, request, promo)
         _remember_affiliate_click(resp, request)
         return resp
     return await dashboard(request, treg_session, db)
