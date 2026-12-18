@@ -73,37 +73,61 @@ def _inputs(inputs: list) -> str:
     return named[0] if len(named) == 1 else ", ".join(named[:-1]) + " and " + named[-1]
 
 
-def route_note(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
-               hops: list | tuple = (), inputs: list | tuple = ()) -> str:
-    """What a catalog entry says `:<variant>` gets. For Pro: what it gets on `capability` and when to
-    use it, for the inputs its rules cover (`inputs`, each rule's `input_type`, None where a rule
-    covers no whole type; a rule always names a segment), with the check those rules run
-    (`verifies`, `max_hops` as `hops`) said only as far as all of them run it. Other inputs run
-    the default route, unchecked."""
-    tail = f"Without :{variant} the call runs {NAMES[DEFAULT_ROUTE]}, the default" + (
-        ", tuned for price." if DEFAULT_ROUTE == "flash" else ".")
-    if variant != "pro":
-        return f"{_FLASH} {tail}"
-    cap = capability or ""
-    (checked_gets, plain_gets), (checked_use, plain_use) = _PRO_GETS.get(cap, _PRO_GENERAL)
-    check = _pro_check(cap, list(verifies), list(hops))
+_ANSWERS = {"email": "addresses", "number": "numbers", "answer": "answers"}
+
+
+def _pro_parts(capability: str, verifies: list, hops: list, inputs: list) -> tuple[str, str]:
+    """Pro on `capability`: (the one-line offer, the details a caller about to use it needs)."""
+    (checked_gets, plain_gets), (checked_use, plain_use) = _PRO_GETS.get(capability, _PRO_GENERAL)
+    check = _pro_check(capability, verifies, hops)
     # "verified" only where every rule drops what the check rejects; `true` checks and returns anyway.
     full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
     gets, use = (checked_gets, checked_use) if full else (plain_gets, plain_use)
-    scope = (f" for {_inputs(list(inputs))} inputs" if inputs and None not in inputs
+    if full:
+        answers = _ANSWERS[_ANSWER.get(capability, "answer")]
+        gets += (f" (only {answers} the check calls valid)" if verifies[0] == "strict"
+                 else f" (only {answers} that match the person's name)")
+    scope = (f" for {_inputs(inputs)} inputs" if inputs and None not in inputs
              else " on the inputs its rules cover")
-    how = check or _ORDER.get(cap, _ORDER_GENERAL)
+    note = f"{NAMES['pro']}: {gets}{scope}. {use}"
+    how = check or _ORDER.get(capability, _ORDER_GENERAL)
     others = f" Other inputs run {NAMES[DEFAULT_ROUTE]}" + (", unchecked." if check else ".")
     price = " The check and any further find are billed at their own price." if check else ""
-    return f"{NAMES[variant]}: {gets}{scope}. {how}{others} {use}{price} {tail}"
+    return note, f"{how}{others}{price}"
 
 
-def route_hint(endpoint_id: str, variant: str, note: str, *, mcp: bool = False) -> str:
-    """What a catalog entry's hints say about `<endpoint_id>:<variant>`: its `note`, and where the
-    answer names the order that ran (over MCP the receipt, not a header)."""
+def _tail(variant: str) -> str:
+    return f"Without :{variant} the call runs {NAMES[DEFAULT_ROUTE]}, the default" + (
+        ", tuned for price." if DEFAULT_ROUTE == "flash" else ".")
+
+
+def route_note(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
+               hops: list | tuple = (), inputs: list | tuple = ()) -> str:
+    """The one line a catalog entry offers `:<variant>` with (`call_<variant>_note`). For Pro: what
+    it gets on `capability`, for the inputs its rules cover (`inputs`, each rule's `input_type`, None
+    where a rule covers no whole type), and when to use it. "Verified" only where every rule
+    (`verifies`) drops what the check rejects. The details are `route_details`."""
+    if variant != "pro":
+        return _FLASH
+    return _pro_parts(capability or "", list(verifies), list(hops), list(inputs))[0]
+
+
+def route_details(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
+                  hops: list | tuple = (), inputs: list | tuple = ()) -> str:
+    """What a caller about to use `:<variant>` needs beside its note: how its rules get the answer
+    (the check, `max_hops` as `hops`, said only as far as every rule runs it; else the order), that
+    other inputs run the default, what is billed, and what a call with no suffix runs."""
+    if variant != "pro":
+        return _tail(variant)
+    return f"{_pro_parts(capability or '', list(verifies), list(hops), list(inputs))[1]} {_tail(variant)}"
+
+
+def route_hint(endpoint_id: str, variant: str, note: str, details: str, *, mcp: bool = False) -> str:
+    """What a catalog entry's hints say about `<endpoint_id>:<variant>`: its note, its details, and
+    where the answer names the order that ran (over MCP the receipt, not a header)."""
     names = ("The receipt's route_variant names the order that ran." if mcp
              else "X-Treg-Route-Variant names the order that ran.")
-    return f'"{endpoint_id}:{variant}" runs {note} {names}'
+    return f'"{endpoint_id}:{variant}" runs {note} {details} {names}'
 
 
 def unknown(rest: str) -> str:

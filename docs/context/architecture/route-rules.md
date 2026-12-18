@@ -158,14 +158,15 @@ publishes with `variant` set, in the same set and version as the default rules.
   a `note` and a hint, the MCP `catalog_get` the hint (naming the receipt's
   `route_variant`), and `treg catalog get` a verbatim `call_<variant>` line with
   `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default). The
-  Pro `note` (`route_rules.offer_note`, `call_variant.route_note`) says what the capability's users
-  ask for (`_PRO_GETS`: "a verified work email", "the person's own number") and when to use it, for
-  the input types its pro rules cover whole ("for linkedin_url and domain + full_name inputs"; "on
-  the inputs its rules cover" when a rule is narrower), then the check those rules run, read from
-  their `verify` and `max_hops`. "Verified" and "the person's own number" are said only when every
-  pro rule drops what the check rejects (`strict`, `name`), with what happens when the check cannot
-  run; `verify: true` checks and still returns an invalid answer, so it reads as checked. Otherwise the plain wording ("the work email most likely to be right") and the
-  provider order. It ends saying other inputs run the default route, unchecked. The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
+  Pro `note` (`route_rules.offer_text`, `call_variant.route_note`) is one line: what the
+  capability's users ask for (`_PRO_GETS`: "a verified work email (only addresses the check calls
+  valid)", "the person's own number") for the input types its pro rules cover whole ("on the inputs
+  its rules cover" when a rule is narrower), and when to use it. "Verified" only when every pro rule
+  drops what the check rejects (`strict`, `name`); `verify: true` checks and still returns an
+  invalid answer, so it reads as "most likely to be right". The hints add `route_details`: the check
+  those rules run (from `verify` and `max_hops`, with what happens when it cannot run) or the
+  provider order, that other inputs run the default route unchecked, billing, and what a call with
+  no suffix runs. The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
   offer to `:flash`; it does not by itself make a call with no suffix run the `pro` rules. The
   `call_template` itself stays the default call. Off, unread or disabled rules offer nothing.
 

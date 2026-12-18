@@ -201,12 +201,20 @@ def _covered_inputs(rules) -> list:
     return [t if (t := dict(r.match).get("input_type")) in whole else None for r in rules]
 
 
-def offer_note(capability: str, variant: str) -> str:
-    """What a catalog entry says `:<variant>` gets on `capability`, from its published rules."""
+
+
+
+
+
+
+def offer_text(capability: str, variant: str) -> tuple[str, str]:
+    """What a catalog entry says `:<variant>` gets on `capability` (note, details), from its
+    published rules."""
     rules = variant_rules(capability, variant)
-    return call_variant.route_note(variant, capability, verifies=[r.verify for r in rules],
-                                   hops=[r.max_hops for r in rules],
-                                   inputs=_covered_inputs(rules))
+    facts = {"verifies": [r.verify for r in rules], "hops": [r.max_hops for r in rules],
+             "inputs": _covered_inputs(rules)}
+    return (call_variant.route_note(variant, capability, **facts),
+            call_variant.route_details(variant, capability, **facts))
 
 
 def offered(capability: str) -> tuple[str, ...]:

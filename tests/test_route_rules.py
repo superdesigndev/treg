@@ -1054,7 +1054,7 @@ async def test_a_routed_entry_offers_pro_only_where_a_pro_rule_exists(clients, e
     pro_hints = [h for h in entry["hints"] if "Treg Router Pro" in h]
     if pro_rule:
         assert offered == {"pro": {"call_template": catalog_store.call_template(
-            catalog_store.load().by_id[ROUTED], "pro"), "note": reader_app.offer_note("people.email.find", "pro")}}
+            catalog_store.load().by_id[ROUTED], "pro"), "note": reader_app.offer_text("people.email.find", "pro")[0]}}
         assert len(pro_hints) == 1 and f'"{ROUTED}:pro"' in pro_hints[0]
     else:
         assert offered is None and pro_hints == []
@@ -1091,7 +1091,8 @@ async def test_with_pro_the_default_the_catalog_offers_flash_instead(clients, en
     lines = {line.split(":", 1)[0]: line for line in text.splitlines() if line.startswith("call")}
     assert set(lines) == {"call", "call_flash", "call_flash_note"}, text
     assert lines["call_flash"].startswith(f"call_flash: treg call {ROUTED}:flash ") and "\\" not in lines["call_flash"]
-    assert "Treg Router Pro, the default" in lines["call_flash_note"]
+    assert lines["call_flash_note"].startswith('call_flash_note: "Treg Router Flash: the cheaper, faster order')
+    assert "Without :flash the call runs Treg Router Pro, the default." in hint
     async with paired_mcp_session() as client:
         for path in ("/mcp/", "/mcp/v2/"):
             out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},
@@ -1104,13 +1105,15 @@ async def test_with_pro_the_default_the_catalog_offers_flash_instead(clients, en
     ([{"verify": "strict", "match": {"input_type": "linkedin_url"}},
       {"id": "q2", "verify": "strict", "match": {"input_type": "domain+full_name"}},
       {"id": "q3", "verify": "strict", "match": {"input_type": "domain+full_name", "company_country": "AU"}}],
-     ["Treg Router Pro: a verified work email for linkedin_url and domain + full_name inputs.",
+     ["Treg Router Pro: a verified work email (only addresses the check calls valid) for linkedin_url and "
+      "domain + full_name inputs.",
       "only one the check calls valid is returned", "If the check cannot run, the email comes back",
       "Other inputs run Treg Router Flash, unchecked.",
       "verified or deliverable emails", "billed at their own price"], ["On some", "rules cover"]),
     # a rule narrower than its input type: no whole type is claimed
     ([{"verify": "strict", "match": {"input_type": "linkedin_url", "company_country": "AU"}}],
-     ["a verified work email on the inputs its rules cover.", "Other inputs run Treg Router Flash, unchecked."],
+     ["a verified work email (only addresses the check calls valid) on the inputs its rules cover.",
+      "Other inputs run Treg Router Flash, unchecked."],
      ["linkedin_url inputs"]),
     # only some check: nothing called verified
     ([{"verify": "strict"}, {"id": "q2", "match": {"tld": "de"}}],
@@ -1125,33 +1128,44 @@ async def test_with_pro_the_default_the_catalog_offers_flash_instead(clients, en
             "Other inputs run Treg Router Flash."], ["verified", "checked", "billed", "unchecked"]),
 ])
 async def test_the_pro_note_says_what_its_rules_do(clients, enrichment_on, published, rules, says, never):
-    """The note names what the user asks for only as far as the pro rules deliver it: verified only
-    when every one checks, for the inputs they cover, with the rest said to run Flash."""
+    """The note is one line naming what the user asks for only as far as the pro rules deliver it:
+    verified only when every one drops what the check rejects, for the inputs they cover. The hint
+    adds the details: the check, that other inputs run Flash, billing, the default."""
     pro = [_rule(id="q", order=["tomba"], variant="pro") | r for r in rules]
     await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), *pro]))
     entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
     note = entry["endpoint"]["route_variants"]["pro"]["note"]
-    assert note.endswith("Without :pro the call runs Treg Router Flash, the default, tuned for price."), note
-    for text in says:
-        assert text in note, (text, note)
-    for text in never:
-        assert text not in note, (text, note)
+    assert note.startswith("Treg Router Pro: ") and " Use it when " in note, note
+    for detail in ("Other inputs", "billed", "If the check", "Without :pro"):
+        assert detail not in note, (detail, note)
     [hint] = [h for h in entry["hints"] if "Treg Router Pro" in h]
-    assert hint.startswith(f'"{ROUTED}:pro" runs {note}'), hint
+    assert hint.startswith(f'"{ROUTED}:pro" runs {note} '), hint
+    assert "Without :pro the call runs Treg Router Flash, the default, tuned for price." in hint, hint
+    for text in says:
+        assert text in hint, (text, hint)
+    for text in never:
+        assert text not in hint, (text, hint)
 
 
 def test_the_pro_note_names_each_capability_s_ask():
-    phone = call_variant.route_note("pro", "people.phone.find", verifies=["name", "name"], hops=[8, 8],
-                                    inputs=["linkedin_url", "domain+full_name"])
-    assert phone.startswith("Treg Router Pro: the person's own number for linkedin_url and domain + full_name "
-                            "inputs. Each number is checked against the person's name, and one that does not "
-                            "match is skipped; treg keeps asking, up to 8 providers, until one does."), phone
-    assert "direct dials" in phone
-    search = call_variant.route_note("pro", "people.search", verifies=[None], hops=[5], inputs=["company_domain"])
-    assert search.startswith("Treg Router Pro: the right people first for company_domain inputs. Providers that "
-                             "return the most matching people") and "outreach" in search and "billed" not in search
+    phone = dict(verifies=["name", "name"], hops=[8, 8], inputs=["linkedin_url", "domain+full_name"])
+    assert call_variant.route_note("pro", "people.phone.find", **phone) == (
+        "Treg Router Pro: the person's own number (only numbers that match the person's name) for linkedin_url "
+        "and domain + full_name inputs. Use it when the user wants direct dials or mobile numbers they will "
+        "actually call.")
+    assert call_variant.route_details("pro", "people.phone.find", **phone).startswith(
+        "Each number is checked against the person's name, and one that does not match is skipped; treg keeps "
+        "asking, up to 8 providers, until one does.")
+    search = dict(verifies=[None], hops=[5], inputs=["company_domain"])
+    assert call_variant.route_note("pro", "people.search", **search) == (
+        "Treg Router Pro: the right people first for company_domain inputs. Use it when the list goes to "
+        "outreach and a wrong person costs more than the call.")
+    assert call_variant.route_details("pro", "people.search", **search).startswith(
+        "Providers that return the most matching people")
     other = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None], inputs=["domain"])
-    assert other.startswith("Treg Router Pro: the best answer for domain inputs. Providers"), other
+    assert other.startswith("Treg Router Pro: the best answer for domain inputs."), other
+
+
 
 async def test_a_flash_rule_without_a_pro_rule_offers_no_pro(clients, enrichment_on, published):
     """`:pro` with no pro rule runs the rules without a variant, as a call with no suffix does, so
