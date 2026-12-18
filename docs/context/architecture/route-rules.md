@@ -157,7 +157,11 @@ publishes with `variant` set, in the same set and version as the default rules.
   `GET /catalog/endpoints/<id>` adds `endpoint.route_variants.<variant>` with its `call_template`,
   a `note` and a hint, the MCP `catalog_get` the hint (naming the receipt's
   `route_variant`), and `treg catalog get` a verbatim `call_<variant>` line with
-  `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default). The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
+  `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default). The
+  Pro `note` (`route_rules.offer_note`, `call_variant.route_note`) says what the capability's users
+  ask for (`_PRO_GETS`: "a verified work email", "the person's own number") and when to use it, then
+  the check its pro rules run, read from their `verify` and `max_hops` and said only as far as every
+  rule runs it; with no check, that better-answering providers are asked first. The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
   offer to `:flash`; it does not by itself make a call with no suffix run the `pro` rules. The
   `call_template` itself stays the default call. Off, unread or disabled rules offer nothing.
 

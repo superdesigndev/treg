@@ -3418,8 +3418,9 @@ async def _catalog_get_impl(
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
         if raw_ep is not None and raw_ep.get("kind") == "routed" and raw_ep.get("capability"):
-            hints.extend(call_variant.route_hint(raw_ep["id"], v, mcp=True)
-                         for v in route_rules_app.offered(raw_ep["capability"]))
+            cap = raw_ep["capability"]
+            hints.extend(call_variant.route_hint(raw_ep["id"], v, route_rules_app.offer_note(cap, v), mcp=True)
+                         for v in route_rules_app.offered(cap))
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]

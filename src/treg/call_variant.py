@@ -20,13 +20,27 @@ _SEPARATOR = re.compile(r":|%3[Aa]")
 
 
 NAMES = {"pro": "Treg Router Pro", "flash": "Treg Router Flash"}
-# What each route variant does, beside the other one, on the inputs where they differ.
-_DOES = {"pro": ("the order published for the best answer on some inputs. It may ask more providers and "
-                 "check the answer, so it can cost more and take longer"),
-         "flash": ("the cheaper, faster order. On some inputs it asks fewer providers and skips the check "
-                   "Treg Router Pro runs, so it can cost less and find less")}
-_SHORT = {"pro": "more providers and checks on some inputs; can cost more and take longer",
-          "flash": "fewer providers and no check on some inputs; cheaper and faster, can find less"}
+# What `:pro` gets on a capability, in the words users ask with ("verified work emails", "direct
+# dials"), and when it is worth it; a capability not named reads the general line.
+_PRO_GETS = {
+    "people.email.find": ("a verified work email",
+                          "Use it when the user asks for verified or deliverable emails, or is about to send."),
+    "people.email.find.personal": ("a verified personal email",
+                                   "Use it when the user asks for verified or deliverable emails, or is about to send."),
+    "people.phone.find": ("the person's own number",
+                          "Use it when the user wants direct dials or mobile numbers they will actually call."),
+    "people.search": ("the right people first",
+                      "Use it when the list goes to outreach and a wrong person costs more than the call."),
+    "people.enrich": ("the most complete, correct profile",
+                      "Use it when the profile feeds outreach or a decision."),
+}
+_PRO_GENERAL = ("the best answer", "Use it when a wrong or missing answer costs more than the call.")
+_ORDER = {"people.search": "Providers that return the most matching people for queries like this are asked "
+                           "ahead of cheaper ones."}
+_ORDER_GENERAL = "Providers that answer best for this kind of input are asked first, ahead of cheaper ones."
+_ANSWER = {"people.email.find": "email", "people.email.find.personal": "email", "people.phone.find": "number"}
+_FLASH = ("Treg Router Flash: the cheaper, faster order. On some inputs it asks fewer providers and skips "
+          "the check Treg Router Pro runs, so it can cost less and find less.")
 
 
 def offered_routes() -> tuple[str, ...]:
@@ -34,19 +48,43 @@ def offered_routes() -> tuple[str, ...]:
     return tuple(v for v in ROUTE_VARIANTS if v != DEFAULT_ROUTE)
 
 
-def route_hint(endpoint_id: str, variant: str, *, mcp: bool = False) -> str:
-    """What a catalog entry says about `<endpoint_id>:<variant>` where the published rules make it
-    differ from the default call; over MCP the receipt, not a header, names the order that ran."""
-    return (f'"{endpoint_id}:{variant}" runs {NAMES[variant]}: {_DOES[variant]}. Other inputs, and '
-            f'"{endpoint_id}" with no suffix (or :{DEFAULT_ROUTE}), run {NAMES[DEFAULT_ROUTE]}, the default. '
-            + ("The receipt's route_variant names the order that ran." if mcp
-               else "X-Treg-Route-Variant names the order that ran."))
+def _pro_check(capability: str, verifies: list, hops: list) -> str | None:
+    """What the rules' `verify` does to the answer, said only as far as every rule does it."""
+    if not verifies or not any(verifies):
+        return None
+    if len(set(verifies)) > 1:
+        return "On some inputs the answer is checked before it comes back."
+    answer = _ANSWER.get(capability, "answer")
+    upto = f", up to {max(hops)} providers," if hops and None not in hops else ""
+    return {"strict": f"Each {answer} is checked before it comes back, and one the check calls invalid is "
+                      "never returned.",
+            "name": f"Each {answer} is checked against the person's name, and treg keeps asking{upto} until "
+                    "one matches.",
+            }.get(verifies[0], f"Each {answer} is checked, and the check's verdict comes back with it.")
 
 
-def route_note(variant: str) -> str:
-    """The one line `treg catalog get` prints beside `call_<variant>`."""
-    return (f"{NAMES[variant]}: {_SHORT[variant]}. Without :{variant} the call runs "
-            f"{NAMES[DEFAULT_ROUTE]}, the default")
+def route_note(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
+               hops: list | tuple = ()) -> str:
+    """What a catalog entry says `:<variant>` gets: for Pro, what it gets on `capability` and when to
+    use it, with the check its rules (`verifies`, `max_hops` as `hops`) run said as far as all of them
+    run it."""
+    tail = f"Without :{variant} the call runs {NAMES[DEFAULT_ROUTE]}, the default" + (
+        ", tuned for price." if DEFAULT_ROUTE == "flash" else ".")
+    if variant != "pro":
+        return f"{_FLASH} {tail}"
+    gets, use = _PRO_GETS.get(capability or "", _PRO_GENERAL)
+    check = _pro_check(capability or "", list(verifies), list(hops))
+    how = check or _ORDER.get(capability or "", _ORDER_GENERAL)
+    price = " The check and any further find are billed at their own price." if check else ""
+    return f"{NAMES[variant]}: {gets}. {how} {use}{price} {tail}"
+
+
+def route_hint(endpoint_id: str, variant: str, note: str, *, mcp: bool = False) -> str:
+    """What a catalog entry's hints say about `<endpoint_id>:<variant>`: its `note`, and where the
+    answer names the order that ran (over MCP the receipt, not a header)."""
+    names = ("The receipt's route_variant names the order that ran." if mcp
+             else "X-Treg-Route-Variant names the order that ran.")
+    return f'"{endpoint_id}:{variant}" runs {note} {names}'
 
 
 def unknown(rest: str) -> str:

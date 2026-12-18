@@ -172,20 +172,33 @@ def enabled() -> bool:
     return get_settings().route_rules_enabled
 
 
-def has_variant(capability: str, variant: str) -> bool:
-    """Whether the published set orders some `capability` calls that ask for `variant`; a call
-    asking for one with no rule runs the default rules. False when off or not read yet."""
+def variant_rules(capability: str, variant: str) -> tuple[route_rules.Rule, ...]:
+    """The published rules that order `capability` calls asking for `variant`; empty when rules are
+    off, not read yet or disabled."""
     settings = get_settings()
     if not settings.route_rules_enabled:
-        return False
+        return ()
     try:
         observed, snapshot = _reader.current(settings.route_rules_refresh_s)
     except Exception:  # a catalog view must not fail on rules
         log.warning("route rules unavailable", exc_info=True)
-        return False
+        return ()
     if not observed or snapshot is None or not snapshot.enabled:
-        return False
-    return any(r.capability == capability and r.variant == variant for r in snapshot.rules)
+        return ()
+    return tuple(r for r in snapshot.rules if r.capability == capability and r.variant == variant)
+
+
+def has_variant(capability: str, variant: str) -> bool:
+    """Whether the published set orders some `capability` calls that ask for `variant`; a call
+    asking for one with no rule runs the default rules. False when off or not read yet."""
+    return bool(variant_rules(capability, variant))
+
+
+def offer_note(capability: str, variant: str) -> str:
+    """What a catalog entry says `:<variant>` gets on `capability`, from its published rules."""
+    rules = variant_rules(capability, variant)
+    return call_variant.route_note(variant, capability, verifies=[r.verify for r in rules],
+                                   hops=[r.max_hops for r in rules])
 
 
 def offered(capability: str) -> tuple[str, ...]:

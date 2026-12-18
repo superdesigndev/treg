@@ -1054,7 +1054,7 @@ async def test_a_routed_entry_offers_pro_only_where_a_pro_rule_exists(clients, e
     pro_hints = [h for h in entry["hints"] if "Treg Router Pro" in h]
     if pro_rule:
         assert offered == {"pro": {"call_template": catalog_store.call_template(
-            catalog_store.load().by_id[ROUTED], "pro"), "note": call_variant.route_note("pro")}}
+            catalog_store.load().by_id[ROUTED], "pro"), "note": reader_app.offer_note("people.email.find", "pro")}}
         assert len(pro_hints) == 1 and f'"{ROUTED}:pro"' in pro_hints[0]
     else:
         assert offered is None and pro_hints == []
@@ -1098,6 +1098,44 @@ async def test_with_pro_the_default_the_catalog_offers_flash_instead(clients, en
                                    clients.headers["X-Treg-Token"], path=path)
             assert [h for h in out["hints"] if "Treg Router" in h][0].startswith(f'"{ROUTED}:flash"'), (path, out)
 
+
+@pytest.mark.parametrize("rules, says, never", [
+    # every pro rule checks strictly: the email is verified
+    ([{"verify": "strict"}, {"id": "q2", "verify": "strict", "match": {"tld": "de"}}],
+     ["a verified work email", "one the check calls invalid is never returned",
+      "verified or deliverable emails", "billed at their own price"], ["On some inputs"]),
+    # only some do: no promise for every email
+    ([{"verify": "strict"}, {"id": "q2", "match": {"tld": "de"}}],
+     ["On some inputs the answer is checked"], ["never returned"]),
+    # no check: the order is the reason
+    ([{}], ["answer best for this kind of input"], ["checked", "billed"]),
+])
+async def test_the_pro_note_says_what_its_rules_do(clients, enrichment_on, published, rules, says, never):
+    """The note names what the user asks for and says a check only as far as every pro rule runs it."""
+    pro = [_rule(id="q", order=["tomba"], variant="pro") | r for r in rules]
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), *pro]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    note = entry["endpoint"]["route_variants"]["pro"]["note"]
+    assert note.startswith("Treg Router Pro: a verified work email") and note.endswith(
+        "Without :pro the call runs Treg Router Flash, the default, tuned for price."), note
+    for text in says:
+        assert text in note, (text, note)
+    for text in never:
+        assert text not in note, (text, note)
+    [hint] = [h for h in entry["hints"] if "Treg Router Pro" in h]
+    assert hint.startswith(f'"{ROUTED}:pro" runs {note}'), hint
+
+
+def test_the_pro_note_names_each_capability_s_ask():
+    phone = call_variant.route_note("pro", "people.phone.find", verifies=["name", "name"], hops=[8, 8])
+    assert phone.startswith("Treg Router Pro: the person's own number. Each number is checked against the "
+                            "person's name, and treg keeps asking, up to 8 providers, until one matches."), phone
+    assert "direct dials" in phone
+    search = call_variant.route_note("pro", "people.search", verifies=[None], hops=[5])
+    assert search.startswith("Treg Router Pro: the right people first. Providers that return the most matching "
+                             "people") and "outreach" in search and "billed" not in search, search
+    other = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None])
+    assert other.startswith("Treg Router Pro: the best answer."), other
 
 async def test_a_flash_rule_without_a_pro_rule_offers_no_pro(clients, enrichment_on, published):
     """`:pro` with no pro rule runs the rules without a variant, as a call with no suffix does, so
