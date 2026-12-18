@@ -76,19 +76,37 @@ endpoints:
     path: /v1/advertisers
     name: "List or filter advertisers"
     summary: "List advertisers with spend and traffic tiers, plus growth signals such as ads added or removed"
-    note: "Scale tiers are coarse estimates, not exact figures. The OpenAPI lists additional growth, audience, and landing-page filters beyond the parameters below."
+    note: "Scale tiers are coarse estimates, not exact figures. name, domain and fb_page OR together: an advertiser matching any of them is returned, best match first."
     people_data: false
     input:
       queryParams:
         vertical: {type: array, items: {type: string}, required: false, note: "One or more vertical ids; repeat the key for an OR match", example: ["skincare"]}
         category: {type: string, required: false, note: "A single category id"}
+        geo: {type: string, required: false, note: "A primary geography"}
         countries: {type: string, required: false, note: "Comma-separated country codes, for example US,GB", example: "US"}
         name: {type: string, required: false, note: "Fuzzy advertiser-name lookup"}
         domain: {type: string, required: false, note: "Website domain or URL; fuzzy-matched to the root domain", example: "camelbak.com"}
+        fb_page: {type: string, required: false, note: "Facebook page URL or numeric page id; a vanity URL falls back to a fuzzy name match on its slug, and an unparseable value is a 400"}
+        min_ads: {type: integer, required: false, note: "Minimum active-ad count among analyzed ads; brands not yet analyzed drop out (min_active_ads keeps them)"}
         spend_tier: {type: string, required: false, enum: [D, C, B, A, A+], note: "Only advertisers whose spend grade is this size or bigger"}
         traffic_tier: {type: string, required: false, enum: [D, C, B, A, A+], note: "Only advertisers whose traffic grade is this size or bigger"}
+        spend_rank: {type: string, required: false, enum: [top_1, top_5, top_10, top_25], note: "Only advertisers ranked at least this high by estimated Meta spend among similar advertisers in their industry (US); top_5 keeps Top 1% and Top 5%. A rank, not a size"}
+        traffic_rank: {type: string, required: false, enum: [top_1, top_5, top_10, top_25], note: "Same as spend_rank, ranked by site traffic"}
         ad_velocity: {type: string, required: false, enum: [growing, declining], note: "Active ad count growing or declining over the last 60 days"}
+        media_focus: {type: string, required: false, note: "video and/or image, comma list: that media type is at least 60% of the advertiser's analyzed ads (5+ ads)", example: "video"}
+        funnel_focus: {type: string, required: false, note: "awareness, consideration and/or conversion, comma list: the advertiser's most common funnel stage across 5+ analyzed ads", example: "conversion"}
+        lp_type: {type: string, required: false, note: "Landing page type ids, comma list, as in upspring.ads.landing_page.list: the advertiser's main landing page type", example: "the_quiz_landing,the_listicle_page"}
         sells_to: {type: string, required: false, note: "businesses and/or consumers, comma list", example: "businesses"}
+        gender_skew: {type: string, required: false, note: "women, men and/or mixed, comma list, from the business profile's audience", example: "women"}
+        life_stage: {type: string, required: false, note: "Life stage ids, comma list, from the business profile's audience: students, young_adults, young_professionals, couples_engaged, new_parents, parents_young_kids, parents_teens, homeowners, renters, pet_owners, empty_nesters, retirees, caregivers, small_business_owners", example: "new_parents"}
+        min_active_ads: {type: integer, required: false, note: "Only advertisers running at least this many active ads now, including brands not yet analyzed. 20 is a good floor, 10 for small categories", example: 20}
+        first_seen_from: {type: string, required: false, note: "YYYY-MM: only brands first seen (first showing scale signals) in this month or later. first_seen updates monthly, about six weeks behind, and its history starts at 2026-07. Later than first_seen_to is a 400", example: "2026-09"}
+        first_seen_to: {type: string, required: false, note: "YYYY-MM: only brands first seen in this month or earlier", example: "2026-10"}
+        climbed_since: {type: string, required: false, note: "YYYY-MM: only brands whose website climbed the site popularity buckets in this month or later", example: "2026-10"}
+        ad_change_days: {type: integer, required: false, min: 7, max: 90, note: "Window in days for the active-ad change, default 30. Comparable ad history starts 2026-11-05: a window reaching back before then has no start point and growth.ad_change is null"}
+        ad_change_min: {type: integer, required: false, note: "Non-zero. Positive: added at least this many active ads over the window; negative: cut at least this many", example: 30}
+        ad_change_min_pct: {type: integer, required: false, note: "Non-zero. The same as a percentage of the start count: 100 is at least doubled, -50 fell by at least half", example: -50}
+        sort: {type: string, required: false, enum: [ad_change, ad_change_pct, first_seen, climb], note: "Growth order. ad_change, ad_change_pct: biggest growth first, or biggest fall first when the matching minimum is negative. first_seen: newest first. climb: newest climb first. Omit for the default order"}
         limit: {type: integer, required: false, default: 25, min: 1, max: 50, note: "Page size, clamped to [1, 50]", example: 1}
         cursor: {type: string, required: false, note: "Opaque token from meta.next_cursor; must be reused with the same filters"}
     test_request:
@@ -222,7 +240,7 @@ endpoints:
     path: /v1/ads
     name: "List, filter, or search ads"
     summary: "List or search live ads, or return a share-of-corpus breakdown when group_by is set"
-    note: "q (search) and group_by (distribution) cannot be combined. Default browse is shuffled unless order_by is set. Omit include=media on cheap calls. Scale and impression fields are estimates. The OpenAPI lists additional creative-dimension filters."
+    note: "q (search) and group_by (distribution) cannot be combined. Default browse is shuffled unless order_by is set. Omit include=media on cheap calls. Scale and impression fields are estimates."
     people_data: false
     input:
       queryParams:
@@ -231,8 +249,23 @@ endpoints:
         category: {type: string, required: false}
         advertiser_id: {type: array, items: {type: string}, required: false, note: "One or more advertiser ids"}
         countries: {type: string, required: false, note: "Comma-separated country codes, for example US,GB", example: "US"}
+        language: {type: string, required: false, note: "Comma-separated: de, en, es, fr, it, nl, pt. The voiceover's language when the ad has one, otherwise its copy's; ads with no detected language never match"}
         is_active: {type: string, required: false, enum: ["true", "false"]}
         recency_days: {type: integer, required: false}
+        has_product: {type: string, required: false, enum: ["true", "false"], note: "true: only ads whose landing page resolves to store data, so the detail's product block is non-null; false: only ads without it"}
+        min_impressions: {type: integer, required: false, min: 1, max: 5, note: "Floor on Meta's 1-5 delivery-strength indicator (strength.impressions); ads without one are excluded. With group_by, the distribution covers only these winners"}
+        media_type: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        hook_archetype: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        hook_polarity: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        funnel: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        persona: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        archetype: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        mechanism: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        positioning: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        offer_type: {type: array, items: {type: string}, required: false, note: "Equality filter on this ad dimension; repeat the key for an OR match"}
+        persuasion_technique: {type: array, items: {type: string}, required: false, note: "Tag filter (an ad can carry several values); repeat the key for an OR match. Value ids from upspring.ads.taxonomy.categories"}
+        claim_type: {type: array, items: {type: string}, required: false, note: "Tag filter (an ad can carry several values); repeat the key for an OR match. Value ids from upspring.ads.taxonomy.categories"}
+        evidence_type: {type: array, items: {type: string}, required: false, note: "Tag filter (an ad can carry several values); repeat the key for an OR match. Value ids from upspring.ads.taxonomy.categories"}
         group_by: {type: string, required: false, enum: [media_type, hook_archetype, hook_polarity, funnel, persona, archetype, mechanism, positioning, offer_type, persuasion_technique, claim_type, evidence_type], note: "Return a distribution instead of a list; cannot be combined with q"}
         order_by: {type: string, required: false, enum: [random, recent, best], default: random}
         limit: {type: integer, required: false, default: 25, min: 1, max: 100, note: "Page size, clamped to [1, 100], or [1, 50] with include=descriptors", example: 1}
@@ -299,6 +332,9 @@ endpoints:
       queryParams:
         advertiser_id: {type: string, required: false}
         vertical: {type: string, required: false, example: "skincare"}
+        page_type: {type: string, required: false, note: "One page type id, for example the_pdp_classic"}
+        active: {type: string, required: false, enum: ["true", all], default: "true", note: "true: pages with at least one active ad; all: also pages with none"}
+        sort: {type: string, required: false, enum: [rank, share, recent], default: rank, note: "rank: strongest pages first; share: by share of the brand's active ads; recent: most recently captured first"}
         q: {type: string, required: false, note: "Free text up to 100 characters; names, domains, titles, and page types"}
         category: {type: string, required: false}
         countries: {type: string, required: false, example: "US"}
@@ -324,6 +360,8 @@ endpoints:
     input:
       pathParams:
         id: {type: string, required: true, note: "page_id from a landing-page list", example: "a438f7597fdae6a0"}
+      queryParams:
+        countries: {type: string, required: false, note: "Comma-separated country codes; limits the similar and same-type page lists to those markets, while the page itself always returns", example: "US"}
     test_request:
       pathParams: {id: "a438f7597fdae6a0"}
     miss: {status: [404], means: "no landing page with this id"}
@@ -346,6 +384,14 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "100064773659"}
       queryParams:
+        vertical: {type: string, required: false}
+        page_type: {type: string, required: false, note: "One page type id, for example the_pdp_classic"}
+        active: {type: string, required: false, enum: ["true", all], default: "true", note: "true: pages with at least one active ad; all: also pages with none"}
+        sort: {type: string, required: false, enum: [rank, share, recent], default: rank, note: "rank: strongest pages first; share: by share of the brand's active ads; recent: most recently captured first"}
+        q: {type: string, required: false, note: "Free text up to 100 characters; names, domains, titles, and page types"}
+        category: {type: string, required: false}
+        countries: {type: string, required: false, example: "US"}
+        language: {type: string, required: false, note: "Comma-separated: de, en, es, fr, it, nl, pt"}
         limit: {type: integer, required: false, default: 25, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false}
     test_request:
