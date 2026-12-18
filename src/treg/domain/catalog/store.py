@@ -142,6 +142,7 @@ class Catalog:
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
     _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
+    _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -181,6 +182,17 @@ class Catalog:
 
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
+
+    def retention_forbidden(self, service: str | None) -> bool:
+        """True when every row of the provider says `response_retention: forbidden`: no answer of
+        that provider may be kept, whichever of its routes a call reaches, catalog row or not."""
+        if self._retention_forbidden is None:
+            rows: dict[str, list[bool]] = {}
+            for e in self.by_id.values():
+                rows.setdefault(e["provider"], []).append(e.get("response_retention") == "forbidden")
+            object.__setattr__(self, "_retention_forbidden",
+                               frozenset(p for p, flags in rows.items() if all(flags)))
+        return bool(service) and service in self._retention_forbidden
 
     def platform_accounts(self) -> dict[str, frozenset[str]]:
         """provider -> the treg accounts its rows name (`platform_account`). A provider listed here
