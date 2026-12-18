@@ -1,0 +1,261 @@
+provider: jobpostingsapi
+source:
+  docs: https://jobpostingsapi.com/docs
+  openapi: https://api.jobpostingsapi.com/openapi.json
+  curated: '2026-12-08'
+limits: "Free trial and PAYG packs: 60 requests per minute (Starter Sync: 120/min, Pro: 300/min, Scale: 600/min). Feed previews cap at 50 items/day on free trial and 200 items/day on PAYG; monthly sync plans are uncapped. HTTP 402 when credits run out."
+pricing_url: https://jobpostingsapi.com/pricing
+
+proposed_capabilities:
+  companies.jobs.new: "New job postings for a saved search since the last check"
+  companies.jobs.updated: "List job postings whose description, pay or location changed since a time window"
+  companies.jobs.expired: "List job postings that closed since a date"
+  companies.jobs.sources: "List the job boards and ATS career sources indexed by the provider"
+proposed_people_data:
+  companies.jobs.new: false
+  companies.jobs.updated: false
+  companies.jobs.expired: false
+  companies.jobs.sources: false
+
+defaults:
+  expect: {path: response.code, op: equals, value: 0}
+  people_data: false
+  provenance: {source: observed, source_url: 'https://jobpostingsapi.com/pricing', checked: '2026-12-08', confidence: verified}
+  docs_url: https://jobpostingsapi.com/docs
+
+endpoints:
+  - id: jobpostingsapi.companies.jobs.search
+    added: '2026-12-08'
+    domain: jobs
+    capability: companies.jobs.search
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/jobs/search
+    name: "Search active job postings"
+    summary: "Search open job postings across 434 ATS and corporate career boards by keyword, title, company, ATS source, location, workplace arrangement, seniority, skill or salary, with descriptions and direct apply URLs."
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "full-text query across title, description and skills", example: "software engineer"}
+        title: {type: string, required: false, note: "job title substring filter", example: "data engineer"}
+        company: {type: string, required: false, note: "company name or slug", example: "stripe"}
+        source: {type: string, required: false, note: "ATS or board slug from /v1/sources, e.g. greenhouse, lever, ashby, workday", example: "greenhouse"}
+        country: {type: string, required: false, note: "two-letter ISO country code", example: "US"}
+        state: {type: string, required: false, note: "state or province name"}
+        city: {type: string, required: false, note: "city name"}
+        remote: {type: boolean, required: false, note: "true restricts to remote-eligible openings"}
+        employment_type: {type: string, required: false, enum: [full-time, part-time, contract, internship, temporary]}
+        experience_level: {type: string, required: false, enum: [entry, mid, senior, lead, executive]}
+        category: {type: string, required: false, note: "functional category such as engineering, data, ai-ml, product, design, devops, security, sales"}
+        skill: {type: string, required: false, note: "skill slug filter, e.g. python or kubernetes"}
+        has_salary: {type: boolean, required: false, note: "true restricts to postings with structured compensation"}
+        salary_min: {type: number, required: false, note: "minimum annual salary floor"}
+        posted_after: {type: string, required: false, note: "ISO-8601 timestamp or relative window (24h, 7d, 30d)", example: "7d"}
+        include_description: {type: boolean, required: false, default: true, note: "false omits description and description_html for smaller payloads"}
+        include_attributed: {type: boolean, required: false, default: false, note: "true adds attributed aggregator listings alongside direct employer ATS jobs"}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 100, note: "jobs per page, and the hold", example: 1}
+        cursor: {type: string, required: false, note: "meta.next_cursor from the previous page"}
+    test_request:
+      queryParams: {q: "software engineer", country: "US", include_description: false, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "One credit per returned job record; an empty page costs 0 credits."}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 100}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: jobpostingsapi.companies.jobs.detail
+    added: '2026-12-08'
+    domain: jobs
+    capability: companies.jobs.detail
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/jobs/{id}
+    name: "Get job posting by ID"
+    summary: "Retrieve one normalized 34-field job posting by its canonical j_... identifier or public ATS posting URL, including full text and HTML descriptions, compensation, department, skills and direct apply URL."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "canonical j_... job ID from search/feeds or a URL-encoded ATS posting URL", example: "j_gh_stripe_5601881"}
+    test_request:
+      pathParams: {id: "j_gh_stripe_5601881"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit when found; an unknown identifier (404) costs 0 credits."}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {status: [404], means: "no job posting found for this identifier"}
+
+  - id: jobpostingsapi.companies.jobs.search.count
+    added: '2026-12-08'
+    kind: utility
+    domain: jobs
+    capability: companies.jobs.search.count
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/jobs/count
+    name: "Count matching job postings"
+    summary: "Count active job postings matching keyword, ATS source, country or remote filters, broken down into redistributable, premium and standard tiers."
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "full-text search query", example: "software engineer"}
+        source: {type: string, required: false, note: "ATS or career board slug", example: "greenhouse"}
+        country: {type: string, required: false, note: "two-letter ISO country code", example: "US"}
+        remote: {type: boolean, required: false, note: "filter remote-eligible openings"}
+    test_request:
+      queryParams: {q: "software engineer", country: "US"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Meters 1 credit when data.total > 0 and 0 credits when data.total is 0."}
+    bill: {free_when: {path: response.data.total, op: equals, value: 0}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+
+  - id: jobpostingsapi.companies.jobs
+    added: '2026-12-08'
+    domain: jobs
+    capability: companies.jobs
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/companies/{slug}/jobs
+    name: "List a company's open jobs"
+    summary: "List active job postings for one company by its slug, corporate domain or ATS board token, with descriptions, salary bands, locations and direct apply links."
+    input:
+      pathParams:
+        slug: {type: string, required: true, note: "company slug, corporate domain or ATS board token", example: "stripe"}
+      queryParams:
+        remote: {type: boolean, required: false, note: "filter remote-eligible openings"}
+        include_description: {type: boolean, required: false, default: true, note: "false omits description bodies"}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 100, note: "jobs per page, and the hold", example: 1}
+        cursor: {type: string, required: false, note: "meta.next_cursor from the previous page"}
+    test_request:
+      pathParams: {slug: "stripe"}
+      queryParams: {include_description: false, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "One credit per returned job record; an empty list costs 0 credits."}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 100}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: jobpostingsapi.companies.jobs.search.count.by_company
+    added: '2026-12-08'
+    kind: utility
+    domain: jobs
+    capability: companies.jobs.search.count
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/companies/{slug}/job-count
+    name: "Get a company's open job count and hiring breakdown"
+    summary: "Count one company's active job openings by slug or corporate domain, with department, country, workplace arrangement, seniority and 24h/7d/30d hiring velocity breakdowns."
+    input:
+      pathParams:
+        slug: {type: string, required: true, note: "company slug or corporate domain", example: "stripe"}
+    test_request:
+      pathParams: {slug: "stripe"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit when open_jobs > 0; 0 credits when open_jobs is 0."}
+    bill: {free_when: {path: response.data.open_jobs, op: equals, value: 0}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {when: {path: response.data.open_jobs, op: equals, value: 0}}
+
+  - id: jobpostingsapi.companies.jobs.new
+    added: '2026-12-08'
+    domain: jobs
+    capability: companies.jobs.new
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/feeds/new
+    name: "Stream newly discovered job postings"
+    summary: "List chronological feed events for job postings discovered within a recent time window, filtered by ATS source or country, with the full normalized job record on each event."
+    input:
+      queryParams:
+        since: {type: string, required: false, default: "24h", note: "lookback window such as 15m, 1h, 6h, 24h or 7d", example: "24h"}
+        source: {type: string, required: false, note: "ATS or career board slug", example: "greenhouse"}
+        country: {type: string, required: false, note: "two-letter ISO country code", example: "US"}
+        include_description: {type: boolean, required: false, default: true, note: "false omits job description bodies"}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 500, note: "events per page, and the hold", example: 1}
+        cursor: {type: string, required: false, note: "meta.next_cursor from the previous page"}
+    test_request:
+      queryParams: {since: "24h", include_description: false, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "One credit per returned feed event; an empty window costs 0 credits."}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 500}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: jobpostingsapi.companies.jobs.updated
+    added: '2026-12-08'
+    domain: jobs
+    capability: companies.jobs.updated
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/feeds/updated
+    name: "Stream updated job postings"
+    summary: "List chronological feed events for active job postings whose description, compensation, location or ATS metadata changed within a recent time window."
+    input:
+      queryParams:
+        since: {type: string, required: false, default: "24h", note: "lookback window such as 15m, 1h, 6h, 24h or 7d", example: "7d"}
+        source: {type: string, required: false, note: "ATS or career board slug"}
+        country: {type: string, required: false, note: "two-letter ISO country code", example: "US"}
+        include_description: {type: boolean, required: false, default: true, note: "false omits job description bodies"}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 500, note: "events per page, and the hold", example: 1}
+        cursor: {type: string, required: false, note: "meta.next_cursor from the previous page"}
+    test_request:
+      queryParams: {since: "7d", include_description: false, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "One credit per returned feed event; an empty window costs 0 credits."}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 500}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: jobpostingsapi.companies.jobs.expired
+    added: '2026-12-08'
+    domain: jobs
+    capability: companies.jobs.expired
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/feeds/closed
+    name: "Stream closed job postings"
+    summary: "List chronological feed events for job postings verified closed, filled or removed from employer ATS boards within a recent time window."
+    input:
+      queryParams:
+        since: {type: string, required: false, default: "24h", note: "lookback window such as 15m, 1h, 6h, 24h or 7d", example: "7d"}
+        source: {type: string, required: false, note: "ATS or career board slug"}
+        country: {type: string, required: false, note: "two-letter ISO country code", example: "US"}
+        include_description: {type: boolean, required: false, default: true, note: "false omits job description bodies"}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 500, note: "events per page, and the hold", example: 1}
+        cursor: {type: string, required: false, note: "meta.next_cursor from the previous page"}
+    test_request:
+      queryParams: {since: "7d", include_description: false, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: "One credit per returned feed event; an empty window costs 0 credits."}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 500}}
+    settle: {reported: {header: x-credits-cost, unit: credit}}
+    miss: {when: {path: response.data, op: empty}}
+
+  - id: jobpostingsapi.companies.tech_stack
+    added: '2026-12-08'
+    kind: utility
+    domain: companies
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/tools/ats-detector
+    name: "Detect a company's ATS platform"
+    summary: "Identify which applicant tracking system a corporate domain uses, returning its ATS slug, display name, board token and whether direct board refresh is supported."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company website domain", example: "stripe.com"}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    miss: {when: {path: response.data.detected, op: equals, value: false}}
+
+  - id: jobpostingsapi.companies.jobs.sources
+    added: '2026-12-08'
+    kind: utility
+    domain: jobs
+    capability: companies.jobs.sources
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/sources
+    name: "List indexed ATS and career sources"
+    summary: "List all 434 indexed ATS platforms and corporate career sources with active posting counts, redistribution flags and last scrape timestamps."
+    test_request:
+      queryParams: {}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
