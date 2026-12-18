@@ -105,6 +105,7 @@ class PostgresEndpointObservationReader:
             rows = (await db.execute(
                 select(EndpointDayStat.endpoint_id, EndpointDayStat.day, EndpointDayStat.n,
                        EndpointDayStat.ok, EndpointDayStat.bad, EndpointDayStat.last_ok_at,
+                       EndpointDayStat.fallback_ok, EndpointDayStat.fallback_bad,
                        EndpointDayStat.hits, EndpointDayStat.hit_decided, EndpointDayStat.paid_hits,
                        EndpointDayStat.free_misses, EndpointDayStat.latency_seen,
                        EndpointDayStat.terminal_reconciled,
@@ -169,7 +170,8 @@ async def _require_current_fold(db: AsyncSession, cutoff) -> None:
 
 def _publish(ids: list[str], folded: list[tuple], per_success: set[str]) -> stats.ObservationSnapshot:
     tallies = stats.merged((endpoint_id, stats.Tally(
-        n=row.n, ok=row.ok, bad=row.bad, last_ok=row.last_ok_at, hits=row.hits,
+        n=row.n, ok=row.ok, bad=row.bad, fallback_ok=row.fallback_ok,
+        fallback_bad=row.fallback_bad, last_ok=row.last_ok_at, hits=row.hits,
         hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
         latency_seen=row.latency_seen, latencies=_samples(row.latency_sample),
     )) for endpoint_id, row in folded)
