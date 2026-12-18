@@ -1728,8 +1728,14 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
     cache_diagnostics: dict = {"cache_outcome": "not_attempted", "cache_mode": archive.mode()}
 
+    # Filled once the bindings load, below; a refusal before that knows no provider yet.
+    secrets: dict[int, Secret] = {}
+
     def _retention_forbidden() -> bool:
-        return _response_retention_forbidden(mk.endpoint_id if mk else None)
+        if mk is not None:
+            return _response_retention_forbidden(mk.endpoint_id)
+        catalog = catalog_store.load()
+        return any(catalog.retention_forbidden(s.provider) for s in secrets.values())
 
     def _answered(whole: bytes | None) -> None:
         request.answered = suppression_rehearse.Answered(
@@ -1902,7 +1908,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # I/O-free): whether this call is METERED can depend on the credential itself — a registry X
     # connect rides treg's pay-per-use app, so the org's "own" oauth secret is exactly what makes
     # the call billable. Nothing is reserved yet, so a load failure here leaves no hold behind.
-    secrets: dict[int, Secret] = {}
     try:
         if end_user is not None and mk is None:
             raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
