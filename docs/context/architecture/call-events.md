@@ -172,6 +172,7 @@ hash the same:
 | Searches (`linkedin.search.*`, `reddit.search.posts`, `meta-ads.library.search`) | the query (`q`), or a person's name | at least one result row |
 | Lists about one subject (`companies.emails.list`, `people.decision_makers`, `reddit.post.comments`) | the domain, or the post (`post_id`, derived from its URL) | at least one row |
 | One object (`x.post.detail`, `linkedin.job.detail`) | its id, derived from its URL (`x_post_id`, `linkedin_job_id`) | the object is returned |
+| Brand and website lookups | the domain, a search term (`q`) or the payment descriptor | the requested asset, match or classification is present |
 | Answers (`web.answer`, `google.serp.ai_mode`) | the question or prompt (`q`) | answer text is returned |
 | Counts (`people.search.count`) | company domain and title | a count above zero |
 

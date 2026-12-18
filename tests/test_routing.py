@@ -806,6 +806,11 @@ async def test_a_company_scoped_request_offers_the_free_text_providers_last(
     order = [c.endpoint["id"] for c in plan.candidates]
     q_only = ["parallel.people.search", "exa.people.search"]
     assert order[-2:] == q_only and "exa.people.search" not in {d["endpoint_id"] for d in plan.dropped}
+    context = next(c for c in plan.candidates if c.endpoint["id"] == "branddev.people.search")
+    _, exact = context.adapter.to_upstream(plan.identity, context.variant)
+    assert exact == {"type": "explicit", "company_domains": ["example.com"],
+                     **({"titles": ["Head of Tax"]} if "title" in identity else {}),
+                     **({"countries": ["GB"]} if "country" in identity else {})}
     exa = next(c for c in plan.candidates if c.endpoint["id"] == "exa.people.search")
     assert exa.variant == ("q",) and exa.ignored == tuple(k for k in ("country", "company_domain") if k in identity)
     assert exa.hinted == exa.ignored, "a hint is named, never ranked down"
@@ -3675,7 +3680,7 @@ async def test_keys_no_provider_can_send_together_are_refused_422_not_503(
     assert "send every key" in r.json()["detail"]["message"] and seen == []
     # A caller who excluded the providers that could is told to check that list
     r2 = await clients.post("/call/treg.people.search", json={"q": "executives", "company_domain": "example.com"},
-                            headers={"X-Treg-Route-Exclude": "exa,parallel,leadocean,prospeo"})
+                            headers={"X-Treg-Route-Exclude": "exa,parallel,leadocean,prospeo,branddev"})
     assert r2.status_code == 422 and "x-treg-route-exclude" in r2.json()["detail"]["message"].lower(), r2.text
 
 
