@@ -1371,6 +1371,32 @@ PDL = OAuthProvider(
     probe_path="/autocomplete?field=title&text=data",  # Autocomplete API is free (no credits)
 )
 
+THESWARM = OAuthProvider(
+    service="theswarm",
+    display_name="The Swarm",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your The Swarm API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://app.theswarm.com/team-settings/api",
+    setup_action_label="Get your The Swarm API key",
+    setup_steps=(
+        "Sign in to The Swarm as a Team owner or admin on a Premium plan or trial.",
+        "Open Team Settings, then API, and click Generate API Key.",
+        "Copy the key.",
+    ),
+    setup_note="Profile and company fetches spend 1 credit per record returned; search and the usage check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Search and enrich people and companies, and find who in your team's network knows them.",
+    base_url="https://bee.theswarm.com",
+    docs_url="https://docs.theswarm.com/docs/getting-started/quickstart",
+    probe_path="/credits/usage",  # free; an invalid key gets a 401 here
+)
+
 AKTA = OAuthProvider(
     service="akta",
     display_name="Akta by Wokelo",
@@ -4935,7 +4961,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
