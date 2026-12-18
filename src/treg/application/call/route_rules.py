@@ -194,11 +194,19 @@ def has_variant(capability: str, variant: str) -> bool:
     return bool(variant_rules(capability, variant))
 
 
+def _covered_inputs(rules) -> list:
+    """Each rule's input type where a rule matches every call of it (`{input_type: X}` alone); None
+    for a rule under no such type, so the note does not claim a whole type a narrower rule covers."""
+    whole = {dict(r.match)["input_type"] for r in rules if [k for k, _ in r.match] == ["input_type"]}
+    return [t if (t := dict(r.match).get("input_type")) in whole else None for r in rules]
+
+
 def offer_note(capability: str, variant: str) -> str:
     """What a catalog entry says `:<variant>` gets on `capability`, from its published rules."""
     rules = variant_rules(capability, variant)
     return call_variant.route_note(variant, capability, verifies=[r.verify for r in rules],
-                                   hops=[r.max_hops for r in rules])
+                                   hops=[r.max_hops for r in rules],
+                                   inputs=_covered_inputs(rules))
 
 
 def offered(capability: str) -> tuple[str, ...]:

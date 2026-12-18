@@ -21,20 +21,22 @@ _SEPARATOR = re.compile(r":|%3[Aa]")
 
 NAMES = {"pro": "Treg Router Pro", "flash": "Treg Router Flash"}
 # What `:pro` gets on a capability, in the words users ask with ("verified work emails", "direct
-# dials"), and when it is worth it; a capability not named reads the general line.
+# dials"), and when it is worth it: (with a check, without one) each, as its rules run one or not.
+# A capability not named reads the general lines.
+_EMAIL_USE = ("Use it when the user asks for verified or deliverable emails, or is about to send.",
+              "Use it when a wrong email costs more than the call.")
 _PRO_GETS = {
-    "people.email.find": ("a verified work email",
-                          "Use it when the user asks for verified or deliverable emails, or is about to send."),
-    "people.email.find.personal": ("a verified personal email",
-                                   "Use it when the user asks for verified or deliverable emails, or is about to send."),
-    "people.phone.find": ("the person's own number",
-                          "Use it when the user wants direct dials or mobile numbers they will actually call."),
-    "people.search": ("the right people first",
-                      "Use it when the list goes to outreach and a wrong person costs more than the call."),
-    "people.enrich": ("the most complete, correct profile",
-                      "Use it when the profile feeds outreach or a decision."),
+    "people.email.find": (("a verified work email", "the work email most likely to be right"), _EMAIL_USE),
+    "people.email.find.personal": (("a verified personal email", "the personal email most likely to be right"),
+                                   _EMAIL_USE),
+    "people.phone.find": (("the person's own number", "the number most likely to be the person's"),
+                          ("Use it when the user wants direct dials or mobile numbers they will actually call.",) * 2),
+    "people.search": (("the right people first",) * 2,
+                      ("Use it when the list goes to outreach and a wrong person costs more than the call.",) * 2),
+    "people.enrich": (("the most complete, correct profile",) * 2,
+                      ("Use it when the profile feeds outreach or a decision.",) * 2),
 }
-_PRO_GENERAL = ("the best answer", "Use it when a wrong or missing answer costs more than the call.")
+_PRO_GENERAL = (("the best answer",) * 2, ("Use it when a wrong or missing answer costs more than the call.",) * 2)
 _ORDER = {"people.search": "Providers that return the most matching people for queries like this are asked "
                            "ahead of cheaper ones."}
 _ORDER_GENERAL = "Providers that answer best for this kind of input are asked first, ahead of cheaper ones."
@@ -53,7 +55,7 @@ def _pro_check(capability: str, verifies: list, hops: list) -> str | None:
     if not verifies or not any(verifies):
         return None
     if len(set(verifies)) > 1:
-        return "On some inputs the answer is checked before it comes back."
+        return "On some of them the answer is checked before it comes back."
     answer = _ANSWER.get(capability, "answer")
     upto = f", up to {max(hops)} providers," if hops and None not in hops else ""
     return {"strict": f"Each {answer} is checked before it comes back, and one the check calls invalid is "
@@ -63,20 +65,34 @@ def _pro_check(capability: str, verifies: list, hops: list) -> str | None:
             }.get(verifies[0], f"Each {answer} is checked, and the check's verdict comes back with it.")
 
 
+def _inputs(inputs: list) -> str:
+    """The input types the rules cover, as a caller writes them: `domain + full_name`."""
+    named = list(dict.fromkeys(i.replace("+", " + ") for i in inputs))
+    return named[0] if len(named) == 1 else ", ".join(named[:-1]) + " and " + named[-1]
+
+
 def route_note(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
-               hops: list | tuple = ()) -> str:
-    """What a catalog entry says `:<variant>` gets: for Pro, what it gets on `capability` and when to
-    use it, with the check its rules (`verifies`, `max_hops` as `hops`) run said as far as all of them
-    run it."""
+               hops: list | tuple = (), inputs: list | tuple = ()) -> str:
+    """What a catalog entry says `:<variant>` gets. For Pro: what it gets on `capability` and when to
+    use it, for the inputs its rules cover (`inputs`, each rule's `input_type`, None where a rule
+    covers no whole type; a rule always names a segment), with the check those rules run
+    (`verifies`, `max_hops` as `hops`) said only as far as all of them run it. Other inputs run
+    the default route, unchecked."""
     tail = f"Without :{variant} the call runs {NAMES[DEFAULT_ROUTE]}, the default" + (
         ", tuned for price." if DEFAULT_ROUTE == "flash" else ".")
     if variant != "pro":
         return f"{_FLASH} {tail}"
-    gets, use = _PRO_GETS.get(capability or "", _PRO_GENERAL)
-    check = _pro_check(capability or "", list(verifies), list(hops))
-    how = check or _ORDER.get(capability or "", _ORDER_GENERAL)
+    cap = capability or ""
+    (checked_gets, plain_gets), (checked_use, plain_use) = _PRO_GETS.get(cap, _PRO_GENERAL)
+    check = _pro_check(cap, list(verifies), list(hops))
+    full = check is not None and not check.startswith("On some")
+    gets, use = (checked_gets, checked_use) if full else (plain_gets, plain_use)
+    scope = (f" for {_inputs(list(inputs))} inputs" if inputs and None not in inputs
+             else " on the inputs its rules cover")
+    how = check or _ORDER.get(cap, _ORDER_GENERAL)
+    others = f" Other inputs run {NAMES[DEFAULT_ROUTE]}" + (", unchecked." if check else ".")
     price = " The check and any further find are billed at their own price." if check else ""
-    return f"{NAMES[variant]}: {gets}. {how} {use}{price} {tail}"
+    return f"{NAMES[variant]}: {gets}{scope}. {how}{others} {use}{price} {tail}"
 
 
 def route_hint(endpoint_id: str, variant: str, note: str, *, mcp: bool = False) -> str:
