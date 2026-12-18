@@ -1,0 +1,39 @@
+{
+  "domain": "cloudflare.com",
+  "port": 443,
+  "primary_host": "cloudflare.com",
+  "landing_host": "www.cloudflare.com",
+  "reachable": true,
+  "verdict": "protected",
+  "headline": "The website at cloudflare.com is protected against harvest-now, decrypt-later",
+  "summary": "The website at cloudflare.com already uses X25519MLKEM768. This free check covers the main website only. The full report tests subdomains, email MX and MTA-STS records, and protocol settings, and gives a fix for each issue.",
+  "pq_default": true,
+  "primary_pq_default": true,
+  "pq_supported": "yes",
+  "tls_version": "TLS 1.3",
+  "group": "X25519MLKEM768",
+  "cipher": "TLS_AES_128_GCM_SHA256",
+  "redirect": {
+    "host": "www.cloudflare.com",
+    "checked": true,
+    "pq_default": true,
+    "group": "X25519MLKEM768"
+  },
+  "cert": {
+    "subject": "cloudflare.com",
+    "issuer": "Google Trust Services",
+    "key_type": "ECDSA P-256",
+    "sig_alg": "ECDSA-SHA256",
+    "validity_days": 90,
+    "days_left": 52,
+    "verified": true
+  },
+  "preview": {
+    "subdomains_spotted": 7,
+    "mx_hosts_spotted": 4
+  },
+  "checked_at": "2026-12-11T18:50:16.942008889Z",
+  "duration_ms": 315,
+  "cached": true,
+  "report_url": "https://postquantumtest.io/r/48aac29ccf7b83935521d6f0"
+}

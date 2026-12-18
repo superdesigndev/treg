@@ -1,0 +1,82 @@
+provider: postquantumtest
+source:
+  docs: https://postquantumtest.io/terms
+  openapi: https://postquantumtest.io/api/v1/openapi.json
+  curated: '2026-12-11'
+limits: "Keyless and free. Cached /api/v1/check lookups (10-minute TTL) are unlimited; fresh uncached checks are rate-limited to 30/hour per IP (200/hour global). Study endpoints are static and instant."
+pricing_url: https://postquantumtest.io/terms
+proposed_capabilities:
+  web.tls.post_quantum_check: "Check whether a website negotiates hybrid post-quantum TLS (X25519MLKEM768) with modern browsers"
+  web.tls.post_quantum_study_site: "Look up a domain in the December 2026 post-quantum TLS readiness benchmark"
+  web.tls.post_quantum_study_summary: "Get sector-level post-quantum TLS adoption rates across global, UK, EU, and U.S. benchmarks"
+
+# Public keyless API: every /api/v1/* GET endpoint answers without authentication, so every row
+# runs on the anonymous tier (`platform_auth: anonymous`, unmetered). Study datasets are CC BY 4.0;
+# live check results may be cached for up to 24 hours per /terms.
+cache:
+  mode: transient
+  max_age_s: 86400
+  license_quote: "Live check responses (/api/v1/check) reflect TLS configuration at the time of testing and may be cached for up to 24 hours."
+  source_url: https://postquantumtest.io/terms
+  checked: '2026-12-11'
+
+defaults:
+  provenance: {source: observed, source_url: 'https://postquantumtest.io/api/v1/openapi.json', checked: '2026-12-11', confidence: verified}
+  price: {value: '0', currency: USD, unit: call, note: "Post-Quantum Test's public /api/v1/* GET endpoints are free and keyless."}
+
+endpoints:
+  - id: postquantumtest.web.tls.post_quantum_check
+    platform_auth: anonymous
+    domain: web
+    capability: web.tls.post_quantum_check
+    platform: web
+    scope: any_account
+    method: GET
+    path: /api/v1/check
+    name: "Live post-quantum TLS (ML-KEM) check for a domain"
+    summary: "Open a browser-like TLS 1.3 handshake to a public domain, resolve same-domain apex redirects (e.g. apex to www), detect forced-only ML-KEM support, inspect leaf certificate details, and return verdict, negotiated group, and report URL."
+    input:
+      queryParams:
+        domain: {type: string, required: true, example: cloudflare.com, note: "public domain, HTTPS URL, or host:port (private/RFC1918 IPs are rejected)"}
+    test_request: {queryParams: {domain: cloudflare.com}}
+    verified: '2026-12-11'
+    added: '2026-12-11'
+    example_response: examples/postquantumtest.web.tls.post_quantum_check.json
+    docs_url: https://postquantumtest.io/api/v1/openapi.json
+
+  - id: postquantumtest.web.tls.post_quantum_study_site
+    platform_auth: anonymous
+    domain: web
+    capability: web.tls.post_quantum_study_site
+    platform: web
+    scope: any_account
+    method: GET
+    path: /api/v1/study/site
+    name: "Post-quantum TLS benchmark lookup for a domain"
+    summary: "Look up any of the 873 reachable domains measured on 9 December 2026 (Tranco top 1,000, UK banks, UK public sector, EU governments, VPNs, password managers, crypto exchanges), licensed CC BY 4.0."
+    input:
+      queryParams:
+        domain: {type: string, required: true, example: barclays.co.uk, note: "registrable domain name (leading www. is stripped automatically)"}
+    test_request: {queryParams: {domain: barclays.co.uk}}
+    miss: {status: [404], means: "Domain is not in the December 2026 benchmark dataset; call postquantumtest.web.tls.post_quantum_check for a live scan."}
+    verified: '2026-12-11'
+    added: '2026-12-11'
+    example_response: examples/postquantumtest.web.tls.post_quantum_study_site.json
+    docs_url: https://postquantumtest.io/api/v1/openapi.json
+
+  - id: postquantumtest.web.tls.post_quantum_study_summary
+    platform_auth: anonymous
+    domain: web
+    capability: web.tls.post_quantum_study_summary
+    platform: web
+    scope: any_account
+    method: GET
+    path: /api/v1/study/summary
+    name: "Sector-level post-quantum TLS adoption summary"
+    summary: "Return aggregate post-quantum TLS adoption counts and percentages across the December 2026 global/UK/EU benchmark (873 sites) and U.S. critical-sector benchmark (155 federal, state, banking, and healthcare portals)."
+    input: {}
+    test_request: {queryParams: {}}
+    verified: '2026-12-11'
+    added: '2026-12-11'
+    example_response: examples/postquantumtest.web.tls.post_quantum_study_summary.json
+    docs_url: https://postquantumtest.io/api/v1/openapi.json
