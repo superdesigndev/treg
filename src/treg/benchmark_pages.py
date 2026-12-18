@@ -82,6 +82,7 @@ def version() -> str:
     h = hashlib.sha256(DATA.read_bytes())
     h.update(json.dumps(_TEST_TITLES, sort_keys=True).encode())
     h.update((Path(__file__).parent / "benchmark_badges.py").read_bytes())
+    h.update((DATA.parent / "podium-cup.svg").read_bytes())
     return h.hexdigest()[:10]
 
 

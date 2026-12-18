@@ -58,7 +58,8 @@ def _pct(x: float | None) -> str:
 
 
 def _logo(vendor: str, cls: str = "lg") -> str:
-    return (f'<img class="{cls}" src="/logos/{e(vendor)}.svg" alt="" width="20" height="20" loading="lazy" '
+    loading = "eager" if cls == "vl" else "lazy"
+    return (f'<img class="{cls}" src="/logos/{e(vendor)}.svg" alt="" width="20" height="20" loading="{loading}" '
             f'decoding="async" onerror="this.style.visibility=\'hidden\'">')
 
 
@@ -85,6 +86,9 @@ _UP_RIGHT = _ICON.format('<path d="M3 13 13 3M4 3h9v9"/>')
 _DOWN = _ICON.format('<path d="m3.5 6 4.5 4.5L12.5 6"/>')
 _SEARCH = _ICON.format('<circle cx="7" cy="7" r="5"/><path d="m11 11 3 3"/>')
 _SHARE = _ICON.format('<path d="M8 10V1.5m-3 3 3-3 3 3M3 7H2v7h12V7h-1"/>')
+_PLAQUE = _ICON.format('<rect x="1.5" y="3.5" width="13" height="9" rx="1.8"/><path d="M6 3.5v9"/>')
+_TICKET = _ICON.format('<path d="M3 6.5V3a1.5 1.5 0 0 1 1.5-1.5h7A1.5 1.5 0 0 1 13 3v3.5a1.5 1.5 0 0 0 0 3'
+                       'V13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 13V9.5a1.5 1.5 0 0 0 0-3ZM7 8h2"/>')
 _CLOSE = _ICON.format('<path d="M3 3l10 10M13 3 3 13"/>')
 _REPLAY = _ICON.format('<path d="M2 3v4h4"/><path d="M2.2 7a6 6 0 1 1 1.1 4.6"/>')
 
@@ -190,44 +194,6 @@ def _crumbs(trail: list[tuple[str, str]]) -> dict:
 
 # ---------------------------------------------------------------- overview
 
-# The illustrations use a 24px grid and share the envelope's registration spark.
-_TEST_ICONS = {
-    "work-email": """  <path fill="#cef1d9" d="M1 7h18v14H1z"/>
-  <path fill="#fff" d="M2 8h16v2h-3v2h-3v2H8v-2H5v-2H2z"/>
-  <path fill="#80cea1" d="M2 19h16v2H2zM3 17h2v2H3zm2-2h2v2H5zm8 0h2v2h-2zm2 2h2v2h-2z"/>
-  <path fill="#16281f" d="M0 7h2v13H0zM2 6h11v2H2zM2 20h16v2H2zm16-9h2v9h-2zM2 8h2v2H2zm2 2h3v2H4zm3 2h2v2H7zm2 2h2v2H9zm2-2h2v2h-2zm2-2h3v2h-3z"/>""",
-    "personal-email": """
-      <path fill="#cef1d9" d="M1 8h20v13H1z"/>
-      <path fill="#fff" d="M2 9h17v2h-3v2h-3v2H8v-2H5v-2H2z"/>
-      <path fill="#16281f" d="M0 7h12v2H2v11h17v-9h2v11H0zM2 9h3v2H2zm3 2h3v2H5zm11 0h3v2h-3z"/>
-      <path fill="#118453" d="M7 12h3v1h1v-1h3v1h1v2h-1v1h-1v1h-1v1H9v-1H8v-1H7v-1H6v-2h1z"/>""",
-    "phone": """
-      <path fill="#16281f" d="M5 1h9v2h2v18h-2v2H5v-2H3V3h2z"/>
-      <path fill="#cef1d9" d="M5 3h9v15H5z"/>
-      <path fill="#fff" d="M5 3h7v2h-2v2H8v2H5zm3 17h3v1H8z"/>
-      <path fill="#118453" d="M6 7h3v3H8v1h1v1h1v1h1v-1h2v3h-3v-1H8v-2H7v-1H6z"/>""",
-    "people-search": """
-      <path fill="#16281f" d="M4 3h8v2h2v6h-2v2h-2v2h3v2h3v5H0v-5h2v-2h4v-2H4v-2H2V5h2z"/>
-      <path fill="#cef1d9" d="M4 7h8v4h-2v2H6v-2H4zM2 17h11v3H2z"/>
-      <path fill="#118453" d="M13 11h6v2h2v6h-1v1h2v2h2v2h-4v-2h-2v-1h-5v-2h-2v-6h2z"/>
-      <path fill="#fff" d="M13 13h6v6h-6z"/>""",
-    "people-enrich": """
-      <path fill="#16281f" d="M0 6h13v2H2v12h18v-9h2v11H0z"/>
-      <path fill="#cef1d9" d="M2 8h12v3h6v9H2z"/>
-      <path fill="#118453" d="M5 10h4v4H5zm0 5h4v1h2v3H3v-3h2z"/>
-      <path fill="#16281f" d="M12 12h6v2h-6zm0 4h5v2h-5z"/>""",
-    "company-search": """
-      <path fill="#16281f" d="M1 3h12v9h2v10H0v-2h1z"/>
-      <path fill="#cef1d9" d="M3 5h8v15H3z"/>
-      <path fill="#118453" d="M4 7h2v2H4zm4 0h2v2H8zm-4 4h2v2H4zm4 0h2v2H8zm-4 4h2v2H4zm9-4h6v2h2v6h-1v1h2v2h2v2h-4v-2h-2v-1h-5v-2h-2v-6h2z"/>
-      <path fill="#fff" d="M13 13h6v6h-6z"/>""",
-    "company-enrich": """
-      <path fill="#16281f" d="M0 20h2V3h11v8h8v9h2v2H0z"/>
-      <path fill="#cef1d9" d="M4 5h7v15H4zm9 8h6v7h-6z"/>
-      <path fill="#118453" d="M5 7h2v2H5zm3 0h2v2H8zm-3 4h2v2H5zm3 0h2v2H8zm6 3h4v2h-4zm0 3h4v2h-4z"/>
-      <path fill="#16281f" d="M6 16h3v4H6z"/>""",
-}
-
 # Fictional examples only. Each group holds the vendors that returned the same answer.
 _EXAMPLES = {
     "work-email": ("Find Maya Ortiz’s email at northwind.io",
@@ -247,20 +213,13 @@ _EXAMPLES = {
 }
 
 
-def _test_icon(slug: str, size: int) -> str:
-    return f"""<svg viewBox="0 0 24 24" width="{size}" height="{size}" aria-hidden="true" shape-rendering="crispEdges">
-      {_TEST_ICONS[slug]}
-      <path class="spark" fill="#118453" d="M18 0h2v3h1v1h3v2h-3v1h-1v3h-2V7h-1V6h-3V4h3V3h1z"/>
-    </svg>"""
-
-
 def _grading_example() -> str:
     # Stack the prompts so the longest one sets the height even on narrow screens.
     prompts, steps = [], []
     for i, (slug, (question, *groups)) in enumerate(_EXAMPLES.items()):
         name = bp.board(slug).name
         prompts.append(f"""<div class="question" data-groups="{e(json.dumps(groups))}" aria-hidden="{'true' if i else 'false'}">
-          {_test_icon(slug, 44)}
+          {bb.test_icon(slug, 44)}
           <div><span class="mono">Example · {e(name)}</span><strong>{e(question)}</strong></div>
         </div>""")
         steps.append(f'<button class="example-step" aria-label="Show {e(name)} example" '
@@ -377,7 +336,7 @@ def _podium(slug: str) -> str:
                   '<img class="tro" src="/media/benchmark/trophy-tied.png" width="18" height="18" alt="">'
                   'Tied for 1st place</span>')
     return f"""<article class="bd">
-      <h3><a href="/benchmark/{slug}">{e(b.name)}{_test_icon(slug, 32)}</a></h3>
+      <h3><a href="/benchmark/{slug}">{e(b.name)}{bb.test_icon(slug, 32)}</a></h3>
       <span class="input-name">{e(b.input_label)}</span>
       <div class="podium">{steps}</div>
       <div class="board-foot">
@@ -654,15 +613,15 @@ def _share(vendor: str, badge: bp.Badge) -> str:
     page = f"{_base()}/benchmark/vendors/{quote(vendor)}"
     light, dark, strip = _badge_url(vendor, b), _badge_url(vendor, b, "dark"), _badge_url(vendor, b, style="strip")
     alt = bb.describe(badge)
-    html_code = f'<a href="{page}">\n  <img src="{light}"\n       alt="{alt}" width="336">\n</a>'
+    html_code = f'<a href="{page}">\n  <img src="{light}"\n       alt="{alt}" width="{bb.CARD_SIZE[0]}">\n</a>'
     md_code = f"[![{alt}]({light})]({page})"
     strip_dark = _badge_url(vendor, b, "dark", style="strip")
-    html_strip = f'<a href="{page}">\n  <img src="{strip}"\n       alt="{alt}" height="34">\n</a>'
+    html_strip = f'<a href="{page}">\n  <img src="{strip}"\n       alt="{alt}" width="{bb.STRIP_SIZE[0]}">\n</a>'
     md_strip = f"[![{alt}]({strip})]({page})"
     claim = {"rank": _post_claim(badge),
              "award": f"We won {badge.headline.lower()} on treg's {b.name_in_sentence} benchmark"}.get(
         badge.kind, f"We were tested on treg's {b.name_in_sentence} benchmark")
-    post = f"{claim}: {b.cases or 0:,} real questions, every answer checked."
+    post = f"{claim} via {b.input_label}. {b.cases or 0:,} real questions, every answer checked."
     x = "https://x.com/intent/tweet?" + urlencode({"text": post, "url": page})
     li = "https://www.linkedin.com/sharing/share-offsite/?" + urlencode({"url": page})
     r, w = bp.grid(badge.row.right, badge.row.wrong)
@@ -671,10 +630,11 @@ def _share(vendor: str, badge: bp.Badge) -> str:
 <form method="dialog"><button class="x" aria-label="Close">{_CLOSE}</button></form></div>
 <div class="share-in">
   <div class="stage">
-    <div class="preview"><img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="336" height="92" loading="lazy">
-    <img class="strip-img" hidden src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="{e(alt)}" height="34" loading="lazy"></div>
-    <div class="options"><div class="seg small" role="group" aria-label="Badge style"><button aria-pressed="true" data-style="card">Card</button>
-    <button aria-pressed="false" data-style="strip">Strip</button></div>
+    <div class="preview"><img class="badge-img" src="{_local(light)}" data-light="{light}" data-dark="{dark}" alt="{e(alt)}" width="{bb.CARD_SIZE[0]}" height="{bb.CARD_SIZE[1]}" loading="lazy">
+    <img class="strip-img" hidden src="{_local(strip)}" data-light="{strip}" data-dark="{strip_dark}" alt="{e(alt)}" width="{bb.STRIP_SIZE[0]}" height="{bb.STRIP_SIZE[1]}" loading="lazy"></div>
+    <div class="options"><div class="seg small" role="group" aria-label="Badge style">
+    <button aria-pressed="true" data-style="card">{_PLAQUE}Plaque</button>
+    <button aria-pressed="false" data-style="strip">{_TICKET}Ticket</button></div>
     <div class="seg small" role="group" aria-label="Badge colour"><button aria-pressed="true" data-theme="light">Light</button>
     <button aria-pressed="false" data-theme="dark">Dark</button></div></div>
     <button class="btn" aria-live="polite" data-png="{e(vendor)}-{b.slug}">{_DOWNLOAD}Download PNG</button>
@@ -723,17 +683,25 @@ def _badge_place(x: bp.Badge) -> str:
     return f"{bp.ordinal(pos)} of {n} vendors"
 
 
-def _first_note(badge: bp.Badge) -> str:
-    """What first place means, in words a reader needs no legend for."""
-    if badge.kind != "rank":
-        return ""
-    if badge.headline == bp.WIN:
-        return f"Sole leader with the highest net score of {bp.badge_place(badge)[1]} vendors. "
+def _result_context(badge: bp.Badge) -> str:
+    row = badge.row
+    if badge.headline == "Cheapest":
+        return f"{money(row.cost)} {badge.board.cost_label.lower().removeprefix('cost ')}"
+    if badge.headline == "Fastest":
+        return f"{secs(row.latency)} median response time"
     if badge.headline == bp.TIED:
-        k = bp.tied(badge)
-        who = bp.others(k - 1) if k and k > 1 else "others"
-        return f"Shares first place with {who}: the same top score. "
-    return ""
+        others = [r.vendor for r in bp.best_rows(badge.board) if r.vendor != row.vendor and r.rank_num == 1]
+        if len(others) == 1:
+            return f"Tied with {bp.name(others[0])}"
+        return f"Tied with {bp.others(len(others))}" if others else "Shared first place"
+    if badge.kind == "rank" and not badge.month:
+        scores = [round(r.net, 1) for r in bp.best_rows(badge.board) if r.vendor != row.vendor]
+        if scores:
+            gap = round(abs(round(row.net, 1) - max(scores)), 1)
+            direction = "ahead of 2nd" if badge.headline == bp.WIN else "behind 1st"
+            return f"{gap:.1f} {'point' if gap == 1 else 'points'} {direction}"
+    pos, field = bp.badge_place(badge)
+    return f"{bp.ordinal(pos)} of {field} vendors"
 
 
 def _when(x: bp.Badge) -> str:
@@ -749,25 +717,101 @@ def _href(b: bp.Board) -> str:
     return _board_href(b.slug, b.input_slug)
 
 
+def _vendor_header(vendor: str, badges: list[bp.Badge]) -> str:
+    active = [x for x in badges if not x.month]
+    current = len({x.board.slug for x in active})
+    date = f"{bp.month()} round"
+    if not current and badges:
+        date = f"Last tested {bp.badge_month(badges[0])}"
+    wins = {x.board.slug for x in active if x.headline == bp.WIN}
+    ties = {x.board.slug for x in active if x.headline == bp.TIED}
+    earned = sum(x.kind == "rank" for x in active)
+    stats = []
+    if earned:
+        stats.append(f"<span><b>{current}<small>/{len(bp.BOARDS)}</small></b> tests taken</span>")
+    elif current:
+        date = f"{current} of {len(bp.BOARDS)} tests · {date}"
+    if wins:
+        stats.append(f'<span title="Highest net score outright on at least one input per test">'
+                     f"<b>{len(wins)}</b> {'test' if len(wins) == 1 else 'tests'} led</span>")
+    elif ties:
+        stats.append(f"<span><b>{len(ties)}</b> shared {'lead' if len(ties) == 1 else 'leads'}</span>")
+    if earned:
+        stats.append(f'<span title="One badge for each qualifying test and input">'
+                     f"<b>{earned}</b> {'badge' if earned == 1 else 'badges'} earned</span>")
+    summary = f'<div class="vendor-stats">{"".join(stats)}</div>' if stats else ""
+    return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
+<span class="mono">{e(date)}</span></div>
+{summary}</header>"""
+
+
+def _showcase_card(badge: bp.Badge, index: int) -> str:
+    board = badge.board
+    winner = badge.headline in (bp.WIN, bp.TIED)
+    emblem = ('<img class="pixel-cup" src="/media/benchmark/podium-cup.svg" width="40" height="40" alt="">'
+              if winner else bb.test_icon(board.slug, 40))
+    caption = bb.caption(badge)
+    variant = "tied" if badge.headline == bp.TIED else "won" if winner else badge.kind
+    return f"""<div class="plaque {variant}"{' hidden' if index else ''}>
+  <div class="seal"><div class="emblem">{emblem}</div>
+    <b>{e(badge.headline)}</b><small>{e(caption)}</small></div>
+  <div class="inscription">
+    <div class="recipient">{_logo(badge.vendor)}{e(bp.name(badge.vendor))}</div>
+    <strong>{e(board.name)}</strong>
+    <span class="badge-input"><span class="via">via</span> {e(board.input_label)}</span>
+    <div class="issuer">{_MARK}treg<time>{e(bp.badge_month(badge))}</time></div>
+  </div>
+</div>"""
+
+
+def _vendor_hero(badges: list[bp.Badge]) -> str:
+    if not badges:
+        return ""
+    top = badges[0]
+    ranked = top.kind == "rank"
+    featured = ([b for b in badges if b.kind == "rank" and b.month == top.month] if ranked else [top])
+    details, cards = [], []
+    for i, badge in enumerate(featured):
+        b = badge.board
+        label = "Earned badge" if i else "Test result" if badge.kind == "tested" else "Best result"
+        unit = "net field score" if b.slug in ("people-enrich", "company-enrich") else "net score"
+        cases = f" · {b.cases:,} questions" if b.cases else ""
+        field = bp.badge_place(badge)[1]
+        claim = bp.claim(badge)
+        title = f"{claim} out of {field} vendors" if ranked else claim
+        details.append(f"""<div class="highlight" data-share="{_share_id(badge) if ranked else ''}"
+    data-rankings="{_href(b)}" aria-hidden="{'true' if i else 'false'}">
+  <span class="eyebrow"><i class="pixel-mark"></i>{label}</span>
+  <h2 aria-label="{e(title)}">{e(claim)}</h2>
+  <p class="note">{e(b.input_label)}{cases}{e(_when(badge))}</p>
+  <div class="breakdown"><span><b>{badge.row.net:.1f}</b> {unit}</span><span>{e(_result_context(badge))}</span></div>
+</div>""")
+        cards.append(_showcase_card(badge, i))
+    share = (f'<button class="btn dk" type="button" data-open="{_share_id(top)}">{_SHARE}Share this badge</button>'
+             if ranked else "")
+    controls = ""
+    if len(featured) > 1:
+        controls = f"""<div class="badge-controls" role="group" aria-label="Browse earned badges" hidden>
+  <button type="button" aria-label="Previous badge">{_ARROW}</button>
+  <span><b>1</b> / {len(featured)}</span>
+  <button type="button" aria-label="Next badge">{_ARROW}</button>
+</div>"""
+    return f"""<section class="best" aria-label="Featured result">
+<div class="result">
+  <div class="highlights" aria-live="polite" aria-atomic="true">{''.join(details)}</div>
+  <div class="btns">{share}<a class="btn" href="{_href(top.board)}">View rankings {_ARROW}</a></div>
+</div>
+<div class="cabinet">
+  <div class="badge-stack" aria-hidden="true">{''.join(cards)}</div>{controls}
+</div></section>"""
+
+
 def vendor_body(vendor: str) -> str:
     res = bp.vendor_results(vendor)
     badges = bp.vendor_badges(vendor)
     best_per_test: dict[str, bp.Badge] = {}
     for badge in badges:
         best_per_test.setdefault(badge.board.slug, badge)
-    top = badges[0] if badges else None
-    hero = ""
-    share_top = (f'<button class="btn dk" type="button" data-open="{_share_id(top)}">{_SHARE}Share this badge</button>'
-                 if top and top.kind == "rank" else "")
-    if top:
-        r, w = bp.grid(top.row.right, top.row.wrong)
-        hero = f"""<section class="best">
-  <div class="result"><span class="eyebrow"><i class="pixel-mark"></i>Best result</span><h2>{e(bp.claim(top))}</h2>
-  <p class="note">{e(_first_note(top))}<span>{e(top.board.input_label)}{e(_when(top))}</span></p>
-  <div class="breakdown"><b>{top.row.net:.1f} net</b><span>{r} right · {w} wrong · {100 - r - w} unanswered per 100</span></div>
-  <div class="btns">{share_top}<a class="btn" href="{_href(top.board)}">See the full test {_ARROW}</a></div></div>
-  <div class="preview"><img src="{_local(_badge_url(vendor, top.board))}" alt="{e(bb.describe(top))}" width="336" height="92"></div>
-</section>"""
     shareable = {(x.board.slug, x.board.input_slug): x for x in badges if x.kind == "rank"}
 
     def tr(b: bp.Board, r: bp.Row, place: str, green: bool, lead: bool, when: str = "") -> str:
@@ -786,13 +830,9 @@ def vendor_body(vendor: str) -> str:
         rows += [tr(b, r, _place(b, r), bp.good_place(*bp.place(b, r)), False) for b, r in res
                  if b.slug == x.board.slug and not (b.input_slug == x.board.input_slug and r == x.row)]
     shares = [_share(vendor, x) for x in shareable.values()]
-    current = len({b.slug for b, _ in res})
-    tested = (f"Tested on {current} of {len(bp.BOARDS)} tests · {bp.month()} round" if current else
-              f"Not in the {bp.month()} round · last tested {badges[0].month if badges else ''}")
     subject = quote(f"Benchmark details for {bp.name(vendor)}")
-    return f"""<header class="vtop">{_logo(vendor, "vl")}<div><h1>{e(bp.name(vendor))}</h1>
-<span class="mono">{e(tested)}</span></div></header>
-{hero}
+    return f"""{_vendor_header(vendor, badges)}
+{_vendor_hero(badges)}
 <div class="rh"><h2>Results by test</h2>
 <div class="seg small rows"><button type="button" data-rows="best" aria-pressed="true">Best per test</button><button type="button" data-rows="all" aria-pressed="false">All results ({len(rows)})</button></div></div>
 <div class="tests" data-rows><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span><span></span></div>{"".join(rows)}</div>

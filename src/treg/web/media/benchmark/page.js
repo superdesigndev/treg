@@ -502,6 +502,84 @@
     window.addEventListener('pageshow', filterRows);
   }
 
+  const controls = document.querySelector('.badge-controls');
+  if (controls) {
+    const hero = controls.closest('.best');
+    const cabinet = controls.parentElement;
+    const cards = hero.querySelectorAll('.plaque');
+    const details = hero.querySelectorAll('.highlight');
+    const share = hero.querySelector('[data-open]');
+    const rankings = hero.querySelector('.btns a');
+    const count = controls.querySelector('b');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    const easing = getComputedStyle(hero).getPropertyValue('--ease-out').trim();
+    let current = 0;
+
+    function resetCard(card) {
+      card.getAnimations().forEach(animation => {
+        animation.onfinish = null;
+        animation.cancel();
+      });
+      card.style.zIndex = '';
+    }
+
+    function browse(direction, keyboard = false) {
+      cabinet.classList.add('browsed');
+      const previous = cards[current];
+      const from = getComputedStyle(previous).transform;
+      details[current].setAttribute('aria-hidden', 'true');
+      current = (current + direction + cards.length) % cards.length;
+      const card = cards[current];
+      const copy = details[current];
+      resetCard(previous);
+      resetCard(card);
+      card.hidden = false;
+      copy.setAttribute('aria-hidden', 'false');
+      copy.getAnimations().forEach(animation => animation.cancel());
+      share.dataset.open = copy.dataset.share;
+      rankings.href = copy.dataset.rankings;
+      count.textContent = current + 1;
+      if (keyboard || reduce.matches) {
+        cards.forEach(item => {
+          if (item !== card && !item.hidden) {
+            resetCard(item);
+            item.hidden = true;
+          }
+        });
+        return;
+      }
+
+      previous.style.zIndex = '2';
+      const out = previous.animate([
+        { transform: from, opacity: 1 },
+        { opacity: 1, offset: .72 },
+        { transform: `translateX(${direction * 128}%) rotate(${direction * 12}deg)`, opacity: 0 }
+      ], { duration: 245, easing: 'cubic-bezier(.32,0,.22,1)', fill: 'forwards' });
+      out.onfinish = () => {
+        previous.hidden = true;
+        previous.style.zIndex = '';
+        out.cancel();
+      };
+      card.animate([
+        { transform: `translateX(${-direction * 4}%) scale(.965) rotate(${-direction * 4}deg)` },
+        { transform: 'none' }
+      ], { duration: 245, easing });
+      copy.animate([{ opacity: .3, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 170, easing });
+    }
+
+    controls.hidden = false;
+    controls.querySelectorAll('button').forEach((button, i) => {
+      button.addEventListener('click', event => browse(i ? 1 : -1, event.detail === 0));
+    });
+    controls.addEventListener('keydown', event => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        browse(event.key === 'ArrowLeft' ? -1 : 1, true);
+      }
+    });
+  }
+
   document.querySelectorAll('[data-open]').forEach(button => {
     button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
   });

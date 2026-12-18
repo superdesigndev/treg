@@ -305,11 +305,12 @@ h3 { font-size: 21px; letter-spacing: -.028em }
 }
 .p1 .blk::after, .bridge::after { height: 6px; mask-image: none; opacity: .16 }
 .p1:not(.t) .blk span { display: flex; gap: 7px; align-items: center; margin-bottom: 4px }
-.p1:not(.t) .blk span::before, .p1:not(.t) .blk span::after {
+.p1:not(.t) .blk span::before, .p1:not(.t) .blk span::after,
+.emblem::before, .emblem::after {
   content: ""; width: 12px; height: 24px; opacity: .72;
   background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 12'%3E%3Cpath fill='%230d8552' d='M2 0h2v2H2v1H1V1h1zM0 3h1v1h1v2H0zm3 0h1v2H3v1H2V4h1zM0 7h2v1h1v1H1V8H0zm3-1h1v2H3zM2 10h2v1h2v1H3v-1H2zm2-2h1v2H4z'/%3E%3C/svg%3E");
 }
-.p1:not(.t) .blk span::after { transform: scaleX(-1) }
+.p1:not(.t) .blk span::after, .emblem::after { transform: scaleX(-1) }
 .tie-label { font-size: .8em }
 .step.t .blk { visibility: hidden }
 .bridge {
@@ -564,17 +565,130 @@ i.w { background: var(--red) }
 #method { border-top: 1px solid var(--line); padding-top: 42px; display: grid; grid-template-columns: 1fr 1.75fr; gap: 14px 32px }
 #method p { grid-column: 2 }
 
-/* Vendor result and badge specimen */
-.vtop { display: flex; align-items: center; gap: 20px; padding-block: 48px 30px }
-.vtop h1 { margin-bottom: 6px; font-size: clamp(34px,4vw,52px); overflow-wrap: anywhere }
-.best { display: grid; grid-template-columns: 1.13fr 1fr; padding: 10px; margin-bottom: 54px; gap: 18px }
-.result { padding: clamp(18px,2vw,30px); align-self: center }
-.best h2 { margin: 16px 0 10px; font-size: clamp(28px,3vw,40px) }
-.result .note span { display: block }
-.result .note { color: var(--mut); max-width: 52ch }
-.breakdown { display: flex; gap: 8px 16px; align-items: center; font: 400 12px var(--mono); color: var(--mut); margin-top: 18px; flex-wrap: wrap }
-.breakdown b { color: var(--deep); font-weight: 500 }
-.best .btns { margin-top: 26px }
+/* Vendor profile */
+.vtop { display: flex; align-items: center; gap: 20px; padding-block: 48px 32px }
+.vtop h1 { margin-bottom: 5px; font-size: clamp(34px,4vw,52px); overflow-wrap: anywhere }
+.vendor-stats { display: flex; flex: none; margin-left: auto; gap: clamp(16px,2.2vw,32px); font: 12px var(--mono); color: var(--mut) }
+.vendor-stats span + span { padding-left: clamp(16px,2.2vw,32px); border-left: 1px solid var(--line) }
+.vendor-stats b { display: block; font: 400 30px/1 var(--pixel); margin-bottom: 6px; color: var(--ink) }
+.vendor-stats small { font-size: .72em; letter-spacing: -.04em; color: var(--mut); margin-left: 2px }
+.best { display: grid; grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); padding: 10px; margin-bottom: 54px; gap: 18px }
+.result { padding: clamp(20px,2.25vw,32px); align-self: center; min-width: 0 }
+.highlights { display: grid }
+.highlight { grid-area: 1 / 1; align-self: center }
+.highlight[aria-hidden="true"] { visibility: hidden }
+.best h2 { margin: 17px 0 9px; font-size: clamp(28px,3.12vw,40px); letter-spacing: -.048em }
+.result .note { color: var(--mut); letter-spacing: -.012em }
+.breakdown {
+  display: flex; gap: 16px; align-items: center;
+  margin-top: 21px; font-size: 14px; letter-spacing: -.012em; color: var(--mut);
+}
+.breakdown span:first-child { display: flex; flex: none; align-items: center; gap: 8px; font: 12px var(--mono); color: var(--deep) }
+.breakdown b { font: 400 28px/1 var(--pixel); letter-spacing: -.035em }
+.breakdown span + span { border-left: 1px solid var(--line); padding-left: 16px; line-height: 1.25; text-wrap: balance }
+.best .btns { margin-top: 28px }
+
+.cabinet {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 13px;
+  display: grid; place-items: center; align-content: center; gap: 27px;
+  min-height: 258px; padding: 28px 0;
+  background: radial-gradient(ellipse at 50% 50%, #d7f0e1, transparent 75%), #f3f8f3;
+}
+.cabinet::before {
+  content: ""; position: absolute; z-index: -1; inset: 0;
+  background: radial-gradient(circle, #11845335 .85px, transparent 1.15px) center / 13px 13px;
+  mask-image: radial-gradient(ellipse at center, black 35%, #0004);
+}
+.badge-stack {
+  width: min(75%, 350px); position: relative; isolation: isolate; container-type: inline-size;
+  display: grid; user-select: none; -webkit-user-select: none;
+}
+.cabinet:has(.badge-controls:not([hidden])) { padding-block: 42px 20px }
+.plaque, .badge-stack::before, .badge-stack::after {
+  border-radius: 4.6cqw; background: #fff; border: 1px solid #bbd0c1;
+  box-shadow: 0 1px 1px #183d2524, 0 3px 0 -1px #e6ede5, 0 3px 0 #aebfb2, 0 9px 14px -8px #15372144;
+}
+.badge-stack::before, .badge-stack::after {
+  position: absolute; z-index: -1; inset: 0; border-radius: 4% / 10%;
+  background: linear-gradient(to right,#e9f5eb 35%,white 35%);
+}
+.cabinet:has(.badge-controls:not([hidden])) .badge-stack::after {
+  content: ""; transform: rotate(-5deg) translate(-2%,-1%); box-shadow: 0 10px 20px -7px #183d2536;
+}
+.cabinet:has(.badge-controls:not([hidden])) .badge-stack:has(.plaque:nth-child(3))::before {
+  content: ""; transform: rotate(5deg) translate(2%,-1%); z-index: -2;
+}
+.plaque {
+  grid-area: 1 / 1; display: grid; grid-template-columns: 35% 1fr; overflow: hidden;
+  aspect-ratio: 2.32; position: relative; z-index: 1; background: linear-gradient(#fff 74%,#fcfcfa);
+}
+.seal {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: var(--deep); border-right: 1px solid #c7dfcf;
+  background: repeating-linear-gradient(130deg,#00814209 0 1px,transparent 1px 4px),
+              radial-gradient(ellipse at 50% 42%,#f3fff6,#d9f4e3);
+  box-shadow: inset 0 0 0 2px #ffffff94;
+}
+.emblem { display: flex; align-items: center; justify-content: center; gap: 1.5cqw; margin-bottom: 2cqw }
+.badge-stack img { pointer-events: none }
+.emblem img, .emblem svg { display: block; width: 11.5cqw; height: 11.5cqw }
+.emblem::before, .emblem::after { width: 4cqw; height: 8cqw; opacity: .8 }
+.seal b { font: 400 9.4cqw/1 var(--pixel); letter-spacing: -.055em }
+.seal small { font: 500 3.12cqw/1.2 var(--sans); letter-spacing: -.016em; margin-top: 1.4cqw }
+.plaque.tied .seal b, .plaque.award .seal b { font-size: 6.45cqw }
+.plaque.tied .pixel-cup { filter: saturate(.38) }
+.plaque.tested .seal { filter: saturate(.25) }
+.plaque.tested .emblem::before, .plaque.tested .emblem::after { display: none }
+.inscription {
+  display: flex; flex-direction: column; justify-content: center; min-width: 0;
+  padding: 4.3cqw 4.3cqw 3.7cqw 4.8cqw; letter-spacing: -.025em;
+}
+.recipient { display: flex; align-items: center; gap: 2cqw; font-size: 4cqw; line-height: 1.2; font-weight: 550 }
+.recipient img.lg { width: 5.8cqw; height: 5.8cqw; padding: 0; box-shadow: none; border-radius: 21% }
+.inscription strong { font-size: 5.7cqw; font-weight: 550; letter-spacing: -.042em; line-height: 1.15; margin-top: 3.5cqw }
+.badge-input {
+  display: flex; align-items: baseline; gap: 1.65cqw; margin-top: 1.1cqw;
+  font-size: max(10px, 3.55cqw); font-weight: 450; line-height: 1.3; letter-spacing: -.022em; color: #242522;
+}
+.badge-input .via {
+  flex: none; padding: .58cqw 1.2cqw; border-radius: 1.1cqw;
+  font: 400 max(9px, 3.15cqw)/1.2 var(--mono); color: var(--deep); background: var(--mint);
+}
+@container (max-width: 274px) {
+  .inscription { padding-block: 3.3cqw 3cqw }
+  .inscription strong { margin-top: 2.5cqw }
+}
+.issuer { display: flex; align-items: center; gap: 1.2cqw; border-top: 1px dashed #10110f27; margin-top: auto; padding-top: 2.2cqw; font-size: 3.7cqw; font-weight: 600; line-height: 1 }
+.issuer svg { width: 4cqw; height: 4cqw }
+.issuer time { margin-left: auto; font: 400 3.1cqw var(--mono); color: var(--mut) }
+.badge-controls { display: flex; align-items: center; font: 12px var(--mono); color: var(--mut); font-variant-numeric: tabular-nums }
+.badge-controls span { min-width: 62px; text-align: center }
+.badge-controls b { color: var(--ink); font-weight: 500 }
+.badge-controls button {
+  position: relative; display: grid; place-items: center; background: #fffffff0;
+  color: var(--ink); border: 1px solid #10110f21; box-shadow: 0 1px 2px #10110f0c;
+  width: 32px; height: 32px; padding: 0; border-radius: 50%;
+}
+.badge-controls button::before { content: ""; position: absolute; inset: -6px }
+.badge-controls button:first-child svg { transform: rotate(180deg) }
+@media (hover: hover) and (pointer: fine) {
+  .badge-controls button:hover { border-color: #11845366; color: var(--deep) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .badge-controls button { transition: transform 150ms var(--ease-out), border-color 150ms ease, color 150ms ease }
+  .badge-controls button:active { transform: scale(.93) }
+  .cabinet:not(.browsed) .pixel-cup { animation: pin-cup 240ms 110ms var(--ease-out) backwards }
+  .cabinet:not(.browsed) .won .seal::after {
+    content: ""; position: absolute; top: 4.6cqw; left: 23cqw; width: 3cqw; aspect-ratio: 1; opacity: 0;
+    background: #da941a; clip-path: polygon(34% 0,66% 0,66% 34%,100% 34%,100% 66%,66% 66%,66% 100%,34% 100%,34% 66%,0 66%,0 34%,34% 34%);
+    animation: cup-glint 330ms 290ms ease-out;
+  }
+  @keyframes cup-glint {
+    0% { opacity: 0; transform: translate(-2px,3px) scale(.7) }
+    32% { opacity: 1 }
+    100% { opacity: 0; transform: translate(1px,-3px) scale(.75) }
+  }
+}
 .preview {
   display: grid; place-items: center; min-height: 180px; border-radius: 13px; padding: 24px;
   background: radial-gradient(#11845324 .9px,transparent 1.15px) center / 14px 14px,
@@ -607,8 +721,9 @@ html:has(.share[open]) { overflow: hidden }
 .sh-top .x { border-radius: 50%; border: none; width: 34px; height: 34px; display: grid; place-items: center; background: var(--soft) }
 .share-in { display: grid; grid-template-columns: 1fr 1fr; padding: 26px; gap: 26px }
 .stage, .code-col { min-width: 0 }
-.stage .preview { min-height: 230px; padding: 16px }
+.stage .preview { grid-template-columns: minmax(0, 1fr); min-height: 286px; padding: 16px }
 .options { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap }
+.options [data-style] { display: inline-flex; align-items: center; gap: 6px }
 .code { font: 400 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 12px; padding: 14px; background: var(--paper); border: 1px solid var(--line); margin: 14px 0; min-height: 138px }
 .code-col > .mono { margin-top: 16px }
 .share:not([data-tab-on=post]) [data-only=post] { display: none }
@@ -668,7 +783,15 @@ html:has(.share[open]) { overflow: hidden }
   .row, .tr, .th { padding-inline: 16px; gap: 14px }
   .tr, .th { grid-template-columns: minmax(0,1fr) 130px 50px var(--answer-width) 82px }
   .tools { padding-inline: 16px }
-  .best { grid-template-columns: 1.12fr 1fr; gap: 0 }
+  .best { gap: 0 }
+  .vendor-stats { font-size: 11px; gap: 14px }
+  .vendor-stats span + span { padding-left: 14px }
+  .vendor-stats b { font-size: 26px }
+  .badge-stack { width: 82% }
+  .breakdown { gap: 10px; font-size: 13px }
+  .breakdown span + span { padding-left: 10px }
+  .breakdown span:first-child { font-size: 11px; gap: 6px }
+  .breakdown b { font-size: 24px }
   .result { padding: 18px 16px 18px 12px }
   .best .btn { font-size: 13px; padding: 8px 10px }
   .preview { padding: 14px }
@@ -686,7 +809,8 @@ html:has(.share[open]) { overflow: hidden }
   .best .btns svg { display: none }
   .share-in { grid-template-columns: 1fr }
   .share { width: min(500px,100% - 24px); max-height: calc(100dvh - 24px) }
-  .stage .preview { min-height: 150px }
+  .stage .preview { min-height: 242px; padding-block: 12px }
+  .stage .strip-img { width: auto; max-height: 218px }
   .sh-top { padding: 18px 20px }
   .code { overflow-y: auto }
   .tr, .th { grid-template-columns: minmax(0,1fr) 128px 48px var(--answer-width) 82px; gap: 10px }
@@ -725,9 +849,15 @@ html:has(.share[open]) { overflow: hidden }
   .plat .c .mono { display: block; font-size: 11px }
   #method { display: block; padding-top: 32px }
   #method p + p { margin-top: 10px }
-  .vtop { padding-block: 32px 24px; gap: 14px }
+  .vtop { padding-block: 32px 24px; gap: 14px; flex-wrap: wrap }
+  .vtop > div:first-of-type { max-width: calc(100% - 80px) }
+  .vendor-stats { margin: 8px auto 0 0; gap: 20px }
+  .vendor-stats span + span { padding-left: 20px }
+  .vendor-stats b { font-size: 23px; margin-bottom: 4px }
   .best { grid-template-columns: 1fr; margin-bottom: 38px }
-  .best .preview { min-height: 154px }
+  .cabinet { min-height: 0 }
+  .cabinet:has(.badge-controls:not([hidden])) { padding-block: 30px 16px; gap: 21px }
+  .badge-stack { width: min(85%,340px) }
   .best .btns svg { display: block }
   .result { padding: 14px 12px 24px }
   .tr, .th { grid-template-columns: minmax(0,1fr) 110px 45px var(--answer-width) 82px }
@@ -788,11 +918,19 @@ html:has(.share[open]) { overflow: hidden }
   img.lg, .plat .lg, .plat .mk svg { --size: 23px; width: 23px; height: 23px; padding: 2px }
   img.vl { --size: 48px; padding: 7px }
   .vtop h1 { font-size: 30px }
-  .breakdown { gap: 8px 12px; font-size: 11px }
+  .vendor-stats { gap: 14px }
+  .vendor-stats span + span { padding-left: 14px }
+  .vtop > div:first-of-type { max-width: calc(100% - 62px) }
+  .best h2 { margin-top: 14px; font-size: clamp(22px,6.9vw,28px) }
+  .breakdown { gap: 9px; font-size: 12px; margin-top: 15px }
+  .breakdown span + span { padding-left: 9px }
+  .breakdown span:first-child { font-size: 10px }
+  .result .note { font-size: 13px }
   .best .btns { margin-top: 18px }
   .best .btns svg { display: none }
   .btns .btn { flex: auto }
   .share-in { padding: 16px }
+  .stage .preview { padding-inline: 6px }
   .options { gap: 6px }
   .share .seg.small button { padding: 8px 9px }
   .code-col .btn { padding: 9px; font-size: 13px }
@@ -807,7 +945,15 @@ html:has(.share[open]) { overflow: hidden }
   .plat .row { grid-template-columns: minmax(0,1fr) 38px 86px }
   .seg a, .seg.small button { padding-inline: 7px; font-size: 12px }
   .options .seg.small button { padding-inline: 6px }
+  .options [data-style] { gap: 4px }
   .bd { --edge: 13px }
+  .vendor-stats { font-size: 10px; gap: 10px }
+  .vendor-stats span + span { padding-left: 10px }
+  .best .btn { font-size: 12px; padding-inline: 7px }
+  .breakdown { gap: 6px; font-size: 11px }
+  .breakdown span + span { padding-left: 6px }
+  .breakdown b { font-size: 21px }
+  .badge-stack { width: 88% }
 }
 
 @media (max-width: 360px) {

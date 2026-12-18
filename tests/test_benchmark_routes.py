@@ -160,9 +160,9 @@ async def test_badge_svg():
     assert r.headers["content-type"].startswith("image/svg+xml")
     assert "max-age=3600" in r.headers["cache-control"]
     ET.fromstring(r.text)
-    assert "#101010" in (await _get("/benchmark/badge/surfe/phone.svg?theme=dark")).text
+    assert "#181c1a" in (await _get("/benchmark/badge/surfe/phone.svg?theme=dark")).text
     strip = ET.fromstring((await _get("/benchmark/badge/anymailfinder/work-email.svg?style=strip")).text)
-    assert strip.get("height") == "34"
+    assert (strip.get("width"), strip.get("height")) == ("222", "254")
 
 
 async def test_unknowns():
@@ -240,16 +240,50 @@ async def test_share_window_shows_the_post_only_on_the_social_tab():
 async def test_vendor_page_leads_with_the_best_result():
     html = (await _get("/benchmark/vendors/sixtyfour")).text
     best = html.split('class="best"')[1].split("</section>")[0]
-    assert "1st in People enrich" in best
-    assert "the highest net score of 13 vendors" in best
-    assert f'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain&amp;v={bp.version()}"' in best
+    first = best.split('class="highlight"')[1]
+    assert 'aria-hidden="false"' in first
+    assert '1st in People enrich out of 13 vendors' in first
+    assert "89.0</b> net field score" in first and "10.7 points ahead of 2nd" in first
+    assert 'href="/benchmark/people-enrich?input=name-company-domain"' in best
+    assert 'class="plaque won"' in best and 'src="/media/benchmark/podium-cup.svg"' in best
+    assert f'src="/benchmark/badge/sixtyfour/people-enrich.svg?input=name-company-domain&amp;v={bp.version()}"' in _dialog(html)
+
+
+async def test_vendor_header_counts_wins_by_test_and_badges_by_input():
+    html = (await _get("/benchmark/vendors/sixtyfour")).text
+    header = html.split('<header class="vtop">')[1].split("</header>")[0]
+    assert "5<small>/7</small>" in header
+    assert "4</b> tests led" in header
+    assert "8</b> badges earned" in header
+    assert 'class="badge-controls"' in html
+    assert html.count('class="highlight"') == 8
+
+
+def test_vendor_showcase_pairs_every_card_with_its_rankings_and_share_dialog():
+    for vendor in bp.vendors():
+        badges = bp.vendor_badges(vendor)
+        top = badges[0]
+        featured = [x for x in badges if x.kind == "rank" and x.month == top.month] if top.kind == "rank" else [top]
+        hero = route._vendor_hero(badges)
+        assert ('class="badge-controls"' in hero) == (len(featured) > 1)
+        assert hero.count('class="plaque ') == len(featured)
+        inputs = re.findall(r'<span class="via">via</span> ([^<]+)</span>', hero)
+        assert inputs == [route.e(x.board.input_label) for x in featured]
+        assert hero.count('aria-hidden="false"') == 1
+        panels = re.findall(r'data-share="([^"]*)"\s+data-rankings="([^"]+)"', hero)
+        for (dialog_id, path), badge in zip(panels, featured, strict=True):
+            assert path == route._href(badge.board)
+            assert dialog_id == (route._share_id(badge) if badge.kind == "rank" else "")
+        if top.kind != "rank":
+            assert "data-open" not in hero and "pixel-cup" not in hero
 
 
 async def test_tied_first_says_what_tied_means():
     html = (await _get("/benchmark/vendors/aiark")).text
-    tie = bp.badge_for("aiark", "people-search", "job-title-no-company")
-    assert route._first_note(tie) == "Shares first place with 1 other: the same top score. "
-    assert "Tied 1st" in html
+    assert "Tied with Apollo.io" in html and "Tied 1st" in html
+    apollo = (await _get("/benchmark/vendors/apollo")).text
+    assert 'class="plaque tied"' in apollo and "Tied with AI Ark" in apollo
+    assert "1</b> shared lead" in apollo
     assert "of 4 vendors" in (await _get("/benchmark/vendors/sixtyfour")).text
     assert "margin of error" not in html and "too close to call" not in html
 
@@ -275,17 +309,22 @@ async def test_place_never_exceeds_the_field():
             assert int(pos) <= int(n), (v, pos, n)
 
 
-async def test_share_panel_gives_code_for_the_strip_too():
+async def test_share_panel_names_both_badges_and_keeps_the_strip_url():
     html = (await _get("/benchmark/vendors/anymailfinder")).text
     panel = _dialog(html)
-    assert 'data-style="strip"' in panel
+    for style, name in (("card", "Plaque"), ("strip", "Ticket")):
+        button = panel.split(f'data-style="{style}">')[1].split("</button>")[0]
+        assert 'aria-hidden="true"' in button and button.endswith(f"</svg>{name}")
     assert "work-email.svg?style=strip" in panel.split('data-strip="')[1].split('"')[0]
 
 
 async def test_share_panel_has_no_grid_switch():
     html = (await _get("/benchmark/vendors/anymailfinder")).text
     panel = _dialog(html)
-    assert "data-grid" not in panel and 'width="336"' in panel
+    assert "data-grid" not in panel
+    assert 'width="350" height="154"' in panel and 'width="222" height="254"' in panel
+    assert "width=&quot;350&quot;" in panel and "width=&quot;222&quot;" in panel
+    assert "height=&quot;34&quot;" not in panel
 
 
 async def test_home_podiums_say_places_in_words():
