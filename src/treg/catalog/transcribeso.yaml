@@ -1,0 +1,311 @@
+provider: transcribeso
+source:
+  docs: https://transcribe.so/developers/docs
+  openapi: https://transcribe.so/api/v1/openapi.yaml
+  curated: '2026-12-18'
+limits: "60 requests a minute per key. A new pay-as-you-go account (no plan) transcribes one file at once, files up to 90 minutes long, and answers 10 Ask questions a day, 3 per transcript."
+pricing_url: https://transcribe.so/pricing
+proposed_capabilities:
+  speech-to-text.from_audio: "Transcribe speech from audio"
+  transcription.transcript.get: "Check a transcription job and read its transcript"
+  transcription.subtitles.srt: "Get a transcript as an SRT subtitle file"
+  transcription.subtitles.vtt: "Get a transcript as a WebVTT subtitle file"
+  transcription.languages.list: "List the languages a transcription service accepts"
+  transcription.quote: "Price one recording's transcription before paying for it"
+  transcription.transcript.ask: "Ask a question about a finished transcript and get cited answers"
+proposed_people_data:
+  speech-to-text.from_audio: false
+defaults:
+  provenance: {source: docs, source_url: 'https://transcribe.so/pricing', checked: '2026-12-14', confidence: documented}
+  people_data: false
+endpoints:
+  - id: transcribeso.speech-to-text.from_audio
+    added: '2026-12-14'
+    capability: speech-to-text.from_audio
+    platform: speech-to-text
+    scope: any_account
+    method: POST
+    path: /transcriptions
+    body_allowlist: true
+    name: "Transcribe a link with speakers, chapters and Q&A"
+    summary: "Transcribe a YouTube video, podcast episode or public audio or video URL into text with speaker labels and timestamps, plus chapters and Q&A."
+    note: "Buys Everything by default: speaker labels plus chapters, sections and Q&A. Send features [speakers] for Transcript with speakers ($0.75 an audio hour, no chapters, sections or Q&A). Answers 202 with the job's id, billed_minutes and retail_usd; the transcript is ready once status is completed. A job that fails is not charged."
+    input:
+      body:
+        source: {type: string, required: true, enum: [youtube, platform_url, external_url], example: youtube, note: "youtube for youtube.com and youtu.be links; platform_url for Apple Podcasts, SoundCloud, Vimeo, Twitch VODs and Loom (Spotify links are refused, free, with reason spotify_unsupported: use the Apple Podcasts or YouTube link); external_url for a public direct audio or video file URL"}
+        url: {type: string, format: url, required: true, example: "https://www.youtube.com/watch?v=jNQXAC9IVRw", note: "http(s), reachable without a login"}
+        features: {type: array, required: false, items: {type: string, enum: [speakers]}, minItems: 1, maxItems: 1, example: [speakers], note: "omit for Everything; [speakers] for Transcript with speakers at $0.75 an audio hour; any other value is refused"}
+        max_charge_usd: {type: number, required: true, min: 0, example: 0.10, note: "a ceiling checked when the job starts: a job priced above it at start is refused with 402 max_charge_exceeded; nothing is charged"}
+        language: {type: string, required: false, default: auto, example: en, note: "BCP-47 code of the spoken language, or auto to detect it; transcribeso.transcription.languages.list lists the codes"}
+        client_reference: {type: string, required: false, minLength: 1, maxLength: 200, note: "your own id for the job, returned on every read"}
+        callback_url: {type: string, format: url, required: false, maxLength: 2048, note: "a public http(s) URL that receives the signed completed or failed event"}
+        vocabulary:
+          type: array
+          required: false
+          maxItems: 50
+          items: {type: object}
+          note: "names and terms to fix, each {term, heard_as: [1 to 5 wrong spellings]}"
+    test_request:
+      body: {source: youtube, url: "https://www.youtube.com/watch?v=jNQXAC9IVRw", max_charge_usd: 0.10}
+    price: {value: '1.00', currency: USD, per: 1, unit: call, note: "$1 per audio hour for Everything, $0.75 with features [speakers]; billed per started minute, rounded to the cent, from the account balance. The 202's retail_usd is the amount held at start and settles the call. The job's final charge_usd can be higher after a duration true-up on external_url and Apple Podcasts links, or lower for a file shorter than quoted or a speakers job whose speaker labelling fails (settles as Transcript). A job queued at the files-at-once limit starts later without max_charge_usd being checked again."}
+    reserve: {money: {param: body.max_charge_usd, max: '12.00'}}
+    settle: {reported: {path: response.retail_usd, unit: usd}}
+    miss: {status: [400], when: {path: response.error.reason, op: equals, value: youtube_private_or_unavailable}, means: "the YouTube video is restricted, removed or does not exist; nothing is charged"}
+    async:
+      id_from: id
+      poll: {endpoint: transcribeso.transcription.transcript.get, param: {in: pathParams, name: id}}
+      status: {path: status, success: [completed], failure: [failed, cancelled]}
+      result:
+        fetch: transcribeso.transcription.transcript.get.text
+        fetch_param: {in: pathParams, name: id, value_from: id}
+      interval: 30
+      max_age: 86400
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.speech-to-text.from_audio.text_only
+    added: '2026-12-18'
+    capability: speech-to-text.from_audio
+    platform: speech-to-text
+    scope: any_account
+    method: POST
+    path: /transcriptions
+    body_allowlist: true
+    name: "Transcribe a link to timestamped text only"
+    summary: "Transcribe a YouTube video, podcast episode or public audio or video URL into timestamped text, the $0.50 per audio hour step."
+    note: "Buys Transcript: timestamped text with no speaker labels, chapters, sections or Q&A, so Ask answers 409 feature_not_included on this job. Answers 202 with the job's id, billed_minutes and retail_usd; the transcript is ready once status is completed. A job that fails is not charged."
+    input:
+      body:
+        source: {type: string, required: true, enum: [youtube, platform_url, external_url], example: youtube, note: "youtube for youtube.com and youtu.be links; platform_url for Apple Podcasts, SoundCloud, Vimeo, Twitch VODs and Loom (Spotify links are refused, free, with reason spotify_unsupported: use the Apple Podcasts or YouTube link); external_url for a public direct audio or video file URL"}
+        url: {type: string, format: url, required: true, example: "https://www.youtube.com/watch?v=jNQXAC9IVRw", note: "http(s), reachable without a login"}
+        features: {type: array, required: true, items: {type: string}, maxItems: 0, example: [], note: "fixed to [] on this row"}
+        max_charge_usd: {type: number, required: true, min: 0, example: 0.10, note: "a ceiling checked when the job starts: a job priced above it at start is refused with 402 max_charge_exceeded; nothing is charged"}
+        language: {type: string, required: false, default: auto, example: en, note: "BCP-47 code of the spoken language, or auto to detect it; transcribeso.transcription.languages.list lists the codes"}
+        client_reference: {type: string, required: false, minLength: 1, maxLength: 200, note: "your own id for the job, returned on every read"}
+        callback_url: {type: string, format: url, required: false, maxLength: 2048, note: "a public http(s) URL that receives the signed completed or failed event"}
+        vocabulary:
+          type: array
+          required: false
+          maxItems: 50
+          items: {type: object}
+          note: "names and terms to fix, each {term, heard_as: [1 to 5 wrong spellings]}"
+    test_request:
+      body: {source: youtube, url: "https://www.youtube.com/watch?v=jNQXAC9IVRw", max_charge_usd: 0.10, features: []}
+    price: {value: '0.50', currency: USD, per: 1, unit: call, note: "$0.50 per audio hour, billed per started minute ($0.0083 a minute, at least one minute), rounded to the cent, from the account balance. The 202's retail_usd is the amount held at start and settles the call; the job's final charge_usd can be higher after a duration true-up on external_url and Apple Podcasts links, or lower for a file shorter than quoted. A job queued at the files-at-once limit starts later without max_charge_usd being checked again."}
+    provenance: {source: docs, source_url: 'https://transcribe.so/developers/docs#features', checked: '2026-12-18', confidence: documented}
+    reserve: {money: {param: body.max_charge_usd, max: '12.00'}}
+    settle: {reported: {path: response.retail_usd, unit: usd}}
+    miss: {status: [400], when: {path: response.error.reason, op: equals, value: youtube_private_or_unavailable}, means: "the YouTube video is restricted, removed or does not exist; nothing is charged"}
+    async:
+      id_from: id
+      poll: {endpoint: transcribeso.transcription.transcript.get, param: {in: pathParams, name: id}}
+      status: {path: status, success: [completed], failure: [failed, cancelled]}
+      result:
+        fetch: transcribeso.transcription.transcript.get.text
+        fetch_param: {in: pathParams, name: id, value_from: id}
+      interval: 30
+      max_age: 86400
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.quote
+    added: '2026-12-14'
+    capability: transcription.quote
+    platform: transcription
+    scope: any_account
+    method: POST
+    path: /quotes
+    body_allowlist: true
+    name: "Price a transcription before starting it"
+    summary: "Read a link's title, duration, billed minutes and price before paying to transcribe it."
+    note: "Nothing is charged and no job starts; the quote expires after about ten minutes. steps[] prices all three steps (Transcript, Transcript with speakers, Everything) for this length, even when the account's own retail_usd is 0."
+    input:
+      body:
+        source: {type: string, required: true, enum: [youtube, platform_url, external_url], example: youtube}
+        url: {type: string, format: url, required: true, example: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
+        language: {type: string, required: false, default: auto, example: en}
+        features: {type: array, required: false, items: {type: string, enum: [speakers, analysis]}, maxItems: 2, example: [speakers], note: "omit for Everything; [] for Transcript, [speakers] for Transcript with speakers, [speakers, analysis] for Everything; any other list is refused with 400 invalid_features"}
+    test_request:
+      body: {source: youtube, url: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [400], when: {path: response.error.reason, op: equals, value: youtube_private_or_unavailable}, means: "the YouTube video is restricted, removed or does not exist"}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.transcript.get
+    added: '2026-12-14'
+    kind: utility
+    capability: transcription.transcript.get
+    platform: transcription
+    scope: any_account
+    method: GET
+    path: /transcriptions/{id}
+    name: "Check a transcription job"
+    summary: "Read a transcription job's status, progress, title, duration and final charge."
+    resource_ownership:
+      requires: {kind: "poll:transcribeso.transcription.transcript.get", param: id}
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, example: 97766, note: "the id transcribeso.speech-to-text.from_audio or transcribeso.speech-to-text.from_audio.text_only returned"}
+    test_request:
+      pathParams: {id: 97766}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.transcript.get.wait
+    added: '2026-12-14'
+    kind: utility
+    capability: transcription.transcript.get
+    platform: transcription
+    scope: any_account
+    method: GET
+    path: /transcriptions/{id}/wait
+    name: "Wait for a transcription job to finish"
+    summary: "Hold one request open until a transcription job completes or fails, then return its status and, with include, its chapters, sections or segments."
+    note: "Answers after at most timeout seconds; `_timed_out: true` means the job is still running, so call again."
+    resource_ownership:
+      requires: {kind: "poll:transcribeso.transcription.transcript.get", param: id}
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, example: 97766}
+      queryParams:
+        timeout: {type: integer, required: false, min: 1, max: 45, default: 30, example: 30, note: "seconds to hold the request open"}
+        include: {type: string, required: false, example: "chapters,sections", note: "comma-separated result sections to inline once completed: chapters, acts, sections, qna, segments, or all"}
+    test_request:
+      pathParams: {id: 97766}
+      queryParams: {timeout: 5}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.transcript.get.text
+    added: '2026-12-14'
+    kind: utility
+    capability: transcription.transcript.get
+    platform: transcription
+    scope: any_account
+    method: GET
+    path: /transcriptions/{id}/transcript
+    name: "Download a finished transcript"
+    summary: "Download a finished transcript in full, with speaker labels and timestamps, as a txt or Markdown document."
+    note: "Answers 409 not_ready until the job is completed. A Transcript job (features []) has no speaker labels."
+    resource_ownership:
+      requires: {kind: "fetch:transcribeso.transcription.transcript.get.text", param: id}
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, example: 97766}
+      queryParams:
+        format: {type: string, required: false, enum: [txt, md], default: txt, example: txt}
+        speaker_labels: {type: boolean, required: false, default: true, example: true}
+        timestamps: {type: boolean, required: false, default: true, example: true}
+    test_request:
+      pathParams: {id: 97766}
+      queryParams: {format: txt}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.transcript.get.sections
+    added: '2026-12-14'
+    capability: transcription.transcript.get
+    platform: transcription
+    scope: any_account
+    method: GET
+    path: /transcriptions/{id}/result
+    name: "Get chapters, sections and segments of a transcript"
+    summary: "Read a finished transcript's chapters, summarized sections, generated Q&A and timestamped speaker segments."
+    note: "Chapters, sections and Q&A exist only on an Everything job; a Transcript job's segments show speaker \"unknown\"."
+    resource_ownership:
+      requires: {kind: "poll:transcribeso.transcription.transcript.get", param: id}
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, example: 97766}
+      queryParams:
+        include: {type: string, required: false, example: "chapters,sections,qna", note: "comma-separated: chapters, acts, sections, qna, segments, or all; default chapters,sections,qna"}
+        segments_offset: {type: integer, required: false, min: 0, default: 0}
+        segments_limit: {type: integer, required: false, min: 1, max: 1000}
+    test_request:
+      pathParams: {id: 97766}
+      queryParams: {include: segments}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.subtitles.srt
+    added: '2026-12-14'
+    capability: transcription.subtitles.srt
+    platform: transcription
+    scope: any_account
+    method: GET
+    path: /transcriptions/{id}/subtitles
+    name: "Download SRT subtitles"
+    summary: "Download a finished transcript as an SRT subtitle file, with cue lengths set by a platform preset."
+    resource_ownership:
+      requires: {kind: "poll:transcribeso.transcription.transcript.get", param: id}
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, example: 97766}
+      queryParams:
+        format: {type: string, required: true, enum: [srt], example: srt}
+        preset: {type: string, required: false, enum: [youtube, tiktok-shorts, instagram-reels, netflix, podcast, broadcast], default: youtube, example: youtube, note: "line length and cue duration rules"}
+        speaker_labels: {type: boolean, required: false, default: false}
+    test_request:
+      pathParams: {id: 97766}
+      queryParams: {format: srt}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.subtitles.vtt
+    added: '2026-12-14'
+    capability: transcription.subtitles.vtt
+    platform: transcription
+    scope: any_account
+    method: GET
+    path: /transcriptions/{id}/subtitles
+    name: "Download WebVTT subtitles"
+    summary: "Download a finished transcript as a WebVTT subtitle file, plain or with word-by-word karaoke timing."
+    resource_ownership:
+      requires: {kind: "poll:transcribeso.transcription.transcript.get", param: id}
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, example: 97766}
+      queryParams:
+        format: {type: string, required: true, enum: [vtt, vtt-karaoke], example: vtt}
+        preset: {type: string, required: false, enum: [youtube, tiktok-shorts, instagram-reels, netflix, podcast, broadcast], default: youtube, example: youtube, note: "line length and cue duration rules"}
+        speaker_labels: {type: boolean, required: false, default: false}
+    test_request:
+      pathParams: {id: 97766}
+      queryParams: {format: vtt}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.transcript.ask
+    added: '2026-12-14'
+    capability: transcription.transcript.ask
+    platform: transcription
+    scope: any_account
+    method: POST
+    path: /transcriptions/{id}/ask
+    name: "Ask a question about a finished transcript"
+    summary: "Answer a question about one finished transcript, citing the quoted passages with timestamps and deep links."
+    note: "Needs a completed Everything job: 409 not_ready before completion, 409 feature_not_included on a job created with a smaller features set. `no_answer: true` means the transcript does not answer the question."
+    resource_ownership:
+      requires: {kind: "poll:transcribeso.transcription.transcript.get", param: id}
+    input:
+      pathParams:
+        id: {type: integer, required: true, min: 1, example: 97766}
+      body:
+        question: {type: string, required: true, minLength: 1, maxLength: 500, example: "Which animals does he talk about?"}
+    test_request:
+      pathParams: {id: 97766}
+      body: {question: "Which animals does he talk about?"}
+    price: {value: '0', currency: USD, unit: call, note: "free in USD; each answer counts against the account's daily question allowance"}
+    docs_url: https://transcribe.so/developers/docs
+
+  - id: transcribeso.transcription.languages.list
+    added: '2026-12-14'
+    kind: utility
+    capability: transcription.languages.list
+    platform: transcription
+    scope: any_account
+    method: GET
+    path: /pipelines
+    name: "List supported languages and the hourly rate"
+    summary: "List the spoken languages and dialects Transcribe so accepts, with their codes, and the Everything price per audio hour and minute."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://transcribe.so/developers/docs
