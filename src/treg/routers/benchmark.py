@@ -120,6 +120,7 @@ def _comparison_tray() -> str:
     boards = [{"test": b.name, "input": b.input_label, "href": _board_href(b.slug, b.input_slug),
                "scores": {v: f"{r.net:.1f}" for v, r in rows.items()}}
               for b, rows in bc.boards()]
+    links = "".join(f'<a class="pair-line" href="{e(b["href"])}"></a>' for b in boards)
     data = json.dumps({"vendors": bc.vendors(), "boards": boards}, separators=(",", ":")).replace("<", "\\u003c")
     slot = f"""<div class="pair-slot">
       <button class="pair-pick" type="button" aria-controls="pair-picker" aria-expanded="false">
@@ -129,6 +130,7 @@ def _comparison_tray() -> str:
     </div>"""
     return f"""<script type="application/json" id="pair-data">{data}</script>
 <aside class="pair" id="pair" aria-label="Compare vendors" hidden>
+  <template id="pair-links">{links}</template>
   <div class="pair-bar">
     {slot}<span class="pair-vs" aria-hidden="true">vs</span>{slot}
     <button class="pair-go btn dk" type="button" aria-expanded="false" aria-controls="pair-preview" disabled>Compare {_ARROW}</button>
@@ -1284,7 +1286,10 @@ async def benchmark_badge(vendor: str, badge_file: str, input: str | None = None
 async def benchmark_board(board: str, request: Request, input: str | None = None, segment: str | None = None):
     _need_hosted()
     if segment and not bp.SEGMENTS:
-        return RedirectResponse(_board_href(board, input), status_code=302)
+        target = bp.board(board, input or None)
+        if target is None:
+            raise HTTPException(status_code=404, detail="not found")
+        return RedirectResponse(_board_href(target.slug, target.input_slug if input else None), status_code=302)
     html = _render("board", board, input or "", segment or "")
     if html is None:
         raise HTTPException(status_code=404, detail="not found")

@@ -1,8 +1,11 @@
 (() => {
   const trigger = document.querySelector('.pair-trigger');
   const tray = document.getElementById('pair');
-  if (!tray || !trigger) return;
-  const { vendors, boards } = JSON.parse(document.getElementById('pair-data').textContent);
+  const templates = document.getElementById('pair-links');
+  if (!tray || !trigger || !templates) return;
+  const links = new Map(Array.from(templates.content.querySelectorAll('a'), a => [a.getAttribute('href'), a]));
+  const { vendors, boards: rows } = JSON.parse(document.getElementById('pair-data').textContent);
+  const boards = rows.filter(b => links.has(b.href));
   const current = boards.find(b => b.href === trigger.dataset.board);
   if (!current) return;
   const slots = Array.from(tray.querySelectorAll('.pair-slot'));
@@ -175,8 +178,7 @@
     results.replaceChildren(head);
     const wins = [0, 0];
     for (const b of matches) {
-      const link = element('a', 'pair-line');
-      link.href = b.href;
+      const link = links.get(b.href).cloneNode(false);
       const label = element('span', '', b.test);
       label.append(element('small', '', b.input));
       link.append(label);

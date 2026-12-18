@@ -407,6 +407,18 @@ async def test_segments_are_hidden_for_now():
     assert r.status_code == 302 and r.headers["location"] == "/benchmark/people-search?input=job-title-no-company"
 
 
+async def test_hidden_segments_only_redirect_to_published_board_inputs():
+    for path in ("/benchmark/unknown", "/benchmark/work-email?input=unknown",
+                 "/benchmark/work-email?input=structured-filters", "/benchmark/work-email?input=https%3A%2F%2Fexample.org"):
+        r = await _get(path + ("&" if "?" in path else "?") + "segment=australia")
+        assert r.status_code == 404 and "location" not in r.headers
+    for slug in bp.BOARDS:
+        for board in bp.boards(slug):
+            path = f"/benchmark/{slug}?input={board.input_slug}"
+            r = await _get(path + "&segment=australia")
+            assert r.status_code == 302 and r.headers["location"] == path
+
+
 async def test_platform_table_shows_both_router_rows():
     html = (await _get("/benchmark/company-enrich")).text
     plat = html.split('<section class="plat">')[1].split("</section>")[0]
@@ -496,6 +508,13 @@ async def test_comparison_tray_keeps_the_page_context():
             assert 'href="/benchmark/compare">Full comparison' in html
             assert f'data-board="{path}"' in html
             assert '/media/benchmark/compare.js' in html and '/media/benchmark/compare.css' in html
+
+
+async def test_tray_result_links_are_limited_to_published_inputs():
+    html = (await _get("/benchmark/work-email")).text
+    template = ET.fromstring(re.search(r'<template id="pair-links">.*?</template>', html, re.S)[0])
+    expected = {f"/benchmark/{slug}?input={b.input_slug}" for slug in bp.BOARDS for b in bp.boards(slug)}
+    assert {link.attrib["href"] for link in template.findall("a")} == expected
 
 
 async def test_overview_and_vendor_pages_link_straight_to_comparison():
