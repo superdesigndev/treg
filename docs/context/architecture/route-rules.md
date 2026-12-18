@@ -163,7 +163,8 @@ publishes with `variant` set, in the same set and version as the default rules.
   the input types its pro rules cover whole ("for linkedin_url and domain + full_name inputs"; "on
   the inputs its rules cover" when a rule is narrower), then the check those rules run, read from
   their `verify` and `max_hops`. "Verified" and "the person's own number" are said only when every
-  pro rule checks; otherwise the plain wording ("the work email most likely to be right") and the
+  pro rule drops what the check rejects (`strict`, `name`), with what happens when the check cannot
+  run; `verify: true` checks and still returns an invalid answer, so it reads as checked. Otherwise the plain wording ("the work email most likely to be right") and the
   provider order. It ends saying other inputs run the default route, unchecked. The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
   offer to `:flash`; it does not by itself make a call with no suffix run the `pro` rules. The
   `call_template` itself stays the default call. Off, unread or disabled rules offer nothing.

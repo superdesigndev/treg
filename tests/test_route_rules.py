@@ -1105,7 +1105,8 @@ async def test_with_pro_the_default_the_catalog_offers_flash_instead(clients, en
       {"id": "q2", "verify": "strict", "match": {"input_type": "domain+full_name"}},
       {"id": "q3", "verify": "strict", "match": {"input_type": "domain+full_name", "company_country": "AU"}}],
      ["Treg Router Pro: a verified work email for linkedin_url and domain + full_name inputs.",
-      "one the check calls invalid is never returned. Other inputs run Treg Router Flash, unchecked.",
+      "only one the check calls valid is returned", "If the check cannot run, the email comes back",
+      "Other inputs run Treg Router Flash, unchecked.",
       "verified or deliverable emails", "billed at their own price"], ["On some", "rules cover"]),
     # a rule narrower than its input type: no whole type is claimed
     ([{"verify": "strict", "match": {"input_type": "linkedin_url", "company_country": "AU"}}],
@@ -1114,7 +1115,11 @@ async def test_with_pro_the_default_the_catalog_offers_flash_instead(clients, en
     # only some check: nothing called verified
     ([{"verify": "strict"}, {"id": "q2", "match": {"tld": "de"}}],
      ["the work email most likely to be right", "On some of them the answer is checked"],
-     ["verified", "never returned"]),
+     ["verified", "only one the check calls valid"]),
+    # every rule checks but keeps what the check rejects: checked, not verified
+    ([{"verify": "true"}, {"id": "q2", "verify": "true", "match": {"tld": "de"}}],
+     ["the work email most likely to be right", "an email the check calls invalid is still returned"],
+     ["verified", "only one the check calls valid"]),
     # no check: not verified, the order is the reason
     ([{}], ["the work email most likely to be right", "answer best for this kind of input",
             "Other inputs run Treg Router Flash."], ["verified", "checked", "billed", "unchecked"]),
@@ -1139,8 +1144,8 @@ def test_the_pro_note_names_each_capability_s_ask():
     phone = call_variant.route_note("pro", "people.phone.find", verifies=["name", "name"], hops=[8, 8],
                                     inputs=["linkedin_url", "domain+full_name"])
     assert phone.startswith("Treg Router Pro: the person's own number for linkedin_url and domain + full_name "
-                            "inputs. Each number is checked against the person's name, and treg keeps asking, "
-                            "up to 8 providers, until one matches."), phone
+                            "inputs. Each number is checked against the person's name, and one that does not "
+                            "match is skipped; treg keeps asking, up to 8 providers, until one does."), phone
     assert "direct dials" in phone
     search = call_variant.route_note("pro", "people.search", verifies=[None], hops=[5], inputs=["company_domain"])
     assert search.startswith("Treg Router Pro: the right people first for company_domain inputs. Providers that "

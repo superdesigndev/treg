@@ -58,11 +58,13 @@ def _pro_check(capability: str, verifies: list, hops: list) -> str | None:
         return "On some of them the answer is checked before it comes back."
     answer = _ANSWER.get(capability, "answer")
     upto = f", up to {max(hops)} providers," if hops and None not in hops else ""
-    return {"strict": f"Each {answer} is checked before it comes back, and one the check calls invalid is "
-                      "never returned.",
-            "name": f"Each {answer} is checked against the person's name, and treg keeps asking{upto} until "
-                    "one matches.",
-            }.get(verifies[0], f"Each {answer} is checked, and the check's verdict comes back with it.")
+    unrun = f" If the check cannot run, the {answer} comes back with _treg.verification saying so."
+    return {"strict": f"Each {answer} is checked, and only one the check calls valid is returned; treg keeps "
+                      f"asking{upto} past the rest.{unrun}",
+            "name": f"Each {answer} is checked against the person's name, and one that does not match is "
+                    f"skipped; treg keeps asking{upto} until one does.{unrun}",
+            }.get(verifies[0], f"Each {answer} is checked, and the verdict comes back with it in "
+                               f"_treg.verification; an {answer} the check calls invalid is still returned.")
 
 
 def _inputs(inputs: list) -> str:
@@ -85,7 +87,8 @@ def route_note(variant: str, capability: str | None = None, *, verifies: list | 
     cap = capability or ""
     (checked_gets, plain_gets), (checked_use, plain_use) = _PRO_GETS.get(cap, _PRO_GENERAL)
     check = _pro_check(cap, list(verifies), list(hops))
-    full = check is not None and not check.startswith("On some")
+    # "verified" only where every rule drops what the check rejects; `true` checks and returns anyway.
+    full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
     gets, use = (checked_gets, checked_use) if full else (plain_gets, plain_use)
     scope = (f" for {_inputs(list(inputs))} inputs" if inputs and None not in inputs
              else " on the inputs its rules cover")
