@@ -1810,8 +1810,7 @@ endpoints:
       limit:
         type: integer
         required: false
-        note: Maximum number of results to return (1-10, default 10). You are billed per result returned,
-          so a lower limit costs less.
+        note: Maximum number of employees to return (1-10, default 10).
         min: 1
         example: 3
     bodyType: json
@@ -1824,7 +1823,10 @@ endpoints:
     value: '0.105'
     currency: USD
     unit: call
-    note: 'Billed per employee returned, about $0.011 each, so the charge follows `limit`: the maximum of 10 costs up to $0.11. One source serves this. The charge follows the answer''s `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A company that does not exist reports `costUsd: 0` and costs nothing.'
+    note: >-
+      Set X-Treg-Route-Max-Cost to at least $0.105 to cover the reservation even when `limit` is small.
+      The final charge follows `costUsd`, about $0.011 per employee returned, up to $0.11 for 10.
+      A missing company costs nothing.
   provenance:
     source: observed
     source_url: https://api.getanyapi.com/v1/apis/linkedin.company_employees
