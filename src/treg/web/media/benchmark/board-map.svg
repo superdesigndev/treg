@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 148" preserveAspectRatio="none">
+  <defs>
+    <pattern id="blocks" width="42" height="32" x="23" y="24" patternUnits="userSpaceOnUse">
+      <rect x="2.5" y="2.5" width="37" height="27" rx="2" fill="#e5e7d8" stroke="#d1d7ca"/>
+      <path d="M2 16h38M20 2v14M28 16v14" fill="none" stroke="#fffef9" stroke-width="2"/>
+    </pattern>
+    <g id="park" shape-rendering="crispEdges">
+      <rect x="3" y="3" width="36" height="26" rx="2" fill="#c2ebba"/>
+      <path fill="#357751" d="M11 11h3v3h2v5h-3v3h-2v-3H9v-5h2zm12-4h4v3h2v3h2v6h-5v4h-2v-4h-4v-6h1v-3h2z"/>
+      <path fill="#77c684" d="M11 15h2v2h-2zm12-4h3v2h-1v3h-3v-3h1z"/>
+    </g>
+    <g id="boat" fill="#3c7881" shape-rendering="crispEdges">
+      <path d="M0 10h7V0h2v10h7v2h-2v2H2v-2H0z"/>
+      <path fill="white" d="M5 2h1v7H0V8h1V6h2V4h2zm5 1h1v2h2v2h2v2h-5z"/>
+    </g>
+  </defs>
+  <rect width="340" height="148" fill="#fffffa"/>
+  <rect width="340" height="148" fill="url(#blocks)"/>
+  <use href="#park" x="23" y="24"/><use href="#park" x="107" y="88"/>
+  <use href="#park" x="233" y="56"/><use href="#park" x="275" y="-8"/>
+  <path d="M180-10v41l-11 18v26l-42 62H92l-20 21h92l12-14 22-39 12-27 4-28 15-24V-10Z" fill="#ade1ec" stroke="#80cad7" stroke-width="2"/>
+  <path d="M181 8h15m7 10h10m-41 38h9m-5 9h12m-9 18h15m-45 40h24m-15 8h8" fill="none" stroke="#effcfb" stroke-width="2"/>
+  <use href="#boat" x="162" y="94"/><use href="#boat" x="186" y="33"/>
+  <path d="M-8 9L104 57M239 159L350 32M66-5v60M-5 87h70M149 54h82" stroke="#c4cabe" stroke-width="9" fill="none"/>
+  <path d="M-8 9L104 57M239 159L350 32M66-5v60M-5 87h70M149 54h82" stroke="#fffdfa" stroke-width="7" fill="none"/>
+  <path d="M-8 9L104 57M239 159L350 32M66-5v60M-5 87h70M149 54h82" stroke="#c8cfc1" stroke-dasharray="4 4" fill="none"/>
+</svg>

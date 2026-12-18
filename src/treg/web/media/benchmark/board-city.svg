@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 32" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <defs>
+    <g id="tree"><path fill="#295b40" d="M2 0h2v2h1v2h1v4H4v2H2V8H0V4h1V2h1z"/><path fill="#4db679" d="M2 1h1v4H2v1H1V4h1z"/></g>
+    <g id="cloud"><path fill="#fff" d="M0 2h2V1h2V0h4v1h1v1h3v1h1v1H0z"/></g>
+    <g id="floor" fill="#467362"><path d="M0 0h2v2H0zm4 0h2v2H4zm4 0h2v2H8z"/></g>
+    <g id="block">
+      <path fill="#3c6d57" d="M0 0h14v22H0z"/><path fill="#f7f4db" d="M1 1h12v21H1z"/>
+      <path fill="#d5dab6" d="M11 1h2v21h-2z"/>
+      <use href="#floor" x="2" y="3"/><use href="#floor" x="2" y="7"/><use href="#floor" x="2" y="11"/>
+      <use href="#floor" x="2" y="15"/><path fill="#467362" d="M5 19h4v3H5z"/>
+    </g>
+    <g id="house">
+      <path fill="#284e3c" d="M0 13V4h2V3h2V2h2V1h4v1h2v1h2v1h2v9z"/>
+      <path fill="#9fe3c2" d="M1 13V5h14v8z"/><path fill="#467362" d="M3 7h2v2H3zm8 0h2v2h-2zm-4 2h2v4H7z"/>
+      <path fill="#24a268" d="M3 4h2V3h2V2h2v1h2v1h2v1H3z"/>
+    </g>
+  </defs>
+  <path fill="#dbf3e5" d="M0 0h128v32H0z"/>
+  <use href="#cloud" x="7" y="3"/><use href="#cloud" x="39" y="7"/><use href="#cloud" x="81" y="3"/><use href="#cloud" x="111" y="5"/>
+  <path fill="#b3decb" d="M0 14h7V9h8v6h5v4h11V9h11v7h10v-4h9v6h5V9h7v5h6v-4h12v4h15v-3h12v4h10v17H0z"/>
+  <path fill="#669a79" d="M0 30h128v2H0z"/>
+  <use href="#house" x="0" y="17"/><use href="#block" x="16" y="8"/>
+  <use href="#block" x="31" y="14"/><use href="#house" x="39" y="17"/>
+  <path fill="#1e5739" d="M54 30V17h3v-2h3v-2h3v2h3v-2h3v2h2V7h3v23z"/>
+  <path fill="#70c298" d="M55 30V18h17v12z"/><path fill="#19382e" d="M59 30v-5h10v5z"/>
+  <use href="#house" x="75" y="17"/><use href="#block" x="91" y="11"/>
+  <use href="#block" x="106" y="15"/><use href="#house" x="116" y="17"/>
+  <use href="#tree" x="11" y="21"/><use href="#tree" x="27" y="20"/><use href="#tree" x="35" y="21"/>
+  <use href="#tree" x="50" y="21"/><use href="#tree" x="80" y="21"/><use href="#tree" x="88" y="20"/>
+  <use href="#tree" x="102" y="21"/><use href="#tree" x="122" y="21"/>
+</svg>

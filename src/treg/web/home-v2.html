@@ -61,6 +61,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/media/home-v2/benchmark.css">
+<link rel="stylesheet" href="/media/home-v2/site-footer.css">
 <script defer src="/media/home-v2/benchmark.js"></script>
 <style>
 /* v12. One system for the whole page:
@@ -434,18 +435,6 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .zsub::before{content:"› ";color:var(--acc)}
 @media(max-width:560px){.zeroband{padding-top:64px}.zeq{padding:14px 16px}.zeq code,.zeq .ps{font-size:12.5px}}
 .cta>.wrap{padding-bottom:120px}
-.site-foot{position:relative;overflow:hidden;background:#0B0C0B;color:#F3F3EF;border-top:1px solid rgba(255,255,255,.08)}
-.site-foot .foot-in{display:flex;align-items:flex-start;justify-content:space-between;gap:40px 64px;flex-wrap:wrap;width:min(var(--w),100% - 48px);margin:0 auto;padding:56px var(--pad) 180px;position:relative;z-index:1;box-sizing:border-box}
-.site-foot .foot-brand{display:flex;flex-direction:column;gap:12px}
-.site-foot .brand img{box-shadow:0 0 0 1px rgba(255,255,255,.22)}
-.site-foot .note{font:12px var(--mono);color:rgba(243,243,239,.66)}
-.site-foot .foot-cols{display:flex;gap:56px;flex-wrap:wrap}
-.site-foot .foot-col{display:flex;flex-direction:column;gap:10px;min-width:112px}
-.site-foot .lab{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:rgba(243,243,239,.66);margin-bottom:4px}
-.site-foot .foot-in a{color:rgba(243,243,239,.66);font-size:14px}.site-foot .foot-in a:hover{color:#fff}
-.site-foot .foot-in a.brand{color:#F3F3EF;font-size:16px}
-.site-foot .watermark{position:absolute;bottom:-.28em;left:50%;transform:translateX(-50%);font:400 clamp(120px,22vw,300px)/1 var(--pixel);color:rgba(255,255,255,.05);white-space:nowrap;pointer-events:none;user-select:none}
-@media(max-width:640px){.site-foot .foot-cols{gap:36px}.site-foot .foot-col{min-width:40%}}
 @media(max-width:820px){.hero-ctas{position:static;margin:28px var(--pad) 30px;gap:10px;flex-wrap:wrap}.hero-ctas .btn{height:50px;padding:0 20px;gap:10px;border-radius:12px;font-size:15px}.hero-ctas .btn svg{width:16px;height:16px}.hero-ctas .ar{width:14px;height:14px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three/fonts/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/fonts/"}}</script>
@@ -609,27 +598,7 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
   </div>
 </div></section>
 
-<footer class="site-foot">
-  <div class="foot-in">
-    <div class="foot-brand">
-      <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
-      <div class="note">100% open source</div>
-    </div>
-    <nav class="foot-cols" aria-label="Site">
-      <div class="foot-col"><div class="lab">Explore</div>
-        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a></div>
-      <div class="foot-col"><div class="lab">Build</div>
-        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
-      <div class="foot-col"><div class="lab">Company</div>
-        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
-      <div class="foot-col"><div class="lab">Compare</div>
-        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div>
-      <div class="foot-col"><div class="lab">Community</div>
-        <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord ↗</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener">X ↗</a></div>
-    </nav>
-  </div>
-  <div class="watermark">treg</div>
-</footer>
+{SITE_FOOTER}
 
 <script>
 const $ = (id) => document.getElementById(id);

@@ -3355,6 +3355,13 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
     return resume
 
 
+@lru_cache(maxsize=2)
+def _site_footer(ref: str) -> str:
+    """The shared home v2 and benchmark footer, with page-specific click attribution."""
+    template = (_WEB_DIR / "site-footer.html").read_text(encoding="utf-8")
+    return template.replace("{FOOTER_REF}", ref)
+
+
 def _usd_label(micro: int) -> str:
     cents = round(micro / 10_000)
     return f"${cents // 100}" if cents % 100 == 0 else f"${cents // 100}.{cents % 100:02d}"
@@ -3453,6 +3460,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         # Canonical and social URLs use the serving origin.
         html = _fill_headline(page.read_text(encoding="utf-8")).replace(
             "{BASE}", get_settings().public_url.rstrip("/"))
+        if arm == "v2":
+            html = html.replace("{SITE_FOOTER}", _site_footer("landing-footer"))
         html = html.replace("{SIGNED_IN}", "true" if signed_in else "false")
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:
@@ -3771,6 +3780,9 @@ async def sitemap_xml():
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
+            add(path, day, "0.7")
+        from . import benchmark  # imports this module; a top-level import would be circular
+        for path, day in benchmark.sitemap_paths():
             add(path, day, "0.7")
     out.append("</urlset>")
     return Response("\n".join(out), media_type="application/xml; charset=utf-8",
