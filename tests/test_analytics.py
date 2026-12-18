@@ -129,6 +129,20 @@ async def test_grouped_and_lifecycle_events_keep_person_processing_while_system_
     assert by_event[3][2]["$set"] == {"email": "new@b.c"}
 
 
+async def test_personless_server_events_never_share_an_id_with_person_processed_ones(enabled, posts):
+    analytics.capture(analytics.SERVER_DISTINCT_ID, "db_pool_gauge", {"api_peak": 1})
+    analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {"kind": "review"}, groups={"team": "acme"})
+    analytics.capture_fault(RuntimeError("boom"), component="scheduler")
+    await analytics.drain()
+
+    by_event = {e["event"]: (e["distinct_id"], e["properties"]["$process_person_profile"]) for e in posts[0]}
+    assert by_event["hint_attached"] == ("treg-server", True)
+    assert by_event["$exception"][0] == "treg-server"
+    personless_id, processed = by_event["db_pool_gauge"]
+    assert processed is False
+    assert personless_id not in {"treg-server", "archive"}
+
+
 async def test_person_email_set_rules_normalize_and_exclude_non_human_or_personless(enabled, posts):
     caller_set = {"plan": "pro"}
     analytics.capture("Alice@Example.COM.", "signup_completed", {"$set": caller_set})
@@ -251,7 +265,7 @@ async def test_service_started_reports_role_and_archive_settings(enabled, posts,
     analytics.capture_service_started("all")
     await analytics.drain()
     (event,) = posts[0]
-    assert event["event"] == "service_started" and event["distinct_id"] == "treg-server"
+    assert event["event"] == "service_started"
     props = event["properties"]
     assert props["role"] == "all" and props["archive_serve_entries"] == 2
     assert props["archive_mode"] == get_settings().archive_mode

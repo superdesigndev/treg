@@ -137,7 +137,7 @@ class StorageReport:
         if self.emit is not None:
             self.emit(data)
         elif self.call_ref:
-            analytics.capture("archive", "archive_body_stored", data)
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_body_stored", data)
 
 
 def _upload_sem():
@@ -422,7 +422,7 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
         routine = report["outcome"] in ("r2", "db") and report["r2_attempts"] <= 1
         weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
         if weight is not None:
-            analytics.capture("archive", "archive_body_read", report | {"sample_weight": weight})
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_body_read", report | {"sample_weight": weight})
 
 
 async def _read_object(pointer, path, report):

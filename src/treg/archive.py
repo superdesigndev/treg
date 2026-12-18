@@ -1221,7 +1221,7 @@ async def _observe_change(previous_id: int, body: bytes, endpoint_id: str, provi
             props = await _change_compute(_change_summary, previous, body)
             props["masked_by_ignore"] = masked_by_ignore
             props["sample_weight"] = weight
-            analytics.capture("archive", "archive_change_observed",
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_change_observed",
                               dict(endpoint_id=endpoint_id, provider=provider, **props))
             change_outcomes["observed"] += 1
     except Exception:  # noqa: BLE001 - one dead key must not stop the pass
