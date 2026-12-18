@@ -1,0 +1,203 @@
+provider: dataforb2b
+source:
+  docs: https://docs.dataforb2b.ai
+  openapi: null
+  curated: 2026-12-16
+limits: "Default: search 10 requests a second and 600 a minute, enrichment 30 a second and 1,800 a minute."
+pricing_url: https://dataforb2b.ai/pricing
+# A credit here is one record of the monthly plan. On a paid plan, personal emails and mobile numbers
+# are paid from a second balance, in dollars, and `credits_used` leaves them out: those two rows are
+# priced in USD and do not settle on it.
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.dataforb2b.ai/get-started/pricing', checked: '2026-12-16', confidence: documented}
+
+endpoints:
+  - id: dataforb2b.people.search
+    added: '2026-12-16'
+    capability: people.search
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /search/people
+    name: "Search people by employer, title, skills or location"
+    summary: "Search professional profiles by current or past employer, title, skills, education and location, and by the employer's size, funding, open jobs and tools"
+    input:
+      body:
+        filters:
+          type: object
+          required: true
+          note: "{op: and|or|not, conditions: [...]}; a condition is {column, type, value, value2} or a nested group. type: = (exact phrase), like (all words, any order), in / not_in (JSON array), !=, not_like, >, >=, <, <=, between (with value2). Profile columns: first_name, last_name, profile_location, profile_location_radius (value city, value2 km, 1-300), profile_country (ISO 2), profile_industry, follower_count, keyword (headline), summary, skill, language, language_iso, language_proficiency, certification, certification_authority, school, degree, degree_level, field_of_study, education_start_year, education_end_year, years_of_experience, num_total_jobs, is_currently_employed. Current job: current_title, current_company, current_company_id, current_job_location, current_job_location_radius, current_job_description, current_employment_type, years_in_current_position, years_at_current_company, current_company_industry, current_company_category, current_company_size, current_company_has_funding, current_company_funding_stage, current_company_investor, current_company_total_funding_usd, current_company_hiring, current_company_hiring_for, current_company_jobs_posted_days, current_company_technology, current_company_technology_category. Past jobs: past_title, past_company, past_company_id, past_company_industry, past_company_size, past_employment_type, past_job_description, past_job_start_year, past_job_end_year, years_at_past_company. An unknown column answers 400 with the full list."
+          example: {op: and, conditions: [{column: current_company, type: "=", value: Microsoft}, {column: current_title, type: like, value: chief executive officer}]}
+        count: {type: integer, required: false, default: 25, min: 1, max: 5000, note: "profiles to return; each one returned is billed", example: 1}
+        offset: {type: integer, required: false, default: 0, min: 0, note: "profiles to skip, for paging", example: 0}
+        rank_query: {type: string, required: false, maxLength: 4000, note: "orders the matches by relevance to this text and adds relevance_score (0-1); one to three sentences on role and domain, in the language of the profiles", example: "backend engineer, payments infrastructure"}
+        max_per_company: {type: integer, required: false, min: 1, max: 25, note: "at most this many profiles of one current employer at the front of the results; the others move further down", example: 3}
+    test_request:
+      body:
+        filters: {op: and, conditions: [{column: current_company, type: "=", value: Microsoft}, {column: current_title, type: like, value: chief executive officer}]}
+        count: 1
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "One record per profile returned; an empty search is free."}
+    reserve: {rows: {param: body.count, default: {value: 25, source: docs}, max: 5000}}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    miss: {when: {path: response.results, op: empty}}
+    note: "Values are stored as people wrote them: resolve companies, places, skills and schools with dataforb2b.people.search.filters first, and filter titles with like."
+    docs_url: https://docs.dataforb2b.ai/api-reference/search-people
+
+  - id: dataforb2b.people.search.filters
+    added: '2026-12-16'
+    capability: people.search.filters
+    platform: people
+    domain: contacts
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /typeahead
+    name: "Find accepted values for a search filter"
+    summary: "List the stored values matching a text for a people or company search filter, most common first, with company ids for companies"
+    input:
+      queryParams:
+        type: {type: string, required: true, enum: [company, people_industry, company_industry, category, location, city, region, school, title, skill, investor, technology, technology_category], note: "people_industry, location, title, skill and school fill people-search filters; company_industry, city and region fill company-search filters; the others fill both", example: skill}
+        q: {type: string, required: true, minLength: 1, maxLength: 100, example: python}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 20, note: "values to return; each one returned is billed", example: 1}
+    test_request:
+      queryParams: {type: skill, q: python, limit: 1}
+    price: {value: '0.01', currency: credit, per: 1, unit: result, note: "0.01 record per value returned; no value is free."}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    docs_url: https://docs.dataforb2b.ai/api-reference/typeahead
+
+  - id: dataforb2b.people.enrich
+    added: '2026-12-16'
+    capability: people.enrich
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /enrich/profile
+    name: "Enrich a person's full profile"
+    summary: "Get a person's full profile: headline, location, work history, education, skills and languages"
+    input:
+      body:
+        profile_identifier: &profile_identifier {type: string, required: true, linkedin: true, note: "a prof_... id from dataforb2b.people.search, a LinkedIn profile URL, or its public slug", example: "https://www.linkedin.com/in/williamhgates"}
+        enrich_profile: {type: boolean, required: true, enum: [true], example: true}
+        enrich_github: {type: boolean, required: false, default: false, note: "adds the person's GitHub data when the profile links a GitHub account; free", example: false}
+    test_request:
+      body: {profile_identifier: "https://www.linkedin.com/in/williamhgates", enrich_profile: true}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One record per profile found; a miss is free."}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    miss: {status: [404], means: "no profile for this identifier"}
+    docs_url: https://docs.dataforb2b.ai/api-reference/enrich-profile
+
+  - id: dataforb2b.people.email.find
+    added: '2026-12-16'
+    capability: people.email.find
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /enrich/profile
+    name: "Find a person's work email"
+    summary: "Find a person's work email from their profile, with the mailbox provider and the company it belongs to"
+    input:
+      body:
+        profile_identifier: *profile_identifier
+        enrich_work_email: {type: boolean, required: true, enum: [true], example: true}
+        company_domain: {type: string, required: false, note: "the employer's domain when you know it; looked up first, before the domains of the current companies", example: microsoft.com}
+    test_request:
+      body: {profile_identifier: "https://www.linkedin.com/in/williamhgates", enrich_work_email: true}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One record per work email found; a miss is free."}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    miss: {when: {path: response.work_email, op: empty}}
+    note: "work_email_company.is_main_role false means the mailbox is at another position the profile still lists as current: skip it when you need the main employer."
+    docs_url: https://docs.dataforb2b.ai/api-reference/enrich-profile
+
+  - id: dataforb2b.people.email.find.personal
+    added: '2026-12-16'
+    capability: people.email.find.personal
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /enrich/profile
+    name: "Find a person's personal email"
+    summary: "Find a person's personal email address from their profile"
+    input:
+      body:
+        profile_identifier: *profile_identifier
+        enrich_personal_email: {type: boolean, required: true, enum: [true], example: true}
+    test_request:
+      body: {profile_identifier: "https://www.linkedin.com/in/williamhgates", enrich_personal_email: true}
+    price: {value: '0.03', currency: USD, per: 1, unit: call, note: "Charged when a personal email is found; a miss is free."}
+    miss: {when: {path: response.personal_email, op: empty}}
+    docs_url: https://docs.dataforb2b.ai/api-reference/enrich-profile
+
+  - id: dataforb2b.people.phone.find
+    added: '2026-12-16'
+    capability: people.phone.find
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /enrich/profile
+    name: "Find a person's mobile number"
+    summary: "Find a person's mobile number from their profile"
+    input:
+      body:
+        profile_identifier: *profile_identifier
+        enrich_phone: {type: boolean, required: true, enum: [true], example: true}
+    test_request:
+      body: {profile_identifier: "https://www.linkedin.com/in/williamhgates", enrich_phone: true}
+    price: {value: '0.15', currency: USD, per: 1, unit: call, note: "Charged when a number is found; a miss is free."}
+    miss: {when: {path: response.phone, op: empty}}
+    docs_url: https://docs.dataforb2b.ai/api-reference/enrich-profile
+
+  - id: dataforb2b.companies.search
+    added: '2026-12-16'
+    capability: companies.search
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /search/companies
+    name: "Search companies by industry, size, growth, funding or tools"
+    summary: "Search companies by industry, size, headcount growth, headquarters or office location, funding, investors and the tools they use"
+    input:
+      body:
+        filters:
+          type: object
+          required: true
+          note: "{op: and|or|not, conditions: [...]}; a condition is {column, type, value, value2} or a nested group. type: = (exact phrase), like (all words, any order), in (JSON array), >, >=, <, <=, between (with value2); not_in on the technology columns. Columns: name, tagline, description, domain, universal_name, keyword (name, tagline and description, with like), industry (lowercase), category, employee_count (number, or a range such as 51-200), employee_growth_1m, employee_growth_6m, employee_growth_12m (percent), country_iso_code, city, region, office_country, office_city, office_region, founded_year, company_type, follower_count, page_verified, has_funding, funding_stage_normalized, total_funding_usd, total_funding_rounds, last_funding_amount_usd, last_funding_date, investor, technology, technology_category. An unknown column answers 400 with the full list."
+          example: {op: and, conditions: [{column: domain, type: "=", value: stripe.com}]}
+        count: {type: integer, required: false, default: 25, min: 1, max: 1000, note: "companies to return; each one returned is billed", example: 1}
+        offset: {type: integer, required: false, default: 0, min: 0, note: "companies to skip, for paging", example: 0}
+    test_request:
+      body:
+        filters: {op: and, conditions: [{column: domain, type: "=", value: stripe.com}]}
+        count: 1
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "One record per company returned; an empty search is free."}
+    reserve: {rows: {param: body.count, default: {value: 25, source: docs}, max: 1000}}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://docs.dataforb2b.ai/api-reference/search-company
+
+  - id: dataforb2b.companies.enrich
+    added: '2026-12-16'
+    capability: companies.enrich
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /enrich/company
+    name: "Enrich a company"
+    summary: "Get a company's profile: description, industry, headquarters and offices, headcount and growth, funding rounds and social links"
+    input:
+      body:
+        company_identifier: {type: string, required: true, note: "an org_... id from dataforb2b.companies.search, a LinkedIn company URL, or the company's slug in that URL", example: stripe}
+    test_request:
+      body: {company_identifier: stripe}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One record per company found; a miss is free."}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    miss: {status: [404], means: "no company for this identifier"}
+    note: "Takes no domain: find the company by domain with dataforb2b.companies.search first, then pass its id."
+    docs_url: https://docs.dataforb2b.ai/api-reference/enrich-company
