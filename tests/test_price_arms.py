@@ -152,7 +152,7 @@ async def test_the_control_arm_and_no_arm_read_the_same_on_both_surfaces(caller,
         seen.append(await _answers(clients, caller))
     assert all(answer == seen[0] for answer in seen[1:])
     assert "~$" not in seen[0]["cli_search"] and "/1K" not in seen[0]["cli_search"]
-    assert _cli_prices(seen[0]["cli_search"])[ROUTED] == "$0.00099/success"
+    assert _cli_prices(seen[0]["cli_search"])[ROUTED] == "variable"
     assert not any("price" in row for row in seen[0]["mcp_search"][0]["results"])
 
 
@@ -182,7 +182,7 @@ async def test_a_row_without_a_whole_window_or_a_spread_keeps_its_control_price(
     shown = await _answers(clients, caller)
     assert (shown["cli_search"], shown["cli_get"]) == (control["cli_search"], control["cli_get"])
     assert _without_price(shown) == _without_price(control)
-    assert _row(shown, ROUTED)["price"] == "$0.00099/success", "the arm still says the price, as control prints it"
+    assert _row(shown, ROUTED)["price"] == "variable", "the arm still says the price, as control prints it"
     _same_text_on_both_surfaces(shown)
 
 
@@ -194,7 +194,8 @@ async def test_per_1k_shows_small_prices_per_1k_units_beside_unchanged_numbers(c
     shown = await _answers(clients, caller)
 
     cli = _cli_prices(shown["cli_search"])
-    assert cli[ROUTED] == cli["crawl4ai.people.email.find"] == "$0.99/1K successes"
+    assert cli[ROUTED] == "variable"
+    assert cli["crawl4ai.people.email.find"] == "$0.99/1K successes"
     assert 'price: "variable, $0.00099–$0.218 per hit"' in shown["cli_get"], "a routed get's range is control text"
     assert _row(shown, "crawl4ai.people.email.find")["price"] == "$0.99/1K successes"
     assert shown["mcp_get"][0]["endpoint"]["price"] == "variable, $0.00099–$0.218 per hit"
