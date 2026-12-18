@@ -25,6 +25,7 @@ from ..application.catalog_reader import CatalogReader
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
+from ..domain.catalog import pricing
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
 from ..domain.catalog.routing.contracts import Contract
@@ -1260,10 +1261,11 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
     arms = _arms(request)
     costs = await _routed_costs(request, arms, catalog_views.priced_routed_ids(body))
     shown = catalog_views.endpoint_prices(body, arms, costs, limit=limit, pinned=lambda _: pin)
+    ep = catalog_store.load().by_id.get(e["id"])
+    table = pricing.price_table(ep, e.get("cost")) if ep is not None and e.get("kind") != "routed" else None
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda _: pin, limit=limit,
-                                              base_url=get_settings().public_url, shown=shown)
-    if call_variant.read(endpoint_id)[1] and "daily_free" not in e:
-        ep = catalog_store.load().by_id[e["id"]]
+                                              base_url=get_settings().public_url, shown=shown, price_table=table)
+    if ep is not None and call_variant.read(endpoint_id)[1] and "daily_free" not in e:
         help_lines.insert(0, daily_free.zero_price_hint(ep) if daily_free.priced_at_zero(ep)
                           else daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)
