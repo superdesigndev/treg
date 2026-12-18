@@ -1254,13 +1254,15 @@ class PromoCampaign(SQLModel, table=True):
     `claimed` counts spots taken. It only grows, through one conditional UPDATE that also checks
     `cap`, `active` and `ends_at`, so two signups can never both take the last spot. `video_allowed`
     is read when credit is spent, not when it is granted: switching it off also stops credit
-    already granted from paying for purchased-only platforms. Written only by
-    `domain.identity.promotions`.
+    already granted from paying for purchased-only platforms. `tiers`, when set, prices spots by their
+    number: `[{"spots": 500, "amount_micro": ...}, ...]` covers the first spots in order, and
+    `amount_micro` pays every spot after them. Written only by `domain.identity.promotions`.
     """
 
     id: int | None = Field(default=None, primary_key=True)
     code: str = Field(sa_column_kwargs={"unique": True})
     amount_micro: int = Field(sa_type=BigInteger)
+    tiers: list | None = Field(default=None, sa_column=Column("tiers", JSON, nullable=True))
     cap: int
     claimed: int = Field(default=0)
     ends_at: NaiveUTC | None = Field(default=None)

@@ -19,13 +19,15 @@ from ..models import CreditBlock, PromoCampaign
 async def landing_offer(db: AsyncSession, code: str) -> int | None:
     """The amount, in micro-USD, a new account made through `code` would get right now, or None."""
     campaign = await promotions.open_campaign(db, code)
-    return int(campaign.amount_micro) if campaign is not None else None
+    return promotions.next_amount(campaign) if campaign is not None else None
 
 
 def _row(campaign: PromoCampaign, teams: int = 0, remaining_micro: int = 0) -> dict:
     return {
         "code": campaign.code,
         "amount_micro": campaign.amount_micro,
+        "tiers": campaign.tiers,
+        "next_amount_micro": promotions.next_amount(campaign),
         "cap": campaign.cap,
         "claimed": campaign.claimed,
         "spots_left": max(0, campaign.cap - campaign.claimed),
@@ -41,10 +43,10 @@ def _row(campaign: PromoCampaign, teams: int = 0, remaining_micro: int = 0) -> d
 
 
 async def create(*, code: str, amount_micro: int, cap: int, ends_at: datetime | None,
-                 video_allowed: bool, note: str) -> dict:
+                 video_allowed: bool, note: str, tiers: list | None = None) -> dict:
     async with admin_session_maker() as db:
         campaign = await promotions.create_campaign(
-            db, code=code, amount_micro=amount_micro, cap=cap, ends_at=ends_at,
+            db, code=code, amount_micro=amount_micro, tiers=tiers, cap=cap, ends_at=ends_at,
             video_allowed=video_allowed, note=note)
         try:
             await db.commit()

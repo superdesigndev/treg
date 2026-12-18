@@ -1044,11 +1044,19 @@ async def admin_credit_org(
     }
 
 
+class PromoCampaignTier(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    spots: int = Field(gt=0, le=10_000_000)
+    amount_usd: str | int | float
+
+
 class PromoCampaignIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str = Field(min_length=1, max_length=40)
     amount_usd: str | int | float
+    tiers: list[PromoCampaignTier] | None = None
     cap: int = Field(ge=0, le=10_000_000)
     ends_at: datetime | None = None
     video_allowed: StrictBool = False
@@ -1059,12 +1067,19 @@ class PromoCampaignChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     amount_usd: str | int | float | None = None
+    tiers: list[PromoCampaignTier] | None = None
+    clear_tiers: StrictBool = False
     cap: int | None = Field(default=None, ge=0, le=10_000_000)
     ends_at: datetime | None = None
     clear_ends_at: StrictBool = False
     video_allowed: StrictBool | None = None
     active: StrictBool | None = None
     note: str | None = Field(default=None, max_length=500)
+
+
+def _tiers_micro(tiers: list[PromoCampaignTier] | None) -> list[dict] | None:
+    return None if tiers is None else [
+        {"spots": tier.spots, "amount_micro": _usd_to_micro(tier.amount_usd)} for tier in tiers]
 
 
 def _naive_utc(value: datetime | None) -> datetime | None:
@@ -1076,10 +1091,12 @@ def _naive_utc(value: datetime | None) -> datetime | None:
 @app.post("/admin/promo-campaigns")
 async def admin_create_promo_campaign(body: PromoCampaignIn, _: str = Depends(require_superadmin)) -> dict:
     """Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets
-    `amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`."""
+    `amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`
+    price the first spots in order (`[{"spots": 500, "amount_usd": 40}]`); `amount_usd` pays the rest."""
     try:
         return await promo_campaign_app.create(
-            code=body.code, amount_micro=_usd_to_micro(body.amount_usd), cap=body.cap,
+            code=body.code, amount_micro=_usd_to_micro(body.amount_usd),
+            tiers=_tiers_micro(body.tiers), cap=body.cap,
             ends_at=_naive_utc(body.ends_at), video_allowed=body.video_allowed, note=body.note)
     except promotions.CampaignError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -1096,6 +1113,10 @@ async def admin_change_promo_campaign(
         ("note", body.note)) if value is not None}
     if body.amount_usd is not None:
         changes["amount_micro"] = _usd_to_micro(body.amount_usd)
+    if body.clear_tiers:
+        changes["tiers"] = None
+    elif body.tiers is not None:
+        changes["tiers"] = _tiers_micro(body.tiers)
     if body.clear_ends_at:
         changes["ends_at"] = None
     elif body.ends_at is not None:
