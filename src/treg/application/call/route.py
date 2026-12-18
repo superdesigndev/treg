@@ -1840,8 +1840,10 @@ RuleDecision = tuple  # (route_rules Decision | None, fell back to the default r
 def _default_route(options: RouteOptions, *, sponsored: bool) -> None:
     """A paid call that names no route variant runs `call_variant.DEFAULT_ROUTE`. A free call (`:free`
     on the sponsored service, `X-Treg-Route: free`) keeps the base rules: its rules' check could not
-    run there (`route_sponsored_unsupported`), and nobody pays for more providers."""
-    if options.route is None and not options.free_only and not sponsored:
+    run there (`route_sponsored_unsupported`), and nobody pays for more providers. A default that is
+    the base rules sets nothing, as before there was one."""
+    if (options.route is None and not options.free_only and not sponsored
+            and call_variant.DEFAULT_ROUTE != call_variant.BASE_ROUTE):
         options.route, options.route_default = call_variant.DEFAULT_ROUTE, True
 
 

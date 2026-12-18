@@ -949,6 +949,15 @@ def test_a_free_call_keeps_the_rules_without_a_variant(headers, sponsored):
     assert options.route is None and not options.route_default
 
 
+def test_a_flash_default_sets_no_variant(monkeypatch):
+    """Turning the default back to the base rules restores calls that name no variant as they were."""
+    from treg.application.call import route as route_app
+    monkeypatch.setattr(call_variant, "DEFAULT_ROUTE", "flash")
+    options = route_app.RouteOptions.from_headers(lambda _: None)
+    route_app._default_route(options, sponsored=False)
+    assert options.route is None and not options.route_default
+
+
 @pytest.mark.parametrize("named, checked", [({}, False), ({"x-treg-route": "pro"}, True)])
 async def test_a_call_that_picks_its_providers_gets_no_default_check(published, named, checked):
     """`X-Treg-Route-Prefer` replaces the default's order, and with no variant named the Pro check
