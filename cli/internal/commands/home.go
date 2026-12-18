@@ -54,6 +54,9 @@ func (e *Env) home() error {
 		problem = fmt.Sprintf("HTTP %d from /home is not a treg answer", resp.Status)
 	}
 	outln(e.homeLines(problem))
+	if problem == "" {
+		outln("skill: treg --skill   # agent without treg's skill loaded? read this first")
+	}
 	outf("%s", v.Text)
 	return nil
 }

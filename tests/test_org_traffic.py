@@ -19,6 +19,9 @@ from test_marketplace_call import EP, platform_on  # noqa: F401
 from test_org_concurrency import _configure_org, _gated, _upstream, gate, own_key  # noqa: F401
 from test_routing import enrichment_on  # noqa: F401
 
+# A fresh interpreter imports the whole app; on a loaded parallel run that alone can pass 20s.
+SUBPROCESS_TIMEOUT_S = 120
+
 
 @pytest.fixture(autouse=True)
 def capture_traffic_logs(caplog):
@@ -129,7 +132,7 @@ assert not root_stream.getvalue()  # No duplicate propagation to the root sink.
 assert root.level == baseline[0] and root.handlers == baseline[1]
 '''
     result = subprocess.run([sys.executable, "-c", script],
-                            capture_output=True, text=True, timeout=20)
+                            capture_output=True, text=True, timeout=SUBPROCESS_TIMEOUT_S)
     assert result.returncode == 0, result.stderr
 
 
@@ -171,7 +174,7 @@ for logger in (org_flow_control.log, org_traffic.log):
 assert not logging.getLogger("unrelated.library").isEnabledFor(logging.INFO)
 '''
     result = subprocess.run([sys.executable, "-c", script], capture_output=True,
-                            text=True, timeout=20)
+                            text=True, timeout=SUBPROCESS_TIMEOUT_S)
     assert result.returncode == 0, result.stderr
 
 
@@ -325,7 +328,7 @@ async def test_pool_timeout_before_identity_logs_intake_failure_kind(
 
     path = "/call/"
     with monkeypatch.context() as patch:
-        patch.setattr(access, "_membership_by_token", AsyncMock(side_effect=PoolTimeoutError()))
+        patch.setattr(access, "membership_by_token", AsyncMock(side_effect=PoolTimeoutError()))
         response = await clients.get(path + "example/path")
     assert response.status_code == 503
     assert response.json()["treg_saturated"] is True

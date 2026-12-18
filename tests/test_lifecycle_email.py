@@ -122,6 +122,18 @@ async def test_the_owner_hears_once_what_the_free_credit_bought(c, resend):
     assert (row.org_id, row.step, row.message_id) == (org_id, 1, "em_1")
 
 
+async def test_a_team_a_promo_link_funded_hears_when_its_credit_is_used_up(c, resend):
+    from treg.domain.identity import promotions
+    async with session_maker() as db:
+        await promotions.create_campaign(db, code="creator", amount_micro=1_000_000, cap=5)
+        await db.commit()
+    r = await verified_signup(c, json={"email": "viewer@acme.dev"}, headers={"Cookie": "treg_promo=creator"})
+    assert r.status_code == 200, r.text
+    org_id = r.json()["org_id"]
+    await _spend_and_refuse(org_id, "viewer@acme.dev")
+    assert (await lc.run())["step1"]["sent"] == 1
+
+
 async def _user(*, owner: str) -> User:
     async with session_maker() as db:
         return (await db.execute(select(User).where(User.email == owner))).scalar_one()

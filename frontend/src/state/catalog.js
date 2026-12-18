@@ -16,6 +16,9 @@ export function reviewSummary(r){
 const REVIEW_LABELS = ['Overwhelmingly negative', 'Very negative', 'Negative', 'Mostly negative', 'Mixed',
   'Mostly positive', 'Positive', 'Very positive', 'Overwhelmingly positive']
 
+// A table with non-equality conditions still serves its fallback and USD range without the rows.
+function hasTablePrice(c){ return (c.table || c.fallback) && Number.isFinite(c.usd); }
+
 export default {
     // The catalog is additive: every failure here leaves the catalog exactly as it was, so a
     // server that predates these routes shows no platform shelf rather than an error.
@@ -319,6 +322,7 @@ endpointConnectLabel(e){
       if(!c || !c.type) return null;
       if(c.type==='free') return 0;
       if(c.type==='quota_rows') return null;
+      if(typeof c.display?.value==='number' && typeof c.display_usd==='number') return c.display_usd;
       return typeof c.usd==='number' ? c.usd : null; },
 // An OAuth endpoint you have already connected costs nothing MORE to call — the account is the
     // licence — so a connected own_account row is the free path, and usually the right answer.
@@ -382,9 +386,7 @@ usefulOf(e){ return e.reviews && e.reviews.share ? reviewSummary(e.reviews) : nu
     costShort(c){
       if(!c || !c.type) return '—';
       if(c.type==='free') return 'free';
-      // A price table has no scalar value but does have a range (and, for video, a per-second
-      // rate); only a truly unpublished number is "credit-priced".
-      if(c.value==null && !(c.table && typeof c.usd==='number')) return 'credit-priced';
+      if(c.value==null && !c.display_unit && !hasTablePrice(c)) return 'credit-priced';
       return this.costLabel(c); },
 // `providers` needs a session. Publicly, "is this a provider treg knows" is answered by the
     // open catalog response instead — otherwise the whole action chain collapses and a signed-out
@@ -426,9 +428,7 @@ tryUnavailableMessage(ep, access){
     // rate-limits, where the rate card is. Only ones we actually have — an empty list hides the box.
     epFacts(e){
       const out=[], c=e.cost;
-      // Where a credit-metered price actually lives. The chip can only say "credit-priced"; this is
-      // the sentence that tells you the unit and where to read the rate.
-      if(c && c.type!=='free' && c.value==null)
+      if(c && c.type!=='free' && c.value==null && !c.table && !c.fallback)
         out.push('Billed per '+this.priceUnit(c.type)+' — the provider does not publish the rate, so '
                  +'the number is in your plan on their dashboard.');
       if(c && c.note) out.push(c.note);
@@ -464,9 +464,8 @@ setEpTab(e, tab){
       if(!c || !c.type) return '—';
       if(c.display_unit && typeof c.display_usd==='number') return (c.display_prefix||'')+'$'+this.usdNum(c.display_usd)+(c.display_suffix||'')+'/'+c.display_unit;
       if(c.type==='free') return 'free';
-      // Known billing unit, unpublished number: say which, and where the number lives. A bare
-      // "per success" reads as free, and "—" hides that we do know how it's metered.
-      if(c.value==null && !c.table){  // a price table has no scalar `value`; its range renders below
+      // A bare "per success" reads as free. Point to the provider when we can't show a price.
+      if(c.value==null && !hasTablePrice(c)){
         const per={per_call:'call', per_success:'success', per_result:'result'}[c.type];
         return per ? 'per '+per+' · price in provider dashboard' : '—'; }
       // Rows convert like any meter once fx carries a rate — dollars first, native as the fallback.

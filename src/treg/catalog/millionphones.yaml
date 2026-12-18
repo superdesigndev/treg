@@ -108,7 +108,7 @@ endpoints:
     summary: Check whether a phone number belongs to the person on a LinkedIn profile - verified when it matches their records, invalid when it does not, unknown when there is no data.
     input:
       queryParams:
-        social_url: {type: string, required: true, note: "LinkedIn profile URL or slug", example: williamhgates}
+        social_url: {type: string, required: true, linkedin: true, note: "LinkedIn profile URL or slug", example: williamhgates}
         phone_number: {type: string, required: true, note: "any formatting, e.g. +1-555-123-4567", example: '+15555550100'}
       note: "Only first-party verified records answer verified or invalid; a person known only from community-tier data answers unknown."
     test_request:

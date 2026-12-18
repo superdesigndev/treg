@@ -15,6 +15,7 @@ import os
 import time
 from dataclasses import dataclass
 
+from ... import call_variant
 from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...domain.catalog.routing import rules as route_rules
@@ -171,9 +172,62 @@ def enabled() -> bool:
     return get_settings().route_rules_enabled
 
 
-def decide(capability: str, segment: dict) -> Decision | None:
-    """The published set's say on this routed call; None when the feature is off or this worker
-    has not read the set yet."""
+def variant_rules(capability: str, variant: str) -> tuple[route_rules.Rule, ...]:
+    """The published rules that order `capability` calls asking for `variant`; empty when rules are
+    off, not read yet or disabled."""
+    settings = get_settings()
+    if not settings.route_rules_enabled:
+        return ()
+    try:
+        observed, snapshot = _reader.current(settings.route_rules_refresh_s)
+    except Exception:  # a catalog view must not fail on rules
+        log.warning("route rules unavailable", exc_info=True)
+        return ()
+    if not observed or snapshot is None or not snapshot.enabled:
+        return ()
+    return tuple(r for r in snapshot.rules if r.capability == capability and r.variant == variant)
+
+
+def has_variant(capability: str, variant: str) -> bool:
+    """Whether the published set orders some `capability` calls that ask for `variant`; a call
+    asking for one with no rule runs the default rules. False when off or not read yet."""
+    return bool(variant_rules(capability, variant))
+
+
+def _covered_inputs(rules) -> list:
+    """Each rule's input type where a rule matches every call of it (`{input_type: X}` alone); None
+    for a rule under no such type, so the note does not claim a whole type a narrower rule covers."""
+    whole = {dict(r.match)["input_type"] for r in rules if [k for k, _ in r.match] == ["input_type"]}
+    return [t if (t := dict(r.match).get("input_type")) in whole else None for r in rules]
+
+
+
+
+
+
+
+
+def offer_text(capability: str, variant: str) -> tuple[str, str]:
+    """What a catalog entry says `:<variant>` gets on `capability` (note, details), from its
+    published rules."""
+    rules = variant_rules(capability, variant)
+    facts = {"verifies": [r.verify for r in rules], "hops": [r.max_hops for r in rules],
+             "inputs": _covered_inputs(rules)}
+    return (call_variant.route_note(variant, capability, **facts),
+            call_variant.route_details(variant, capability, **facts))
+
+
+def offered(capability: str) -> tuple[str, ...]:
+    """The route variants a catalog entry for `capability` offers beside its default call: those of
+    `call_variant.offered_routes()` with a published rule of their own. A call with no suffix reads
+    the rules without a variant, and `:<variant>` falls back to them, so only a rule of that variant
+    makes it run differently (`route.resolve_rules`)."""
+    return tuple(v for v in call_variant.offered_routes() if has_variant(capability, v))
+
+
+def decide(capability: str, segment: dict, variant: str | None = None) -> Decision | None:
+    """The published set's say on this routed call, among the rules of its route `variant` (None:
+    the default rules); None when the feature is off or this worker has not read the set yet."""
     settings = get_settings()
     if not settings.route_rules_enabled:
         return None
@@ -184,4 +238,4 @@ def decide(capability: str, segment: dict) -> Decision | None:
         return None
     if not observed:
         return None
-    return Decision(snapshot.version if snapshot else 0, route_rules.match(snapshot, capability, segment))
+    return Decision(snapshot.version if snapshot else 0, route_rules.match(snapshot, capability, segment, variant))

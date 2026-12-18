@@ -975,7 +975,7 @@ async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays
     from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
     from treg.application.call import idempotency, service as call_service
-    from treg.routers import call as call_routes
+    from treg.application.call import run as call_run
 
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     async with session_maker() as db:
@@ -985,8 +985,8 @@ async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays
     store.values[key] = ("another-owner", time.monotonic() + 30)
     relay = AsyncMock(wraps=call_service.relay)
     monkeypatch.setattr(call_service, "relay", relay)
-    release = AsyncMock(wraps=call_routes.release_idempotent_claim)
-    monkeypatch.setattr(call_routes, "release_idempotent_claim", release)
+    release = AsyncMock(wraps=call_run._release_idempotent_claim)
+    monkeypatch.setattr(call_run, "_release_idempotent_claim", release)
     monkeypatch.setattr(get_settings(), "money_admission_retry_after_s", 7)
     monkeypatch.setattr(call_reserve.random, "randint", lambda lo, hi: 11)
     attempts = []
@@ -1486,7 +1486,7 @@ async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
     await _allow_holdless(clients, monkeypatch)
     from treg.domain.governance import budgets as budget_policy
 
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def spent(_db, _org_id):
         return 101
@@ -1530,7 +1530,7 @@ async def test_free_call_past_both_limits_is_refused_for_the_member_first(
     from treg.domain.governance import budgets as budget_policy
 
     monkeypatch.setattr(budget_policy, "member_daily_spend_cap", lambda _member, _org: 500)
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def member_spent(_db, _membership_id, _since):
         return 1_000

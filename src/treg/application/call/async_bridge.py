@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Awaitable, Callable
 
 from ...domain import asynctasks
-from .types import UpstreamResponse
+from .types import CallFailure, UpstreamResponse
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,9 @@ class AsyncResult:
 
 
 Poll = Callable[[str, int], Awaitable[tuple[UpstreamResponse, bytes]]]
+
+# Withheld results that release the task: a listed person, or a result the check cannot read.
+_TASK_RELEASED = frozenset({"opted_out_answer", "suppression_answer_unreadable"})
 
 
 async def await_terminal(
@@ -68,6 +71,11 @@ async def await_terminal(
             response, raw = await poll(extracted.task_id, attempt)
         except asyncio.CancelledError:
             raise
+        except CallFailure as exc:
+            if exc.kind in _TASK_RELEASED:
+                raise  # the task was released for good: it ends the routed call
+            last_detail = str(exc)[:160]
+            continue
         except Exception as exc:  # noqa: BLE001 - the durable worker remains the settlement backstop
             last_detail = str(exc)[:160]
             continue

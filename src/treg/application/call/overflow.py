@@ -3,8 +3,8 @@
 When treg's OWN account for a provider fails a tier-4 call (a balance/quota signature, a burst-429
 that smoothing could not absorb, a connect error), serve the SAME vendor endpoint through a
 treg-owned aggregator account: reserve a child hold (own id `{call_ref}:overflow`) → one aggregator
-run, no DB open → settle the child at the aggregator's real price (0% markup) and fold the daily
-spend delta into that settle → return the vendor's body from the aggregator's envelope, disclosed via
+run, no DB open → settle the child at the aggregator's real price (0% markup), then correct the
+day's spend → return the vendor's body from the aggregator's envelope, disclosed via
 `X-Treg-Served-Via`. One hop: an aggregator that fails is data (child released, aggregator marked
 unhealthy 15 min, typed 503 with alternatives), never a second aggregator. An aggregator's own
 per-request refusal (`contract`) is request-scoped: child released, nothing charged, no mark; the
@@ -32,19 +32,19 @@ import httpx
 
 from ... import audit
 from ...config import get_settings
-from ...infra.db import session_maker
 from ...domain.capacity import marks as capacity_marks
-from ...domain.capacity import overflow_spend as overflow_spend_ledger
 from ...domain.capacity import signatures as capacity_signatures
 from ...domain.capacity.routes_view import view as routes_view
 from ...domain.capacity.verify import shape
 from ...domain.capacity.view import view as capacity_view
+from ...domain.catalog import store as catalog_store
 from ...infra.upstream.aggregators import (AGGREGATOR_SIDE, VENDOR_DRY, VENDOR_REFUSAL,
                                             AggregatorRequest, AggregatorResult, by_name,
                                             with_vendor_verdict)
 from ...timeutil import utcnow_naive
+from . import overflow_budget, suppression_answer, suppression_paid
 from .resolve import MarketplaceCall
-from .reserve import _platform_reserve
+from .reserve import _platform_reserve, enforce_cost_ceiling
 from .settle import _platform_settle
 from .types import CallFailure, UpstreamResponse
 
@@ -66,16 +66,14 @@ class OverflowOutcome:
     aggregator: str = ""
     failure: CallFailure | None = None  # on-mode: the typed 503 to raise instead of the vendor error
     note: str = ""
-
-
-@dataclass
-class _BudgetReservation:
-    aggregator: str
-    estimate_micro: int
-    direct_micro: int
-    outbound: bool = False
-    actual_micro: int | None = None
-    finalized: bool = False
+    # The aggregator relayed the vendor's own answer (served, or the vendor's refusal or empty
+    # account): the vendor was asked, whatever the caller gets.
+    vendor_answered: bool = False
+    # Enforce mode: rows of opted-out people cut from the served answer.
+    removed: int = 0
+    # Enforce mode: `failure` withholds the vendor's answer itself, so it stands whatever refusal
+    # the caller would otherwise get.
+    withheld: bool = False
 
 
 def _trigger(mk: MarketplaceCall, status: int, headers, body: bytes) -> str | None:
@@ -99,7 +97,7 @@ async def _send(client: httpx.AsyncClient, req: AggregatorRequest) -> httpx.Resp
 
 
 async def _run(client: httpx.AsyncClient, aggregator: str, route, key: str, query, body: bytes | None,
-               path_params: dict | None, budget: _BudgetReservation | None = None,
+               path_params: dict | None, budget: overflow_budget.BudgetClaim | None = None,
                before_outbound: Callable[[], Awaitable[None]] | None = None) -> AggregatorResult:
     adapter = by_name(aggregator)
     req = adapter.build(route, key, query, body, path_params)
@@ -157,86 +155,12 @@ def _capacity_503(mk: MarketplaceCall, aggregator: str, why: str) -> CallFailure
     })
 
 
-async def _record_shadow(
-    aggregator: str, actual_micro: int, estimate_micro: int, delta_micro: int,
-) -> None:
-    """Shadow mode's spend row — the same `overflow_spend` write as the child settle, on its own
-    short session because there is no child hold to settle in."""
-    async with session_maker() as db:
-        await overflow_spend_ledger.add_in_transaction(
-            db, aggregator, actual_micro - estimate_micro, delta_micro,
-        )
-        await db.commit()
-
-
-async def _release_budget(reservation: _BudgetReservation) -> None:
-    """Return an estimate for an attempt that never reached the aggregator."""
-    if reservation.finalized:
-        return
-    async with session_maker() as db:
-        await overflow_spend_ledger.release_reservation_in_transaction(
-            db, reservation.aggregator, reservation.estimate_micro,
-        )
-        await db.commit()
-    reservation.finalized = True
-
-
-async def _finish_budget(reservation: _BudgetReservation, actual_micro: int) -> None:
-    """Reconcile a completed attempt to actual spend and count it once."""
-    if reservation.finalized:
-        return
-    async with session_maker() as db:
-        await overflow_spend_ledger.add_in_transaction(
-            db, reservation.aggregator, actual_micro - reservation.estimate_micro,
-            actual_micro - reservation.direct_micro,
-        )
-        await db.commit()
-    reservation.finalized = True
-
-
-async def _preserve_unknown_budget(reservation: _BudgetReservation) -> None:
-    """Count a cancelled outbound attempt while conservatively retaining its estimate."""
-    if reservation.finalized:
-        return
-    async with session_maker() as db:
-        await overflow_spend_ledger.add_in_transaction(
-            db, reservation.aggregator, 0,
-            reservation.estimate_micro - reservation.direct_micro,
-        )
-        await db.commit()
-    reservation.finalized = True
-
-
-def _overflow_spend_adjustment(
-    reservation: _BudgetReservation,
-) -> tuple[str, int, int] | None:
-    """Return the known actual adjustment, or None when the estimate must stay reserved."""
-    if reservation.actual_micro is None:
-        return None
-    return (
-        reservation.aggregator,
-        reservation.actual_micro - reservation.estimate_micro,
-        reservation.actual_micro - reservation.direct_micro,
-    )
-
-
-async def _record_shadow_budget(reservation: _BudgetReservation) -> None:
-    if reservation.actual_micro is None:
-        await _preserve_unknown_budget(reservation)
-        return
-    await _record_shadow(
-        reservation.aggregator, reservation.actual_micro,
-        reservation.estimate_micro, reservation.actual_micro - reservation.direct_micro,
-    )
-    reservation.finalized = True
-
-
 async def _maybe_overflow_attempt(
     *, mk: MarketplaceCall, caller, meta, call_ref: str, status: int, headers, body: bytes,
     method: str, query_items: list[tuple[str, str]], caller_body: bytes, client: httpx.AsyncClient,
     audit_client: str = "", force_trigger: str | None = None,
     reserved: list[MarketplaceCall],
-    budget_reservations: list[_BudgetReservation],
+    claims: list[overflow_budget.BudgetClaim],
     before_outbound: Callable[[], Awaitable[None]] | None = None,
 ) -> OverflowOutcome | None:
     """After the primary's settle released — or, with `force_trigger`, INSTEAD of a direct attempt
@@ -261,20 +185,17 @@ async def _maybe_overflow_attempt(
     aggregator = route.aggregator
     key = settings.overflow_key_for(aggregator) or ""
     price = int(route.agg_price_micro or 0)
-    # Atomically reserve the estimate before any network call. A rejected upsert means another
-    # concurrent attempt already claimed the remaining daily budget.
-    async with session_maker() as db:
-        budget_row = await overflow_spend_ledger.reserve_in_transaction(
-            db, aggregator, price, settings.overflow_daily_budget_micro,
-        )
-        await db.commit()
-    if budget_row is None:
-        log.warning("overflow budget reached for %s (estimate %d, cap %d)", aggregator, price,
-                    settings.overflow_daily_budget_micro)
-        return None
-    budget = _BudgetReservation(aggregator, price, int(mk.estimate_micro or 0))
-    budget_reservations.append(budget)
     child = _child(mk, route)
+    # The child's own reserve checks the caller's ceiling too, but only after the budget claim:
+    # checked before it, a call that cannot be served never writes that shared row.
+    ceiling = (lambda: enforce_cost_ceiling(child)) if mode == "on" else None
+    # Claimed before any network call; closed by `maybe_overflow`.
+    budget = await overflow_budget.take(aggregator, price, int(mk.estimate_micro or 0),
+                                        settings.overflow_daily_budget_micro,
+                                        before_claim=ceiling)
+    if budget is None:
+        return None
+    claims.append(budget)
     query = [(k, v) for k, v in query_items if k not in mk.consumed]
     path_params = {k: v for k, v in query_items if k in mk.consumed}
     if mode == "on":
@@ -310,21 +231,12 @@ async def _maybe_overflow_attempt(
             note=f"{why_agg}: {res.detail[:80]}")
         capacity_view.invalidate()
         if mode == "on":
-            spend_adjustment = _overflow_spend_adjustment(budget)
-            await _platform_settle(
-                child, None, reason=f"overflow_{why_agg[:24]}",
-                overflow_spend=spend_adjustment,
-            )
-            if spend_adjustment is None:
-                await _preserve_unknown_budget(budget)
-            else:
-                budget.finalized = True
-        else:
-            await _record_shadow_budget(budget)
+            await _platform_settle(child, None, reason=f"overflow_{why_agg[:24]}")
         log.warning("overflow via %s failed for %s: %s %s", aggregator, mk.endpoint_id, why_agg, res.detail)
         _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client, note=why_agg)
         return OverflowOutcome(False, None, aggregator=aggregator, note=why_agg,
-                               failure=_capacity_503(mk, aggregator, why_agg) if mode == "on" else None)
+                               failure=_capacity_503(mk, aggregator, why_agg) if mode == "on" else None,
+                               vendor_answered=res.failure in (VENDOR_DRY, VENDOR_REFUSAL))
     if res.failure == "contract" or res.failure == "pending":
         # The aggregator's own per-request refusal (no vendor call, no charge, no strike): this route
         # is wrong for this call. The vendor's own answer stands when there is one; on the skip-direct
@@ -332,17 +244,7 @@ async def _maybe_overflow_attempt(
         # the aggregator's envelope dressed up as the vendor's answer. Worth a log line either way:
         # verify should have caught it.
         if mode == "on":
-            spend_adjustment = _overflow_spend_adjustment(budget)
-            await _platform_settle(
-                child, None, reason="overflow_contract",
-                overflow_spend=spend_adjustment,
-            )
-            if spend_adjustment is None:
-                await _preserve_unknown_budget(budget)
-            else:
-                budget.finalized = True
-        else:
-            await _record_shadow_budget(budget)
+            await _platform_settle(child, None, reason="overflow_contract")
         log.warning("overflow via %s refused %s: %s", aggregator, mk.endpoint_id, res.detail)
         _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client, note=res.failure)
         failure = None
@@ -358,21 +260,37 @@ async def _maybe_overflow_attempt(
             body_shape = "non-json"
         log.info("overflow SHADOW %s via %s: vendor %s direct→%s relay, cost %s, delta %s, shape %s",
                  mk.endpoint_id, aggregator, status, res.upstream_status, res.cost_micro, delta, body_shape)
-        await _record_shadow_budget(budget)
         _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client, note="shadow")
         return OverflowOutcome(False, None, aggregator=aggregator, note="shadow")
-    spend_adjustment = _overflow_spend_adjustment(budget)
+    served = res.upstream_body
+    removed = 0
+    endpoint = catalog_store.load().by_id.get(mk.endpoint_id)
+    if 200 <= int(res.upstream_status or 200) < 300 and suppression_answer.enforcing(endpoint):
+        # Enforce mode: the aggregator's answer is checked like a direct one, before the child's
+        # settle. A withheld answer releases the child; the spend is still recorded once, by the
+        # budget claim's close.
+        try:
+            checked = await suppression_answer.check_answer(
+                endpoint, res.upstream_body, content_type="application/json", content_encoding="",
+                own_key=False)
+        except CallFailure as exc:
+            await _platform_settle(child, None, reason=f"overflow_{exc.kind}"[:40])
+            _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=0, client=audit_client,
+                         note=exc.kind, forget_request=True)
+            if exc.kind in suppression_answer.REFUSALS:
+                await suppression_paid.note(caller.org_id, mk.endpoint_id, mk.params_hash,
+                                            remember=exc.kind == "opted_out_answer")
+            return OverflowOutcome(False, None, aggregator=aggregator, note=exc.kind, failure=exc,
+                                   vendor_answered=True, withheld=True)
+        served, removed = checked.body, checked.removed
     charged, observed = await _platform_settle(
         child, int(res.upstream_status or 200), res.upstream_body,
         observed_override=res.cost_micro,
-        overflow_spend=spend_adjustment)
-    if spend_adjustment is None:
-        await _preserve_unknown_budget(budget)
-    else:
-        budget.finalized = True
-    response = _response(res)
+        overflow_via=aggregator if res.cost_micro is not None else None)
+    response = _response(replace(res, upstream_body=served) if served is not res.upstream_body else res)
     _audit_child(mk, child, caller, meta, call_ref, aggregator, res, charged=charged, client=audit_client)
-    return OverflowOutcome(True, response, res.upstream_body, charged, observed, aggregator)
+    return OverflowOutcome(True, response, served, charged, observed, aggregator,
+                           vendor_answered=True, removed=removed)
 
 
 async def maybe_overflow(
@@ -384,63 +302,36 @@ async def maybe_overflow(
     """Run one optional overflow attempt without letting its infrastructure replace the caller's
     existing vendor answer. A skip-direct caller interprets None as its original capacity 503."""
     reserved: list[MarketplaceCall] = []
-    budget_reservations: list[_BudgetReservation] = []
+    claims: list[overflow_budget.BudgetClaim] = []
     try:
         return await _maybe_overflow_attempt(
             mk=mk, caller=caller, meta=meta, call_ref=call_ref, status=status, headers=headers,
             body=body, method=method, query_items=query_items, caller_body=caller_body,
             client=client, audit_client=audit_client, force_trigger=force_trigger,
-            reserved=reserved, budget_reservations=budget_reservations,
+            reserved=reserved, claims=claims,
             before_outbound=before_outbound,
         )
-    except asyncio.CancelledError:
-        if budget_reservations:
-            try:
-                if budget_reservations[0].actual_micro is not None:
-                    await _finish_budget(
-                        budget_reservations[0], budget_reservations[0].actual_micro,
-                    )
-                elif budget_reservations[0].outbound:
-                    await _preserve_unknown_budget(budget_reservations[0])
-                else:
-                    await _release_budget(budget_reservations[0])
-            except Exception:
-                log.exception("overflow budget cleanup failed for cancelled %s", mk.endpoint_id)
-        raise
     except CallFailure:
-        try:
-            if reserved:
-                await _platform_settle(reserved[0], None, reason="overflow_admission_refused")
-        finally:
-            if budget_reservations:
-                try:
-                    await _release_budget(budget_reservations[0])
-                except Exception:
-                    log.exception("overflow budget release failed for %s", mk.endpoint_id)
+        if reserved:
+            await _platform_settle(reserved[0], None, reason="overflow_admission_refused")
         raise
     except Exception:
         log.exception("overflow attempt crashed for %s", mk.endpoint_id)
         if reserved:
             await _platform_settle(reserved[0], None, reason="overflow_crashed")
-        if budget_reservations:
-            try:
-                if budget_reservations[0].actual_micro is not None:
-                    await _finish_budget(
-                        budget_reservations[0], budget_reservations[0].actual_micro,
-                    )
-                elif budget_reservations[0].outbound:
-                    await _preserve_unknown_budget(budget_reservations[0])
-                else:
-                    await _release_budget(budget_reservations[0])
-            except Exception:
-                log.exception("overflow budget release failed for crashed %s", mk.endpoint_id)
         return None
+    finally:
+        # After the child's settle, and on every path: a cancelled one included.
+        for claim in claims:
+            overflow_budget.close(claim)
 
 
 def _audit_child(mk: MarketplaceCall, child: MarketplaceCall, caller, meta, call_ref: str, aggregator: str,
-                 res: AggregatorResult, *, charged: int, client: str, note: str = "") -> None:
+                 res: AggregatorResult, *, charged: int, client: str, note: str = "",
+                 forget_request: bool = False) -> None:
     """The child's own audit row: same call_ref as the primary, credential_tier platform-overflow,
-    provider = the vendor. Fire-and-forget like every audit row."""
+    provider = the vendor. Fire-and-forget like every audit row. `forget_request` (an answer
+    withheld for the opt-out list) keeps no params hash."""
     audit.record_call(
         org_id=child.tool.org_id, user_email=child.tool.owner, tool_name=mk.endpoint_id,
         method="OVERFLOW", path=f"overflow:{aggregator}/{child.tool.name}",
@@ -451,5 +342,6 @@ def _audit_child(mk: MarketplaceCall, child: MarketplaceCall, caller, meta, call
                    "endpoint_id": mk.endpoint_id, "provider": mk.provider,
                    "credential_tier": "platform-overflow", "cost_estimated_micro": child.estimate_micro,
                    "cost_observed_micro": res.cost_micro, "cost_charged_micro": charged,
-                   "response_bytes": len(res.upstream_body), "params_hash": mk.params_hash,
+                   "response_bytes": len(res.upstream_body),
+                   **({} if forget_request else {"params_hash": mk.params_hash}),
                    **({"error_response": f"treg overflow: {note}"} if note else {})})

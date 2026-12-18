@@ -7,6 +7,7 @@
 package agents
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,6 +133,17 @@ func Detected() []string {
 	return out
 }
 
+// Readers is the display names of the detected agents whose per-user skills live in base.
+func Readers(base string) []string {
+	var out []string
+	for _, a := range Known {
+		if a.Global() == base && exists(a.Marker()) {
+			out = append(out, a.Display)
+		}
+	}
+	return out
+}
+
 func dedupe(paths []string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -213,6 +225,25 @@ func MkdirLeaf(dir string, mode os.FileMode) error {
 		return err
 	}
 	if err := os.Mkdir(dir, mode); err != nil && !os.IsExist(err) {
+		return err
+	}
+	return nil
+}
+
+// ReplaceFile writes text to path in one step, through a link to the file it names, so a reader or
+// an interrupted write never sees half of it. A new file gets the process's default mode.
+func ReplaceFile(path, text string) error {
+	path = Resolve(path)
+	tmp := filepath.Join(filepath.Dir(path), fmt.Sprintf(".%s.%d.tmp", filepath.Base(path), os.Getpid()))
+	if err := os.WriteFile(tmp, []byte(text), 0o666); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if info, err := os.Stat(path); err == nil {
+		_ = os.Chmod(tmp, info.Mode().Perm())
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	return nil

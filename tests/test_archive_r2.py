@@ -91,6 +91,25 @@ async def test_legacy_read_reports_final_source(r2, monkeypatch, path, switch, o
 
 
 @pytest.mark.parametrize('outcome', ['r2', 'db_fallback', 'unavailable'])
+async def test_only_routine_reads_are_sampled(r2, monkeypatch, outcome):
+    from treg import analytics
+    monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'r2-first')
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 0.0)
+    digest = archive.content_hash(RAW)
+    if outcome == 'r2':
+        r2.objects[digest] = RAW
+    pointer = archive_bodies.BodyPointer(digest, None, RAW if outcome == 'db_fallback' else None, None)
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda who, name, props: events.append((name, props)))
+    await archive_bodies.read(pointer, 'lookup')
+    if outcome == 'r2':
+        assert events == []
+    else:
+        (name, report), = events
+        assert report['outcome'] == outcome and report['sample_weight'] == 1.0
+
+
+@pytest.mark.parametrize('outcome', ['r2', 'db_fallback', 'unavailable'])
 async def test_observation_identifies_only_failed_selected_snapshot(clients, r2, monkeypatch, outcome):
     from treg import analytics
     monkeypatch.setattr(get_settings(), 'archive_body_read_lookup', 'r2-first')
@@ -319,6 +338,7 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     from treg import analytics, worker
     from treg.application import arena_insights
     from treg.infra import object_store
+    await db.reset_db()
     steps = []
     @asynccontextmanager
     async def opened(settings):
@@ -342,6 +362,22 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     assert await worker._arena_insights(SimpleNamespace(max_seconds=1)) == 0
     assert steps == ['open', 'run', 'flush', 'close']
     assert archive_bodies._store is None
+
+
+async def test_a_routine_store_is_sampled_and_carries_its_weight(clients, r2, monkeypatch):
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(service.analytics, 'capture', lambda who, name, props, **kw: events.append((name, props)))
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 1.0)
+    monkeypatch.setattr(analytics.random, 'random', lambda: 0.5)
+    assert (await clients.get(URL)).status_code == 200
+    await archive.drain()
+    assert not [p for name, p in events if name == 'archive_body_stored']
+    monkeypatch.setattr(analytics.random, 'random', lambda: 0.001)
+    assert (await clients.get(URL, headers={'Cache-Control': 'no-cache'})).status_code == 200
+    await archive.drain()
+    stored = [p for name, p in events if name == 'archive_body_stored']
+    assert len(stored) == 1 and stored[0]['sample_weight'] == 100.0
 
 
 async def test_upload_precedes_pointer_and_call_does_not_wait(clients, r2, monkeypatch):
@@ -374,7 +410,7 @@ async def test_upload_precedes_pointer_and_call_does_not_wait(clients, r2, monke
 
 
 @pytest.mark.parametrize('phase', ['record_key_wait', 'record_sem_wait', 'record_db'])
-async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monkeypatch, phase):
+async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monkeypatch, phase, caplog):
     # The upstream answer and R2 object succeed even when archive indexing cannot finish.
     monkeypatch.setattr(archive, '_STORE_TIMEOUT_S', .15)
     blocked = asyncio.Lock()
@@ -387,6 +423,7 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
         async def blocked_store(**kwargs):
             await asyncio.Event().wait()
         monkeypatch.setattr(archive, '_store_locked', blocked_store)
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 0.0)
     reports = []
     monkeypatch.setattr(service.analytics, 'capture',
                         lambda who, name, props, **kw: reports.append(props)
@@ -402,6 +439,9 @@ async def test_call_reports_where_archive_db_deadline_expires(clients, r2, monke
     assert len(reports) == 1
     report = reports[0]
     assert report['drop_reason'] == 'record_timeout' and report['dropped'] is True
+    assert report['sample_weight'] == 1.0
+    assert not [r for r in caplog.records if 'record_timeout' in r.getMessage() and r.levelname == 'ERROR']
+    assert [r for r in caplog.records if 'record_timeout' in r.getMessage()]
     assert report['failure_phase'] == phase
     assert report[phase + '_ms'] >= 40
     if phase != 'record_db':
@@ -417,7 +457,21 @@ async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_
     loop = asyncio.get_running_loop()
     for _ in range(archive._MAX_CONCURRENT_WRITES):
         await sem.acquire()
-        loop.call_later(1.0, sem.release)
+
+    freeing = []
+
+    class FreedAfterTheWaitsShare:
+        # Timed from the recorder's own wait, not the test's start: a loaded run can reach the
+        # wait late, and a slot freed early would then fall inside the wait's share.
+        async def acquire(self):
+            if not freeing:
+                freeing.extend(loop.call_later(1.0, sem.release)
+                               for _ in range(archive._MAX_CONCURRENT_WRITES))
+            return await sem.acquire()
+
+        def __getattr__(self, name):
+            return getattr(sem, name)
+    monkeypatch.setattr(archive, '_get_sem', FreedAfterTheWaitsShare)
     started = []
     real_ignored_matches, real_store_locked = archive._ignored_matches, archive._store_locked
     async def ignored_matches(*args, **kwargs):
@@ -728,6 +782,44 @@ async def test_activity_terminal_reads_release_request_session(clients, r2, monk
     response = await clients.get(path.format(ref=ref))
     assert response.status_code == 200
     assert r2.get_calls > 0
+
+
+@pytest.mark.parametrize("body", [RAW, b"\xff"])
+async def test_call_result_releases_request_session_before_loading_terminal_snapshot(clients, r2, monkeypatch, body):
+    from treg.models import AsyncTaskRecord, CallRecord
+    from treg.timeutil import utcnow_naive
+
+    monkeypatch.setattr(get_settings(), "archive_body_read_terminal", "r2-first")
+    await clients.get(URL)
+    await archive.drain()
+    await audit.drain()
+    async with db.session_maker() as session:
+        call = (await session.execute(select(CallRecord))).scalar_one()
+        ref = call.call_ref
+        call.archive_key_hash = call.archive_content_hash = None
+        session.add(AsyncTaskRecord(call_id=ref, org_id=call.org_id, endpoint_id=EP, provider="tikhub",
+                                    reserved_micro=1, settled_micro=1, status="settled",
+                                    next_check_at=utcnow_naive(), completed_at=utcnow_naive()))
+        await session.commit()
+    path = f"/calls/{ref}/result"
+    missing = (await clients.get(path)).json()
+    assert missing["stored"] is False and "no terminal answer is on file" in missing["note"]
+
+    await archive.store_terminal_response(ref, "tikhub", EP, 201, body)
+    before = r2.get_calls
+    load = archive.load_terminal_snapshots
+
+    async def check_request_connection(tasks):
+        r2.check_io()
+        return await load(tasks)
+
+    monkeypatch.setattr(archive, "load_terminal_snapshots", check_request_connection)
+    response = await clients.get(path, params={"offset": 0})
+    assert response.status_code == 200 and r2.get_calls > before
+    answer = response.json()
+    assert answer["stored"] is True and answer["response"]["status_code"] == 201
+    assert answer["response"]["size_bytes"] == len(body)
+    assert answer["response"]["body_text"] == (RAW.decode() if body == RAW else None)
 
 
 async def test_upload_timeout_and_byte_shedding_are_observable(clients, r2, monkeypatch):

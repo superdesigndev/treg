@@ -976,20 +976,26 @@ async def _store(
                             raise
                         await asyncio.sleep(0.01 * (attempt + 1))
         if change is not None and get_settings().archive_change_observation_enabled:
+            from . import analytics
+
             previous_id, masked_by_ignore = change
+            weight = analytics.sample_weight(get_settings().archive_change_observation_percent)
             sem = _get_sem()
-            if sem.locked():
+            if weight is None:
+                change_outcomes["sampled_out"] += 1
+            elif sem.locked():
                 change_outcomes["skipped_busy"] += 1
             else:
                 async with sem:
                     with observation.measure("observe"):
-                        await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore)
+                        await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore,
+                                              weight)
     except asyncio.CancelledError:
         reason = "cancelled"
         raise
     except TimeoutError:
         reason = "record_timeout"
-        _log.error("archive record_timeout for %s", endpoint_id)
+        _log.warning("archive record_timeout for %s", endpoint_id)
     except Exception:  # noqa: BLE001 - a lookup fault must degrade to a live call, never a 500
         reason = "record_failed"
         _log.error("archive recording dropped for %s", endpoint_id, exc_info=True)
@@ -1203,7 +1209,7 @@ async def _read_change_body(snapshot_id: int) -> bytes | None:
 
 
 async def _observe_change(previous_id: int, body: bytes, endpoint_id: str, provider: str,
-                          masked_by_ignore: bool = False) -> None:
+                          masked_by_ignore: bool = False, weight: float = 1.0) -> None:
     from . import analytics
 
     try:
@@ -1214,7 +1220,8 @@ async def _observe_change(previous_id: int, body: bytes, endpoint_id: str, provi
                 return
             props = await _change_compute(_change_summary, previous, body)
             props["masked_by_ignore"] = masked_by_ignore
-            analytics.capture("archive", "archive_change_observed",
+            props["sample_weight"] = weight
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_change_observed",
                               dict(endpoint_id=endpoint_id, provider=provider, **props))
             change_outcomes["observed"] += 1
     except Exception:  # noqa: BLE001 - one dead key must not stop the pass
@@ -1773,10 +1780,12 @@ def caller_forces_live(headers) -> bool:
     return "no-cache" in cc or "no-store" in cc
 
 
-def caller_max_age_s(headers) -> int | None:
+MAX_AGE_HEADER = "x-treg-max-age"
+
+
+def caller_max_age_s(raw: str | None) -> int | None:
     """`X-Treg-Max-Age`: the caller's own freshness bar in seconds, tightening (never widening)
     the endpoint's window. Malformed values are ignored — a typo must not change behavior."""
-    raw = headers.get("x-treg-max-age")
     if raw is None:
         return None
     try:
@@ -1793,6 +1802,7 @@ async def lookup(
     url: str,
     caller_body: bytes,
     request_headers,
+    max_age: str | None = None,
     cohort: str = "",
     diagnostics: dict | None = None,
     org_id: int | None = None,
@@ -1829,7 +1839,7 @@ async def lookup(
         result_aware = has_result_rules(endpoint_id)
         if not storable(entry):
             return miss("policy_excluded")
-        wanted = caller_max_age_s(request_headers)
+        wanted = caller_max_age_s(max_age)
         keyed_headers = {k: request_headers.get(k, "") for k in ("accept", "accept-language")}
         outcome = None
         for scope in (scopes or [""]):

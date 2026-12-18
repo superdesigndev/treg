@@ -42,7 +42,7 @@ async def test_header_before_stream_without_changing_response(
     clients, monkeypatch, catalog, status, headers, sample, expected,
 ):
     clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     consumed = []
@@ -82,7 +82,7 @@ async def test_header_before_stream_without_changing_response(
 def _platform_call(monkeypatch, *, tier='platform', own=False, upstream_headers=()):
     """A stubbed 2xx call on treg's platform key (or an own tool, or a routed parent, which runs
     no marketplace target of its own) with a static body."""
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     async def stream():
@@ -261,7 +261,7 @@ async def test_review_budget_caps_a_team_per_hour_and_every_invitation_is_an_eve
     assert kinds == ['review', 'review', None, None]
     sent = [(a[2], kw) for a, kw in events if a[1] == 'hint_attached']
     assert [p['kind'] for p, _ in sent] == ['review', 'review']
-    assert all(p['client'] == 'claude-code' and p['endpoint_id'] == 'example.search' and p['call_id']
+    assert all(p['client'] == 'claude-code' and p['endpoint_id'] == 'example.search' and p['call_ref']
                for p, _ in sent)
     assert all(p['budget'] == 'main' and p['credited_endpoint'] == 'example.search' for p, _ in sent)
     assert all(kw['groups']['team'] for _, kw in sent)
@@ -320,7 +320,6 @@ async def test_slow_counter_does_not_hold_the_response_for_the_money_timeout(cli
     store = kv.RedisStore.__new__(kv.RedisStore)
     store._client = SimpleNamespace(pipeline=lambda **kwargs: pipe, aclose=AsyncMock())
     monkeypatch.setattr(kv, '_store', store)
-    monkeypatch.setattr(kv, '_note_fault', lambda exc: None)
     _platform_call(monkeypatch)
     monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
     monkeypatch.setattr(get_settings(), 'feedback_hint_rate', 1)
@@ -366,7 +365,7 @@ async def test_mark_hint_carries_its_text_and_variant(clients, monkeypatch):
     assert response.headers['X-Treg-Hint'] == 'mark'
     assert 'X-Treg-Review' not in response.headers
     sent, = [a[2] for a, _ in events if a[1] == 'hint_attached']
-    call_id = sent['call_id']
+    call_id = sent['call_ref']
     variant, text = hints.mark_hint(call_id)
     # blank variants are skipped; non-ASCII is blanked so the text fits a header
     assert text in (f'A {call_id}   caf', f'B {call_id}')
@@ -451,6 +450,33 @@ async def test_a_client_that_does_not_say_never_gets_a_mark_and_spends_no_budget
     assert invite.accepted_kinds(' Review , MARK ,') == frozenset({'review', 'mark'})
 
 
+@pytest.mark.parametrize('draw,weights', [(0.005, [100.0]), (0.5, [])])
+async def test_a_routine_invitation_is_sent_whatever_its_event_sample_says(clients, monkeypatch, draw, weights):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
+    _platform_call(monkeypatch)
+    for field, value in {'review_sample_rate': 0, 'mark_hint_rate': 0, 'feedback_hint_rate': 1,
+                         'hint_event_sample_percent': 1.0}.items():
+        monkeypatch.setattr(get_settings(), field, value)
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append(args))
+    monkeypatch.setattr(analytics.random, 'random', lambda: draw)
+    assert (await clients.get('/call/example.search')).headers['X-Treg-Hint'] == 'feedback'
+    assert [a[2]['sample_weight'] for a in events if a[1] == 'hint_attached'] == weights
+
+
+async def test_a_mark_is_never_sampled_out(clients, monkeypatch):
+    clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
+    _platform_call(monkeypatch)
+    _mark_only(monkeypatch)
+    monkeypatch.setattr(get_settings(), 'hint_event_sample_percent', 0.0)
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append(args))
+    assert (await clients.get('/call/example.search', headers=SHOWS_ALL)).headers['X-Treg-Hint'] == 'mark'
+    assert [a[2]['sample_weight'] for a in events if a[1] == 'hint_attached'] == [1.0]
+
+
 @pytest.mark.parametrize('kind', ['review', 'feedback'])
 async def test_review_and_feedback_carry_server_words(clients, monkeypatch, kind):
     clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
@@ -469,7 +495,7 @@ async def test_review_and_feedback_carry_server_words(clients, monkeypatch, kind
     events.clear()
     response = await clients.get('/call/example.search', headers=SHOWS_ALL)
     assert response.headers['X-Treg-Hint'] == kind
-    call_id, = [a[2]['call_id'] for a, _ in events if a[1] == 'hint_attached']
+    call_id, = [a[2]['call_ref'] for a, _ in events if a[1] == 'hint_attached']
     assert response.headers['X-Treg-Hint-Text'] == hints.header_text(kind, call_id)[1]
     assert call_id in response.headers['X-Treg-Hint-Text']
     if kind == 'review':
@@ -494,7 +520,7 @@ async def test_an_upstream_cannot_speak_as_a_treg_invitation(clients, monkeypatc
     """The hint headers are treg's alone: an upstream's copies are removed before treg decides,
     so a provider (or a team's own tool) cannot put words in treg's hint slot."""
     from treg import analytics
-    from treg.routers import call
+    from treg.application.call import run as call
     from treg.application.call.types import UpstreamResponse
 
     async def stream():
@@ -545,3 +571,199 @@ async def test_an_unnamed_caller_still_gets_the_feedback_hint(clients, monkeypat
     monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
     monkeypatch.setattr(get_settings(), 'feedback_hint_rate', 1)
     assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') == 'feedback'
+
+
+TEAM_MCP = {'X-Treg-Client': 'mcp', 'X-Treg-Mcp-Client': 'claude-code',
+            'X-Treg-Hints': 'review,mark,feedback,custom'}
+
+
+def _campaign(**fields):
+    from treg.config import HintCampaign
+
+    return HintCampaign(**{'id': 'routine', 'trigger': 'any', 'team_rate': 1, 'capabilities': ['search'],
+                           'hosts': {'code': {'match': ['claude-code', 'cursor'],
+                                              'texts': ['Offer a schedule for {call_id}']}},
+                           **fields})
+
+
+def _campaign_only(monkeypatch, *campaigns):
+    for field, value in {'review_sample_rate': 0, 'feedback_hint_rate': 0, 'mark_hint_rate': 0,
+                         'hint_campaigns': campaigns}.items():
+        monkeypatch.setattr(get_settings(), field, value)
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append(args[1:]))
+    return events
+
+
+async def test_a_treated_team_reads_the_campaign_words_once_per_window(clients, monkeypatch):
+    _platform_call(monkeypatch)
+    events = _campaign_only(monkeypatch, _campaign())
+    first = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert first.status_code == 200 and first.content == b'{}'
+    call_id = first.headers['X-Treg-Call-Id']
+    assert first.headers['X-Treg-Hint'] == 'custom'
+    assert first.headers['X-Treg-Hint-Text'] == f'Offer a schedule for {call_id}'
+    (_, eligible), (_, attached) = [e for e in events if e[0] in ('hint_eligible', 'hint_attached')]
+    assert (eligible['campaign'], eligible['arm'], eligible['host'], eligible['capability']) == (
+        'routine', 'treatment', 'code', 'search')
+    assert (attached['kind'], attached['campaign'], attached['variant']) == ('custom', 'routine', 0)
+    again = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert again.headers.get('X-Treg-Hint') is None
+
+
+async def test_a_control_team_is_recorded_never_asked_and_keeps_other_invitations(clients, monkeypatch):
+    _platform_call(monkeypatch)
+    events = _campaign_only(monkeypatch, _campaign(team_rate=0))
+    monkeypatch.setattr(get_settings(), 'feedback_hint_rate', 1)
+    kinds = [(await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint')
+             for _ in range(2)]
+    assert kinds == ['feedback', 'feedback']
+    eligible = [props for name, props in events if name == 'hint_eligible']
+    assert [(p['campaign'], p['arm']) for p in eligible] == [('routine', 'control')]
+
+
+async def test_a_campaign_limited_to_named_teams_asks_only_them(clients, monkeypatch):
+    _platform_call(monkeypatch)
+    from treg.application.call import run as call
+    execute, teams = call.execute_call, []
+    async def recording(context, client):
+        teams.append(context.input.caller.org_id)
+        return await execute(context, client)
+    monkeypatch.setattr(call, 'execute_call', recording)
+    events = _campaign_only(monkeypatch, _campaign(orgs=[-1]))
+    outsider = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert outsider.headers.get('X-Treg-Hint') is None
+    assert not [e for e in events if e[0] == 'hint_eligible']
+    _campaign_only(monkeypatch, _campaign(orgs=[teams[0]]))
+    named = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert named.headers['X-Treg-Hint'] == 'custom'
+
+
+async def test_repeat_trigger_asks_on_a_later_day_inside_the_window(clients, monkeypatch):
+    from treg.application.call import invite
+
+    _platform_call(monkeypatch)
+    _campaign_only(monkeypatch, _campaign(trigger='repeat_capability', window_days=30))
+    now = [1_000 * invite.DAY_S + 5]
+    monkeypatch.setattr(invite.time, 'time', lambda: now[0])
+
+    async def hint():
+        return (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint')
+
+    assert [await hint(), await hint()] == [None, None]
+    now[0] += 31 * invite.DAY_S
+    assert await hint() is None
+    now[0] += 30 * invite.DAY_S
+    assert [await hint(), await hint()] == ['custom', None]
+
+
+async def test_repeat_trigger_tells_the_agent_its_earlier_days(clients, monkeypatch):
+    from treg.application.call import invite
+    from treg.infra import kv
+
+    _platform_call(monkeypatch)
+    words = {'code': {'match': ['claude-code'], 'texts': ['{days} other days, last on {last_day}']}}
+    events = _campaign_only(monkeypatch, _campaign(trigger='repeat_capability', window_days=3, hosts=words))
+    monkeypatch.setattr(kv.store(), 'take', AsyncMock(return_value=True))
+    now = [20_430 * invite.DAY_S + 5]
+    monkeypatch.setattr(invite.time, 'time', lambda: now[0])
+
+    async def words_on(day):
+        now[0] = day * invite.DAY_S + 5
+        return (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint-Text')
+
+    assert await words_on(20_430) is None
+    assert await words_on(20_431) == '1 other days, last on Dec 8'
+    assert await words_on(20_431) is None
+    assert await words_on(20_433) == '2 other days, last on Dec 9'
+    assert await words_on(20_434) == '2 other days, last on Dec 11'
+    assert [p['earlier_days'] for name, p in events if name == 'hint_eligible'] == [1, 2, 2]
+
+
+def test_day_facts_need_the_repeat_trigger():
+    with pytest.raises(ValueError):
+        _campaign(trigger='any', hosts={'code': {'match': ['claude-code'], 'texts': ['{days} days']}})
+
+
+async def test_an_unread_store_asks_nobody(clients, monkeypatch):
+    from treg.infra import kv
+
+    _platform_call(monkeypatch)
+    _campaign_only(monkeypatch, _campaign())
+    monkeypatch.setattr(kv.store(), 'take', AsyncMock(return_value=False))
+    response = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert response.status_code == 200 and response.headers.get('X-Treg-Hint') is None
+
+
+@pytest.mark.parametrize('headers,expected', [
+    (TEAM_MCP, 'custom'),
+    ({**TEAM_MCP, 'X-Treg-Mcp-Client': '', 'X-Treg-Mcp-User-Agent': 'Cursor/3.1 (darwin arm64)'}, 'custom'),
+    ({**TEAM_MCP, 'X-Treg-Mcp-Client': 'other-host'}, None),
+    ({**TEAM_MCP, 'X-Treg-Client': 'claude-code'}, None),
+    ({**TEAM_MCP, 'X-Treg-Hints': 'review,mark,feedback'}, None),
+])
+async def test_only_a_listed_client_and_host_that_shows_custom_is_asked(clients, monkeypatch, headers, expected):
+    _platform_call(monkeypatch)
+    _campaign_only(monkeypatch, _campaign())
+    assert (await clients.get('/call/example.search', headers=headers)).headers.get('X-Treg-Hint') == expected
+    shown = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert shown.headers.get('X-Treg-Hint') == (None if expected else 'custom'), 'a skipped call spends no budget'
+
+
+@pytest.mark.parametrize('tier,capabilities,expected', [
+    ('platform', ['search'], 'custom'), ('platform', ['example'], None),
+    ('routed', ['example.search'], 'custom'), ('routed', ['example'], 'custom'),
+    ('routed', ['search'], None),
+])
+async def test_capability_is_the_endpoint_id_past_its_provider(clients, monkeypatch, tier, capabilities, expected):
+    _platform_call(monkeypatch, tier=tier)
+    _campaign_only(monkeypatch, _campaign(capabilities=capabilities))
+    assert (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint') == expected
+
+
+async def test_a_campaign_never_rides_an_own_tool(clients, monkeypatch):
+    _platform_call(monkeypatch, own=True)
+    _campaign_only(monkeypatch, _campaign())
+    assert (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint') is None
+
+
+def test_arm_and_variant_are_fixed_per_team(monkeypatch):
+    campaign = _campaign(team_rate=0.5, hosts={'code': {'match': ['claude-code'], 'texts': ['a', 'b']}})
+    arms = {hints.campaign_treated(campaign, org) for org in range(200)}
+    assert arms == {True, False}
+    assert all(hints.campaign_treated(campaign, o) == hints.campaign_treated(campaign, o) for o in range(50))
+    variants = {hints.campaign_text(campaign, 'code', org, 'c')[0] for org in range(200)}
+    assert variants == {0, 1}
+    assert {hints.campaign_text(campaign, 'code', 7, str(i)) for i in range(5)} == {
+        hints.campaign_text(campaign, 'code', 7, '0')}
+
+
+@pytest.mark.parametrize('fields', [
+    {'hosts': {'code': {'match': ['claude-code'], 'texts': ['café']}}},
+    {'hosts': {'code': {'match': ['claude-code'], 'texts': ['x' * 401]}}},
+    {'hosts': {'code': {'match': ['claude-code'], 'texts': ['two\nlines']}}},
+    {'hosts': {'code': {'match': [' '], 'texts': ['ok']}}},
+    {'hosts': {}}, {'capabilities': []}, {'id': 'Routine V1'}, {'trigger': 'sometimes'},
+    {'team_rate': 1.5}, {'surprise': True},
+])
+def test_a_campaign_that_cannot_be_sent_as_written_is_refused_at_startup(fields):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        _campaign(**fields)
+
+
+def test_campaigns_are_read_from_json_and_ids_are_unique(monkeypatch):
+    from pydantic import ValidationError
+    from treg.config import Settings
+
+    one = ('{"id": "a", "trigger": "any", "team_rate": 0.2, "capabilities": ["Web.Search"], '
+           '"hosts": {"code": {"match": ["Claude-Code"], "texts": [" hi "]}}}')
+    monkeypatch.setenv('TREG_HINT_CAMPAIGNS', f'[{one}]')
+    campaign, = Settings().hint_campaigns
+    assert (campaign.capabilities, campaign.hosts['code'].match, campaign.hosts['code'].texts,
+            campaign.clients, campaign.window_days) == (('web.search',), ('claude-code',), ('hi',), ('mcp',), 30)
+    monkeypatch.setenv('TREG_HINT_CAMPAIGNS', f'[{one}, {one}]')
+    with pytest.raises(ValidationError):
+        Settings()

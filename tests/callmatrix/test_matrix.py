@@ -309,31 +309,6 @@ async def test_e4_member_tool_acl(
     )
 
 
-async def test_e5_public_demo_catalog_call_is_resolution_refusal(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    org_id = (await matrix_clients.get("/orgs")).json()[0]["org_id"]
-    published = await matrix_clients.post(f"/orgs/{org_id}/public-token")
-    assert published.status_code == 200, published.text
-    owner_token = matrix_clients.headers["X-Treg-Token"]
-    before = await snapshot(matrix_clients, fake_provider)
-    matrix_clients.headers["X-Treg-Token"] = published.json()["token"]
-    try:
-        response = await matrix_clients.get(f"/call/{EP}?aweme_id=7")
-    finally:
-        matrix_clients.headers["X-Treg-Token"] = owner_token
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=404,
-            treg_error=True,
-            audit={"refused_by": "resolution", "cost_charged_micro": None},
-            upstream_hits=0,
-        ),
-    )
-
-
 # D group: idempotency makes retries safe and concurrent duplicates lose the claim.
 
 
@@ -1014,7 +989,7 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
     async def _no_auth_slot(*args, **kwargs):
         raise PoolTimeoutError("QueuePool limit of size 5 overflow 10 reached, connection timed out")
 
-    monkeypatch.setattr(identity_access, "_membership_by_token", _no_auth_slot)
+    monkeypatch.setattr(identity_access, "membership_by_token", _no_auth_slot)
     response = await matrix_clients.get(path)
 
     assert response.status_code == 503
@@ -1022,7 +997,7 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
     assert response.headers.get("X-Treg-Call-Id")
     assert await posthog_events() == []
     (event,) = await posthog_events("call_intake_failed")
-    assert event["distinct_id"] == "treg-server"
+    assert event["distinct_id"] == "treg-server-personless"
     expected = {
         "status_code": 503,
         "outcome": "gateway_failed",

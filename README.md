@@ -373,6 +373,8 @@ Environment variables (prefix `TREG_`, read from `.env`):
 | `TREG_PUBLIC_URL`                         | `https://treg.to`  | treg's public base, used to build the OAuth callback URI                                                                                                                   |
 | `TREG_SESSION_SECRET`                     | *(empty)*                       | signs the dashboard session cookie; falls back to `TREG_SECRET_KEY`. Set a real value in prod                                                                              |
 | `TREG_GITHUB_CLIENT_ID` / `_SECRET`       | *(empty)*                       | GitHub OAuth sign-in (callback `<public_url>/auth/github/callback`); empty hides the button                                                                                |
+| `TREG_GITHUB_DEVICE_CLIENT_ID`            | *(empty)*                       | `treg login --github` (GitHub device flow); empty uses `TREG_GITHUB_CLIENT_ID`, whose app then needs Device Flow enabled |
+| `TREG_GITHUB_DEVICE_MIN_ACCOUNT_AGE_DAYS`  | `30`                            | a new account from `treg login --github` gets signup credit only if its GitHub account is this old; `0` = any age |
 | `TREG_GOOGLE_CLIENT_ID` / `_SECRET`       | *(empty)*                       | Google OAuth sign-in (redirect `<public_url>/auth/google/callback`); empty hides the button                                                                                |
 | `TREG_WORKOS_API_KEY` / `_CLIENT_ID` / `_WEBHOOK_SECRET` | *(empty)* | WorkOS enterprise SSO; configure callback and signed directory webhook as described in [enterprise SSO setup](docs/enterprise-sso.md) |
 | `TREG_ENTERPRISE_SSO_BUNDLE_ONLY` | `true` | Show only the SSO + Directory Sync plan by default; set to `false` to offer both monthly plans. |
@@ -485,8 +487,8 @@ treg/
 
 Per-subsystem design docs are **fragments** in `docs/context/`, each citing its `src/treg/*`
 sources. Working in this repo with an AI agent? The `/tools-registry-context` skill loads the
-right fragment for what you're touching and keeps the docs in sync — run
-`/tools-registry-context sync` before pushing.
+right fragment for what you're touching, and `/tools-registry-context sync` lists the fragments a
+change touches before you push.
 
 **Roadmap:** MCP support · finer permission tiers · at-rest key-management hardening · possible
 Loopni merge.

@@ -1,6 +1,7 @@
 """A routed people search neither re-bills page one for a page it cannot send, nor lets Exa's
 per-result rider pass X-Treg-Route-Max-Cost on a base-price hold."""
 
+import base64
 import json
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from treg import call_events as sink
 from treg.application.call import service
 from treg.config import get_settings
+from treg.domain.catalog import store as catalog_store
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_call_events import SECRET
@@ -75,6 +77,19 @@ async def _page(clients, body, prefer):
     r = await clients.post("/call/treg.people.search", json=body, headers={"X-Treg-Route-Prefer": prefer})
     assert r.status_code == 200, r.text
     return r.json()
+
+
+async def test_a_cursor_issued_before_a_rename_still_pages(clients, lists_on, monkeypatch):
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider(
+        {"quickenrich": [(200, _qe(3, "QE-2")), (200, _qe(3, None))], "*": []}, seen))
+    body = {"title": "VP Sales", "limit": 3}
+    token = (await _page(clients, body, "quickenrich"))["output"]["next_cursor"][len("trg1."):]
+    page = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+    monkeypatch.setitem(catalog_store.load().id_aliases, "quickenrich.former", page["e"])
+    former = base64.urlsafe_b64encode(json.dumps(page | {"e": "quickenrich.former"}).encode()).decode()
+    second = await _page(clients, {**body, "cursor": "trg1." + former}, "quickenrich")
+    assert len(second["output"]["people"]) == 3 and seen[1][3]["cursor"] == "QE-2"
 
 
 async def test_cursor_pages_through_the_provider_that_served_page_one(clients, lists_on, monkeypatch):

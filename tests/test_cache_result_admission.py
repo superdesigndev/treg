@@ -181,8 +181,9 @@ async def test_result_and_admission_telemetry(clients, cache_on, monkeypatch):
 @pytest.mark.parametrize('ep,status,body,state', [
     (EP, 201, {'data': {'emails': []}}, 'empty'),
     (EP, 201, {'data': {}}, 'error'),
-    ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': 'Person', 'has_email': False}]}, 'found'),
-    ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),
+    ('leadmagic.employee-finder', 201, {'data': [{'full_name': 'Person', 'has_email': False}]}, 'found'),
+    ('leadmagic.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),
+    ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),   # its former id
     ('unclassified.endpoint', 201, {'data': [1]}, 'unknown'),
     ('leadsforge.people.email.find', 200, {'status':'not_found','email':'person@example.com'}, 'unknown'),
     # An endpoint's declared `miss: {status, when?}` is an answer, not an error (the router agrees).
@@ -242,7 +243,7 @@ async def test_pruner_protects_decisive_body_and_carrier(clients, cache_on, monk
 
 
 async def test_endpoint_without_hit_miss_keeps_original_cache_and_learning(clients, cache_on, monkeypatch):
-    ep = 'hunter.x.domain-finder'
+    ep = 'hunter.domain-finder'
     monkeypatch.setattr(get_settings(), 'archive_serve_endpoints', ep)
     raw = b'{"data":{"domain":"example.com"}}'
     monkeypatch.setattr(service, 'relay', _fake_relay(200, raw))

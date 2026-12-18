@@ -907,6 +907,17 @@ async def _descovo(c, key):
     return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
 
 
+async def _getxapi(c, key):
+    # Free: GET /account/me never charges. Calls spend the plan credits first, then the PAYG ones.
+    d = await _get(c, "https://api.getxapi.com/account/me", headers={"Authorization": f"Bearer {key}"})
+    total = _finite(d.get("balance_total")) if isinstance(d, dict) else None
+    if total is None:
+        raise ValueError("GetXAPI returned no credit balance")
+    return {"value": total, "unit": "credits",
+            "note": f"plan {d.get('plan_credits_remaining')} (expires {d.get('plan_credits_expires_at') or '?'}), "
+                    f"pay-as-you-go {d.get('credits_remaining')}"}
+
+
 async def _surfe(c, key):
     # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
     d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1257,6 +1268,7 @@ BALANCE_ROUTES = {
     "forager": _forager,
     "millionphones": _millionphones,
     "descovo": _descovo,
+    "getxapi": _getxapi,
     "upcell": _upcell,
     "surfe": _surfe,
     "dataforseo": _dataforseo,
@@ -1295,7 +1307,6 @@ BALANCE_ROUTES = {
     "fundable": _fundable,
     "trykitt": _trykitt,
     "contactout": _contactout,
-    "contactout_hashed": _contactout,
     "millionverifier": _millionverifier,
     "bounceban": _bounceban,
     "zerobounce": _zerobounce,
@@ -1317,6 +1328,7 @@ NO_BALANCE_API = {
                 "field; the prepaid USD balance is visible in the Corpo API dashboard",
     "bravesearch": "no API-key-readable balance or usage endpoint in Brave's Search API; prepaid credits and usage are visible in its dashboard",
     "localfalcon": "no API-key-readable On-Demand usage or balance endpoint; /v2/account does not change with On-Demand spend, which is billed on the monthly invoice",
+    "firmable": "partner account billed per call on a monthly invoice; no balance to run out and no balance endpoint",
     "quickenrich": "no balance endpoint, and no response carries the allowance any more: a free "
                    "Contact Finder miss or hit and a billed employee search all return a meta without "
                    "remaining_credits (or no meta), despite the published docs; the subscription "
@@ -1329,9 +1341,11 @@ NO_BALANCE_API = {
              "the subscription balance is visible in Valyu's dashboard",
     "perplexity": "no API credit-balance endpoint in the published API reference; "
                   "the prepaid USD balance is visible in the Perplexity API console",
-    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-05); the "
-                  "credits-remaining header rides on paid routes only and counts the current "
-                  "product's credits; dashboard only",
+    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-10); the "
+                  "Credits-Remaining header rides on paid answers only, one product's key each; "
+                  "dashboard only",
+    "typesafe": "no balance or usage endpoint in the published OpenAPI (checked api.typesafe.ai/openapi.json 2026-12-10); "
+                "the prepaid USD balance is visible in the TypeSafe console",
     "adyntel": "no public balance or usage endpoint in the official API reference "
                 "(checked docs.adyntel.com 2026-09-22) — PAYG credits are visible in the "
                 "provider dashboard only",

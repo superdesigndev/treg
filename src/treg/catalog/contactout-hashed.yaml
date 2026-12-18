@@ -58,3 +58,6 @@ endpoints:
   settle: {plugin: contactout_hashed.profiles_matched}
   miss: {status: [404], means: "No profile in the batch has a hashed personal email; free"}
   docs_url: https://api.contactout.com/
+  status: retired
+  status_note: "ContactOut's hashed emails now run under the contactout provider: use contactout.people.audience.email-hash."
+  superseded_by: contactout.people.audience.email-hash

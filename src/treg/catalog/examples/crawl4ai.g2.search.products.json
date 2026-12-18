@@ -1,0 +1,84 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3797,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: g2-search: 'crm' · 20 products"
+      ]
+    },
+    "recipe": "g2-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "miss",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://www.g2.com/search/products?query=crm&max=20"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 1499,
+        "requests": 1996,
+        "search": 0
+      },
+      "units": 2
+    },
+    "version": 1
+  },
+  "request_id": "req_ed191b9eaed09119",
+  "took_ms": 3798,
+  "tool": "g2-search",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "category": "CRM",
+      "description": "Creatio is an AI CRM and workflow platform where people and AI agents work together — with no limits on users, agents, or scale. Creatio helps midsize and large organizations run customer workflows in the AI era. Headquartered in Boston, MA, with a global team and a large ecosystem of partners, Crea…",
+      "image": "https://images.g2crowd.com/uploads/product/image/2fc9cc74e69f87c8bb89d7a37181ecc7/creatio-ai-crm.png",
+      "name": "Creatio AI CRM",
+      "product_id": 1711,
+      "product_type": "Software",
+      "rating": 4.6,
+      "review_count": 397,
+      "slug": "creatio-ai-crm",
+      "url": "https://www.g2.com/products/creatio-ai-crm/reviews",
+      "vendor": "Creatio"
+    },
+    {
+      "category": "CRM",
+      "description": "CompanyHub is customizable a CRM for sales teams.",
+      "image": "https://images.g2crowd.com/uploads/product/image/430cf0d4455d5a91d0110576d282add7/companyhub-crm.png",
+      "name": "CompanyHub CRM",
+      "product_id": 36330,
+      "product_type": "Software",
+      "rating": 4.7,
+      "review_count": 45,
+      "slug": "companyhub-crm",
+      "url": "https://www.g2.com/products/companyhub-crm/reviews",
+      "vendor": "CompanyHub"
+    }
+  ]
+}

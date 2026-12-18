@@ -1,0 +1,46 @@
+{
+    "id": "agent_run_6cfa527105d341929eb78e7b5f60a328",
+    "object": "agent_run",
+    "status": "running",
+    "stopReason": null,
+    "createdAt": "2026-12-13T23:46:56.700Z",
+    "completedAt": null,
+    "request": {
+        "query": "What is the official website of the Python Software Foundation?",
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "website": {
+                    "type": "string",
+                    "format": "uri"
+                }
+            },
+            "required": [
+                "website"
+            ]
+        },
+        "effort": "minimal",
+        "budget": {
+            "maxCostDollars": 1
+        }
+    },
+    "error": null,
+    "output": {
+        "text": "",
+        "structured": null,
+        "grounding": []
+    },
+    "usage": {
+        "agentComputeUnits": 0,
+        "searches": 3,
+        "emails": 0,
+        "phoneNumbers": 0
+    },
+    "costDollars": {
+        "total": 0.012,
+        "agentCompute": 0,
+        "search": 0.012,
+        "emails": 0,
+        "phoneNumbers": 0
+    }
+}
