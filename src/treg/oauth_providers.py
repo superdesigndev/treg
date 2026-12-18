@@ -2463,10 +2463,10 @@ GREP = OAuthProvider(
     token_placeholder="grep_sk_…",
     token_header="x-api-key",
     token_format="{secret}",
-    setup_url="https://dev.grep.com/developers",
+    setup_url="https://api.grep.com/developers",
     setup_action_label="Get your grep search key",
     setup_steps=(
-        "Open dev.grep.com/developers and sign in with your email (a one-time code).",
+        "Open api.grep.com/developers and sign in with your email (a one-time code).",
         "Create a key and copy it: it is shown once.",
     ),
     setup_note=("Free: $0 per call, 200 searches a day per person across all their keys, reset at "
@@ -2477,8 +2477,8 @@ GREP = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="Social media",
     summary="Search Reddit posts across every subreddit and read the comments on any thread, free.",
-    base_url="https://dev.grep.com/api/search/v1",
-    docs_url="https://dev.grep.com/api/search/v1/docs",
+    base_url="https://api.grep.com/api/search/v1",
+    docs_url="https://api.grep.com/api/search/v1/docs",
     # POST with {} is a free 400 for a valid key (query is required; nothing is reserved or
     # counted) and 401 for an invalid one.
     probe_path="/reddit_search", probe_method="POST", probe_json={},
