@@ -321,10 +321,12 @@ def _sponsored_line(body: dict) -> str | None:
 
 def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], str | None],
              limit: int | None, base_url: str,
-             shown: price_arms.Prices = price_arms.CONTROL) -> tuple[dict, list[str]]:
+             shown: price_arms.Prices = price_arms.CONTROL,
+             price_table: dict | None = None) -> tuple[dict, list[str]]:
     """One catalog endpoint, everything about it. `access` is which credential would serve this
     caller; `pinned(capability)` is the provider its team pinned, asked only where it matters;
-    `shown` is how its prices read for this caller (`endpoint_prices`)."""
+    `shown` is how its prices read for this caller (`endpoint_prices`). The server can supply
+    a price table with conditions the public cost shape cannot express."""
     e, prov = body["endpoint"], body.get("provider") or {}
     cost = e.get("cost") or {}
     offer = e.get("daily_free")
@@ -353,7 +355,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         **options_view(body.get("routing")),
         **answer_view(body.get("routing")),
         **(routed_params(e, body.get("routing")) if routed_id else params_view(e.get("input") or {})),
-        **price_table_view(cost),
+        **(price_table if price_table is not None else price_table_view(cost)),
         "async": async_view(e.get("async")),
         **example_view(body.get("example_response"), e["id"], base_url),
         **compare_view(e, body, limit, pinned, shown),
