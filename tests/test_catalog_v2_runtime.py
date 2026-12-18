@@ -15,7 +15,7 @@ from treg.application.call import cost
 from treg.application.call.resolve import MarketplaceCall
 from treg.application.call.settle import decide_settle
 from treg.application.call.types import ResolutionFailed
-from treg.domain.catalog import outcome
+from treg.domain.catalog import outcome, store
 from treg.domain.catalog.schema import V2Row, served
 from treg.domain.catalog.schema.paths import holds, select
 from treg.domain.money import settlement
@@ -237,6 +237,28 @@ def test_a_price_table_matches_after_input_defaults_and_coercion_and_falls_back(
     assert call(ep, {"size": "2K", "seconds": 40})[0] == 900000         # out of range: the fallback
     assert call(ep, {"size": "8K"})[0] == 900000
     assert ep["cost"]["table"][0] == {"when": {"body.size": "1K"}, "value": 0.1}
+
+
+@pytest.mark.parametrize("endpoint_id", ["diffbot.companies.search", "diffbot.people.search"])
+def test_search_quotes_the_ordinary_record_and_bills_the_matched_rate(endpoint_id):
+    cat = store.load()
+    ep = cat.by_id[endpoint_id]
+    view = cat.cost_view(ep["cost"], ep["provider"])
+    rate = cat.credit_rates[ep["provider"]]
+    assert view["usd"] == round(100 * rate, 9)
+    assert view["usd_min"] == cat.advertised_usd(view) == round(25 * rate, 9)
+
+    query = ep["test_request"]["queryParams"]["query"]
+    for text, credits in [(query, 25), (query + " facet:location", 100), ("", 100), (None, 100)]:
+        params = [] if text is None else [("query", text)]
+        request = settlement.request_evidence([*params, ("size", "10")], b"")
+        hold, unit, _, terms = cost.price(ep, cat, request)
+        record = round(credits * rate * 1_000_000)
+        assert unit == round(100 * rate * 1_000_000)
+        assert hold == 10 * record
+        basis = cost.basis(cat, ep, hold, terminal=False)
+        assert cost.charge(terms, basis, hold, 200, {"data": []}) == (0, 0)
+        assert cost.charge(terms, basis, hold, 200, {"data": [{}]}) == (record, record)
 
 
 def test_a_reserve_plugin_is_priced_at_the_frozen_rates_and_capped(monkeypatch):

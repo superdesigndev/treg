@@ -126,7 +126,8 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   (the per-call fee routing's ranking adds), `settle.count` and a
   `settle.reported` path (`reported_charge`) with answer-relative paths, and `settle: usage` with its
   meters; `round` is not shown. Every view, eligibility check and price display that reads `cost`
-  reads a v2 row unchanged; billing never reads it
+  reads a v2 row unchanged. Async submission billing also reads `reported_charge`, so the validator
+  rejects `settle.reported.header` on async rows. Only a body path reaches that view
   ([money](money.md#rows-in-the-v2-spelling)). When `price.unit: call` pairs a reserve plugin
   with a reported charge, the plugin estimates the hold and `bill.miss` determines whether the
   catalog shows `per_call` or `per_success`.
@@ -205,11 +206,12 @@ declared `usd: null`, which keeps the row off treg's key; a settle may not), a f
 no `settle.reported` (it opts out with `settle: null`, as today's spelling refuses
 `reported_charge` beside `type: free`), usage `terms` are in USD, and the request
 paths of `reserve.rows.param`, `reserve.entities.from`, `reserve.money.param` (a number or
-string field) and `price.table` (`when` and `times`) name declared input fields; an equality-only table also meets today's table checks (enum and range, a
-bounded `times`, a fallback at least every row's maximum), except that it may compare an optional
-field without a default: an equality on an absent field does not hold, so a later row or the
-fallback prices that request. A
-`provenance.checked` older than 90 days warns, as `cost.checked` does.
+string field) and `price.table` (`when` and `times`) name declared input fields. Every table's
+`fallback.value` covers each row at its maximum, including rows whose predicates the cost view
+cannot show. A multiplier needs a positive `max` or `maxItems`, and `times_min` must lie within
+that field's range. Equality-only tables also keep the enum, range and shadowing checks. They
+may compare an optional field without a default because an absent field fails the comparison.
+A `provenance.checked` older than 90 days warns, as `cost.checked` does.
 
 **The worst case a hold covers.** A row whose provider-reported figure settles the call may declare
 the most one call can cost: `cost.worst_case` (a number in the cost's currency, beside `settle:
