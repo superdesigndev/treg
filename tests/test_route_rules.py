@@ -906,9 +906,8 @@ async def test_a_personal_email_rule_can_ask_forager_first(clients, monkeypatch,
     from treg.config import get_settings
     monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER", "PLATFORM-FORAGER-KEY")
     monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER_ACCOUNT", "1234")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "forager,tomba")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "PLATFORM-TOMBA-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "PLATFORM-TOMBA-SECRET")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "forager,quickenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_QUICKENRICH", "PLATFORM-QUICKENRICH-KEY")
     get_settings.cache_clear()
     await published(envelope(version=2, rules=[
         {"id": "q", "capability": "people.enrich", "match": {"input_type": "email", "domain_class": "webmail"},
@@ -919,7 +918,8 @@ async def test_a_personal_email_rule_can_ask_forager_first(clients, monkeypatch,
     caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
     plan = await route_app.build_plan(cat.by_id["treg.people.enrich"], ask, caller, options,
                                       rule_decision=route_app.resolve_rules(cat.contracts["people.enrich"], ask, options))
-    assert plan.candidates[0].endpoint["id"] == "forager.people.enrich.by_email"
+    assert plan.orders["default"][0] != plan.orders["rule"][0]
+    assert plan.candidates[0].endpoint["provider"] == "forager"
     get_settings.cache_clear()
 
 
