@@ -208,22 +208,30 @@ async def test_a_miss_is_never_checked(clients: AsyncClient, verifiers_on, monke
     assert await _balance(clients) == before
 
 
-async def test_a_check_over_the_cost_limit_does_not_run_and_the_find_stands(
+async def test_a_finder_that_leaves_no_room_for_the_check_is_not_asked(
     clients: AsyncClient, verifiers_on, monkeypatch,
 ):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay({"tomba": [TOMBA_HIT]}, seen))
     before = await _balance(clients)
     r = await clients.post(f"/call/{FIND}", json=ASK, headers={**ON, "X-Treg-Route-Max-Cost": "0.0095"})
-    assert r.status_code == 200, r.text
-    assert r.json()["_treg"]["verification"] == {
-        "verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "over_cost_limit"}
-    assert seen == ["tomba"] and int(r.headers["X-Treg-Cost-Micro"]) == TOMBA_FIND_PRICE
-    assert before - await _balance(clients) == TOMBA_FIND_PRICE
-    assert "advice" not in r.json()["_treg"] or "X-Treg-Route-Verify" in r.json()["_treg"]["advice"]
+    assert r.status_code == 402, r.text
+    assert r.json()["detail"]["error"] == "route_max_cost"
+    assert seen == []
+    assert before == await _balance(clients)
     async with session_maker() as db:
         assert (await db.execute(select(Hold))).scalars().all() == []
-        assert not [e for e in (await db.execute(select(LedgerEntry))).scalars() if ":v" in (e.call_id or "")]
+
+
+async def test_a_finder_that_leaves_room_for_the_check_is_checked(
+    clients: AsyncClient, verifiers_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [TOMBA_HIT], "bounceban": [_bb("deliverable")]}, seen))
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**ON, "X-Treg-Route-Max-Cost": "0.0129"})
+    assert r.status_code == 200, r.text
+    assert seen == ["tomba", "bounceban"]
+    assert r.json()["_treg"]["verification"]["checked"] is True
 
 
 async def test_every_verifier_failing_costs_the_check_nothing(clients: AsyncClient, verifiers_on, monkeypatch):

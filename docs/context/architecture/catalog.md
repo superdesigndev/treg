@@ -1160,7 +1160,9 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
 ### Judgements to know before changing them
 
 - **Checks** are ordinary linked child calls with their own hold, and treg never chains one by
-  default. A check that cannot run never fails the find, except an opt-out refusal in enforce mode
+  default. When a check is asked for, the walk keeps back the cheapest price the check can still
+  reserve before asking a finder, so a find never spends the ceiling its check needs (402
+  `route_max_cost`, nothing charged, when no finder leaves room). A check that cannot run never fails the find, except an opt-out refusal in enforce mode
   ([suppression](suppression.md#enforce-mode)). A phone not in international form is skipped,
   because HLR reads national digits as a country code. A name match is not proof of ownership (it
   also covers a shared plan and a first-name match), so a score using the same field as its
