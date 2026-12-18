@@ -798,6 +798,7 @@ def _reset_call_path_caches():
         from treg.infra import kv
         kv._store = None
         from treg.application import wrapped as wrapped_app
+
         wrapped_app.reset_caches()
         # Routed children's short-window health: a test that relays 5xx would otherwise skip that
         # child in the NEXT test's routed call.

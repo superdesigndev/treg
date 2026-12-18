@@ -28,6 +28,7 @@ from ...models import (
     ApiKeyEvent,
     ApiKeySpendDay,
     CallUsageDay,
+    WrappedShare,
     RoutedCostDay,
     ArchiveEndpointStat,
     ArchiveKey,
@@ -321,8 +322,6 @@ async def list_user_orgs(
     return out
 
 
-# Every model carrying an `org_id`, in foreign-key order: LedgerEntry before CreditBlock,
-# IdempotentCall before Membership, Membership last.
 ORG_SCOPED_MODELS = (
     ArenaEvaluation, ArenaRun, WebArenaRun,
     TableDoc, TeamDatabase,
@@ -359,15 +358,19 @@ ORG_SCOPED_MODELS = (
 )
 
 
-# Tables that name their team with no foreign key (data-model.md, "Call-path tables have no
-# foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
-# more after the team row is gone, for the rows a call committed while the deletion waited.
-ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
-                                CallComparison, TrialUsage, RoutedCostDay)
-# Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
-# the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
-# would take the two locks in the opposite order and could deadlock with them.
-ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
+ORG_ROWS_WITHOUT_FOREIGN_KEY = (
+    Hold,
+    IdempotentCall,
+    TagSpend,
+    TagSpendDay,
+    LedgerEntry,
+    CallRecord,
+    CallComparison,
+    TrialUsage,
+    RoutedCostDay,
+    WrappedShare,
+)
+ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage, WrappedShare)
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")

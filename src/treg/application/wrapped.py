@@ -1,17 +1,10 @@
-"""Treg Wrapped: all-time telemetry aggregation, cited savings math, and sanitized public shares.
-
-Aggregates authoritative all-time spend from `LedgerEntry` (`settle`, `topup`, `grant`) alongside
-collapsed SQL `GROUP BY` rollups over `CallRecord` and `RunRecord` on a read-only session with an
-explicit statement timeout and concurrency gate (never loading raw audit rows into Python).
-Public shares are computed strictly server-side from cached or bounded live data, stripped of PII,
-private tool/agent names, optional endpoints, and spend-recoverable ratios, and stored in
-`ratestore` under opaque 12-character URL-safe tokens.
-"""
+"""Treg Wrapped usage reports, cited savings and revocable shares."""
 
 from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
+from contextlib import asynccontextmanager
 import copy
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
@@ -26,27 +19,52 @@ import time
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
-from sqlalchemy import Integer, case, cast, extract, func, or_, select, text
+from sqlalchemy import (
+    Integer,
+    case,
+    cast,
+    extract,
+    func,
+    literal_column,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import client_ip, oauth_providers, ratestore
-from ..domain import money as ledger
+from ..domain import money as ledger, showcase
 from ..domain.catalog import store as catalog_store
+from ..domain.identity import access, session as sess
 from ..infra import kv
-from ..infra.db import read_session_maker
-from ..models import CallRecord, LedgerEntry, Org, RunRecord
+from ..infra.db import read_session_maker, session_maker
+from ..models import (
+    ApiKey,
+    ApiKeySpendCursor,
+    ApiKeySpendDay,
+    CallRecord,
+    CallUsageCursor,
+    CallUsageDay,
+    LedgerEntry,
+    Membership,
+    Org,
+    RunRecord,
+    User,
+    WrappedShare,
+)
 from ..timeutil import utcnow_naive
+from . import call_usage_rollup, key_spend_rollup
 
-CACHE_NS = "wrapped_cache"
 CACHE_TTL_S = 1800  # 30 minutes (bounded per-org L1 LRU + shared KV)
 _REPORT_LRU_MAX = 256
-_REPORT_KV_PREFIX = "treg:wrapped:report:v2:"
+_REPORT_KV_PREFIX = "treg:wrapped:report:v3:"
 
-WALL_CACHE_TTL_S = 30
 MAX_WALL_RETURN = 100
 DEFAULT_WALL_LIMIT = 50
 
+MAX_REPORT_GROUPS = 50000
 WRAPPED_DB_SLOTS = 2
 WRAPPED_DB_WAIT_S = 0.5
 WRAPPED_DB_STATEMENT_TIMEOUT_MS = 4000
@@ -57,8 +75,6 @@ PUBLIC_READ_DB_DEADLINE_S = 3.5
 WALL_DB_STATEMENT_TIMEOUT_MS = 3000
 _PG_QUERY_CANCELED = "57014"
 
-SHARE_LRU_MAX_ENTRIES = 256
-SHARE_CACHE_TTL_S = 60
 
 OG_RENDER_SLOTS = 3
 OG_RENDER_WAIT_S = 1.5
@@ -81,15 +97,8 @@ SHARE_READ_RATE_IP_LIMIT = 120
 SHARE_READ_RATE_GLOBAL_LIMIT = 1200
 SHARE_READ_RATE_WINDOW_S = 60
 
-SHARE_NS = "wrapped_share"
-SHARE_META_NS = "wrapped_share_meta"
-SHARE_WALL_KEY = "meta:wall"
-SHARE_DEDUPE_KEY = "meta:wall_dedupe"
-SHARE_OWNER_PREFIX = "owner:"
-_RESERVED_SHARE_KEYS = frozenset({"_wall", "_wall_dedupe"})
 SHARE_RATE_NS = "wrapped_share_rate"
 SHARE_TTL_S = 400 * 86400
-MAX_WALL_ENTRIES = 200
 MAX_SHARE_BYTES = 120_000
 SHARE_RATE_USER_LIMIT = 30
 SHARE_RATE_ORG_LIMIT = 60
@@ -104,13 +113,15 @@ _SPEND_KEY_RE = re.compile(
     r"(spend|cost|usd|micro|topup|grant|price|saving|saved|roi|multiplier)",
     re.I,
 )
-_HIDE_SPEND_KEEP_KEYS = frozenset({
-    "hide_spend",
-    "savings",
-    "priced_providers_count",
-    "unpriced_providers_count",
-    "first_vs_peak_multiplier",
-})
+_HIDE_SPEND_KEEP_KEYS = frozenset(
+    {
+        "hide_spend",
+        "savings",
+        "priced_providers_count",
+        "unpriced_providers_count",
+        "first_vs_peak_multiplier",
+    }
+)
 
 CUSTOM_TOOL_PROVIDER = "custom-tools"
 CUSTOM_TOOL_LABEL = "Custom tools"
@@ -118,7 +129,6 @@ CUSTOM_TOOL_ENDPOINT = "custom.tools"
 OTHER_AGENT_CLIENT = "other"
 OTHER_AGENT_LABEL = "Other client"
 
-WALL_SORTS = ("newest", "saved", "apis")
 
 ARCHETYPE_ACCENTS: dict[str, str] = {
     "polyglot": "#118453",
@@ -133,7 +143,14 @@ ARCHETYPE_ACCENTS: dict[str, str] = {
 
 PLANS_PATH = Path(__file__).resolve().parents[1] / "catalog" / "provider_plans.json"
 LOGOS_DIR = Path(__file__).resolve().parents[1] / "web" / "logos"
-PIXEL_FONT_PATH = Path(__file__).resolve().parents[1] / "web" / "media" / "home-v2" / "fonts" / "GeistPixel-400.woff2"
+PIXEL_FONT_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "web"
+    / "media"
+    / "home-v2"
+    / "fonts"
+    / "GeistPixel-400.woff2"
+)
 
 _FONT_CANDIDATES: dict[str, tuple[str, ...]] = {
     "pixel": (
@@ -179,18 +196,42 @@ _AGENT_LABELS: dict[str, str] = {
 }
 _PUBLIC_AGENTS: frozenset[str] = frozenset(_AGENT_LABELS.keys())
 
-_TALENT_PLATFORMS = frozenset({"jobs", "indeed", "remoteok", "weworkremotely", "glassdoor"})
-_TALENT_PROVIDERS = frozenset({
-    "hirebase", "jobspipe", "theirstack", "ashby", "greenhouse", "lever",
-    "workable", "smartrecruiters", "mobiusengine-jobs",
-})
+_TALENT_PLATFORMS = frozenset(
+    {"jobs", "indeed", "remoteok", "weworkremotely", "glassdoor"}
+)
+_TALENT_PROVIDERS = frozenset(
+    {
+        "hirebase",
+        "jobspipe",
+        "theirstack",
+        "ashby",
+        "greenhouse",
+        "lever",
+        "workable",
+        "smartrecruiters",
+        "mobiusengine-jobs",
+    }
+)
 _LEAD_PLATFORMS = frozenset({"people", "companies", "creators", "crunchbase"})
 _SIGNAL_CATEGORIES = frozenset({"Social", "Advertising", "Community", "Reviews & Apps"})
 _RESEARCH_CATEGORIES = frozenset({"SEO/AEO", "Research & public data", "Market data"})
-_RESEARCH_PROVIDERS = frozenset({
-    "exa", "tavily", "perplexity", "firecrawl", "crawl4ai", "diffbot",
-    "serpapi", "dataforseo", "bravesearch", "serper", "linkup", "valyu", "you",
-})
+_RESEARCH_PROVIDERS = frozenset(
+    {
+        "exa",
+        "tavily",
+        "perplexity",
+        "firecrawl",
+        "crawl4ai",
+        "diffbot",
+        "serpapi",
+        "dataforseo",
+        "bravesearch",
+        "serper",
+        "linkup",
+        "valyu",
+        "you",
+    }
+)
 
 
 class WrappedError(ValueError):
@@ -216,29 +257,24 @@ _report_lru: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 _report_inflight: dict[tuple[int, str], asyncio.Future[dict[str, Any]]] = {}
 _db_gate: tuple[object, asyncio.Semaphore] | None = None
 _public_read_gate: tuple[object, asyncio.Semaphore] | None = None
-_share_lru: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 
 _og_lru: OrderedDict[str, tuple[str, bytes]] = OrderedDict()
 _og_lru_bytes: int = 0
 _og_inflight: dict[tuple[int, str, str], asyncio.Future[tuple[str, bytes]]] = {}
 _og_gate: tuple[object, asyncio.Semaphore] | None = None
 
-_wall_cache: tuple[float, list[dict[str, Any]]] | None = None
-
 
 def reset_caches() -> None:
     """Clear all process-local wrapped caches, singleflight maps, and gates (used between tests)."""
-    global _db_gate, _public_read_gate, _og_gate, _og_lru_bytes, _wall_cache
+    global _db_gate, _public_read_gate, _og_gate, _og_lru_bytes
     _report_lru.clear()
     _report_inflight.clear()
     _db_gate = None
     _public_read_gate = None
-    _share_lru.clear()
     _og_lru.clear()
     _og_lru_bytes = 0
     _og_inflight.clear()
     _og_gate = None
-    _wall_cache = None
 
 
 def _db_semaphore() -> asyncio.Semaphore:
@@ -265,25 +301,6 @@ def _og_semaphore() -> asyncio.Semaphore:
     return _og_gate[1]
 
 
-def _share_lru_get(token: str) -> dict[str, Any] | None:
-    entry = _share_lru.get(token)
-    if entry is None:
-        return None
-    expires_at, snap = entry
-    if expires_at <= time.monotonic():
-        _share_lru.pop(token, None)
-        return None
-    _share_lru.move_to_end(token)
-    return copy.deepcopy(snap)
-
-
-def _share_lru_put(token: str, snap: dict[str, Any], ttl_s: float = SHARE_CACHE_TTL_S) -> None:
-    _share_lru[token] = (time.monotonic() + ttl_s, copy.deepcopy(snap))
-    _share_lru.move_to_end(token)
-    while len(_share_lru) > SHARE_LRU_MAX_ENTRIES:
-        _share_lru.popitem(last=False)
-
-
 def _lru_get_report(key: str) -> dict[str, Any] | None:
     entry = _report_lru.get(key)
     if entry is None:
@@ -296,7 +313,9 @@ def _lru_get_report(key: str) -> dict[str, Any] | None:
     return copy.deepcopy(value)
 
 
-def _lru_put_report(key: str, value: dict[str, Any], ttl_s: float = CACHE_TTL_S) -> None:
+def _lru_put_report(
+    key: str, value: dict[str, Any], ttl_s: float = CACHE_TTL_S
+) -> None:
     now = time.monotonic()
     _report_lru[key] = (now + ttl_s, copy.deepcopy(value))
     _report_lru.move_to_end(key)
@@ -329,29 +348,6 @@ def _og_cache_put(token: str, etag: str, data: bytes) -> None:
         _og_lru_bytes = max(0, _og_lru_bytes - len(evicted[1]))
 
 
-def invalidate_share_cache(token: str | None = None) -> None:
-    """Drop cached share snapshots, OG PNG bytes for a token (or all), and the short wall cache."""
-    global _og_lru_bytes, _wall_cache
-    _wall_cache = None
-    if token is None:
-        _share_lru.clear()
-        _og_lru.clear()
-        _og_lru_bytes = 0
-        return
-    _share_lru.pop(token, None)
-    old = _og_lru.pop(token, None)
-    if old is not None:
-        _og_lru_bytes = max(0, _og_lru_bytes - len(old[1]))
-
-
-async def invalidate_org_cache(org_id: int) -> None:
-    """Drop in-process and shared KV report cache entries for an org."""
-    prefix = f"org:{org_id}:"
-    for key in [k for k in list(_report_lru.keys()) if k.startswith(prefix)]:
-        _report_lru.pop(key, None)
-    await kv.store().clear_flag(f"{_REPORT_KV_PREFIX}org:{org_id}:team:all")
-
-
 async def check_public_rate_limit(
     bucket: str,
     ip: str,
@@ -365,13 +361,18 @@ async def check_public_rate_limit(
     if not await store.take(f"treg:wrapped:rl:{bucket}:all", global_limit, window_s):
         return False
     if ip and not client_ip.exempt(ip):
-        if not await store.take(f"treg:wrapped:rl:{bucket}:ip:{ip}", ip_limit, window_s):
+        if not await store.take(
+            f"treg:wrapped:rl:{bucket}:ip:{ip}", ip_limit, window_s
+        ):
             return False
     return True
 
 
 def _is_pg_timeout(exc: BaseException) -> bool:
-    return isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) == _PG_QUERY_CANCELED
+    return (
+        isinstance(exc, DBAPIError)
+        and getattr(exc.orig, "sqlstate", None) == _PG_QUERY_CANCELED
+    )
 
 
 @lru_cache(maxsize=1)
@@ -380,13 +381,18 @@ def load_provider_plans() -> dict[str, dict[str, Any]]:
     if not PLANS_PATH.exists():
         return {}
     rows = json.loads(PLANS_PATH.read_text(encoding="utf-8"))
-    return {str(row["provider"]): dict(row) for row in rows if isinstance(row, dict) and row.get("provider")}
+    return {
+        str(row["provider"]): dict(row)
+        for row in rows
+        if isinstance(row, dict) and row.get("provider")
+    }
 
 
-def plans_verified_date() -> str | None:
-    """Most recent verification date across `provider_plans.json`."""
-    dates = [str(r["verified_date"]) for r in load_provider_plans().values() if r.get("verified_date")]
-    return max(dates) if dates else None
+PLAN_MAX_AGE_DAYS = 90
+
+
+def _pricing_day() -> date:
+    return utcnow_naive().date()
 
 
 def _public_provider_slugs(
@@ -473,7 +479,9 @@ def _hour_expr(dialect: str, col):
     return cast(func.strftime("%H", col), Integer)
 
 
-def _routed_benchmark_usd(catalog: catalog_store.Catalog, endpoint_id: str) -> float | None:
+def _routed_benchmark_usd(
+    catalog: catalog_store.Catalog, endpoint_id: str
+) -> float | None:
     """Conservative benchmark price (USD) for a routed capability: median of verified routed
     children prices, falling back to the midpoint of `cost_range_usd`."""
     ep = catalog.by_id.get(endpoint_id)
@@ -490,14 +498,23 @@ def _routed_benchmark_usd(catalog: catalog_store.Catalog, endpoint_id: str) -> f
     if child_prices:
         return float(statistics.median(child_prices))
     rng = ep.get("cost_range_usd")
-    if isinstance(rng, list) and len(rng) == 2 and rng[0] is not None and rng[1] is not None:
+    if (
+        isinstance(rng, list)
+        and len(rng) == 2
+        and rng[0] is not None
+        and rng[1] is not None
+    ):
         return float((rng[0] + rng[1]) / 2.0)
     return None
 
 
-def _cache_key(org_id: int, scope: str, user_email: str | None, window: str = "all") -> str:
+def _cache_key(
+    org_id: int, scope: str, user_email: str | None, window: str = "all"
+) -> str:
     if scope == "me" and user_email:
-        digest = hashlib.sha256(user_email.strip().lower().encode("utf-8")).hexdigest()[:16]
+        digest = hashlib.sha256(user_email.strip().lower().encode("utf-8")).hexdigest()[
+            :16
+        ]
         return f"org:{org_id}:me:{digest}:{window}"
     return f"org:{org_id}:team:{window}"
 
@@ -620,7 +637,9 @@ def classify_archetype(
             "proof_stat": f"{round(research_share * 100)}% of calls went to web search, crawl, and research",
         }
 
-    if (calls >= 10 and (cache_share >= 0.25 or route_share >= 0.35)) or (routing_saved_usd > 0 and routed_calls > 0):
+    if (calls >= 10 and (cache_share >= 0.25 or route_share >= 0.35)) or (
+        routing_saved_usd > 0 and routed_calls > 0
+    ):
         return {
             "id": "penny_pincher",
             "title": "The Penny Pincher",
@@ -636,6 +655,128 @@ def classify_archetype(
     }
 
 
+async def _report_groups(db, query):
+    rows = (await db.execute(query.limit(MAX_REPORT_GROUPS + 1))).all()
+    if len(rows) > MAX_REPORT_GROUPS:
+        raise WrappedBusyError("report too large")
+    return rows
+
+
+async def _ledger_totals(db: AsyncSession, org_id: int) -> dict[str, int]:
+    async def amount(kind, *bounds):
+        return int(
+            await db.scalar(
+                select(func.sum(LedgerEntry.amount_micro)).where(
+                    LedgerEntry.org_id == org_id,
+                    LedgerEntry.kind == kind,
+                    *bounds,
+                )
+            )
+            or 0
+        )
+
+    cursor = await db.get(ApiKeySpendCursor, key_spend_rollup.CURSOR_ID)
+    settle = literal_column("'settle'")
+    if cursor and cursor.caught_up_at:
+        start = datetime.fromisoformat(cursor.history_from)
+        folded = await db.scalar(
+            select(func.sum(ApiKeySpendDay.spent_micro)).where(
+                ApiKeySpendDay.org_id == org_id,
+                ApiKeySpendDay.day >= cursor.history_from,
+            )
+        )
+        before = await amount(settle, LedgerEntry.created_at < start)
+        tail = await amount(
+            settle, *key_spend_rollup._after(cursor.watermark_at, cursor.watermark_id)
+        )
+        settled = before - int(folded or 0) + tail
+    else:
+        settled = await amount(settle)
+    return {
+        "settle": settled,
+        "topup": await amount(literal_column("'topup'")),
+        "grant": await amount(literal_column("'grant'")),
+    }
+
+
+def _personal_keys(org_id: int, email: str):
+    return (
+        select(ApiKey.id)
+        .join(Membership, Membership.id == ApiKey.membership_id)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            ApiKey.org_id == org_id, Membership.org_id == org_id, User.email == email
+        )
+    )
+
+
+async def _usage_counts(db: AsyncSession, org_id: int, email: str | None):
+    """Read daily counts and disjoint missing ranges in the report's transaction snapshot."""
+    cursor = await db.get(CallUsageCursor, call_usage_rollup.CURSOR_ID)
+    day = func.date(CallRecord.created_at)
+    kinds = ("call", "local_run")
+    live = (
+        select(day, CallRecord.kind, CallRecord.client, func.count())
+        .where(
+            CallRecord.org_id == org_id,
+            CallRecord.kind.in_(kinds),
+        )
+        .group_by(day, CallRecord.kind, CallRecord.client)
+    )
+    folded = (
+        select(
+            CallUsageDay.day,
+            CallUsageDay.kind,
+            CallUsageDay.client,
+            func.sum(CallUsageDay.calls),
+        )
+        .where(
+            CallUsageDay.org_id == org_id,
+            CallUsageDay.kind.in_(kinds),
+        )
+        .group_by(CallUsageDay.day, CallUsageDay.kind, CallUsageDay.client)
+    )
+    rows = []
+    if email:
+        folded = folded.where(CallUsageDay.user_email == email)
+        rows.extend(
+            await _report_groups(
+                db,
+                live.where(
+                    CallRecord.api_key_id.in_(_personal_keys(org_id, email)),
+                    CallRecord.user_email != email,
+                ),
+            )
+        )
+        live = live.where(CallRecord.user_email == email)
+    if cursor and cursor.caught_up_at:
+        rows.extend(
+            await _report_groups(
+                db, folded.where(CallUsageDay.day >= cursor.history_from)
+            )
+        )
+        rows.extend(
+            await _report_groups(
+                db,
+                live.where(
+                    CallRecord.created_at < datetime.fromisoformat(cursor.history_from),
+                ),
+            )
+        )
+        rows.extend(
+            await _report_groups(
+                db,
+                live.where(
+                    CallRecord.id > cursor.cursor_id,
+                    day >= datetime.fromisoformat(cursor.history_from).date(),
+                ),
+            )
+        )
+    else:
+        rows.extend(await _report_groups(db, live))
+    return rows
+
+
 async def _fetch_wrapped_raw(
     db: AsyncSession,
     org_id: int,
@@ -643,103 +784,54 @@ async def _fetch_wrapped_raw(
     scope: str,
     user_email: str | None,
 ) -> dict[str, Any]:
-    """Execute minimal collapsed read-only SQL aggregates and return plain Python tuples so the DB
-    session can be released immediately before any catalog/pricing/JSON post-processing."""
+    """Read worker totals and missing dimensions from one database snapshot."""
     dialect = db.get_bind().dialect.name
     if dialect == "postgresql":
-        await db.execute(text("SET LOCAL transaction_read_only = on"))
-        await db.execute(text(f"SET LOCAL statement_timeout = {int(WRAPPED_DB_STATEMENT_TIMEOUT_MS)}"))
-        await db.execute(text("SET LOCAL jit = off"))
-
-    call_where = [CallRecord.org_id == org_id, CallRecord.kind == "call"]
-    local_run_where = [CallRecord.org_id == org_id, CallRecord.kind == "local_run"]
-    server_run_where = [RunRecord.org_id == org_id]
-    if scope == "me" and user_email is not None:
-        call_where.append(CallRecord.user_email == user_email)
-        local_run_where.append(CallRecord.user_email == user_email)
-        server_run_where.append(RunRecord.user_email == user_email)
-
-    # 1. Authoritative all-time spend from LedgerEntry (team scope only).
-    ledger_by_kind: dict[str, int] = {}
-    if scope == "team":
-        ledger_rows = (
+        if not db.in_transaction():
             await db.execute(
-                select(
-                    LedgerEntry.kind,
-                    func.coalesce(func.sum(LedgerEntry.amount_micro), 0),
-                )
-                .where(
-                    LedgerEntry.org_id == org_id,
-                    LedgerEntry.kind.in_(("settle", "topup", "grant")),
-                )
-                .group_by(LedgerEntry.kind)
+                text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             )
-        ).all()
-        ledger_by_kind = {str(k): int(v or 0) for k, v in ledger_rows}
+        await db.execute(
+            text(f"SET LOCAL statement_timeout = {WRAPPED_DB_STATEMENT_TIMEOUT_MS}")
+        )
+        await db.execute(text("SET LOCAL jit = off"))
+    elif not db.in_transaction():
+        await db.execute(text("BEGIN"))
 
-    # 2. Collapsed summary + client breakdown in one single CallRecord scan.
+    email = user_email if scope == "me" else None
+    if scope == "me" and not email:
+        raise WrappedError("personal report requires an identity")
+    call_where = [CallRecord.org_id == org_id, CallRecord.kind == "call"]
+    server_run_where = [RunRecord.org_id == org_id]
+    if email:
+        call_where.append(
+            or_(
+                CallRecord.user_email == email,
+                CallRecord.api_key_id.in_(_personal_keys(org_id, email)),
+            )
+        )
+        server_run_where.append(RunRecord.user_email == email)
+    ledger_by_kind = await _ledger_totals(db, org_id) if scope == "team" else {}
+    usage = await _usage_counts(db, org_id, email)
+    server_runs = await db.scalar(
+        select(func.count()).select_from(RunRecord).where(*server_run_where)
+    )
+    raw = {
+        "ledger_by_kind": ledger_by_kind,
+        "usage": usage,
+        "server_runs": int(server_runs or 0),
+        "first_call_row": None,
+        "first_week_providers": 0,
+        "ep_prov_rows": [],
+    }
+    if not any(kind == "call" for _, kind, _, _ in usage):
+        return raw
+
     is_routed = or_(
         CallRecord.credential_tier == "routed",
         CallRecord.provider == "treg",
         CallRecord.endpoint_id.like("treg.%"),
     )
-    summary_by_client = (
-        await db.execute(
-            select(
-                CallRecord.client.label("client"),
-                func.count().label("calls"),
-                func.coalesce(func.sum(CallRecord.cost_charged_micro), 0).label("call_spend_micro"),
-                func.min(
-                    case((CallRecord.cost_charged_micro > 0, CallRecord.cost_charged_micro), else_=None)
-                ).label("min_paid_micro"),
-                func.max(
-                    case((CallRecord.cost_charged_micro > 0, CallRecord.cost_charged_micro), else_=None)
-                ).label("max_paid_micro"),
-                func.coalesce(func.sum(CallRecord.response_bytes), 0).label("total_response_bytes"),
-                func.min(CallRecord.created_at).label("first_call_at"),
-                func.coalesce(func.sum(case((is_routed, 1), else_=0)), 0).label("routed_calls"),
-                func.coalesce(func.sum(case((CallRecord.hit.is_not(None), 1), else_=0)), 0).label("evaluable_hits"),
-                func.coalesce(func.sum(case((CallRecord.hit.is_(True), 1), else_=0)), 0).label("hit_count"),
-                func.coalesce(func.sum(case((CallRecord.cached.is_(True), 1), else_=0)), 0).label("cached_hits"),
-                func.coalesce(
-                    func.sum(case((CallRecord.credential_tier.in_(("credential", "tool")), 1), else_=0)), 0
-                ).label("own_key_calls"),
-                func.coalesce(
-                    func.sum(case((CallRecord.credential_tier == "platform", 1), else_=0)), 0
-                ).label("platform_calls"),
-                func.coalesce(
-                    func.sum(case((CallRecord.refused_by == "cap", 1), else_=0)), 0
-                ).label("caps_triggered"),
-            )
-            .where(*call_where)
-            .group_by(CallRecord.client)
-        )
-    ).all()
-
-    total_calls = sum(int(r.calls or 0) for r in summary_by_client)
-
-    # 3. Runs: local_run CallRecords (partial index) + server RunRecords.
-    local_runs = int(
-        (await db.execute(select(func.count()).select_from(CallRecord).where(*local_run_where))).scalar_one() or 0
-    )
-    server_runs = int(
-        (await db.execute(select(func.count()).select_from(RunRecord).where(*server_run_where))).scalar_one() or 0
-    )
-
-    # Fast exit for empty teams: skip remaining CallRecord scans entirely.
-    if total_calls == 0:
-        return {
-            "ledger_by_kind": ledger_by_kind,
-            "summary_by_client": [],
-            "local_runs": local_runs,
-            "server_runs": server_runs,
-            "first_call_row": None,
-            "first_week_providers": 0,
-            "ep_prov_rows": [],
-            "day_hour_rows": [],
-        }
-
-    # 4. Earliest call details (single indexed LIMIT 1 probe).
     first_call_row = (
         await db.execute(
             select(
@@ -759,7 +851,6 @@ async def _fetch_wrapped_raw(
         )
     ).first()
 
-    # 5. Bounded 7-day index probe for first-week distinct catalog providers.
     first_week_providers = 0
     fc_dt = first_call_row[0] if first_call_row is not None else None
     if fc_dt is not None:
@@ -774,15 +865,19 @@ async def _fetch_wrapped_raw(
                         CallRecord.provider.is_not(None),
                         CallRecord.provider != "",
                         CallRecord.provider != "treg",
-                        or_(CallRecord.credential_tier.is_(None), CallRecord.credential_tier != "tool"),
+                        or_(
+                            CallRecord.credential_tier.is_(None),
+                            CallRecord.credential_tier != "tool",
+                        ),
                     )
                 )
             ).scalar_one()
             or 0
         )
 
-    # 6. Collapsed provider + endpoint + platform-savings + routed-savings scan (1 scan instead of 4).
-    ep_expr = func.coalesce(func.nullif(CallRecord.endpoint_id, ""), CallRecord.tool_name)
+    ep_expr = func.coalesce(
+        func.nullif(CallRecord.endpoint_id, ""), CallRecord.tool_name
+    )
     has_ep_id = case(
         ((CallRecord.endpoint_id.is_not(None)) & (CallRecord.endpoint_id != ""), 1),
         else_=0,
@@ -805,54 +900,87 @@ async def _fetch_wrapped_raw(
         & (CallRecord.status_code >= 200)
         & (CallRecord.status_code < 400)
     )
-    ep_prov_rows = (
-        await db.execute(
-            select(
-                ep_expr.label("ep"),
-                CallRecord.provider.label("provider"),
-                CallRecord.credential_tier.label("tier"),
-                has_ep_id.label("has_ep_id"),
-                func.count().label("calls"),
-                func.coalesce(func.sum(CallRecord.cost_charged_micro), 0).label("spend_micro"),
-                func.coalesce(func.sum(case((platform_ok, 1), else_=0)), 0).label("platform_ok_calls"),
-                func.coalesce(
-                    func.sum(case((platform_ok, CallRecord.cost_charged_micro), else_=0)), 0
-                ).label("platform_ok_spend"),
-                func.coalesce(func.sum(case((routed_ok, 1), else_=0)), 0).label("routed_ok_calls"),
-                func.coalesce(
-                    func.sum(case((routed_ok, CallRecord.cost_charged_micro), else_=0)), 0
-                ).label("routed_ok_spend"),
-            )
-            .where(*call_where)
-            .group_by(ep_expr, CallRecord.provider, CallRecord.credential_tier, has_ep_id)
+    hour = _hour_expr(dialect, CallRecord.created_at)
+    ep_prov_rows = await _report_groups(
+        db,
+        select(
+            ep_expr.label("ep"),
+            CallRecord.provider.label("provider"),
+            CallRecord.credential_tier.label("tier"),
+            has_ep_id.label("has_ep_id"),
+            func.count().label("calls"),
+            func.coalesce(func.sum(CallRecord.cost_charged_micro), 0).label(
+                "spend_micro"
+            ),
+            func.coalesce(func.sum(case((platform_ok, 1), else_=0)), 0).label(
+                "platform_ok_calls"
+            ),
+            func.coalesce(
+                func.sum(case((platform_ok, CallRecord.cost_charged_micro), else_=0)), 0
+            ).label("platform_ok_spend"),
+            func.coalesce(func.sum(case((routed_ok, 1), else_=0)), 0).label(
+                "routed_ok_calls"
+            ),
+            func.coalesce(
+                func.sum(case((routed_ok, CallRecord.cost_charged_micro), else_=0)), 0
+            ).label("routed_ok_spend"),
+            hour.label("hour"),
+            func.min(
+                case(
+                    (CallRecord.cost_charged_micro > 0, CallRecord.cost_charged_micro),
+                    else_=None,
+                )
+            ).label("min_paid_micro"),
+            func.max(
+                case(
+                    (CallRecord.cost_charged_micro > 0, CallRecord.cost_charged_micro),
+                    else_=None,
+                )
+            ).label("max_paid_micro"),
+            func.coalesce(func.sum(CallRecord.response_bytes), 0).label(
+                "total_response_bytes"
+            ),
+            func.coalesce(func.sum(case((is_routed, 1), else_=0)), 0).label(
+                "routed_calls"
+            ),
+            func.coalesce(
+                func.sum(case((CallRecord.hit.is_not(None), 1), else_=0)), 0
+            ).label("evaluable_hits"),
+            func.coalesce(
+                func.sum(case((CallRecord.hit.is_(True), 1), else_=0)), 0
+            ).label("hit_count"),
+            func.coalesce(
+                func.sum(case((CallRecord.cached.is_(True), 1), else_=0)), 0
+            ).label("cached_hits"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (CallRecord.credential_tier.in_(("credential", "tool")), 1),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("own_key_calls"),
+            func.coalesce(
+                func.sum(case((CallRecord.credential_tier == "platform", 1), else_=0)),
+                0,
+            ).label("platform_calls"),
+            func.coalesce(
+                func.sum(case((CallRecord.refused_by == "cap", 1), else_=0)), 0
+            ).label("caps_triggered"),
         )
-    ).all()
+        .where(*call_where)
+        .group_by(
+            ep_expr, CallRecord.provider, CallRecord.credential_tier, has_ep_id, hour
+        ),
+    )
 
-    # 7. Collapsed day + hour rhythm scan (1 scan instead of 2).
-    day_col = func.date(CallRecord.created_at)
-    hour_col = _hour_expr(dialect, CallRecord.created_at)
-    day_hour_rows = (
-        await db.execute(
-            select(
-                day_col.label("d"),
-                hour_col.label("hr"),
-                func.count().label("calls"),
-            )
-            .where(*call_where)
-            .group_by(day_col, hour_col)
-        )
-    ).all()
-
-    return {
-        "ledger_by_kind": ledger_by_kind,
-        "summary_by_client": [tuple(r) for r in summary_by_client],
-        "local_runs": local_runs,
-        "server_runs": server_runs,
-        "first_call_row": tuple(first_call_row) if first_call_row is not None else None,
-        "first_week_providers": first_week_providers,
-        "ep_prov_rows": [tuple(r) for r in ep_prov_rows],
-        "day_hour_rows": [tuple(r) for r in day_hour_rows],
-    }
+    raw.update(
+        first_call_row=first_call_row,
+        first_week_providers=first_week_providers,
+        ep_prov_rows=ep_prov_rows,
+    )
+    return raw
 
 
 def _assemble_wrapped_payload(
@@ -873,7 +1001,7 @@ def _assemble_wrapped_payload(
     min_paid_micro: int | None = None
     max_paid_micro: int | None = None
     total_response_bytes = 0
-    first_call_dt: datetime | None = None
+    first_call_dt = raw["first_call_row"][0] if raw["first_call_row"] else None
     routed_calls = 0
     evaluable_hits = 0
     hit_count = 0
@@ -883,50 +1011,20 @@ def _assemble_wrapped_payload(
     caps_triggered = 0
     client_counts: dict[str, int] = {}
 
-    for row in raw["summary_by_client"]:
-        (
-            raw_client,
-            c_raw,
-            sp_raw,
-            mn_raw,
-            mx_raw,
-            bytes_raw,
-            fc_raw,
-            rt_raw,
-            eh_raw,
-            hc_raw,
-            ch_raw,
-            ok_raw,
-            pl_raw,
-            cap_raw,
-        ) = row
-        c = int(c_raw or 0)
+    hourly_utc = [0] * 24
+    daily_counts: dict[date, int] = {}
+    local_runs = 0
+    for day, kind, client, count in raw["usage"]:
+        if kind == "local_run":
+            local_runs += int(count)
+            continue
+        c = int(count)
         total_calls += c
-        call_spend_micro += max(0, int(sp_raw or 0))
-        if mn_raw is not None:
-            mn = int(mn_raw)
-            min_paid_micro = mn if min_paid_micro is None else min(min_paid_micro, mn)
-        if mx_raw is not None:
-            mx = int(mx_raw)
-            max_paid_micro = mx if max_paid_micro is None else max(max_paid_micro, mx)
-        total_response_bytes += int(bytes_raw or 0)
-        if fc_raw is not None and (first_call_dt is None or fc_raw < first_call_dt):
-            first_call_dt = fc_raw
-        routed_calls += int(rt_raw or 0)
-        evaluable_hits += int(eh_raw or 0)
-        hit_count += int(hc_raw or 0)
-        cached_hits += int(ch_raw or 0)
-        own_key_calls += int(ok_raw or 0)
-        platform_calls += int(pl_raw or 0)
-        caps_triggered += int(cap_raw or 0)
-
-        slug = (raw_client or "").strip() or "direct-api"
+        slug = (client or "").strip() or "direct-api"
         client_counts[slug] = client_counts.get(slug, 0) + c
-
-    total_spend_micro = ledger_settle_micro if scope == "team" else call_spend_micro
-    direct_calls = max(0, total_calls - routed_calls)
-    hit_rate = round(hit_count / evaluable_hits, 4) if evaluable_hits >= 20 else None
-    total_runs = int(raw["local_runs"] or 0) + int(raw["server_runs"] or 0)
+        d = _parse_day(day)
+        if d is not None:
+            daily_counts[d] = daily_counts.get(d, 0) + c
 
     plans = load_provider_plans()
     catalog = catalog_store.load()
@@ -943,28 +1041,34 @@ def _assemble_wrapped_payload(
     signal_calls = 0
     research_calls = 0
 
-    for (
-        ep_raw,
-        prov_raw,
-        tier_raw,
-        has_ep_id,
-        c_raw,
-        s_raw,
-        plat_c_raw,
-        plat_s_raw,
-        rout_c_raw,
-        rout_s_raw,
-    ) in raw["ep_prov_rows"]:
-        c = int(c_raw or 0)
-        s = max(0, int(s_raw or 0))
-        eid = str(ep_raw or "")
-        prov = str(prov_raw or "").strip()
-        tier = str(tier_raw or "").strip()
+    for row in raw["ep_prov_rows"]:
+        c = int(row.calls)
+        s = max(0, int(row.spend_micro))
+        hourly_utc[int(row.hour)] += c
+        call_spend_micro += s
+        if row.min_paid_micro is not None:
+            mn = int(row.min_paid_micro)
+            min_paid_micro = mn if min_paid_micro is None else min(min_paid_micro, mn)
+        if row.max_paid_micro is not None:
+            mx = int(row.max_paid_micro)
+            max_paid_micro = mx if max_paid_micro is None else max(max_paid_micro, mx)
+        total_response_bytes += int(row.total_response_bytes)
+        routed_calls += int(row.routed_calls)
+        evaluable_hits += int(row.evaluable_hits)
+        hit_count += int(row.hit_count)
+        cached_hits += int(row.cached_hits)
+        own_key_calls += int(row.own_key_calls)
+        platform_calls += int(row.platform_calls)
+        caps_triggered += int(row.caps_triggered)
+
+        eid = str(row.ep or "")
+        prov = str(row.provider or "").strip()
+        tier = str(row.tier or "").strip()
         meta = catalog.by_id.get(eid) or {}
         eff_prov = prov or str(meta.get("provider") or "").strip()
         row_own_tool = bool(
             tier == "tool"
-            or (not has_ep_id and not meta)
+            or (not row.has_ep_id and not meta)
             or (eff_prov != "treg" and not _is_public_provider(eff_prov, public_slugs))
         )
 
@@ -979,18 +1083,18 @@ def _assemble_wrapped_payload(
                 p_bucket[2] = bool(p_bucket[2] and row_own_tool)
 
         # Platform-tier paid/2xx providers for cited savings.
-        plat_c = int(plat_c_raw or 0)
+        plat_c = int(row.platform_ok_calls)
         if plat_c > 0 and prov and prov != "treg":
             pb = platform_prov_agg.setdefault(prov, [0, 0])
             pb[0] += plat_c
-            pb[1] += max(0, int(plat_s_raw or 0))
+            pb[1] += max(0, int(row.platform_ok_spend))
 
         # Routed endpoints for cheapest-first routing savings.
-        rout_c = int(rout_c_raw or 0)
+        rout_c = int(row.routed_ok_calls)
         if rout_c > 0 and eid:
             rb = routed_ep_agg.setdefault(eid, [0, 0])
             rb[0] += rout_c
-            rb[1] += max(0, int(rout_s_raw or 0))
+            rb[1] += max(0, int(row.routed_ok_spend))
 
         # Endpoint & category breakdown.
         if eid:
@@ -1014,7 +1118,9 @@ def _assemble_wrapped_payload(
             platform = str(meta.get("platform") or "")
             plat_info = catalog.platforms.get(platform) or {}
             category = str(
-                plat_info.get("category") or meta.get("domain") or ("Custom Tools" if not meta else "Other")
+                plat_info.get("category")
+                or meta.get("domain")
+                or ("Custom Tools" if not meta else "Other")
             )
             bucket = cat_agg.setdefault(category, [0, 0])
             bucket[0] += c
@@ -1022,14 +1128,25 @@ def _assemble_wrapped_payload(
 
             cap = str(meta.get("capability") or "")
             prov_str = str(prov or meta.get("provider") or "")
-            if platform in _TALENT_PLATFORMS or prov_str in _TALENT_PROVIDERS or cap.startswith("jobs."):
+            if (
+                platform in _TALENT_PLATFORMS
+                or prov_str in _TALENT_PROVIDERS
+                or cap.startswith("jobs.")
+            ):
                 talent_calls += c
-            elif platform in _LEAD_PLATFORMS or cap.startswith(("people.", "companies.", "creators.")):
+            elif platform in _LEAD_PLATFORMS or cap.startswith(
+                ("people.", "companies.", "creators.")
+            ):
                 lead_calls += c
             elif category in _SIGNAL_CATEGORIES:
                 signal_calls += c
             elif category in _RESEARCH_CATEGORIES or prov_str in _RESEARCH_PROVIDERS:
                 research_calls += c
+
+    total_spend_micro = ledger_settle_micro if scope == "team" else call_spend_micro
+    direct_calls = max(0, total_calls - routed_calls)
+    hit_rate = round(hit_count / evaluable_hits, 4) if evaluable_hits >= 20 else None
+    total_runs = local_runs + int(raw["server_runs"] or 0)
 
     provider_sorted = sorted(
         ((p, vals[0], vals[1], bool(vals[2])) for p, vals in prov_agg.items()),
@@ -1043,7 +1160,9 @@ def _assemble_wrapped_payload(
             "display_name": _provider_display_name(p, plans),
             "calls": c,
             "spend_micro": s,
-            "share": round(c / total_provider_calls, 4) if total_provider_calls > 0 else 0.0,
+            "share": round(c / total_provider_calls, 4)
+            if total_provider_calls > 0
+            else 0.0,
             "logo": _provider_logo(p),
             **({"own_tool": True} if is_own else {}),
         }
@@ -1053,7 +1172,9 @@ def _assemble_wrapped_payload(
     other_providers_count = len(tail_providers)
     other_providers_calls = sum(c for _, c, _, _ in tail_providers)
     other_providers_share = (
-        round(other_providers_calls / total_provider_calls, 4) if total_provider_calls > 0 else 0.0
+        round(other_providers_calls / total_provider_calls, 4)
+        if total_provider_calls > 0
+        else 0.0
     )
 
     distinct_endpoints = len(ep_agg)
@@ -1078,7 +1199,9 @@ def _assemble_wrapped_payload(
             "spend_micro": vals[1],
             "share": round(vals[0] / total_calls, 4) if total_calls > 0 else 0.0,
         }
-        for cat, vals in sorted(cat_agg.items(), key=lambda kv_pair: (-kv_pair[1][0], kv_pair[0]))
+        for cat, vals in sorted(
+            cat_agg.items(), key=lambda kv_pair: (-kv_pair[1][0], kv_pair[0])
+        )
     ]
     agents = [
         {
@@ -1087,23 +1210,16 @@ def _assemble_wrapped_payload(
             "calls": c,
             "share": round(c / total_calls, 4) if total_calls > 0 else 0.0,
         }
-        for slug, c in sorted(client_counts.items(), key=lambda kv_pair: (-kv_pair[1], kv_pair[0]))
+        for slug, c in sorted(
+            client_counts.items(), key=lambda kv_pair: (-kv_pair[1], kv_pair[0])
+        )
     ]
 
-    # Rhythm from collapsed (day, hour) rows.
-    hourly_utc = [0] * 24
-    daily_counts: dict[date, int] = {}
-    for d_raw, hr_raw, c_raw in raw["day_hour_rows"]:
-        c_val = int(c_raw or 0)
-        if hr_raw is not None:
-            hr = int(hr_raw)
-            if 0 <= hr < 24:
-                hourly_utc[hr] += c_val
-        d_val = _parse_day(d_raw)
-        if d_val is not None:
-            daily_counts[d_val] = daily_counts.get(d_val, 0) + c_val
-
-    peak_hour_utc = max(range(24), key=lambda h: (hourly_utc[h], -h)) if sum(hourly_utc) > 0 else None
+    peak_hour_utc = (
+        max(range(24), key=lambda h: (hourly_utc[h], -h))
+        if sum(hourly_utc) > 0
+        else None
+    )
     weekdays = [0] * 7
     for d_val, c_val in daily_counts.items():
         weekdays[d_val.weekday()] += c_val
@@ -1119,12 +1235,19 @@ def _assemble_wrapped_payload(
         for i in range(28)
     ]
     if daily_counts:
-        best_day, best_calls = max(daily_counts.items(), key=lambda kv_pair: (kv_pair[1], kv_pair[0]))
-        busiest_day: dict[str, Any] | None = {"day": best_day.isoformat(), "calls": best_calls}
+        best_day, best_calls = max(
+            daily_counts.items(), key=lambda kv_pair: (kv_pair[1], kv_pair[0])
+        )
+        busiest_day: dict[str, Any] | None = {
+            "day": best_day.isoformat(),
+            "calls": best_calls,
+        }
     else:
         busiest_day = None
     active_days = len(daily_counts)
-    longest_streak_days, streak_end_day = _longest_streak_with_end(list(daily_counts.keys()))
+    longest_streak_days, streak_end_day = _longest_streak_with_end(
+        list(daily_counts.keys())
+    )
 
     # Journey & Call #1 origin telemetry.
     first_call_row = raw["first_call_row"]
@@ -1145,7 +1268,9 @@ def _assemble_wrapped_payload(
         fc_meta = catalog.by_id.get(fc_eid or "") or {}
         fc_prov_raw = str(first_call_row[3] or fc_meta.get("provider") or "").strip()
         fc_prov = fc_prov_raw or None
-        fc_tier = str(first_call_row[8] or "").strip() if len(first_call_row) > 8 else ""
+        fc_tier = (
+            str(first_call_row[8] or "").strip() if len(first_call_row) > 8 else ""
+        )
         fc_own_tool = bool(
             fc_tier == "tool"
             or (not fc_ep_col and not fc_meta)
@@ -1156,13 +1281,23 @@ def _assemble_wrapped_payload(
             if fc_prov and fc_prov != "treg"
             else ("treg" if fc_prov == "treg" else None)
         )
-        fc_logo = _provider_logo(fc_prov) if fc_prov and fc_prov != "treg" and not fc_own_tool else None
+        fc_logo = (
+            _provider_logo(fc_prov)
+            if fc_prov and fc_prov != "treg" and not fc_own_tool
+            else None
+        )
         fc_client_raw = str(first_call_row[4] or "").strip()
         fc_client = fc_client_raw or None
         fc_client_name = _agent_display_name(fc_client) if fc_client else None
         fc_cost_micro = first_call_row[5]
-        fc_cost_usd = ledger.usd(max(0, int(fc_cost_micro))) if fc_cost_micro is not None else None
-        fc_latency_ms = int(first_call_row[6]) if first_call_row[6] is not None else None
+        fc_cost_usd = (
+            ledger.usd(max(0, int(fc_cost_micro)))
+            if fc_cost_micro is not None
+            else None
+        )
+        fc_latency_ms = (
+            int(first_call_row[6]) if first_call_row[6] is not None else None
+        )
         fc_status = int(first_call_row[7]) if first_call_row[7] is not None else None
         fc_display = str(fc_meta.get("name") or fc_eid or "API call")
 
@@ -1188,7 +1323,9 @@ def _assemble_wrapped_payload(
             days_span = max(1, (last_day - first_day).days + 1)
 
             if busiest_day is not None and day_one_calls > 0:
-                first_vs_peak_multiplier = round(int(busiest_day["calls"]) / max(1, day_one_calls), 1)
+                first_vs_peak_multiplier = round(
+                    int(busiest_day["calls"]) / max(1, day_one_calls), 1
+                )
 
             milestones.append(
                 {
@@ -1200,7 +1337,9 @@ def _assemble_wrapped_payload(
                 }
             )
             later: list[tuple[str, int, dict[str, Any]]] = []
-            if first_week_providers > 0 and (days_span >= 2 or first_week_providers >= 2):
+            if first_week_providers > 0 and (
+                days_span >= 2 or first_week_providers >= 2
+            ):
                 wk_date = min(first_day + timedelta(days=6), last_day).isoformat()
                 later.append(
                     (
@@ -1216,11 +1355,13 @@ def _assemble_wrapped_payload(
                     )
                 )
             if busiest_day is not None and (
-                busiest_day["day"] != first_day.isoformat() or int(busiest_day["calls"]) > 1
+                busiest_day["day"] != first_day.isoformat()
+                or int(busiest_day["calls"]) > 1
             ):
                 peak_detail = (
                     f"{first_vs_peak_multiplier:g}x day 1"
-                    if first_vs_peak_multiplier is not None and first_vs_peak_multiplier > 1.0
+                    if first_vs_peak_multiplier is not None
+                    and first_vs_peak_multiplier > 1.0
                     else "busiest day"
                 )
                 later.append(
@@ -1283,11 +1424,23 @@ def _assemble_wrapped_payload(
     priced_providers_count = 0
     unpriced_providers_count = 0
     subscriptions_avoided = 0.0
+    stale_plan_count = 0
+    verification_dates = []
+    pricing_day = _pricing_day()
 
     for prov, (c, s) in platform_prov_agg.items():
         plan = plans.get(prov)
         entry_price = plan.get("entry_plan_usd_month") if plan else None
+        checked = _parse_day(plan.get("verified_date")) if plan else None
+        stale = entry_price is not None and (
+            checked is None
+            or not 0 <= (pricing_day - checked).days <= PLAN_MAX_AGE_DAYS
+        )
+        if stale:
+            stale_plan_count += 1
+            entry_price = None
         if entry_price is not None:
+            verification_dates.append(checked)
             entry_val: float | None = float(entry_price)
             priced_providers_count += 1
             subscriptions_avoided += entry_val
@@ -1299,8 +1452,11 @@ def _assemble_wrapped_payload(
                 "provider": prov,
                 "display_name": _provider_display_name(prov, plans),
                 "entry_plan_usd_month": entry_val,
-                "plan_name": plan.get("plan_name") if plan else None,
-                "billing_note": plan.get("billing_note") if plan else None,
+                "stale": stale,
+                "plan_name": plan.get("plan_name") if plan and not stale else None,
+                "billing_note": plan.get("billing_note")
+                if plan and not stale
+                else None,
                 "source_url": plan.get("source_url") if plan else None,
                 "verified_date": plan.get("verified_date") if plan else None,
                 "calls": c,
@@ -1329,17 +1485,22 @@ def _assemble_wrapped_payload(
     routing_cheapest_first_saved_usd = round(routing_saved, 6)
 
     total_spend_usd = ledger.usd(total_spend_micro)
-    avg_call_usd = ledger.usd(round(total_spend_micro / total_calls)) if total_calls > 0 else 0.0
+    avg_call_usd = (
+        ledger.usd(round(total_spend_micro / total_calls)) if total_calls > 0 else 0.0
+    )
     min_call_usd = ledger.usd(min_paid_micro) if min_paid_micro is not None else 0.0
     max_call_usd = ledger.usd(max_paid_micro) if max_paid_micro is not None else 0.0
 
     if subscriptions_avoided_usd_month > 0:
-        span_days = max(1, (today_utc - first_call_dt.date()).days + 1) if first_call_dt else 1
+        span_days = (
+            max(1, (today_utc - first_call_dt.date()).days + 1) if first_call_dt else 1
+        )
         months_active = max(1.0, span_days / 30.0)
         monthly_spend_equiv = total_spend_usd / months_active
         if monthly_spend_equiv < subscriptions_avoided_usd_month:
             savings_pct: float | None = round(
-                100.0 * (1.0 - (monthly_spend_equiv / subscriptions_avoided_usd_month)), 1
+                100.0 * (1.0 - (monthly_spend_equiv / subscriptions_avoided_usd_month)),
+                1,
             )
         else:
             savings_pct = 0.0
@@ -1385,6 +1546,7 @@ def _assemble_wrapped_payload(
             "org_name": org_name,
             "org_slug": org_slug,
             "scope": scope,
+            "attribution": "login_and_personal_keys" if scope == "me" else "team",
             "window": "all",
             "first_call_at": _format_iso_utc(first_call_dt),
             "first_endpoint": first_endpoint,
@@ -1424,7 +1586,14 @@ def _assemble_wrapped_payload(
             "routing_cheapest_first_saved_usd": routing_cheapest_first_saved_usd,
             "keys_consolidated": keys_consolidated,
             "savings_pct": savings_pct,
-            "verified_date": plans_verified_date(),
+            "verified_date": max(verification_dates).isoformat()
+            if verification_dates
+            else None,
+            "pricing_verified_at": min(verification_dates).isoformat()
+            if verification_dates
+            else None,
+            "stale_plan_count": stale_plan_count,
+            "plan_max_age_days": PLAN_MAX_AGE_DAYS,
         },
         "archetype": archetype,
         "journey": journey,
@@ -1453,7 +1622,9 @@ async def _compute_org_wrapped_guarded(
         if db is not None:
             try:
                 async with asyncio.timeout(WRAPPED_DB_DEADLINE_S):
-                    raw = await _fetch_wrapped_raw(db, org_id, scope=scope, user_email=user_email)
+                    raw = await _fetch_wrapped_raw(
+                        db, org_id, scope=scope, user_email=user_email
+                    )
             except TimeoutError as exc:
                 raise WrappedBusyError("timeout", retry_after_s=3) from exc
             except DBAPIError as exc:
@@ -1464,7 +1635,9 @@ async def _compute_org_wrapped_guarded(
             async with read_session_maker() as read_db:
                 try:
                     async with asyncio.timeout(WRAPPED_DB_DEADLINE_S):
-                        raw = await _fetch_wrapped_raw(read_db, org_id, scope=scope, user_email=user_email)
+                        raw = await _fetch_wrapped_raw(
+                            read_db, org_id, scope=scope, user_email=user_email
+                        )
                 except TimeoutError as exc:
                     raise WrappedBusyError("timeout", retry_after_s=3) from exc
                 except DBAPIError as exc:
@@ -1476,8 +1649,9 @@ async def _compute_org_wrapped_guarded(
     finally:
         sem.release()
 
-    # Session is now closed; perform all catalog/pricing/archetype post-processing in Python.
-    return _assemble_wrapped_payload(raw, org_name=org_name, org_slug=org_slug, scope=scope)
+    return _assemble_wrapped_payload(
+        raw, org_name=org_name, org_slug=org_slug, scope=scope
+    )
 
 
 async def get_org_wrapped(
@@ -1493,7 +1667,14 @@ async def get_org_wrapped(
     Uses L1 bounded in-process LRU + L2 shared KV (`infra.kv`, Redis when configured) with
     per-org singleflight coalescing and a bounded DB concurrency gate.
     """
-    ck = _cache_key(org.id, scope, user_email)
+    if scope == "me" and not user_email:
+        raise WrappedError("personal report requires an identity")
+    ck = _cache_key(
+        org.id,
+        scope,
+        user_email,
+        f"{org.created_at.isoformat()}:{utcnow_naive().date()}",
+    )
     kv_key = f"{_REPORT_KV_PREFIX}{ck}"
 
     if use_cache:
@@ -1506,7 +1687,11 @@ async def get_org_wrapped(
         if raw_kv:
             try:
                 parsed = json.loads(raw_kv)
-                if isinstance(parsed, dict) and parsed.get("identity", {}).get("window") == "all" and "journey" in parsed:
+                if (
+                    isinstance(parsed, dict)
+                    and parsed.get("identity", {}).get("window") == "all"
+                    and "journey" in parsed
+                ):
                     parsed["identity"]["org_name"] = org.name
                     parsed["identity"]["org_slug"] = org.slug
                     _lru_put_report(ck, parsed)
@@ -1677,7 +1862,9 @@ def _sanitize_public_endpoints(
         prov = str(row.get("provider") or "").strip()
         eid = str(row.get("endpoint_id") or "").strip()
         is_own = bool(row.get("own_tool")) or (
-            prov != "treg" and prov != CUSTOM_TOOL_PROVIDER and not _is_public_provider(prov, public_slugs)
+            prov != "treg"
+            and prov != CUSTOM_TOOL_PROVIDER
+            and not _is_public_provider(prov, public_slugs)
         )
         calls = int(row.get("calls") or 0)
         spend = int(row.get("spend_micro") or 0)
@@ -1770,7 +1957,9 @@ def _sanitize_public_journey(
         fc = dict(fc_raw)
         prov = str(fc.get("provider") or "").strip()
         fc_was_own = bool(fc.get("own_tool")) or (
-            prov != "treg" and prov != CUSTOM_TOOL_PROVIDER and not _is_public_provider(prov, public_slugs)
+            prov != "treg"
+            and prov != CUSTOM_TOOL_PROVIDER
+            and not _is_public_provider(prov, public_slugs)
         )
         fc.pop("own_tool", None)
 
@@ -1784,7 +1973,9 @@ def _sanitize_public_journey(
         else:
             fc["provider"] = prov or None
             fc["provider_name"] = (
-                _clean_single_line(fc.get("provider_name") or prov, 40) if prov else None
+                _clean_single_line(fc.get("provider_name") or prov, 40)
+                if prov
+                else None
             )
             fc["logo"] = _provider_logo(prov) if prov and prov != "treg" else None
             if fc.get("endpoint_id") is not None:
@@ -1852,8 +2043,16 @@ def sanitize_public_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
     public_slugs = _public_provider_slugs(catalog, plans)
 
     out = copy.deepcopy(snapshot)
-    display_name = "Anonymous Builder" if anonymous else _sanitize_display_name(
-        str(out.get("display_name") or (out.get("identity") or {}).get("display_name") or "")
+    display_name = (
+        "Anonymous Builder"
+        if anonymous
+        else _sanitize_display_name(
+            str(
+                out.get("display_name")
+                or (out.get("identity") or {}).get("display_name")
+                or ""
+            )
+        )
     )
     out["display_name"] = display_name
     out["hide_spend"] = hide_spend
@@ -1886,15 +2085,24 @@ def sanitize_public_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
             hide_spend=hide_spend,
         )
         # Ensure identity.first_endpoint does not expose a private own-tool name.
-        fc_dict = (out.get("journey") or {}).get("first_call") if isinstance(out.get("journey"), dict) else None
+        fc_dict = (
+            (out.get("journey") or {}).get("first_call")
+            if isinstance(out.get("journey"), dict)
+            else None
+        )
         fc_prov = str((fc_dict or {}).get("provider") or "").strip()
         fc_own = bool((fc_dict or {}).get("own_tool")) or (
-            fc_prov and fc_prov != "treg" and fc_prov != CUSTOM_TOOL_PROVIDER
+            fc_prov
+            and fc_prov != "treg"
+            and fc_prov != CUSTOM_TOOL_PROVIDER
             and not _is_public_provider(fc_prov, public_slugs)
         )
         fe = str(ident.get("first_endpoint") or "").strip()
         if fe:
-            if fc_own or (fe not in catalog.by_id and not _is_public_provider(fe.split(".", 1)[0], public_slugs)):
+            if fc_own or (
+                fe not in catalog.by_id
+                and not _is_public_provider(fe.split(".", 1)[0], public_slugs)
+            ):
                 ident["first_endpoint"] = CUSTOM_TOOL_ENDPOINT
             else:
                 ident["first_endpoint"] = _clean_single_line(fe, 80)
@@ -1925,7 +2133,9 @@ def sanitize_public_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
             if not _is_public_provider(prov, public_slugs):
                 continue
             item = dict(row)
-            item["display_name"] = _clean_single_line(item.get("display_name") or prov, 40)
+            item["display_name"] = _clean_single_line(
+                item.get("display_name") or prov, 40
+            )
             clean_items.append(item)
         savings["itemized"] = clean_items
     out["savings"] = savings
@@ -1946,7 +2156,11 @@ def sanitize_share_snapshot(
 ) -> dict[str, Any]:
     """Build a public, privacy-sanitized frozen snapshot from a server-computed wrapped report."""
     ident = report["identity"]
-    display_name = "Anonymous Builder" if anonymous else _sanitize_display_name(ident.get("org_name", ""))
+    display_name = (
+        "Anonymous Builder"
+        if anonymous
+        else _sanitize_display_name(ident.get("org_name", ""))
+    )
     public_identity: dict[str, Any] = {
         "display_name": display_name,
         "org_name": display_name,
@@ -1972,14 +2186,18 @@ def sanitize_share_snapshot(
         "other_providers_count": int(report.get("other_providers_count") or 0),
         "other_providers_calls": int(report.get("other_providers_calls") or 0),
         "other_providers_share": float(report.get("other_providers_share") or 0.0),
-        "top_endpoints": [] if hide_top_endpoints else [dict(row) for row in report["top_endpoints"]],
+        "top_endpoints": []
+        if hide_top_endpoints
+        else [dict(row) for row in report["top_endpoints"]],
         "categories": [dict(row) for row in report["categories"]],
         "agents": [dict(a) for a in report["agents"]],
         "rhythm": dict(report["rhythm"]),
         "routing": dict(report["routing"]),
         "savings": {
             **dict(report["savings"]),
-            "itemized": [dict(row) for row in (report["savings"].get("itemized") or ())],
+            "itemized": [
+                dict(row) for row in (report["savings"].get("itemized") or ())
+            ],
         },
         "archetype": dict(report["archetype"]),
     }
@@ -1994,64 +2212,107 @@ def sanitize_share_snapshot(
     return snapshot
 
 
-def _wall_summary(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """Compact public row for `/wrapped/wall.json` (zero emails, zero org IDs, zero private names,
-    zero hidden spend or savings ratios)."""
-    clean = sanitize_public_snapshot(snapshot)
-    hide_spend = bool(clean.get("hide_spend"))
-    row: dict[str, Any] = {
-        "token": clean["token"],
-        "created_at": clean["created_at"],
-        "display_name": clean["display_name"],
-        "scope": clean["identity"]["scope"],
-        "anonymous": bool(clean.get("anonymous")),
-        "hide_spend": hide_spend,
-        "calls": int(clean["totals"].get("calls") or 0),
-        "distinct_providers": int(clean["totals"].get("distinct_providers") or 0),
-        "archetype": {
-            "id": clean["archetype"]["id"],
-            "title": clean["archetype"]["title"],
-        },
-        "top_providers": [
-            {
-                "provider": p["provider"],
-                "display_name": p["display_name"],
-                "share": p["share"],
-                "logo": p.get("logo"),
-            }
-            for p in (clean.get("top_providers") or [])[:3]
-        ],
-        "keys_consolidated": int(clean["savings"].get("keys_consolidated") or 0),
-        "priced_providers_count": int(clean["savings"].get("priced_providers_count") or 0),
-    }
-    if not hide_spend:
-        row["savings_pct"] = clean["savings"].get("savings_pct")
-        row["total_spend_usd"] = clean["totals"].get("total_spend_usd")
-        row["subscriptions_avoided_usd_month"] = clean["savings"].get("subscriptions_avoided_usd_month")
-    return row
+class ShareError(Exception):
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status = status
+
+
+async def _share_user(db: AsyncSession, cookie: str) -> User:
+    user = await access.user_from_session(cookie, db) if cookie else None
+    if user is None:
+        claims = sess.read_session_claims(cookie) if cookie else None
+        account = await db.get(User, claims["uid"]) if claims else None
+        if account and account.suspended and account.token_version == claims["tv"]:
+            raise ShareError(403, "account suspended")
+        raise ShareError(401, "sign in to manage your wrapped shares")
+    return user
+
+
+async def _share_access(
+    db: AsyncSession, cookie: str, user: User, org_id: int
+) -> tuple[Org, bool]:
+    org = await db.get(Org, org_id)
+    membership = (
+        await db.execute(
+            select(Membership).where(
+                Membership.user_id == user.id,
+                Membership.org_id == org_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if org is None or membership is None:
+        raise ShareError(403, "not a member of this org")
+    if org.suspended:
+        raise ShareError(403, "org suspended")
+    proof = (sess.read_session_claims(cookie) or {}).get("sso_org_id")
+    if proof is not None and proof != org.id:
+        raise ShareError(403, "sign in separately for this team")
+    if not await access.sso_team_allowed(db, membership, proof):
+        raise ShareError(403, "sign in through this team's SSO")
+    return org, access.role_at_least(membership.role, "admin")
+
+
+def _wall_query(sort: str, limit: int):
+    order = [WrappedShare.created_at.desc(), WrappedShare.token.desc()]
+    if sort == "activity":
+        order.insert(0, WrappedShare.activity_band.desc())
+    return (
+        select(WrappedShare.archetype_title, WrappedShare.activity_band)
+        .where(
+            WrappedShare.show_on_wall.is_(True),
+            WrappedShare.revoked_at.is_(None),
+            WrappedShare.expires_at > utcnow_naive(),
+        )
+        .order_by(*order)
+        .limit(max(1, min(MAX_WALL_RETURN, limit)))
+    )
+
+
+async def _lock_share_team(db: AsyncSession, org: Org) -> None:
+    if db.get_bind().dialect.name == "sqlite":
+        await db.execute(text("BEGIN IMMEDIATE"))
+    locked = await db.scalar(
+        select(Org.id)
+        .where(Org.id == org.id, Org.created_at == org.created_at)
+        .with_for_update()
+    )
+    if locked is None:
+        raise ShareError(403, "team unavailable")
 
 
 async def create_share(
     db: AsyncSession,
-    org: Org,
+    cookie: str,
+    org_id: int,
     *,
     scope: str,
-    user_email: str,
-    user_id: int | None = None,
     hide_spend: bool,
     anonymous: bool,
     show_on_wall: bool,
-    hide_top_endpoints: bool = False,
-) -> dict[str, Any]:
-    """Freeze a sanitized snapshot from cached (or bounded live) telemetry in `ratestore`, and
-    optionally add it to the public Wrapped Wall (deduplicated per org and scope)."""
-    # Reuse the cached org report instead of rescanning full call history on every share click.
-    report = await get_org_wrapped(None, org, scope=scope, user_email=user_email, use_cache=True)
+    hide_top_endpoints: bool,
+) -> tuple[dict, int | None]:
+    user = await _share_user(db, cookie)
+    org, admin = await _share_access(db, cookie, user, org_id)
+    if org.public_demo and not admin:
+        raise ShareError(403, "public demo team cannot publish wrapped shares")
+    scope = scope if admin else "me"
+    ok = await ratestore.rate_check(
+        db,
+        SHARE_RATE_NS,
+        [
+            (f"u:{user.id}", SHARE_RATE_USER_LIMIT),
+            (f"o:{org_id}", SHARE_RATE_ORG_LIMIT),
+            ("all", SHARE_RATE_GLOBAL_LIMIT),
+        ],
+        window_s=SHARE_RATE_WINDOW_S,
+    )
+    await db.commit()
+    if not ok:
+        raise ShareError(429, "too many wrapped shares this hour")
 
+    report = await get_org_wrapped(None, org, scope=scope, user_email=user.email)
     token = secrets.token_urlsafe(9)
-    while token in _RESERVED_SHARE_KEYS or await ratestore.kv_get(db, SHARE_NS, token) is not None:
-        token = secrets.token_urlsafe(9)
-
     snapshot = sanitize_share_snapshot(
         report,
         token=token,
@@ -2060,287 +2321,135 @@ async def create_share(
         show_on_wall=show_on_wall,
         hide_top_endpoints=hide_top_endpoints,
     )
-    await ratestore.kv_put(db, SHARE_NS, token, snapshot, ttl_s=SHARE_TTL_S)
-    await ratestore.kv_put(
-        db,
-        SHARE_META_NS,
-        f"{SHARE_OWNER_PREFIX}{token}",
-        {"org_id": org.id, "user_id": user_id, "scope": scope},
-        ttl_s=SHARE_TTL_S,
-    )
-
-    prev_token: str | None = None
+    await _lock_share_team(db, org)
+    db.expire_all()
+    user = await _share_user(db, cookie)
+    current, admin = await _share_access(db, cookie, user, org_id)
+    if not admin and (scope == "team" or current.public_demo):
+        raise ShareError(403, "team access changed")
     if show_on_wall:
-        dedupe_key = f"{org.id}:{scope}"
-        dedupe_map = dict((await ratestore.kv_get(db, SHARE_META_NS, SHARE_DEDUPE_KEY)) or {})
-        prev_token = dedupe_map.get(dedupe_key)
-
-        wall_doc = await ratestore.kv_get(db, SHARE_META_NS, SHARE_WALL_KEY)
-        rows = [
-            r for r in list((wall_doc or {}).get("rows") or [])
-            if isinstance(r, dict) and r.get("token") not in (prev_token, token)
-        ]
-        rows.insert(0, _wall_summary(snapshot))
-        rows = rows[:MAX_WALL_ENTRIES]
-
-        live_tokens = {r["token"] for r in rows}
-        dedupe_map[dedupe_key] = token
-        dedupe_map = {k: v for k, v in dedupe_map.items() if v in live_tokens}
-
-        await ratestore.kv_put(db, SHARE_META_NS, SHARE_WALL_KEY, {"rows": rows}, ttl_s=SHARE_TTL_S)
-        await ratestore.kv_put(db, SHARE_META_NS, SHARE_DEDUPE_KEY, dedupe_map, ttl_s=SHARE_TTL_S)
-
-    invalidate_share_cache(token)
-    if prev_token:
-        invalidate_share_cache(prev_token)
-    return snapshot
-
-
-async def get_share_owner(db: AsyncSession, token: str) -> dict[str, Any] | None:
-    if not TOKEN_RE.fullmatch(token or "") or token in _RESERVED_SHARE_KEYS:
-        return None
-    meta = await ratestore.kv_get(db, SHARE_META_NS, f"{SHARE_OWNER_PREFIX}{token}")
-    return meta if isinstance(meta, dict) else None
-
-
-async def revoke_share(db: AsyncSession, token: str) -> bool:
-    """Delete a stored share snapshot, remove it from the public Wall and dedupe map, and clear
-    cached OG PNG bytes and wall responses."""
-    if not TOKEN_RE.fullmatch(token or "") or token in _RESERVED_SHARE_KEYS:
-        return False
-    removed = await ratestore.kv_pop(db, SHARE_NS, token)
-    await ratestore.kv_pop(db, SHARE_META_NS, f"{SHARE_OWNER_PREFIX}{token}")
-
-    wall_doc = await ratestore.kv_get(db, SHARE_META_NS, SHARE_WALL_KEY)
-    if isinstance(wall_doc, dict) and isinstance(wall_doc.get("rows"), list):
-        old_rows = wall_doc["rows"]
-        new_rows = [r for r in old_rows if isinstance(r, dict) and r.get("token") != token]
-        if len(new_rows) != len(old_rows):
-            await ratestore.kv_put(db, SHARE_META_NS, SHARE_WALL_KEY, {"rows": new_rows}, ttl_s=SHARE_TTL_S)
-
-    dedupe_map = await ratestore.kv_get(db, SHARE_META_NS, SHARE_DEDUPE_KEY)
-    if isinstance(dedupe_map, dict):
-        pruned = {k: v for k, v in dedupe_map.items() if v != token}
-        if len(pruned) != len(dedupe_map):
-            await ratestore.kv_put(db, SHARE_META_NS, SHARE_DEDUPE_KEY, pruned, ttl_s=SHARE_TTL_S)
-
-    invalidate_share_cache(token)
-    return removed is not None
+        previous = update(WrappedShare).where(
+            WrappedShare.org_id == org_id,
+            WrappedShare.scope == scope,
+            WrappedShare.show_on_wall.is_(True),
+        )
+        if scope == "me":
+            previous = previous.where(WrappedShare.created_by_user_id == user.id)
+        await db.execute(previous.values(show_on_wall=False))
+    now = utcnow_naive()
+    calls = snapshot["totals"]["calls"]
+    db.add(
+        WrappedShare(
+            token=token,
+            org_id=org_id,
+            created_by_user_id=user.id,
+            scope=scope,
+            snapshot=snapshot,
+            show_on_wall=show_on_wall,
+            archetype_title=snapshot["archetype"]["title"],
+            activity_band=next(
+                (floor for floor, _ in showcase.CALL_TIERS if calls >= floor), 0
+            ),
+            created_at=now,
+            expires_at=now + timedelta(seconds=SHARE_TTL_S),
+        )
+    )
+    rank = None
+    if show_on_wall:
+        await db.flush()
+        tokens = (
+            (
+                await db.execute(
+                    _wall_query("activity", MAX_WALL_RETURN).with_only_columns(
+                        WrappedShare.token
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if token in tokens:
+            rank = tokens.index(token) + 1
+    await db.commit()
+    return snapshot, rank
 
 
-async def get_share(db: AsyncSession, token: str) -> dict[str, Any] | None:
-    if not TOKEN_RE.fullmatch(token or "") or token in _RESERVED_SHARE_KEYS:
-        return None
-    found = await ratestore.kv_get(db, SHARE_NS, token)
-    if not (
-        isinstance(found, dict)
-        and found.get("v") == 1
-        and found.get("token") == token
-        and isinstance(found.get("identity"), dict)
-    ):
-        return None
-    return sanitize_public_snapshot(found)
+async def revoke_share(db: AsyncSession, cookie: str, token: str) -> None:
+    user = await _share_user(db, cookie)
+    row = await db.get(WrappedShare, token, with_for_update=True)
+    if row is None or row.revoked_at or row.expires_at <= utcnow_naive():
+        raise ShareError(404, "wrapped share not found")
+    _, admin = await _share_access(db, cookie, user, row.org_id)
+    if not admin and row.created_by_user_id != user.id:
+        raise ShareError(403, "only admins or the share creator can revoke this share")
+    row.revoked_at = utcnow_naive()
+    row.show_on_wall = False
+    row.snapshot = {}
+    await db.commit()
 
 
-async def get_share_readonly(token: str) -> dict[str, Any] | None:
-    """Validate token format first, serve from bounded L1 TTL cache when warm, otherwise fetch on
-    a semaphore-gated, read-only session with statement timeout and release the DB connection."""
-    if not TOKEN_RE.fullmatch(token or "") or token in _RESERVED_SHARE_KEYS:
-        return None
-    cached = _share_lru_get(token)
-    if cached is not None:
-        return cached
-
+@asynccontextmanager
+async def _public_read():
     sem = _public_read_semaphore()
     try:
         async with asyncio.timeout(PUBLIC_READ_DB_WAIT_S):
             await sem.acquire()
     except TimeoutError as exc:
         raise WrappedBusyError("busy", retry_after_s=2) from exc
-
     try:
-        async with read_session_maker() as db:
-            try:
-                async with asyncio.timeout(PUBLIC_READ_DB_DEADLINE_S):
-                    if db.get_bind().dialect.name == "postgresql":
-                        await db.execute(text("SET LOCAL transaction_read_only = on"))
-                        await db.execute(text(f"SET LOCAL statement_timeout = '{int(WALL_DB_STATEMENT_TIMEOUT_MS)}ms'"))
-                    found = await get_share(db, token)
-            except TimeoutError as exc:
-                raise WrappedBusyError("timeout", retry_after_s=2) from exc
-            except DBAPIError as exc:
-                if _is_pg_timeout(exc):
-                    raise WrappedBusyError("timeout", retry_after_s=2) from exc
-                raise
-            finally:
-                await db.rollback()
+        async with session_maker() as db, asyncio.timeout(PUBLIC_READ_DB_DEADLINE_S):
+            if db.get_bind().dialect.name == "postgresql":
+                await db.execute(text("SET LOCAL transaction_read_only = on"))
+                await db.execute(
+                    text(
+                        f"SET LOCAL statement_timeout = {WALL_DB_STATEMENT_TIMEOUT_MS}"
+                    )
+                )
+            yield db
+    except TimeoutError as exc:
+        raise WrappedBusyError("timeout", retry_after_s=2) from exc
+    except DBAPIError as exc:
+        if _is_pg_timeout(exc):
+            raise WrappedBusyError("timeout", retry_after_s=2) from exc
+        raise
     finally:
         sem.release()
 
-    if found is not None:
-        _share_lru_put(token, found)
-        return copy.deepcopy(found)
-    return None
 
-
-def _sanitize_wall_row(row: dict[str, Any], *, public_slugs: frozenset[str] | None = None) -> dict[str, Any]:
-    if public_slugs is None:
-        public_slugs = _public_provider_slugs(catalog_store.load(), load_provider_plans())
-    hide_spend = bool(row.get("hide_spend"))
-    arch = row.get("archetype") if isinstance(row.get("archetype"), dict) else {}
-    safe_providers: list[dict[str, Any]] = []
-    seen_custom = False
-    for p in (row.get("top_providers") or [])[:3]:
-        if not isinstance(p, dict):
-            continue
-        prov = str(p.get("provider") or "").strip()
-        if prov == CUSTOM_TOOL_PROVIDER or not _is_public_provider(prov, public_slugs):
-            if not seen_custom:
-                seen_custom = True
-                safe_providers.append(
-                    {
-                        "provider": CUSTOM_TOOL_PROVIDER,
-                        "display_name": CUSTOM_TOOL_LABEL,
-                        "share": float(p.get("share") or 0.0),
-                        "logo": None,
-                    }
-                )
-            continue
-        safe_providers.append(
-            {
-                "provider": prov,
-                "display_name": _clean_single_line(p.get("display_name") or prov, 40),
-                "share": float(p.get("share") or 0.0),
-                "logo": _provider_logo(prov),
-            }
+async def get_share(db: AsyncSession, token: str) -> dict | None:
+    return (
+        await db.execute(
+            select(WrappedShare.snapshot).where(
+                WrappedShare.token == token,
+                WrappedShare.revoked_at.is_(None),
+                WrappedShare.expires_at > utcnow_naive(),
+            )
         )
-
-    out: dict[str, Any] = {
-        "token": str(row.get("token") or ""),
-        "created_at": row.get("created_at"),
-        "display_name": "Anonymous Builder" if row.get("anonymous") else _sanitize_display_name(
-            str(row.get("display_name") or "")
-        ),
-        "scope": str(row.get("scope") or "team"),
-        "anonymous": bool(row.get("anonymous")),
-        "hide_spend": hide_spend,
-        "calls": int(row.get("calls") or 0),
-        "distinct_providers": int(row.get("distinct_providers") or 0),
-        "archetype": {
-            "id": _clean_single_line(arch.get("id") or "polyglot", 32),
-            "title": _clean_single_line(arch.get("title") or "The Polyglot", 50),
-        },
-        "top_providers": safe_providers,
-        "keys_consolidated": int(row.get("keys_consolidated") or 0),
-        "priced_providers_count": int(row.get("priced_providers_count") or 0),
-    }
-    if not hide_spend:
-        if row.get("savings_pct") is not None:
-            out["savings_pct"] = float(row["savings_pct"])
-        if row.get("total_spend_usd") is not None:
-            out["total_spend_usd"] = float(row["total_spend_usd"])
-        if row.get("subscriptions_avoided_usd_month") is not None:
-            out["subscriptions_avoided_usd_month"] = float(row["subscriptions_avoided_usd_month"])
-    return out
+    ).scalar_one_or_none()
 
 
-def _sort_wall_rows(rows: list[dict[str, Any]], sort: str, limit: int) -> list[dict[str, Any]]:
-    mode = sort if sort in WALL_SORTS else "newest"
-    cap = max(1, min(MAX_WALL_RETURN, int(limit)))
-    if mode == "saved":
-        visible = [
-            r for r in rows
-            if not r["hide_spend"] and isinstance(r.get("subscriptions_avoided_usd_month"), (int, float))
-        ]
-        hidden = [
-            r for r in rows
-            if r["hide_spend"] or not isinstance(r.get("subscriptions_avoided_usd_month"), (int, float))
-        ]
-        visible.sort(key=lambda r: (-float(r["subscriptions_avoided_usd_month"]), -int(r["calls"]), str(r["token"])))
-        # Hidden-spend rows never sort by spend or savings; deterministic non-spend order only.
-        hidden.sort(key=lambda r: (-int(r["calls"]), str(r["token"])))
-        return (visible + hidden)[:cap]
-    if mode == "apis":
-        return sorted(rows, key=lambda r: (-int(r["distinct_providers"]), -int(r["calls"]), str(r["token"])))[:cap]
-    return rows[:cap]
+async def get_share_readonly(token: str) -> dict | None:
+    if not TOKEN_RE.fullmatch(token or ""):
+        return None
+    async with _public_read() as db:
+        snapshot = await get_share(db, token)
+    return sanitize_public_snapshot(snapshot) if snapshot else None
 
 
 async def get_wall(
-    db: AsyncSession | None,
-    sort: str = "newest",
-    *,
-    limit: int = DEFAULT_WALL_LIMIT,
-    use_cache: bool = True,
-) -> list[dict[str, Any]]:
-    """Return privacy-sanitized public Wrapped Wall entries sorted by newest, saved, or apis,
-    using a short TTL cache and bounded read-only session."""
-    global _wall_cache
-    now = time.monotonic()
-    if use_cache and _wall_cache is not None and _wall_cache[0] > now:
-        return _sort_wall_rows(copy.deepcopy(_wall_cache[1]), sort, limit)
-
-    if db is not None:
-        # Never mutate transaction mode on an externally supplied session.
-        doc = await ratestore.kv_get(db, SHARE_META_NS, SHARE_WALL_KEY)
-    else:
-        sem = _public_read_semaphore()
-        try:
-            async with asyncio.timeout(PUBLIC_READ_DB_WAIT_S):
-                await sem.acquire()
-        except TimeoutError as exc:
-            raise WrappedBusyError("busy", retry_after_s=2) from exc
-        try:
-            async with read_session_maker() as read_db:
-                try:
-                    async with asyncio.timeout(PUBLIC_READ_DB_DEADLINE_S):
-                        if read_db.get_bind().dialect.name == "postgresql":
-                            await read_db.execute(text("SET LOCAL transaction_read_only = on"))
-                            await read_db.execute(
-                                text(f"SET LOCAL statement_timeout = '{int(WALL_DB_STATEMENT_TIMEOUT_MS)}ms'")
-                            )
-                        doc = await ratestore.kv_get(read_db, SHARE_META_NS, SHARE_WALL_KEY)
-                except TimeoutError as exc:
-                    raise WrappedBusyError("timeout", retry_after_s=2) from exc
-                except DBAPIError as exc:
-                    if _is_pg_timeout(exc):
-                        raise WrappedBusyError("timeout", retry_after_s=2) from exc
-                    raise
-                finally:
-                    await read_db.rollback()
-        finally:
-            sem.release()
-
-    raw_rows = list((doc or {}).get("rows") or [])
-    public_slugs = _public_provider_slugs(catalog_store.load(), load_provider_plans())
-    rows = [
-        _sanitize_wall_row(r, public_slugs=public_slugs)
-        for r in raw_rows
-        if isinstance(r, dict) and TOKEN_RE.fullmatch(str(r.get("token") or ""))
+    *, sort: str = "newest", limit: int = DEFAULT_WALL_LIMIT
+) -> list[dict]:
+    """Wall cards never link to richer bearer snapshots, even for a named share."""
+    async with _public_read() as db:
+        rows = (await db.execute(_wall_query(sort, limit))).all()
+    return [
+        {
+            "display_name": "Anonymous Builder",
+            "archetype": {"title": title},
+            "call_band": showcase.call_tier(band) or "Under 100",
+        }
+        for title, band in rows
     ]
-    if use_cache:
-        _wall_cache = (time.monotonic() + WALL_CACHE_TTL_S, copy.deepcopy(rows))
-    return _sort_wall_rows(rows, sort, limit)
-
-
-async def wall_rank_for(db: AsyncSession, token: str, *, hide_spend: bool) -> dict[str, Any] | None:
-    """Compute public wall rank for a just-shared token without exposing any other org's identity."""
-    rows = await get_wall(db, sort="newest", limit=MAX_WALL_RETURN, use_cache=False)
-    if not rows:
-        return None
-    apis_sorted = sorted(rows, key=lambda r: (-int(r["distinct_providers"]), -int(r["calls"]), str(r["token"])))
-    apis_rank = next((idx + 1 for idx, r in enumerate(apis_sorted) if r["token"] == token), None)
-    if apis_rank is None:
-        return None
-    rank: dict[str, Any] = {"apis_rank": apis_rank, "wall_total": len(rows)}
-    if not hide_spend:
-        saved_sorted = [
-            r for r in _sort_wall_rows(rows, "saved", MAX_WALL_RETURN)
-            if not r["hide_spend"] and isinstance(r.get("subscriptions_avoided_usd_month"), (int, float))
-        ]
-        saved_rank = next((idx + 1 for idx, r in enumerate(saved_sorted) if r["token"] == token), None)
-        if saved_rank is not None:
-            rank["saved_rank"] = saved_rank
-    return rank
 
 
 @lru_cache(maxsize=64)
@@ -2367,7 +2476,9 @@ def _truncate_text(draw: ImageDraw.ImageDraw, text_value: str, font, max_w: int)
     return trimmed.rstrip() + "..."
 
 
-def _wrap_lines(draw: ImageDraw.ImageDraw, text_value: str, font, max_w: int, max_lines: int = 2) -> list[str]:
+def _wrap_lines(
+    draw: ImageDraw.ImageDraw, text_value: str, font, max_w: int, max_lines: int = 2
+) -> list[str]:
     words = text_value.split()
     lines: list[str] = []
     cur = ""
@@ -2390,7 +2501,9 @@ def _wrap_lines(draw: ImageDraw.ImageDraw, text_value: str, font, max_w: int, ma
 
 def snapshot_etag(snapshot: dict[str, Any]) -> str:
     """Compute a deterministic strong ETag from a sanitized share snapshot."""
-    encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
     digest = hashlib.sha256(encoded).hexdigest()[:16]
     return f'"{digest}"'
 
@@ -2415,8 +2528,16 @@ def build_og_render_model(snapshot: dict[str, Any]) -> dict[str, Any]:
     clean = sanitize_public_snapshot(snapshot)
     hide_spend = bool(clean.get("hide_spend"))
     anonymous = bool(clean.get("anonymous"))
-    display_label = "Anonymous Builder" if anonymous else _sanitize_display_name(
-        str(clean.get("display_name") or (clean.get("identity") or {}).get("display_name") or "Treg Builder")
+    display_label = (
+        "Anonymous Builder"
+        if anonymous
+        else _sanitize_display_name(
+            str(
+                clean.get("display_name")
+                or (clean.get("identity") or {}).get("display_name")
+                or "Treg Builder"
+            )
+        )
     )
     arch = clean.get("archetype") if isinstance(clean.get("archetype"), dict) else {}
     arch_id = str(arch.get("id") or "polyglot")
@@ -2424,7 +2545,9 @@ def build_og_render_model(snapshot: dict[str, Any]) -> dict[str, Any]:
         arch_id = "polyglot"
     accent = ARCHETYPE_ACCENTS[arch_id]
     arch_title = _clean_single_line(arch.get("title") or "The Polyglot", 50)
-    arch_tagline = _clean_single_line(arch.get("tagline") or "One key, every API, pay per call.", 140)
+    arch_tagline = _clean_single_line(
+        arch.get("tagline") or "One key, every API, pay per call.", 140
+    )
 
     totals = clean.get("totals") or {}
     savings = clean.get("savings") or {}
@@ -2456,7 +2579,11 @@ def build_og_render_model(snapshot: dict[str, Any]) -> dict[str, Any]:
 
     metrics = [
         {"value": f"{calls:,}", "label": "API CALLS", "accent": False},
-        {"value": f"{distinct_providers} on 1 key", "label": "APIS UNIFIED", "accent": False},
+        {
+            "value": f"{distinct_providers} on 1 key",
+            "label": "APIS UNIFIED",
+            "accent": False,
+        },
         slot3,
     ]
 
@@ -2464,7 +2591,9 @@ def build_og_render_model(snapshot: dict[str, Any]) -> dict[str, Any]:
     max_share = max((float(p.get("share") or 0.0) for p in top_raw), default=0.0) or 1.0
     providers = [
         {
-            "name": _clean_single_line(p.get("display_name") or p.get("provider") or "Provider", 40),
+            "name": _clean_single_line(
+                p.get("display_name") or p.get("provider") or "Provider", 40
+            ),
             "share_pct": f"{round(float(p.get('share') or 0.0) * 100)}%",
             "calls_label": f"{max(0, int(p.get('calls') or 0)):,}",
             "bar_ratio": max(0.06, min(1.0, float(p.get("share") or 0.0) / max_share)),
@@ -2535,8 +2664,12 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
     pad_x = 56
     # Header: treg geometric mark + TREG WRAPPED + display label + ALL TIME pill.
     draw.rounded_rectangle([(pad_x, 42), (pad_x + 34, 76)], radius=8, fill="#000000")
-    draw.rounded_rectangle([(pad_x + 7, 49), (pad_x + 16, 58)], radius=2, fill="#FFFFFF")
-    draw.rounded_rectangle([(pad_x + 18, 60), (pad_x + 27, 69)], radius=2, fill="#FFFFFF")
+    draw.rounded_rectangle(
+        [(pad_x + 7, 49), (pad_x + 16, 58)], radius=2, fill="#FFFFFF"
+    )
+    draw.rounded_rectangle(
+        [(pad_x + 18, 60), (pad_x + 27, 69)], radius=2, fill="#FFFFFF"
+    )
 
     draw.text((pad_x + 48, 47), model["header"], fill=ink, font=f_brand)
     hdr_end = pad_x + 48 + int(draw.textlength(model["header"], font=f_brand)) + 20
@@ -2548,7 +2681,9 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
     badge_w = int(draw.textlength(model["badge"], font=f_eyebrow)) + 28
     bx1 = width - pad_x
     bx0 = bx1 - badge_w
-    draw.rounded_rectangle([(bx0, 44), (bx1, 74)], radius=15, outline="#D8D8D1", width=2)
+    draw.rounded_rectangle(
+        [(bx0, 44), (bx1, 74)], radius=15, outline="#D8D8D1", width=2
+    )
     draw.text((bx0 + 14, 51), model["badge"], fill=grey, font=f_eyebrow)
 
     # Header hairline.
@@ -2560,8 +2695,15 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
 
     # Left column: archetype + tagline + 3 metrics.
     draw.text((pad_x, 134), "YOUR ARCHETYPE", fill=grey, font=f_eyebrow)
-    arch_font = f_arch if draw.textlength(model["archetype_title"], font=f_arch) <= (split_x - pad_x - 36) else f_arch_sm
-    arch_lines = _wrap_lines(draw, model["archetype_title"], arch_font, split_x - pad_x - 36, max_lines=2)
+    arch_font = (
+        f_arch
+        if draw.textlength(model["archetype_title"], font=f_arch)
+        <= (split_x - pad_x - 36)
+        else f_arch_sm
+    )
+    arch_lines = _wrap_lines(
+        draw, model["archetype_title"], arch_font, split_x - pad_x - 36, max_lines=2
+    )
     y = 166
     line_step = 64 if arch_font is f_arch else 52
     for ln in arch_lines:
@@ -2569,7 +2711,9 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
         y += line_step
 
     y += 14
-    for ln in _wrap_lines(draw, model["archetype_tagline"], f_tag, split_x - pad_x - 36, max_lines=2):
+    for ln in _wrap_lines(
+        draw, model["archetype_tagline"], f_tag, split_x - pad_x - 36, max_lines=2
+    ):
         draw.text((pad_x, y), ln, fill=grey, font=f_tag)
         y += 32
 
@@ -2582,16 +2726,22 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
     draw.line([(mid_left, grid_top), (mid_left, 550)], fill=hair, width=2)
     draw.line([(pad_x, 550), (split_x - 32, 550)], fill=hair, width=2)
 
-    f_m0 = f_num if draw.textlength(m_list[0]["value"], font=f_num) <= col_w else f_num_sm
+    f_m0 = (
+        f_num if draw.textlength(m_list[0]["value"], font=f_num) <= col_w else f_num_sm
+    )
     draw.text((pad_x, grid_top + 26), m_list[0]["value"], fill=ink, font=f_m0)
     draw.text((pad_x, grid_top + 80), m_list[0]["label"], fill=grey, font=f_cap)
 
-    f_m1 = f_num if draw.textlength(m_list[1]["value"], font=f_num) <= col_w else f_num_sm
+    f_m1 = (
+        f_num if draw.textlength(m_list[1]["value"], font=f_num) <= col_w else f_num_sm
+    )
     draw.text((mid_left + 24, grid_top + 26), m_list[1]["value"], fill=ink, font=f_m1)
     draw.text((mid_left + 24, grid_top + 80), m_list[1]["label"], fill=grey, font=f_cap)
 
     full_w = split_x - 32 - pad_x
-    f_m2 = f_num if draw.textlength(m_list[2]["value"], font=f_num) <= full_w else f_num_sm
+    f_m2 = (
+        f_num if draw.textlength(m_list[2]["value"], font=f_num) <= full_w else f_num_sm
+    )
     draw.text((pad_x, 576), m_list[2]["value"], fill=accent, font=f_m2)
     draw.text((pad_x, 630), m_list[2]["label"], fill=grey, font=f_cap)
 
@@ -2600,7 +2750,12 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
     rx_end = width - pad_x
     draw.text((rx, 134), "TOP VENDORS", fill=grey, font=f_eyebrow)
     sh_lbl = "SHARE"
-    draw.text((rx_end - int(draw.textlength(sh_lbl, font=f_eyebrow)), 134), sh_lbl, fill=grey, font=f_eyebrow)
+    draw.text(
+        (rx_end - int(draw.textlength(sh_lbl, font=f_eyebrow)), 134),
+        sh_lbl,
+        fill=grey,
+        font=f_eyebrow,
+    )
 
     py = 186
     providers = model["providers"]
@@ -2613,22 +2768,32 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
             draw.text((rx_end - mw, py + 2), meta_txt, fill=grey, font=f_prov_m)
             bar_y0, bar_y1 = py + 34, py + 44
             bar_total_w = rx_end - rx
-            draw.rounded_rectangle([(rx, bar_y0), (rx_end, bar_y1)], radius=5, fill=bar_bg)
+            draw.rounded_rectangle(
+                [(rx, bar_y0), (rx_end, bar_y1)], radius=5, fill=bar_bg
+            )
             fill_w = max(12, int(bar_total_w * prov["bar_ratio"]))
-            draw.rounded_rectangle([(rx, bar_y0), (rx + fill_w, bar_y1)], radius=5, fill=accent)
+            draw.rounded_rectangle(
+                [(rx, bar_y0), (rx + fill_w, bar_y1)], radius=5, fill=accent
+            )
             draw.line([(rx, py + 66), (rx_end, py + 66)], fill="#ECECE6", width=1)
             py += 86
         if model["other_providers_count"] > 0 and py < 660:
             more_txt = f"+ {model['other_providers_count']} more APIs on the same key"
             draw.text((rx, py), more_txt, fill=faint, font=f_eyebrow)
     else:
-        draw.text((rx, py + 12), "Ready for your first API call.", fill=grey, font=f_tag)
+        draw.text(
+            (rx, py + 12), "Ready for your first API call.", fill=grey, font=f_tag
+        )
 
     # Footer hairline & bar.
     draw.line([(pad_x, 692), (width - pad_x, 692)], fill=hair, width=2)
     draw.rounded_rectangle([(pad_x, 728), (pad_x + 24, 752)], radius=6, fill="#000000")
-    draw.rounded_rectangle([(pad_x + 5, 733), (pad_x + 11, 739)], radius=1, fill="#FFFFFF")
-    draw.rounded_rectangle([(pad_x + 13, 741), (pad_x + 19, 747)], radius=1, fill="#FFFFFF")
+    draw.rounded_rectangle(
+        [(pad_x + 5, 733), (pad_x + 11, 739)], radius=1, fill="#FFFFFF"
+    )
+    draw.rounded_rectangle(
+        [(pad_x + 13, 741), (pad_x + 19, 747)], radius=1, fill="#FFFFFF"
+    )
     foot_parts = model["footer"].split(" · ", 1)
     draw.text((pad_x + 36, 730), foot_parts[0], fill=ink, font=f_foot_px)
     if len(foot_parts) == 2:
@@ -2637,7 +2802,9 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
 
     arch_pill = model["archetype_title"].upper()
     ap_w = int(draw.textlength(arch_pill, font=f_cap)) + 28
-    draw.rounded_rectangle([(width - pad_x - ap_w, 726), (width - pad_x, 756)], radius=15, fill=accent)
+    draw.rounded_rectangle(
+        [(width - pad_x - ap_w, 726), (width - pad_x, 756)], radius=15, fill=accent
+    )
     draw.text((width - pad_x - ap_w + 14, 733), arch_pill, fill="#FFFFFF", font=f_cap)
 
     buf = io.BytesIO()
@@ -2645,7 +2812,9 @@ def render_og_png(snapshot: dict[str, Any]) -> bytes:
     return buf.getvalue()
 
 
-async def get_or_render_og_png(token: str, snapshot: dict[str, Any]) -> tuple[str, bytes]:
+async def get_or_render_og_png(
+    token: str, snapshot: dict[str, Any]
+) -> tuple[str, bytes]:
     """Return `(etag, png_bytes)` using bounded LRU byte caching, per-token singleflight
     coalescing, a global concurrency semaphore, and off-loop `asyncio.to_thread` rendering."""
     clean = sanitize_public_snapshot(snapshot)
@@ -2713,7 +2882,9 @@ def share_og_meta(snapshot: dict[str, Any]) -> tuple[str, str]:
     no private tool/agent names, no hidden spend or savings %)."""
     clean = sanitize_public_snapshot(snapshot)
     display = _clean_single_line(clean.get("display_name") or "Treg Builder", 40)
-    arch = _clean_single_line((clean.get("archetype") or {}).get("title") or "The Polyglot", 50)
+    arch = _clean_single_line(
+        (clean.get("archetype") or {}).get("title") or "The Polyglot", 50
+    )
     calls = max(0, int((clean.get("totals") or {}).get("calls") or 0))
     providers = max(0, int((clean.get("totals") or {}).get("distinct_providers") or 0))
     hide_spend = bool(clean.get("hide_spend"))

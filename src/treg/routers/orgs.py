@@ -1431,16 +1431,19 @@ async def org_wrapped(
 ) -> dict:
     """All-time Treg Wrapped telemetry, cited savings, and archetype for an org.
 
-    Non-admin members are strictly forced to `scope=me` (`user_email == caller.email`), even when
-    `scope=team` is passed; admins and owners may toggle `team` vs `me`."""
+    Members see their login and personal keys. Owners and admins can also request team totals."""
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="not a member of this org")
     if scope not in ("team", "me"):
         raise HTTPException(status_code=422, detail="scope must be team or me")
-    effective_scope = scope if _role_at_least(caller.role, "admin") else "me"
+    effective_scope = scope if role_at_least(caller.role, "admin") else "me"
     try:
         return await wrapped_app.get_org_wrapped(
-            None, caller.org, scope=effective_scope, user_email=caller.email, use_cache=True,
+            None,
+            caller.org,
+            scope=effective_scope,
+            user_email=caller.email,
+            use_cache=True,
         )
     except wrapped_app.WrappedBusyError as exc:
         raise HTTPException(

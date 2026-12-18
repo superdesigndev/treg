@@ -238,18 +238,17 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   `IdempotentCall` rows; `admin_delete_user` sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
-  deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
-  `test_org_delete_clears_EVERY_org_scoped_table` refuses any table with `org_id` missing from the list
-  or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
+  deletion path for owner delete, admin force-delete, reapers and demo reset.
+  `test_org_delete_clears_EVERY_org_scoped_table` checks the walk against team references and
+  keeps `ORG_ROWS_AFTER_GUARD_ONLY` out of it. The cascade first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
   It takes the team's audit guard exclusive before the walk, the hold guard just before it
   locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
   write in progress commits first), and the team guard just before the team row's delete
-  (`infra/team_guard.py`), and after it deletes `ORG_ROWS_WITHOUT_FOREIGN_KEY` (tables naming the
-  team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
-  transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
-  those committed while the walk ran are taken too.
+  (`infra/team_guard.py`). The final pass deletes `ORG_ROWS_WITHOUT_FOREIGN_KEY`, including
+  rows committed while the walk waited for the team row or a guard. Some tables can only
+  be deleted in this pass because of [lock ordering](data-model.md#call-path-tables-have-no-foreign-key-to-org).
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
   409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
   neither view nor accept.

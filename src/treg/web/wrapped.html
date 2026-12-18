@@ -1377,9 +1377,9 @@
   .wall-tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--ink); }
 
   .wall { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-  .wall a.wrow {
+  .wall .wrow {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1.25fr) auto minmax(0, 1fr) 20px;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px 18px;
     padding: 16px 12px;
@@ -1389,28 +1389,15 @@
     min-width: 0;
     transition: background .14s var(--out);
   }
-  .wall a.wrow:hover { background: var(--white); }
+  .wall .wrow:hover { background: var(--white); }
   .wall .wrank { font: 400 22px/1 var(--pixel); letter-spacing: -.02em; color: var(--faint); font-variant-numeric: tabular-nums; }
   .wall .wrank.r1 { color: var(--acc); }
   .wall .wid { min-width: 0; }
   .wall .wn { font: 500 15.5px/1.25 var(--sans); letter-spacing: -.015em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wall .wa { font: 500 13px/1.3 var(--sans); color: var(--accent); margin-top: 2px; }
-  .wall .wl { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-  .wall .wl span {
-    width: 28px; height: 28px; border-radius: 8px;
-    background: var(--white); box-shadow: 0 0 0 1px rgba(16,17,15,.08);
-    display: grid; place-items: center; flex: none;
-  }
-  .wall .wl img { width: 18px; height: 18px; border-radius: 4px; object-fit: contain; }
   .wall .wstat { text-align: right; min-width: 0; }
   .wall .ws-main { font: 400 18px/1.15 var(--pixel); letter-spacing: -.02em; color: var(--acc); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .wall .ws-main.muted {
-    display: inline-block; font: 500 11.5px/1 var(--mono); letter-spacing: 0; color: var(--grey);
-    padding: 4px 8px; border-radius: 999px; background: var(--soft);
-  }
   .wall .ws-sub { font: 400 12px/1.35 var(--mono); color: var(--grey); margin-top: 3px; white-space: nowrap; }
-  .wall .warr { font: 400 15px/1 var(--mono); color: var(--faint); text-align: right; transition: transform .15s var(--out), color .15s var(--out); }
-  .wall a.wrow:hover .warr { transform: translateX(3px); color: var(--ink); }
   .emptybox { padding: 24px 0; color: var(--grey); font-size: 14px; }
 
   /* Full-Contrast Obsidian Terminal Band (#agent) */
@@ -1524,7 +1511,7 @@
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after { animation: none !important; transition: none !important; }
-    .ftile, .wall a.wrow:hover .warr { transform: none !important; }
+    .ftile { transform: none !important; }
     .swire-pulse { opacity: 0 !important; }
     #replayReveal { display: none; }
   }
@@ -1659,15 +1646,13 @@
     .agent-cta .pill, #copyPrompt, .agent-cta .guide-link { min-height: 44px; }
   }
   @media (max-width: 720px) {
-    .wall a.wrow {
+    .wall .wrow {
       grid-template-columns: 38px minmax(0, 1fr) auto;
       gap: 8px 12px;
       padding: 14px 6px;
     }
     .wall .wrank { font-size: 16px; }
-    .wall .wl { grid-column: 2 / -1; grid-row: 2; }
     .wall .wstat { grid-column: 3; grid-row: 1; }
-    .wall .warr { display: none; }
     .wall .ws-sub { font-size: 11px; }
   }
   @media (max-width: 640px) {
@@ -1830,7 +1815,7 @@
             <label class="tog"><span class="tog-copy"><strong>Hide spend ($)</strong><small>Keeps call counts and % shares</small></span><input type="checkbox" id="tHide"></label>
             <label class="tog"><span class="tog-copy"><strong>Hide top endpoints</strong><small>Shows top vendors only</small></span><input type="checkbox" id="tEndpoints"></label>
             <label class="tog" id="tAnonWrap"><span class="tog-copy"><strong>Anonymous handle</strong><small>Replaces team name on card &amp; post</small></span><input type="checkbox" id="tAnon"></label>
-            <label class="tog" id="tWallWrap"><span class="tog-copy"><strong>Feature on public Wrapped Wall</strong><small>Opt in to the ranked leaderboard below</small></span><input type="checkbox" id="tWall"></label>
+            <label class="tog" id="tWallWrap"><span class="tog-copy"><strong>Feature on public Wrapped Wall</strong><small>Show only your archetype and call range. Your link stays separate.</small></span><input type="checkbox" id="tWall"></label>
             <label class="tog" id="tTagWrap"><span class="tog-copy"><strong>Tag top vendors on X</strong><small>Mentions up to 3 verified handles</small></span><input type="checkbox" id="tTagVendors" checked></label>
           </div>
           <div class="xprev" id="xPreview" hidden>
@@ -1869,12 +1854,11 @@
         <div>
           <div class="eyebrow">Wrapped Wall</div>
           <h2>Public stack leaderboard</h2>
-          <p>Only builders who opt in appear here. Private links never join the wall.</p>
+          <p>Anonymous cards from builders who opted in. No team names, links or spend.</p>
         </div>
         <div class="wall-tabs" id="wallTabs" role="group" aria-label="Sort Wrapped Wall">
           <button type="button" data-sort="newest" aria-pressed="true">Newest</button>
-          <button type="button" data-sort="saved" aria-pressed="false">Most Saved/mo</button>
-          <button type="button" data-sort="apis" aria-pressed="false">Most APIs Unified</button>
+          <button type="button" data-sort="activity" aria-pressed="false">Most active</button>
         </div>
       </div>
       <div id="wallBody"><div class="emptybox">Loading the wall.</div></div>
@@ -2145,6 +2129,9 @@
       ? 'Scroll through six chapters as your first call, scale, top API, agent fleet, velocity clock, and skipped subscriptions reveal piece by piece.'
       : 'Sign in to unwrap your real all-time calls on treg, or scroll through a live sample of the six-chapter journey.';
 
+    if (signedIn && eff === 'me') {
+      $('heroSub').textContent = 'Includes calls attributed to your login and personal keys. Shared agent keys count under Team.';
+    }
     if (signedIn) {
       $('heroCtas').innerHTML = '<button type="button" class="pill light" id="heroScrollBtn">Scroll to unwrap &darr;</button>';
       $('heroScrollBtn').onclick = function () { WrappedMotion.jumpToBeat('ch-origin', 0.42, true); };
@@ -2865,9 +2852,9 @@
       bigLabelHtml = '<div class="hero-label m m-rise" data-w="0.22,0.30" data-e="out3" style="--my:20px;--i:3">keys consolidated onto one account</div>';
       if (s.priced_providers_count) savingsSubParts.push(n(s.priced_providers_count) + ' monthly vendor plan' + (s.priced_providers_count === 1 ? '' : 's') + ' skipped');
     }
-    if (s.unpriced_providers_count) {
-      savingsSubParts.push(n(s.unpriced_providers_count) + ' pay-as-you-go vendor' + (s.unpriced_providers_count === 1 ? '' : 's') + ' excluded');
-    }
+    var unpriced = (s.unpriced_providers_count || 0) - (s.stale_plan_count || 0);
+    if (unpriced > 0) savingsSubParts.push(n(unpriced) + ' unpriced vendor' + (unpriced === 1 ? '' : 's') + ' excluded');
+    if (priceNotice(s)) savingsSubParts.push(priceNotice(s));
     var rtText = 'routed cheapest-first' + (!hide && s.routing_cheapest_first_saved_usd > 0 ? ' · ' + money(s.routing_cheapest_first_saved_usd) + ' under median' : '');
     var rtW0 = stagger(0, 3, 0.68, 0.76, 0.4);
     var rtW1 = stagger(1, 3, 0.68, 0.76, 0.4);
@@ -3825,21 +3812,10 @@
     box.innerHTML = '<div class="wall">' + wallRows.slice(0, 24).map(function (w, idx) {
       var rank = idx + 1;
       var rankStr = rank < 10 ? ('0' + rank) : String(rank);
-      var tps = (w.top_providers || []).slice(0, 5).map(function (p) {
-        var src = /^\/[a-z0-9/_.-]+\.svg$/i.test(p.logo || '') ? p.logo : monogram(p.display_name);
-        return '<span><img src="' + esc(src) + '" alt="' + esc(p.display_name) + '"></span>';
-      }).join('');
-      var saveHtml;
-      if (w.hide_spend) saveHtml = '<div class="ws-main muted">Spend hidden</div>';
-      else if (typeof w.subscriptions_avoided_usd_month === 'number' && w.subscriptions_avoided_usd_month > 0) saveHtml = '<div class="ws-main">' + esc(monthly(Math.round(w.subscriptions_avoided_usd_month)) + '/mo avoided') + '</div>';
-      else if (typeof w.savings_pct === 'number' && w.savings_pct > 0) saveHtml = '<div class="ws-main">' + esc(Math.floor(w.savings_pct) + '% saved') + '</div>';
-      else saveHtml = '<div class="ws-main">' + esc(n(w.keys_consolidated) + ' keys unified') + '</div>';
-      return '<a class="wrow" href="/wrapped?s=' + encodeURIComponent(w.token) + '">' +
+      return '<div class="wrow">' +
         '<div class="wrank' + (rank === 1 ? ' r1' : '') + '">' + esc(rankStr) + '</div>' +
-        '<div class="wid"><div class="wn">' + esc(w.display_name) + '</div><div class="wa">' + esc((w.archetype || {}).title || '') + '</div></div>' +
-        '<div class="wl">' + tps + '</div>' +
-        '<div class="wstat">' + saveHtml + '<div class="ws-sub">' + n(w.calls) + ' calls · ' + n(w.distinct_providers) + ' APIs</div></div>' +
-        '<div class="warr" aria-hidden="true">&rarr;</div></a>';
+        '<div class="wid"><div class="wn">Anonymous Builder</div><div class="wa">' + esc((w.archetype || {}).title || '') + '</div></div>' +
+        '<div class="wstat"><div class="ws-main">' + esc(w.call_band) + '</div><div class="ws-sub">calls</div></div></div>';
     }).join('') + '</div>';
   }
   function loadWall(sort) {
@@ -3856,6 +3832,13 @@
     b.onclick = function () { loadWall(b.getAttribute('data-sort')); };
   });
 
+  function priceNotice(s) {
+    var parts = [];
+    if (s.pricing_verified_at) parts.push('Prices last verified ' + s.pricing_verified_at + ' or later');
+    if (s.stale_plan_count) parts.push(n(s.stale_plan_count) + ' stale plan' + (s.stale_plan_count === 1 ? '' : 's') + ' excluded');
+    return parts.join(' · ');
+  }
+
   /* ---------- methodology drawer ---------- */
   function renderMethod() {
     var d = data || {}, s = d.savings || {}, hide = hideSpend();
@@ -3865,11 +3848,13 @@
     function line(i, isNull) {
       var amt = isNull ? '<span class="badge">Not counted</span>' : '<span class="amt">' + monthly(i.entry_plan_usd_month) + '/mo</span>';
       var src = safeSourceLink(i.source_url);
-      var plan = isNull ? 'Pay-as-you-go or unpriced, so it adds nothing to the total' : esc(i.plan_name || 'Entry plan');
+      var plan = i.stale ? 'Price needs verification. Excluded from savings.' : isNull ? 'Pay-as-you-go or unpriced, so it adds nothing to the total' : esc(i.plan_name || 'Entry plan');
       return '<div class="rc' + (isNull ? ' null' : '') + '"><div class="l1"><b>' + esc(i.display_name || i.provider) + '</b>' + amt + '</div><div class="l2">' + plan + (i.calls != null ? ' · ' + n(i.calls) + ' calls' : '') + '<br>' + (i.billing_note ? esc(i.billing_note) + '<br>' : '') + src + (i.verified_date ? ' · checked ' + esc(shortDay(i.verified_date)) : '') + '</div></div>';
     }
     var html = '<p>We list every vendor you used on treg’s own platform keys, then look up its cheapest public monthly plan in <span class="mono">provider_plans.json</span>, with the page we read it from. Only vendors with a listed monthly price are added up. Vendors that are pay-as-you-go, credit-only or contact-sales are shown below and add nothing.</p>';
     html += '<p>Calls on your own vendor keys are not counted, because you already pay that vendor.</p>';
+    if (priceNotice(s)) html += '<p class="mono">' + esc(priceNotice(s)) + '</p>';
+    if (s.plan_max_age_days) html += '<p>Only prices checked within ' + n(s.plan_max_age_days) + ' days of the report count.</p>';
     if (hide) {
       var kCnt = Number(s.keys_consolidated || 0);
       var pCnt = Number(s.priced_providers_count || 0);
@@ -4141,6 +4126,10 @@
 
   function loadWrapped() {
     if (!team) return Promise.resolve();
+    wall = false;
+    $('tWall').checked = false;
+    showWallRank(null);
+    $('cardNote').textContent = '';
     var key = team.org_id + '|' + scope;
     if (cache[key]) return show(cache[key], 'live').then(afterLive);
     $('frame').classList.add('busy');
@@ -4203,7 +4192,8 @@
   $('tTagVendors').onchange = function () { priv.tag_vendors = this.checked; savePriv(); renderXPreview(); };
   $('tWall').onchange = function () {
     wall = this.checked;
-    $('cardNote').textContent = wall ? (priv.anonymous ? 'Your next share link will join the public Wrapped Wall as Anonymous Builder.' : 'Your next share link will join the public Wrapped Wall with your team name. Switch on Anonymous handle to hide it.') : '';
+    showWallRank(null);
+    $('cardNote').textContent = wall ? 'Only your archetype and call range appear on the wall. Your share link uses the privacy settings above.' : '';
   };
   Array.prototype.forEach.call($('toneSeg').querySelectorAll('button[data-tone]'), function (b) {
     b.onclick = function () {
@@ -4310,10 +4300,8 @@
   function showWallRank(rank) {
     var el = $('wallRankBadge');
     if (!el) return;
-    if (!rank || !rank.apis_rank) { el.hidden = true; return; }
-    var parts = ['On the Wrapped Wall: #' + rank.apis_rank + ' of ' + rank.wall_total + ' for Most APIs Unified'];
-    if (rank.saved_rank) parts.push('#' + rank.saved_rank + ' for Most Saved/mo');
-    el.textContent = parts.join(' · ');
+    if (!rank || !rank.activity_rank) { el.hidden = true; return; }
+    el.textContent = 'Wrapped Wall · Most active #' + rank.activity_rank;
     el.hidden = false;
   }
   function shareKey() { return [team && team.org_id, scope, priv.hide_spend, priv.hide_endpoints, priv.anonymous, wall].join('|'); }
@@ -4321,14 +4309,14 @@
     if (mode === 'shared') return Promise.resolve({ url: location.origin + '/wrapped?s=' + encodeURIComponent(shareToken), snapshot: data });
     if (mode !== 'live' || !team) return Promise.reject(new Error('sign in'));
     var k = shareKey();
-    if (shareCache[k]) { if (shareCache[k].wall_rank) showWallRank(shareCache[k].wall_rank); return Promise.resolve(shareCache[k]); }
+    if (!wall && shareCache[k]) return Promise.resolve(shareCache[k]);
     return api('/wrapped/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ org_id: team.org_id, scope: scope, hide_spend: !!priv.hide_spend, hide_top_endpoints: !!priv.hide_endpoints, anonymous: !!priv.anonymous, show_on_wall: !!wall })
     }).then(function (res) {
-      shareCache[k] = res;
-      if (res.wall_rank) showWallRank(res.wall_rank);
+      if (!res.show_on_wall) shareCache[k] = res;
+      showWallRank(res.wall_rank);
       if (res.show_on_wall) loadWall();
       return res;
     });

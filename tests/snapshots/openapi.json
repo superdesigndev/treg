@@ -16270,7 +16270,7 @@
     },
     "/orgs/{org_id}/wrapped": {
       "get": {
-        "description": "All-time Treg Wrapped telemetry, cited savings, and archetype for an org.\n\nNon-admin members are strictly forced to `scope=me` (`user_email == caller.email`), even when\n`scope=team` is passed; admins and owners may toggle `team` vs `me`.",
+        "description": "All-time Treg Wrapped telemetry, cited savings, and archetype for an org.\n\nMembers see their login and personal keys. Owners and admins can also request team totals.",
         "operationId": "org_wrapped_orgs__org_id__wrapped_get",
         "parameters": [
           {
