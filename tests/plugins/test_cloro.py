@@ -7,14 +7,14 @@ from treg.domain.catalog import store
 
 
 @pytest.mark.parametrize(("options", "credits"), [
-    ({}, 5),
-    ({"include": {"html": True, "aioverview": False}}, 5),
-    ({"include": {"aioverview": True}}, 7),
-    ({"include": {"aioverview": {}}}, 7),
-    ({"pages": 3}, 9),
-    ({"pages": "3", "include": {"aioverview": True}}, 11),
-    ({"pages": 10, "include": {"aioverview": {"markdown": True}}}, 25),
-    ({"pages": "invalid"}, 23),
+    ({}, 3),
+    ({"include": {"html": True, "aioverview": False}}, 3),
+    ({"include": {"aioverview": True}}, 5),
+    ({"include": {"aioverview": {}}}, 5),
+    ({"pages": 3}, 7),
+    ({"pages": "3", "include": {"aioverview": True}}, 9),
+    ({"pages": 10, "include": {"aioverview": {"markdown": True}}}, 23),
+    ({"pages": "invalid"}, 21),
 ])
 def test_bing_search_units_hold_the_requested_pages_and_overview(options, credits):
     catalog = store.load()
