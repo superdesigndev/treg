@@ -258,7 +258,7 @@ def _grading_example() -> str:
     # Stack the prompts so the longest one sets the height even on narrow screens.
     prompts, steps = [], []
     for i, (slug, (question, *groups)) in enumerate(_EXAMPLES.items()):
-        name = "Personal email" if slug == "personal-email" else bp.board(slug).name
+        name = bp.board(slug).name
         prompts.append(f"""<div class="question" data-groups="{e(json.dumps(groups))}" aria-hidden="{'true' if i else 'false'}">
           {_test_icon(slug, 44)}
           <div><span class="mono">Example · {e(name)}</span><strong>{e(question)}</strong></div>
@@ -660,8 +660,8 @@ def _share(vendor: str, badge: bp.Badge) -> str:
     html_strip = f'<a href="{page}">\n  <img src="{strip}"\n       alt="{alt}" height="34">\n</a>'
     md_strip = f"[![{alt}]({strip})]({page})"
     claim = {"rank": _post_claim(badge),
-             "award": f"We won {badge.headline.lower()} on treg's {b.name.lower()} benchmark"}.get(
-        badge.kind, f"We were tested on treg's {b.name.lower()} benchmark")
+             "award": f"We won {badge.headline.lower()} on treg's {b.name_in_sentence} benchmark"}.get(
+        badge.kind, f"We were tested on treg's {b.name_in_sentence} benchmark")
     post = f"{claim}: {b.cases or 0:,} real questions, every answer checked."
     x = "https://x.com/intent/tweet?" + urlencode({"text": post, "url": page})
     li = "https://www.linkedin.com/sharing/share-offsite/?" + urlencode({"url": page})
@@ -698,7 +698,7 @@ def _share(vendor: str, badge: bp.Badge) -> str:
 
 
 def _post_claim(badge: bp.Badge) -> str:
-    test = f"treg's {badge.board.name.lower()} benchmark"
+    test = f"treg's {badge.board.name_in_sentence} benchmark"
     n = bp.badge_place(badge)[1]
     if badge.headline == bp.WIN:
         return f"We came 1st of {n} vendors on {test}"

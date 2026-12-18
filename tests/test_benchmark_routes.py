@@ -48,6 +48,16 @@ async def test_pages_have_their_own_share_card():
         assert re.search(r'property="og:image" content="[^"]*' + re.escape(card) + '"', html), path
 
 
+async def test_personal_email_title_on_pages_and_shared_badges():
+    badge = "/benchmark/badge/sixtyfour/personal-email.svg"
+    for path, label in (("/benchmark", "Example · Personal Email"),
+                        ("/benchmark/personal-email", "<h1>Personal Email</h1>"),
+                        ("/benchmark/vendors/sixtyfour", "1st in Personal Email"),
+                        (badge, "Personal Email"), (badge + "?style=strip", "Personal Email")):
+        html = (await _get(path)).text
+        assert label in html and "person email" not in html.lower(), path
+
+
 async def test_board_numbers_match_data():
     html = (await _get("/benchmark/work-email")).text
     assert "55.7" in html and "$0.0086" in html and "1,331" in html

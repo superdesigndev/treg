@@ -25,6 +25,9 @@ BOARDS = {
     "company-enrich": "companies.enrich",
 }
 
+# Public test titles that differ from the published data, including past rounds.
+_TEST_TITLES = {"personal-email": "Personal Email"}
+
 
 @dataclass(frozen=True)
 class Row:
@@ -55,6 +58,10 @@ class Board:
     cases: int | None
     rows: tuple[Row, ...]
 
+    @property
+    def name_in_sentence(self) -> str:
+        return _TEST_TITLES.get(self.slug, self.name.lower())
+
 
 @dataclass(frozen=True)
 class Badge:
@@ -73,6 +80,7 @@ def version() -> str:
     """Changes when the data or the badge drawing changes, so this site's own pages never show a
     badge from the browser cache that an older round or design drew."""
     h = hashlib.sha256(DATA.read_bytes())
+    h.update(json.dumps(_TEST_TITLES, sort_keys=True).encode())
     h.update((Path(__file__).parent / "benchmark_badges.py").read_bytes())
     return h.hexdigest()[:10]
 
@@ -129,7 +137,8 @@ def _all() -> dict[str, list[Board]]:
     out: dict[str, list[Board]] = {}
     for slug, cap in BOARDS.items():
         j = by_cap[cap]
-        out[slug] = [Board(slug=slug, cap=cap, name=j["name"], desc=j["desc"], win=j.get("win", ""),
+        title = _TEST_TITLES.get(slug, j["name"])
+        out[slug] = [Board(slug=slug, cap=cap, name=title, desc=j["desc"], win=j.get("win", ""),
                            cost_label=j.get("costLabel", "Cost per right answer"), input_label=b["label"],
                            input_slug=slugify(b["label"]), segment=b.get("segment") or "", cases=b.get("cases"),
                            rows=_ranked([_row(r) for r in b["rows"]]))
@@ -221,7 +230,8 @@ def _past() -> tuple[Badge, ...]:
         if slug is None:
             continue
         row = _row(p["row"])
-        b = Board(slug=slug, cap=p["cap"], name=p["test"], desc="", win="", cost_label="", input_label=p["label"],
+        title = _TEST_TITLES.get(slug, p["test"])
+        b = Board(slug=slug, cap=p["cap"], name=title, desc="", win="", cost_label="", input_label=p["label"],
                   input_slug=slugify(p["label"]), segment="", cases=p.get("cases"), rows=(row,))
         pos = (p["ahead"] + 1, p["field"])
         head = _rank_headline(row, *pos)
