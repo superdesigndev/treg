@@ -121,9 +121,13 @@ So:
 A caller may name the published order it wants: the route variant `pro` or `flash`, written
 after the endpoint id (`/call/treg.people.email.find:pro`, the MCP `call` tool's `endpoint_id` the
 same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-Route: pro`
-(`/catalog/call/` takes only the header). `flash` is the default order's name
-(`call_variant.DEFAULT_ROUTE`): a call that asks for no variant runs it, and `:flash` names it
-explicitly, so a caller keeps it if the default later changes. `max` was `pro`'s old name: as a
+(`/catalog/call/` takes only the header). `pro` is the default (`call_variant.DEFAULT_ROUTE`): a
+paid call that names no variant runs it, as if it sent `X-Treg-Route: pro` (`route._default_route`).
+`flash` names the rules without a variant (`call_variant.BASE_ROUTE`): `:flash` runs them, and so
+does a free call (`:free`, `X-Treg-Route: free`), which names no variant and does not get the
+default's, since its check could not run there. A call that names no variant and sends
+`X-Treg-Route-Prefer` runs its own order and gets no Pro check either, so it is billed for none
+it did not ask for. `max` was `pro`'s old name: as a
 suffix or header it is refused like any unknown variant. The `/call/` middleware and the MCP
 tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
 "Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
@@ -144,31 +148,38 @@ publishes with `variant` set, in the same set and version as the default rules.
   `X-Treg-Route-Upgrade`. A rejected replacement leaves the first answer in place.
 - A phone name check treats a ten-digit US national number and its +1 spelling as the same
   number throughout the walk. A live line check still requires an explicit country code.
-- The answer of every routed call carries `X-Treg-Route-Variant`: the asked variant when its rule
-  ordered the call, else the default order's name, `flash` (no variant asked, no rule of the asked
-  variant matched, or `X-Treg-Route-Prefer` replaced it). A routed call that fails after its plan was
+- The answer of every routed call carries `X-Treg-Route-Variant`: the variant whose rule ordered
+  the call (asked, or the default's), else `flash`, the rules without a variant (a free call, no
+  rule of the variant matched, or `X-Treg-Route-Prefer` replaced it). A routed call that fails after its plan was
   made (`route_failed`, `route_caller_fault`, a refusal of the plan) carries it too, as does the MCP
-  receipt's `route_variant`; one refused before routing does not. The parent's event records `route_variant` (asked) and, when its rules did not order
-  the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
+  receipt's `route_variant`; one refused before routing does not. The parent's event records `route_variant` (asked, or the default's, then
+  with `route_variant_default: true`) and, when its rules did not order the call,
+  `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
 
-- The catalog offers every route variant but `call_variant.DEFAULT_ROUTE` (today `:pro`) on a
-  routed endpoint whose capability has a published rule of that variant (`route_rules.offered`;
-  without one, `:<variant>` falls back to the rules a call with no suffix reads):
+- Where the capability has a published rule of the default variant (`route_rules.default_text`),
+  `GET /catalog/endpoints/<id>` adds `endpoint.route_default` (`variant`, `note`) and a hint that a
+  call with no suffix runs Pro, the MCP `catalog_get` that hint, and `treg catalog get` a
+  `call_note` line under `call`.
+- The catalog offers every route variant but `call_variant.DEFAULT_ROUTE` (today `:flash`) on a
+  routed endpoint whose capability has a published rule of that variant or of the default
+  (`route_rules.offered`; with neither, both run the rules without a variant):
   `GET /catalog/endpoints/<id>` adds `endpoint.route_variants.<variant>` with its `call_template`,
   a `note` and a hint, the MCP `catalog_get` the hint (naming the receipt's
   `route_variant`), and `treg catalog get` a verbatim `call_<variant>` line with
-  `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default). The
-  Pro `note` (`route_rules.offer_text`, `call_variant.route_note`) is one line: what the
+  `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default).
+- Every note and hint is written from the capability's published `pro` rules
+  (`route_rules.offer_text`), since what they add is what tells the variants apart. The Flash note
+  says it is the same lookup tuned for price, without the check (or with cheaper providers first),
+  and when to use it. The Pro `note` (`call_variant.route_note`) is one line: what the
   capability's users ask for (`_PRO_GETS`: "a verified work email (only addresses the check calls
   valid)", "the person's own number") for the input types its pro rules cover whole ("on the inputs
   its rules cover" when a rule is narrower), and when to use it. "Verified" only when every pro rule
   drops what the check rejects (`strict`, `name`); `verify: true` checks and still returns an
   invalid answer, so it reads as "most likely to be right". The hints add `route_details`: the check
   those rules run (from `verify` and `max_hops`, with what happens when it cannot run) or the
-  provider order, that other inputs run the default route unchecked, billing, and what a call with
-  no suffix runs. The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
-  offer to `:flash`; it does not by itself make a call with no suffix run the `pro` rules. The
-  `call_template` itself stays the default call. Off, unread or disabled rules offer nothing.
+  provider order, that other inputs run Flash unchecked, and billing. An offered variant's hint
+  also says what a call with no suffix runs. The `call_template` itself stays the default call.
+  Off, unread or disabled rules offer and describe nothing.
 
 ## Free only
 

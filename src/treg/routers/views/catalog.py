@@ -33,7 +33,8 @@ ROUTE_VIEW_VARIANTS = ("pro", "flash")
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
     ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access"),
-    ("call", "call_pro", "call_pro_note", "call_flash", "call_flash_note", "requires", "filters", "options"),
+    ("call", "call_note", "call_pro", "call_pro_note", "call_flash", "call_flash_note", "requires", "filters",
+     "options"),
     ("response", "response_notes", "not_found_when"),
     ("params_note", "params_shared", "params", "param_examples"),
     ("price_table", "async"),
@@ -392,10 +393,10 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
 
 
 def route_calls_view(e: dict) -> dict:
-    """Each route variant the catalog offers beside the default call, as `call_<variant>` written
+    """What the default call runs (`call_note`), and each route variant the catalog offers beside it, as `call_<variant>` written
     verbatim like `call`, with the server's one-line note as `call_<variant>_note`: the server knows
     which variant is its default, a CLI of another version does not."""
-    out = {}
+    out = {"call_note": (e.get("route_default") or {}).get("note")}   # what `call` runs, where it says
     for variant, offer in (e.get("route_variants") or {}).items():
         if variant in ROUTE_VIEW_VARIANTS and (template := (offer or {}).get("call_template")):
             out[f"call_{variant}"] = template.replace(" --method POST", "", 1)

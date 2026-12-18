@@ -260,8 +260,8 @@ shadowed by a same-named team tool.
   keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
   recent-call lists. In a session with `X-Treg-End-User` it reads only that end user's calls
   ([end-user connections](end-user-connections.md)).
-- For team `call` on `treg.people.email.find` in the default order (no variant, `:flash` or
-  `X-Treg-Route: flash`), `TREG_MCP_EMAIL_DEADLINE_RATE`
+- For team `call` on `treg.people.email.find` in the default order (no variant, `:pro` or
+  `X-Treg-Route: pro`; not `:flash` or a free call), `TREG_MCP_EMAIL_DEADLINE_RATE`
   defaults to zero. It assigns treatment and then control like projection, with an independent
   caller hash. Only treatment limits each async wait to the time left in the routed parent's
   `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by default). Earlier attempts count toward it.

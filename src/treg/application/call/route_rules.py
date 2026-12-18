@@ -208,9 +208,9 @@ def _covered_inputs(rules) -> list:
 
 
 def offer_text(capability: str, variant: str) -> tuple[str, str]:
-    """What a catalog entry says `:<variant>` gets on `capability` (note, details), from its
-    published rules."""
-    rules = variant_rules(capability, variant)
+    """What a catalog entry says `variant` gets on `capability` (note, details), from the published
+    `pro` rules: what they add is what tells the two variants apart."""
+    rules = variant_rules(capability, "pro")
     facts = {"verifies": [r.verify for r in rules], "hops": [r.max_hops for r in rules],
              "inputs": _covered_inputs(rules)}
     return (call_variant.route_note(variant, capability, **facts),
@@ -219,10 +219,20 @@ def offer_text(capability: str, variant: str) -> tuple[str, str]:
 
 def offered(capability: str) -> tuple[str, ...]:
     """The route variants a catalog entry for `capability` offers beside its default call: those of
-    `call_variant.offered_routes()` with a published rule of their own. A call with no suffix reads
-    the rules without a variant, and `:<variant>` falls back to them, so only a rule of that variant
-    makes it run differently (`route.resolve_rules`)."""
-    return tuple(v for v in call_variant.offered_routes() if has_variant(capability, v))
+    `call_variant.offered_routes()` that run differently from it. A call with no suffix reads the
+    default variant's rules and `:<variant>` its own, each falling back to the rules without a
+    variant (`route.resolve_rules`), so they differ where either has a rule of its own."""
+    default_reads_own = (call_variant.DEFAULT_ROUTE != call_variant.BASE_ROUTE
+                         and has_variant(capability, call_variant.DEFAULT_ROUTE))
+    return tuple(v for v in call_variant.offered_routes() if has_variant(capability, v) or default_reads_own)
+
+
+def default_text(capability: str) -> tuple[str, str] | None:
+    """What a catalog entry says a call with no suffix runs on `capability` (note, details), where
+    the default variant has published rules of its own; None where it runs the base rules."""
+    if call_variant.DEFAULT_ROUTE == call_variant.BASE_ROUTE or not has_variant(capability, call_variant.DEFAULT_ROUTE):
+        return None
+    return offer_text(capability, call_variant.DEFAULT_ROUTE)
 
 
 def decide(capability: str, segment: dict, variant: str | None = None) -> Decision | None:
