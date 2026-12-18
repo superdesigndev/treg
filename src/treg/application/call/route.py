@@ -2738,7 +2738,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                                        execute_child, upstream_client, len(checks) + 1, person,
                                                        own_key=cand.tier == "credential")
             spent += check_cost
-        if better is not None and options.verify_strict and _rejected(check, checks[key]):
+        if better is not None and options.verify_strict and _rejected(check, checks[key], options.verify_accept):
             # The first answer passed its check and stands.
             better, upgrade = None, {**upgrade, "upgraded": False, "reason": "check_rejected", "verification": checks[key]}
         if better is not None:
@@ -2932,7 +2932,7 @@ def _check_key(check, output: dict) -> str:
     return call_events.normalize(check.field, value) or str(value or "").strip().lower()
 
 
-def _rejected(check, verdict: dict, accept_only: bool = False) -> bool:
+def _rejected(check, verdict: dict, accept_only: bool) -> bool:
     """Whether a completed check makes the hit a miss. A check that could not run or is still
     pending never does. Under a variant rule's strict (`accept_only`) only an `accept` word passes."""
     if not verdict["checked"] or verdict.get("pending"):

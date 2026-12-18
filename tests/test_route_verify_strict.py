@@ -316,20 +316,36 @@ def test_a_later_check_is_a_routed_child_everywhere_a_ref_is_read():
     assert not idempotency._speaks_for("x", "x:v2:r0")
 
 
-@pytest.mark.parametrize(("second", "returned"), [("invalid", "first@gmail.com"), ("valid", "second@gmail.com")])
-async def test_an_upgraded_address_is_checked_too(clients: AsyncClient, verifiers_on, monkeypatch, second, returned):
+@pytest.mark.parametrize(("suffix", "headers", "second", "upgraded", "verdict"), [
+    ("", STRICT, BAD, False, "valid"),
+    ("", STRICT, GOOD, True, "valid"),
+    (":max", {}, GOOD, True, "valid"),
+    (":max", {}, _bb("risky", is_accept_all=True), False, "valid"),
+    (":max", {}, _bb("risky"), False, "valid"),
+    (":max", {}, _bb("unknown"), False, "valid"),
+    (":max", STRICT, _bb("risky"), True, "risky"),
+])
+async def test_an_upgraded_address_is_checked_too(clients: AsyncClient, verifiers_on, monkeypatch, published,
+                                                 suffix, headers, second, upgraded, verdict):
+    if suffix:
+        await published(envelope(version=2, rules=[{
+            "id": "personal", "capability": "people.email.find.personal", "match": {"input_type": "linkedin_url"},
+            "variant": "max", "order": ["limadata"], "verify": "strict"}]))
     monkeypatch.setenv("TREG_PLATFORM_KEY_LIMADATA", "PLATFORM-LIMADATA-KEY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "limadata,bounceban")
     get_settings.cache_clear()
-    inner = _relay({"bounceban": [GOOD, BAD if second == "invalid" else GOOD],
+    inner = _relay({"bounceban": [GOOD, second],
                     "tomba": [(200, {"emails": ["first@gmail.com"]}), (200, {"emails": ["second@gmail.com"]})]}, [])
 
     async def relay(request, upstream_url, *a, **kw):
         return await inner(request, upstream_url if "bounceban" in upstream_url else "tomba", *a, **kw)
     monkeypatch.setattr(call_service, "relay", relay)
-    r = await clients.post("/call/treg.people.email.find.personal", json={"linkedin_url": "https://www.linkedin.com/in/x-y"},
-                           headers={**STRICT, "X-Treg-Route-Upgrade": "email"})
+    r = await clients.post(f"/call/treg.people.email.find.personal{suffix}", json={"linkedin_url": "https://www.linkedin.com/in/x-y"},
+                           headers={**headers, "X-Treg-Route-Upgrade": "email"})
     assert r.status_code == 200, r.text
     meta = r.json()["_treg"]
-    assert r.json()["output"]["email"] == returned and meta["verification"]["verdict"] == "valid"
-    assert meta["upgrade"]["upgraded"] is (second == "valid")
+    assert r.json()["output"]["email"] == ("second@gmail.com" if upgraded else "first@gmail.com")
+    assert meta["verification"]["verdict"] == verdict
+    assert meta["upgrade"]["upgraded"] is upgraded
+    if not upgraded:
+        assert meta["upgrade"]["reason"] == "check_rejected"

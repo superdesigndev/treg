@@ -137,7 +137,8 @@ publishes with `variant` set, in the same set and version as the default rules.
   hit only on a word in the contract's `check.accept` where it lists one (an email: `valid`), so a
   completed `catch_all`, `risky` or `unknown` is a miss there too and the walk goes on, within the
   header's bounds; no passing hit is a miss. A check that could not run or is still pending keeps
-  the hit, as under the header.
+  the hit, as under the header. The same verdict rule applies to a replacement found by
+  `X-Treg-Route-Upgrade`. A rejected replacement leaves the first answer in place.
 - A phone name check treats a ten-digit US national number and its +1 spelling as the same
   number throughout the walk. A live line check still requires an explicit country code.
 - The answer carries `X-Treg-Route-Variant`: the asked variant when its rule ordered the call, else
