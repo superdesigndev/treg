@@ -4045,14 +4045,9 @@ BRANDDEV = OAuthProvider(
             "profile with logos, colors, fonts, socials and industry codes.",
     base_url="https://api.context.dev/v1",
     docs_url="https://docs.context.dev",
-    # There is NO free account/usage route on this API (every /v1/account, /v1/usage, /v1/key
-    # guess answers 403 "does not exist"). The probe is therefore the Coresignal pattern: call
-    # the data route with NO parameters. On the Context.dev host:
-    #   valid key   -> 400 {"error_code":"INPUT_VALIDATION_ERROR", ... credits_consumed: 0}
-    #   bogus key   -> 401 {"error_code":"NOT_FOUND","message":"API key not found …"}
-    # so 400 must count as "key accepted" and only 401/403 as a rejection. The probe is FREE.
-    probe_path="/brand/retrieve",
-    probe_reject_statuses=(401, 403),
+    # Usage is free and needs logs:read. A scoped key can still serve data calls.
+    probe_path="/org/usage",
+    probe_deferred_statuses=(403, 429),
 )
 
 

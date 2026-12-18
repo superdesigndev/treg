@@ -1314,3 +1314,58 @@ async def test_forager_balance_reads_the_free_current_user():
             lambda _: httpx.Response(200, json={"accounts": []}))) as client:
         with pytest.raises(ValueError, match="no credit balance"):
             await collectors._forager(client, "test-key")
+
+
+async def test_context_usage_uses_org_balance_and_concurrency(monkeypatch):
+    def probe(request):
+        assert request.url.path == "/v1/org/usage"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"credits_remaining": 0, "plan": {"concurrent_requests": 10}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "branddev", client, "test-key")
+    assert row["value"] == 0 and row["unit"] == "credits" and row["concurrency"] == 10
+
+
+async def test_context_usage_restricted_key_reads_only_a_free_validation_response(monkeypatch):
+    paths = []
+
+    def probe(request):
+        paths.append(request.url.path)
+        if request.url.path == "/v1/org/usage":
+            return httpx.Response(403)
+        assert not request.url.query
+        return httpx.Response(400, json={"error_code": "INPUT_VALIDATION_ERROR",
+                                         "key_metadata": {"credits_consumed": 0, "credits_remaining": 42}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "branddev", client, "test-key")
+    assert paths == ["/v1/org/usage", "/v1/brand/retrieve"]
+    assert row["value"] == 42 and "concurrency" not in row
+
+
+@pytest.mark.parametrize("status,value", [(401, 12), (429, 12), (500, 12), (200, -1), (200, True), (200, None)])
+async def test_context_bad_usage_does_not_trigger_a_second_request(monkeypatch, status, value):
+    paths = []
+
+    def probe(request):
+        paths.append(request.url.path)
+        return httpx.Response(status, json={"credits_remaining": value})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "branddev", client, "test-key")
+    assert paths == ["/v1/org/usage"]
+    assert row["value"] is None
+
+
+@pytest.mark.parametrize("data", [
+    {"error_code": "INPUT_VALIDATION_ERROR", "key_metadata": {"credits_consumed": 1, "credits_remaining": 5}},
+    {"error_code": "INVALID_KEY", "key_metadata": {"credits_consumed": 0, "credits_remaining": 5}},
+    {"key_metadata": None},
+])
+async def test_context_usage_ignores_unexpected_fallback_responses(monkeypatch, data):
+    def probe(request):
+        return httpx.Response(403) if request.url.path.endswith("/usage") else httpx.Response(400, json=data)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        _refused(await _balance(monkeypatch, "branddev", client, "test-key"))
