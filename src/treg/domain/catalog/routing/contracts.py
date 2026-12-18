@@ -32,7 +32,8 @@ class Check:
     The check wins over the finder's own `verified`: a completed verdict other than `valid` on a
     `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said.
     `reject` lists the verdict words that make a hit a miss under `X-Treg-Route-Verify: strict`;
-    empty = the strict form is refused.
+    empty = the strict form is refused. `accept` lists the only words a hit passes on when a route
+    variant's rule asks for strict: any other completed verdict is a miss there too.
     `name_from` is the routed endpoint that finds the person's `full_name` when the check compares
     the hit with it and the caller sent none; empty = the check needs no name."""
     endpoint: str
@@ -43,6 +44,7 @@ class Check:
     skip_advice: str = ""
     disagree_advice: str = ""
     reject: tuple[str, ...] = ()
+    accept: tuple[str, ...] = ()
     name_from: str = ""
 
 
@@ -726,11 +728,17 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
     reject = raw.get("reject") or []
     if not isinstance(reject, list) or not all(isinstance(w, str) and w for w in reject):
         raise ValueError(f"contract {cap}: check `reject` is a list of verdict words")
+    accept = raw.get("accept") or []
+    if not isinstance(accept, list) or not all(isinstance(w, str) and w for w in accept):
+        raise ValueError(f"contract {cap}: check `accept` is a list of verdict words")
+    if set(accept) & set(reject):
+        raise ValueError(f"contract {cap}: check `accept` and `reject` share a word")
     return Check(endpoint=str(raw["endpoint"]), field=str(raw["field"]),
                  prefer=tuple(str(p).lower() for p in raw.get("prefer") or ()),
                  when=str(raw.get("when") or ""), skip_reason=str(raw.get("skip_reason") or ""),
                  skip_advice=str(raw.get("skip_advice") or ""),
                  disagree_advice=str(raw.get("disagree_advice") or ""), reject=tuple(reject),
+                 accept=tuple(accept),
                  name_from=str(raw.get("name_from") or ""))
 
 

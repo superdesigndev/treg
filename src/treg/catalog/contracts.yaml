@@ -56,6 +56,7 @@ contracts:
       field: email
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
+      accept: [valid]     # a route variant's `verify: strict`: only a deliverable address ends the walk
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
     # `X-Treg-Route-Confirm`: a hit counts only once a second provider returns the same address.
     # Finders that guess from the same name patterns can still agree on a wrong one.
@@ -88,6 +89,7 @@ contracts:
       field: email
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
+      accept: [valid]     # a route variant's `verify: strict`: only a deliverable address ends the walk
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
     # Descovo rarely hits and its miss takes 3 to 9 s. Airscale's miss takes up to 28 s. LeadOcean and
     # LeadMagic answer cheaply but wrongly more often than the finders ahead of them; only a route
@@ -191,8 +193,9 @@ contracts:
     check: {endpoint: hlrlookup.people.phone.verify, field: phone, when: "e164_digits(phone) != null", skip_reason: not_international, reject: [dead],
             skip_advice: "This number has no country code, so it was not checked: a live lookup would read its first digits as a country code. Add the country code (+ and the digits), or call hlrlookup.people.phone.verify with input_format set to the ISO3 country code (for example USA)."}
     # `X-Treg-Route-Verify: name`: is this person's name on record for the number. A match is not proof of ownership: TrestleIQ says yes for
-    # anyone on a shared plan and for a first-name match, and which one it was is not in our answers. +1 numbers only.
-    check_name: {endpoint: trestleiq.people.contact.verify, field: phone, when: "starts_with(e164_digits(phone), '1')",
+    # anyone on a shared plan and for a first-name match, and which one it was is not in our answers. +1 numbers only;
+    # a bare 10-digit number that fits the US plan is read as +1 whatever country the provider reported, which is often the employer's.
+    check_name: {endpoint: trestleiq.people.contact.verify, field: phone, when: "starts_with(e164_digits(with_country_code(phone, 'US')), '1')",
                   skip_reason: not_us_number, reject: [mismatch], name_from: treg.people.enrich,
                   skip_advice: "The name on this number was not checked: the check covers only +1 numbers (US and Canada). With their LinkedIn profile, call millionphones.people.contact.verify with social_url and phone_number."}
     # LeadOcean returned the most wrong-person numbers in a 110-person benchmark; asked first on price, it answers before more accurate providers.
