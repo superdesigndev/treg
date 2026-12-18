@@ -2410,6 +2410,7 @@ async def _enforce_platform_async_ownership(
     """Authorize shared-key task/result utilities through the caller org's durable submission.
     Returns (the owning submission when this is its poll, the key slot of the row that authorized
     the call; empty when nothing had to, the call that started the job this reads, when known)."""
+    cat = catalog_store.load()
     required = _required_resource(ep, query, body)
     resource_slot: tuple[str | None, ...] = ()  # (the owning row's key slot,) when it exists
     source = None
@@ -2423,7 +2424,7 @@ async def _enforce_platform_async_ownership(
             AsyncResourceRecord.org_id == caller.org_id,
             *pinned_tag_predicates(AsyncResourceRecord.tags, caller.membership.pinned_tags),
             AsyncResourceRecord.provider == ep["provider"],
-            AsyncResourceRecord.resource_kind == required.get("kind"),
+            AsyncResourceRecord.resource_kind.in_(cat.kinds_recorded_as(str(required.get("kind") or ""))),
             AsyncResourceRecord.resource_id == value,
         ))).first()
         if found is not None:
@@ -2444,7 +2445,7 @@ async def _enforce_platform_async_ownership(
     for row in candidates:
         for kind, current_param in refs:
             endpoint_id, frozen_param = _descriptor_ref(row.descriptor or {}, kind)
-            if endpoint_id != ep["id"] or frozen_param != current_param:
+            if cat.id_of(endpoint_id) != ep["id"] or frozen_param != current_param:
                 continue
             if kind == "poll" and row.task_id == value:
                 return row.call_id, (row.key_slot, *resource_slot), row.call_id
@@ -2482,7 +2483,8 @@ async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_i
         return
     named = [("resource", {"name": required["param"], "in": required.get("in")})] if required else []
     value = _one_resource_value(ep, query, refs + named, body)
-    kinds = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
+    current = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
+    kinds = {recorded for kind in current for recorded in catalog_store.load().kinds_recorded_as(kind)}
     found = (await db.execute(select(EndUserJob.id).where(
         EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
         EndUserJob.provider == ep["provider"],
