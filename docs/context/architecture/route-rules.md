@@ -138,6 +138,8 @@ publishes with `variant` set, in the same set and version as the default rules.
   completed `catch_all`, `risky` or `unknown` is a miss there too and the walk goes on, within the
   header's bounds; no passing hit is a miss. A check that could not run or is still pending keeps
   the hit, as under the header.
+- A phone name check treats a ten-digit US national number and its +1 spelling as the same
+  number throughout the walk. A live line check still requires an explicit country code.
 - The answer carries `X-Treg-Route-Variant`: the asked variant when its rule ordered the call, else
   `default`. The parent's event records `route_variant` (asked) and, when its rules did not order
   the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.

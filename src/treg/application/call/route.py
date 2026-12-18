@@ -2927,6 +2927,8 @@ def _unchecked(reason: str) -> dict:
 def _check_key(check, output: dict) -> str:
     """One spelling per checked value, so two ways of writing a number are one check."""
     value = output.get(check.field)
+    if check.name_from and check.field == "phone":
+        value = P.with_country_code(value, "US")
     return call_events.normalize(check.field, value) or str(value or "").strip().lower()
 
 

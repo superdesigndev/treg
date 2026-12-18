@@ -98,6 +98,17 @@ async def test_no_number_of_this_person_is_a_miss(clients: AsyncClient, name_on,
     assert d["_treg"]["verification"]["verdict"] == "mismatch"
 
 
+@pytest.mark.parametrize("ceiling", ["0.08", "1"])
+async def test_a_rejected_national_number_stays_rejected_with_its_country_code(clients, name_on, monkeypatch, ceiling):
+    r, seen = await _ask(clients, monkeypatch, {
+        "quickenrich": [_quickenrich("(415) 555-0142", "FR")], "tomba": [_tomba("+14155550142")],
+        "trestle": [_trestle(False), (503, {})]},
+        **{"X-Treg-Route-Exclude": "dropleads", "X-Treg-Route-Max-Cost": ceiling})
+    assert r.json()["_treg"]["outcome"] == "miss" and r.json()["output"]["phone"] is None
+    assert r.json()["_treg"]["verification"]["verdict"] == "mismatch"
+    assert seen == ["quickenrich", "trestle", "tomba"]
+
+
 async def test_a_missing_name_is_looked_up_once(clients: AsyncClient, name_on, monkeypatch):
     r, seen = await _ask(clients, monkeypatch, {
         "quickenrich": [_quickenrich("4155550142", "US")], "tomba": [_tomba("+14155550199")],

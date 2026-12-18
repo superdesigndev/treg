@@ -298,7 +298,8 @@ async def test_a_running_checks_hold_is_not_spent_on_the_next_provider(clients: 
 async def test_one_number_written_two_ways_is_checked_once(clients: AsyncClient, phone_on, monkeypatch):
     check = catalog_store.load().contracts["people.phone.find"].check
     assert call_route._check_key(check, {"phone": "+1 (415) 555-0142"}) == call_route._check_key(check, {"phone": "+14155550142"})
-    assert call_route._check_key(check, {"phone": "(415) 555-0142"}), "a national number still has a key"
+    national = call_route._check_key(check, {"phone": "(415) 555-0142"})
+    assert national and national != call_route._check_key(check, {"phone": "+14155550142"}), "HLR needs the country code"
 
 
 async def test_at_most_three_addresses_are_checked(clients: AsyncClient, verifiers_on, monkeypatch):
