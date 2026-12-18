@@ -556,11 +556,15 @@ async def test_a_routed_parent_event_carries_its_rows_duration(
     from treg.infra.db import session_maker
     from treg.models import CallRecord
 
-    # A provider request takes 1 s and closing the holds 100 s. Each reading of the clock also adds
-    # 1 ms, so two measurements of one call could not agree.
+    # A provider request takes 1 s, receiving the caller's body 10 s and closing the holds 100 s.
+    # Each reading of the clock also adds 1 ms, so two measurements of one call could not agree.
     ticks, spent, seen = itertools.count(), [0], []
     monkeypatch.setattr(call_service, "_now_ms", lambda: spent[0] + next(ticks))
     relay, close = _relay_by_provider({"*": answers}, seen), call_route.close_deferred
+
+    async def slow_body():
+        spent[0] += 10_000
+        yield json.dumps({"domain": "sample.example", **body}).encode()
 
     async def slow_relay(*args, **kwargs):
         spent[0] += 1_000
@@ -572,18 +576,20 @@ async def test_a_routed_parent_event_carries_its_rows_duration(
 
     monkeypatch.setattr(call_service, "relay", slow_relay)
     monkeypatch.setattr(call_route, "close_deferred", slow_close)
-    r = await clients.post(f"/call/{ROUTED}", json={"domain": "sample.example", **body},
-                           headers={"X-Treg-Route-Prefer": "tomba", "X-Treg-Route-Waterfall": "0"})
+    r = await clients.post(f"/call/{ROUTED}", content=slow_body(),
+                           headers={"Content-Type": "application/json", "X-Treg-Route-Prefer": "tomba",
+                                    "X-Treg-Route-Waterfall": "0"})
     assert r.status_code == status, r.text
     ref = r.headers["x-treg-call-id"]
     [parent] = [e for e in await _flushed(events_on) if e["call_ref"] == ref]
     await audit.drain()
     async with session_maker() as db:
         row = (await db.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
-    assert spent[0] == 1_000 * len(seen) + 100_000
+    assert spent[0] == 10_000 + 1_000 * len(seen) + 100_000
     assert parent["duration_ms"] == row.duration_ms
-    # An answer's time stops before its holds settle; a failure's after they are released.
-    expected = 1_000 * len(seen) + (100_000 if includes_close else 0)
+    # The body, not read before without an idempotency key, counts. An answer's time stops before
+    # its holds settle; a failure's after they are released.
+    expected = 10_000 + 1_000 * len(seen) + (100_000 if includes_close else 0)
     assert expected < row.duration_ms < expected + 1_000
     assert "upstream_ms" not in parent
 

@@ -67,9 +67,10 @@ not keyed), carried so a sample can be traced to its stored body.
 | `asynctasks._finish_terminal`, and the worker's timed-out / retired-account releases | `async_terminal` | answer from the terminal poll body |
 
 A routed parent's `duration_ms` is the one reading its `callrecord` row gets, where it has a row (a
-sponsored call emits the event and writes no parent row). It starts after authentication and the
-idempotency lookup, so it includes reading the body and the suppression check, and covers every
-child, check and wait. An answer's ends when the answer is assembled, before the children's holds
+sponsored call emits the event and writes no parent row). It starts on entering the routed branch,
+after authentication and the idempotency lookup, and covers that branch's suppression check, every
+child, check and wait, and reading the body unless it was read before: a call with an
+`Idempotency-Key` has its body read for the lookup, and that time is not counted. An answer's ends when the answer is assembled, before the children's holds
 settle; a failure's ends after the holds are released, and the failure may be a refusal made before
 any provider was asked. So compare latency only within one outcome. It is absent on a 202, whose
 ticket says nothing about time to an answer. `upstream_ms` is never set on a parent. An idempotent
