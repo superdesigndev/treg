@@ -196,13 +196,29 @@ async def test_other_surfaces_and_variants_are_not_enrolled(clients, monkeypatch
     monkeypatch.setattr(mcp, "_email_deadline_arm", lambda _: pytest.fail("ineligible call bucketed"))
     seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
     async with paired_mcp_session() as client:
-        for endpoint, tool, path in ((FIND + ":free", "call", "/mcp/"), (FIND + ":max", "call", "/mcp/"),
+        for endpoint, tool, path in ((FIND + ":free", "call", "/mcp/"), (FIND + ":pro", "call", "/mcp/"),
                                      ("treg.people.phone.find", "call", "/mcp/"), (FIND, "call_media", "/mcp/"),
                                      (FIND, "catalog_call_write", "/mcp/v2/")):
             out = await _call_tool(client, tool, {"endpoint_id": endpoint, "body": BODY},
                                    clients.headers["X-Treg-Token"], path=path)
             assert out["status"] == 200, out
     assert len(seen) == 5 and await posthog_events(EVENT) == []
+
+
+async def test_every_way_of_asking_for_the_default_order_is_enrolled_and_pro_is_not(clients, monkeypatch):
+    monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
+    bucketed = []
+    monkeypatch.setattr(mcp, "_email_deadline_arm", lambda token: bucketed.append(token) or "off")
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
+    async with paired_mcp_session() as client:
+        for endpoint, headers, enrolled in ((FIND, {}, True), (FIND + ":flash", {}, True),
+                                            (FIND, {"X-Treg-Route": "flash"}, True),
+                                            (FIND, {"X-Treg-Route": "pro"}, False)):
+            before = len(bucketed)
+            out = await _call_tool(client, "call", {"endpoint_id": endpoint, "body": BODY, "headers": headers},
+                                   clients.headers["X-Treg-Token"], path="/mcp/")
+            assert out["status"] == 200, out
+            assert (len(bucketed) > before) is enrolled, (endpoint, headers)
 
 
 async def test_http_keeps_the_full_wait(clients, providers, clock, posthog_events, monkeypatch):

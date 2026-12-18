@@ -1045,7 +1045,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   must fill every required core field from its example. A failing adapter is not a candidate; the
   endpoint stays callable via `/call/`.
 - **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
-  verified children, never hand-written. When any child bills an answer treg judges a miss, the row
+  verified children, never hand-written. A contract with `single_provider: true` gets one from a
+  single child: callers hold a stable id and row shape, and a second provider joins behind them. When any child bills an answer treg judges a miss, the row
   discloses billed misses and quotes no single price: a $0 floor read as free to an agent that then paid for
   hundreds of billed misses.
 
@@ -1134,7 +1135,7 @@ Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
 
 | Header | Asks for |
 |---|---|
-| `X-Treg-Route: max` (or `<id>:max`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
+| `X-Treg-Route: pro` or `flash` (or `<id>:pro`, `<id>:flash`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
 | `X-Treg-Route: free` (or `<id>:free`, unless a sponsor's pool opens it) | only children priced at $0, and nothing charged ([route-rules.md](route-rules.md), "Free only") |
 | `X-Treg-Route-Prefer` / `-Exclude` | providers first / providers left out |
 | `X-Treg-Route-Max-Cost` | a ceiling on the whole call; each child gets what is left |

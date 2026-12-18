@@ -34,7 +34,7 @@ from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
 )
 from .signup_cookies import (
-    REFERRAL_COOKIE, _client_country, _remember_partner_code, _take_affiliate_click, _take_partner_code,
+    REFERRAL_COOKIE, _client_country, _forget_promo, _take_promo, _remember_partner_code, _take_affiliate_click, _take_partner_code,
 )
 
 app = APIRouter()
@@ -1286,6 +1286,7 @@ async def oauth_authorize_approve(
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
             affiliate_cookie=_take_affiliate_click(request),
             ref_code=_take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
     except auth_use_cases.OAuthServerError as exc:
         return _oauth_server_failure(exc, redirect_uri, state)
@@ -1296,7 +1297,9 @@ async def oauth_authorize_approve(
     if state:
         q["state"] = state
     sep = "&" if "?" in redirect_uri else "?"
-    return RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    resp = RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    _forget_promo(resp)
+    return resp
 
 
 _refresh_grant = auth_use_cases._refresh_grant

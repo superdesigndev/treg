@@ -1156,7 +1156,7 @@ class TeamCallOut(CallOut, total=False):
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
-    route_variant: str | None       # the order that ran for `<id>:max` (`default`: a fallback)
+    route_variant: str | None       # the order that ran: `pro`, or `flash` (the default order)
     projection: dict[str, Any] | None
 
 
@@ -2658,6 +2658,8 @@ def _routed_line(ep: dict, on_page: set[str]) -> str:
     out (the job's other vendors are `more_providers`)."""
     children = ep.get("routed_children") or []
     unseen = sum(child not in on_page for child in children)
+    if len(children) == 1:
+        return f"served by {children[0]}, the job's one provider today"
     return f"treg picks among {len(children)} providers" + (
         f" — {unseen} of them not shown here; catalog_get('{ep['id']}') ranks them all" if unseen else " below")
 
@@ -3937,8 +3939,12 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         refused("invalid_url", team_slug=slug)
         raise
     deadline_arm = "off"
+    # The experiment covers calls that run the default order, however they name it: no variant,
+    # `:flash`, or `X-Treg-Route: flash`.
+    route_sent = {str(v).strip().lower() for k, v in (headers or {}).items() if k.lower() == call_variant.ROUTE_HEADER}
+    runs_default = asked_variant in (None, call_variant.DEFAULT_ROUTE) and route_sent <= {"", call_variant.DEFAULT_ROUTE}
     if (surface is _TEAM_SURFACE and ep is not None and ep["id"] == _EMAIL_DEADLINE_ENDPOINT
-            and asked_variant is None):
+            and runs_default):
         deadline_arm = _email_deadline_arm(token)
     budget_s = get_settings().mcp_email_deadline_s if deadline_arm == "treatment" else None
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request(method, url, **kw),
@@ -4193,7 +4199,7 @@ def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply, surface: _SurfacePol
     if r.headers.get("X-Treg-Idempotent-Replay") == "true":
         out["replayed"] = True
     if surface is _TEAM_SURFACE and (route_variant := r.headers.get("X-Treg-Route-Variant")):
-        # `:max` is off `endpoint_id` by now; this says which order ran (`default`: a fallback).
+        # `:pro` is off `endpoint_id` by now; this says which order ran (`flash`: the default order).
         # Team surface only: the directory surface's receipt schema stays as it was.
         out["route_variant"] = route_variant
     if r.status_code >= 400:

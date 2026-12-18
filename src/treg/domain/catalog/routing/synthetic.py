@@ -51,10 +51,11 @@ def _best_variant(contract: Contract, kids: list[dict], adapters: dict[str, Adap
 
 
 def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str, Adapter], cost_view) -> dict | None:
-    """One row per capability with ≥ 2 verified-adapter children. Price = the children's range."""
+    """One row per capability with ≥ 2 verified-adapter children (one, when the contract says
+    `single_provider`). Price = the children's range."""
     kids = [e for e in children if adapters.get(e["id"]) and adapters[e["id"]].verified
             and adapters[e["id"]].route and not e.get("status")]
-    if len(kids) < 2:
+    if len(kids) < (1 if contract.single_provider else 2):
         return None
     usd = {e["id"]: (cost_view(e.get("cost"), e["provider"]) or {}).get("usd") for e in kids}
     prices = sorted(p for p in usd.values() if p is not None)
@@ -88,7 +89,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
         "kind": ROUTED_KIND,
         "method": "POST",
         "path": f"/{cap}",
-        "name": f"routed: best of {len(kids)} providers",
+        "name": f"routed: best of {len(kids)} providers" if len(kids) > 1 else "routed: one provider",
         "summary": contract.summary,
         "input": {"bodyType": "json", "body": body,
                   "note": ("Response: {output, raw, _treg}; X-Treg-Served-By identifies the provider. "

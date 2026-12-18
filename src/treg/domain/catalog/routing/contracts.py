@@ -32,7 +32,8 @@ class Check:
     The check wins over the finder's own `verified`: a completed verdict other than `valid` on a
     `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said.
     `reject` lists the verdict words that make a hit a miss under `X-Treg-Route-Verify: strict`;
-    empty = the strict form is refused.
+    empty = the strict form is refused. `accept` lists the only words a hit passes on when a route
+    variant's rule asks for strict: any other completed verdict is a miss there too.
     `name_from` is the routed endpoint that finds the person's `full_name` when the check compares
     the hit with it and the caller sent none; empty = the check needs no name."""
     endpoint: str
@@ -43,6 +44,7 @@ class Check:
     skip_advice: str = ""
     disagree_advice: str = ""
     reject: tuple[str, ...] = ()
+    accept: tuple[str, ...] = ()
     name_from: str = ""
 
 
@@ -84,6 +86,9 @@ class Contract:
     # `treg.<capability>` row is ever generated from it, however many children verify. Used where
     # the "children" are one provider's price tiers, which are not a choice treg should make.
     routed: bool = True
+    # True = one verified provider is enough for a routed row (two otherwise): callers get a stable
+    # id and row shape now, and a second provider joins later without a change on their side.
+    single_provider: bool = False
     # Identity keys that SCOPE the answer rather than describe it: an adapter with no place for one
     # the caller sent answers about someone else entirely (a title-only search asked for the CEO of
     # one company returns CEOs of any company), so the router drops it instead of ranking it down.
@@ -427,7 +432,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
-    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
+    "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
@@ -551,7 +556,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
-            routed=bool(c.get("routed", True)),
+            routed=bool(c.get("routed", True)), single_provider=bool(c.get("single_provider", False)),
             scoping=tuple(str(k) for k in scoping),
             carried_by=_parse_carried_by(cap, c.get("carried_by"), types, scoping),
             prefer=tuple(str(p).lower() for p in c.get("prefer") or ()),
@@ -723,11 +728,17 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
     reject = raw.get("reject") or []
     if not isinstance(reject, list) or not all(isinstance(w, str) and w for w in reject):
         raise ValueError(f"contract {cap}: check `reject` is a list of verdict words")
+    accept = raw.get("accept") or []
+    if not isinstance(accept, list) or not all(isinstance(w, str) and w for w in accept):
+        raise ValueError(f"contract {cap}: check `accept` is a list of verdict words")
+    if set(accept) & set(reject):
+        raise ValueError(f"contract {cap}: check `accept` and `reject` share a word")
     return Check(endpoint=str(raw["endpoint"]), field=str(raw["field"]),
                  prefer=tuple(str(p).lower() for p in raw.get("prefer") or ()),
                  when=str(raw.get("when") or ""), skip_reason=str(raw.get("skip_reason") or ""),
                  skip_advice=str(raw.get("skip_advice") or ""),
                  disagree_advice=str(raw.get("disagree_advice") or ""), reject=tuple(reject),
+                 accept=tuple(accept),
                  name_from=str(raw.get("name_from") or ""))
 
 

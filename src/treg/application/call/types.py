@@ -179,6 +179,9 @@ class CallFailure(Exception):
         self.rule = rule
         self.log_kind = log_kind
         self.sponsor_reason = sponsor_reason
+        # Response headers the refusal carries besides its own (`X-Treg-Route-Variant` of a
+        # routed call that failed after its plan was made).
+        self.headers: dict[str, str] = {}
 
 
 class IntakeFailed(CallFailure):
@@ -527,6 +530,8 @@ class CallContext:
     # A routed parent's outcome for its call event (route.py `_summarize`): identity, output,
     # served_by, tried_count, hit, verdict, check_verdict. Never read by money or relay.
     route_summary: dict | None = None
+    # A routed call's `X-Treg-Route-Variant` once its plan is made, for a failure past that point.
+    route_variant_ran: str | None = None
     routed_async_wait_started: float | None = None
     routed_attempts: int = 0
     routed_async_polls: int = 0

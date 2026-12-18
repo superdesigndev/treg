@@ -18,7 +18,7 @@ from ..client_identity import _norm_client
 
 RawHeaders = Iterable[tuple[bytes, bytes]]
 _ROUTE_PREFIX = "x-treg-route-"
-_ROUTE_VARIANT = "x-treg-route"   # `call_variant.ROUTE_HEADER`: the route variant, `:max` on the path
+_ROUTE_VARIANT = "x-treg-route"   # `call_variant.ROUTE_HEADER`: the route variant, `:pro` or `:flash` on the path
 
 
 def _first(pairs: list[tuple[str, str]], name: str) -> str | None:

@@ -64,6 +64,7 @@ from ...models import (
     LedgerEntry,
     MemberSpend,
     Org,
+    PromoCampaign,
     TagSpend,
     TagSpendDay,
 )
@@ -82,7 +83,7 @@ from . import tag_rollup
 # marketing spend keyed to a payment, never refundable, so it burns first too.
 # `earned`: a hub seller's credit - spent after the free kinds and
 # before purchased money, so a maker's own dollars are used last.
-_KIND_ORDER = {"promotional": 0, "referral": 0, "bonus": 0, "earned": 1, "purchased": 2}
+_KIND_ORDER = {"promotional": 0, "referral": 0, "bonus": 0, "campaign": 1, "earned": 2, "purchased": 3}
 
 
 class InsufficientBalance(Exception):
@@ -194,6 +195,7 @@ async def _add_balance(db: AsyncSession, org_id: int, delta_micro: int, *,
 async def grant(
     db: AsyncSession, org_id: int, *, amount_micro: int | None = None,
     kind: str = "promotional", meta: dict | None = None, once: bool = True,
+    campaign_id: int | None = None,
 ) -> CreditBlock | None:
     """Credit an org with a non-purchased block (the signup promo). Stages in the caller-owned
     transaction - the caller commits.
@@ -216,7 +218,8 @@ async def grant(
             )).first()
         if existing is not None:
             return None
-    block = CreditBlock(id=_id(), org_id=org_id, kind=kind, amount_micro=amount, remaining_micro=amount)
+    block = CreditBlock(id=_id(), org_id=org_id, kind=kind, amount_micro=amount, remaining_micro=amount,
+                        campaign_id=campaign_id)
     db.add(block)
     await _add_balance(db, org_id, amount)
     await _entry(db, org_id=org_id, kind="grant", amount_micro=amount, block_id=block.id,
@@ -508,13 +511,21 @@ def _queued_unbacked(org_id: int):
     return select(queued.c.outright + beyond_hold).scalar_subquery()
 
 
+def _pays_purchased_only():
+    """The blocks a purchased-only charge may draw: purchased credit, and campaign credit whose
+    campaign allows it right now (`PromoCampaign.video_allowed`, read live so switching it off also
+    stops credit already granted)."""
+    return or_(CreditBlock.kind == "purchased", (CreditBlock.kind == "campaign") & CreditBlock.campaign_id.in_(
+        select(PromoCampaign.id).where(PromoCampaign.video_allowed.is_(True))))
+
+
 async def _purchased_gate(db: AsyncSession, org_id: int, charged: int) -> None:
     # Locking the purchased blocks serializes purchased-only reserves of one org, in the same
     # primary-key order `_lock_blocks` uses, before the Org row (settle's order too).
     with money_stage(db, "purchased_gate"):
         purchased = sum((await db.execute(
             select(CreditBlock.remaining_micro).where(
-                CreditBlock.org_id == org_id, CreditBlock.kind == "purchased",
+                CreditBlock.org_id == org_id, _pays_purchased_only(),
                 CreditBlock.remaining_micro > 0)
             .order_by(CreditBlock.id).with_for_update())).scalars().all())
         held = (await db.execute(select(func.coalesce(func.sum(Hold.amount_micro), 0)).where(
@@ -849,9 +860,15 @@ async def _consume_blocks(
     if blocks is None:
         blocks = await _lock_blocks(db, {org_id})
     blocks.sort(key=lambda b: (_KIND_ORDER.get(b.kind, 99), b.created_at or _now(), b.id))
+    allowed: set[int] = set()
+    if purchased_only and any(b.kind == "campaign" for b in blocks):
+        allowed = set((await db.execute(select(PromoCampaign.id).where(
+            PromoCampaign.video_allowed.is_(True),
+            PromoCampaign.id.in_({b.campaign_id for b in blocks if b.campaign_id is not None})))).scalars())
     left, consumed = amount_micro, 0
     for block in blocks:
-        if purchased_only and block.kind != "purchased":
+        if purchased_only and not (block.kind == "purchased"
+                                   or (block.kind == "campaign" and block.campaign_id in allowed)):
             continue
         if left <= 0:
             break

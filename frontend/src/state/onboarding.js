@@ -28,6 +28,7 @@ async autoTeam(){ if(this.firstTeam.busy) return; this.firstTeam.busy=true; this
         // cross-device and modeled attribution; secondary in the account, so it never double counts.
         try{ if(typeof window.tregSignupConversion==='function') window.tregSignupConversion(o.org_id||o.org); }catch(e){}
         this.firstTeam.name=o.name;
+        this.welcome.campaignMicro=o.campaign_credit_micro||0;
         this.welcome.step=1; this.welcome.on=true; }  // the team exists: pick your agent → setup line → a first prompt
       catch(e){ this.firstTeam.err='Could not create your team: '+(e.detail||e.status)+'.'; }
       finally{ this.firstTeam.busy=false; } },

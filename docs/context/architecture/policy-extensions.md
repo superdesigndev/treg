@@ -311,7 +311,7 @@ with no colon or `%3` takes the paid path with no other work.
 
 - **Where a variant is.** Only the endpoint-id form takes one: a single path segment, with no `/`
   or `%2F`. `:`, `%3A` and `%3a` all separate it, and the variant itself is matched exactly against
-  `call_variant.VARIANTS` (`free`, and the route variant `max`), so `:FREE` or
+  `call_variant.VARIANTS` (`free`, and the route variants `pro` and `flash`), so `:FREE` or
   `%3A%66ree` is refused rather than served. An
   edge rule that matches `:free` and `%3Afree` on a normalized URL therefore sees every sponsored
   call. A colon in a vendor path (`models/x:generateContent`) or a URL is the upstream's and is never
@@ -324,7 +324,7 @@ with no colon or `%3` takes the paid path with no other work.
   call is counted, and it works on a deployment with no sponsor. It is an ordinary recorded call. A routed
   endpoint with both kinds of children is forwarded and asks both; those priced at $0 are served keyless
   or on treg's key, and neither asked of the sponsor nor counted.
-- **Route variants stay.** `:max` is not forwarded: the middleware passes the
+- **Route variants stay.** `:pro` and `:flash` are not forwarded: the middleware passes the
   request on to the paid route as `/call/<endpoint_id>` with `X-Treg-Route: <variant>`, the header a
   caller may also send itself ([route-rules](route-rules.md), "Route variants"). A request that also
   sends a different `X-Treg-Route` is the 400 `route_variant_conflict`. The MCP `call` tool does the

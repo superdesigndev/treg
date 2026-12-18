@@ -104,6 +104,8 @@ related:
   - architecture/proxy-model.md
   - architecture/data-model.md
   - architecture/ads-conversions.md
+  - src/treg/application/promo_campaigns.py
+  - tests/test_promo_campaigns.py
 ---
 
 # Money
@@ -957,7 +959,7 @@ letting a reserve spend a refund that a queued overrun already owes, or refusing
 fold was counted in both. A charge queued after the read is one the reserve was ahead of.
 
 **Block consumption order** follows `_KIND_ORDER`: the free kinds (promotional, referral, bonus)
-first, then `earned`, then purchased, oldest first within a kind. Promo
+first, then `campaign`, then `earned`, then purchased, oldest first within a kind. Promo
 credit is marketing spend and never refundable; purchased credit is a refundable, disputable
 liability, so spending promo first keeps the refundable pool small.
 
@@ -971,7 +973,9 @@ rest cannot cover the charge; the call is refused with 402 `free_credit_excludes
 upstream request and with nothing held. The flag is stored on the hold, so every settle path (the
 call, the async worker, a batch close) draws only purchased blocks in `_consume_blocks`; an overrun
 past them is a recorded `block_shortfall_micro`, never taken from free credit. A $0 call passes the
-gate.
+gate. One exception counts as purchased here: a `campaign` block whose promo campaign has
+`video_allowed` set, read when the credit is spent, not when it was granted ([promo
+campaigns](#promo-campaigns)).
 
 **Margin is applied inside the module** (`with_margin`) at reserve and settle, and the rate in force
 is recorded on every entry, so a rate change cannot rewrite what a call cost.
@@ -1297,6 +1301,40 @@ loses eligibility in the same UPDATE. The claim row has no FK and outlives the u
 deletion does not free an inbox. This stops one mailbox verifying many accounts, not someone holding
 many real mailboxes. Revision `0071` seeds the table from every verified, no-longer-eligible user and
 is a rollback floor: dropping it would reopen a gift to every alias of an already-gifted inbox.
+
+## Promo campaigns
+
+A promo link `/?promo=<code>` (`application/promo_campaigns.py`, `PromoCampaign`) changes what the
+signup claim above pays; it never changes who may claim. The landing page parks the code in the
+`treg_promo` cookie (30 days, last link wins) and, for a signed-out visitor while the campaign still
+has a spot, shows a bar offering the amount to new accounts and a badge under the sign-in dialog's
+subtitle. A plain `/` visit with the cookie still parked shows the same offer without renewing the
+cookie. Every team-creation door passes the cookie to `signup.create_org` and then drops it, so a
+later account on that browser needs the link again. `create_org` reports a campaign grant as
+`campaign_credit_micro` in its reply, which the first-run welcome shows. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
+take_campaign_spot` runs one conditional UPDATE that adds 1 to `claimed` while the campaign is
+`active`, `claimed < cap` and `ends_at` has not passed, returning the amount. A spot pays that amount
+as one block of kind `campaign` carrying `campaign_id`, in place of `promo_grant_micro`, with
+`source=campaign` in the grant meta; no spot pays the ordinary gift. The spot, the claim and the grant
+commit together, so a refused, deferred or failed claim takes no spot, and concurrent signups never
+take more than `cap`. A team made before its owner's inbox is proven is funded later by
+`grant_signup_promo_on_proof`, which has no cookie and pays the ordinary gift.
+
+`campaign` credit is free credit and never counts as a payment: every "has this team paid" check
+(referral qualification, call admission, lifecycle email, the partner offer) still reads
+`kind == "purchased"`, and the lifecycle email's free-credit check counts it as free credit. Its
+campaign's `video_allowed` is the one difference: it is read live by the purchased-only gate and
+draw, so switching it off also stops credit already granted from paying for a purchased-only
+platform. It burns after the other free kinds, so ordinary calls spend credit that can never pay for
+video before the credit that may. `CreditBlock.campaign_id` has no foreign key; the gate reads the
+campaign's switch live through it. A deployment whose signup gift is zero still pays campaigns: the
+claim runs when the gift is above zero or the code names a campaign with a spot left.
+
+Staff create, change and list campaigns through `/admin/promo-campaigns` (superadmin). Amount, cap,
+end date, `video_allowed`, `active` and the note can change at any time; `claimed` cannot be set. A
+new amount applies to spots taken from then on; granted blocks keep theirs. One campaign may give at
+most `MAX_CAMPAIGN_AMOUNT_MICRO`. The listing counts the teams still holding a campaign block and their
+unspent credit; a deleted team's block goes with it, so that count can be below `claimed`.
 
 ## Deferred asynchronous settlement
 
