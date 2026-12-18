@@ -158,6 +158,7 @@ endpoints:
       checked: '2026-10-21'
       confidence: verified
       note: 'Company Base costs $0.10 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404.'
+    miss: {status: 404, means: 'No company matched; a miss is free.'}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.companies.enrich.json
