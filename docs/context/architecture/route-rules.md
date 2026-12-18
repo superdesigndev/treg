@@ -152,11 +152,12 @@ publishes with `variant` set, in the same set and version as the default rules.
   the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
 
 - The catalog offers every route variant but `call_variant.DEFAULT_ROUTE` (today `:pro`) on a
-  routed endpoint whose capability has a published rule of that variant or of the default one
-  (`route_rules.offered`): `GET /catalog/endpoints/<id>` adds `endpoint.route_variants.<variant>`
-  with its `call_template` and a hint, the MCP `catalog_get` the hint (naming the receipt's
+  routed endpoint whose capability has a published rule of that variant (`route_rules.offered`;
+  without one, `:<variant>` falls back to the rules a call with no suffix reads):
+  `GET /catalog/endpoints/<id>` adds `endpoint.route_variants.<variant>` with its `call_template`,
+  a `note` and a hint, the MCP `catalog_get` the hint (naming the receipt's
   `route_variant`), and `treg catalog get` a verbatim `call_<variant>` line with
-  `call_<variant>_note`. The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
+  `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default). The texts name the default from `DEFAULT_ROUTE`, so changing it flips the
   offer to `:flash`; it does not by itself make a call with no suffix run the `pro` rules. The
   `call_template` itself stays the default call. Off, unread or disabled rules offer nothing.
 

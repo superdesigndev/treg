@@ -8,7 +8,6 @@ import shlex
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
-from ... import call_variant
 from . import prices as price_arms
 from . import toon
 
@@ -28,6 +27,8 @@ EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
                    "Used up: call it without :free.")
 
+# The route variants `catalog get` prints as `call_<variant>` (and VERBATIM_KEYS in toon.py).
+ROUTE_VIEW_VARIANTS = ("pro", "flash")
 # `catalog get <id>` in the order an agent acts on it, one paragraph each.
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
@@ -390,12 +391,13 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
 
 def route_calls_view(e: dict) -> dict:
     """Each route variant the catalog offers beside the default call, as `call_<variant>` written
-    verbatim like `call`, with a one-line `call_<variant>_note`."""
+    verbatim like `call`, with the server's one-line note as `call_<variant>_note`: the server knows
+    which variant is its default, a CLI of another version does not."""
     out = {}
     for variant, offer in (e.get("route_variants") or {}).items():
-        if variant in call_variant.NAMES and (template := (offer or {}).get("call_template")):
+        if variant in ROUTE_VIEW_VARIANTS and (template := (offer or {}).get("call_template")):
             out[f"call_{variant}"] = template.replace(" --method POST", "", 1)
-            out[f"call_{variant}_note"] = call_variant.route_note(variant)
+            out[f"call_{variant}_note"] = offer.get("note")
     return out
 
 

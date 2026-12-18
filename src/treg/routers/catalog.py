@@ -1075,7 +1075,8 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     offered = (route_rules_app.offered(ep["capability"])
                if ep.get("kind") == "routed" and ep.get("capability") else ())
     if offered:
-        view["route_variants"] = {v: {"call_template": catalog_store.call_template(ep, v)} for v in offered}
+        view["route_variants"] = {v: {"call_template": catalog_store.call_template(ep, v),
+                                      "note": call_variant.route_note(v)} for v in offered}
         hints.extend(call_variant.route_hint(endpoint_id, v) for v in offered)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),

@@ -190,10 +190,10 @@ def has_variant(capability: str, variant: str) -> bool:
 
 def offered(capability: str) -> tuple[str, ...]:
     """The route variants a catalog entry for `capability` offers beside its default call: those of
-    `call_variant.offered_routes()` that some published rule makes differ from it, a rule of that
-    variant or of the default one."""
-    return tuple(v for v in call_variant.offered_routes()
-                 if has_variant(capability, v) or has_variant(capability, call_variant.DEFAULT_ROUTE))
+    `call_variant.offered_routes()` with a published rule of their own. A call with no suffix reads
+    the rules without a variant, and `:<variant>` falls back to them, so only a rule of that variant
+    makes it run differently (`route.resolve_rules`)."""
+    return tuple(v for v in call_variant.offered_routes() if has_variant(capability, v))
 
 
 def decide(capability: str, segment: dict, variant: str | None = None) -> Decision | None:
