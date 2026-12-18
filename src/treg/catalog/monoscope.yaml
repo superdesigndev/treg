@@ -1,0 +1,312 @@
+# Every row reads the caller's own Monoscope project: the API key selects the project, so treg
+# never serves these on its own key. The usual flow: monoscope.fields.list and
+# monoscope.facets.list for field names and values, then monoscope.events.search with KQL, then
+# monoscope.event.detail on one row. Issues and incidents say what is broken; their ids open
+# monoscope.issue.detail.
+#
+# The by-id test_requests use ids from the vendor's own project; on another project they answer 404.
+provider: monoscope
+source:
+  docs: https://monoscopehq.com/docs/api-reference/getting-started/introduction/
+  openapi: https://api.monoscope.tech/api/v1/openapi.json
+  curated: 2026-12-13
+pricing_url: https://monoscopehq.com/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://monoscopehq.com/pricing/', checked: '2026-12-13', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected project's Monoscope plan; plans meter ingested events, not API calls"}
+
+proposed_capabilities:
+  monoscope.events.search: "Search your logs and spans with a query"
+  monoscope.event.detail: "Get one log or span record in full"
+  monoscope.fields.list: "List the fields you can query on your logs and spans"
+  monoscope.facets.list: "Get the most common values of your log and span fields"
+  monoscope.metrics.query: "Query your metrics as a time series or a single number"
+  monoscope.metrics.list: "List the metrics your services report"
+  monoscope.issues.list: "List your grouped errors, API changes and alerts"
+  monoscope.issue.detail: "Get one issue with its stack trace and history"
+  monoscope.incidents.list: "List recent incidents of an issue or alert firing"
+  monoscope.monitors.list: "List your alert monitors and their current state"
+  monoscope.log_patterns.list: "List your log lines grouped by template"
+  monoscope.endpoints.list: "List the API endpoints seen in your traffic"
+  monoscope.dashboards.list: "List your dashboards"
+  monoscope.dashboard.data: "Get the values a dashboard's widgets show"
+
+endpoints:
+  - id: monoscope.account.identity
+    added: '2026-12-13'
+    kind: utility
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Your Monoscope project: id, title, plan"
+    summary: "Get the Monoscope project this key reads, with project id, title, plan, time zone and host URL"
+    test_request: {queryParams: {}}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-me/
+
+  - id: monoscope.monoscope.events.search
+    added: '2026-12-13'
+    capability: monoscope.events.search
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /events
+    name: "Search your Monoscope logs and spans with KQL"
+    summary: "Search your logs and spans with a KQL query over a time window, newest first, returning column names, rows, a hasMore flag and span trees"
+    note: "Each row is a list of values in the order of `cols`; `colIdxMap` maps a column name to its index. A KQL syntax error answers 400 with `error.code` and a message."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "KQL filter or pipeline; omit for the newest events. monoscope.fields.list gives field names", example: 'level == "ERROR" and resource.service.name == "checkout-api"'}
+        since: {type: string, required: false, default: "1h", note: "relative window ending now: a number plus s, m, h or d; wins over from/to", example: "15m"}
+        from: {type: string, required: false, note: "start of an absolute window, ISO-8601 UTC; used with `to` when `since` is not set", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "end of an absolute window, ISO-8601 UTC", example: "2026-12-01T06:00:00Z"}
+        source: {type: string, required: false, enum: [spans, metrics], default: "spans", note: "spans covers logs and spans", example: "spans"}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 100, note: "rows to return; ignored when the KQL has its own take or limit", example: 1}
+        with_children: {type: boolean, required: false, default: false, note: "true adds each matched span's descendant spans", example: false}
+        include_attributes: {type: boolean, required: false, default: false, note: "true adds each row's full attributes map", example: false}
+        environment: {type: string, required: false, note: "only this deployment environment", example: "production"}
+        service: {type: string, required: false, note: "only this service (resource.service.name)", example: "checkout-api"}
+    test_request:
+      queryParams: {since: "15m", limit: 1}
+    miss: {when: {path: response.logsData, op: empty}}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-events/
+
+  - id: monoscope.monoscope.event.detail
+    added: '2026-12-13'
+    capability: monoscope.event.detail
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /events/{event_id}/time/{timestamp}
+    name: "One Monoscope log or span by id and timestamp"
+    summary: "Get one log or span record in full: body, attributes, resource, severity, and trace and span ids"
+    input:
+      pathParams:
+        event_id: {type: string, required: true, note: "the `id` column of a monoscope.events.search row", example: "68ce6484-5b73-5528-8a62-66ba85846e52"}
+        timestamp: {type: string, required: true, note: "the same row's `timestamp` column, exactly as returned (ISO-8601 UTC with microseconds)", example: "2026-12-13T12:06:35.734964Z"}
+    test_request:
+      pathParams: {event_id: "68ce6484-5b73-5528-8a62-66ba85846e52", timestamp: "2026-12-13T12:06:35.734964Z"}
+    miss: {status: [404], means: "no record with this id at this timestamp in the project, or it is past the plan's retention"}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-events-event-id-time-timestamp/
+
+  - id: monoscope.monoscope.fields.list
+    added: '2026-12-13'
+    capability: monoscope.fields.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /schema
+    name: "Queryable fields on your Monoscope logs and spans"
+    summary: "List every queryable field path on your logs and spans, with its type and description"
+    test_request: {queryParams: {}}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/getschema/
+
+  - id: monoscope.monoscope.facets.list
+    added: '2026-12-13'
+    capability: monoscope.facets.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /facets
+    name: "Top values of your Monoscope log and span fields"
+    summary: "Get the most frequent values of faceted log and span fields, such as services, levels and status codes, with counts, over a time window"
+    input:
+      queryParams:
+        field: {type: string, required: false, note: "one field as a dotted path. Without it every faceted field comes back, over 1 MB on a busy project", example: "level"}
+        since: {type: string, required: false, default: "24h", note: "relative window ending now; wins over from/to", example: "1h"}
+        from: {type: string, required: false, note: "start of an absolute window, ISO-8601 UTC", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "end of an absolute window, ISO-8601 UTC", example: "2026-12-01T06:00:00Z"}
+    test_request:
+      queryParams: {since: "1h", field: "level"}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-facets/
+
+  - id: monoscope.monoscope.metrics.query
+    added: '2026-12-13'
+    capability: monoscope.metrics.query
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /metrics
+    name: "Query your Monoscope metrics with KQL"
+    summary: "Run a KQL query over your OpenTelemetry metrics or spans and get chart-ready rows, a single number, or a table, with stats"
+    note: "A KQL syntax error answers 200 with the message in `error`."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "KQL over the metrics source; rate(value) or increase(value) for counters, last(value) for gauges. monoscope.metrics.list gives metric names", example: 'metrics | where metric_name == "http.server.requests" | summarize rate(value) by bin_auto(timestamp)'}
+        data_type: {type: string, required: false, enum: [metric, json, float, text], default: "metric", note: "metric for time series in `dataset`, float for one number in `data_float`, json or text for tables", example: "float"}
+        since: {type: string, required: false, default: "1h", note: "relative window ending now; wins over from/to", example: "1h"}
+        from: {type: string, required: false, note: "start of an absolute window, ISO-8601 UTC", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "end of an absolute window, ISO-8601 UTC", example: "2026-12-01T06:00:00Z"}
+        source: {type: string, required: false, enum: [metrics, spans], note: "the source when the query names none", example: "metrics"}
+        environment: {type: string, required: false, note: "only this deployment environment", example: "production"}
+        service: {type: string, required: false, note: "only this service (resource.service.name)", example: "checkout-api"}
+    test_request:
+      queryParams: {query: "metrics | summarize count()", data_type: "float", since: "1h"}
+    error: {when: {path: response.error, op: present}}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/querymetrics/
+
+  - id: monoscope.monoscope.metrics.list
+    added: '2026-12-13'
+    capability: monoscope.metrics.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /metrics/catalog
+    name: "Metrics your services report to Monoscope"
+    summary: "List the metrics your project reports, with name, type, unit, description, labels and when each was last seen"
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "substring of the metric name", example: "http.server"}
+        service: {type: string, required: false, note: "only metrics from this service (resource.service.name)", example: "checkout-api"}
+        limit: {type: integer, required: false, min: 1, default: 20, example: 20}
+        offset: {type: integer, required: false, min: 0, default: 0, note: "add `limit` to it while `hasMore` is true", example: 0}
+        active: {type: boolean, required: false, default: true, note: "false lists metrics that stopped reporting", example: true}
+    test_request:
+      queryParams: {limit: 1}
+    miss: {when: {path: response.metrics, op: empty}}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-metrics-catalog/
+
+  - id: monoscope.monoscope.issues.list
+    added: '2026-12-13'
+    capability: monoscope.issues.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /issues
+    name: "Your Monoscope issues: errors, API changes, alerts"
+    summary: "List your issues (grouped runtime exceptions, API changes, log patterns and query alerts) with type, severity, service, affected requests and state, most recently seen first"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [open, acknowledged, archived, all], default: "open", example: "open"}
+        type: {type: string, required: false, note: "one issue type, such as runtime_exception, api_change or query_alert", example: "runtime_exception"}
+        service: {type: string, required: false, note: "only this service (resource.service.name)", example: "checkout-api"}
+        page: {type: integer, required: false, min: 0, default: 0, note: "0-based", example: 0}
+        per_page: {type: integer, required: false, min: 1, max: 200, default: 50, example: 1}
+    test_request:
+      queryParams: {per_page: 1}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-issues/
+
+  - id: monoscope.monoscope.issue.detail
+    added: '2026-12-13'
+    capability: monoscope.issue.detail
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /issues/{issue_id}
+    name: "One Monoscope issue with stack trace and history"
+    summary: "Get one issue in full: error message and type, stack trace, first and last seen, occurrence count, recommended action and activity history"
+    input:
+      pathParams:
+        issue_id: {type: string, required: true, note: "the `id` of a monoscope.issues.list item", example: "4e1638ec-617a-47a2-98bd-618c8a985145"}
+    test_request:
+      pathParams: {issue_id: "4e1638ec-617a-47a2-98bd-618c8a985145"}
+    miss: {status: [404], means: "no issue with this id in the project"}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-issues-issue-id/
+
+  - id: monoscope.monoscope.incidents.list
+    added: '2026-12-13'
+    capability: monoscope.incidents.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /incidents
+    name: "Recent Monoscope incidents: active, recovered, resolved"
+    summary: "List recent incidents, each an episode of an issue or alert firing, with phase, issue id, start, last event and close times, newest first"
+    input:
+      queryParams:
+        phase: {type: string, required: false, enum: [active, recovered, resolved], note: "omit for all", example: "active"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 1}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-incidents/
+
+  - id: monoscope.monoscope.monitors.list
+    added: '2026-12-13'
+    capability: monoscope.monitors.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /monitors
+    name: "Your Monoscope alert monitors and their state"
+    summary: "List your alert monitors with KQL query, thresholds, schedule, alert settings and current status, value and last trigger time"
+    note: "Not paginated: every monitor comes back in one answer."
+    test_request: {queryParams: {}}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/listmonitors/
+
+  - id: monoscope.monoscope.log_patterns.list
+    added: '2026-12-13'
+    capability: monoscope.log_patterns.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /log_patterns
+    name: "Your Monoscope log patterns with counts"
+    summary: "List your log lines grouped by template, with service, level, state, occurrence count, first and last seen, and whether the pattern is an error"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 0, default: 0, note: "0-based", example: 0}
+        per_page: {type: integer, required: false, min: 1, max: 200, default: 50, example: 1}
+    test_request:
+      queryParams: {per_page: 1}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-log-patterns/
+
+  - id: monoscope.monoscope.endpoints.list
+    added: '2026-12-13'
+    capability: monoscope.endpoints.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /endpoints
+    name: "API endpoints Monoscope found in your traffic"
+    summary: "List the API endpoints seen in your traffic, with method, host, URL path, service and environment, incoming or outgoing"
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "substring of the endpoint path or host", example: "/users"}
+        outgoing: {type: boolean, required: false, default: false, note: "true lists calls your services make to other APIs", example: false}
+        page: {type: integer, required: false, min: 0, default: 0, note: "0-based", example: 0}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+    test_request:
+      queryParams: {per_page: 1}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-endpoints/
+
+  - id: monoscope.monoscope.dashboards.list
+    added: '2026-12-13'
+    capability: monoscope.dashboards.list
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /dashboards
+    name: "Your Monoscope dashboards"
+    summary: "List your dashboards with id, title, tags, teams, starred flag and timestamps"
+    input:
+      queryParams:
+        sort: {type: string, required: false, enum: [title, created_at, updated_at], default: "updated_at", example: "title"}
+        team_id: {type: string, required: false, note: "only dashboards of this team, by team UUID", example: "5f7ea0dc-f5da-482a-b484-e2ca675c2605"}
+    test_request: {queryParams: {}}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-dashboards/
+
+  - id: monoscope.monoscope.dashboard.data
+    added: '2026-12-13'
+    capability: monoscope.dashboard.data
+    platform: monoscope
+    scope: own_account
+    method: GET
+    path: /dashboards/{dashboard_id}/data
+    name: "Values a Monoscope dashboard shows, by dashboard id"
+    summary: "Run a dashboard's widget queries and get each widget's title, query, value, headers, rows and stats for a time window"
+    note: "A widget whose query fails carries its message in that widget's `error`; the other widgets still answer."
+    input:
+      pathParams:
+        dashboard_id: {type: string, required: true, note: "the `id` of a monoscope.dashboards.list item", example: "cc183da9-1f1c-4fe1-bc35-a202272ccba5"}
+      queryParams:
+        tab: {type: string, required: false, note: "tab slug for dashboards with tabs; default the first tab", example: "overview"}
+        widget: {type: string, required: false, note: "one widget, by id or slugified title; omit for all", example: "errors-by-service"}
+        since: {type: string, required: false, default: "1h", note: "relative window ending now; wins over from/to", example: "15m"}
+        from: {type: string, required: false, note: "start of an absolute window, ISO-8601 UTC", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "end of an absolute window, ISO-8601 UTC", example: "2026-12-01T06:00:00Z"}
+    test_request:
+      pathParams: {dashboard_id: "cc183da9-1f1c-4fe1-bc35-a202272ccba5"}
+      queryParams: {widget: "errors-by-service", since: "15m"}
+    miss: {status: [404], means: "no dashboard with this id in the project"}
+    docs_url: https://monoscopehq.com/docs/api-reference/endpoints/get-dashboards-dashboard-id-data/
