@@ -1,0 +1,1326 @@
+provider: piloterr
+source:
+  docs: https://www.piloterr.com/library
+  openapi: https://app.piloterr.com/openapi
+  curated: '2026-11-30'
+pricing_url: https://www.piloterr.com/pricing
+limits: 7 requests a second on Premium, 10 on Premium+, 15 on Startup; GET /v2/usage returns the key's credit balance and its limits.
+proposed_capabilities:
+  crunchbase.company.profile: One company on Crunchbase
+  zillow.property.detail: One Zillow home
+defaults:
+  expect:
+    path: response.error
+    op: absent
+  miss:
+    status:
+    - 404
+    when:
+      path: response.error
+      op: equals
+      value: Not Found
+    means: Nothing found for that query (an unknown id, URL, profile or page).
+  provenance:
+    source: docs
+    source_url: https://www.piloterr.com/pricing
+    checked: '2026-11-30'
+    confidence: documented
+endpoints:
+- id: piloterr.web.extract
+  capability: web.extract
+  platform: web
+  domain: extract
+  scope: any_account
+  method: GET
+  path: /v2/website/crawler
+  name: Fetch a web page's HTML
+  summary: Fetch a public web page over fast HTTP and return its HTML, without running JavaScript.
+  note: A page that builds its content in the browser comes back nearly empty; use piloterr.web.extract.render for it.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: https://example.com
+        note: Full URL, with http:// or https://.
+      allow_redirects:
+        type: boolean
+        required: false
+        default: true
+        example: true
+      return_page_source:
+        type: boolean
+        required: false
+        default: false
+        example: false
+        note: true returns the raw HTML source, unprocessed.
+  test_request:
+    queryParams:
+      query: https://example.com
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  added: '2026-11-09'
+  docs_url: https://www.piloterr.com/library/website-crawler
+- id: piloterr.web.extract.render
+  capability: web.extract
+  platform: web
+  domain: extract
+  scope: any_account
+  method: GET
+  path: /v2/website/rendering
+  name: Fetch a JavaScript page's rendered HTML
+  summary: Render a page in a headless browser and return its HTML after JavaScript has run.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: https://example.com
+        note: Full URL, with http:// or https://.
+      wait_in_seconds:
+        type: number
+        required: false
+        default: 0
+        example: 0
+        note: Seconds to wait after the page loads, for content that appears late.
+      wait_for:
+        type: string
+        required: false
+        example: '#content'
+        note: CSS selector to wait for before returning.
+      block_ads:
+        type: boolean
+        required: false
+        default: false
+        example: false
+      timeout:
+        type: number
+        required: false
+        default: 30
+        example: 30
+        note: Seconds to wait for the page; past it, what has rendered so far is returned.
+  test_request:
+    queryParams:
+      query: https://example.com
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/website-rendering
+- id: piloterr.web.screenshot
+  capability: web.screenshot
+  platform: web
+  domain: extract
+  scope: any_account
+  method: GET
+  path: /v2/website/screenshot
+  name: Capture a web page screenshot
+  summary: Capture a public web page as a PNG, JPEG or WebP image or a PDF, by viewport, full page or CSS selector.
+  note: The answer is the image or PDF itself, not JSON.
+  input:
+    queryParams:
+      url:
+        type: string
+        required: true
+        example: https://example.com
+        note: Full URL, with http:// or https://.
+      format:
+        type: string
+        required: false
+        enum:
+        - jpeg
+        - jpg
+        - pdf
+        - png
+        - webp
+        default: png
+        example: png
+      device:
+        type: string
+        required: false
+        enum:
+        - galaxy_fold4
+        - galaxy_s23
+        - galaxy_s23_ultra
+        - galaxy_s8
+        - huawei_mate_50_pro
+        - huawei_p60_pro
+        - ipad
+        - iphone_12
+        - iphone_13_mini
+        - iphone_13_pro_max
+        - iphone_14_pro
+        - iphone_14_pro_max
+        - iphone_x
+        - pixel_5
+        - pixel_6a
+        - pixel_7_pro
+        - redmi_note_11
+        - redmi_note_12_pro
+        example: iphone_14_pro
+        note: Device to emulate; it sets the viewport.
+      full_page:
+        type: boolean
+        required: false
+        default: false
+        example: false
+        note: true captures the whole page instead of the viewport.
+      full_page_scroll:
+        type: boolean
+        required: false
+        default: false
+        example: false
+        note: true scrolls first, so lazy-loaded content is in a full-page capture.
+      full_page_scroll_duration:
+        type: number
+        required: false
+        default: 400
+        example: 400
+        note: Milliseconds spent scrolling before a full-page capture.
+      viewport_width:
+        type: number
+        required: false
+        default: 1280
+        example: 1280
+        note: Pixels.
+      viewport_height:
+        type: number
+        required: false
+        default: 1024
+        example: 1024
+        note: Pixels.
+      scale_factor:
+        type: number
+        required: false
+        default: 1
+        example: 2
+        note: 2 doubles the pixel density for high-resolution images.
+      image_quality:
+        type: string
+        required: false
+        default: '80'
+        example: '80'
+        note: JPEG and WebP quality, 0 to 100.
+      selector:
+        type: string
+        required: false
+        example: main
+        note: CSS selector of one element to capture instead of the viewport.
+      cache:
+        type: boolean
+        required: false
+        default: false
+        example: false
+      cache_ttl:
+        type: number
+        required: false
+        default: 2592000
+        example: 2592000
+        note: Seconds a cached capture is kept when cache is true.
+      remove_selectors:
+        type: string
+        required: false
+        example: .popup,#ad-banner
+        note: Comma-separated CSS selectors to hide before the capture.
+      remove_cookie_banners:
+        type: boolean
+        required: false
+        default: false
+        example: true
+      remove_ads:
+        type: boolean
+        required: false
+        default: false
+        example: true
+      block_resources:
+        type: string
+        required: false
+        example: image,font
+        note: 'Comma-separated resource types to block: document, eventsource, fetch, font, image, manifest, media, other, script, stylesheet, texttrack, websocket, xhr.'
+      block_urls:
+        type: string
+        required: false
+        example: analytics,tracking
+        note: Comma-separated URL patterns to block.
+      delay:
+        type: number
+        required: false
+        default: 0
+        example: 0
+        note: Seconds to wait before the capture.
+      wait_until:
+        type: string
+        required: false
+        enum:
+        - domcontentloaded
+        - load
+        - networkidle0
+        - networkidle2
+        example: load
+        note: Page event to wait for before the capture.
+      wait_for_selector:
+        type: string
+        required: false
+        example: main
+        note: CSS selector to wait for before the capture.
+  test_request:
+    queryParams:
+      url: https://example.com
+      format: png
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/website-screenshot
+- id: piloterr.companies.tech_stack
+  capability: companies.tech_stack
+  platform: companies
+  domain: companies
+  scope: any_account
+  method: GET
+  path: /v2/website/technology
+  name: Detect a website's technology stack
+  summary: 'Detect the technologies a website runs: CMS, frameworks, analytics, CDN and hosting.'
+  note: A domain that does not resolve answers 500 {"error":"Internal Error"}, not a 404.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: https://example.com
+        note: Website URL or domain.
+      mode:
+        type: string
+        required: false
+        default: expert
+        example: expert
+        note: Level of detail of the detection.
+  test_request:
+    queryParams:
+      query: https://example.com
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/website-technology
+- id: piloterr.google.serp.organic
+  capability: google.serp.organic
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/google/search
+  name: Search Google
+  summary: Search Google and return organic results, knowledge graph and related searches as JSON.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: best electric cars
+        note: Supports Google search operators (site:, intitle:, quotes).
+      tbs:
+        type: string
+        required: false
+        example: qdr:w
+        note: Google's time and filter string; qdr:d, qdr:w, qdr:m and qdr:y keep the last day, week, month or year.
+      location:
+        type: string
+        required: false
+        example: New York, NY
+        note: City or region the search comes from.
+      uule:
+        type: string
+        required: false
+        note: Google-encoded location, for exact targeting instead of location.
+      google_domain:
+        type: string
+        required: false
+        default: google.com
+        example: google.com
+      gl:
+        type: string
+        required: false
+        default: us
+        example: us
+        note: Two-letter country code.
+      hl:
+        type: string
+        required: false
+        default: en
+        example: en
+        note: Language code, optionally with a region (en-gb).
+      cr:
+        type: string
+        required: false
+        example: countryUS
+        note: Countries to keep, as country{XX} joined with |.
+      lr:
+        type: string
+        required: false
+        example: lang_en
+        note: Languages to keep, as lang_{xx} joined with |.
+      page:
+        type: number
+        required: false
+        default: 1
+        example: 1
+      num:
+        type: number
+        required: false
+        default: 10
+        example: 10
+        note: Results a page; 10, 40 or 100.
+      safe:
+        type: string
+        required: false
+        example: active
+        note: active filters explicit results.
+  test_request:
+    queryParams:
+      query: best electric cars
+      gl: us
+      hl: en
+      num: 10
+  miss:
+    when:
+      path: response.organic_results
+      op: empty
+    means: Google has no organic result for that query.
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: A query with no organic result is billed at the same price.
+  bill:
+    miss: charged
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/google-search
+- id: piloterr.google.serp.ai_mode
+  added: '2026-11-30'
+  capability: google.serp.ai_mode
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/google/search/ai
+  name: Ask Google AI Mode
+  summary: Ask Google AI Mode a question and return its answer text blocks, cited references and shopping results as JSON.
+  note: Every query gets an answer, a nonsense one included. One call answered 500 {"error":"Internal Error"} after about 40 seconds; a retry answered.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: best espresso machine 2026
+        note: A natural-language question works best; search operators are accepted.
+      location:
+        type: string
+        required: false
+        example: New York, NY
+        note: City or region the search comes from.
+      uule:
+        type: string
+        required: false
+        note: Google-encoded location, for exact targeting instead of location.
+      google_domain:
+        type: string
+        required: false
+        default: google.com
+        example: google.com
+      gl:
+        type: string
+        required: false
+        default: us
+        example: us
+        note: Two-letter country code.
+      hl:
+        type: string
+        required: false
+        default: en
+        example: en
+        note: Language code, optionally with a region (en-gb).
+      cr:
+        type: string
+        required: false
+        example: countryUS
+        note: Countries to keep, as country{XX} joined with |.
+      lr:
+        type: string
+        required: false
+        example: lang_en
+        note: Languages to keep, as lang_{xx} joined with |.
+  test_request:
+    queryParams:
+      query: best espresso machine 2026
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/google-search-ai
+- id: piloterr.google.serp.maps
+  added: '2026-11-30'
+  capability: google.serp.maps
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/google/maps
+  name: Search Google Maps
+  summary: Search Google Maps for businesses and return name, address, phone, website, rating, review count and hours.
+  note: Put the place in the query (coffee shops in Austin TX); the route takes no separate location.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: coffee shops in Austin TX
+        note: Business name or keyword, with the place.
+  test_request:
+    queryParams:
+      query: coffee shops in Austin TX
+  miss:
+    when:
+    - path: response
+      op: present
+    - path: response
+      op: empty
+    means: Google Maps has no business for that query.
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: A query with no business is billed at the same price.
+  bill:
+    miss: charged
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/google-maps
+- id: piloterr.google.serp.shopping
+  added: '2026-11-30'
+  capability: google.serp.shopping
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/google/shopping
+  name: Search Google Shopping
+  summary: Search Google Shopping and return product listings with price, merchant, rating and product id.
+  note: A query with no product answers 500 {"error":"Internal Error"}, not an empty list.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: sony wh-1000xm5
+        note: Product name, brand or category.
+      page:
+        type: number
+        required: false
+        default: 1
+        example: 1
+        note: About 20 products a page.
+      location:
+        type: string
+        required: false
+        example: New York, NY
+        note: City or region the search comes from.
+      uule:
+        type: string
+        required: false
+        note: Google-encoded location, for exact targeting instead of location.
+      google_domain:
+        type: string
+        required: false
+        default: google.com
+        example: google.com
+      gl:
+        type: string
+        required: false
+        default: us
+        example: us
+        note: Two-letter country code.
+      hl:
+        type: string
+        required: false
+        default: en
+        example: en
+        note: Language code, optionally with a region (en-gb).
+      cr:
+        type: string
+        required: false
+        example: countryUS
+        note: Countries to keep, as country{XX} joined with |.
+      lr:
+        type: string
+        required: false
+        example: lang_en
+        note: Languages to keep, as lang_{xx} joined with |.
+      safe:
+        type: string
+        required: false
+        example: active
+        note: active filters explicit results; off turns the filter off.
+  test_request:
+    queryParams:
+      query: sony wh-1000xm5
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/google-shopping
+- id: piloterr.bing.serp.organic
+  added: '2026-11-30'
+  capability: bing.serp.organic
+  platform: bing
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/bing/search
+  name: Search Bing
+  summary: Search Bing and return organic results with title, URL, snippet and position as JSON.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: best electric cars
+        note: Supports Bing operators (site:, intitle:, inurl:).
+      page:
+        type: number
+        required: false
+        example: 1
+        note: Default 1.
+      num:
+        type: number
+        required: false
+        min: 10
+        max: 50
+        example: 10
+        note: Results a page; Bing treats it as a hint, so fewer can come back.
+      location:
+        type: string
+        required: false
+        example: Austin
+        note: City the search comes from; not with lat and lon.
+      lat:
+        type: number
+        required: false
+        example: 48.8566
+        note: Latitude of the search origin, with lon.
+      lon:
+        type: number
+        required: false
+        example: 2.3522
+        note: Longitude of the search origin, with lat.
+      mkt:
+        type: string
+        required: false
+        example: en-US
+        note: Market as <language>-<country>, default en-US; not with cc.
+      cc:
+        type: string
+        required: false
+        example: us
+        note: Two-letter country code; not with mkt.
+  test_request:
+    queryParams:
+      query: best electric cars
+  miss:
+    when:
+      path: response.organic_results
+      op: empty
+    means: Bing has no organic result for that query.
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/bing-search
+- id: piloterr.amazon.search.products
+  capability: amazon.search.products
+  platform: amazon
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/amazon/search
+  name: Search Amazon products
+  summary: Search an Amazon marketplace and return product cards with ASIN, price, rating and position.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: playstation 5
+      domain:
+        type: string
+        required: false
+        default: com
+        example: com
+        note: Marketplace extension (com, co.uk, de, fr, co.jp).
+      page:
+        type: number
+        required: false
+        default: 1
+        example: 1
+        note: Up to 60 results a page.
+  test_request:
+    queryParams:
+      query: playstation 5
+      domain: com
+      page: 1
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: A 404 for a query with no product is billed at the same price.
+  bill:
+    miss: charged
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/amazon-search
+- id: piloterr.amazon.product.detail
+  added: '2026-11-30'
+  capability: amazon.product.detail
+  platform: amazon
+  scope: any_account
+  method: GET
+  path: /v2/amazon/product
+  name: Get an Amazon product
+  summary: 'Get one Amazon product by ASIN: title, price, stock, features, images, rating and seller.'
+  note: An unknown ASIN answers 500 {"error":"Internal Error"}, not a 404.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: B09DFCB66S
+        note: The 10-character ASIN, unique to a product and marketplace.
+      domain:
+        type: string
+        required: false
+        default: com
+        example: com
+        note: Marketplace extension (com, co.uk, de, fr, ca, co.jp).
+  test_request:
+    queryParams:
+      query: B09DFCB66S
+      domain: com
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/amazon-product
+- id: piloterr.walmart.search.products
+  added: '2026-11-30'
+  capability: walmart.search.products
+  platform: walmart
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/walmart/search
+  name: Search Walmart products
+  summary: Search Walmart by keyword or search URL and return product cards with price, unit price, rating, seller and shipping flags.
+  note: A keyword that matches nothing still returns loosely related products.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: bread
+        note: Keyword, or a Walmart search URL whose facet filters are kept.
+      page:
+        type: number
+        required: false
+        min: 1
+        example: 1
+        note: Default 1; replaces the page of a search URL.
+      return_page_source:
+        type: boolean
+        required: false
+        example: false
+        note: true returns the raw HTML.
+  test_request:
+    queryParams:
+      query: bread
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/walmart-search
+- id: piloterr.walmart.product.detail
+  added: '2026-11-30'
+  capability: walmart.product.detail
+  platform: walmart
+  scope: any_account
+  method: GET
+  path: /v2/walmart/product
+  name: Get a Walmart product
+  summary: 'Get one Walmart product by URL or item id: price, specifications, images, fulfillment options, seller offers and review summary.'
+  note: An unknown item id answers 500 {"error":"Internal Error"} after about 35 seconds, not a 404.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: '138762768'
+        note: Numeric item id, or a walmart.com/ip/ product URL.
+      return_page_source:
+        type: boolean
+        required: false
+        example: false
+        note: true returns the raw HTML.
+  test_request:
+    queryParams:
+      query: '138762768'
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/walmart-product
+- id: piloterr.ebay.product.detail
+  capability: ebay.product.detail
+  platform: ebay
+  scope: any_account
+  method: GET
+  path: /v2/ebay/product
+  name: Get an eBay listing
+  summary: 'Get one eBay listing by URL or item id: price, condition, seller and item details.'
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: '257758922911'
+        note: Item id, or an item URL on a supported eBay site.
+      return_page_source:
+        type: boolean
+        required: false
+        example: false
+        note: true returns the raw HTML.
+  test_request:
+    queryParams:
+      query: '257758922911'
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: A 404 for an unknown item is billed at the same price.
+  bill:
+    miss: charged
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/ebay-product
+- id: piloterr.ebay.search.products
+  capability: ebay.search.products
+  platform: ebay
+  domain: search
+  scope: any_account
+  method: GET
+  path: /v2/ebay/search
+  name: Search eBay listings
+  summary: Search eBay listings by keyword and return price, seller and pagination.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: laptop
+        note: Keyword on www.ebay.com, or a search URL on a supported eBay site.
+      page:
+        type: number
+        required: false
+        min: 1
+        example: 1
+        note: Default 1 for a keyword; on a URL, an empty page keeps the page already in the URL.
+      return_page_source:
+        type: boolean
+        required: false
+        example: false
+        note: true returns the raw HTML.
+  test_request:
+    queryParams:
+      query: laptop
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/ebay-search
+- id: piloterr.linkedin.company.profile
+  capability: linkedin.company.profile
+  platform: linkedin
+  domain: companies
+  scope: any_account
+  method: GET
+  path: /v2/linkedin/company/info
+  name: Get a LinkedIn company page
+  summary: Get a LinkedIn company's firmographics by page URL, slug, id or website domain.
+  note: Send query or domain, one of the two.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: false
+        example: https://www.linkedin.com/company/ferrari
+        note: Company page URL, slug or numeric id.
+      domain:
+        type: string
+        required: false
+        example: ferrari.com
+        note: Company website domain, for a lookup without the LinkedIn URL.
+  test_request:
+    queryParams:
+      query: https://www.linkedin.com/company/ferrari
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/linkedin-company-info
+- id: piloterr.linkedin.user.profile
+  added: '2026-11-30'
+  capability: linkedin.user.profile
+  platform: linkedin
+  domain: people
+  scope: any_account
+  method: GET
+  path: /v2/linkedin/profile/info
+  name: Get a LinkedIn member profile
+  summary: 'Get a LinkedIn member''s public profile by URL, username or member id: headline, experience, education and location.'
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: https://www.linkedin.com/in/williamhgates
+        note: Profile URL, public username or encoded member id (ACoAA...).
+  test_request:
+    queryParams:
+      query: https://www.linkedin.com/in/williamhgates
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: A 404 for an unknown profile is billed, at 2 credits.
+  bill:
+    miss: charged
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/linkedin-profile-info
+- id: piloterr.linkedin.search.jobs
+  added: '2026-11-30'
+  capability: linkedin.search.jobs
+  platform: linkedin
+  domain: jobs
+  scope: any_account
+  method: GET
+  path: /v2/linkedin/job/search
+  name: Search LinkedIn jobs
+  summary: Search LinkedIn job postings by keyword, place, company, seniority, type and date, 10 a page.
+  note: A keyword that matches nothing still returns 10 loosely related jobs.
+  input:
+    queryParams:
+      keyword:
+        type: string
+        required: false
+        example: Software Engineer
+        note: Job title or keyword; empty returns every job the other filters match.
+      geo_id:
+        type: string
+        required: false
+        default: '92000000'
+        example: '103644278'
+        note: LinkedIn geo id; 92000000 is worldwide, 103644278 the United States.
+      company_id:
+        type: string
+        required: false
+        example: '33246798'
+        note: LinkedIn numeric company id, from piloterr.linkedin.company.profile.
+      experience_level:
+        type: string
+        required: false
+        enum:
+        - internship
+        - entry_level
+        - associate
+        - mid_senior
+        - director
+        example: mid_senior
+      job_type:
+        type: string
+        required: false
+        enum:
+        - full_time
+        - part_time
+        - contract
+        - temporary
+        - internship
+        - volunteer
+        example: full_time
+      when:
+        type: string
+        required: false
+        enum:
+        - day
+        - week
+        - month
+        example: week
+        note: Posted in the last day, week or month.
+      flexibility:
+        type: string
+        required: false
+        enum:
+        - remote
+        - flexible
+        - on_site
+        example: remote
+      distance:
+        type: number
+        required: false
+        enum:
+        - 5
+        - 10
+        - 25
+        - 50
+        - 100
+        example: 25
+        note: Miles around geo_id.
+      page:
+        type: number
+        required: false
+        default: 1
+        example: 1
+  test_request:
+    queryParams:
+      keyword: Software Engineer
+      geo_id: '103644278'
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/linkedin-job-search
+- id: piloterr.linkedin.job.detail
+  added: '2026-11-30'
+  capability: linkedin.job.detail
+  platform: linkedin
+  domain: jobs
+  scope: any_account
+  method: GET
+  path: /v2/linkedin/job/info
+  name: Get a LinkedIn job posting
+  summary: 'Get one LinkedIn job posting by id or URL: title, company, place, description, seniority, type and applicants.'
+  note: Postings expire; an expired or unknown one answers 404.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: https://www.linkedin.com/jobs/view/4390885746
+        note: Numeric job id or job posting URL.
+  test_request:
+    queryParams:
+      query: '4478595713'
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: A 404 for an unknown or expired posting is billed at the same price.
+  bill:
+    miss: charged
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/linkedin-job-info
+- id: piloterr.instagram.user.profile
+  added: '2026-11-30'
+  capability: instagram.user.profile
+  platform: instagram
+  domain: social
+  scope: any_account
+  method: GET
+  path: /v2/instagram/user/info
+  name: Get an Instagram profile
+  summary: 'Get an Instagram account''s public profile by URL or username: bio, follower and post counts, verification.'
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: https://www.instagram.com/nasa/
+        note: Profile URL or username.
+  test_request:
+    queryParams:
+      query: nasa
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+    note: A 404 for an unknown profile is billed, at 2 credits.
+  bill:
+    miss: charged
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/instagram-user-info
+- id: piloterr.x.user.profile
+  added: '2026-11-30'
+  capability: x.user.profile
+  platform: x
+  domain: social
+  scope: any_account
+  method: GET
+  path: /v2/x/profile/info
+  name: Get an X profile
+  summary: 'Get an X (Twitter) account''s public profile by username, @handle or URL: name, bio, verification, post count, avatar and banner.'
+  note: Follower and following counts come back null. An unknown username answers 500 {"error":"Internal Error"} after about 60 seconds, not a 404.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: nasa
+        note: Username, @handle or profile URL.
+      return_page_source:
+        type: boolean
+        required: false
+        example: false
+        note: true returns the raw HTML as {"result"} instead of structured JSON.
+  test_request:
+    queryParams:
+      query: nasa
+  price:
+    value: '6'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/x-profile-info
+- id: piloterr.yelp.business.reviews
+  added: '2026-11-30'
+  capability: yelp.business.reviews
+  platform: yelp
+  scope: any_account
+  method: GET
+  path: /v2/yelp/reviews
+  name: List a Yelp business's reviews
+  summary: List a Yelp business's reviews with rating, text, author, reactions and photos, 10 a page.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: cX5dOMkwZ5rqWbeIJpw_Ig
+        note: Yelp business id (encid), the biz_id of a Yelp search result.
+      page:
+        type: number
+        required: false
+        default: 1
+        example: 1
+  test_request:
+    queryParams:
+      query: cX5dOMkwZ5rqWbeIJpw_Ig
+  miss:
+    when:
+      path: response.results
+      op: empty
+    means: No review for that business id.
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: An unknown business id answers 200 with no review and is billed at the same price.
+  bill:
+    miss: charged
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/yelp-reviews
+- id: piloterr.crunchbase.company.profile
+  capability: crunchbase.company.profile
+  platform: crunchbase
+  domain: companies
+  scope: any_account
+  method: GET
+  path: /v2/crunchbase/company/info
+  name: Get a Crunchbase company profile
+  summary: 'Get a company''s Crunchbase profile by name, permalink, URL or website domain: funding, investors and firmographics.'
+  note: Send query or domain, one of the two.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: false
+        example: openai
+        note: Company name, Crunchbase permalink or full Crunchbase URL.
+      domain:
+        type: string
+        required: false
+        example: openai.com
+        note: Company website domain, for a lookup without the permalink.
+  test_request:
+    queryParams:
+      query: openai
+  price:
+    value: '2'
+    currency: credit
+    per: 1
+    unit: call
+    note: A 404 for an unknown company is billed at the same price.
+  bill:
+    miss: charged
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-09'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/crunchbase-company-info
+- id: piloterr.zillow.property.detail
+  capability: zillow.property.detail
+  platform: zillow
+  scope: any_account
+  method: GET
+  path: /v2/zillow/property
+  name: Get a Zillow property
+  summary: 'Get a Zillow home from its homedetails URL: specs, price and tax history, photos and schools.'
+  note: An unknown home answers 404, billed; some unknown ids answer 500 {"error":"Internal Error"} after about 60 seconds instead.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: https://www.zillow.com/homedetails/20-Kyle-Ct-Staten-Island-NY-10312/32361983_zpid/
+        note: Full Zillow homedetails URL.
+  test_request:
+    queryParams:
+      query: https://www.zillow.com/homedetails/20-Kyle-Ct-Staten-Island-NY-10312/32361983_zpid/
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+    note: A 404 for an unknown home is billed at the same price.
+  bill:
+    miss: charged
+  added: '2026-11-09'
+  provenance:
+    source: observed
+    source_url: https://api.piloterr.com/v2/usage
+    checked: '2026-11-30'
+    confidence: verified
+  docs_url: https://www.piloterr.com/library/zillow-property
