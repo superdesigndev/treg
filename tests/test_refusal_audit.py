@@ -14,9 +14,10 @@ import pytest
 from sqlmodel import select
 
 from treg import api as A
-from treg.application.call import service as call_service
+from treg.application.call import resolve, service as call_service
 from treg.infra.upstream.relay import relay as upstream_relay
 from treg import audit
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import CallRecord
 
@@ -214,3 +215,16 @@ async def test_a_catalog_id_with_a_url_path_names_the_parameter_slots(clients: A
     assert "catalog endpoint" in detail["error"]
     assert detail["parameters"] == ["id"]
     assert "--query" in detail["hint"]
+
+
+def test_a_routed_alternative_is_callable_when_one_of_its_providers_is(monkeypatch: pytest.MonkeyPatch):
+    """A routed row has no key of its own, so it is never said to need a "treg credential"."""
+    asked = catalog_store.load().by_id["justoneapi.linkedin-search-user-v1"]
+    for providers, offered in (("harvestapi", True), ("", False)):
+        monkeypatch.setenv("TREG_PLATFORM_KEY_HARVESTAPI", "platform-harvestapi-key")
+        monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", providers)
+        A.get_settings.cache_clear()
+        routed = [line for line in resolve._capability_alternatives(asked) if "treg.linkedin.search.people" in line]
+        assert bool(routed) is offered
+        assert all("callable now on treg's key" in line for line in routed)
+    A.get_settings.cache_clear()

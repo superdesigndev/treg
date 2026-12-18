@@ -162,6 +162,8 @@ def test_expression_language():
     assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", "2016-03-05", 0, "999",
                                                        "0000-00-00", "2000 or 2001", "2016-13-01", "n/a", True)] \
         == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
+    assert [P.evaluate("iso_time(v)", {"v": v}) for v in (1789483497, 1789483497.9, 0, -1, None, True, "1789483497", 10**30)] \
+        == ["2026-09-15T14:44:57Z"] * 2 + [None] * 6
     assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
         == ["51-200", "10001+", "47", None, None, None]
     assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",

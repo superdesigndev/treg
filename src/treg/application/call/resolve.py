@@ -1369,7 +1369,12 @@ def _capability_alternatives(ep: dict, *, limit: int = 3, org: Org | None = None
         alt_provider = oauth_providers.get(alt["provider"])
         if not keyless and getattr(alt_provider, "auth_kind", "") == "public":
             continue  # a public API this server does not serve: no key or connection would help
-        servable = keyless or bool(cat.platform_eligible(alt) and settings.platform_key_for(alt["provider"]))
+        # a routed row has no key of its own: it is callable when one of its providers is, and
+        # otherwise says nothing the providers' own lines do not
+        rows = [cat.by_id[c] for c in alt.get("routed_children") or ()] or [alt]
+        servable = keyless or any(cat.platform_eligible(r) and settings.platform_key_for(r["provider"]) for r in rows)
+        if rows[0] is not alt and not servable:
+            continue
         ranked.append((not servable, usd if usd is not None else float("inf"), alt["id"], usd, servable, keyless))
     if not ranked:
         return []

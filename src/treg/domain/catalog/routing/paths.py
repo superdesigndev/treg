@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import unquote, unquote_plus
 
@@ -335,6 +335,17 @@ def year(v: Any) -> int | None:
     else:
         return None
     return y if 1000 <= y <= 9999 else None
+
+
+def iso_time(v: Any) -> str | None:
+    """`iso_time(1789483497)` → '2026-09-15T14:44:57Z': epoch seconds as the ISO date-time other
+    providers answer. Zero, a negative number and anything that is not a number give None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(int(v), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 # LinkedIn's company size buckets, by their lower bound.
@@ -1555,7 +1566,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_words": platform_words, "platform_profiles": platform_profiles, "person_page": person_page, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_words": platform_words, "platform_profiles": platform_profiles, "person_page": person_page, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "iso_time": iso_time, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,

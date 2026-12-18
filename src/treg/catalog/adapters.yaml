@@ -5023,30 +5023,51 @@ adapters:
     out: {p50: salary.p50, p25: salary.p25, p75: salary.p75, p90: salary.p90, currency: salary.currency,
           count: salary.count}
 
-  # ---- linkedin.search.people (call events only) ----
+  # ---- linkedin.search.people ----
   crawl4ai.linkedin.search.people:
-    route: false
     accepts: [[first_name, last_name]]
     in: {first_name: body.first_name, last_name: body.last_name}
     out: {people: rows}
     miss: "rows == []"
+    row: {name: name, headline: headline, location: location, profile_url: profile_url}
   harvestapi.linkedin.profile.search:
-    route: false
     # `search` is documented as a name search; firstName/lastName are its split form.
     accepts: [[full_name], [first_name, last_name]]
     in: {full_name: queryParams.search, first_name: queryParams.firstName,
-         last_name: queryParams.lastName, title: queryParams.title}
+         last_name: queryParams.lastName, title: queryParams.title,
+         company: queryParams.keywordsCompany, location: queryParams.location}
     out: {people: elements}
     position: {page: queryParams.page}
     miss: "elements == []"
+    row: {name: name, headline: position, location: location.linkedinText, profile_url: linkedinUrl}
 
-  # ---- linkedin.search.posts (call events only) ----
+  # ---- linkedin.search.posts ----
   harvestapi.linkedin.post.search:
-    route: false
     accepts: [[q]]
-    in: {q: queryParams.search, date_posted: queryParams.postedLimit, sort: queryParams.sortBy}
+    in: {q: queryParams.search, sort: queryParams.sortBy}
+    # LinkedIn's own filter (postedLimit) has no hour or year; HarvestAPI's post-filter does.
+    in_expr:
+      queryParams.postedLimit: "choose(date_posted == 'last-hour', '24h', choose(date_posted == 'last-day', '24h', choose(date_posted == 'last-week', 'week', choose(date_posted == 'last-month', 'month', null))))"
+      queryParams.scrapePostedLimit: "choose(date_posted == 'last-hour', '1h', choose(date_posted == 'last-year', 'year', null))"
+    in_read: {date_posted: "choose(queryParams.scrapePostedLimit == '1h', 'last-hour', choose(queryParams.scrapePostedLimit == 'year', 'last-year', choose(queryParams.postedLimit == '24h', 'last-day', choose(queryParams.postedLimit == 'week', 'last-week', choose(queryParams.postedLimit == 'month', 'last-month', null)))))"}
     out: {posts: elements}
     miss: "elements == []"
+    row: {url: linkedinUrl, text: content, author_name: author.name, author_url: author.linkedinUrl,
+          posted_at: postedAt.date, reactions: engagement.likes, comments: engagement.comments, shares: engagement.shares}
+  anyapi.linkedin.search.posts:
+    accepts: [[q]]
+    in: {q: body.query, date_posted: body.datePosted}
+    out: {posts: output.data.posts, next_cursor: output.data.nextCursor}
+    paging: {cursor: body.cursor}
+    row: {url: url, text: text, author_name: authorName, author_url: authorUrl,
+          posted_at: "iso_time(createdUtc)", reactions: reactionCount, comments: commentCount}
+  scrapecreators.x.v1-linkedin-search-posts:
+    accepts: [[q]]
+    in: {q: queryParams.query, date_posted: queryParams.date_posted}
+    out: {posts: posts, next_cursor: cursor}
+    paging: {cursor: queryParams.cursor}
+    row: {url: url, text: description, author_name: author.name, author_url: author.url,
+          posted_at: datePublished, reactions: likeCount, comments: commentCount}
 
   # ---- linkedin.search.jobs (call events only) ----
   apify.linkedin.search.jobs:
