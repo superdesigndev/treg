@@ -184,18 +184,18 @@ def test_every_contracts_checks_name_real_words_and_sources():
 
 # ---- a route variant's rule with `verify: strict`: only an `accept` word passes --------------
 
-MAX_RULE = {"id": "q", "capability": "people.email.find", "match": {"tld": "com"},
-            "order": ["tomba", "hunter"], "variant": "max", "verify": "strict"}
+PRO_RULE = {"id": "q", "capability": "people.email.find", "match": {"tld": "com"},
+            "order": ["tomba", "hunter"], "variant": "pro", "verify": "strict"}
 
 
-async def _ask_max(clients, monkeypatch, answers):
-    """A `:max` call the published rule checks strictly; every hold is closed and the balance fell by the stated cost."""
+async def _ask_pro(clients, monkeypatch, answers):
+    """A `:pro` call the published rule checks strictly; every hold is closed and the balance fell by the stated cost."""
     seen: list = []
     monkeypatch.setattr(call_service, "relay", _relay(answers, seen))
     before = await _balance(clients)
-    r = await clients.post(f"/call/{FIND}:max", json=ASK)
+    r = await clients.post(f"/call/{FIND}:pro", json=ASK)
     assert r.status_code == 200, r.text
-    assert r.headers["X-Treg-Route-Variant"] == "max"
+    assert r.headers["X-Treg-Route-Variant"] == "pro"
     assert before - await _balance(clients) == int(r.headers["X-Treg-Cost-Micro"]) == r.json()["_treg"]["charged_micro"]
     async with session_maker() as db:
         assert (await db.execute(select(Hold))).scalars().all() == []
@@ -204,10 +204,10 @@ async def _ask_max(clients, monkeypatch, answers):
 
 @pytest.mark.parametrize(("result", "flags", "word"), [("risky", {"is_accept_all": True}, "catch_all"),
                                                         ("risky", {}, "risky"), ("unknown", {}, "unknown")])
-async def test_under_a_max_rule_an_unsure_check_goes_on(clients: AsyncClient, verifiers_on, monkeypatch, published,
+async def test_under_a_pro_rule_an_unsure_check_goes_on(clients: AsyncClient, verifiers_on, monkeypatch, published,
                                                        result, flags, word):
-    await published(envelope(version=2, rules=[MAX_RULE]))
-    r, seen = await _ask_max(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT],
+    await published(envelope(version=2, rules=[PRO_RULE]))
+    r, seen = await _ask_pro(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT],
                                                     "bounceban": [_bb(result, **flags), GOOD]})
     d = r.json()
     assert seen == ["tomba", "bounceban", "hunter", "bounceban"]
@@ -216,19 +216,19 @@ async def test_under_a_max_rule_an_unsure_check_goes_on(clients: AsyncClient, ve
     assert first["outcome"] == "miss" and first["verification"]["verdict"] == word
 
 
-async def test_under_a_max_rule_no_deliverable_address_is_a_miss(clients: AsyncClient, verifiers_on, monkeypatch, published):
-    await published(envelope(version=2, rules=[MAX_RULE]))
+async def test_under_a_pro_rule_no_deliverable_address_is_a_miss(clients: AsyncClient, verifiers_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[PRO_RULE]))
     unsure = _bb("risky", is_accept_all=True)
-    r, _ = await _ask_max(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT], "bounceban": [unsure, unsure]})
+    r, _ = await _ask_pro(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT], "bounceban": [unsure, unsure]})
     d = r.json()
     assert d["_treg"]["outcome"] == "miss" and d["output"]["email"] is None and d["raw"] is None
     assert d["_treg"]["verification"]["verdict"] == "catch_all", "says why"
 
 
-async def test_under_a_max_rule_a_check_that_could_not_run_keeps_the_hit(clients: AsyncClient, verifiers_on, monkeypatch, published):
-    await published(envelope(version=2, rules=[MAX_RULE]))
+async def test_under_a_pro_rule_a_check_that_could_not_run_keeps_the_hit(clients: AsyncClient, verifiers_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[PRO_RULE]))
     down = (503, {"message": "down"})
-    r, _ = await _ask_max(clients, monkeypatch, {"tomba": [TOMBA_HIT], "bounceban": [down], "tomba-verify": [down],
+    r, _ = await _ask_pro(clients, monkeypatch, {"tomba": [TOMBA_HIT], "bounceban": [down], "tomba-verify": [down],
                                                  "hunter-verify": [down]})
     assert r.json()["output"]["email"] == "patrick@stripe.com"
     assert r.json()["_treg"]["verification"]["reason"] == "checker_failed"
@@ -319,18 +319,18 @@ def test_a_later_check_is_a_routed_child_everywhere_a_ref_is_read():
 @pytest.mark.parametrize(("suffix", "headers", "second", "upgraded", "verdict"), [
     ("", STRICT, BAD, False, "valid"),
     ("", STRICT, GOOD, True, "valid"),
-    (":max", {}, GOOD, True, "valid"),
-    (":max", {}, _bb("risky", is_accept_all=True), False, "valid"),
-    (":max", {}, _bb("risky"), False, "valid"),
-    (":max", {}, _bb("unknown"), False, "valid"),
-    (":max", STRICT, _bb("risky"), True, "risky"),
+    (":pro", {}, GOOD, True, "valid"),
+    (":pro", {}, _bb("risky", is_accept_all=True), False, "valid"),
+    (":pro", {}, _bb("risky"), False, "valid"),
+    (":pro", {}, _bb("unknown"), False, "valid"),
+    (":pro", STRICT, _bb("risky"), True, "risky"),
 ])
 async def test_an_upgraded_address_is_checked_too(clients: AsyncClient, verifiers_on, monkeypatch, published,
                                                  suffix, headers, second, upgraded, verdict):
     if suffix:
         await published(envelope(version=2, rules=[{
             "id": "personal", "capability": "people.email.find.personal", "match": {"input_type": "linkedin_url"},
-            "variant": "max", "order": ["limadata"], "verify": "strict"}]))
+            "variant": "pro", "order": ["limadata"], "verify": "strict"}]))
     monkeypatch.setenv("TREG_PLATFORM_KEY_LIMADATA", "PLATFORM-LIMADATA-KEY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "limadata,bounceban")
     get_settings.cache_clear()

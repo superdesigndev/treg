@@ -1135,7 +1135,7 @@ Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
 
 | Header | Asks for |
 |---|---|
-| `X-Treg-Route: max` (or `<id>:max`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
+| `X-Treg-Route: pro` or `flash` (or `<id>:pro`, `<id>:flash`) | the published order of that route variant ([route-rules.md](route-rules.md)) |
 | `X-Treg-Route: free` (or `<id>:free`, unless a sponsor's pool opens it) | only children priced at $0, and nothing charged ([route-rules.md](route-rules.md), "Free only") |
 | `X-Treg-Route-Prefer` / `-Exclude` | providers first / providers left out |
 | `X-Treg-Route-Max-Cost` | a ceiling on the whole call; each child gets what is left |
