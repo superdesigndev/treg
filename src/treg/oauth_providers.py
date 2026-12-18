@@ -1456,6 +1456,32 @@ HUNTER = OAuthProvider(
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
 )
 
+RADARLAB = OAuthProvider(
+    service="radarlab",
+    display_name="Radar Lab",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="rlk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.getradarlab.com/api-portal",
+    setup_action_label="Get your Radar Lab API key",
+    setup_steps=(
+        "Subscribe to Radar Lab Scale (API keys need an active Scale plan).",
+        "Open the developer portal, pick your organisation and create a live key.",
+        "Copy the key; it is shown once.",
+    ),
+    setup_note="Sponsorship lookups spend Radar Lab credits only when intelligence is found; resolve and usage are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="See which brands sponsor which newsletters: observed sponsorship activity, momentum and newsletters for any company.",
+    base_url="https://app.getradarlab.com/api/v1",
+    docs_url="https://getradarlab.com/developers/",
+    probe_path="/usage",  # free; an invalid key gets 401 {"code": "invalid_key"}
+)
+
 DANSUGC = OAuthProvider(
     service="dansugc",
     display_name="DansUGC",
@@ -4957,7 +4983,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING, RADARLAB,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }
