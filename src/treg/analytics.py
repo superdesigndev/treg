@@ -67,6 +67,10 @@ _flush_client: ContextVar[list[httpx.AsyncClient | None] | None] = ContextVar("_
 
 SERVER_DISTINCT_ID = "treg-server"
 _SERVER_DISTINCT_ID = SERVER_DISTINCT_ID  # older name, kept for callers
+# PostHog bills an event as identified when its distinct_id already has a person, even with person
+# processing off. Grouped server events and $exception (always person-processed) give treg-server
+# one, so personless server events go out under an id nothing ever person-processes.
+_PERSONLESS_SERVER_ID = "treg-server-personless"
 _FAULT_VALUE_MAX = 500
 _FAULT_WINDOW_S = 10.0     # one event per (fault type, site) per window; the rest are counted
 _FAULT_MAX_KEYS = 500      # bound the ledger — it is what caps the cost, so it must be finite
@@ -238,6 +242,9 @@ def capture(distinct_id: str, event: str, properties: dict | None = None,
         person = event in _PERSON_EVENTS or bool(groups)
         props.setdefault("$process_person_profile", person)
         props.setdefault("$geoip_disable", True)
+        if (distinct_id == SERVER_DISTINCT_ID and event != "$exception"
+                and props["$process_person_profile"] is not True):
+            distinct_id = _PERSONLESS_SERVER_ID
         # PostHog does not infer person.properties.email from distinct_id; stamp $set.email on person-processed events.
         if props.get("$process_person_profile") is True:
             person_email = _person_email(distinct_id)

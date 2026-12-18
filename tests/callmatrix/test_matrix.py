@@ -997,7 +997,7 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
     assert response.headers.get("X-Treg-Call-Id")
     assert await posthog_events() == []
     (event,) = await posthog_events("call_intake_failed")
-    assert event["distinct_id"] == "treg-server"
+    assert event["distinct_id"] == "treg-server-personless"
     expected = {
         "status_code": 503,
         "outcome": "gateway_failed",
