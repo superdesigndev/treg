@@ -204,7 +204,7 @@ async def test_mcp_review_works_without_read_scope(clients, monkeypatch):
 
 
 async def test_mcp_review_schema():
-    from treg.mcp import mcp, directory_mcp
+    from treg.mcp import mcp
     from treg.feedback_contract import REVIEW_ROWS_DESCRIPTION, REVIEW_USEFULNESS
 
     tool = next(tool for tool in await mcp.list_tools() if tool.name == 'review')
@@ -216,8 +216,6 @@ async def test_mcp_review_schema():
     assert tool.annotations.destructive_hint is False
     assert tool.annotations.open_world_hint is True
     assert tool.annotations.idempotent_hint is False
-    # the directory listing was submitted without it
-    assert 'review' not in {tool.name for tool in await directory_mcp.list_tools()}
 
 
 async def test_commit_failure_never_persists_or_acknowledges_a_review(clients, monkeypatch):

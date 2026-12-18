@@ -220,7 +220,7 @@ conflict on. It is not `verified` and not `source.curated`.
 #### Recently added tools - two search options
 
 `added_within_days=N` and `sort=newest` are the same options on `GET /catalog/search`, `treg catalog
-search --new [DAYS] --sort newest` and MCP `catalog_search` on both `/mcp/` and `/mcp/v2/`. Without
+search --new [DAYS] --sort newest` and MCP `catalog_search` on `/mcp/`. Without
 them search is unchanged apart from `added` on each row. `store.added_options` refuses a window below
 one day (400; `invalid_option` on MCP) and caps above `ADDED_DAYS_MAX`, saying so in
 `capped_at_days`. With an option, `application.catalog_search.added_page` returns a flat list (words
@@ -230,8 +230,8 @@ listed hub tool's `added` is its approval day (`HubListing.decided_at`).
 
 #### Daily free - the `free` filter
 
-`free` on `GET /catalog/search`, `treg catalog search --free` (binary CLI) and the `/mcp/` (not
-`/mcp/v2/`) `catalog_search` keeps only the rows a sponsored call may name (sponsored endpoints, and
+`free` on `GET /catalog/search`, `treg catalog search --free` (binary CLI) and MCP
+`catalog_search` keeps only the rows a sponsored call may name (sponsored endpoints, and
 routed rows over one, which `treg.<job>:free` routes among); every search marks them with
 `daily_free`. Team MCP and HTTP detail lookups accept `<id>:free` and resolve its base catalog row.
 See [policy-extensions](policy-extensions.md) ("In the catalog") for offer and template selection.

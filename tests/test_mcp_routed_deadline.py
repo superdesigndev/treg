@@ -50,7 +50,7 @@ def test_settings_and_stable_independent_arms(monkeypatch):
                       {"mcp_email_deadline_s": 0.9}, {"mcp_email_deadline_s": 60.1}):
         with pytest.raises(ValidationError):
             Settings(**overrides)
-    tokens = [mcp_oauth.make_access_token(user_id=9, org_id=6, audience=mcp_oauth.mcp_resource_url("v1"),
+    tokens = [mcp_oauth.make_access_token(user_id=9, org_id=6, audience=mcp_oauth.mcp_resource_url(),
                                          scope="treg:call", ttl=ttl) for ttl in (300, 900)]
     assert tokens[0] != tokens[1]
     for arm in ("off", "treatment", "control", "unenrolled"):
@@ -198,7 +198,7 @@ async def test_other_surfaces_and_variants_are_not_enrolled(clients, monkeypatch
     async with paired_mcp_session() as client:
         for endpoint, tool, path in ((FIND + ":free", "call", "/mcp/"), (FIND + ":pro", "call", "/mcp/"),
                                      ("treg.people.phone.find", "call", "/mcp/"), (FIND, "call_media", "/mcp/"),
-                                     (FIND, "catalog_call_write", "/mcp/v2/")):
+                                     (FIND + ":pro", "call", "/mcp/v2/")):
             out = await _call_tool(client, tool, {"endpoint_id": endpoint, "body": BODY},
                                    clients.headers["X-Treg-Token"], path=path)
             assert out["status"] == 200, out

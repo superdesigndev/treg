@@ -19,7 +19,6 @@ import pytest
 
 from treg import mcp
 from treg.domain.identity import mcp_oauth, session
-from treg.routers import auth as auth_routes
 from treg.config import Settings, get_settings
 
 # The MCP transport helpers live with the MCP tests; a token is only interesting here because it can
@@ -50,15 +49,13 @@ async def test_the_metadata_is_served_at_every_lookup_path(clients):
     assert a.json() == b.json() == c.json()
 
 
-async def test_v2_metadata_names_only_the_directory_resource(clients):
-    response = await clients.get("/.well-known/oauth-protected-resource/mcp/v2")
+@pytest.mark.parametrize("suffix", ["/mcp/v2", "/mcp/v2/"])
+async def test_legacy_metadata_returns_the_canonical_document(clients, suffix):
+    url = "/.well-known/oauth-protected-resource"
+    response = await clients.get(url + suffix, follow_redirects=False)
     assert response.status_code == 200
-    slash = await clients.get("/.well-known/oauth-protected-resource/mcp/v2/")
-    assert slash.status_code == 200 and slash.json() == response.json()
-    assert response.json()["resource"] == mcp_oauth.mcp_resource_url("v2")
-    assert response.json()["resource"].endswith("/mcp/v2/")
-    assert response.json()["resource"] != mcp_oauth.mcp_resource_url("v1")
-    assert mcp_oauth.DIRECTORY_SCOPE in response.json()["scopes_supported"]
+    assert response.content == (await clients.get(url)).content
+    assert response.json()["scopes_supported"] == mcp_oauth.BASE_SCOPES
 
 
 async def test_authorization_server_metadata_offers_only_safe_choices(clients):
@@ -71,7 +68,7 @@ async def test_authorization_server_metadata_offers_only_safe_choices(clients):
     assert "plain" not in body["code_challenge_methods_supported"]
     assert body["authorization_endpoint"].endswith("/oauth/authorize")
     assert body["token_endpoint"].endswith("/oauth/token")
-    assert mcp_oauth.DIRECTORY_SCOPE in body["scopes_supported"]
+    assert body["scopes_supported"] == mcp_oauth.BASE_SCOPES
 
 
 async def test_metadata_advertises_BOTH_ways_for_a_client_to_identify_itself(clients):
@@ -357,69 +354,117 @@ async def test_the_whole_flow_end_to_end(clients):
     assert claims["org"] == org_id, "the token spends from the team the human picked"
 
 
-async def test_v2_dcr_flow_mints_only_a_v2_audience(clients):
-    """The directory resource reuses DCR, PKCE and the team picker, but not the legacy audience."""
+_RECONNECT = "the legacy /mcp/v2/ connector has been retired; reconnect using /mcp/"
+
+
+@pytest.mark.parametrize("target", ["canonical", "alias", "scope"])
+async def test_legacy_authorize_and_token_targets_are_refused(clients, monkeypatch, target):
+    from urllib.parse import parse_qs, urlsplit
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    legacy = {
+        "canonical": {"resource": mcp_oauth.mcp_resource_url() + "v2/"},
+        "alias": {"resource": "https://alias.example/mcp/v2"},
+        "scope": {"scope": "treg:catalog treg:directory treg:call"},
+    }[target]
     client_id = await _register(clients)
-    _, org_id = await _signed_in(clients, "oauth-v2@superdesign.dev")
-    verifier, challenge = _pkce()
-    resource = mcp_oauth.mcp_resource_url("v2")
     params = {"client_id": client_id, "redirect_uri": "https://client.test/cb",
-              "response_type": "code", "code_challenge": challenge,
-              "code_challenge_method": "S256", "state": "v2", "resource": resource,
-              "scope": "treg:call"}
-
-    shown = await clients.get("/oauth/authorize", params=params,
-                              headers={"Accept": "application/json"})
-    assert shown.status_code == 200
-    assert any(team["org_id"] == org_id for team in shown.json()["teams"])
-    approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id},
-                                  follow_redirects=False)
-    assert approved.status_code == 302
-    code = approved.headers["location"].split("code=")[1].split("&")[0]
-    token = await clients.post("/oauth/token", data={
-        "grant_type": "authorization_code", "code": code,
-        "redirect_uri": "https://client.test/cb", "client_id": client_id,
-        "code_verifier": verifier, "resource": resource,
-    })
-    assert token.status_code == 200, token.text
-    access = token.json()["access_token"]
-    assert mcp_oauth.read_access_token_any(access, "v2") is not None
-    assert mcp_oauth.read_access_token_any(access, "v1") is None
+              "response_type": "code", "code_challenge": _pkce()[1],
+              "code_challenge_method": "S256", "state": "state", **legacy}
+    for response in (await clients.get("/oauth/authorize", params=params, follow_redirects=False),
+                     await clients.post("/oauth/authorize", data=params, follow_redirects=False)):
+        assert response.status_code == 302
+        query = parse_qs(urlsplit(response.headers["location"]).query)
+        assert query == {"error": ["invalid_target"], "error_description": [_RECONNECT], "state": ["state"]}
+    for grant in ("authorization_code", "refresh_token"):
+        response = await clients.post("/oauth/token", data={"grant_type": grant, **legacy})
+        assert response.status_code == 400
+        assert response.json() == {"error": "invalid_target", "error_description": _RECONNECT}
 
 
-async def test_v2_scope_selects_v2_when_claude_omits_the_resource(clients):
-    """Hosted Claude omitted RFC 8707 resource but kept the V2 challenge scopes in production."""
-    client_id = await _register(clients)
-    _, org_id = await _signed_in(clients, "oauth-v2-no-resource@superdesign.dev")
-    verifier, challenge = _pkce()
-    scope = " ".join(mcp_oauth.scopes_for_resource("v2"))
-    params = {
-        "client_id": client_id, "redirect_uri": "https://client.test/cb",
-        "response_type": "code", "code_challenge": challenge,
-        "code_challenge_method": "S256", "state": "v2-no-resource", "scope": scope,
-    }
-
-    shown = await clients.get("/oauth/authorize", params=params,
-                              headers={"Accept": "application/json"})
-    assert shown.status_code == 200
-    approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id},
-                                  follow_redirects=False)
-    assert approved.status_code == 302
-    code = approved.headers["location"].split("code=")[1].split("&")[0]
-    token = await clients.post("/oauth/token", data={
-        "grant_type": "authorization_code", "code": code,
-        "redirect_uri": "https://client.test/cb", "client_id": client_id,
-        "code_verifier": verifier,
-    })
-    assert token.status_code == 200, token.text
-    access = token.json()["access_token"]
-    assert mcp_oauth.read_access_token_any(access, "v2") is not None
-    assert mcp_oauth.read_access_token_any(access, "v1") is None
+async def test_legacy_refresh_target_preserves_a_current_grant(clients):
+    body, client_id, _ = await _grant_full(clients, "current-refresh@example.test")
+    request = {"grant_type": "refresh_token", "client_id": client_id}
+    for token in ("unknown", body["refresh_token"]):
+        for target in ({"resource": mcp_oauth.mcp_resource_url() + "v2/"}, {"scope": "treg:directory"}):
+            response = await clients.post("/oauth/token", data={**request, "refresh_token": token, **target})
+            assert response.status_code == 400
+            assert response.json() == {"error": "invalid_target", "error_description": _RECONNECT}
+    response = await clients.post("/oauth/token", data={**request, "refresh_token": body["refresh_token"]})
+    assert response.status_code == 200
 
 
 def test_explicit_resource_wins_over_the_v2_scope_marker():
-    v1 = mcp_oauth.mcp_resource_url("v1")
-    assert auth_routes._effective_mcp_resource(v1, mcp_oauth.DIRECTORY_SCOPE) == v1
+    assert not mcp_oauth.is_legacy_v2_resource(mcp_oauth.mcp_resource_url(), "treg:directory")
+    assert not mcp_oauth.is_legacy_v2_resource("https://other.example/mcp/v2/")
+
+
+@pytest.mark.parametrize("alias", [False, True])
+@pytest.mark.parametrize("slash", ["", "/"])
+@pytest.mark.parametrize("rotated", [False, True])
+async def test_legacy_refresh_is_read_only(clients, monkeypatch, alias, slash, rotated):
+    from sqlalchemy import event
+    from sqlmodel import select
+    from treg import audit, crypto
+    from treg.infra import db
+    from treg.models import OAuthRefresh
+
+    body, client_id, _ = await _grant_full(clients, "legacy-refresh@example.test")
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    token = body["refresh_token"]
+    request = {"grant_type": "refresh_token", "client_id": client_id, "refresh_token": token}
+    if rotated:
+        assert (await clients.post("/oauth/token", data=request)).status_code == 200
+    async with db.session_maker() as sql:
+        row = (await sql.execute(select(OAuthRefresh).where(
+            OAuthRefresh.token_hash == crypto.hash_token(token)))).scalar_one()
+        assert (row.retired_at is not None) is rotated
+        base = "https://alias.example/mcp/" if alias else mcp_oauth.mcp_resource_url()
+        row.resource = base + "v2" + slash
+        await sql.commit()
+    await audit.drain()
+    statements = []
+
+    def record(_conn, _cursor, statement, *_args):
+        statements.append(statement.strip().lower())
+
+    engine = db._engine.sync_engine
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        for extra in ({}, {"resource": base + "v2" + slash}):
+            response = await clients.post("/oauth/token", data={**request, **extra})
+            assert response.status_code == 400
+            assert response.json() == {"error": "invalid_grant", "error_description": _RECONNECT}
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert any("oauthrefresh" in sql for sql in statements)
+    assert all(sql.startswith("select") for sql in statements), statements
+
+
+async def test_legacy_code_cannot_mint_a_token_when_resource_is_omitted(clients):
+    from sqlmodel import select
+    from treg.infra import db
+    from treg.models import OAuthCode
+
+    client_id = await _register(clients)
+    _, org_id = await _signed_in(clients, "legacy-code@example.test")
+    verifier, challenge = _pkce()
+    params = {"client_id": client_id, "redirect_uri": "https://client.test/cb"}
+    approved = await clients.post("/oauth/authorize", data={
+        **params, "response_type": "code", "code_challenge": challenge, "code_challenge_method": "S256",
+        "org_id": org_id, "decision": "allow",
+    }, follow_redirects=False)
+    assert approved.status_code == 302
+    async with db.session_maker() as sql:
+        row = (await sql.execute(select(OAuthCode).where(OAuthCode.client_id == client_id))).scalar_one()
+        code = row.code
+        row.resource = mcp_oauth.mcp_resource_url() + "v2/"
+        await sql.commit()
+    response = await clients.post("/oauth/token", data={
+        **params, "grant_type": "authorization_code", "code": code, "code_verifier": verifier,
+    })
+    assert response.status_code == 400
+    assert response.json() == {"error": "invalid_target", "error_description": _RECONNECT}
 
 
 async def test_a_code_can_be_redeemed_only_ONCE(clients):
@@ -1433,10 +1478,8 @@ def test_the_granted_scope_is_what_was_asked_for_and_nothing_unknown():
     assert mcp_oauth.granted_mcp_scope("treg:read treg:catalog openid") == "treg:catalog treg:read"
     assert mcp_oauth.granted_mcp_scope("") == full, "a client that names no scope asks for the whole access"
     assert mcp_oauth.granted_mcp_scope("openid profile") == full
-    assert mcp_oauth.granted_mcp_scope("treg:directory", "v1") == full, "the v2 marker is not a v1 scope"
-    assert mcp_oauth.granted_mcp_scope("treg:directory", "v2") == full + " treg:directory"
-    assert mcp_oauth.granted_mcp_scope("treg:catalog treg:directory", "v2") == "treg:catalog treg:directory"
-    # a grant recorded before normalization was consented as full access
+    assert mcp_oauth.granted_mcp_scope("treg:directory") == full
+    assert mcp_oauth.granted_mcp_scope("treg:catalog treg:directory") == "treg:catalog"
     assert mcp_oauth.mcp_permissions("") == frozenset(mcp_oauth.BASE_SCOPES)
     assert mcp_oauth.mcp_permissions("treg:catalog") == {"treg:catalog"}
 
@@ -1494,12 +1537,10 @@ async def test_the_consent_page_lists_only_what_the_scope_grants(clients):
     assert "Read the team's balance" not in page
 
 
-def test_every_mcp_tool_names_the_scope_it_needs():
-    import asyncio
-    for server, required in ((mcp.mcp, mcp._V1_TOOL_SCOPES), (mcp.directory_mcp, mcp._V2_TOOL_SCOPES)):
-        names = {t.name for t in asyncio.run(server.list_tools())}
-        assert names == set(required), sorted(names ^ set(required))
-        assert set(required.values()) <= set(mcp_oauth.BASE_SCOPES)
+async def test_every_mcp_tool_names_the_scope_it_needs():
+    names = {t.name for t in await mcp.mcp.list_tools()}
+    assert names == set(mcp._V1_TOOL_SCOPES)
+    assert set(mcp._V1_TOOL_SCOPES.values()) <= set(mcp_oauth.BASE_SCOPES)
 
 
 _TRAVERSALS = ("../../orgs/{org}/balance", "..%2F..%2Forgs%2F{org}%2Fbalance",

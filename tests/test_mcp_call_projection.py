@@ -38,7 +38,7 @@ def _rate(monkeypatch, rate):
 
 def test_rollout_uses_stable_oauth_identity(monkeypatch):
     assert Settings.model_fields["mcp_call_projection_rate"].default == 0
-    tokens = [mcp_oauth.make_access_token(user_id=9, org_id=6, audience=mcp_oauth.mcp_resource_url("v1"),
+    tokens = [mcp_oauth.make_access_token(user_id=9, org_id=6, audience=mcp_oauth.mcp_resource_url(),
                                          scope="treg:call", ttl=ttl) for ttl in (300, 900)]
     assert tokens[0] != tokens[1]
     assert mcp._mcp_caller_id(tokens[0]) == mcp._mcp_caller_id(tokens[1])
@@ -68,8 +68,6 @@ async def test_list_exposure_only_counts_enrolled_team_callers(monkeypatch, post
             assert not {t["name"] for t in tools} & (mcp._HUB_TOOL_NAMES | {"review", "mark"})
             call = next(t for t in tools if t["name"] == "call")
             assert ("response_fields" in call["inputSchema"]["properties"]) is (arm == "treatment")
-            directory = await _rpc(client, "tools/list", token=token, path="/mcp/v2/")
-            assert directory.json()["result"]["tools"]
 
     events = await posthog_events("mcp_tools_list_served")
     props = [e["properties"] for e in events]
@@ -82,16 +80,17 @@ async def test_list_exposure_only_counts_enrolled_team_callers(monkeypatch, post
         assert private not in json.dumps(events)
 
 
-async def test_call_schema_and_argument_hints_by_arm(clients, monkeypatch):
+@pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
+async def test_call_schema_and_argument_hints_by_arm(clients, monkeypatch, path):
     token = clients.headers["X-Treg-Token"]
     monkeypatch.setattr(get_settings(), "mcp_prior_review_rate", 0)
     rates = _rates(token)
     async with paired_mcp_session() as client:
         for arm in ("off", "treatment", "control", "unenrolled"):
             _rate(monkeypatch, rates[arm])
-            listed = await _rpc(client, "tools/list", token=token, path="/mcp/")
+            listed = await _rpc(client, "tools/list", token=token, path=path)
             tool = next(t for t in listed.json()["result"]["tools"] if t["name"] == "call")
-            bad = await _call_tool(client, "call", {"endpoint_id": EP, "bad": 1}, token, path="/mcp/")
+            bad = await _call_tool(client, "call", {"endpoint_id": EP, "bad": 1}, token, path=path)
             assert ("response_fields" in bad["hint"]) is (arm == "treatment")
             if arm == "treatment":
                 props = tool["inputSchema"]["properties"]
@@ -183,8 +182,8 @@ async def test_response_fields_is_team_call_only(clients, monkeypatch, posthog_e
     token = clients.headers["X-Treg-Token"]
     seen = stub_mcp_calls(monkeypatch, lambda _: pytest.fail("unexpected call"))
     async with paired_mcp_session() as client:
-        for path, tool in (("/mcp/v2/", "catalog_call_read"), ("/mcp/v2/", "catalog_call_write"),
-                           ("/mcp/", "call_media")):
+        for path in ("/mcp/", "/mcp/v2/"):
+            tool = "call_media"
             listed = await _rpc(client, "tools/list", token=token, path=path)
             schema = next(t for t in listed.json()["result"]["tools"] if t["name"] == tool)
             assert "response_fields" not in schema["inputSchema"]["properties"]

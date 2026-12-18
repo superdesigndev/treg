@@ -968,9 +968,10 @@ async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
         out = await _call_tool(session, "call", {"endpoint_id": f"{GSC}.sites"},
                                token, _as(""), path="/mcp/")
         assert out["status"] == 422, out
-        out = await _call_tool(session, "catalog_call_read", {"endpoint_id": f"{GSC}.sites"},
-                               token, _as("cust_42"), path="/mcp/v2/")
-        assert "/mcp/" in out["error"]
+        alias = await _call_tool(session, "call", {"endpoint_id": f"{GSC}.sites"},
+                                 token, _as("cust_42"), path="/mcp/v2/")
+        assert alias["status"] == 200 and used[-1] == {cust_42}
+        calls += 1
         monkeypatch.setenv("TREG_HUB_ENABLED", "1")
         get_settings.cache_clear()
         for tool, extra in (("hub_create", {}), ("hub_update", {"tool_id": "acme.x"})):

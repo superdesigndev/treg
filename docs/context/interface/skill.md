@@ -176,8 +176,8 @@ Constraints the hosts impose, which the code cannot explain:
   no `install.sh`. Skills over MCP serves the same file as `treg`.
 - The Claude plugin directory bundle in `plugins/treg-claude/` connects to the team `/mcp/`
   endpoint. Its connector-only `CLAUDE_DIRECTORY_SKILL` limits guidance to data APIs and requires
-  user consent for spending, writes and reports. The deprecated `/mcp/v2/` endpoint remains in
-  maintenance-only compatibility mode for existing connections migrating to `/mcp/`.
+  user consent for spending, writes and reports. The old `/mcp/v2/` URL is an alias.
+  [Reconnect at `/mcp/`](../architecture/mcp-oauth.md#migrating-the-retired-connector) to replace a legacy grant.
 - dsh reads no manifest and its MCP client sends a static header with no OAuth, so its MCP row is
   disabled until `TREG_TOKEN` is set, its tools are namespaced (`mcp__treg__call`), and
   `treg mcp install` lists dsh as a manual agent pointing at the bundle.

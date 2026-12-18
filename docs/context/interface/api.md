@@ -292,9 +292,7 @@ says `byok` or `platform`. The raw `/call/fishaudio.voices.list` remains a faith
 `* /call/{rest}` captures a framework-neutral `CallInput` for `application.call.service.execute_call`
 ([proxy-model](../architecture/proxy-model.md)). `_execute_call` tries an own tool, a catalog
 endpoint (by id, or by vendor path `<provider>/<path>`), then only when both miss a hub tool (`<team-slug>.<name>`, 429 `hub_busy` over the
-per-team slot; [hub](../architecture/hub.md)). `* /catalog/call/{rest}` (hidden from public
-OpenAPI) requires an exact catalog id and skips own-tool resolution, so a same-named team tool
-cannot shadow the catalog endpoint; from the credential ladder on it is the same call.
+per-team slot; [hub](../architecture/hub.md)).
 `/call/<endpoint_id>:free` (or `%3Afree`) does not reach this route: the main service
 forwards it before authentication ([policy-extensions](../architecture/policy-extensions.md),
 "Forwarding"), unless the endpoint is already priced at $0. That one and the route variants `:pro` and `:flash` reach it as `/call/<endpoint_id>` with
@@ -315,7 +313,7 @@ the provider.
 | `X-Treg-Call-Id` | On every relayed response and every refusal treg raises before the relay, including the saturation 503 (`application.call.run`'s exit record, or `routers.call._stamp_call_exit` before the call starts); the audit row's join key. An unexpected fault is Starlette's bare 500 with no id, but the row and `tool_called` are still recorded. A sponsored call's id is `sf1_...`; the main service's own refusals of a call variant carry none. |
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
 | `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
-| `X-Treg-Error: 1` | treg's own refusal on `/call/`, `/catalog/call/`, `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
+| `X-Treg-Error: 1` | treg's own refusal on `/call/` and `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
 | `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`) or an `/end-users/*` error. The body is unchanged. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
 | `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
@@ -572,11 +570,9 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 
 ## OAuth and MCP
 
-treg is the OAuth authorization server for its MCP endpoints
-([mcp-oauth](../architecture/mcp-oauth.md)). Claude.ai custom connectors use `/mcp/`. The deprecated
-`/mcp/v2/` endpoint is kept in maintenance-only compatibility mode during migration. Its mount
-and protected-resource metadata exist only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404,
-and new V2 grants are refused).
+treg issues OAuth tokens for [`/mcp/`](../architecture/mcp-oauth.md). The retired `/mcp/v2/`
+path reaches the same transport without a redirect. Both forms of its protected-resource
+metadata URL return the `/mcp/` document. Reconnect at `/mcp/` to replace a legacy grant.
 Approval at `/oauth/authorize` is a POST, never a GET.
 
 ## Referrals

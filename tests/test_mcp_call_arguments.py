@@ -115,10 +115,10 @@ def test_ambiguous_and_unrecognized_keys_fall_back_to_catalog_input_hint(monkeyp
     }
     monkeypatch.setattr(mcp, "_refusal_endpoint", lambda _: (ep, None))
     args = {"endpoint_id": ep["id"], "item": "private-value", "input": {"title": "private-value"}}
-    out = mcp._unknown_argument_refusal("call", args, ["input", "item"], ["endpoint_id"], mcp._TEAM_SURFACE)
+    out = mcp._unknown_argument_refusal("call", args, ["input", "item"], ["endpoint_id"])
     assert out["hint"] == "arguments are endpoint_id. " + mcp._catalog_input_hint(ep, "POST")
     args["parent"] = "private-value"
-    out = mcp._unknown_argument_refusal("call", args, ["input", "item", "parent"], ["endpoint_id"], mcp._TEAM_SURFACE)
+    out = mcp._unknown_argument_refusal("call", args, ["input", "item", "parent"], ["endpoint_id"])
     assert "`query.parent`" in out["hint"]
     assert ".item" not in out["hint"] and ".input" not in out["hint"]
     assert "private-value" not in json.dumps(out)
@@ -158,19 +158,6 @@ async def test_call_media_redirects_only_known_non_media_endpoints():
         assert "`call`" not in hint
 
 
-@pytest.mark.parametrize(("tool", "accepted"), [
-    ("catalog_call_read", "endpoint_id, params, idempotency_key, query, headers, authorization_method"),
-    ("catalog_call_write", "endpoint_id, params, idempotency_key, query, body, headers, content_type, "
-                           "form, uploads, authorization_method"),
-])
-async def test_directory_unknown_argument_hint_is_unchanged(tool, accepted):
-    expected = (f"arguments are {accepted}. The request body goes in `body` (or `params` for a POST), "
-                "the query string in `query` (or `params` for a GET)")
-    assert await _refused_hint(tool, {}, "tool", path="/mcp/v2/") == expected
-    args = {"endpoint_id": "anyapi.youtube.search"}
-    assert await _refused_hint(tool, args, "jq", "pathParams", path="/mcp/v2/") == expected
-
-
 async def _twice(clients, key: str) -> tuple[dict, dict]:
     from test_mcp_directory import _call_tool, paired_mcp_session
 
@@ -202,14 +189,3 @@ def test_header_key_is_unchanged_when_ascii_and_distinct_when_long():
     assert _header_idempotency_key("x" * 300) == "x" * 200
     a, b = _header_idempotency_key("é" * 100 + "a"), _header_idempotency_key("é" * 100 + "b")
     assert a != b and len(a) <= 200 and a.isascii()
-
-
-async def test_directory_call_tools_refuse_unknown_arguments_too(clients):
-    from test_mcp_directory import _call_tool, paired_mcp_session
-
-    async with paired_mcp_session() as session:
-        out = await _call_tool(session, "catalog_call_write",
-                               {"endpoint_id": "dataforseo.google.keywords.volume",
-                                "data": [{"keywords": ["coffee"]}]},
-                               clients.headers["X-Treg-Token"], path="/mcp/v2/")
-    assert "data" in out.get("error", ""), out

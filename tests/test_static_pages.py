@@ -196,6 +196,8 @@ async def test_claude_connector_and_plugin_pages_point_new_setups_at_team_mcp(cl
     assert f"connectorUrl={expected_url}" in connector.text
     assert f"<code>{base}/mcp/</code>" in connector.text
     assert f"<code>{base}/mcp/v2/</code>" in connector.text
+    assert "old OAuth grants no longer work" in connector.text
+    assert "Reconnect at" in connector.text and "with <code>call</code>" in connector.text
     assert f"<code>{base}/mcp/</code>" in plugin.text
 
 

@@ -32,7 +32,7 @@ def _input_bytes(tools):
 
 
 @pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
-async def test_control_and_directory_lists_are_byte_identical(monkeypatch, posthog_events, path):
+async def test_control_lists_are_byte_identical_on_both_paths(monkeypatch, posthog_events, path):
     monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0)
     async with paired_mcp_session() as client:
         async def listing(config):
@@ -43,13 +43,14 @@ async def test_control_and_directory_lists_are_byte_identical(monkeypatch, posth
 
         before = await listing("")
         treated = await listing(_config(lean=True, strip=True))
-        assert (treated == before) is (path == "/mcp/v2/")
+        assert treated != before
         for config in ("", OUTPUT_AA, _config(), _config(lean=True, strip=True, enabled=False)):
             assert await listing(config) == before
     events = await posthog_events("mcp_tools_list_served")
     props = [event["properties"] for event in events]
-    assert [(p["exp_mcp_call_desc"], p["exp_mcp_schema_titles"]) for p in props] == (
-        [("lean", "strip"), ("control", "control")] if path == "/mcp/" else [])
+    assert [(p["exp_mcp_call_desc"], p["exp_mcp_schema_titles"]) for p in props] == [
+        ("lean", "strip"), ("control", "control"),
+    ]
     assert all(p["projection_arm"] is None and p["response_fields_exposed"] is False for p in props)
 
 
@@ -275,7 +276,7 @@ async def test_team_events_share_the_deal_without_exposing_the_bearer(monkeypatc
         monkeypatch.setattr(get_settings(), "output_experiments", config)
         mcp._capture_mcp_event(event, token, props)
     mcp._capture_mcp_event(event, "", props)
-    mcp._capture_mcp_event(event, token, props, source=mcp._DIRECTORY_SURFACE.event_source)
+    mcp._capture_mcp_event(event, token, props, source="claude-connector")
     events = await posthog_events(event)
     assert token not in json.dumps(events)
     assert [{k: v for k, v in e["properties"].items() if k.startswith("exp_")} for e in events] == [

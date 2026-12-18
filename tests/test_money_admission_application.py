@@ -952,7 +952,7 @@ async def _admission_request(clients, surface):
     if surface.startswith("/mcp"):
         async with paired_mcp_session() as client:
             return await _call_tool(
-                client, "call" if surface == "/mcp/" else "catalog_call_read",
+                client, "call",
                 {"endpoint_id": EP, "params": {"aweme_id": "admission"},
                  "idempotency_key": "admission-retry"},
                 clients.headers["X-Treg-Token"], path=surface)
@@ -966,7 +966,7 @@ async def _admission_request(clients, surface):
 
 
 @pytest.mark.parametrize("surface,release_pool_timeout", [
-    ("/call/", False), ("/catalog/call/", False), ("/mcp/", False), ("/mcp/v2/", False),
+    ("/call/", False), ("/mcp/", False), ("/mcp/v2/", False),
     ("/call/", True),
 ])
 async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays(

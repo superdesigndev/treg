@@ -1720,7 +1720,7 @@
       "GET",
       "HEAD"
     ],
-    "name": "oauth_protected_resource_v2",
+    "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource/mcp/v2/"
   },
   {
@@ -1729,7 +1729,7 @@
       "GET",
       "HEAD"
     ],
-    "name": "oauth_protected_resource_v2",
+    "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource/mcp/v2"
   },
   {
@@ -3392,20 +3392,6 @@
       "POST",
       "PUT"
     ],
-    "name": "call_catalog_endpoint",
-    "path": "/catalog/call/{rest:path}"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE",
-      "GET",
-      "HEAD",
-      "OPTIONS",
-      "PATCH",
-      "POST",
-      "PUT"
-    ],
     "name": "table_tool",
     "path": "/table/{rest:path}"
   },
@@ -4019,12 +4005,6 @@
     ],
     "name": "run_tool_server",
     "path": "/run"
-  },
-  {
-    "kind": "Mount",
-    "methods": [],
-    "name": null,
-    "path": "/mcp/v2"
   },
   {
     "kind": "Mount",

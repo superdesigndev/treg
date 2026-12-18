@@ -564,7 +564,7 @@ def test_for_each_hub_item_is_a_child(caplog):
 
 @pytest.mark.parametrize("path,tool,args", [
     ("/mcp/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}),
-    ("/mcp/v2/", "catalog_call_read", {"endpoint_id": "tikhub.tiktok.video.comments"}),
+    ("/mcp/v2/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}),
     ("/mcp/", "call_media", {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {"text": "test"}}),
 ])
 async def test_mcp_logs_and_counts_one_root(
@@ -590,8 +590,7 @@ async def test_mcp_logs_and_counts_one_root(
 
 
 async def test_mcp_preflight_has_null_identity(counter, caplog):
-    out = await mcp._call_impl("example/path", ctx=SimpleNamespace(headers={}), catalog_only=False,
-                               allowed_methods=None, surface=mcp._TEAM_SURFACE)
+    out = await mcp._call_impl("example/path", ctx=SimpleNamespace(headers={}))
     assert out["error"] == "not authenticated"
     [row] = logs(caplog)
     assert row["org_id"] is None and row["api_key_id"] is None and row["call_ref"] is None
@@ -611,12 +610,11 @@ async def test_mcp_eager_auth_challenge_logs_null(clients, counter, caplog, path
     assert counter.snapshot()["top"] == []
 
 
-@pytest.mark.parametrize("path", ["/table/", "/catalog/call/"])
-async def test_disabled_surface_logs_resolved_org_without_handler_arrival(
-    clients, counter, caller_key_id, monkeypatch, caplog, path,
+async def test_disabled_table_logs_resolved_org_without_handler_arrival(
+    clients, counter, caller_key_id, monkeypatch, caplog,
 ):
+    path = "/table/"
     monkeypatch.setattr(get_settings(), "table_enabled", False)
-    monkeypatch.setattr(get_settings(), "claude_connector_enabled", False)
     org = (await clients.get("/orgs")).json()[0]["org_id"]
     response = await clients.get(path + "example/path")
     assert response.status_code == 404
@@ -708,7 +706,6 @@ async def test_catalog_identity_survives_success_and_parameter_refusal(
 
     endpoint = "tikhub.tiktok.video.comments"
     monkeypatch.setattr(get_settings(), "table_enabled", True)
-    monkeypatch.setattr(get_settings(), "claude_connector_enabled", True)
     seen = []
     monkeypatch.setattr(service, "relay", _relay_by_provider(
         {"tikhub": [(200, {"comments": []})]}, seen))
