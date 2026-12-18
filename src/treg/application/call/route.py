@@ -1536,8 +1536,9 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
     return CallInput(method=ep["method"], raw_rest=ep["id"], raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=parent.input.caller,
                      origin=parent.input.origin, client=parent.input.client, options=options,
-                     catalog_only=parent.input.catalog_only,
-                     routed_child=True, sponsored=parent.input.sponsored)
+                     catalog_only=parent.input.catalog_only, routed_child=True,
+                     sponsored=(replace(parent.input.sponsored, route=parent.endpoint_id)
+                                if parent.input.sponsored is not None else None))
 
 
 # A routed call parses each child's answer, so it holds the whole of it, as settlement does: an
@@ -1988,7 +1989,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if get_settings().overflow_mode != "off":
         await overflow_routes_view.load()
     plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
-                            sponsored=sponsored_call.routed_children(ep, sponsored.pins) if sponsored else None,
+                            sponsored=(sponsored_call.routed_children(ep, sponsored.pins, source=sponsored.source)
+                                       if sponsored else None),
                             rule_decision=rule_decision)
     for drop in plan.would_drop:
         would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan")

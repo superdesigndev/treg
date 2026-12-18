@@ -77,7 +77,7 @@ def blocked_email(email: str, door: str) -> bool:
 async def find_or_create_user(
     db: AsyncSession, email: str, *, door: str = "login",
     created: set[int] | None = None, verified: bool = False, promo_eligible: bool = True,
-    proven: set[int] | None = None, reject_unverified_existing: bool = False,
+    proven: set[int] | None = None, reject_unverified_existing: bool = False, signup_source: str = "",
 ) -> User:
     """Find a user by email, else register them — the user ONLY, **no auto personal org**. The shared
     core of every identity door (GitHub / Google / email OTP). A brand-new user therefore lands with
@@ -88,7 +88,8 @@ async def find_or_create_user(
     for the first time (see `grant_signup_promo_on_proof`). promo_eligible=False creates the user
     without a signup-credit claim and withdraws the claim of an unverified user this call proves
     for the first time, the moment that claim would pay out; a verified user is never touched. SSO
-    can refuse to link an existing account that has not proved its email. Caller commits."""
+    can refuse to link an existing account that has not proved its email. `signup_source` is kept
+    only on a user this call creates. Caller commits."""
     email = norm_email(email)
     # Machine identities (agents, the published demo token) are minted by an admin and act ONLY by
     # their token. This is the single choke point every identity door shares, so blocking here means
@@ -102,7 +103,7 @@ async def find_or_create_user(
         raise BlockedEmailError
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     if user is None:
-        user = User(email=email, signup_promo_available=promo_eligible)
+        user = User(email=email, signup_promo_available=promo_eligible, signup_source=signup_source)
         db.add(user)
         try:
             await db.flush()  # surfaces the unique-email violation on a concurrent first-login race

@@ -3,7 +3,7 @@ treg's public scope rule bounds them to synchronous endpoints, which the call ru
 serve and price on treg's own key."""
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 
 from .store import Catalog, zero_price
 
@@ -14,14 +14,26 @@ def in_scope(ep: dict) -> bool:
 
 
 def check_sponsored_endpoints(endpoint_ids: Iterable[str], cat: Catalog,
-                              unservable: Callable[[dict], str | None]) -> None:
-    """Refuse to start when a listed endpoint cannot be opened, naming every one and why: it is not
+                              unservable: Callable[[dict], str | None],
+                              routes: Mapping[str, Iterable[str]] | None = None) -> None:
+    """Refuse to start when a listed endpoint cannot be opened, naming every one and why: a route
+    (in `routes`, routed endpoint -> the children listed under it) that is not a routed endpoint, or
+    a child it does not route to; or an endpoint, listed on its own or as a child, that is not
     in the catalog, it is out of scope, it is priced at $0 (`:free` serves it without a pool), the call runtime could never serve it on treg's key
     (`unservable`, the runtime's own reason: a method a sponsored call cannot send, a row without a
     price or that treg's key does not serve here), or its provider is a trial pool, which already
     serves a capped number of calls per team and day at no charge."""
     bad = []
-    for endpoint_id in sorted(endpoint_ids):
+    children: set[str] = set()
+    for route, listed in sorted((routes or {}).items()):
+        ep = cat.by_id.get(route)
+        if ep is None or ep.get("kind") != "routed":
+            bad.append(f"{route} (not a routed endpoint)")
+            continue
+        listed = set(listed)
+        bad += [f"{child} (not routed by {route})" for child in sorted(listed - set(ep.get("routed_children") or ()))]
+        children |= listed
+    for endpoint_id in sorted({*endpoint_ids, *children}):
         ep = cat.by_id.get(endpoint_id)
         if ep is None:
             bad.append(f"{endpoint_id} (unknown)")

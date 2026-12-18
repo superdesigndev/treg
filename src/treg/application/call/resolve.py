@@ -2532,7 +2532,7 @@ def pinned_away(ep: dict, pins: Iterable[tuple[str, str]]) -> bool:
 
 
 async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
-                                  pins: tuple[tuple[str, str], ...] | None = None) -> bool:
+                                  pins: tuple[tuple[str, str], ...] | None = None, source: str = "") -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
 
     A pin is a decision the team already made ("for finding work emails we use Hunter"), so the
@@ -2542,7 +2542,7 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
     Enforced here rather than in the client so it does not depend on the caller's goodwill, and
     before anything is reserved, so a refusal never has to un-hold money. `pins` already read (a
     sponsored call's, `SponsoredCall.pins`) are used instead of a lookup, and the refusal then says
-    when the pinned endpoint can itself be called with `:free`."""
+    when the pinned endpoint can itself be called with `:free` by a team whose source is `source`."""
     cap = ep.get("capability")
     if not cap or caller.org_id is None:
         return False
@@ -2563,7 +2563,7 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
     mine = [e for e in cat.for_capability(cap) if e["provider"] == pinned]
     mine.sort(key=lambda e: ((e.get("tier") or "") != "core", not cat.platform_eligible(e), e["id"]))
     alt = mine[0]["id"] if mine else None
-    if alt and pins is not None and extension_policy.registry.is_sponsored_endpoint(alt):
+    if alt and pins is not None and extension_policy.registry.sponsor_pool_for(alt, source=source) is not None:
         advice = f": call {alt}:free instead, or {alt} at its price"
     else:
         advice = f" — call {alt} instead" if alt else ""
@@ -2828,13 +2828,14 @@ async def _resolve_catalog_tier(
     sponsored: bool = False,
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
+    sponsor_source: str = "",
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
     `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
     connections: a sponsored call never runs on the team's own credential. `capability_pin` is
     whether the team's pins apply (`controls.TABLE`); `capability_pins`, when given, are those pins
-    already read.
+    already read, and `sponsor_source` the source of the sponsored call's team.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2847,7 +2848,7 @@ async def _resolve_catalog_tier(
             "method_mismatch", status_code=400,
             detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins)
+    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins, sponsor_source)
                          if capability_pin else False)
     _enforce_catalog_status(ep)
     service = ep["provider"]
@@ -3216,6 +3217,7 @@ async def resolve_marketplace_target(
     sponsored: bool = False,
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
+    sponsor_source: str = "",
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -3243,6 +3245,7 @@ async def resolve_marketplace_target(
             sponsored=sponsored,
             capability_pin=capability_pin,
             capability_pins=capability_pins,
+            sponsor_source=sponsor_source,
         )
 
 

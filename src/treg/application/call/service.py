@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 import httpx
 
 from ... import analytics, archive, audit, call_variant, jsontext, oauth, oauth_providers
+from ... import policy as extension_policy
 from ...application import hub as hub_app
 from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
@@ -361,10 +362,16 @@ def create_call_context(call_input: CallInput) -> CallContext:
 
 
 def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None) -> dict[str, str] | None:
-    """A sponsored call's `input_meta`: who paid, and which of treg's accounts served it."""
-    if request.context.input.sponsored is None:
+    """A sponsored call's `input_meta`: who paid, the pool that paid, the routed endpoint it served as
+    a child of, and which of treg's accounts served it."""
+    sponsored = request.context.input.sponsored
+    if sponsored is None:
         return None
-    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {})}
+    pool = (extension_policy.registry.sponsor_pool_for(mk.endpoint_id, source=sponsored.source, route=sponsored.route)
+            if mk is not None else None)
+    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {}),
+            **({"sponsor_pool": pool.id} if pool is not None else {}),
+            **({"route_id": sponsored.route} if sponsored.route else {})}
 
 
 def _required_caller_org(caller) -> int:
@@ -1280,7 +1287,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     sponsored = request.context.input.sponsored
     entry = controls.entry_of(request.context.input)
     sponsored_ep = (sponsored_call.sponsored_endpoint(
-        rest, caller, tags=bool(meta.tags), end_user=end_user_ref is not None, pins=sponsored.pins)
+        rest, caller, sponsored, tags=bool(meta.tags), end_user=end_user_ref is not None)
                     if sponsored is not None else None)
     end_user = None
     if end_user_ref is not None:
@@ -1595,6 +1602,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 sponsored=sponsored is not None,
                 capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
                 capability_pins=sponsored.pins if sponsored is not None else None,
+                sponsor_source=sponsored.source if sponsored is not None else "",
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must

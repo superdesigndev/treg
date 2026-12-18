@@ -377,13 +377,18 @@ class CallerSnapshot:
 @dataclass(frozen=True)
 class SponsoredCall:
     """What a sponsored call (`policy.on_sponsor`) knows of its caller beyond `CallerSnapshot`: the
-    deny rules that apply to them, the team's capability pins (capability -> provider) and the team
-    facts `CallAdmissionContext` carries. The entry point that serves sponsored calls reads them with
-    the caller and may keep both up to a minute, so the call itself reads no team table."""
+    deny rules that apply to them, the team's capability pins (capability -> provider), the team
+    facts `CallAdmissionContext` carries and the team's `source` (its first owner's
+    `User.signup_source`), which decides the pools it may use. The entry point that serves sponsored
+    calls reads them with the caller and may keep both up to a minute, so the call itself reads no
+    team table. `route` is set on each child of a sponsored routed call: the routed endpoint it
+    serves, so a pool that opens that route pays for it."""
     owner_email: str | None
     org_has_paid: bool
     deny_rules: tuple[DenyRuleView, ...] = ()
     pins: tuple[tuple[str, str], ...] = ()
+    source: str = ""
+    route: str | None = None
 
 
 CONTROL_HEADER_PREFIX = b"x-treg-"

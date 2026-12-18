@@ -235,6 +235,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **Signup credit**: `User.signup_promo_available` keeps a database default of false for old
   writers; new users insert true. `SignupPromoClaim.user_id` has no FK and is staged with the
   user-level claim ([money](money.md#signup-credit-eligibility)).
+- **Signup source**: `User.signup_source` is the tool that started the signup when it named itself
+  (`treg login --github --source <slug>`), written only when that login creates the user; a later
+  login never changes it, since sponsor pools can be limited by it
+  ([policy extensions](policy-extensions.md#sponsor-points)).
 - **Arena** tables have no audit foreign key because audit retention is independent; none stores
   raw requests, responses, contacts or credentials. `RankingsSnapshot` holds no team, key or money,
   so team deletion has nothing to remove.
