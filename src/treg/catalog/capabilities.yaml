@@ -157,6 +157,7 @@ platforms:
   wikipedia: {label: "Wikipedia", category: "Research & public data", summary: "Article summaries, sections and search from Wikipedia."}
   weather: {label: "Weather", category: "Research & public data", summary: "Daily weather forecasts for a place."}
   account: {label: "The provider account itself — usage, quota, balance (not a content platform)", category: "Other"}
+  dealportrait: {label: "DealPortrait", category: "Other", summary: "Read Seller Playbooks, enrich prospect Brand Kits, render co-branded B2B proposal rooms from Blueprints, and track buyer engagement signals in your workspace."}
 
   # --- Market data: prices & financial markets --------------------------------------------------
   crypto: {label: "Crypto Market Data", category: "Market data", featured: 1, summary: "Live and historical prices, market caps, trends and exchanges across 17,000+ coins."}
