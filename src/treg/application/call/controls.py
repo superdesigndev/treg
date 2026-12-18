@@ -16,7 +16,8 @@ Not team-level controls, so not in the table:
   end user, and the sponsor's own admission: they decide who pays and how much.
 - Backpressure on reserves: it protects the database from a burst, whatever the team set.
 - The hub's runs per team (`hub.limits`): a fixed fairness bound, the same for every team.
-- The people opt-out (suppression): it is about the people a request names, on every team.
+- The people opt-out (suppression), with its answer check and its pause after paid refusals: it is
+  about the people a request or an answer names, on every team.
 - The caller's own cost ceiling (`X-Treg-Max-Cost`): the caller's choice for one call.
 """
 from __future__ import annotations

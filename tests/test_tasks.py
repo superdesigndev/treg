@@ -863,7 +863,7 @@ async def test_team_mcp_task_status_poll_failures(clients, monkeypatch, replicat
 
 
 @pytest.mark.parametrize("status,error,hint", [
-    (402, "insufficient_balance", "the team's prepaid balance"),
+    (402, "insufficient_balance", "Do not retry paid catalog calls"),
     (403, "funds_required", "treg won't pay for this call on this team"),
     (403, "own_key_required", "treg won't pay for this call on this team"),
 ])
@@ -931,7 +931,7 @@ async def test_team_mcp_oversized_task_result_is_recoverable_from_the_submission
     assert await _entries(call_id) == ["reserve", "settle"]
     event, = await posthog_events("mcp_task_status_called")
     props = event["properties"]
-    assert props["call_id"] == call_id and props["poll_call_id"] not in (None, call_id)
+    assert props["call_ref"] == call_id and props["poll_call_id"] not in (None, call_id)
     assert props["outcome"] == "succeeded" and props["endpoint_id"] == EP
     assert props["result_omitted"] is True and props["has_result_url"] is True
     assert props["retryable"] is props["has_fetch_call"] is props["poll_charged"] is False
@@ -1016,9 +1016,9 @@ async def test_team_mcp_task_status_telemetry_omits_unverified_caller_call_id(
         "error:not_authenticated", "error:invalid_call_id", "http:404", "error:org_error", "http:409",
     ]
     for ev in events[:4]:
-        assert ev["properties"]["call_id"] is None
+        assert ev["properties"]["call_ref"] is None
         assert "caller-value" not in json.dumps(ev["properties"])
-    assert events[4]["properties"]["call_id"] == unpollable
+    assert events[4]["properties"]["call_ref"] == unpollable
 
 
 async def test_team_mcp_task_status_respects_pin_and_end_user_ownership(

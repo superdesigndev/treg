@@ -61,19 +61,19 @@ Run `catalog_get` once per endpoint before its first call to confirm live parame
 |---|---|---|---|---|
 | Google Maps | `treg.google.maps.reviews` or `litescrape.google.maps.reviews` | `POST` / `GET` | from USD 0.00014 | Find `place_id` via `litescrape.google.serp.maps` (`-p q="..." -p type=search`); pass `--header 'X-Treg-Route-Max-Cost: 0.01'` (add `--header 'X-Treg-Route-Prefer: litescrape'` to paginate via `output.next_cursor`) |
 | Tripadvisor | `litescrape.tripadvisor.business.reviews` | `GET` | USD 0.00015 | Find `place_id` via `litescrape.tripadvisor.search.general`; keep `num=20` (higher values return HTTP 400) |
-| Yelp | `crawl4ai.yelp.business.reviews` or `litescrape.yelp.business.reviews` | `POST` / `GET` | USD 0.00015 | Pass business slug directly to `crawl4ai.yelp.business.reviews` (returns 10 recommended rows, no pagination); lookup via `litescrape.yelp.business.search` (retry or fall back to `serpapi.x.yelp-search` if 503) |
-| Amazon | `crawl4ai.amazon.product.reviews` (or `brightdata.x.amazon-reviews`) | `POST` | USD 0.00015 | Find ASIN via `crawl4ai.amazon.search.products`; keep `limit` ≤ 10 on Crawl4AI for speed |
+| Yelp | `crawl4ai.yelp.business.reviews` or `litescrape.yelp.business.reviews` | `POST` / `GET` | USD 0.00015 | Pass business slug directly to `crawl4ai.yelp.business.reviews` (returns 10 recommended rows, no pagination); lookup via `litescrape.yelp.business.search` (retry or fall back to `serpapi.yelp-search` if 503) |
+| Amazon | `crawl4ai.amazon.product.reviews` (or `brightdata.amazon-reviews`) | `POST` | USD 0.00015 | Find ASIN via `crawl4ai.amazon.search.products`; keep `limit` ≤ 10 on Crawl4AI for speed |
 | Apple Maps | `litescrape.apple_maps.reviews` | `GET` | USD 0.00015 | Takes `muid`; returns `rating_summary` + topic scores (often 0 written rows — use for headline ratings) |
-| Walmart | `brightdata.x.walmart-reviews` | `POST` | USD 0.0015 / rec | US retail reviews by listing URL |
+| Walmart | `brightdata.walmart-reviews` | `POST` | USD 0.0015 / rec | US retail reviews by listing URL |
 | TikTok Shop | `tikhub.x.tiktok-shop-web-fetch-product-reviews-v2` | `GET` | USD 0.001 | Verified buyer reviews by product ID |
 | Steam | `crawl4ai.steam.app.detail` | `POST` | USD 0.00015 | Aggregate summary (`positive`, `negative`, `review_score`) — headline stats, not row-level Jev input |
 | Reddit | `crawl4ai.reddit.post.comments` | `POST` | USD 0.0009 | Product threads by URL; strip author handles |
 | YouTube | `treg.youtube.video.comments` | `POST` | from USD 0.0009 | Comments by `video_id` or `url`; relative dates parsed automatically |
-| APAC & Media | `justoneapi.x.taobao-get-item-comment-v3` (USD 0.0221), `tikhub.x.xiaohongshu-app-v2-get-product-reviews` (USD 0.01), `justoneapi.x.imdb-title-user-reviews-summary-query-v1` (USD 0.00738, summary) | `GET` | from USD 0.00738 | Taobao/Tmall, Xiaohongshu & IMDb |
+| APAC & Media | `justoneapi.taobao-get-item-comment-v3` (USD 0.0221), `tikhub.x.xiaohongshu-app-v2-get-product-reviews` (USD 0.01), `justoneapi.imdb-title-user-reviews-summary-query-v1` (USD 0.00738, summary) | `GET` | from USD 0.00738 | Taobao/Tmall, Xiaohongshu & IMDb |
 
 **Not live / excluded:** G2 and Capterra are not yet in the catalog — say so in one line and offer
 `treg catalog request`. Glassdoor (`crawl4ai.glassdoor.company.reviews`,
-`brightdata.x.companies-glassdoor-reviews`) is employee reviews and stays excluded unless explicitly asked.
+`brightdata.companies-glassdoor-reviews`) is employee reviews and stays excluded unless explicitly asked.
 
 ## Guardrails (non-negotiable)
 

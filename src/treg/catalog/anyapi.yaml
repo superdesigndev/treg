@@ -406,6 +406,14 @@ endpoints:
     source_url: https://api.getanyapi.com/v1/apis/linkedin.search_posts
     checked: '2026-09-11'
     confidence: verified
+  bill:
+    error: charged
+    miss: charged
+    free_when:
+      - {path: response.costUsd, op: absent}
+      - any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]}}
   example_response: examples/anyapi.linkedin.search.posts.json
   verified: '2026-09-19'
   added: '2026-09-19'

@@ -28,7 +28,7 @@ from ..infra.db import read_session_maker, session_maker
 from ..models import ApiKeySpendDay, CallRecord, CreditBlock, LifecycleEmail, Membership, Org, User
 
 FLOW = "free_credit_used_up"
-FREE_KINDS = ("promotional", "referral", "bonus")
+FREE_KINDS = ("promotional", "referral", "bonus", "campaign")
 EMPTY_BELOW_MICRO = 50_000
 LOOKBACK_S = 3 * 3600
 SETTLE_S = 3600

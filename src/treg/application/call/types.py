@@ -135,10 +135,16 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "suppression_unavailable": ("treg", "treg_capacity"),
     "suppression_body_too_large": ("caller", "caller_input"),
     "suppression_body_compressed": ("caller", "caller_input"),
+    "opted_out_answer": ("caller", "treg_policy"),
+    "suppression_answer_unreadable": ("upstream", "upstream_error"),
+    "suppression_answer_error": ("treg", "treg_error"),
+    "suppression_answer_timeout": ("treg", "treg_capacity"),
+    "suppression_refusal_limit": ("caller", "treg_policy"),
 }
 
-SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable",
-                                  "suppression_body_too_large", "suppression_body_compressed"})
+SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable", "suppression_body_too_large",
+                                  "suppression_body_compressed", "opted_out_answer",
+                                  "suppression_refusal_limit"})
 
 
 class CallFailure(Exception):
@@ -187,9 +193,11 @@ class ResolutionFailed(CallFailure):
     """The requested tool or marketplace target cannot be resolved. `own_tool_names` are the
     team's own tools, when the miss looked them up."""
 
-    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(), **kwargs) -> None:
+    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(),
+                 capability_pinned: bool = False, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.own_tool_names = own_tool_names
+        self.capability_pinned = capability_pinned
 
 
 class AuthorizationFailed(CallFailure):
@@ -416,6 +424,7 @@ class CallOptions:
     run_max_cost: str | None = None
     max_age: str | None = None
     keep_reported_charge: str | None = None
+    routed_async_wait_budget_s: float | None = None
 
     def route_option(self, name: str) -> str | None:
         wanted = name.lower()
@@ -494,6 +503,12 @@ class CallContext:
     routed_root: Any = None
     # The keyed routed root's in-flight mark, which every allowance charge under it keeps.
     allowance_mark: str | None = None
+    # On a routed root: some attempt under it was answered free from the archive or was not
+    # settled, so its charge is no evidence of what the job costs.
+    route_cost_unfit: bool = False
+    # On a routed root: every attempt under it, with the credential tier its plan gave it (None:
+    # read the attempt's own), so a request sent on the team's own key, failed or not, is known.
+    route_attempts: list = field(default_factory=list)
     quota_admissions: set[tuple[int, str]] = field(default_factory=set)
     quota_pending: tuple[tuple[int, str], ...] = ()
     # Scalar snapshots for root request logs; never resolve a target just for telemetry.
@@ -502,12 +517,20 @@ class CallContext:
     replay_of: str | None = None
     # Which review budget a review invitation took (`invite.invitation`): "main" or "extra".
     review_budget: str | None = None
+    # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
+    hint_campaign: tuple[str, str, str] | None = None
+    # The earlier days (epoch days) a `repeat_capability` campaign found, filling `{days}` and `{last_day}`.
+    hint_campaign_days: tuple[int, ...] = ()
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None
     # A routed parent's outcome for its call event (route.py `_summarize`): identity, output,
     # served_by, tried_count, hit, verdict, check_verdict. Never read by money or relay.
     route_summary: dict | None = None
+    routed_async_wait_started: float | None = None
+    routed_attempts: int = 0
+    routed_async_polls: int = 0
+    routed_budget_exhausted: bool = False
     # A routed parent's served child (`CallRecord.served_call_ref`): set by the router before it
     # writes the parent row; a routed `:u` upgrade's own value is read back by its parent.
     served_call_ref: str | None = None
@@ -562,6 +585,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # The first answer's `X-Treg-Route-Variant`, restated on replay.
+    route_variant: str | None = None
 
 
 @dataclass(frozen=True)

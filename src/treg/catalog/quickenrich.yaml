@@ -252,7 +252,7 @@ endpoints:
           include:
           - US
           exclude: []
-        note: The company's HQ country, not the person's. Exact codes from quickenrich.x.country-codes; some ISO
+        note: The company's HQ country, not the person's. Exact codes from quickenrich.country-codes; some ISO
           codes are absent, use locality there.
       industry_linkedin:
         type: object
@@ -303,7 +303,7 @@ endpoints:
         required: false
         example: opaque cursor from meta.next_cursor
     note: 'At least one filter is required; arrays take at most 100 values. Country, industry, size, revenue and
-      services need exact values from the free quickenrich.x.* lookups (country-codes, industries, employee-ranges,
+      services need exact values from the free quickenrich.* lookups (country-codes, industries, employee-ranges,
       revenue-ranges, company-services), else 422. Past 10,000 rows follow meta.next_cursor until null. Rows carry
       has_email/has_phone flags only: get the contact with email/phone find.'
   test_request:

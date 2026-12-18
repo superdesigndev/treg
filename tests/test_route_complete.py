@@ -160,19 +160,19 @@ async def test_the_contract_names_what_a_complete_answer_carries(clients, profil
     assert d["_treg"]["tried"][0]["outcome"] == "weak" and "headline" in d["_treg"]["tried"][0]["detail"]
 
 
-async def test_catalog_get_shows_both_answer_bars_over_the_api_and_the_cli(clients, profile_on, monkeypatch, capsys):
+async def test_the_api_names_the_complete_fields_and_the_cli_what_counts_as_nothing(clients, profile_on, monkeypatch, capsys):
     r = await clients.get("/catalog/endpoints/treg.linkedin.user.profile")
     assert r.status_code == 200, r.text
     routing = r.json()["routing"]
-    assert "routing.contract.complete" in routing["headers"]["X-Treg-Route-Complete"]
+    assert "full_name, headline, location" in routing["headers"]["X-Treg-Route-Complete"]
     assert routing["contract"]["complete"] == ["full_name", "headline", "location"]
 
     _stub_catalog_client(monkeypatch, {"/catalog/endpoints/treg.linkedin.user.profile": _CatalogResp(r.json())})
     cli.cmd_catalog(cli.build_parser().parse_args(["catalog", "get", "treg.linkedin.user.profile"]),
                     {"base_url": "http://x"})
     out = decode(capsys.readouterr().out)
-    assert out["stops_at"] == "the first answer unless full_name == null"
-    assert out["complete"].startswith("full_name, headline, location (X-Treg-Route-Complete: 1")
+    assert out["not_found_when"] == "output.full_name is null"
+    assert all(field in out["response"] for field in ("full_name", "headline", "location"))
 
 
 def test_complete_order_keeps_the_teams_own_key_ahead_of_a_fuller_platform_call():

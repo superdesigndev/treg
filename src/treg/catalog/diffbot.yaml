@@ -240,7 +240,7 @@ endpoints:
     example_response: examples/diffbot.companies.bulk_enrich.json
     docs_url: https://docs.diffbot.com/reference/introduction-to-enhance-api
 
-  - id: diffbot.x.web-search
+  - id: diffbot.web-search
     capability: web.search
     platform: web
     host: llm.diffbot.com
@@ -259,5 +259,5 @@ endpoints:
     cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: "https://www.diffbot.com/pricing", checked: '2026-10-02', confidence: documented, note: "One Diffbot credit per web search."}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.web-search.json
+    example_response: examples/diffbot.web-search.json
     docs_url: https://docs.diffbot.com/reference/web-search-get

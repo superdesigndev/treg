@@ -487,8 +487,8 @@ treg/
 
 Per-subsystem design docs are **fragments** in `docs/context/`, each citing its `src/treg/*`
 sources. Working in this repo with an AI agent? The `/tools-registry-context` skill loads the
-right fragment for what you're touching and keeps the docs in sync — run
-`/tools-registry-context sync` before pushing.
+right fragment for what you're touching, and `/tools-registry-context sync` lists the fragments a
+change touches before you push.
 
 **Roadmap:** MCP support · finer permission tiers · at-rest key-management hardening · possible
 Loopni merge.

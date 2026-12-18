@@ -104,6 +104,8 @@ related:
   - architecture/proxy-model.md
   - architecture/data-model.md
   - architecture/ads-conversions.md
+  - src/treg/application/promo_campaigns.py
+  - tests/test_promo_campaigns.py
 ---
 
 # Money
@@ -957,7 +959,7 @@ letting a reserve spend a refund that a queued overrun already owes, or refusing
 fold was counted in both. A charge queued after the read is one the reserve was ahead of.
 
 **Block consumption order** follows `_KIND_ORDER`: the free kinds (promotional, referral, bonus)
-first, then `earned`, then purchased, oldest first within a kind. Promo
+first, then `campaign`, then `earned`, then purchased, oldest first within a kind. Promo
 credit is marketing spend and never refundable; purchased credit is a refundable, disputable
 liability, so spending promo first keeps the refundable pool small.
 
@@ -971,7 +973,9 @@ rest cannot cover the charge; the call is refused with 402 `free_credit_excludes
 upstream request and with nothing held. The flag is stored on the hold, so every settle path (the
 call, the async worker, a batch close) draws only purchased blocks in `_consume_blocks`; an overrun
 past them is a recorded `block_shortfall_micro`, never taken from free credit. A $0 call passes the
-gate.
+gate. One exception counts as purchased here: a `campaign` block whose promo campaign has
+`video_allowed` set, read when the credit is spent, not when it was granted ([promo
+campaigns](#promo-campaigns)).
 
 **Margin is applied inside the module** (`with_margin`) at reserve and settle, and the rate in force
 is recorded on every entry, so a rate change cannot rewrite what a call cost.
@@ -1297,6 +1301,38 @@ loses eligibility in the same UPDATE. The claim row has no FK and outlives the u
 deletion does not free an inbox. This stops one mailbox verifying many accounts, not someone holding
 many real mailboxes. Revision `0071` seeds the table from every verified, no-longer-eligible user and
 is a rollback floor: dropping it would reopen a gift to every alias of an already-gifted inbox.
+
+## Promo campaigns
+
+A promo link `/?promo=<code>` (`application/promo_campaigns.py`, `PromoCampaign`) changes what the
+signup claim above pays; it never changes who may claim. The landing page parks the code in the
+`treg_promo` cookie (30 days, last link wins) and, for a signed-out visitor while the campaign still
+has a spot, shows a bar offering the amount to new accounts. Every team-creation door passes the
+cookie to `signup.create_org` and then drops it, so a later account on that browser needs the link
+again. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
+take_campaign_spot` runs one conditional UPDATE that adds 1 to `claimed` while the campaign is
+`active`, `claimed < cap` and `ends_at` has not passed, returning the amount. A spot pays that amount
+as one block of kind `campaign` carrying `campaign_id`, in place of `promo_grant_micro`, with
+`source=campaign` in the grant meta; no spot pays the ordinary gift. The spot, the claim and the grant
+commit together, so a refused, deferred or failed claim takes no spot, and concurrent signups never
+take more than `cap`. A team made before its owner's inbox is proven is funded later by
+`grant_signup_promo_on_proof`, which has no cookie and pays the ordinary gift.
+
+`campaign` credit is free credit and never counts as a payment: every "has this team paid" check
+(referral qualification, call admission, lifecycle email, the partner offer) still reads
+`kind == "purchased"`, and the lifecycle email's free-credit check counts it as free credit. Its
+campaign's `video_allowed` is the one difference: it is read live by the purchased-only gate and
+draw, so switching it off also stops credit already granted from paying for a purchased-only
+platform. It burns after the other free kinds, so ordinary calls spend credit that can never pay for
+video before the credit that may. `CreditBlock.campaign_id` has no foreign key; the gate reads the
+campaign's switch live through it. A deployment whose signup gift is zero still pays campaigns: the
+claim runs when the gift is above zero or the code names a campaign with a spot left.
+
+Staff create, change and list campaigns through `/admin/promo-campaigns` (superadmin). Amount, cap,
+end date, `video_allowed`, `active` and the note can change at any time; `claimed` cannot be set. A
+new amount applies to spots taken from then on; granted blocks keep theirs. One campaign may give at
+most `MAX_CAMPAIGN_AMOUNT_MICRO`. The listing counts the teams still holding a campaign block and their
+unspent credit; a deleted team's block goes with it, so that count can be below `claimed`.
 
 ## Deferred asynchronous settlement
 
@@ -1762,7 +1798,7 @@ session the hold is then written on, so a database that cannot answer them canno
 either. A holdless $0 call (`_holdless_reserve`) is the exception: it spends nothing, so it is
 admitted and logged as `limit_check_unavailable_admitted`.
 
-`budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
+`budget_policy.effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
 through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `GET`
 (`platform_default_micro` beside it). Nothing is clamped.
@@ -1918,6 +1954,22 @@ upstream retry or extra ledger operation is introduced.
 - **A platform-tier 4xx that `signatures.classify` reads as OUR account running dry** releases as
   `capacity_<kind>`, whatever its status; otherwise the caller would pay for treg's exhausted account,
   and pay twice once overflow serves it (`tests/test_capacity_overflow.py`).
+- **An answer withheld for the people opt-out** (enforce mode, [suppression](suppression.md#enforce-mode)):
+  451 `opted_out_answer`, 502 `suppression_answer_unreadable` or 503 `suppression_answer_timeout`
+  is a `CallFailure` raised before the settle, so the hold is released once and treg absorbs what
+  the provider charged its key. A team past its hourly count of such withheld answers on treg's key is
+  paused for an hour (429, before any hold). An answer with rows removed settles from the provider's
+  own bytes, at the normal price. On overflow the aggregator's answer is checked before the child's
+  settle: withheld, the child hold is released and the aggregator's spend is still recorded once
+  (the budget claim's close); cut, the child settles from the aggregator's own bytes. A routed call
+  that ends on an `opted_out_answer` releases every child hold it kept open, an overflow child's
+  included (in enforce mode an upgrade's holds wait there too), so nothing is charged. In enforce
+  mode a child's async task waits there too (`asynctasks.JobHold`): its finished poll does not
+  settle it; the routed call settles it when it answers and releases it when it fails. An async
+  job's result withheld on a poll or by the worker releases the task's hold (`async_task_opted_out`)
+  once, under the task row's lock; a job already settled (at submission, or before the person was
+  listed) stays charged, since there is no refund entry, and the 451 says so. A hub script whose output names a listed person releases its price hold;
+  its steps stay charged.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
   rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
   but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`
@@ -2001,7 +2053,8 @@ row.
   This refines the settlement order for async rows: step 3 reads the submission's report, so a
   provider that reports its charge only on the terminal answer needs its own declared change.
 - The served `cost` of a `rates` row carries the reserve `max` as its `fallback`, the most one
-  call is held at, so eligibility on treg's key reads a price for it.
+  call is held at, so eligibility on treg's key reads a price for it; `price.display` gives the
+  unit price every page shows instead.
 - `MarketplaceCall.unit_micro` is one `price.value` (a table's fallback) and
   `reported_charge_unit_micro` one frozen credit, as for a row in today's spelling; quotes, the
   access check and the arena price a v2 row through `cost.price` as well.
@@ -2319,7 +2372,9 @@ ceiling it moves no money.
 
 With a `ceiling_param` declared (AGENTS.md non-negotiable 4), the appended USD figure is the largest
 provider charge that still settles within the ceiling after `with_margin` (which rounds up); at margin
-0 it is the ceiling. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
+0 it is the ceiling. A row whose rule says `value: hold` sends the raw amount its hold covers even
+when the caller sent no ceiling, so where the provider enforces it the settle cannot exceed the
+hold; the reserve, the settle and the release are unchanged. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
 routed waterfall treats as a failed attempt. For every other provider the ceiling is a
 pre-reservation guard only: provider-reported settlement can still exceed the estimate it checked.
 
@@ -2330,6 +2385,12 @@ The overflow child (`application.call.overflow`) is an ordinary metered cycle on
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
 ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
 the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+In a routed call the overflow child is a routed child like any other: its settle is deferred
+(`DeferredSettle`, at the aggregator's charge, with `cost_source: "aggregator"` and `served_via`
+in its meta) and the router settles or releases it with the rest (`close_deferred`), so a routed
+call that fails or ends on an `opted_out_answer` charges nothing for it. The budget claim's
+correction does not wait for that close: treg paid the aggregator either way. `route._unbill`
+releases a child's `{call_ref}:overflow` hold with the child's own.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 
@@ -2381,6 +2442,9 @@ An authorized, explicitly free final result GET, or a free `utility` reference l
 ownership rule, has no body-evidence consumers and streams unbuffered
 (`MarketplaceCall.streamable_free_result`), closing its settlement with an explicit zero before
 returning the stream (a no-op for a holdless call, above). It is not stored for idempotent replay. MIME type never decides billability.
+In the people opt-out's enforce mode a people row's is read whole up to the 8 MiB buffer and
+checked instead of streamed ([suppression](suppression.md#enforce-mode)), still settled at zero
+and kept nowhere.
 
 A metered 2xx on a `spooled_response` endpoint settles in `_spool_response` from the paths its row
 reads before headers go out, so `X-Treg-Cost-Micro` stays exact. A completed answer whose evidence is

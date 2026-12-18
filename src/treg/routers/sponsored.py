@@ -96,6 +96,12 @@ async def remembered(who_reads: CatalogReader, callers: SponsoredCallers) -> Kno
         return None
 
 
+def already_known(who_reads: CatalogReader, callers: SponsoredCallers) -> Known | None:
+    """`who_reads` as `remembered` kept it this minute, or None. Never reads."""
+    credential = _Credential(who_reads.token, who_reads.org, who_reads.session)
+    return callers.cached(credential) if credential.token or credential.session else None
+
+
 def _forwarded_client(request: Request) -> tuple[str, str]:
     """The client's address and ASN as the main service saw them, read only once the request has
     proved it was forwarded; "" when absent or malformed."""
@@ -149,6 +155,10 @@ class SponsoredCallers:
 
     async def get(self, request: Request) -> Known:
         return await self.get_for(_Credential.of(request))
+
+    def cached(self, credential: _Credential) -> Known | None:
+        """The caller already kept for `credential`, or None. Never reads."""
+        return _fresh(self._known, credential.key())
 
     async def get_for(self, credential: _Credential) -> Known:
         key = credential.key()

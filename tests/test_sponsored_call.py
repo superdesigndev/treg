@@ -38,6 +38,8 @@ SPONSORED_ID = re.compile(r"^sf1_[0-9a-f]{32}$")
 EP = "serpapi.google.serp.organic"   # GET, cost.type per_success, in the sponsored scope
 EP_MICRO = 15_000                     # $0.015 a call
 NOT_SPONSORED = "serpapi.youtube.search.videos"
+PER_ROW = "icypeas.companies.search"   # a price per company returned
+PER_ROW_MICRO = 380                    # $0.00038 a company
 REPORTED = "crawl4ai.wikipedia.search.articles"   # POST, the provider reports its charge
 QUERY = {"engine": "google", "q": "coffee"}
 
@@ -262,10 +264,10 @@ def crawl4ai_on(monkeypatch):
 @pytest.mark.parametrize("sponsor", [[REPORTED]], indirect=True)
 @pytest.mark.parametrize("margin", ["0", "0.5"])
 @pytest.mark.parametrize(("charged", "expected_cost", "logged"), [
-    ("0.150", 150, []),
+    ("0.990", 990, []),
     ("0.100", 100, []),
-    ("0.300", 300, [
-        f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=300 price_micro=150"]),
+    ("1.300", 1300, [
+        f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=1300 price_micro=990"]),
 ])
 async def test_a_charge_above_the_price_is_logged(
         clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, margin, charged, expected_cost, logged):
@@ -278,6 +280,30 @@ async def test_a_charge_above_the_price_is_logged(
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
     assert sponsor["costs"] == [expected_cost]
     assert [m for m in caplog.messages if "sponsored_charged_above_price" in m] == logged
+
+
+@pytest.fixture
+def icypeas_on(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "PLATFORM-ICYPEAS-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("sponsor", [[PER_ROW]], indirect=True)
+@pytest.mark.parametrize("size", [10, 100])
+async def test_a_per_row_price_is_admitted_at_the_rows_asked_for_and_finished_at_the_rows_returned(
+        clients, free, icypeas_on, sponsor, monkeypatch, size):
+    rows = {"success": True, "leads": [{"name": "Acme"}, {"name": "Bolt"}], "total": 2}
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, rows)]}, []))
+    r = await free.post(f"/call/{PER_ROW}", json={"query": {}, "pagination": {"size": size}})
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == "0"
+    assert [ctx.estimate_micro for ctx in sponsor["asked"]] == [PER_ROW_MICRO * size]
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
+    assert sponsor["costs"] == [PER_ROW_MICRO * 2]
+    await _nothing_recorded(await _org_id(clients))
 
 
 async def test_a_timeout_finishes_failed(clients, free, platform_on, sponsor, monkeypatch):

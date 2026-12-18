@@ -63,8 +63,8 @@ class Contract:
     # an answer is off target (a `site:` search whose rows are all on other sites).
     question_miss: str = ""
     # True = an answer `question_miss` rules out is kept like a weak hit and the walk asks at most
-    # MAX_WEAK_FALLBACKS more providers (every provider returns the same wall page). False = the
-    # walk goes on to the end, as a `site:` search needs (the next provider may hold the site).
+    # MAX_WEAK_FALLBACKS more providers. False = the walk goes on to the end, as for a search
+    # across different engines where the next one may hold the site.
     question_miss_bound: bool = False
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
@@ -84,6 +84,9 @@ class Contract:
     # `treg.<capability>` row is ever generated from it, however many children verify. Used where
     # the "children" are one provider's price tiers, which are not a choice treg should make.
     routed: bool = True
+    # True = one verified provider is enough for a routed row (two otherwise): callers get a stable
+    # id and row shape now, and a second provider joins later without a change on their side.
+    single_provider: bool = False
     # Identity keys that SCOPE the answer rather than describe it: an adapter with no place for one
     # the caller sent answers about someone else entirely (a title-only search asked for the CEO of
     # one company returns CEOs of any company), so the router drops it instead of ranking it down.
@@ -427,7 +430,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
-    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
+    "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
@@ -551,7 +554,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
-            routed=bool(c.get("routed", True)),
+            routed=bool(c.get("routed", True)), single_provider=bool(c.get("single_provider", False)),
             scoping=tuple(str(k) for k in scoping),
             carried_by=_parse_carried_by(cap, c.get("carried_by"), types, scoping),
             prefer=tuple(str(p).lower() for p in c.get("prefer") or ()),
@@ -968,10 +971,17 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
     bad = []
     flags = [(k, "bool") for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "boolean"]
     days = [(k, "YYYY-MM-DD date") for k, spec in (contract.filters or {}).items() if (spec or {}).get("format") == "date"]
-    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days]:
+    # A closed (or strict) filter's value outside its declared values asks nothing the providers can
+    # answer: without this the parameter check's `log` mode let `platform: twitter` pass unread.
+    picks = [(k, "one of " + ", ".join(map(str, spec["enum"]))) for k, spec in (contract.filters or {}).items()
+             if ((spec or {}).get("strict") or (spec or {}).get("closed")) and isinstance((spec or {}).get("enum"), list)]
+    for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days, *picks]:
         v = given.get(k)
         spec = contract.identity_specs.get(k) or {}
-        if kind == "bool":
+        if (k, kind) in picks:
+            # Exact, as the parameter check reads an enum: `X` is refused here as it is there
+            wrong = _sent(v) and v not in contract.filters[k]["enum"]
+        elif kind == "bool":
             wrong = v is not None and not isinstance(v, bool)
         elif (k, kind) in days:
             wrong = v not in (None, "") and not _is_day(v)

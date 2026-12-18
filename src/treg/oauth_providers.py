@@ -285,6 +285,12 @@ class OAuthProvider:
     discover_nested_key: str = ""
     discover_id_field: str = "id"
     discover_label_field: str = ""
+    # Listings return one page at a time. `discover_paging` names how to ask for the next one:
+    # "google" follows `nextPageToken` as `pageToken`; "graph" follows Meta's `paging.next`, also
+    # inside nested edges of the extra listing. A non-zero size asks for that many rows per page
+    # (`pageSize` or `limit`); leave it 0 for an API without a size parameter.
+    discover_paging: str = ""
+    discover_page_size: int = 0
     # Some providers expose delegated assets through an agency or portfolio endpoint instead of
     # the primary account listing. `discover_extra_path` is a second listing fetched with the same
     # credential. Each row can hold primary-shaped resources at the dotted paths declared in
@@ -580,6 +586,8 @@ GOOGLE_ANALYTICS = OAuthProvider(
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
+    discover_paging="google",
+    discover_page_size=200,  # the API maximum; the default is 50
     discover_nested_key="propertySummaries",
     discover_id_field="property",
     discover_label_field="displayName",
@@ -632,6 +640,8 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
     probe_path="/v1/accounts",
     discover_path="/v1/accounts",
     discover_key="accounts",
+    discover_paging="google",
+    discover_page_size=20,  # the API default and maximum
     discover_id_field="name",
     discover_label_field="accountName",
 )
@@ -679,6 +689,7 @@ GOOGLE_TAG_MANAGER = OAuthProvider(
     probe_path="/tagmanager/v2/accounts",
     discover_path="/tagmanager/v2/accounts",
     discover_key="account",
+    discover_paging="google",  # accounts.list takes pageToken but no pageSize
     discover_id_field="path",
     discover_label_field="name",
     resource_example={
@@ -1061,6 +1072,8 @@ FACEBOOK = OAuthProvider(
     # A user can administer several Pages, so which one this connection acts on is a real choice.
     discover_path="/me/accounts?fields=id,name",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     discover_extra_path="/me/businesses?fields=owned_pages{id,name},client_pages{id,name}",
@@ -1222,6 +1235,7 @@ INSTAGRAM = OAuthProvider(
                 ("identity_label_path", ""), ("identity_required", False),
                 ("discover_path", "/me/accounts?fields=instagram_business_account{id,username}"),
                 ("discover_key", "data"),
+                ("discover_paging", "graph"), ("discover_page_size", 100),
                 ("discover_id_field", "instagram_business_account.id"),
                 ("discover_label_field", "instagram_business_account.username"),
                 ("discover_extra_path", "/me/businesses?fields=owned_pages{instagram_business_account{id,username}},client_pages{instagram_business_account{id,username}}"),
@@ -1291,6 +1305,8 @@ META_ADS = OAuthProvider(
     # rather than an opaque number — no enrichment pass needed, unlike Google Ads.
     discover_path="/me/adaccounts?fields=id,name,account_id",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     probe_path="/me?fields=id,name",
@@ -3368,7 +3384,7 @@ CLORO = OAuthProvider(
     ),
     setup_note=(
         "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
-        "Google AI Mode / Bing AI Mode / Gemini 6, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
         "ChatGPT 7, each including the +2 sync surcharge; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
         "month. Connecting spends nothing — the probe is the free credit-balance route."
@@ -3378,8 +3394,8 @@ CLORO = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="SEO",
     summary=(
-        "Ask ChatGPT, Gemini, Google AI Mode and Bing AI Mode a prompt from supported countries and "
-        "read the answer and its cited sources as structured data — plus "
+        "Ask ChatGPT, Gemini, Google AI Mode, Bing AI Mode and Meta AI a prompt from supported "
+        "countries and read the answer and its cited sources as structured data — plus "
         "Google Search, Google News and Bing Search SERPs."
     ),
     base_url="https://api.cloro.dev",
@@ -4072,6 +4088,40 @@ ICYPEAS = OAuthProvider(
     probe_path="/bulk-single-searchs/read",
     probe_method="POST",
     probe_json={"mode": "single", "limit": 1},
+)
+
+
+FIRMABLE = OAuthProvider(
+    service="firmable",
+    display_name="Firmable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Firmable partner API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.firmable.ai/pricing",
+    setup_action_label="See Firmable pricing",
+    setup_steps=(
+        "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
+    ),
+    setup_note=(
+        "Company or person profile $0.25, tech stack $2.00, AI adoption $0.25 "
+        "(with evidence $3.00), yes/no answer $0.0625 (with reasoning $0.125)."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company and people data across 13 markets, with the source and date on every fact: "
+        "profiles, tech stack, yes/no decisions and AI adoption."
+    ),
+    base_url="https://api.firmable.com",
+    docs_url="https://docs.firmable.com",
+    # No free route in the partner API. A valid key with no identifier answers 400 and is not
+    # charged; an invalid key answers 401. TO CONFIRM with the Treg key.
+    probe_path="/partner/treg/companies/enrich",
+    probe_reject_statuses=(401, 403),
 )
 
 
@@ -4823,12 +4873,12 @@ HIREBASE = OAuthProvider(
         "Copy your key from Profile, then API Key (it starts with hb_).",
         "The Free plan includes 500 jobs, 50 companies, 25 insights and 3 salary benchmarks a month; paid plans raise them.",
     ),
-    setup_note="Billed per job or company returned from a monthly allowance; insights and salary benchmarks are counted per call. An empty job or company page is free; an insights call is counted even when it finds nothing.",
+    setup_note="Billed per job or company returned from a monthly allowance; insights and salary benchmarks are counted per call. A company's tech stack counts as one company. An empty job or company page is free; an insights call is counted even when it finds nothing.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Jobs data",
-    summary="Search fresh job postings read from employers' own career pages, match jobs to a candidate profile, list a company's open jobs and get salary percentiles for a role and place.",
+    summary="Search fresh job postings read from employers' own career pages, match jobs to a candidate profile, list a company's open jobs, find companies by the technologies they use, read a company's tech stack and get salary percentiles for a role and place.",
     base_url="https://api.hirebase.org/v2",
     docs_url="https://www.hirebase.org/docs",
     probe_path="/billing/usage/summary",  # free; a bad key gets HTTP 401 {"detail": "Invalid API key"}
@@ -4932,7 +4982,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,

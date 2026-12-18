@@ -1,0 +1,255 @@
+[
+  {
+    "reviewId": "14206657",
+    "categories": [
+      {
+        "id": 100,
+        "name": "Enterprise Search Software",
+        "url": "https://www.g2.com/categories/100"
+      },
+      {
+        "id": 1116,
+        "name": "Audio Conferencing",
+        "url": "https://www.g2.com/categories/1116"
+      },
+      {
+        "id": 1698,
+        "name": "Workflow Management",
+        "url": "https://www.g2.com/categories/1698"
+      },
+      {
+        "id": 1969,
+        "name": "Q&A Platforms",
+        "url": "https://www.g2.com/categories/1969"
+      },
+      {
+        "id": 2038,
+        "name": "Knowledge Base",
+        "url": "https://www.g2.com/categories/2038"
+      },
+      {
+        "id": 2174,
+        "name": "Business Instant Messaging",
+        "url": "https://www.g2.com/categories/2174"
+      },
+      {
+        "id": 2250,
+        "name": "Unified Workspaces",
+        "url": "https://www.g2.com/categories/2250"
+      },
+      {
+        "id": 2360,
+        "name": "Work Management",
+        "url": "https://www.g2.com/categories/2360"
+      },
+      {
+        "id": 2363,
+        "name": "Project Collaboration",
+        "url": "https://www.g2.com/categories/2363"
+      },
+      {
+        "id": 1011248,
+        "name": "AI Note-Taking Software",
+        "url": "https://www.g2.com/categories/1011248"
+      },
+      {
+        "id": 1014122,
+        "name": "Enterprise AI Assistants",
+        "url": "https://www.g2.com/categories/1014122"
+      },
+      {
+        "id": 1014354,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014354"
+      },
+      {
+        "id": 1014504,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014504"
+      },
+      {
+        "id": 1014528,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014528"
+      },
+      {
+        "id": 1014655,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014655"
+      },
+      {
+        "id": 1014667,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014667"
+      },
+      {
+        "id": 1014668,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014668"
+      },
+      {
+        "id": 1014680,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014680"
+      }
+    ],
+    "company_segment": 180,
+    "company_segment_label": "Mid-Market",
+    "contract_length": null,
+    "contract_length_weight": null,
+    "country": "United States",
+    "discount": null,
+    "discount_weight": null,
+    "ease_of_admin": null,
+    "ease_of_doing_business_with": null,
+    "ease_of_setup": 7,
+    "ease_of_use": 7,
+    "hate_theme_humanized": null,
+    "helpful": 0,
+    "love_theme_humanized": null,
+    "meets_requirements": 7,
+    "nps": 10,
+    "nps_score": 5,
+    "price": null,
+    "product_id": 3437,
+    "product_name": "Slack",
+    "productSlug": "slack",
+    "published": true,
+    "published_at": "2026-12-14T23:12:56.894-06:00",
+    "quality_of_support": 7,
+    "rating": 5,
+    "rating_scale": 5,
+    "response_type": "text",
+    "review_source": "vendor_self",
+    "reviewUrl": "https://www.g2.com/products/slack/reviews/undefined-review-14206657",
+    "scrapedAt": "2026-12-15T05:25:06.284Z",
+    "security_confidence": 7,
+    "security_importance": 7,
+    "service_location": null,
+    "source_type": "vendor_self",
+    "status": "approved",
+    "submitted_at": "2026-11-24T15:11:57.493-06:00",
+    "switched_from_other_product": false,
+    "switched_from_products": [],
+    "switched_reason": null,
+    "switching_theme": null,
+    "switching_theme_humanized": null,
+    "switching_themes": null,
+    "title": "User friendly and effective project management tool",
+    "user_name": "Jeffrey B.",
+    "video_review_submitted_at": null,
+    "videoIncluded": false,
+    "whatDoYouDislike": "I have nothing to complain about the software. The drag and drop functionality and visual boards makes it easy to organize tasks and monitor progress.",
+    "whatDoYouLike": "I like the ability to invite client and coworkers to collaborate and track progress in real time. I also like that it allows me to easily setup boards and move tasks from one stage to another.",
+    "whatProblemsOrBenefits": "It helps me to keep my financial task lists clean and organized. It also helps me keep track of who is working on what project and see their progress in real time. User friendly and effective project management tool"
+  },
+  {
+    "reviewId": "14315269",
+    "categories": [
+      {
+        "id": 100,
+        "name": "Enterprise Search Software",
+        "url": "https://www.g2.com/categories/100"
+      },
+      {
+        "id": 2174,
+        "name": "Business Instant Messaging",
+        "url": "https://www.g2.com/categories/2174"
+      },
+      {
+        "id": 2250,
+        "name": "Unified Workspaces",
+        "url": "https://www.g2.com/categories/2250"
+      },
+      {
+        "id": 2360,
+        "name": "Work Management",
+        "url": "https://www.g2.com/categories/2360"
+      },
+      {
+        "id": 2363,
+        "name": "Project Collaboration",
+        "url": "https://www.g2.com/categories/2363"
+      },
+      {
+        "id": 1011248,
+        "name": "AI Note-Taking Software",
+        "url": "https://www.g2.com/categories/1011248"
+      },
+      {
+        "id": 1014122,
+        "name": "Enterprise AI Assistants",
+        "url": "https://www.g2.com/categories/1014122"
+      },
+      {
+        "id": 1014528,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014528"
+      },
+      {
+        "id": 1014655,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014655"
+      },
+      {
+        "id": 1014667,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014667"
+      },
+      {
+        "id": 1014680,
+        "name": null,
+        "url": "https://www.g2.com/categories/1014680"
+      }
+    ],
+    "company_segment": 180,
+    "company_segment_label": "Mid-Market",
+    "contract_length": null,
+    "contract_length_weight": null,
+    "country": "India",
+    "discount": null,
+    "discount_weight": null,
+    "ease_of_admin": null,
+    "ease_of_doing_business_with": null,
+    "ease_of_setup": 7,
+    "ease_of_use": 7,
+    "hate_theme_humanized": null,
+    "helpful": 0,
+    "love_theme_humanized": null,
+    "meets_requirements": 7,
+    "nps": 9,
+    "nps_score": 5,
+    "price": null,
+    "product_id": 3437,
+    "product_name": "Slack",
+    "productSlug": "slack",
+    "published": true,
+    "published_at": "2026-12-14T20:25:49.635-06:00",
+    "quality_of_support": 6,
+    "rating": 4.5,
+    "rating_scale": 5,
+    "response_type": "text",
+    "review_source": "user_profile",
+    "reviewUrl": "https://www.g2.com/products/slack/reviews/undefined-review-14315269",
+    "scrapedAt": "2026-12-15T05:25:06.285Z",
+    "security_confidence": 6,
+    "security_importance": 7,
+    "service_location": null,
+    "source_type": "user_profile",
+    "status": "approved",
+    "submitted_at": "2026-12-05T04:12:50.047-06:00",
+    "switched_from_other_product": false,
+    "switched_from_products": [],
+    "switched_reason": null,
+    "switching_theme": null,
+    "switching_theme_humanized": null,
+    "switching_themes": null,
+    "title": "Smooth Onboarding, Intuitive UI, and Smart Slack Alerts That Boost ROI",
+    "user_name": "Ayush A.",
+    "video_review_submitted_at": null,
+    "videoIncluded": false,
+    "whatDoYouDislike": "If I have too many alerts, say, they aren’t organized in a way that lets me see which alerts I need to pay attention to. Also, our organization’s use of integrations with different software can’t be verified.",
+    "whatDoYouLike": "I liked the onboarding flow. When I added my email, it automatically connected me with everyone in my organization. The UI/UX is easy to understand, and the performance on low-end devices is better as well. The ROI feels better too in terms of features, such as Slack alerts using the Slack API. The AI intelligence of the Slack bot makes it easy to find a particular message across the entire history, and the pricing was better.",
+    "whatProblemsOrBenefits": "Integrating Slack alerts, connecting with Cursor, and connecting with the Grok bot makes things easier and improves productivity overall. Smooth Onboarding, Intuitive UI, and Smart Slack Alerts That Boost ROI"
+  }
+]

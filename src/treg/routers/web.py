@@ -28,6 +28,7 @@ from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
 from ..config import PUBLIC_HOST_ALIASES, get_settings
 from ..application import agent_payments
+from ..application import promo_campaigns
 from ..application import signup as signup_use_cases
 from ..infra.db import get_session
 from ..models import User
@@ -35,9 +36,10 @@ from ..domain.catalog import stats as endpoint_stats
 from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platform_rows,
                       _provider_display, catalog_platform,
                       _platforms_payload)
-from ..domain.identity.access import _user_from_session
+from ..domain.identity.access import user_from_session
+from ..domain.identity.promotions import campaign_code
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
-from .signup_cookies import _remember_affiliate_click, _remember_referral
+from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral
 
 
 def _dashboard_index() -> Path:
@@ -3353,7 +3355,29 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
     return resume
 
 
-_SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+def _usd_label(micro: int) -> str:
+    cents = round(micro / 10_000)
+    return f"${cents // 100}" if cents % 100 == 0 else f"${cents // 100}.{cents % 100:02d}"
+
+
+def _promo_banner(html: str, amount_micro: int) -> str:
+    """A bar pinned to the bottom of the viewport saying what a promo link gives. Both landing arms pin
+    their navigation to the top, so the bottom keeps it clear; its z-index sits above the page and
+    below the sign-in dialogs (100 and 120). Both arms define `openSignin`."""
+    label = _usd_label(amount_micro)
+    bar = ('<style>body{padding-bottom:72px}</style>'
+           '<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
+           'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
+           'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
+           'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
+           f'<span>New treg accounts made through this link get <b>{label} in free credit</b>.</span>'
+           '<button type="button" onclick="openSignin()" style="border:0;border-radius:999px;padding:6px 14px;'
+           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Create account</button>'
+           '</div>')
+    return re.sub(r"(</body>)", lambda m: bar + m.group(1), html, count=1)
+
+
+_SHARE_LINK_PARAMS = frozenset({"ref", "promo", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
 _HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
 _HOME_FLAG = "home-v2"  # the PostHog experiment's flag; its variants are the keys above
 _HOME_COOKIE = "treg_home"
@@ -3399,6 +3423,7 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     controls on the landing page.
     """
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
+    promo = campaign_code(request.query_params.get("promo", ""))
     dub_click = bool(request.query_params.get("dub_id"))
     # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
     # appends utm_* to the ref, and Dub's partner redirect appends `via` (the partner's link key)
@@ -3408,13 +3433,13 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
     query = [k for k in request.query_params.keys() if k != "home"]
-    if not query or ((ref or dub_click) and ref_only) or sso_result:
+    if not query or ((ref or promo or dub_click) and ref_only) or sso_result:
         # Before any database read: the session holds no connection while PostHog is asked.
         arm, bootstrap = await _home_arm(request)
         page = _WEB_DIR / _HOME_PAGES[arm]
         if not page.exists():
             return await dashboard(request, treg_session, db)
-        signed_in = bool(treg_session and await _user_from_session(treg_session, db))
+        signed_in = bool(treg_session and await user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
         if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3426,6 +3451,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:
             html = re.sub(r"<!--signed-out-->.*?<!--/signed-out-->", "", html, flags=re.S)
+        elif promo and (offer := await promo_campaigns.landing_offer(db, promo)) is not None:
+            html = _promo_banner(html, offer)
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
@@ -3440,6 +3467,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
                             secure=_is_https(request))
         if ref:
             _remember_referral(resp, request, ref)
+        if promo:
+            _remember_promo(resp, request, promo)
         _remember_affiliate_click(resp, request)
         return resp
     return await dashboard(request, treg_session, db)
@@ -3478,7 +3507,7 @@ async def dashboard(
     an account. Only reachable when `single_user_ok` holds (local sqlite + loopback URL), so this
     can never hand a session to a stranger on a real deploy.
     """
-    signed_in = await _user_from_session(treg_session, db)
+    signed_in = await user_from_session(treg_session, db)
     # A parked authorization resumes here, but ONLY once the user is actually signed in — otherwise
     # this would bounce them back to /oauth/authorize, which would bounce them here again.
     if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3616,6 +3645,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/blog", "", "0.7"),
     ("/blog/work-email-finding-bench", "", "0.6"),
     ("/blog/jobspipe-and-treg", "", "0.6"),
+    ("/blog/job-hunt-agent", "", "0.6"),
     ("/blog/people-search-bench", "", "0.6"),
     ("/blog/security-incident-2026-10-23", "", "0.6"),
     ("/vendor-listing", "vendor-listing.md", "0.5"),
@@ -3623,10 +3653,12 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/connectors/claude", "claude-connector.html", "0.6"),
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
+    ("/smart-router", "treg-router.html", "0.8"),
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
     ("/local-business", "local-business.html", "0.8"),
+    ("/company-api", "company-api.html", "0.8"),
     ("/reviews", "reviews.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
@@ -4053,6 +4085,34 @@ async def feedback_md():
     return _serve_md("feedback.md")
 
 
+@app.get("/calling.md", include_in_schema=False)
+async def calling_md():
+    return _serve_md("calling.md")
+
+
+@app.get("/hub.md", include_in_schema=False)
+async def hub_md():
+    """Open to every reader while the hub is on, even when a team list limits it: an agent follows
+    the skill's link without a token, and the page names no team's tools."""
+    if not get_settings().hub_enabled:
+        raise HTTPException(status_code=404, detail="hub.md not served")
+    return _serve_md("hub.md")
+
+
+@app.get("/routing.md", include_in_schema=False)
+async def routing_md():
+    if not routed_discovery_on():
+        raise HTTPException(status_code=404, detail="routing.md not served")
+    return _serve_md("routing.md")
+
+
+@app.get("/agent-payments.md", include_in_schema=False)
+async def agent_payments_md():
+    if not agent_payments.enabled():
+        raise HTTPException(status_code=404, detail="agent-payments.md not served")
+    return _serve_md("agent-payments.md")
+
+
 @app.get("/favicon.svg", include_in_schema=False)
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
@@ -4352,6 +4412,28 @@ async def showcase_page(request: Request):
     return _static_page("showcase.html", request)
 
 
+@app.get("/treg-router", include_in_schema=False)
+async def legacy_treg_router_page(request: Request):
+    query = request.url.query
+    return RedirectResponse("/smart-router" + (f"?{query}" if query else ""), status_code=308)
+
+
+@app.get("/smart-router", include_in_schema=False)
+async def treg_router_page(
+    request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
+):
+    """Public Smart Router benchmarks with the homepage's session-aware navigation."""
+    signed_in = bool(treg_session and await user_from_session(treg_session, db))
+    response = _static_page("treg-router.html", request, {
+        "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
+        "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
+        "{START_LABEL}": "Open dashboard" if signed_in else "Setup",
+    })
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.headers["Vary"] = "Cookie"
+    return response
+
+
 @app.get("/people-search", include_in_schema=False)
 async def people_search_page(request: Request):
     """Landing page for the people-search launch ("Claude for people search") — the destination the
@@ -4394,6 +4476,15 @@ async def local_business_page(request: Request):
     filters, the sources asked about one business, and a lead table whose rows open into a report.
     Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
     return _static_page("local-business.html", request)
+
+
+@app.get("/company-api", include_in_schema=False)
+async def company_api_page(request: Request):
+    """Landing page for the Company API launch, in the launch film's light look: an isometric city
+    over the title, then cards answering one question each about one company (Lovable, a dated
+    public snapshot), each naming the catalog tool and price behind it. Served like
+    /local-business: canonical, in the sitemap."""
+    return _static_page("company-api.html", request)
 
 
 @app.get("/reviews", include_in_schema=False)
@@ -4565,7 +4656,7 @@ async def follower_board_save(
 
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-site request")
-    user = await _user_from_session(treg_session, db) if treg_session else None
+    user = await user_from_session(treg_session, db) if treg_session else None
     if user is None:
         raise HTTPException(status_code=401, detail="sign in to save an analysis")
     try:
@@ -4693,6 +4784,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/company-api", "treg Company API", "2026-12-16",
+     "Give your agent a domain and get the whole company: profile, funding, tech stack, social, reviews, people, open roles and competitors."),
     ("/local-business", "Jev × treg Local Business API", "2026-12-02",
      "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/reviews", "Jev × treg Reviews API", "2026-12-02",
@@ -4715,6 +4808,14 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Give your agent 1B+ contacts. The destination the launch film points at."),
 ]
 
+# How-to guides under /blog/, each built on a custom workflow skill in `examples/skills/` (not one of
+# treg's official skills). Not launches, which stay in `_BLOG_LAUNCHES`. Newest first.
+_BLOG_HOWTOS: list[tuple[str, str, str, str]] = [
+    # (slug under /blog/, title, date, one-line blurb)
+    ("job-hunt-agent", "How to Build a 24/7 Job Hunt Agent", "2026-12-14",
+     "One skill, six steps: your agent interviews you, finds and scores jobs with Jev, tailors the CV and preps the interview. You submit."),
+]
+
 # Identity/receipt posts: thin announcements that live under /blog/. These are not launches (which
 # have their own top-level routes), but they sit prominently on the /blog index above launches.
 _BLOG_POSTS: list[tuple[str, str, str, str]] = [
@@ -4731,15 +4832,16 @@ _BLOG_POSTS: list[tuple[str, str, str, str]] = [
 ]
 
 
-def _blog_posting_ld(slug: str, base: str) -> dict:
-    """BlogPosting schema for one entry of `_BLOG_POSTS`: a dated, bylined article. The posts are
+def _blog_posting_ld(slug: str, base: str, *, author: tuple[str, str] = (
+        "Jason Zhou", "https://github.com/JayZeeDesign")) -> dict:
+    """BlogPosting schema for one entry of `_BLOG_POSTS` or `_BLOG_HOWTOS`: a dated, bylined article. The posts are
     first-party measurements, and a named author with a visible date is what earns the validation
     click and the AI citation; breadcrumbs alone describe a page, not a piece of writing."""
-    _, title, date, blurb = next(p for p in _BLOG_POSTS if p[0] == slug)
+    _, title, date, blurb = next(p for p in _BLOG_POSTS + _BLOG_HOWTOS if p[0] == slug)
     return {"@context": "https://schema.org", "@type": "BlogPosting", "headline": title,
             "description": blurb, "datePublished": date, "dateModified": date,
             "mainEntityOfPage": f"{base}/blog/{slug}", "url": f"{base}/blog/{slug}",
-            "author": {"@type": "Person", "name": "Jason Zhou", "url": "https://github.com/JayZeeDesign"},
+            "author": {"@type": "Person", "name": author[0], "url": author[1]},
             "publisher": {"@type": "Organization", "name": "treg.to", "url": base + "/"}}
 
 
@@ -4769,6 +4871,14 @@ async def blog_index():
         for slug, title, date, blurb in _BLOG_LAUNCHES
     )
 
+    howto_cards = "".join(
+        f'<a class="pcard" href="/blog/{_esc_html(slug)}">'
+        f'<h3>{_esc_html(title)}</h3>'
+        f'<p>{_esc_html(blurb)}</p>'
+        f'<div class="meta">{_esc_html(date)}</div></a>'
+        for slug, title, date, blurb in _BLOG_HOWTOS
+    )
+
     body = (
         '<main class="wrap"><div class="phead">'
         '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a></div>'
@@ -4778,6 +4888,8 @@ async def blog_index():
         '</div>'
         + (f'<section class="cat"><h2>Posts</h2><div class="grid">{post_cards}</div></section>'
            if _BLOG_POSTS else '')
+        + (f'<section class="cat"><h2>How-to</h2><div class="grid">{howto_cards}</div></section>'
+           if _BLOG_HOWTOS else '')
         + '<section class="cat"><h2>Launches</h2>'
         f'<div class="grid">{launch_cards}</div></section>'
         '</main>'
@@ -4894,6 +5006,28 @@ async def blog_jobspipe_and_treg():
                  "Hiring signals from JobsPipe and people search, emails and company data from treg. "
                  "Prompts for sales, recruiting and job search, with what each run costs.",
                  f"/blog/{slug}", body, ld)
+
+
+@app.get("/blog/job-hunt-agent", include_in_schema=False)
+async def blog_job_hunt_agent():
+    """How-to: the six-step job hunt loop, with one copy box that sets up treg and the job-hunt
+    skill from `examples/skills/job-hunt`. The body is its own HTML file."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    base = get_settings().public_url.rstrip("/")
+    slug = "job-hunt-agent"
+    path = f"/blog/{slug}"
+    title = next(p[1] for p in _BLOG_HOWTOS if p[0] == slug)
+    body = (_WEB_DIR / f"blog-{slug}.html").read_text(encoding="utf-8")
+    ld = [_blog_posting_ld(slug, base, author=("Chia", "https://x.com/withchiay")),
+          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
+        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
+        {"@type": "ListItem", "position": 3, "name": title, "item": base + path}]}]
+    return _page(f"{title} | treg.to",
+                 "An agent that interviews you, finds new jobs every morning, scores them against your "
+                 "profile, tailors your CV and preps the interview. You approve every application.",
+                 path, body, ld)
 
 
 @app.get("/blog/work-email-finding-bench", include_in_schema=False)

@@ -41,11 +41,11 @@ from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
 from .infra.db import get_report_session, get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
-from .domain.governance.teams import _unique_slug
+from .domain.governance.teams import unique_slug
 from .domain.identity.access import (
     Caller,
-    _require_can_register,
-    _role_at_least,
+    require_can_register,
+    role_at_least,
     require_member,
 )
 from .domain.identity import api_keys as managed_keys
@@ -127,7 +127,7 @@ async def _bootstrap_single_user() -> None:
         )).scalars().first()
         token = ""
         if membership is None:
-            org = Org(name=LOCAL_ORG_NAME.title(), slug=await _unique_slug(LOCAL_ORG_NAME, db))
+            org = Org(name=LOCAL_ORG_NAME.title(), slug=await unique_slug(LOCAL_ORG_NAME, db))
             db.add(org)
             await db.flush()
             token = crypto.new_token()
@@ -512,7 +512,7 @@ async def grant_local_run(
     deny check happens here, where the secret lives. Unlike /call (which injects server-side and
     leaks nothing), a grant HANDS the credential value to the caller's machine — so it needs member+
     (a viewer may call but not extract). Loosening this to a per-tool run ACL is a future policy knob."""
-    _require_can_register(caller)
+    require_can_register(caller)
     from . import providers as prov
     tool = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id, Tool.name == name))).scalar_one_or_none()
     if tool is None:
@@ -548,7 +548,7 @@ async def grant_local_run(
     # you already hold.
     inject_sids = {localrun._resolve_secret_id(e, tool) for e in profile.get("inject") or []}
     needs_proof = False
-    if not _role_at_least(caller.role, "admin"):
+    if not role_at_least(caller.role, "admin"):
         for sid in (s for s in inject_sids if s is not None):
             sec = await get_team_secret(db, sid)
             if sec is not None and sec.owner != caller.email:
@@ -606,7 +606,7 @@ async def report_local_run(
     """The client's post-run verdict (it matches stderr against the grant's error patterns LOCALLY
     and sends only this enum — raw output never leaves the machine). credential_invalid flips the
     granted secrets to invalid via the same health fields the runner uses."""
-    _require_can_register(caller)  # marking a credential invalid is a register-tier action, not a read
+    require_can_register(caller)  # marking a credential invalid is a register-tier action, not a read
     if body.verdict not in localrun.VERDICTS:
         raise HTTPException(status_code=422, detail=f"verdict must be one of {localrun.VERDICTS}")
     grant_rec = await db.get(CallRecord, body.audit_id)

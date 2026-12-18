@@ -189,6 +189,16 @@ again, on the channel its config names, and never falls back to the Python CLI.
   `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
   (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
+- **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
+  agent with no copy or an old one: an installed copy is refreshed only by the installer, `treg update`
+  or `skill bootstrap`. It sends the key and team as `bootstrap` does, and under `--json` prints
+  `{"skill": <text>}`. The binary itself prints the lines that name it, never the registry, whose text
+  also reaches CLIs without the flag: bare `treg`, `--help`, every usage error, and a call treg refused
+  as a 400, 404 or 422. Other refusals say what to do in their body, and a provider's error is not
+  treg's to explain. `normalize` drops those lines from the parity comparison.
+- **`treg search` (binary only)** is `treg catalog search`, for agents that guess the short form. It is
+  left out of `--help`, `USAGE.md` and the skill on purpose, so treg teaches one spelling. Its usage event
+  is `catalog_search` with `alias: search`.
 - **Crashes.** Where the Python CLI dies with a traceback (a `--file` that does not exist), the
   binary prints the exception's last line and exits 1.
 - **Parity suite.** `tests/cli_go` runs both CLIs against a fake registry (canned status, headers
@@ -214,6 +224,9 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
 - **Where agents live.** `internal/agents` holds both tables: each agent's skill directories
   (honouring `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`) and the MCP writers. Every path
   is under the home directory, which is `%USERPROFILE%` on Windows.
+- **Skill bootstrap differs on purpose** from the frozen Python CLI, so `test_skill_sync.py` runs the
+  binary alone: the Python one stops at the first folder it cannot write and exits 0 for a skill it
+  could not find or download.
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
   included, where the Python CLI wrote the configured base URL), never the binary's path. Files
   holding a token are replaced atomically and are `0600` from the first byte. Codex's table is cut
@@ -318,8 +331,8 @@ package once, and only when the `treg` on PATH is this binary: their uninstaller
 binary run from anywhere else (an archive unpacked in Downloads) would leave no `treg` at all.
 Until that removal has run, a command starts the process once a minute rather than once a day, so
 a burst of commands right after an install starts one. It
-then installs a newer release, re-runs `skill bootstrap` as re-running
-the installer did, leaves its outcome in `update-state.json` and records it as
+then installs a newer release, if there is one, refreshes the agents' skill copies either way
+([skill](skill.md), "Workflow skills"), leaves its outcome in `update-state.json` and records it as
 `cli_update_completed` (below). `TREG_NO_AUTO_UPDATE` or
 `"auto_update": false` turn the background update off.
 
@@ -346,6 +359,11 @@ Each background update records `cli_update_completed`: its `outcome` (`updated`,
 `http_<status>`. The process sends nothing itself: the event waits in the queue for the next
 command.
 
+Each pass over the agents' skill folders records `cli_skills_synced`: what started it (`trigger`:
+`install`, `update` or `daily`), its `outcome` (`ok`, `partial`, `failed`) and first failure's
+`reason`, the public names of the skills present (`skills`) and how many copies were `installed`,
+`updated`, `current`, `kept`, `backed_up` and `failed`. No path is sent.
+
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
 command's own connection pool (one per process, `api.Transport`), so no command waits on analytics
@@ -361,7 +379,10 @@ claim files of earlier releases (`telemetry-*.sending`) are deleted unread, and
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each
-address has an in-memory window, and a well-formed batch is always a 204. A registry without a
+address has an in-memory window, and a well-formed batch is always a 204. A session's first successful
+`call` command is relayed in full, so every session that reached a working call shows one; later
+successful calls are relayed at `TREG_CLI_CALL_EVENT_SAMPLE_PERCENT` (default 10), every other
+`cli_command_completed` in full, each with its `sample_weight`. A registry without a
 PostHog key drops them, so a self-hosted CLI reports nowhere else. `install-bin.sh` and
 `install.ps1` send `cli_install_step` the same way (`started`, then `installed` or `failed` with a
 reason), under the same opt-outs. Each says where the archive came from (`source`: `primary` or

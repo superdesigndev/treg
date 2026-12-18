@@ -62,6 +62,11 @@ CAPABILITY = {
     "facebook-page-posts": "facebook.user.posts",
     "facebook-post": "facebook.post.detail",
     "facebook-profile": "facebook.user.profile",
+    "capterra-reviews": "capterra.product.reviews",
+    "g2-category": "g2.category.products",
+    "g2-product": "g2.product.detail",
+    "g2-reviews": "g2.product.reviews",
+    "g2-search": "g2.search.products",
     "github-file": "github.repo.files",
     "github-issues": "github.repo.issues",
     "github-repo": "github.repo.profile",
@@ -139,64 +144,94 @@ CAPABILITY = {
 }
 # treg's account price per call, in credits, for recipes priced on their own (the rest: DEFAULT_PRICE).
 PRICE = {
+    "google-news": 0.14,
     "x-profile": 0.2,
     "coingecko-markets": 0.25,
-    "tiktok-profile": 0.35,
-    "x-user-tweets": 0.45,
-    "x-tweet-replies": 0.45,
+    "google-maps-places": 0.28,
     "linkedin-jobs": 0.45,
-    "tiktok-user-videos": 0.5,
-    "tiktok-search": 0.5,
+    "x-tweet-replies": 0.45,
+    "x-user-tweets": 0.45,
     "tiktok-comments": 0.5,
-    "tiktok-post": 0.5,
+    "tiktok-search": 0.5,
+    "crunchbase-company": 0.64,
     "x-search": 0.65,
     "instagram-comments": 0.7,
-    "instagram-profile": 0.9,
+    "weworkremotely-jobs": 0.74,
+    "shopify-products": 0.79,
+    "tiktok-post": 0.81,
+    "tiktok-user-videos": 0.87,
+    "booking-hotel": 0.9,
+    "instagram-hashtag": 0.9,
     "instagram-posts": 0.9,
     "instagram-reels": 0.9,
-    "instagram-hashtag": 0.9,
     "instagram-search": 0.9,
     "reddit-post-comments": 0.9,
     "reddit-search": 0.9,
     "reddit-subreddit": 0.9,
     "reddit-user": 0.9,
-    "youtube-channel": 0.9,
-    "youtube-channel-videos": 0.9,
-    "youtube-search": 0.9,
-    "youtube-comments": 0.9,
-    "youtube-video": 0.9,
     "telegram-channel": 0.9,
     "tiktok-shop-product": 0.9,
-    "linkedin-profile": 0.9,
-    "linkedin-company": 0.9,
-    "linkedin-profile-posts": 0.9,
-    "linkedin-post-comments": 1.35,
-    "facebook-profile": 1.35,
+    "youtube-channel-videos": 0.9,
+    "youtube-comments": 0.9,
+    "instagram-profile": 0.94,
+    "youtube-channel": 0.94,
+    "tiktok-profile": 0.95,
+    "youtube-search": 0.95,
+    "etsy-search": 0.99,
+    "github-file": 0.99,
+    "github-issues": 0.99,
+    "glassdoor-jobs": 0.99,
+    "hackernews-front": 0.99,
+    "hackernews-search": 0.99,
+    "linkedin-company": 0.99,
+    "linkedin-profile": 0.99,
+    "linkedin-profile-posts": 0.99,
+    "medium-posts": 0.99,
+    "open-meteo-forecast": 0.99,
+    "package-info": 0.99,
+    "producthunt-product": 0.99,
+    "producthunt-today": 0.99,
+    "producthunt-today-detailed": 0.99,
+    "remoteok-jobs": 0.99,
+    "stackoverflow-questions": 0.99,
+    "steam-app": 0.99,
+    "substack-posts": 0.99,
+    "walmart-seller": 0.99,
+    "wikipedia-article": 0.99,
+    "wikipedia-search": 0.99,
+    "youtube-video": 0.99,
+    "airbnb-listing": 1.24,
+    "ebay-product": 1.35,
+    "facebook-marketplace-item": 1.35,
     "facebook-page-posts": 1.35,
     "facebook-post": 1.35,
-    "facebook-marketplace-item": 1.35,
-    "amazon-product": 1.35,
-    "ebay-product": 1.35,
+    "facebook-profile": 1.35,
+    "linkedin-post-comments": 1.35,
+    "trustpilot-reviews": 1.35,
     "walmart-product": 1.35,
     "yelp-business": 1.35,
-    "trustpilot-reviews": 1.35,
-    "youtube-captions": 1.65,
-    "threads-profile": 1.65,
+    "amazon-product": 1.46,
+    "meta-ads-search": 1.5,
     "facebook-event": 1.65,
-    "meta-ads-advertiser": 1.65,
-    "meta-ads-search": 1.65,
     "github-repo": 1.65,
     "github-trending": 1.65,
+    "indeed-jobs": 1.65,
+    "meta-ads-advertiser": 1.65,
+    "threads-profile": 1.65,
+    "youtube-captions": 1.65,
+    "zillow-property": 2.29,
     "chatgpt-answer": 3.2,
-    "linkedin-people-search": 3.6,
     "linkedin-company-people": 3.6,
+    "linkedin-people-search": 3.6,
     "amazon-search": 13.5,
 }
 DEFAULT_PRICE = 0.15
 
 # Example inputs replaced where the recipe's own example trips the catalog's credential scan (a
-# Facebook pfbid post id reads like a token); the replacement is a public post of the same page.
-EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013"}
+# Facebook pfbid post id reads like a token; the replacement is a public post of the same page), or
+# where the routed contract the row serves takes a page URL and the recipe's example is a short id.
+EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013",
+           ("capterra-reviews", "product"): "https://www.capterra.com/p/152373/HubSpot-CRM/"}
 # A recipe whose `session` input is required cannot run on a call treg relays: the input is secret,
 # so it is never declared.
 NEEDS_LOGIN = "Needs the caller's own {} login, which treg does not send: every call answers 400 bad_input, free."
@@ -302,6 +337,52 @@ TEXT: dict[str, dict] = {
         "summary": "Get one public Facebook profile or page: name, category, intro, followers, contact details, "
                    "rating and verified badge.",
         "input": {"profile": "the name after facebook.com/, a profile.php?id= number, or the URL"},
+    },
+    "capterra-reviews": {
+        "summary": "List a software product's Capterra reviews with overall rating, ease of use, features, "
+                   "customer service and value for money, likelihood to recommend (0-10), pros, cons, reviewer "
+                   "role, industry, company size and date.",
+        "note": "Capterra shows only the day a review was written, so reviews from days next to each other can "
+                "come slightly out of order. Reviews written on G2's form are not listed.",
+        "input": {"product": "a Capterra product URL (https://www.capterra.com/p/152373/HubSpot-CRM/), its "
+                             "id/slug (152373/hubspot-crm) or the id alone",
+                  "order": "most_recent (newest first) or most_helpful",
+                  "limit": "at most 100",
+                  "cursor": "the previous answer's next_cursor, to read on"},
+    },
+    "g2-category": {
+        "summary": "List the software products G2 ranks in one category, with position, star rating, review "
+                   "count, price range and logo.",
+        "note": "Returns at most 15 products, page one of the category. A parent category (sales-tools) lists "
+                "subcategories, not products, and gives no rows.",
+        "input": {"category": "the category's G2 slug (crm) or its URL",
+                  "order": "g2_score (G2's own ranking), popular (Most Popular) or top_shelf (highest "
+                           "satisfaction first)",
+                  "limit": "keeps the first N, at most 15"},
+    },
+    "g2-product": {
+        "summary": "Get one software product's G2 overview: star rating, review count, categories, pricing "
+                   "plans, G2's top pros and cons, vendor and logo.",
+        "note": "Numbers come from G2's structured data. Some products list fewer pricing plans there than on "
+                "the page.",
+        "input": {"product": "the product's G2 slug (slack) or any G2 product URL"},
+    },
+    "g2-reviews": {
+        "summary": "List a software product's G2 reviews with star rating, title, full text, what the reviewer "
+                   "liked and disliked, reviewer role, industry, company size, date and last update.",
+        "note": "most_recent sorts by the date a review was first posted and leaves out old reviews G2 lists "
+                "first because they were edited lately, so fewer rows than the limit can come. Returns at most "
+                "50 reviews.",
+        "input": {"product": "the product's G2 slug (hubspot-sales-hub) or a G2 product URL",
+                  "order": "most_recent (newest first), highest_rated, lowest_rated or most_helpful",
+                  "stars": "1 to 5 keeps one star level (5 = 4.5 to 5 stars); all keeps every level",
+                  "limit": "at most 50"},
+    },
+    "g2-search": {
+        "summary": "Search G2 for software products and service providers, in G2's order, with vendor, star "
+                   "rating, review count, category and description.",
+        "note": "G2 drops some characters from a search: C++ searches for c, AT&T for att.",
+        "input": {"query": "the search text (crm)", "limit": "at most 100"},
     },
     "github-file": {
         "summary": "Read files from a public GitHub repository, one file or every file under a folder, with path, "

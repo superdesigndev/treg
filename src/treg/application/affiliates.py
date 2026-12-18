@@ -19,7 +19,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..config import get_settings
-from ..domain.identity.access import _is_machine_email
+from ..domain.identity.access import is_machine_email
 from ..domain.identity.promotions import promo_inbox
 from ..infra import dub
 from . import affiliate_bonus
@@ -265,7 +265,7 @@ async def _send_all(client, due: list[_Due], owners: dict[int, set[str]]) -> dic
         inboxes = set(owners.get(lead.org_id, set()))
         if lead.email:
             inboxes.add(promo_inbox(lead.email))
-        email = "" if _is_machine_email(lead.email) else lead.email
+        email = "" if is_machine_email(lead.email) else lead.email
         results[lead.id] = await _send(client, settings, lead, email=email, inboxes=inboxes)
     return results
 

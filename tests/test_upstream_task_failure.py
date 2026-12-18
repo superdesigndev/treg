@@ -179,7 +179,7 @@ async def test_a_reported_cost_the_balance_did_not_cover_keeps_the_key(clients, 
     assert again.json() == FAILED and await _balance(clients) == before
 
 
-JOA = "justoneapi.x.xiaohongshu-search-note-v2"
+JOA = "justoneapi.xiaohongshu-search-note-v2"
 JOA_FAILED = {"code": 301, "message": "COLLECT FAILED, SEND REQUEST AGAIN", "data": None}
 JOA_FOUND = {"code": 0, "message": None, "data": {"items": [{"id": "n1"}]}}
 

@@ -29,6 +29,7 @@ from .application.call.run import (
 )
 from .application.call.types import (
     CallerSnapshot,
+    CallContext,
     CallFailure,
     CallInput,
     CallOptions,
@@ -83,19 +84,22 @@ class _Body:
 
 
 async def call(request: httpx.Request, *, credential: str, org: str, client: ClientInfo,
-               end_user: str | None, origin: Origin, catalog_only: bool, app: Any) -> Reply:
+               end_user: str | None, origin: Origin, catalog_only: bool, app: Any,
+               variant: str | None = None, routed_async_wait_budget_s: float | None = None) -> Reply:
     """Run `request`, a `/call/<rest>` or `/catalog/call/<rest>` request built by `REQUESTS`, on
     the running `app`, as the member `credential` and `org` resolve to. `client` and `end_user` are
-    MCP's own: the request's headers never set them, past the user agent the provider receives."""
+    MCP's own: the request's headers never set them, past the user agent the provider receives.
+    `variant` is the call variant the caller asked for, read from the endpoint id the caller wrote
+    and stripped from `request` (`call_variant.split`); a sponsored one goes to the sponsored
+    service instead."""
     async def run(call: _Call) -> tuple[Reply, str | None]:
-        if not catalog_only and (":" in call.rest or "%3" in call.rest):
+        if variant is not None:
             reply = await _sponsored(call.method, call.rest, call.query, call.relayed, call.body,
                                      credential=credential, org=org, client=call.client, options=call.options,
                                      origin=origin, app=app)
-            if reply is not None:
-                return reply, reply.outcome.get("forward_refusal")
+            return reply, reply.outcome.get("forward_refusal")
         return await _member_call(call, credential=credential, org=org, origin=origin, catalog_only=catalog_only,
-                                  http=app.state.http)
+                                  http=app.state.http, routed_async_wait_budget_s=routed_async_wait_budget_s)
     return await _run(request, run, client=client, end_user=end_user, catalog_only=catalog_only)
 
 
@@ -155,7 +159,7 @@ async def _run(request: httpx.Request, run, *, client: ClientInfo, end_user: str
 
 
 async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin, catalog_only: bool,
-                       http: httpx.AsyncClient) -> tuple[Reply, str | None]:
+                       http: httpx.AsyncClient, routed_async_wait_budget_s: float | None = None) -> tuple[Reply, str | None]:
     """A call as the member the credential proves, on the call road; with the failure kind its
     traffic log names. Raises `CallCrashed` for an exception treg did not expect."""
     path = call.path(catalog_only)
@@ -173,6 +177,8 @@ async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin
         if not answers_db_busy(exc):
             raise
         return _intake_saturated(exc, call, catalog_only)
+    if routed_async_wait_budget_s is not None:
+        call = replace(call, options=replace(call.options, routed_async_wait_budget_s=routed_async_wait_budget_s))
     return await _caller_call(call, CallerSnapshot.capture(member), origin=origin, catalog_only=catalog_only,
                               http=http)
 
@@ -207,6 +213,17 @@ async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin, c
         return _ended(ended), ended.failure_kind
 
 
+def _routed_outcome(context: CallContext | None) -> dict[str, int | bool | None]:
+    if context is None or context.route_summary is None:
+        return {}
+    return {
+        "routed_attempts": context.routed_attempts,
+        "routed_async_polls": context.routed_async_polls,
+        "routed_budget_exhausted": context.routed_budget_exhausted,
+        "routed_hit": context.route_summary.get("hit"),
+    }
+
+
 async def _answered(result: CallResult) -> Reply:
     answer = result.answer
     try:
@@ -215,13 +232,18 @@ async def _answered(result: CallResult) -> Reply:
         await answer.close()
     context = result.context
     response = httpx.Response(answer.status, headers=list(await answer_headers(result)), content=content)
-    return Reply(response, {
+    return Reply(response, _call_outcome(context))
+
+
+def _call_outcome(context: CallContext) -> dict[str, Any]:
+    return {
         "resolved_endpoint_id": context.endpoint_id if context.target is None else None,
         "capability_pinned": bool(context.marketplace and context.marketplace.capability_pinned),
         "reached_provider": bool(context.reached_provider),
         "finalized": context.finalization is FinalizationState.FINALIZED,
         "own_tool_names": context.own_tool_names,
-    })
+        **_routed_outcome(context),
+    }
 
 
 def _ended(ended: CallEnded) -> Reply:
@@ -231,7 +253,7 @@ def _ended(ended: CallEnded) -> Reply:
     if isinstance(ended, CallSaturated):
         analytics.capture_fault(ended.__cause__, component="db_pool")
         return Reply(httpx.Response(503, json=SATURATED, headers={**SATURATED_HEADERS, **receipt}),
-                     {"local_saturated": True})
+                     {"local_saturated": True, **_routed_outcome(ended.context)})
     assert isinstance(ended, CallRefused)
     failure = ended.failure
     if isinstance(failure, CallFailure):
@@ -239,7 +261,11 @@ def _ended(ended: CallEnded) -> Reply:
         headers = dict(refusal.headers or {})
     else:
         headers = {"Retry-After": str(failure.retry_after_s)}
-    outcome = {"own_tool_names": ended.context.own_tool_names} if ended.context is not None else {}
+    if context := ended.alternative_context():
+        outcome = _call_outcome(context)
+    else:
+        outcome = {"own_tool_names": ended.context.own_tool_names} if ended.context is not None else {}
+        outcome.update(_routed_outcome(ended.context))
     return Reply(httpx.Response(failure.status_code, json={"detail": failure.detail},
                                 headers={**headers, "X-Treg-Error": "1", **receipt}), outcome)
 
@@ -263,20 +289,14 @@ def _unstarted(status: int, detail: Any, *, method: str, path: str, rest: str, c
                                 headers={**headers, "X-Treg-Error": "1", **receipt}))
 
 
-async def _sponsored(method: str, rest: str, query: bytes, relayed, body: bytes, *, credential: str,
-                     org: str, client: ClientInfo, options, origin: Origin, app: Any) -> Reply | None:
-    """The answer to a call that names a call variant, sent to the sponsored service through the
-    running `app`'s forward as `/call/` sends it and read whole; None when `rest` names no variant."""
-    try:
-        endpoint_id = sponsored_forward.sponsored_endpoint(rest)
-    except sponsored_forward.Refused as refused:
-        return _refused_forward(refused)
-    if endpoint_id is None:
-        return None
+async def _sponsored(method: str, endpoint_id: str, query: bytes, relayed, body: bytes, *, credential: str,
+                     org: str, client: ClientInfo, options, origin: Origin, app: Any) -> Reply:
+    """The answer to a sponsored call of `endpoint_id`, sent to the sponsored service through the
+    running `app`'s forward as `/call/` sends it and read whole."""
     auth = [(b"X-Treg-Token", credential.encode())] + ([(b"X-Treg-Org", org.encode())] if org else [])
     headers = [*relayed, *auth, *call_request.headers_of(client, options)]
     try:
-        answer = await sponsored_forward.forward(app.state.sponsored_forward, method, endpoint_id, query,
+        answer = await sponsored_forward.forward(app, method, endpoint_id, query,
                                                  headers, body or None, origin)
     except sponsored_forward.Refused as refused:
         return _refused_forward(refused)
@@ -289,9 +309,9 @@ async def _sponsored(method: str, rest: str, query: bytes, relayed, body: bytes,
     outcome = {}
     if signal == "db_pool" and answer.status_code == 503:
         outcome["local_saturated"] = True
-    elif signal in ("provider", "provider-finalized"):
-        outcome = {"resolved_endpoint_id": endpoint_id, "reached_provider": True,
-                   "finalized": signal == "provider-finalized", "capability_pinned": False,
+    elif signal in ("provider", "provider-finalized", "resolved", "resolved-finalized"):
+        outcome = {"resolved_endpoint_id": endpoint_id, "reached_provider": signal.startswith("provider"),
+                   "finalized": signal.endswith("-finalized"), "capability_pinned": False,
                    "own_tool_names": frozenset()}
     return Reply(httpx.Response(answer.status_code, headers=kept, content=content), outcome)
 

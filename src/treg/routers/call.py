@@ -41,6 +41,7 @@ from ..application.call.intake import (
 )
 from ..application.call.types import (
     CallerSnapshot,
+    CallContext,
     CallFailure,
     CallInput,
     FinalizationState,
@@ -135,7 +136,7 @@ class AnswerResponse(StreamingResponse):
 
 def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
     try:
-        access_policy._require_tool_use(caller, tool)
+        access_policy.require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
@@ -504,12 +505,16 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     return await run_call_input(request, call_input, finish=_sponsored_answer)
 
 
+def _sponsored_outcome(context: CallContext) -> str:
+    stage = "provider" if context.reached_provider else "resolved"
+    return stage + ("-finalized" if context.finalization is FinalizationState.FINALIZED else "")
+
+
 async def _sponsored_answer(request: Request, result: CallResult) -> Response:
     result.answer.raw_headers = await answer_headers(result, guidance=False)
     response = AnswerResponse(result.answer)
     if result.context.reached_provider:
-        finalized = result.context.finalization is FinalizationState.FINALIZED
-        response.headers[call_variant.SPONSORED_OUTCOME] = "provider-finalized" if finalized else "provider"
+        response.headers[call_variant.SPONSORED_OUTCOME] = _sponsored_outcome(result.context)
     return response
 
 
@@ -555,7 +560,12 @@ async def run_call_input(request: Request, call_input: CallInput, *, finish) -> 
             raise exc.__cause__ from None
         failure = exc.failure
         if isinstance(failure, CallFailure):
-            raise _translate_call_failure(failure, routed=exc.routed_tool) from failure
+            refusal = _translate_call_failure(failure, routed=exc.routed_tool)
+            if (call_input.sponsored is not None and call_input.client.name == "mcp"
+                    and (context := exc.alternative_context())
+                    and context.endpoint_id == call_input.raw_rest):
+                refusal.headers[call_variant.SPONSORED_OUTCOME] = _sponsored_outcome(context)
+            raise refusal from failure
         raise HTTPException(status_code=failure.status_code, detail=failure.detail,
                             headers={"Retry-After": str(failure.retry_after_s)}) from failure
 

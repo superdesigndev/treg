@@ -2245,6 +2245,8 @@ endpoints:
   name: "Search LinkedIn posts by keyword"
   summary: Finds public LinkedIn posts, feed updates, and Pulse articles by keyword using Google Search, then returns post details such as description, author, media, images, like count, comment count, and published date when LinkedIn exposes them publicly.
   price: {value: '1', currency: credit, per: 1, unit: call}
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: [{path: response.posts, op: present}, {path: response.posts, op: empty}]}
   docs_url: https://docs.scrapecreators.com/linkedin/search/posts
   input:
     queryParams:

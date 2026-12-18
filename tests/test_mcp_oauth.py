@@ -1539,8 +1539,8 @@ async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
 async def test_invitation_negotiation_respects_oauth_scopes(clients):
     call_only, _ = await _grant(clients, "call-only-hints@example.test", scope="treg:call")
     full, _ = await _grant(clients, "full-hints@example.test", scope="")
-    assert mcp._accepted_hints(call_only) == ""
-    assert mcp._accepted_hints(full) == "review,mark,feedback"
+    assert mcp._accepted_hints(call_only) == "custom"
+    assert mcp._accepted_hints(full) == "review,mark,feedback,custom"
 
 
 async def test_a_call_only_grant_gets_no_prior_review(clients, monkeypatch):
@@ -1636,7 +1636,7 @@ async def test_cimd_refresh_failure_keeps_the_stale_copy(clients, monkeypatch):
     async with session_maker() as db:
         db.add(OAuthClient(client_id=url, kind="cimd", client_name="Stale copy",
                            redirect_uris=["https://client.test/cb"],
-                           refreshed_at=utcnow_naive() - timedelta(seconds=mcp_oauth._CIMD_REFRESH_S + 60)))
+                           refreshed_at=utcnow_naive() - timedelta(seconds=mcp_oauth.CIMD_REFRESH_S + 60)))
         await db.commit()
 
     async def fetch(client_id):

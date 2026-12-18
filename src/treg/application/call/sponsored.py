@@ -10,7 +10,7 @@ from ... import policy
 from ...config import get_settings
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
-from ...domain.catalog.store import Catalog, load as load_catalog
+from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
 from .admission import _read_team_facts
 from .resolve import (END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, capability_pins, pinned_away,
                       sponsored_refusal)
@@ -89,26 +89,26 @@ def unsupported(caller: CallerSnapshot | None, *, end_user: bool, tags: bool) ->
 
 
 def routed_children(ep: dict, pins: Iterable[tuple[str, str]] = ()) -> tuple[str, ...]:
-    """The sponsored endpoints a sponsored call of the routed `ep` routes among: its children a pool
-    opens, less those the team's capability `pins` refuse. Empty for any other row."""
+    """The endpoints a sponsored call of the routed `ep` routes among: its children a pool opens and
+    those priced at $0, less those the team's capability `pins` refuse. Empty for any other row."""
     if ep.get("kind") != "routed":
         return ()
     registry, by_id = policy.registry, load_catalog().by_id
     return tuple(child for child in ep.get("routed_children") or ()
-                 if registry.is_sponsored_endpoint(child)
+                 if (registry.is_sponsored_endpoint(child) or zero_price(by_id.get(child) or {}))
                  and not pinned_away(by_id.get(child) or {"provider": ""}, pins))
 
 
 def sponsored_endpoint(rest: str, caller: CallerSnapshot, *, tags: bool, end_user: bool,
                        pins: Iterable[tuple[str, str]] = ()) -> dict:
-    """The catalog row a sponsored call names, or the 400 that says why there is none to pay for: a
-    sponsored endpoint, or a routed one with `routed_children`."""
+    """The catalog row a sponsored call names, or the 400 that says why there is none to serve: a
+    sponsored endpoint, one priced at $0, or a routed one with `routed_children`."""
     ep = _catalog_endpoint_for(rest)
     registry = policy.registry
     if not registry.offers_sponsored_calls:
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "message": policy.SPONSOR_NOT_OFFERED.message})
-    if ep is None or not (registry.is_sponsored_endpoint(ep["id"]) or routed_children(ep, pins)):
+    if ep is None or not (registry.is_sponsored_endpoint(ep["id"]) or zero_price(ep) or routed_children(ep, pins)):
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": rest,
             "message": f"{rest} is not a sponsored endpoint on this deployment. {_WITHOUT_FREE}"})
@@ -120,7 +120,10 @@ def sponsored_endpoint(rest: str, caller: CallerSnapshot, *, tags: bool, end_use
 
 
 async def admit(context: CallContext, mk: MarketplaceCall) -> None:
-    """Ask the extension; keep its grant on `context` for `finish`, or raise its refusal."""
+    """Ask the extension; keep its grant on `context` for `finish`, or raise its refusal. A child
+    priced at $0 spends nothing, so it is neither asked nor counted."""
+    if zero_price(_catalog_endpoint_for(mk.endpoint_id) or {}):
+        return
     call = context.input
     caller, facts = call.caller, call.sponsored
     ask = policy.CallAdmissionContext(
@@ -135,7 +138,7 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         provider=mk.provider,
         platform=str((_catalog_endpoint_for(mk.endpoint_id) or {}).get("platform") or ""),
         funding="sponsored",
-        estimate_micro=int(mk.estimate_micro or 0),
+        estimate_micro=mk.held_micro,
         client_ip=call.origin.ip,
         client_asn=call.origin.asn,
     )

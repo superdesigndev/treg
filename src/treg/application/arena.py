@@ -150,7 +150,7 @@ async def manual_plan(caller, run_id, attempt_id):
     cat = catalog_store.load()
     plan = await route.build_plan({"id": "arena." + capability, "capability": rules.catalog_capability(capability)}, identity, caller,
                                   route.RouteOptions(strict_filters=True))
-    candidate = next((c for c in plan.candidates if c.endpoint["id"] == original["endpoint_id"]), None)
+    candidate = next((c for c in plan.candidates if c.endpoint["id"] == cat.id_of(original["endpoint_id"])), None)
     if candidate is None:
         raise rules.ArenaError("This service cannot use this query with your current access.", 409)
     ep, provider = candidate.endpoint, candidate.endpoint["provider"]
