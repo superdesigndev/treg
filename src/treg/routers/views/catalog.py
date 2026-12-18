@@ -8,6 +8,7 @@ import shlex
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
+from ... import call_variant
 from . import prices as price_arms
 from . import toon
 
@@ -31,7 +32,7 @@ DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to ca
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
     ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access"),
-    ("call", "call_pro", "call_pro_note", "requires", "filters", "options"),
+    ("call", "call_pro", "call_pro_note", "call_flash", "call_flash_note", "requires", "filters", "options"),
     ("response", "response_notes", "not_found_when"),
     ("params_note", "params_shared", "params", "param_examples"),
     ("price_table", "async"),
@@ -346,7 +347,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "access": None if routed_id else f"{access}; calls with :free are not charged"
         if access and (offer or {}).get("call_template") else access,
         "call": template.replace(" --method POST", "", 1) if routed_id else template,
-        **(pro_call_view(e) if routed_id else {}),
+        **(route_calls_view(e) if routed_id else {}),
         "requires": requires(body.get("routing")),
         **options_view(body.get("routing")),
         **answer_view(body.get("routing")),
@@ -387,14 +388,15 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     return view, help_lines
 
 
-def pro_call_view(e: dict) -> dict:
-    """`:pro` as a second command beside `call`, written verbatim like it, when the catalog offers it."""
-    pro = ((e.get("route_variants") or {}).get("pro") or {}).get("call_template")
-    if not pro:
-        return {}
-    return {"call_pro": pro.replace(" --method POST", "", 1),
-            "call_pro_note": "Treg Router Pro: more providers and checks on some inputs; can cost more and "
-                             "take longer. Without :pro the call runs Treg Router Flash, the default"}
+def route_calls_view(e: dict) -> dict:
+    """Each route variant the catalog offers beside the default call, as `call_<variant>` written
+    verbatim like `call`, with a one-line `call_<variant>_note`."""
+    out = {}
+    for variant, offer in (e.get("route_variants") or {}).items():
+        if variant in call_variant.NAMES and (template := (offer or {}).get("call_template")):
+            out[f"call_{variant}"] = template.replace(" --method POST", "", 1)
+            out[f"call_{variant}_note"] = call_variant.route_note(variant)
+    return out
 
 
 def routed_member(capability: dict) -> str | None:
@@ -710,7 +712,7 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
                 for a in routing.get("also") or []]
         shown_rows, not_routed = _routed_rows(plan, also, limit)
-        notes = [f"first {len(shown_rows)} of {len(plan)}, in default order"] if len(shown_rows) < len(plan) else []
+        notes = [f"first {len(shown_rows)} of {len(plan)}, in base order; a route rule may reorder a call by its input"] if len(shown_rows) < len(plan) else []
         if any("~$" in (row["price"] or "") for row in shown_rows):
             notes.append("~$/call is one call at the default size")
         return {"routes_note": "; ".join(notes) or None,

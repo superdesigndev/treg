@@ -3417,9 +3417,9 @@ async def _catalog_get_impl(
                          "cost. Once used up, call the same id without :free at its listed price.")
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
-        if (raw_ep is not None and raw_ep.get("kind") == "routed" and raw_ep.get("capability")
-                and route_rules_app.has_variant(raw_ep["capability"], call_variant.PRO)):
-            hints.append(call_variant.pro_hint(raw_ep["id"], mcp=True))
+        if raw_ep is not None and raw_ep.get("kind") == "routed" and raw_ep.get("capability"):
+            hints.extend(call_variant.route_hint(raw_ep["id"], v, mcp=True)
+                         for v in route_rules_app.offered(raw_ep["capability"]))
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]
