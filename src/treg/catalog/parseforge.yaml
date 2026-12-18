@@ -1,0 +1,236 @@
+# ParseForge scrapers on Apify, listed through Apify's run-sync API. One endpoint per actor.
+# Each row runs `parseforge~<actor>` and returns the dataset items array directly (HTTP 201), no run
+# envelope and no polling. Billing is Apify pay-per-event: one event per row returned, plus a one-time
+# start event per run. Prices are the Free-plan rate; Bronze and above pay a little less (row notes).
+# Observed 2026-12-17 with a key limited to Actors Read and Run: every test request below returned rows.
+provider: parseforge
+source:
+  docs: https://docs.apify.com/api/v2
+  openapi: null
+  curated: 2026-12-17
+limits: "synchronous runs are cut off at 300 seconds; send timeout 90 and a small maxItems"
+pricing_url: https://apify.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://apify.com/parseforge', checked: '2026-12-17', confidence: documented}
+  error: {when: {path: response.0.error, op: present}, means: "the actor answered 201 with a single error row (blocked page or rejected input)"}
+proposed_capabilities:
+  zillow.search.listings: "Search Zillow for-sale homes by place with price, size and type filters"
+  telegram.search.messages: "Search public Telegram messages by keyword across channels"
+  facebook.search.groups: "Search public Facebook groups by keyword with members and activity"
+  companies.registry.search: "Find a company in an official business register by name or registration number"
+  research.sanctions.search: "Screen a name against sanctions, politically exposed person and watch lists"
+  companies.reputation.search: "Find a business's rating, accreditation, reviews and complaints"
+  research.auction.search: "Search vehicle auction lots with bids, damage and VIN data"
+proposed_people_data:
+endpoints:
+  - id: parseforge.zillow.search.listings
+    added: '2026-12-17'
+    capability: zillow.search.listings
+    platform: zillow
+    scope: any_account
+    method: POST
+    path: /acts/parseforge~zillow-scraper/run-sync-get-dataset-items
+    name: "Search Zillow listings by place"
+    summary: "Search Zillow for-sale homes for a city or area and get price, address, bedrooms, bathrooms, size, agent and listing details"
+    people_data: true
+    input:
+      queryParams:
+        maxTotalChargeUsd: {"type": "number", "required": false, "note": "the spend cap Apify enforces on every billed event of this run, in dollars; send it on every call, above 0", "example": 0.5}
+        timeout: {"type": "integer", "required": false, "note": "seconds before the synchronous run is cut off (1-90 recommended so the rows arrive before any wait gives up)", "example": 90}
+      body:
+        listingUrl: {"type": "string", "required": true, "note": "a Zillow search page URL for the place, e.g. https://www.zillow.com/new-york-ny/", "example": "https://www.zillow.com/new-york-ny/"}
+        maxItems: {"type": "integer", "required": true, "note": "listings to return; hard cap 100 per call", "example": 25, "min": 1, "max": 100}
+        minPrice: {"type": "integer", "required": false, "note": "only listings at or above this price in dollars", "example": 300000}
+        maxPrice: {"type": "integer", "required": false, "note": "only listings at or below this price in dollars", "example": 900000}
+        minBeds: {"type": "integer", "required": false, "note": "at least this many bedrooms", "example": 2}
+        minBaths: {"type": "integer", "required": false, "note": "at least this many bathrooms", "example": 1}
+        propertyTypes: {"type": "array", "required": false, "note": "keep only these types: SINGLE_FAMILY, CONDO, TOWNHOUSE, MULTI_FAMILY, LOT, MANUFACTURED or APARTMENT", "example": ["CONDO"], "items": {"type": "string"}}
+      bodyType: json
+    test_request:
+      queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
+      body: {"listingUrl": "https://www.zillow.com/new-york-ny/", "maxItems": 1}
+    price: {value: '0.0026', currency: USD, per: 1, unit: result, note: "Free-plan rate for one listing row, 0.00235 on Bronze, lower on Silver and Gold; plus a one-time start fee per run ($0.016 on the Free plan, billed once)"}
+    reserve: {rows: {param: body.maxItems, max: 100}}
+    settle: {count: {path: response}}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://apify.com/parseforge/zillow-scraper
+  - id: parseforge.telegram.search.messages
+    added: '2026-12-17'
+    capability: telegram.search.messages
+    platform: telegram
+    scope: any_account
+    method: POST
+    path: /acts/parseforge~telegram-keyword-search-scraper/run-sync-get-dataset-items
+    name: "Search Telegram messages by keyword"
+    summary: "Search public Telegram channels for messages that mention a keyword and get text, channel, date, views, reactions and media"
+    note: "Searches across many channels at once, unlike telegram.channel.search, which searches inside one channel you already know."
+    people_data: false
+    input:
+      queryParams:
+        maxTotalChargeUsd: {"type": "number", "required": false, "note": "the spend cap Apify enforces on every billed event of this run, in dollars; send it on every call, above 0", "example": 0.5}
+        timeout: {"type": "integer", "required": false, "note": "seconds before the synchronous run is cut off; send 100 to 200, because below about 95 this actor returns a no-match error instead of messages", "example": 120}
+      body:
+        keywords: {"type": "array", "required": true, "note": "words, phrases or #hashtags; each is searched separately", "example": ["ethereum"], "items": {"type": "string"}}
+        maxItems: {"type": "integer", "required": true, "note": "messages to return in total; hard cap 100 per call", "example": 25, "min": 1, "max": 100}
+        discoverChannels: {"type": "boolean", "required": false, "note": "true finds channels that mention each keyword (billed per keyword); false searches only the channels you list", "example": false}
+        channels: {"type": "array", "required": false, "note": "public channel usernames or links to search inside, e.g. cointelegraph", "example": ["cointelegraph"], "items": {"type": "string"}}
+        afterDate: {"type": "string", "required": false, "note": "only messages on or after this date, YYYY-MM-DD or a phrase like 7 days", "example": "7 days"}
+        minViews: {"type": "integer", "required": false, "note": "only messages with at least this many views"}
+        strictMatch: {"type": "boolean", "required": false, "note": "true skips Telegram's word-form matches (staking also finds stake)"}
+      bodyType: json
+    test_request:
+      queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 120}
+      body: {"keywords": ["ethereum"], "channels": ["cointelegraph"], "discoverChannels": false, "maxItems": 1}
+    price: {value: '0.004', currency: USD, per: 1, unit: result, note: "Free-plan rate per message returned, 0.0036 on Bronze. With discoverChannels true each keyword also bills a discovery event of $0.03 (0.027 on Bronze)"}
+    reserve: {rows: {param: body.maxItems, max: 100}}
+    settle: {count: {path: response}}
+    error: null
+    miss: {when: {any: [{path: response, op: empty}, {path: response.0.error, op: contains, value: "No public Telegram messages matched"}]}}
+    docs_url: https://apify.com/parseforge/telegram-keyword-search-scraper
+  - id: parseforge.facebook.search.groups
+    added: '2026-12-17'
+    capability: facebook.search.groups
+    platform: facebook
+    scope: any_account
+    method: POST
+    path: /acts/parseforge~facebook-groups-search-scraper/run-sync-get-dataset-items
+    name: "Search Facebook groups by keyword"
+    summary: "Search public and private Facebook groups by keyword and get name, URL, privacy, member count, posts per day, location, admins and rules"
+    note: "Finds groups by topic. facebook.group.info reads one group you already have the URL of."
+    people_data: false
+    input:
+      queryParams:
+        maxTotalChargeUsd: {"type": "number", "required": false, "note": "the spend cap Apify enforces on every billed event of this run, in dollars; send it on every call, above 0", "example": 0.5}
+        timeout: {"type": "integer", "required": false, "note": "seconds before the synchronous run is cut off (1-90 recommended so the rows arrive before any wait gives up)", "example": 90}
+      body:
+        searchQueries: {"type": "array", "required": true, "note": "keywords to find groups for", "example": ["real estate investors"], "items": {"type": "string"}}
+        maxItems: {"type": "integer", "required": true, "note": "groups to return in total; hard cap 100 per call", "example": 25, "min": 1, "max": 100}
+        privacy: {"type": "string", "required": false, "note": "keep public groups, private groups or both", "example": "public", "enum": ["any", "public", "private"]}
+        minMembers: {"type": "integer", "required": false, "note": "skip groups with fewer members", "example": 1000}
+        maxMembers: {"type": "integer", "required": false, "note": "skip groups with more members"}
+        minPostsPerDay: {"type": "integer", "required": false, "note": "keep only active groups averaging at least this many posts a day over the last month"}
+        locationContains: {"type": "string", "required": false, "note": "keep only groups whose location contains this text", "example": "Florida"}
+      bodyType: json
+    test_request:
+      queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
+      body: {"searchQueries": ["marketing"], "maxItems": 1}
+    price: {value: '0.00299', currency: USD, per: 1, unit: result, note: "Free-plan rate per group row, 0.0028405 on Bronze; plus a one-time start fee per run ($0.005 on the Free plan, billed once)"}
+    reserve: {rows: {param: body.maxItems, max: 100}}
+    settle: {count: {path: response}}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://apify.com/parseforge/facebook-groups-search-scraper
+  - id: parseforge.companies.registry.search
+    added: '2026-12-17'
+    capability: companies.registry.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /acts/parseforge~uk-companies-house-scraper/run-sync-get-dataset-items
+    name: "Search the UK Companies House register"
+    summary: "Search the UK Companies House register by company name and get company number, status, registered address, incorporation date and optionally officers"
+    people_data: true
+    input:
+      queryParams:
+        maxTotalChargeUsd: {"type": "number", "required": false, "note": "the spend cap Apify enforces on every billed event of this run, in dollars; send it on every call, above 0", "example": 0.5}
+        timeout: {"type": "integer", "required": false, "note": "seconds before the synchronous run is cut off (1-90 recommended so the rows arrive before any wait gives up)", "example": 90}
+      body:
+        searchQuery: {"type": "string", "required": true, "note": "company name or keyword", "example": "tesco"}
+        maxItems: {"type": "integer", "required": true, "note": "companies to return; hard cap 100 per call", "example": 10, "min": 1, "max": 100}
+        includeOfficers: {"type": "boolean", "required": false, "note": "true adds officer names, roles and appointment dates to each company (slower)", "example": false}
+      bodyType: json
+    test_request:
+      queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
+      body: {"searchQuery": "tesco", "maxItems": 1, "includeOfficers": false}
+    price: {value: '0.0075', currency: USD, per: 1, unit: result, note: "Free-plan rate per company row, 0.00733 on Bronze; plus a one-time start fee per run ($0.02 on the Free plan, billed once)"}
+    reserve: {rows: {param: body.maxItems, max: 100}}
+    settle: {count: {path: response}}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://apify.com/parseforge/uk-companies-house-scraper
+  - id: parseforge.research.sanctions.search
+    added: '2026-12-17'
+    capability: research.sanctions.search
+    platform: research
+    scope: any_account
+    method: POST
+    path: /acts/parseforge~opensanctions-entities-scraper/run-sync-get-dataset-items
+    name: "Screen a name against sanctions lists"
+    summary: "Search OpenSanctions for people, companies and vessels on sanctions, PEP, crime and debarment lists, with aliases, countries and source lists"
+    people_data: true
+    input:
+      queryParams:
+        maxTotalChargeUsd: {"type": "number", "required": false, "note": "the spend cap Apify enforces on every billed event of this run, in dollars; send it on every call, above 0", "example": 0.5}
+        timeout: {"type": "integer", "required": false, "note": "seconds before the synchronous run is cut off (1-90 recommended so the rows arrive before any wait gives up)", "example": 90}
+      body:
+        dataset: {"type": "string", "required": false, "note": "collection to search", "example": "sanctions", "enum": ["sanctions", "peps", "crime", "debarment", "default"]}
+        nameQuery: {"type": "string", "required": true, "note": "name or alias to look for", "example": "Rosneft"}
+        nameMatchMode: {"type": "string", "required": false, "note": "how the name is matched", "example": "substring", "enum": ["substring", "fuzzy"]}
+        schema: {"type": "string", "required": false, "note": "restrict to one entity type", "example": "Company", "enum": ["Person", "Organization", "Company", "LegalEntity", "Vessel", "Airplane"]}
+        country: {"type": "string", "required": false, "note": "lowercase 2-letter country code", "example": "ru"}
+        maxItems: {"type": "integer", "required": true, "note": "entities to return; hard cap 100 per call", "example": 10, "min": 1, "max": 100}
+      bodyType: json
+    test_request:
+      queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
+      body: {"dataset": "sanctions", "nameQuery": "Rosneft", "nameMatchMode": "substring", "schema": "Company", "maxItems": 1}
+    price: {value: '0.03', currency: USD, per: 1, unit: result, note: "Free-plan rate per entity row, 0.0275 on Bronze; plus a one-time start fee per run ($0.005 on the Free plan, billed once)"}
+    reserve: {rows: {param: body.maxItems, max: 100}}
+    settle: {count: {path: response}}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://apify.com/parseforge/opensanctions-entities-scraper
+  - id: parseforge.companies.reputation.search
+    added: '2026-12-17'
+    capability: companies.reputation.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /acts/parseforge~bbb-scraper/run-sync-get-dataset-items
+    name: "Look up businesses on the Better Business Bureau"
+    summary: "Search BBB by business name or category and place and get letter grade, accreditation, rating, review and complaint counts, owner and contacts"
+    people_data: true
+    input:
+      queryParams:
+        maxTotalChargeUsd: {"type": "number", "required": false, "note": "the spend cap Apify enforces on every billed event of this run, in dollars; send it on every call, above 0", "example": 0.5}
+        timeout: {"type": "integer", "required": false, "note": "seconds before the synchronous run is cut off (1-90 recommended so the rows arrive before any wait gives up)", "example": 90}
+      body:
+        searchTerms: {"type": "array", "required": true, "note": "business names or industries, e.g. plumber", "example": ["plumber"], "items": {"type": "string"}}
+        locations: {"type": "array", "required": false, "note": "city and state or postal code, e.g. Austin, TX", "example": ["Austin, TX"], "items": {"type": "string"}}
+        country: {"type": "string", "required": false, "note": "BBB serves the United States and Canada", "example": "USA", "enum": ["USA", "CAN"]}
+        maxItems: {"type": "integer", "required": true, "note": "businesses to return; hard cap 100 per call", "example": 10, "min": 1, "max": 100}
+        includeProfileDetails: {"type": "boolean", "required": false, "note": "true adds owner, contacts, website, licenses and totals (default true)", "example": true}
+        accreditedOnly: {"type": "boolean", "required": false, "note": "only BBB Accredited Businesses", "example": false}
+        ratingGrade: {"type": "string", "required": false, "note": "only businesses whose grade starts with this letter", "enum": ["A", "B", "C", "D", "F"]}
+      bodyType: json
+    test_request:
+      queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
+      body: {"searchTerms": ["plumber"], "locations": ["Austin, TX"], "maxItems": 1, "includeProfileDetails": false}
+    price: {value: '0.006', currency: USD, per: 1, unit: result, note: "Free-plan rate per business row, 0.0055 on Bronze; no start fee. includeReviews and includeComplaints add one billed row per review or complaint"}
+    reserve: {rows: {param: body.maxItems, max: 100}}
+    settle: {count: {path: response}}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://apify.com/parseforge/bbb-scraper
+  - id: parseforge.research.auction.search
+    added: '2026-12-17'
+    capability: research.auction.search
+    platform: research
+    scope: any_account
+    method: POST
+    path: /acts/parseforge~copart-public-search-scraper/run-sync-get-dataset-items
+    name: "Search Copart vehicle auction lots"
+    summary: "Read a Copart public search or a single lot and get lot number, vehicle, VIN, damage, odometer, location, current bid and auction date"
+    people_data: false
+    input:
+      queryParams:
+        maxTotalChargeUsd: {"type": "number", "required": false, "note": "the spend cap Apify enforces on every billed event of this run, in dollars; send it on every call, above 0", "example": 0.5}
+        timeout: {"type": "integer", "required": false, "note": "seconds before the synchronous run is cut off (1-90 recommended so the rows arrive before any wait gives up)", "example": 90}
+      body:
+        startUrl: {"type": "string", "required": true, "note": "a Copart search results URL (copy it from copart.com after searching) or a single lot URL", "example": "https://www.copart.com/lotSearchResults/?free=true&query="}
+        maxItems: {"type": "integer", "required": true, "note": "lots to return; hard cap 100 per call", "example": 10, "min": 1, "max": 100}
+        enrichOutput: {"type": "boolean", "required": false, "note": "true decodes each VIN into maker, country and specs", "example": false}
+      bodyType: json
+    test_request:
+      queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
+      body: {"startUrl": "https://www.copart.com/lotSearchResults/?free=true&query=", "maxItems": 1}
+    price: {value: '0.026', currency: USD, per: 1, unit: result, note: "Free-plan rate per lot row, 0.02267 on Bronze; plus a one-time start fee per run ($0.01 on the Free plan, billed once)"}
+    reserve: {rows: {param: body.maxItems, max: 100}}
+    settle: {count: {path: response}}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://apify.com/parseforge/copart-public-search-scraper
