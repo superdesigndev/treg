@@ -1959,6 +1959,19 @@ def _dead_mcp_key_problem() -> dict:
     }
 
 
+async def _renamed_team(orgs: list[dict], pinned: str) -> tuple[int, str] | None:
+    """`(org_id, current slug)` of the listed team whose retired slug is `pinned`, if any.
+
+    Only teams in `orgs` (the ones this grant can see) count, so an alias never moves a pinned
+    grant to a team outside its own list."""
+    by_id = {int(o["org_id"]): o for o in orgs if o.get("org_id") is not None}
+    async with session_maker() as db:
+        renamed = await teams.renamed_org_id(list(by_id), pinned, db)
+    if renamed is None or renamed not in by_id:
+        return None
+    return renamed, by_id[renamed].get("slug")
+
+
 async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | None]:
     """Which team is this caller acting for? Returns `(org_id, slug, problem)`.
 
@@ -1989,6 +2002,10 @@ async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | No
         for o in orgs:
             if o.get("slug") == pinned:
                 return int(o["org_id"]), pinned, None
+        # A renamed team keeps its retired slug as an alias, and a team-pinned key or MCP pin minted
+        # before the rename still names it. Answer with the team's current slug, as HTTP does.
+        if alias := await _renamed_team(orgs, pinned):
+            return alias[0], alias[1], None
         return None, None, {"error": f"{_PINNED_TEAM_ERROR_PREFIX}{pinned}) is no longer available"}
 
     try:
