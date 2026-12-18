@@ -114,7 +114,7 @@ endpoints:
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "5 base, the same as the async task. markdown, html, rawResponse, searchQueries and ads are free. include.shopping adds 0.5 for each product whose offers load, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
+      note: "5 base. markdown, html, rawResponse, searchQueries and ads are free. include.shopping adds 0.5 for each product whose offers load, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.shopping
