@@ -83,7 +83,7 @@ through unbuffered has no answer columns, as it has no `hit` in `callrecord`.
 ## Linking
 
 `call_ref` is the call's `X-Treg-Call-Id`. A child's ref is its parent's plus a step
-(`:rN` waterfall attempt N, `:v` the check (`:v2`, `:v3` later ones), `:u` the upgrade, `:pN` a routed poll, `:sN` a hub
+(`:rN` waterfall attempt N, `:v` the check (`:v2`, `:v3` later ones), `:n` the name lookup before a name check, `:u` the upgrade, `:pN` a routed poll, `:sN` a hub
 step, `:sN.M` item M of a hub `for_each` step); events carry `parent_ref`, `step` and
 `waterfall_position` parsed from it. An async task's submission
 (`async_submit`) and its outcome (`async_terminal`) share the submission's `call_ref`; the terminal
@@ -295,7 +295,7 @@ failure kind and any recognized catalog id. Both `org_id` and `call_ref` are nul
 
 | Field | Value |
 | --- | --- |
-| `org_id`, `call_ref`, `step` | the team, the `X-Treg-Call-Id`, and `r2`/`v`/`u`/`p1`/`s1` on a child, `s1.0` on a hub `for_each` item (null on a root) |
+| `org_id`, `call_ref`, `step` | the team, the `X-Treg-Call-Id`, and `r2`/`v`/`n`/`u`/`p1`/`s1` on a child, `s1.0` on a hub `for_each` item (null on a root) |
 | `road` | `catalog`, `routed` (the routed parent), `own_tool`, `hub`, `unresolved` |
 | `endpoint_id`, `provider`, `tier` | a catalog id (null when the name is not one), and the credential tier |
 | `status`, `refused_by` | the status of this attempt, and treg's refusal mechanism as the event's `refused_by` |
