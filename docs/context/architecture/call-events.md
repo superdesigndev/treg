@@ -66,6 +66,11 @@ not keyed), carried so a sample can be traced to its stored body.
 | `service._routed_event` (once per routed parent, after `run_routed` returns or raises) | `call` | input from the caller's fields; answer from the router's core output; `served_by`, `tried_count`, `check_verdict` from `CallContext.route_summary` |
 | `asynctasks._finish_terminal`, and the worker's timed-out / retired-account releases | `async_terminal` | answer from the terminal poll body |
 
+A routed parent's `duration_ms` is the one reading its `callrecord` row gets: from the start of
+routing to the assembled answer, or to the failure, every child, check and wait included. It is
+absent on a 202, whose ticket says nothing about time to an answer. `upstream_ms` is never set on
+a parent. An idempotent replay emits no event.
+
 Own tools and hub runs emit nothing of their own (a hub step is an ordinary catalog call and
 emits as one). Overflow children are not emitted. An own-key call whose answer streams
 through unbuffered has no answer columns, as it has no `hit` in `callrecord`.

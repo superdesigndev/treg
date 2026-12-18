@@ -1545,6 +1545,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     await _finish_cancelled_call(request, None, call_ref)
                     raise
                 request.state.idem_claim = None
+            duration_ms = elapsed_ms()
             if sponsored is None:
                 audit.record_call(
                     org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
@@ -1554,16 +1555,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     api_key_prefix=caller.api_key_prefix,
                     telemetry={"call_ref": call_ref, "endpoint_id": ep["id"], "provider": "treg",
                                "credential_tier": "routed", "cost_charged_micro": charged,
-                               "duration_ms": elapsed_ms(),
+                               "duration_ms": duration_ms,
                                **_tag_telemetry(meta)})
             _routed_event(request, ep, exc.status_code, refused_by=_refusal_kind(exc.status_code),
-                          charged=0, failure=exc)
+                          charged=0, duration_ms=duration_ms, failure=exc)
             raise
         request.state.call_audited = True
         routed_pending = response.status == 202 and routed._header(response, "X-Treg-Route-Outcome") == "pending"
         request.state.call_cost_micro = None if routed_pending else charged
         _routed_event(request, ep, response.status, charged=None if routed_pending else charged,
-                      response=response)
+                      duration_ms=(request.context.route_summary or {}).get("duration_ms"), response=response)
         if idem_key:
             try:
                 await _store_idempotent(idem_key, caller, status_code=response.status,
@@ -3037,7 +3038,7 @@ def _reached_provider(context: CallContext):
 
 
 def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
-                  refused_by: str | None = None, charged: int | None,
+                  refused_by: str | None = None, charged: int | None, duration_ms: int | None,
                   response: UpstreamResponse | None = None, failure: CallFailure | None = None) -> None:
     """The routed parent's one call event. The router left what it decided on the context
     (`route_summary`); a refusal before planning leaves none, and the event says only that."""
@@ -3061,7 +3062,7 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
         and not _response_retention_forbidden(summary.get("served_by")),
         client=_client_name(request), provider="treg", credential_tier="routed",
         status_code=status, refused_by=refused_by, hit=summary.get("hit"),
-        verdict=summary.get("verdict"), cost_charged_micro=charged,
+        verdict=summary.get("verdict"), cost_charged_micro=charged, duration_ms=duration_ms,
         served_by=summary.get("served_by"), tried_count=summary.get("tried_count"),
         check_verdict=summary.get("check_verdict"), route_rule=summary.get("route_rule"),
         retained_extra=int(summary.get("size") or 0) + answer_size, input_meta=_funding_meta(request, None))

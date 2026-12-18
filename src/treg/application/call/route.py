@@ -1696,8 +1696,9 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
         if removed:
             response.raw_headers += ((suppression_answer.HEADER.lower().encode("latin-1"), str(removed).encode()),)
         # A 202 counts as a success, but its ticket says nothing about time to a completed answer.
-        _audit_parent(parent, ep, response.status, spent, audit_client,
-                      duration_ms=None if response.status == 202 or elapsed_ms is None else elapsed_ms())
+        duration_ms = None if response.status == 202 or elapsed_ms is None else elapsed_ms()
+        _summarize(parent, duration_ms=duration_ms)
+        _audit_parent(parent, ep, response.status, spent, audit_client, duration_ms=duration_ms)
     except CallFailure as exc:
         if parent.route_variant_ran:
             # The plan was made, so the caller learns which order it ran even on a failure.

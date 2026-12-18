@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -542,6 +543,35 @@ async def test_a_routed_miss_records_the_empty_answer_it_returned(clients: Async
         "rows_country_match": "0", "rows_country_known": "0", "segments_version": "3"}
 
 
+@pytest.mark.parametrize("answers, body, status", [
+    ([(200, {"data": {"email": "a@sample.example", "score": 96}})], {"full_name": "A Person"}, 200),
+    ([(503, {})] * 20, {"full_name": "A Person"}, 502),
+    ([], {"full_name": "A Person", "page": 2}, 422),
+], ids=["hit", "provider failure", "refusal"])
+async def test_a_routed_parent_event_carries_its_rows_duration(
+        clients: AsyncClient, enrichment_on, events_on, monkeypatch, answers, body, status):
+    from sqlalchemy import select
+
+    from treg import audit
+    from treg.infra.db import session_maker
+    from treg.models import CallRecord
+
+    # Every reading of the clock differs, so two measurements of one call could not agree.
+    ticks = itertools.count(1000, 17)
+    monkeypatch.setattr(call_service, "_now_ms", lambda: next(ticks))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": answers}, []))
+    r = await clients.post(f"/call/{ROUTED}", json={"domain": "sample.example", **body},
+                           headers={"X-Treg-Route-Prefer": "tomba", "X-Treg-Route-Waterfall": "0"})
+    assert r.status_code == status, r.text
+    ref = r.headers["x-treg-call-id"]
+    [parent] = [e for e in await _flushed(events_on) if e["call_ref"] == ref]
+    await audit.drain()
+    async with session_maker() as db:
+        row = (await db.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+    assert parent["duration_ms"] == row.duration_ms > 0
+    assert "upstream_ms" not in parent
+
+
 async def test_an_opted_out_team_sends_no_answer(clients: AsyncClient, enrichment_on, events_on,
                                                  monkeypatch):
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
@@ -625,6 +655,7 @@ async def test_the_worker_emits_the_terminal_event_of_a_routed_child(
     [parent] = [e for e in events if e["call_ref"] == parent_ref]
     assert parent["status_code"] == 202 and parent.get("hit") is None
     assert parent["served_by"] == VERIFY and parent.get("cost_charged_micro") is None
+    assert "duration_ms" not in parent   # a ticket is not an answer
     submit = next(e for e in events if e["call_ref"] == task.call_id and e["event_kind"] == "async_submit")
     assert submit["input_id"] == parent["input_id"]
 
