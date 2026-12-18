@@ -153,8 +153,8 @@ publishes with `variant` set, in the same set and version as the default rules.
 
 - The catalog offers `:pro` on a routed endpoint whose capability has a published `pro` rule
   (`route_rules.has_variant`): `GET /catalog/endpoints/<id>` adds `endpoint.route_variants.pro`
-  with its `call_template` and a hint, the MCP `catalog_get` the hint, and `treg catalog get` a
-  help line. The `call_template` itself stays the default call. Off, unread or disabled rules
+  with its `call_template` and a hint, the MCP `catalog_get` the hint (naming the receipt's
+  `route_variant`), and `treg catalog get` a verbatim `call_pro` line beside `call`. The `call_template` itself stays the default call. Off, unread or disabled rules
   offer nothing.
 
 ## Free only

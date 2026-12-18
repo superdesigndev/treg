@@ -3416,7 +3416,7 @@ async def _catalog_get_impl(
             hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
         if (raw_ep is not None and raw_ep.get("kind") == "routed" and raw_ep.get("capability")
                 and route_rules_app.has_variant(raw_ep["capability"], call_variant.PRO)):
-            hints.append(call_variant.pro_hint(raw_ep["id"]))
+            hints.append(call_variant.pro_hint(raw_ep["id"], mcp=True))
         siblings = out.get("siblings") or []
         if siblings:
             top = siblings[0]

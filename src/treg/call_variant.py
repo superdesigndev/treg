@@ -22,12 +22,15 @@ _SEPARATOR = re.compile(r":|%3[Aa]")
 PRO = "pro"
 
 
-def pro_hint(endpoint_id: str) -> str:
-    """What a catalog entry says about `:pro` on a routed endpoint the published rules order for it."""
+def pro_hint(endpoint_id: str, *, mcp: bool = False) -> str:
+    """What a catalog entry says about `:pro` on a routed endpoint the published rules order for it;
+    over MCP the receipt, not a header, names the order that ran."""
     return (f'"{endpoint_id}:pro" runs Treg Router Pro: the order published for the best answer on '
             "some inputs. It may ask more providers and check the answer, so it can cost more and take "
             f'longer. Other inputs, and "{endpoint_id}" with no suffix (or :flash), run Treg Router '
-            "Flash, the default. X-Treg-Route-Variant names the order that ran.")
+            "Flash, the default. "
+            + ("The receipt's route_variant names the order that ran." if mcp
+               else "X-Treg-Route-Variant names the order that ran."))
 
 
 def unknown(rest: str) -> str:

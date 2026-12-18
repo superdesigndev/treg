@@ -31,7 +31,7 @@ DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to ca
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
     ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access"),
-    ("call", "requires", "filters", "options"),
+    ("call", "call_pro", "call_pro_note", "requires", "filters", "options"),
     ("response", "response_notes", "not_found_when"),
     ("params_note", "params_shared", "params", "param_examples"),
     ("price_table", "async"),
@@ -346,6 +346,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "access": None if routed_id else f"{access}; calls with :free are not charged"
         if access and (offer or {}).get("call_template") else access,
         "call": template.replace(" --method POST", "", 1) if routed_id else template,
+        **(pro_call_view(e) if routed_id else {}),
         "requires": requires(body.get("routing")),
         **options_view(body.get("routing")),
         **answer_view(body.get("routing")),
@@ -373,9 +374,6 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         if routing.get("headers"):
             help_lines.append(f"treg --json catalog get {e['id']} | jq .routing.headers   "
                               "# options such as a cost cap or choosing providers")
-        if pro := (e.get("route_variants") or {}).get("pro"):
-            help_lines.append(f"{pro['call_template']}   # Treg Router Pro: more providers and checks on some "
-                              "inputs; can cost more and take longer")
     elif routed:
         total = view.get("compare_total")
         help_lines.append(f"treg catalog get {routed}{f' --limit {total}' if total else ''}   # let treg pick the "
@@ -387,6 +385,16 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     if not routed and (others := [row["id"] for row in rows if row["id"] != e["id"]]):
         help_lines.append(f"treg catalog get {others[0]}   # the next way to do this job in compare")
     return view, help_lines
+
+
+def pro_call_view(e: dict) -> dict:
+    """`:pro` as a second command beside `call`, written verbatim like it, when the catalog offers it."""
+    pro = ((e.get("route_variants") or {}).get("pro") or {}).get("call_template")
+    if not pro:
+        return {}
+    return {"call_pro": pro.replace(" --method POST", "", 1),
+            "call_pro_note": "Treg Router Pro: more providers and checks on some inputs; can cost more and "
+                             "take longer. Without :pro the call runs Treg Router Flash, the default"}
 
 
 def routed_member(capability: dict) -> str | None:
