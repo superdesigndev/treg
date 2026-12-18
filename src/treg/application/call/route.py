@@ -277,7 +277,7 @@ UPGRADE_HEADER = "x-treg-route-upgrade"
 COMPLETE_HEADER = "x-treg-route-complete"
 DOMAIN_MATCH_HEADER = "x-treg-route-domain-match"
 AD_HASHES_HEADER = "x-treg-route-ad-hashes"
-ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: max`, or `<endpoint_id>:max`
+ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: pro`, or `<endpoint_id>:pro` (or `flash`)
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding", b"idempotency-key",
                               b"host",
                               # the child's answer is parsed here: the relay then asks for identity
@@ -806,7 +806,7 @@ class RouteOptions:
     domain_strict: bool = False  # an off-domain email hit is weak (`X-Treg-Route-Domain-Match: strict`)
     ad_hashes: bool = False  # add the hit's email as ad-platform hashes (`X-Treg-Route-Ad-Hashes`)
     free_only: bool = False  # only children priced at $0, and nothing charged (`X-Treg-Route: free`, `:free`)
-    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:max`)
+    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:pro`, `:flash`)
     verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
 
     @classmethod
@@ -1818,12 +1818,13 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
 
 
 def _variant_header(plan) -> dict[str, str]:
-    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or `default` when none of
-    its rules matched (or `X-Treg-Route-Prefer` replaced it); absent when no variant was asked."""
-    asked = (plan.route_rule or {}).get("route_variant")
-    if not asked:
-        return {}
-    return {"X-Treg-Route-Variant": "default" if plan.route_rule.get("route_variant_fallback") else asked}
+    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or the default order's name
+    (`call_variant.DEFAULT_ROUTE`) when no variant was asked, none of its rules matched, or
+    `X-Treg-Route-Prefer` replaced it."""
+    rule = plan.route_rule or {}
+    asked = rule.get("route_variant")
+    ran = asked if asked and not rule.get("route_variant_fallback") else call_variant.DEFAULT_ROUTE
+    return {"X-Treg-Route-Variant": ran}
 
 
 RuleDecision = tuple  # (route_rules Decision | None, fell back to the default rules, segment meta)

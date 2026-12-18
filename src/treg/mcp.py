@@ -1156,7 +1156,7 @@ class TeamCallOut(CallOut, total=False):
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
-    route_variant: str | None       # the order that ran for `<id>:max` (`default`: a fallback)
+    route_variant: str | None       # the order that ran: `pro`, or `flash` (the default order)
     projection: dict[str, Any] | None
 
 
@@ -4195,7 +4195,7 @@ def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply, surface: _SurfacePol
     if r.headers.get("X-Treg-Idempotent-Replay") == "true":
         out["replayed"] = True
     if surface is _TEAM_SURFACE and (route_variant := r.headers.get("X-Treg-Route-Variant")):
-        # `:max` is off `endpoint_id` by now; this says which order ran (`default`: a fallback).
+        # `:pro` is off `endpoint_id` by now; this says which order ran (`flash`: the default order).
         # Team surface only: the directory surface's receipt schema stays as it was.
         out["route_variant"] = route_variant
     if r.status_code >= 400:

@@ -116,8 +116,8 @@ def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
     The surface a label was taken on (`/call/` or `/table/`) is checked beside it, from
     `IdempotentCall.surface`, not hashed into it (`_replay_idempotent`).
 
-    The route variant (`:max`, or `X-Treg-Route`, normalized) is hashed in: the suffix is gone
-    from `rest` by now, and a `:max` call must not be answered from a default call's answer. A call
+    The route variant (`:pro`, `:flash`, or `X-Treg-Route`, normalized) is hashed in: the suffix is
+    gone from `rest` by now, and a `:pro` call must not be answered from a default call's answer. A call
     without one hashes as it always did, so labels taken before variants still replay.
     """
     return _fingerprint(method, rest, _canonical_json(body), query, variant)

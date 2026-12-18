@@ -196,7 +196,7 @@ async def test_other_surfaces_and_variants_are_not_enrolled(clients, monkeypatch
     monkeypatch.setattr(mcp, "_email_deadline_arm", lambda _: pytest.fail("ineligible call bucketed"))
     seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
     async with paired_mcp_session() as client:
-        for endpoint, tool, path in ((FIND + ":free", "call", "/mcp/"), (FIND + ":max", "call", "/mcp/"),
+        for endpoint, tool, path in ((FIND + ":free", "call", "/mcp/"), (FIND + ":pro", "call", "/mcp/"),
                                      ("treg.people.phone.find", "call", "/mcp/"), (FIND, "call_media", "/mcp/"),
                                      (FIND, "catalog_call_write", "/mcp/v2/")):
             out = await _call_tool(client, tool, {"endpoint_id": endpoint, "body": BODY},

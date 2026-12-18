@@ -1881,7 +1881,7 @@ async def test_call_inline_query_in_a_passthrough_path_is_not_dropped(clients):
     assert q.get("limit") == "5"
 
 
-@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":max", None, "max")])
+@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":pro", None, "pro"), (":flash", None, "flash")])
 async def test_catalog_inline_query_preserves_call_variant(clients, monkeypatch, suffix, variant, route):
     seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
     endpoint_id = "serpapi.google.serp.organic"
@@ -4561,11 +4561,11 @@ def test_the_call_receipt_names_the_route_variant_that_ordered_the_call():
     def receipt(headers, surface=mcp._TEAM_SURFACE):
         reply = SimpleNamespace(response=httpx.Response(200, headers=headers), outcome={})
         return mcp._call_receipt("treg.people.email.find", reply, surface)
-    assert receipt({"X-Treg-Route-Variant": "default"})["route_variant"] == "default"
-    assert receipt({"X-Treg-Route-Variant": "max"})["route_variant"] == "max"
+    assert receipt({"X-Treg-Route-Variant": "flash"})["route_variant"] == "flash"
+    assert receipt({"X-Treg-Route-Variant": "pro"})["route_variant"] == "pro"
     assert "route_variant" not in receipt({})
     # The directory surface (`/mcp/v2/`) keeps its receipt schema: it never declared the field.
-    assert "route_variant" not in receipt({"X-Treg-Route-Variant": "max"}, mcp._DIRECTORY_SURFACE)
+    assert "route_variant" not in receipt({"X-Treg-Route-Variant": "pro"}, mcp._DIRECTORY_SURFACE)
 
 
 def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():

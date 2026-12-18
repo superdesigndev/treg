@@ -118,10 +118,13 @@ So:
 
 ## Route variants
 
-A caller may ask for another published order than the default: the route variant `max`,
-written after the endpoint id (`/call/treg.people.email.find:max`, the MCP `call` tool's
-`endpoint_id` the same way, `treg call treg.people.email.find:max`) or sent as the header
-`X-Treg-Route: max` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
+A caller may name the published order it wants: the route variant `pro` or `flash`, written
+after the endpoint id (`/call/treg.people.email.find:pro`, the MCP `call` tool's `endpoint_id` the
+same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-Route: pro`
+(`/catalog/call/` takes only the header). `flash` is the default order's name
+(`call_variant.DEFAULT_ROUTE`): a call that asks for no variant runs it, and `:flash` names it
+explicitly, so a caller keeps it if the default later changes. `max` was `pro`'s old name: as a
+suffix or header it is refused like any unknown variant. The `/call/` middleware and the MCP
 tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
 "Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
 any other header value but `free` ("Free only", below) is a 400 on a routed call. treg computes no variant order itself: its orders are rules the operator
@@ -141,8 +144,9 @@ publishes with `variant` set, in the same set and version as the default rules.
   `X-Treg-Route-Upgrade`. A rejected replacement leaves the first answer in place.
 - A phone name check treats a ten-digit US national number and its +1 spelling as the same
   number throughout the walk. A live line check still requires an explicit country code.
-- The answer carries `X-Treg-Route-Variant`: the asked variant when its rule ordered the call, else
-  `default`. The parent's event records `route_variant` (asked) and, when its rules did not order
+- The answer of every routed call carries `X-Treg-Route-Variant`: the asked variant when its rule
+  ordered the call, else the default order's name, `flash` (no variant asked, no rule of the asked
+  variant matched, or `X-Treg-Route-Prefer` replaced it). The parent's event records `route_variant` (asked) and, when its rules did not order
   the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
 
 ## Free only
@@ -169,8 +173,8 @@ envelope:
       {"id": "find-fr", "capability": "people.email.find", "match": {"tld": "fr"},
        "order": ["provider-a", "provider-b"], "max_hops": 5,
        "reason": "optional, at most 500 characters"},
-      {"id": "find-fr-max", "capability": "people.email.find", "match": {"tld": "fr"},
-       "order": ["provider-b", "provider-a"], "variant": "max", "verify": "strict"}
+      {"id": "find-fr-pro", "capability": "people.email.find", "match": {"tld": "fr"},
+       "order": ["provider-b", "provider-a"], "variant": "pro", "verify": "strict"}
     ]
   }
 }
@@ -179,8 +183,9 @@ envelope:
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
   `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused).
-- `variant` is optional: `max`. A rule with one is used only by calls that ask
+- `variant` is optional: `pro` or `flash`. A rule with one is used only by calls that ask
   for that route variant ("Route variants", below); a rule without one is the default order.
+  `max`, `pro`'s old name, is read as `pro`, so a set published before the rename keeps working.
   `verify` is optional: `true`, `strict` or `name`, the `X-Treg-Route-Verify` value the rule
   applies, only on a rule with a `variant` (a default call never runs a rule's check), and only
   where the contract has that check (`check`; `strict` also needs its `reject`;
