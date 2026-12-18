@@ -221,6 +221,10 @@ it.
 
 ## Things that will bite you
 
+- **Benchmark embeds follow the latest results.** Before replacing `benchmarks.json`, keep a
+  reference to the Git revision that served the published round. `carry()` preserves results
+  only for vendor, test and input combinations missing from the new export. See
+  [preserving earned badges](../../benchmark-badges.md).
 - **`{BASE}`, never a hardcoded `treg.to`.** Self-hosted registries serve these pages; a hardcoded
   canonical tells their crawler the page lives elsewhere (`test_no_page_ships_an_unsubstituted_base`). `landing.html` and
   `_static_page` files are substituted; the dashboard's `index.html` is **not**, so hardcode
