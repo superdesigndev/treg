@@ -1235,6 +1235,33 @@ contracts:
     miss: "products == []"
     idempotent: true
 
+  amazon.product.reviews:
+    summary: "Customer reviews of one amazon.com product by ASIN or product URL — one row per review in `reviews`"
+    single_provider: true
+    identity:
+      - {asin: string}
+      - {url: {type: string, format: url}}
+    filters:
+      limit: {type: integer, default: null, min: 1, max: 100, note: "reviews to return"}
+    output:
+      reviews: {type: array, items: {type: object}, required: true, note: "one row per review, in the row shape below; the provider's own rows are in raw"}
+    row:
+      of: reviews
+      needs: [text, title, rating]
+      fields:
+        title: {type: string}
+        text: {type: string, maxLength: 5000}
+        rating: {type: number, note: "stars, 1 to 5"}
+        date: {type: string, note: "YYYY-MM-DD"}
+        author: {type: string}
+        country: {type: string, note: "where the review was written"}
+        verified: {type: boolean, note: "Amazon's Verified Purchase mark"}
+        vine: {type: boolean, note: "written for Amazon's Vine program"}
+        helpful_votes: {type: integer}
+        variant: {type: string}
+    miss: "reviews == []"
+    idempotent: true
+
   facebook.user.posts:
     summary: "A public Facebook profile's or page's posts, by profile id or URL — provider-native rows in `posts`"
     identity:

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import asyncio
 from copy import deepcopy
 import json
@@ -5247,6 +5248,11 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert free_row["miss_billed_by"] == []
     assert free_row["cost"]["note"] == "a call that finds nothing is free"
     assert free_row["cost"].get("varies") is not True
+
+    # one child is a routed row only where the contract asks for it
+    assert synthetic.routed_endpoint(contract, free_only[:1], free_adapters, cost_view) is None
+    lone = synthetic.routed_endpoint(dataclasses.replace(contract, single_provider=True), free_only[:1], free_adapters, cost_view)
+    assert lone["routed_children"] == ["b.find"] and lone["name"] == "routed: one provider"
 
 
 # ---- a provider first by the domain's suffix (`prefer_by_domain_suffix`) ---------------------------

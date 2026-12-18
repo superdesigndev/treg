@@ -4739,6 +4739,14 @@ adapters:
     in_expr: {body.country: "lower(country)"}
     out: {product: "rows[0]"}
     miss: "coalesce(rows, []) == []"
+  # The recipe takes the ASIN or the product URL in one field.
+  crawl4ai.amazon.product.reviews:
+    accepts: [[asin], [url]]
+    in: {asin: body.product, url: body.product, limit: body.limit}
+    out: {reviews: rows}
+    miss: "coalesce(rows, []) == []"
+    row: {title: title, text: text, rating: rating, date: date, author: author, country: country,
+          verified: verified, vine: vine, helpful_votes: helpful_votes, variant: variant}
   crawl4ai.amazon.search.products:
     accepts: [[q]]
     in: {q: body.keywords}

@@ -1045,7 +1045,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   must fill every required core field from its example. A failing adapter is not a candidate; the
   endpoint stays callable via `/call/`.
 - **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
-  verified children, never hand-written. When any child bills an answer treg judges a miss, the row
+  verified children, never hand-written. A contract with `single_provider: true` gets one from a
+  single child: callers hold a stable id and row shape, and a second provider joins behind them. When any child bills an answer treg judges a miss, the row
   discloses billed misses and quotes no single price: a $0 floor read as free to an agent that then paid for
   hundreds of billed misses.
 
