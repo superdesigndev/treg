@@ -1532,6 +1532,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         idem_key, caller, status_code=exc.status_code, body=error_body,
                         media_type="application/json", charged_micro=charged, metered=True,
                         call_ref=call_ref, terminal=True,
+                        route_variant=exc.headers.get("X-Treg-Route-Variant"),
                     )
                 except asyncio.CancelledError:
                     await _finish_cancelled_call(request, None, call_ref)

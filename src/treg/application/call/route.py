@@ -1698,6 +1698,9 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
         _audit_parent(parent, ep, response.status, spent, audit_client,
                       duration_ms=None if response.status == 202 or elapsed_ms is None else elapsed_ms())
     except CallFailure as exc:
+        if parent.route_variant_ran:
+            # The plan was made, so the caller learns which order it ran even on a failure.
+            exc.headers["X-Treg-Route-Variant"] = parent.route_variant_ran
         released = sum(int(a.get("charged_micro") or 0) for a in (exc.detail.get("tried") or [])
                        if isinstance(a, dict)) if isinstance(exc.detail, dict) else 0
         await _close(parent, pending, charge=False, why=f"routed_{exc.kind}", mark=charge_mark,
@@ -1997,6 +2000,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "message": f"{resume[0]}, which served the earlier pages, cannot serve this one right now. Retry "
                            "later, or start again without `cursor`. Nothing was charged."})
     _summarize(parent, route_rule=plan.route_rule, **({"health": plan.health} if plan.health else {}))
+    parent.route_variant_ran = _variant_header(plan)["X-Treg-Route-Variant"]
     if not plan.candidates:
         raise _no_candidate_refusal(ep, plan, options)
     # On a search, rank() puts specificity ahead of price, so candidates[0] can cost more than a

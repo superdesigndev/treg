@@ -146,7 +146,9 @@ publishes with `variant` set, in the same set and version as the default rules.
   number throughout the walk. A live line check still requires an explicit country code.
 - The answer of every routed call carries `X-Treg-Route-Variant`: the asked variant when its rule
   ordered the call, else the default order's name, `flash` (no variant asked, no rule of the asked
-  variant matched, or `X-Treg-Route-Prefer` replaced it). The parent's event records `route_variant` (asked) and, when its rules did not order
+  variant matched, or `X-Treg-Route-Prefer` replaced it). A routed call that fails after its plan was
+  made (`route_failed`, `route_caller_fault`, a refusal of the plan) carries it too, as does the MCP
+  receipt's `route_variant`; one refused before routing does not. The parent's event records `route_variant` (asked) and, when its rules did not order
   the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
 
 ## Free only

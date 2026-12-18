@@ -943,6 +943,26 @@ async def test_a_personal_email_rule_can_ask_forager_first(clients, monkeypatch,
     get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("suffix, ran", [("", "flash"), (":flash", "flash"), (":pro", "pro")])
+@pytest.mark.parametrize("status, error", [(503, "route_failed"), (400, "route_caller_fault")])
+async def test_a_routed_failure_names_the_order_that_ran(
+        clients, enrichment_on, monkeypatch, published, suffix, ran, status, error):
+    """A call that failed after its plan was made still says which order it ran, on HTTP and MCP;
+    one refused before routing says nothing."""
+    from test_sponsored_forward import _mcp_call
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"], max_hops=1),
+                                                _rule(id="q", order=["tomba"], max_hops=1, variant="pro")]))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(status, {"error": "x"})] * 60}, []))
+    body = {"full_name": "Jean Dupont", "domain": "acme.fr"}
+    routed = await clients.post(f"/call/{ROUTED}{suffix}", json=body)
+    assert routed.json()["detail"]["error"] == error, routed.text
+    assert routed.headers["x-treg-route-variant"] == ran
+    refused = await clients.post(f"/call/{ROUTED}", json=body, headers={"X-Treg-Route": "fastest"})
+    assert refused.status_code == 400 and "x-treg-route-variant" not in refused.headers
+    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}{suffix}", "params": body})
+    assert out["status"] == routed.status_code and out["route_variant"] == ran, out
+
+
 async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(published):
     from treg.application.call import route as route_app
     await published(envelope(version=2, rules=VARIANT_RULES))
