@@ -532,7 +532,7 @@ class CallContext:
     credential_tier: str | None = None
     refused_by: str | None = None
     # A routed parent's outcome for its call event (route.py `_summarize`): identity, output,
-    # served_by, tried_count, hit, verdict, check_verdict. Never read by money or relay.
+    # served_by, tried_count, hit, verdict, check_verdict, duration_ms. Never read by money or relay.
     route_summary: dict | None = None
     # A routed call's `X-Treg-Route-Variant` once its plan is made, for a failure past that point.
     route_variant_ran: str | None = None
