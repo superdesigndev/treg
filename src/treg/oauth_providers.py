@@ -4253,6 +4253,35 @@ ATLY = OAuthProvider(
     probe_path="/keys/me",  # free, uses no quota; a bad key gets HTTP 401 (verified live 2026-10-27)
 )
 
+# Matric Data sells US public data per call. Each app (colleges, cities, cars) has its own host
+# and its own listing; one Matric Data key works on every app.
+MATRICDATA_COLLEGES = OAuthProvider(
+    service="matricdata-colleges",
+    display_name="Matric Data Colleges",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Matric Data API key",
+    # Matric Data also accepts `Authorization: Bearer <key>`; X-API-Key keeps the key out of URLs.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://matricdata.com/account",
+    setup_action_label="Get your Matric Data API key",
+    setup_steps=(
+        "Sign in at matricdata.com/login with a one-time code sent to your email. A new account starts with $1 of credit.",
+        "On matricdata.com/account, make an API key and copy it. A key lasts 30, 90 (default) or 365 days; make a new one before it expires.",
+        "Add credit on the same page when the balance runs low: calls are charged from it.",
+    ),
+    setup_note="5 cents a call from a prepaid balance, on every route. There is no free route, so verifying a connection costs one call.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Compare US college programs by net price, student debt and graduate earnings (College Scorecard, Census PSEO), and see the jobs and pay a field of study leads to.",
+    base_url="https://colleges.matricdata.com/api/v1",
+    docs_url="https://matricdata.com/colleges",
+    probe_path="/list_facets",  # the cheapest call (5 cents, no parameters); a bad key gets HTTP 401 invalid_key
+)
+
 
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
@@ -4953,6 +4982,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Research & public data: US statistics per call
+        MATRICDATA_COLLEGES,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
