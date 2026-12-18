@@ -1499,6 +1499,11 @@
             "title": "Clear Ends At",
             "type": "boolean"
           },
+          "clear_tiers": {
+            "default": false,
+            "title": "Clear Tiers",
+            "type": "boolean"
+          },
           "ends_at": {
             "anyOf": [
               {
@@ -1522,6 +1527,20 @@
               }
             ],
             "title": "Note"
+          },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
           },
           "video_allowed": {
             "anyOf": [
@@ -1585,6 +1604,20 @@
             "title": "Note",
             "type": "string"
           },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
+          },
           "video_allowed": {
             "default": false,
             "title": "Video Allowed",
@@ -1597,6 +1630,37 @@
           "cap"
         ],
         "title": "PromoCampaignIn",
+        "type": "object"
+      },
+      "PromoCampaignTier": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "spots": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Spots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spots",
+          "amount_usd"
+        ],
+        "title": "PromoCampaignTier",
         "type": "object"
       },
       "PublishIn": {
@@ -3749,7 +3813,7 @@
         "summary": "Admin Promo Campaigns"
       },
       "post": {
-        "description": "Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets\n`amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`.",
+        "description": "Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets\n`amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`\nprice the first spots in order (`[{\"spots\": 500, \"amount_usd\": 40}]`); `amount_usd` pays the rest.",
         "operationId": "admin_create_promo_campaign_admin_promo_campaigns_post",
         "parameters": [
           {

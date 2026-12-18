@@ -14,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from .domain.catalog import store as catalog_store
+
 DATA = Path(__file__).parent / "web" / "media" / "benchmark" / "benchmarks.json"
 
 # Page slug -> capability, in page order. Slugs are public URLs and never change once shipped.
@@ -115,7 +117,8 @@ def parse_rank(label: str | None) -> tuple[int | None, bool]:
 
 def _row(r: dict) -> Row:
     num, joint = parse_rank(r.get("rank"))
-    return Row(vendor=r["v"], endpoint=r["e"], net=r["s"], cost=r.get("c"), latency=r.get("l"), cases=r.get("n"),
+    return Row(vendor=r["v"], endpoint=catalog_store.load().id_of(r["e"]), net=r["s"],
+               cost=r.get("c"), latency=r.get("l"), cases=r.get("n"),
                right=r.get("r"), wrong=r.get("w"), rank_label=r.get("rank"), rank_num=num, joint=joint)
 
 

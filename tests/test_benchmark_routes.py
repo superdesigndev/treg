@@ -16,6 +16,7 @@ from treg import benchmark_compare as bc
 from treg import benchmark_pages as bp
 from treg.api import app
 from treg.config import get_settings
+from treg.domain.catalog import store as catalog_store
 from treg.routers import benchmark as route
 
 PAGES = ["/benchmark", "/benchmark/compare", *(f"/benchmark/{s}" for s in bp.BOARDS), "/benchmark/vendors/anymailfinder"]
@@ -434,6 +435,18 @@ async def test_board_tools_csv_by_the_search_and_no_copy_link():
     assert 'data-find' in tools and 'data-csv="work-email"' in tools and "<svg" in tools
     head = html.split('<div class="acts">')[1].split("</div>")[0]
     assert 'href="#method"' in head and "<svg" in head and "data-csv" not in head
+
+
+async def test_benchmark_csv_uses_current_tool_ids_for_published_results():
+    catalog = catalog_store.load()
+    jobs = {job["cap"]: job for job in bp.data()["jobs"]}
+    for slug, cap in bp.BOARDS.items():
+        for board in jobs[cap]["boards"]:
+            if board.get("segment"):
+                continue
+            html = (await _get(route._board_href(slug, bp.slugify(board["label"])))).text
+            rows = json.loads(html.split('id="csv-data">')[1].split("</script>")[0])
+            assert [row["endpoint"] for row in rows] == [catalog.id_of(r["e"]) for r in board["rows"]]
 
 
 async def test_benchmark_footer_matches_home_v2_with_its_own_attribution():

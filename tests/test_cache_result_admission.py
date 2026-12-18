@@ -243,7 +243,7 @@ async def test_pruner_protects_decisive_body_and_carrier(clients, cache_on, monk
 
 
 async def test_endpoint_without_hit_miss_keeps_original_cache_and_learning(clients, cache_on, monkeypatch):
-    ep = 'hunter.x.domain-finder'
+    ep = 'hunter.domain-finder'
     monkeypatch.setattr(get_settings(), 'archive_serve_endpoints', ep)
     raw = b'{"data":{"domain":"example.com"}}'
     monkeypatch.setattr(service, 'relay', _fake_relay(200, raw))

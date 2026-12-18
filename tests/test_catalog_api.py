@@ -531,7 +531,7 @@ async def test_a_credit_price_is_served_in_usd_per_provider(clients: AsyncClient
     """A "credit" is a provider-scoped unit, not a currency: each provider converts at its OWN
     fx.yaml rate ($0.00188 on scrapecreators, $0.026 on apollo), and a provider with no rate
     stays native — "we don't know" must never surface as a dollar figure."""
-    priced = (await clients.get("/catalog/endpoints/scrapecreators.x.v1-amazon-shop")).json()["endpoint"]["cost"]
+    priced = (await clients.get("/catalog/endpoints/scrapecreators.v1-amazon-shop")).json()["endpoint"]["cost"]
     assert priced["currency"] == "credit" and priced["value"]
     assert priced["usd"] == round(priced["value"] * cs.load().credit_rates["scrapecreators"], 6)
     assert priced["usd"] > 0, "a credit rate exists, so the dashboard gets a comparable number"

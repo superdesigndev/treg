@@ -41,7 +41,7 @@ from treg.models import Org
 EP = "tikhub.tiktok.video.comments"          # GET /api/v1/tiktok/web/fetch_post_comment, aweme_id required
 EP_PATH = "/api/v1/tiktok/web/fetch_post_comment"
 EP_MICRO = 1_000                             # $0.001/call, cost.type per_success
-EP_CALL = "scrapecreators.x.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
+EP_CALL = "scrapecreators.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
 EP_CALL_MICRO = 1_880
 EP_DFS = "dataforseo.web.page.audit"         # POST; priced per crawled PAGE, and dataforseo reports
 EP_DFS_MICRO = 150   # $0.00015/page × the ONE task in the test body (array length drives the estimate)

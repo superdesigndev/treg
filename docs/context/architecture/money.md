@@ -1313,7 +1313,11 @@ cookie. Every team-creation door passes the cookie to `signup.create_org` and th
 later account on that browser needs the link again. `create_org` reports a campaign grant as
 `campaign_credit_micro` in its reply, which the first-run welcome shows. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
 take_campaign_spot` runs one conditional UPDATE that adds 1 to `claimed` while the campaign is
-`active`, `claimed < cap` and `ends_at` has not passed, returning the amount. A spot pays that amount
+`active`, `claimed < cap` and `ends_at` has not passed, returning the spot's number and the amount.
+A campaign with `tiers` (up to `MAX_CAMPAIGN_TIERS`, each `{spots, amount_micro}`) prices a spot by
+its number: the tiers cover the first spots in order, and `amount_micro` pays every spot after them;
+a campaign without tiers pays `amount_micro` for every spot. The landing offer shows the amount the
+next spot would pay. A spot pays its amount
 as one block of kind `campaign` carrying `campaign_id`, in place of `promo_grant_micro`, with
 `source=campaign` in the grant meta; no spot pays the ordinary gift. The spot, the claim and the grant
 commit together, so a refused, deferred or failed claim takes no spot, and concurrent signups never
@@ -1331,8 +1335,9 @@ campaign's switch live through it. A deployment whose signup gift is zero still 
 claim runs when the gift is above zero or the code names a campaign with a spot left.
 
 Staff create, change and list campaigns through `/admin/promo-campaigns` (superadmin). Amount, cap,
-end date, `video_allowed`, `active` and the note can change at any time; `claimed` cannot be set. A
-new amount applies to spots taken from then on; granted blocks keep theirs. One campaign may give at
+tiers, end date, `video_allowed`, `active` and the note can change at any time; `claimed` cannot be
+set. A new amount or new tiers apply to spots taken from then on; granted blocks keep theirs. Tiers
+always count from the first spot, so spots already taken count toward the first tier. One campaign may give at
 most `MAX_CAMPAIGN_AMOUNT_MICRO`. The listing counts the teams still holding a campaign block and their
 unspent credit; a deleted team's block goes with it, so that count can be below `claimed`.
 
