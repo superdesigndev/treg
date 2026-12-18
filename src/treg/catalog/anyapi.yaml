@@ -155,9 +155,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.x.search.posts.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -252,9 +250,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.reels, op: absent}, {path: response.output.data.reels, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.reels, op: absent}, {path: response.output.data.reels, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.instagram.search.reels.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -357,9 +353,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.results, op: absent}, {path: response.output.data.results, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.results, op: absent}, {path: response.output.data.results, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.google.serp.organic.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -475,9 +469,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.tweets, op: absent}, {path: response.output.data.tweets, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.tweets, op: absent}, {path: response.output.data.tweets, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.x.user.posts.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -973,9 +965,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.reels, op: absent}, {path: response.output.data.reels, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.reels, op: absent}, {path: response.output.data.reels, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.instagram.user.reels.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1023,9 +1013,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.instagram.user.posts.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1121,9 +1109,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.tweets, op: absent}, {path: response.output.data.tweets, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.tweets, op: absent}, {path: response.output.data.tweets, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.x.user.posts.timeline.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1198,9 +1184,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.instagram.hashtag.posts.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1289,11 +1273,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.comments, op: absent}, {path: response.output.data.comments, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any:
-        - {path: response.output.data.comments, op: absent}
-        - {path: response.output.data.comments, op: empty}
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.instagram.post.comments.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1393,11 +1373,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.comments, op: absent}, {path: response.output.data.comments, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any:
-        - {path: response.output.data.comments, op: absent}
-        - {path: response.output.data.comments, op: empty}
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.tiktok.video.comments.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1498,9 +1474,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.facebook.user.posts.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1606,9 +1580,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.videos, op: absent}, {path: response.output.data.videos, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.videos, op: absent}, {path: response.output.data.videos, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.tiktok.search.videos.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1720,9 +1692,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.google.serp.news.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1778,9 +1748,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.x.post.comments.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -2086,9 +2054,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.users, op: absent}, {path: response.output.data.users, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.users, op: absent}, {path: response.output.data.users, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.tiktok.search.users.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -2165,9 +2131,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.google.maps.reviews.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -2256,9 +2220,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.google.serp.maps.place.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -2313,11 +2275,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.suggestions, op: absent}, {path: response.output.data.suggestions, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any:
-        - {path: response.output.data.suggestions, op: absent}
-        - {path: response.output.data.suggestions, op: empty}
+  miss: {plugin: anyapi.list_miss}
   example_response: examples/anyapi.google.keywords.ideas.json
   verified: '2026-09-19'
   added: '2026-09-19'
