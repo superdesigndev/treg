@@ -611,8 +611,10 @@ counts as parameterless. The code is parked in `treg_ref` (httponly, lax, 30 day
 on read because a cookie is attacker-supplied and reaches a query; an affiliate's Dub click id is
 parked in `treg_dub` the same way ([affiliates](../architecture/affiliates.md)).
 A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
-signed-out visitor sees a bar offering its amount to new accounts, and every team-creation door
-drops the cookie once it has read it ([promo campaigns](../architecture/money.md#promo-campaigns)).
+signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
+cookie is parked), and every team-creation door drops the cookie once it has read it; a team the
+campaign funded gets `campaign_credit_micro` in the `POST /orgs` and `POST /onboard/team` reply
+([promo campaigns](../architecture/money.md#promo-campaigns)).
 A terminal signup can name an affiliate partner instead: `POST /orgs` and `POST /onboard/team` take an
 optional `ref` body field, a Dub partner's link key only (allowlisted; ignored when it is a treg
 friend-referral code or Dub is off), and `/login?cli=…&ref=CODE` parks it in its own `treg_partner`

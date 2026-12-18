@@ -204,6 +204,8 @@ async def test_the_offer_bar_is_pinned_to_the_bottom_clear_of_the_navigation(c):
     bar = r.text[r.text.index('<div role="note"'):]
     assert "position:fixed" in bar and "bottom:0" in bar and "Create account" in bar
     assert bar.index("Create account") < bar.index("</body>")
+    assert "body{padding-bottom" not in r.text
+    assert "$20 free from your link</span>" in r.text
 
 
 async def test_an_existing_user_gets_nothing_for_another_team(c):
@@ -265,3 +267,22 @@ async def test_a_duplicate_code_that_slips_past_the_check_is_a_400(c, monkeypatc
     r = await c.post("/admin/promo-campaigns", headers=STAFF,
                      json={"code": "creator", "amount_usd": 20, "cap": 1})
     assert r.status_code == 400 and "already exists" in r.text
+
+
+async def test_a_return_visit_with_the_parked_code_still_shows_the_offer(c):
+    await _campaign(c, amount_usd=20, cap=1)
+    first = await c.get("/?promo=creator")
+    assert first.cookies.get(PROMO_COOKIE) == "creator"
+    back = await c.get("/", headers=_promo("creator"))
+    assert "$20 free from your link" in back.text and "New treg accounts" in back.text
+    assert PROMO_COOKIE not in back.headers.get("set-cookie", "")
+    c.cookies.clear()
+    assert "free from your link" not in (await c.get("/")).text
+
+
+async def test_the_first_team_reply_says_what_the_link_gave(c):
+    await _campaign(c, amount_usd=20, cap=1)
+    linked = await verified_signup(c, json={"email": "said@example.org"}, headers=_promo("creator"))
+    assert linked.json()["campaign_credit_micro"] == 20_000_000
+    plain = await verified_signup(c, json={"email": "quiet@example.org"})
+    assert "campaign_credit_micro" not in plain.json()
