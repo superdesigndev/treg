@@ -1822,12 +1822,12 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
 
 
 def _variant_header(plan) -> dict[str, str]:
-    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or the default order's name
-    (`call_variant.DEFAULT_ROUTE`) when no variant was asked, none of its rules matched, or
+    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or the base rules' name
+    (`call_variant.BASE_ROUTE`) when no variant ran, none of its rules matched, or
     `X-Treg-Route-Prefer` replaced it."""
     rule = plan.route_rule or {}
     asked = rule.get("route_variant")
-    ran = asked if asked and not rule.get("route_variant_fallback") else call_variant.DEFAULT_ROUTE
+    ran = asked if asked and not rule.get("route_variant_fallback") else call_variant.BASE_ROUTE
     return {"X-Treg-Route-Variant": ran}
 
 

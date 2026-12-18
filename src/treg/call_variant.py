@@ -14,6 +14,9 @@ ROUTE_HEADER = "x-treg-route"
 ROUTE_VARIANTS = ("pro", "flash")
 # The route variant a call that asks for none gets: its rules are the ones without a variant.
 DEFAULT_ROUTE = "flash"
+# The variant the rules without a variant are: what a variant with no rule of its own for the call
+# falls back to, and what a free call runs.
+BASE_ROUTE = "flash"
 ROUTE_VALUES = (*ROUTE_VARIANTS, SPONSORED)   # what `X-Treg-Route` takes; `free`: charge nothing, or refuse
 VARIANTS = (SPONSORED, *ROUTE_VARIANTS)
 _SEPARATOR = re.compile(r":|%3[Aa]")
@@ -91,7 +94,7 @@ def _pro_parts(capability: str, verifies: list, hops: list, inputs: list) -> tup
              else " on the inputs its rules cover")
     note = f"{NAMES['pro']}: {gets}{scope}. {use}"
     how = check or _ORDER.get(capability, _ORDER_GENERAL)
-    others = f" Other inputs run {NAMES[DEFAULT_ROUTE]}" + (", unchecked." if check else ".")
+    others = f" Other inputs run {NAMES[BASE_ROUTE]}" + (", unchecked." if check else ".")
     price = " The check and any further find are billed at their own price." if check else ""
     return note, f"{how}{others}{price}"
 
