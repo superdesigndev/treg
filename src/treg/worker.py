@@ -175,7 +175,7 @@ async def _overflow_verify(args) -> int:
     await verify_db()
     s = get_settings()
     cat = catalog_store.load()
-    by_id = {e["id"]: e for e in cat.endpoints}
+    by_id = cat.by_id
     async with session_maker() as db:
         rows = (await db.execute(select(OverflowRoute))).scalars().all()
     only = {p.strip() for p in (getattr(args, "only", None) or "").split(",") if p.strip()}

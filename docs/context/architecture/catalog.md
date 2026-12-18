@@ -250,8 +250,8 @@ iterates each row once, so search and browse show ids only.
   answers 404 to the id another instance just showed.
 - **Rows already stored keep the id they were written with; the reader joins them.** Ask for
   `Catalog.recorded_as(ids)` and file each row under `Catalog.id_of(row.endpoint_id)`, as the
-  observation window, `/rankings`, the Web Arena's call numbers and the endpoint quota rules do. Nothing is rewritten, so a
-  rename can be undone.
+  observation window, `/rankings`, the Web Arena's call numbers, the endpoint quota rules and the
+  overflow routes do. Nothing is rewritten, so a rename can be undone.
 - **Ids held outside the database are resolved where they are read**: a page cursor a caller keeps, a
   saved Arena attempt, the quality file, an endpoint quota rule.
 - **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,

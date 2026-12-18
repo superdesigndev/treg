@@ -35,9 +35,10 @@ class RouteView:
     def for_endpoint(self, endpoint_id: str) -> list[OverflowRoute]:
         """Enabled routes, Orthogonal first. Sync. None for an async job, even before the next sync
         disables its row: the task would live on the aggregator's account (`eligible`)."""
-        if (catalog_store.load().by_id.get(endpoint_id) or {}).get("async"):
+        cat = catalog_store.load()
+        if (cat.by_id.get(endpoint_id) or {}).get("async"):
             return []
-        return route_for(self._routes, endpoint_id)
+        return route_for(self._routes, endpoint_id, id_of=cat.id_of)
 
     def invalidate(self) -> None:
         self._loaded_at = float("-inf")
