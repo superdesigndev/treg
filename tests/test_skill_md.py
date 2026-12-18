@@ -138,9 +138,11 @@ def test_served_skills_name_only_endpoints_that_exist():
     retired row would send it to a 404 mid-run, after money is spent on earlier steps; this fails first."""
     from treg.domain.catalog import store as catalog_store
 
-    ids = {e["id"] for e in catalog_store.load().endpoints}
+    endpoints = catalog_store.load().endpoints
+    ids, providers = {e["id"] for e in endpoints}, {e["provider"] for e in endpoints}
     skills = sorted((Path(__file__).resolve().parent.parent / "src/treg/web/skills").glob("*/SKILL.md"))
-    named = {p.parent.name: set(re.findall(r"`([a-z0-9]+(?:\.[a-z0-9_-]+){2,})`", p.read_text(encoding="utf-8")))
+    named = {p.parent.name: {token for token in re.findall(r"`([a-z0-9-]+(?:\.[a-z0-9_-]+)+)`", p.read_text(encoding="utf-8"))
+                             if token.split(".")[0] in providers}
              for p in skills}
     assert len(named["rea-growth"]) > 20 and len(named["rea-marketing"]) > 20 and len(named["rea-seo"]) > 20 and len(named["ai-ugc-video"]) >= 8
     assert {name: sorted(n - ids) for name, n in named.items() if n - ids} == {}

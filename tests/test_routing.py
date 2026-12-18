@@ -2627,12 +2627,12 @@ def test_rank_prefers_the_candidate_that_uses_more_of_the_identity():
     def cand(eid, variant, price):
         return Candidate(endpoint={"id": eid, "provider": eid.split(".")[0], "cost": {"type": "per_result"}}, adapter=None,
                          variant=variant, tier="platform", price_micro=price, hit_rate=None, ok_rate=None, p50_ms=None, last_ok_days=None)
-    free_domain = cand("hunter.x.multi-domain-search", ("company_domain",), 0)
+    free_domain = cand("hunter.multi-domain-search", ("company_domain",), 0)
     title_aware = cand("icypeas.people.search", ("company_domain", "title"), 380)
     dearer_title = cand("companyenrich.people.search", ("company_domain", "title"), 19_600)
     given = {"company_domain", "title"}
     assert [c.endpoint["id"] for c in rank([free_domain, dearer_title, title_aware], given=given)] == [
-        "icypeas.people.search", "companyenrich.people.search", "hunter.x.multi-domain-search"]
+        "icypeas.people.search", "companyenrich.people.search", "hunter.multi-domain-search"]
     # a key the caller did NOT send (reached via derive) earns nothing: price decides again
     assert rank([free_domain, title_aware], given={"company_domain"})[0] is free_domain
     # …but a variant DERIVED from what the caller sent covers it: {first,last,domain} from a supplied
@@ -5021,7 +5021,7 @@ async def test_a_work_email_provider_is_never_asked_about_a_personal_address(
 
     ep = catalog_store.load().by_id["treg.people.enrich"]
     options = call_route.RouteOptions.from_headers(lambda key: None)
-    hunters = {"hunter.people.enrich", "hunter.x.combined-find"}
+    hunters = {"hunter.people.enrich", "hunter.combined-find"}
 
     async def asked(body):
         plan = await call_route.build_plan(ep, body, _Caller(), options)
@@ -5031,9 +5031,9 @@ async def test_a_work_email_provider_is_never_asked_about_a_personal_address(
     assert "tomba.people.enrich" in found
     assert hunters & set(found) == (hunters if work else set())
     if not work:
-        assert {"endpoint_id": "hunter.x.combined-find", "why": "needs {work email}"} in dropped
+        assert {"endpoint_id": "hunter.combined-find", "why": "needs {work email}"} in dropped
         found, _ = await asked({"email": email, "linkedin_handle": "janedoe"})
-        assert found["hunter.people.enrich"] == ("linkedin_handle",) and "hunter.x.combined-find" not in found
+        assert found["hunter.people.enrich"] == ("linkedin_handle",) and "hunter.combined-find" not in found
 
 
 @pytest.mark.parametrize("excluded, status", [("every other provider", 422), ("all but one without a key", 503)])
@@ -5056,7 +5056,7 @@ async def test_a_provider_the_caller_excluded_is_not_missing_capacity(
     assert r.status_code == status, r.text
     detail = r.json()["detail"]
     assert detail["error"] == "no_route_candidate" and seen == []
-    assert {"endpoint_id": "hunter.x.combined-find", "why": "needs {work email}"} in detail["dropped"]
+    assert {"endpoint_id": "hunter.combined-find", "why": "needs {work email}"} in detail["dropped"]
 
 
 def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one():
@@ -5524,7 +5524,7 @@ async def test_a_merged_instagram_answer_keeps_the_first_providers_details(clien
     assert r.status_code == 200, r.text
     users = r.json()["output"]["users"]
     assert len(users) == 25 and [u.get("follower_count") for u in users[:10]] == [1000 + i for i in range(10)]
-    assert r.json()["_treg"]["merged_from"] == ["scrapecreators.x.v1-instagram-search-profiles", "exa.instagram.search.users"]
+    assert r.json()["_treg"]["merged_from"] == ["scrapecreators.v1-instagram-search-profiles", "exa.instagram.search.users"]
     assert [p for p, *_ in seen] == ["scrapecreators", "exa"], "25 accounts reached: no third provider is paid"
 
     # bio search short, directory empty: TikHub fills, and an account it shares counts once
@@ -6150,7 +6150,7 @@ def test_employee_bounds_sent_as_digits_read_as_numbers():
     cat = catalog_store.load()
     ident, variant = canonical_identity(cat.contracts["companies.search"],
                                         {"country": "DE", "employees_min": "51", "employees_max": "500"})
-    _, body = cat.adapters["hunter.x.discover-companies"].to_upstream(ident, variant)
+    _, body = cat.adapters["hunter.discover-companies"].to_upstream(ident, variant)
     assert body["headcount"] == ["51-200", "201-500"]
 
 
@@ -6203,7 +6203,7 @@ async def test_a_preferred_provider_that_cannot_send_the_subject_is_still_droppe
     ids = [c.endpoint["id"] for c in plan.candidates]
     assert "icypeas.companies.search" not in ids
     assert any(d["endpoint_id"] == "icypeas.companies.search" for d in plan.dropped)
-    assert ids[0] == "hunter.x.discover-companies"
+    assert ids[0] == "hunter.discover-companies"
     assert "Fintech startups" in _sent_text(plan.candidates[0], plan)
 
 

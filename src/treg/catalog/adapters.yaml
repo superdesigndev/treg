@@ -386,7 +386,7 @@ adapters:
           following: "coalesce(data.user.edge_follow.count, data.user.following_count)",
           posts_count: "coalesce(data.user.edge_owner_to_timeline_media.count, data.user.media_count)",
           is_verified: data.user.is_verified, is_private: data.user.is_private, biography: data.user.biography}
-  scrapecreators.x.v1-instagram-basic-profile:
+  scrapecreators.v1-instagram-basic-profile:
     accepts: [[user_id]]
     in:  {user_id: queryParams.userId}
     out: {username: username, user_id: "coalesce(id, pk)", full_name: full_name,
@@ -409,7 +409,7 @@ adapters:
     in:  {hashtag: queryParams.keyword}
     out: {posts: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.pagination_token}
-  scrapecreators.x.v1-instagram-search-hashtag:
+  scrapecreators.v1-instagram-search-hashtag:
     accepts: [[hashtag]]
     in:  {hashtag: queryParams.hashtag}
     out: {posts: posts, count: "len(posts)", next_cursor: cursor}
@@ -1147,7 +1147,7 @@ adapters:
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google_light}
     out: {results: organic_results, count: "len(organic_results)"}
-  scrapecreators.x.v1-google-search:
+  scrapecreators.v1-google-search:
     accepts: [[q]]
     in:  {q: queryParams.query}
     in_expr: {queryParams.region: "upper(country)"}
@@ -1977,7 +1977,7 @@ adapters:
     cost_units: "at_most(limit, 100)"
     out: {companies: companies, count: total, next_cursor: searchAfter}
     paging: {cursor: body.searchAfter}
-  hunter.x.discover-companies:
+  hunter.discover-companies:
     # A sentence (`query`) or filters; headcount takes LinkedIn's size bands.
     accepts: [[q], [industry], [keywords], [country]]
     in:  {q: body.query}
@@ -2277,7 +2277,7 @@ adapters:
     in:  {q: queryParams.keyword}
     out: {reels: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.pagination_token}
-  scrapecreators.x.v2-instagram-reels-search:
+  scrapecreators.v2-instagram-reels-search:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {reels: reels, next_cursor: next_page}
@@ -2399,7 +2399,7 @@ adapters:
     out: {users: "instagram_handles(results)", count: "len(instagram_handles(results))"}
     miss: "coalesce(instagram_handles(results), []) == []"
     row: {username: username, url: url, biography: biography, matched_from: matched_from}
-  scrapecreators.x.v1-instagram-search-profiles:
+  scrapecreators.v1-instagram-search-profiles:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {users: profiles, next_cursor: cursor}
@@ -2679,7 +2679,7 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {comments: data.results, next_cursor: data.cursor}
     paging: {cursor: queryParams.cursor}
-  scrapecreators.x.v1-facebook-post-comments:
+  scrapecreators.v1-facebook-post-comments:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {comments: comments, next_cursor: cursor}
@@ -2703,7 +2703,7 @@ adapters:
     out: {name: output.company.name, description: output.company.description, followers: output.company.follower_count,
           employees: output.company.employee_count, linkedin_url: output.company.linkedin_url}
     miss: "output.company == null"
-  scrapecreators.x.v1-linkedin-company:
+  scrapecreators.v1-linkedin-company:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {name: name, description: description, website: website, followers: followers, employees: employeeCount,
@@ -2755,7 +2755,7 @@ adapters:
   # one vendor with a usable fixture each (X's own API is an OAuth tool) — no waterfall yet.
 
   # ---- batch 8 (2026-08-28) ---------------------------------------------------------------------
-  scrapecreators.x.v1-instagram-user-reels:
+  scrapecreators.v1-instagram-user-reels:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {reels: items, has_more: paging_info.more_available}
@@ -2860,7 +2860,7 @@ adapters:
     const: {queryParams.page: "1"}
     out: {posts: results, count: totalResults}
     miss: "results == []"
-  scrapecreators.x.v1-linkedin-company-posts:
+  scrapecreators.v1-linkedin-company-posts:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {posts: posts}
@@ -2882,7 +2882,7 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {posts: data.results, next_cursor: data.cursor}
     paging: {cursor: queryParams.cursor}
-  scrapecreators.x.v1-facebook-profile-posts:
+  scrapecreators.v1-facebook-profile-posts:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {posts: posts, next_cursor: cursor}
@@ -2896,7 +2896,7 @@ adapters:
     const: {queryParams.dataset_id: gd_mf0urb782734ik94dz, queryParams.format: json}
     test_identity: {url: "https://www.facebook.com/facebook"}
     out: {name: "[0].name", id: "[0].id", url: "[0].url"}
-  scrapecreators.x.v1-facebook-profile:
+  scrapecreators.v1-facebook-profile:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {name: name, id: id, url: url}
@@ -3037,7 +3037,7 @@ adapters:
     in:  {post_id: queryParams.post_id}
     out: {post: "data.postsInfoByIds[0]"}
 
-  scrapecreators.x.v1-linkedin-post:
+  scrapecreators.v1-linkedin-post:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {post: ".", title: name, text: description, likes: likeCount, comments: commentCount}
@@ -3371,7 +3371,7 @@ adapters:
     miss: "output.data == []"
     row: {name: name, title: current_job.title, title_since: current_job.start_date, company: current_job.company_name, location: "coalesce(locality, inferred_location.full_address)",
           profile_url: url, summary: headline}
-  # hunter.x.multi-domain-search: not routed — free, but answers MASKED rows without names (a reveal teaser)
+  # hunter.multi-domain-search: not routed — free, but answers MASKED rows without names (a reveal teaser)
   # and ignores `limit` (live 2026-08-29: 100 unnamed rows for a 2-row ask); callable by id.
   leadmagic.role-finder:
     accepts: [[company_domain, title]]
@@ -3441,7 +3441,7 @@ adapters:
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
           linkedin_url: "linkedin_url(data.person.linkedin.handle)", location: data.person.location}
     miss: "data.person.name.fullName == null"
-  hunter.x.combined-find:
+  hunter.combined-find:
     accepts: [[email]]
     work_email: true  # Hunter answers 400 invalid_email for a webmail address
     in:  {email: queryParams.email}
@@ -4688,7 +4688,7 @@ adapters:
     in: {keyword: body.keyword}
     out: {ads: ads, count: "len(ads)", next_cursor: continuation_token}
     miss: "coalesce(ads, []) == []"
-  scrapecreators.x.v1-facebook-adlibrary-company-ads:
+  scrapecreators.v1-facebook-adlibrary-company-ads:
     accepts: [[page_id], [company_name]]
     in: {page_id: queryParams.pageId, company_name: queryParams.companyName}
     out: {ads: results, page_id: "results[0].page_id", page_name: "results[0].page_name", count: "len(results)",
@@ -5069,7 +5069,7 @@ adapters:
     paging: {cursor: body.cursor}
     row: {url: url, text: text, author_name: authorName, author_url: authorUrl,
           posted_at: "iso_time(createdUtc)", reactions: reactionCount, comments: commentCount}
-  scrapecreators.x.v1-linkedin-search-posts:
+  scrapecreators.v1-linkedin-search-posts:
     accepts: [[q]]
     in: {q: queryParams.query, date_posted: queryParams.date_posted}
     out: {posts: posts, next_cursor: cursor}

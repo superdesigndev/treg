@@ -17,7 +17,7 @@ from treg.domain.catalog.reported_charge import path_of, without
 from treg.infra.db import session_maker
 from treg.models import ArchiveSnapshot
 
-EP = "scrapecreators.x.v1-facebook-group"   # v2 row: settle.reported response.credits_charged
+EP = "scrapecreators.v1-facebook-group"   # v2 row: settle.reported response.credits_charged
 EP_CREDIT_MICRO = 1_880                     # one ScrapeCreators credit, raw
 KEEP = "X-Treg-Keep-Reported-Charge"
 

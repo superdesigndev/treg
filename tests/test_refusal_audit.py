@@ -175,7 +175,7 @@ async def test_a_credential_dead_end_names_a_sibling_treg_can_already_serve(
     A.get_settings.cache_clear()
 
     endpoint = "meta-ad-library.meta-ads.library.search"
-    sibling = "scrapecreators.x.v1-facebook-adlibrary-search-ads"
+    sibling = "scrapecreators.v1-facebook-adlibrary-search-ads"
     # Required params are validated before the ladder is walked, so send them: this test is about
     # the credential dead end, not about the missing-parameter refusal in front of it.
     query = {"ad_reached_countries": '["US"]', "fields": "id,page_name", "search_terms": "coffee"}
