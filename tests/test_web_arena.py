@@ -293,7 +293,7 @@ async def test_sitemap_quotes_use_optional_query_and_first_ten_urls(clients, mon
         assert attempts["olostep"]["body"]["search_query"] == "pricing"
         assert attempts["tavily"]["body"]["limit"] == 10
         assert attempts["branddev"]["query"]["maxLinks"] == "10"
-        assert "pricing" not in str(attempts["branddev"]["query"])
+        assert attempts["branddev"]["query"]["search"] == "pricing"
         assert "pricing" not in str(attempts["search1api"]["body"])
     finally:
         get_settings.cache_clear()

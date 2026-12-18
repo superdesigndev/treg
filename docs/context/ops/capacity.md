@@ -90,7 +90,9 @@ collector, its `_KNOWN` / `_RATE_LIMITS` entry, its signature row or its catalog
 - **Every platform-key slot has a balance decision**: it is on `BALANCE_ROUTES` (a free collector
   reads its balance) or on `NO_BALANCE_API` (with the reason none exists), under the slot's
   spelling; `test_every_platform_key_has_a_balance_decision` fails a new slot that is on neither.
-  A collector never spends a paid call to read a balance.
+  A collector never spends a paid call to read a balance. If a scoped Context.dev key cannot read usage,
+  a validation response can supply the balance only when it confirms zero credits consumed.
+  Authentication failures and rate limits do not trigger a second request.
 - **What a collector reports.** A sweep reading below `EMPTY_BELOW` refuses the provider's
   shared-key calls, so a collector reports a meter that bills overage rather than refusing as
   informational once spent, and sums every pool that can pay for a call. Vendors in

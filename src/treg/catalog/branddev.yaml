@@ -2,33 +2,8 @@ provider: branddev
 source:
   docs: https://docs.context.dev
   openapi: https://docs.context.dev/openapi.json
-  curated: 2026-09-28
-# Context.dev retains the stable `branddev` provider id so existing connections and tool ids work.
-# Its brand tools turn a bare domain into
-# logos (CDN-hosted SVG/PNG, light/dark variants), a brand colour palette, the fonts a site loads,
-# a full design styleguide, the slogan and a one-paragraph description. The enrichment providers
-# already in the catalog return firmographics; none of them return anything you can put on a page.
-#
-# Six ways in to the same brand record — domain, company name, work email, stock ticker, ISIN, or a
-# raw card/bank transaction descriptor — which is what makes it useful as a resolver: "TST* STARBUCKS
-# SEATTLE" and "US0378331005" both come back as a normal company profile.
-#
-# Billing is credit-based and the API reports its own spend: every response carries
-# `key_metadata: {credits_consumed, credits_remaining}`, so each cost block below is `source:
-# observed, confidence: verified` — the number was read off the live charge, not transcribed.
-# Observed 2026-08-20: brand retrieval / styleguide / NAICS / AI routes 10 credits, fonts 5,
-# screenshot 1. Input-validation 400 responses in testing reported `credits_consumed: 0`;
-# target failures may still be billed. Credit -> USD lives in fx.yaml (branddev).
-#
-# Cost dials worth knowing: `maxSpeed=true` serves the cached record and returns in ~1s instead of
-# ~10s (same price, so it is a latency dial, not a money one); `maxAgeMs` caps how stale a cached
-# record may be, and a lower value forces a fresh — slower — crawl.
-#
-# Auth: `Authorization: Bearer <key>`. Unknown query params are IGNORED (a misspelled name fails
-# silently and still costs a call), while a wrong TYPE on a known param is rejected before any
-# credit is spent — as a JSON 400 on most routes and as a plain-text 405 on the retrieve-by-*
-# family. Both are free.
-limits: "60 API requests/minute on the entry paid tier (300 and 700/min on the higher tiers)"
+  curated: 2026-12-12
+limits: "Core requests share the organization’s concurrency limit. Older plans use per-key minute limits."
 pricing_url: https://www.context.dev/pricing
 endpoints:
   - id: branddev.brand.retrieve
@@ -47,7 +22,7 @@ endpoints:
         maxAgeMs: {type: integer, required: false, note: "maximum acceptable age of the cached record in ms; lower forces a fresh crawl and a slower call"}
         timeoutMS: {type: integer, required: false, note: "abort the call after this many ms"}
         force_language: {type: string, required: false, note: "return the description in this language; full language names, not codes ('english', 'french', 'japanese' …)", example: "english"}
-      note: "exactly one lookup identifier per call — this route takes `domain`; use the sibling retrieve-by-* routes for name / email / ticker / ISIN. Calling it with NO parameters returns a free 400 and is the registry's probe."
+      note: "Use the unified lookup for names, email, tickers, page URLs or transactions. Use retrieve-by-isin for a security identifier."
     test_request: {queryParams: {domain: "stripe.com", maxSpeed: "true"}}
     cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "key_metadata.credits_consumed = 10 on the captured response; the pricing page's plan popovers say '10 credits per call' for brand retrieval. Failed/invalid calls consume 0"}
     verified: '2026-08-20'
@@ -342,30 +317,37 @@ endpoints:
     path: /web/search
     body_allowlist: true
     name: Search the open web
-    summary: Find ranked web pages by query, with optional domain filters.
+    summary: Find ranked web pages by query, country, language and recency, with optional highlights or Markdown.
     input:
       bodyType: json
       body:
-        query: {type: string, required: true, example: "site:docs.context.dev Context.dev API"}
-        numResults: {type: integer, required: true, enum: [10], example: 10, note: "The curated tool requests ten results at most, bounding the search at one credit."}
-        includeDomains: {type: array, items: {type: string}, required: false, maxItems: 20}
-        excludeDomains: {type: array, items: {type: string}, required: false, maxItems: 20}
-      note: "Inline Markdown, query fanout and larger searches are excluded because they change latency or price. Use an own raw tool for the full API."
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "site:docs.context.dev Context.dev API"}
+        numResults: {type: integer, required: false, min: 1, max: 10, default: 10, example: 10}
+        includeDomains: {type: array, items: {type: string}, maxItems: 100}
+        excludeDomains: {type: array, items: {type: string}, maxItems: 100}
+        freshness: {type: string, enum: [last_24_hours, last_week, last_month, last_year]}
+        country: {type: string, note: "Lowercase two-letter country code.", example: us}
+        languages: {type: [string, array], items: {type: string}, note: "BCP 47 codes or the string all.", example: [en]}
+        descriptionMaxCharacters: {type: integer, min: 0}
+        markdownOptions: {type: object, note: "Set enabled to true to fetch page Markdown."}
+        highlightsOptions: {type: object, note: "Set enabled to true for matching passages."}
+        timeoutOpts: {type: object}
     test_request: {body: {query: "site:docs.context.dev Context.dev API", numResults: 10}}
     cost:
       type: per_success
       value: 1
-      fallback: {value: 1, note: "The curated search requests exactly ten results and no charged extras."}
+      modifiers:
+        markdownOptions: {location: body, when: present, add_credits: 10}
+        highlightsOptions: {location: body, when: present, add_credits: 1}
       currency: credit
       per: 1
       unit: call
-      settle: usage
-      usage: {path: key_metadata.credits_consumed, unit: credit}
-      source: observed
+      reported_charge: {path: key_metadata.credits_consumed, unit: credit}
+      source: docs
       source_url: https://docs.context.dev/account/credits
-      checked: '2026-09-28'
-      confidence: verified
-      note: "One credit per ten returned results; the curated ten-result request used one credit live. Settle from the provider's reported credits."
+      checked: '2026-12-12'
+      confidence: documented
+      note: "One credit for up to ten results. Highlights add one credit and Markdown adds one per page. The hold covers up to ten pages when markdownOptions is present. Context.dev reports the final charge."
     verified: '2026-09-28'
     added: '2026-09-28'
     example_response: examples/branddev.web.search.json
@@ -380,38 +362,72 @@ endpoints:
     path: /web/scrape
     body_allowlist: true
     name: Scrape a web page
-    summary: Return one page as Markdown, HTML, images or a screenshot.
+    summary: Extract page text, screenshots, images, files, parsed fields, products, highlights, JSON, network responses and changes from a URL.
     input:
       bodyType: json
       body:
         url: {type: string, required: true, format: url, example: "https://example.com"}
-        formats: {type: object, required: true, enum: [{markdown: true}, {html: true}, {images: true}, {screenshot: true}], example: {markdown: true}, note: "Choose one basic output; charged JSON, highlights, product and PDF OCR options are excluded."}
-        maxAgeMs: {type: integer, required: false, min: 0, max: 31536000000, note: "Maximum cache age in milliseconds; 0 fetches fresh."}
-      note: "The curated request permits one basic format. Browser actions and charged extraction options require an own raw tool. A page that answers 404 is charged the credit Context.dev consumes for it; a blocked page or a hostname that does not exist is free."
+        formats:
+          type: object
+          required: true
+          example: {markdown: true}
+          note: "Enable one or more outputs. Check success on each output. The parse result is named parsed. Changes require your own key."
+          properties:
+            markdown: {type: boolean}
+            html: {type: boolean}
+            images: {type: boolean}
+            screenshot: {type: boolean}
+            bytes: {type: boolean}
+            parse: {type: boolean}
+            product: {type: boolean}
+            highlights: {type: boolean}
+            json: {type: boolean}
+            network: {type: boolean}
+            changes: {type: boolean}
+        sharedParams: {type: object, note: "Set country, viewport, mainContentOnly, selectors or waitFor. Use your own key for actions, profiles, proxy settings, headers and PDF OCR."}
+        markdownParams: {type: object}
+        screenshotParams: {type: object}
+        imageParams: {type: object}
+        parseParams: {type: object, note: "Choose a built-in parser or provide CSS extraction rules."}
+        productParams: {type: object}
+        highlightsParams: {type: object, note: "Supply query for highlights."}
+        jsonParams: {type: object, note: "Supply schema as a JSON Schema for a top-level object, with optional instructions."}
+        networkParams: {type: object, note: "Set urls to the network requests to capture."}
+        changesParams: {type: object, note: "Use your own key for change history."}
+        maxAgeMs: {type: integer, min: 0, max: 31536000000, note: "Use 0 to fetch fresh content."}
+        timeoutOpts: {type: object}
+      note: "Check the error_code of each failed output. A target 404 can still cost credits."
     test_request: {body: {url: "https://example.com", formats: {markdown: true}}}
     price:
       value: '1'
       currency: credit
       per: 1
       unit: call
-      note: "One basic request of any format consumed one credit live, a page that answered 404 included. The call costs the credits Context.dev reports. The curated request allows one basic output and no charged extras."
-    provenance:
-      source: observed
-      source_url: https://docs.context.dev/account/credits
-      checked: '2026-11-18'
-      confidence: verified
-    # Context.dev's own count decides whatever the outcome: a 404 page consumes a credit although it
-    # is a miss, a blocked page or a missing hostname consumes none.
-    settle: {reported: {path: response.key_metadata.credits_consumed, unit: credit}, worst_case: '1'}
+      note: "One base credit. Product, highlights and network each add up to one credit. JSON adds up to four. The final price follows reported usage."
+    provenance: &context_docs {source: docs, source_url: https://docs.context.dev/account/credits, checked: '2026-12-12', confidence: documented}
+    platform_query: declared
+    platform_check: {plugin: branddev.scrape_request}
+    reserve: {plugin: branddev.scrape_credits, max: '8'}
+    settle: &context_reported {reported: {path: response.key_metadata.credits_consumed, unit: credit}}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-    miss: {plugin: branddev.scrape_miss, means: "no format carries a page, or the Markdown is a captcha, bot check, login or cookie wall"}
+    miss: {plugin: branddev.scrape_miss, means: "no usable requested output, including a challenge or login page"}
     not_found:
       status: [200]
-      when: {any: [{path: response.markdown.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]},
-                   {path: response.html.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]},
-                   {path: response.images.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]},
-                   {path: response.screenshot.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}]}
-      means: "the page answered 404 or its hostname does not exist"
+      when:
+        - {path: response.isPartial, op: absent}
+        - any:
+            - {path: response.markdown.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.html.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.images.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.screenshot.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.bytes.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.parsed.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.product.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.highlights.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.json.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.network.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+            - {path: response.changes.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+      means: "the requested page or hostname does not exist"
     verified: '2026-11-18'
     added: '2026-09-28'
     example_response: examples/branddev.web.scrape.json
@@ -468,27 +484,41 @@ endpoints:
     path: /web/urls
     strict_query: true
     name: Map a website
-    summary: Discover bounded lists of URLs on a domain without fetching page bodies.
+    summary: Discover URLs on a domain using path filters, subdomain rules or topic ranking.
     input:
       queryParams:
         domain: {type: string, required: true, example: "docs.context.dev"}
-        maxLinks: {type: integer, required: true, enum: [10, 25, 50, 100], example: 10, note: "Choose 10, 25, 50 or 100 URLs to bound the response."}
-      note: "Search phrases cost an extra credit and are excluded from this curated tool. A team's raw tool can use the full URL inventory API."
+        maxLinks:
+          type: integer
+          required: true
+          min: 1
+          max: 100
+          example: 10
+          enum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+                 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+                 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80,
+                 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100]
+        includeSubdomains: {type: boolean}
+        sitemapUrl: {type: string, format: url}
+        urlRegex: {type: string}
+        excludeUrlRegex: {type: string}
+        search: {type: string, note: "Rank links by topic for one extra credit."}
     test_request: {queryParams: {domain: "docs.context.dev", maxLinks: "10"}}
     cost:
       type: per_success
       value: 1
-      fallback: {value: 1, note: "The curated map excludes the charged search option."}
+      modifiers:
+        search: {location: query, when: present, add_credits: 1}
       currency: credit
       per: 1
       unit: call
-      settle: usage
-      usage: {path: key_metadata.credits_consumed, unit: credit}
-      source: observed
+      reported_charge: {path: key_metadata.credits_consumed, unit: credit}
+      source: docs
       source_url: https://docs.context.dev/account/credits
-      checked: '2026-09-28'
-      confidence: verified
-      note: "A ten-URL map returned links and consumed one credit live. The priced search option is excluded; settle from reported credits."
+      checked: '2026-12-12'
+      confidence: documented
+      note: "One credit per map, two with search. Context.dev reports the final charge."
     verified: '2026-09-28'
     added: '2026-09-28'
     example_response: examples/branddev.web.map.json
@@ -503,13 +533,24 @@ endpoints:
     path: /web/crawl
     body_allowlist: true
     name: Crawl a website
-    summary: Return Markdown from a bounded crawl of linked pages.
+    summary: Crawl linked pages with URL and selector filters and return Markdown and metadata.
     input:
       bodyType: json
       body:
         url: {type: string, required: true, format: url, example: "https://example.com"}
         maxPages: {type: integer, required: true, min: 1, max: 10, example: 1, note: "The shared key holds at most ten one-credit pages."}
         maxDepth: {type: integer, required: false, min: 0, max: 10, example: 0}
+        urlRegex: {type: string}
+        excludeUrlRegex: {type: string}
+        followSubdomains: {type: boolean}
+        includeLinks: {type: boolean}
+        includeImages: {type: boolean}
+        useMainContentOnly: {type: boolean}
+        includeSelectors: {type: array, items: {type: string}}
+        excludeSelectors: {type: array, items: {type: string}}
+        country: {type: string}
+        maxAgeMs: {type: integer, min: 0, max: 2592000000}
+        timeoutOpts: {type: object}
       note: "Crawl stops at maxPages. The reserved maximum is released down to the provider's actual successful-page charge."
     test_request: {body: {url: "https://example.com", maxPages: 1, maxDepth: 0}}
     cost:
@@ -541,7 +582,376 @@ endpoints:
     example_response: examples/branddev.web.crawl.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/crawl
 
+  - id: branddev.news.search
+    capability: web.search.news
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /news/search
+    platform_query: declared
+    body_allowlist: true
+    name: Search news by topic or company
+    summary: Find news articles on a plain-language topic, or about one company by name, domain, ticker or ISIN, with publisher, date and a cursor for the next page.
+    input:
+      bodyType: json
+      body:
+        searchBy: {type: object, required: true, example: {type: natural_language, query: Microsoft}, note: "{type: natural_language, query} for a topic, or {type: entity, entity: {type: domain, domain: microsoft.com}} for one company. Identify a company by name, domain, ticker or ISIN."}
+        filterBy: {type: object, required: false, note: "At most one of sourceDomain, sourceCountry, articleLanguage or articleType, each a list of up to 3, plus an optional date {from, to} in epoch milliseconds."}
+        sortBy: {type: object, required: false, note: "{type: newest} or {type: relevance}. A topic search is always by relevance."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100}
+        cursor: {type: string, required: false, maxLength: 300, note: "next_cursor from the previous page, sent with the same searchBy and filterBy."}
+    test_request: {body: {searchBy: {type: natural_language, query: Microsoft}, limit: 10}}
+    expect: {path: response.data, op: present}
+    miss: {when: {path: response.data, op: empty}}
+    price: {value: '1', currency: credit, per: 10, round: up, unit: result, note: "One credit per ten articles rounded up. Empty pages are free. An unknown ticker or ISIN costs one credit and returns 404."}
+    provenance: &context_observed {source: observed, source_url: https://docs.context.dev/account/credits, checked: '2026-11-27', confidence: verified}
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: *context_reported
+    verified: '2026-11-27'
+    added: '2026-12-18'
+    example_response: examples/branddev.news.search.json
+    docs_url: https://docs.context.dev/api-reference/news/search
+
+  - id: branddev.web.answers
+    capability: web.answer
+    platform: web
+    domain: answer
+    scope: any_account
+    method: POST
+    path: /web/answers
+    platform_query: declared
+    body_allowlist: true
+    name: Answer a research question with cited sources
+    summary: Research a question on the live web and return the answer in the JSON shape you give, with the source URLs it used.
+    input:
+      bodyType: json
+      body:
+        task: {type: string, required: true, minLength: 1, maxLength: 2000, example: "What does IANA do?", note: "Name domains or URLs in the task to focus the research."}
+        mode: {type: string, required: false, enum: [fast, ultra], default: ultra, note: "Fast uses fewer sources. Ultra is the default for deeper research."}
+        json_format: {type: object, required: false, example: {description: ""}, note: "Provide an example answer object. Missing fields come back as null."}
+        controls: {type: object, required: false, note: "Set sources to restrict research to up to 20 URL prefixes. Use excludeSources to omit up to 100."}
+    test_request: {body: {task: "What does IANA do?", mode: fast, json_format: {description: ""}}}
+    miss: {when: {any: [{path: response.json_content, op: absent}, {path: response.json_content, op: empty}]}}
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: fast}], value: '10'}
+        - {when: [{path: body.mode, op: equals, value: ultra}], value: '100'}
+      fallback: {value: '100', note: "the ultra price"}
+      currency: credit
+      unit: call
+      note: "Fast costs 10 credits and ultra costs 100. Failed answers are free."
+    provenance: *context_observed
+    settle: *context_reported
+    verified: '2026-11-27'
+    added: '2026-12-18'
+    example_response: examples/branddev.web.answers.json
+    docs_url: https://docs.context.dev/api-reference/web-extraction/answers
+
+  - id: branddev.documents.parse
+    capability: web.document.parse
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /parse
+    name: Convert a PDF, Office file or image to Markdown
+    summary: Turn an uploaded file - PDF, Word, Excel, PowerPoint, HTML, CSV, code or an image - into Markdown.
+    input:
+      queryParams:
+        extension: {type: string, required: false, example: pdf, note: "Supply an extension such as pdf, docx or xlsx when the file type is ambiguous."}
+        includeLinks: {type: boolean, required: false, default: true}
+        includeImages: {type: boolean, required: false, default: false}
+        useMainContentOnly: {type: boolean, required: false, default: false, note: "Keep only the main content of an HTML-like file."}
+        includeNumberedPages: {type: boolean, required: false, default: false, note: "Open each PDF page with a <!-- page N --> line."}
+        ocr: {type: boolean, required: false, default: false, note: "Read text from images and scans with your own key for one additional credit per recovered page."}
+        forceOcr: {type: boolean, note: "Read every PDF page with OCR using your own key."}
+        describeFigures: {type: boolean, note: "Describe figures using your own key. Each page with a description costs one credit."}
+        shortenBase64Images: {type: boolean}
+        pdf: {type: object, required: false, example: {start: 1, end: 5}, note: "A PDF page range, {start, end}, 1-based and inclusive."}
+      note: "Send up to 50 MiB of raw bytes with Content-Type application/octet-stream."
+    untestable: "A catalog test request cannot carry raw file bytes."
+    platform_query: declared
+    platform_request: {queryParams.ocr: null, queryParams.forceOcr: null, queryParams.describeFigures: null}
+    error: {when: {path: response.success, op: equals, value: false}}
+    miss: {when: {any: [{path: response.markdown, op: absent}, {path: response.markdown, op: empty}]}}
+    price: {value: '1', currency: credit, unit: call, note: "1 credit per file."}
+    provenance: *context_observed
+    settle: *context_reported
+    added: '2026-12-18'
+    docs_url: https://docs.context.dev/api-reference/utility/parse
+
+  - id: branddev.people.enrich
+    capability: people.enrich
+    platform: people
+    domain: people
+    scope: any_account
+    method: POST
+    path: /people/enrich
+    platform_query: declared
+    body_allowlist: true
+    name: Person profile by LinkedIn URL, email or name and company
+    summary: Find one person from a profile URL, an email, or a name with company, school or location, and return their role, career, education and skills with a match score.
+    input:
+      bodyType: json
+      body:
+        social_urls: {type: array, items: {type: string, format: url}, required: false, minItems: 1, maxItems: 20, example: ["https://example.com/profile"], note: "A person-profile URL identifies the person without a name."}
+        email: {type: string, required: false, format: email, maxLength: 320, note: "A free or disposable mailbox answers 422."}
+        name: {type: object, required: false, note: "Supply first and last together with a company, education or location."}
+        company: {type: object, required: false, note: "{name} or {domain}"}
+        education: {type: array, items: {type: object}, required: false, minItems: 1, maxItems: 10, note: "[{institution: {name}, degree, field_of_study, graduation_year}]"}
+        location: {type: object, required: false, note: "{city, region, country}"}
+      note: "Send an email, a profile URL, or a first and last name with company, education or location. The match score weighs every clue."
+    untestable: "A live lookup would capture a personal profile. The example uses synthetic data."
+    price: {value: '20', currency: credit, unit: call, note: "Each match costs 20 credits. Unmatched requests are free."}
+    provenance: *context_observed
+    settle: *context_reported
+    expect: {path: response.match.status, op: present}
+    miss: {when: {path: response.match.status, op: equals, value: not_found}, means: "No person matched the clues."}
+    added: '2026-12-18'
+    example_response: examples/branddev.people.enrich.json
+    docs_url: https://docs.context.dev/api-reference/people/enrich
+
+  - id: branddev.brand.retrieve.unified
+    capability: companies.enrich
+    platform: companies
+    people_data: true
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /brand/retrieve
+    platform_query: declared
+    body_allowlist: true
+    name: Brand profile by domain, name, email, ticker or URL
+    summary: Retrieve a company's logos, colors, description, socials, address, headcount and industry from any one identifier, including a page URL or a card transaction descriptor.
+    input:
+      bodyType: json
+      body:
+        type: {type: string, required: true, enum: [by_domain, by_name, by_email, by_ticker, by_direct_url, by_transaction], example: by_domain, note: "Which one identifier field below the request carries."}
+        domain: {type: string, required: false, minLength: 3, example: stripe.com}
+        name: {type: string, required: false, minLength: 3, maxLength: 30}
+        email: {type: string, required: false, format: email, note: "A free or disposable mailbox answers 422."}
+        ticker: {type: string, required: false, maxLength: 15}
+        ticker_exchange: {type: string, required: false, note: "Use an exchange code such as NYSE or LSE. Defaults to NASDAQ."}
+        direct_url: {type: string, required: false, format: url, note: "Reads only this page."}
+        transaction_info: {type: string, required: false, minLength: 3, maxLength: 500, note: "The descriptor as printed on the statement."}
+        country: {type: string, example: us, note: "Lowercase two-letter country code for a name or transaction."}
+        city: {type: string, required: false, note: "Transaction lookups only."}
+        mcc: {type: [string, number], required: false, note: "Merchant category code for transaction lookups."}
+        phone: {type: [string, number], required: false, note: "Transaction lookups only."}
+        high_confidence_only: {type: boolean, required: false, note: "Require extra verification for a transaction match."}
+        force_language: {type: string, required: false, example: english, note: "Description language as a full name, such as english or french."}
+        maxSpeed: {type: boolean, required: false, note: "Skip slow steps for a faster, less complete answer."}
+        maxAgeMs: {type: integer, required: false, min: 0, note: "Oldest cached record to accept, in milliseconds. Use 0 for a fresh lookup."}
+    test_request: {body: {type: by_domain, domain: stripe.com, maxSpeed: true}}
+    miss:
+      status: [400]
+      when: {path: response.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+      ok_when: {any: [{path: response.brand.title, op: absent}, {path: response.brand.title, op: empty}]}
+    price: {value: '10', currency: credit, unit: call, note: "Each brand costs ten credits. A domain with no website returns a free 400."}
+    provenance: *context_observed
+    settle: *context_reported
+    verified: '2026-11-27'
+    added: '2026-12-18'
+    example_response: examples/branddev.brand.retrieve.unified.json
+    docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
+
+  - id: branddev.brand.search
+    capability: companies.autocomplete
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /brand/search
+    strict_query: true
+    name: Autocomplete a brand by name or domain - logo and country
+    summary: Find up to 10 brands matching a partial name or domain, most popular first, each with domain, description, country, language and logo.
+    input:
+      queryArrayEncoding: comma
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 100, example: Stripe}
+        country: {type: string, required: false, example: US, note: "Uppercase two-letter country code."}
+        language: {type: string, required: false, example: english, note: "Primary language as a full name."}
+        autocomplete: {type: boolean, required: false, default: true, note: "false matches whole words only."}
+        queryBy: {type: array, items: {type: string, enum: [name, domain]}, required: false, minItems: 1, note: "Match the name, the domain or both (the default)."}
+        typoTolerance: {type: integer, required: false, default: 0, min: 0, max: 2}
+    test_request: {queryParams: {query: Stripe}}
+    expect: {path: response.results, op: present}
+    miss: {when: {path: response.results, op: empty}}
+    price: {value: '1', currency: credit, unit: call, note: "One credit on Free, pay as you go, Starter and Developer. Free on Pro, Growth and Scale."}
+    provenance: *context_observed
+    settle: *context_reported
+    verified: '2026-11-27'
+    added: '2026-12-18'
+    example_response: examples/branddev.brand.search.json
+    docs_url: https://docs.context.dev/api-reference/brand-intelligence/search
+
+  - id: branddev.web.styleguide
+    capability: companies.brand.styleguide
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /web/styleguide
+    strict_query: true
+    name: Extract a website's design system by domain or URL - CSS
+    summary: Read colors, type scale, spacing, shadows and component styles (button, card, input) from a live site or one page, light or dark.
+    input:
+      queryParams:
+        domain: {type: string, required: false, minLength: 3, example: stripe.com}
+        directUrl: {type: string, required: false, format: url, note: "One exact page to read instead of the domain."}
+        colorScheme: {type: string, required: false, enum: [light, dark]}
+        maxAgeMs: {type: integer, required: false, min: 0, note: "Oldest cached styleguide to accept, in milliseconds. Use 0 to render again."}
+      note: "Send either domain or directUrl, not both."
+    test_request: {queryParams: {domain: stripe.com}}
+    miss: {when: {any: [{path: response.styleguide, op: absent}, {path: response.styleguide, op: empty}]}}
+    price: {value: '10', currency: credit, unit: call, note: "10 credits per styleguide."}
+    provenance: *context_observed
+    settle: *context_reported
+    verified: '2026-11-27'
+    added: '2026-12-18'
+    example_response: examples/branddev.web.styleguide.json
+    docs_url: https://docs.context.dev/api-reference/brand-intelligence/styleguide
+
+  - id: branddev.companies.search
+    capability: companies.search
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /company/search
+    platform_query: declared
+    body_allowlist: true
+    name: Search companies by plain-language description
+    summary: Find companies from a plain-English description, with headcount and country filters, 10 per page with domain, description, location and headcount.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 5000, example: "Solar startups in California that raised a Series B", note: "Up to 500 characters in fast mode or 5000 in ultra."}
+        mode: {type: string, required: false, enum: [fast, ultra], default: fast, note: "Fast searches by description. Ultra checks each result against the criteria."}
+        filters: {type: object, required: false, note: "{countries: [US, GB], employees_min, employees_max}"}
+        cursor: {type: string, required: false, maxLength: 64, note: "next_cursor from the previous page, sent with the same query, mode and filters."}
+    test_request: {body: {query: Stripe}}
+    expect: {path: response.results, op: present}
+    miss: {when: {path: response.results, op: empty}}
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: fast}], value: '2'}
+        - {when: [{path: body.mode, op: equals, value: ultra}], value: '10'}
+      fallback: {value: '10', note: "the ultra price"}
+      currency: credit
+      unit: page
+      note: "Each page costs two credits in fast mode or ten in ultra. Empty pages are free."
+    provenance: *context_observed
+    settle: *context_reported
+    verified: '2026-11-27'
+    added: '2026-12-18'
+    example_response: examples/branddev.companies.search.json
+    docs_url: https://docs.context.dev/api-reference/company/search
+
+  - id: branddev.people.search
+    capability: people.search
+    platform: people
+    domain: people
+    scope: any_account
+    method: POST
+    path: /people/search
+    platform_query: declared
+    body_allowlist: true
+    name: Find people by description or exact job and employer filters
+    summary: Find people by role, employer, skills or location and return profiles, experience, and current jobs.
+    input:
+      bodyType: json
+      body:
+        type: {type: string, enum: [semantic, explicit], default: semantic, note: "Use semantic with query, or explicit with exact filters."}
+        query: {type: string, minLength: 1, maxLength: 5000, note: "Required for semantic search. Up to 500 characters in fast mode or 5000 in ultra."}
+        mode: {type: string, required: false, enum: [fast, ultra], default: fast, note: "Fast matches basic criteria. Ultra checks every candidate against the full description."}
+        filters: {type: object, required: false, note: "{countries: [US, GB], years_of_experience_min, years_of_experience_max}"}
+        titles: {type: array, items: {type: string}, maxItems: 25}
+        seniorities: {type: array, items: {type: string}}
+        functions: {type: array, items: {type: string}}
+        skills: {type: array, items: {type: string}, maxItems: 25}
+        countries: {type: array, items: {type: string}}
+        regions: {type: array, items: {type: string}, maxItems: 25}
+        cities: {type: array, items: {type: string}, maxItems: 25}
+        years_of_experience_min: {type: integer, min: 0}
+        years_of_experience_max: {type: integer, min: 0}
+        company_domains: {type: array, items: {type: string}, maxItems: 25}
+        excluded_company_domains: {type: array, items: {type: string}, maxItems: 25}
+        cursor: {type: string, required: false, maxLength: 65536, note: "next_cursor from the previous page, sent with the same query, mode and filters."}
+      note: "For explicit searches, send filters at the top level. For semantic searches, use query with optional mode and filters."
+    untestable: "The public example uses synthetic profiles so re-verification cannot capture private individuals."
+    example_response: examples/branddev.people.search.json
+    expect: {path: response.results, op: present}
+    miss: {when: {path: response.results, op: empty}}
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: fast}], value: '10'}
+        - {when: [{path: body.mode, op: equals, value: ultra}], value: '50'}
+      fallback: {value: '50', note: "the ultra price"}
+      currency: credit
+      unit: page
+      note: "10 credits per fast or explicit page and 50 per ultra page. An empty page is free."
+    provenance: *context_observed
+    settle: *context_reported
+    added: '2026-12-18'
+    docs_url: https://docs.context.dev/api-reference/people/search
+
+  - id: branddev.scholar.search
+    capability: web.search.publications
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /scholar/search
+    body_allowlist: true
+    platform_query: declared
+    name: Search academic papers and matching passages
+    summary: Search publications by topic or paper identifier and return titles, passages, dates and full-text links.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 2, maxLength: 1000, example: "arxiv:1706.03762", note: "Search by topic, arxiv, pmcid, pmid or doi identifier, or combine text with one identifier."}
+        filterBy: {type: object, note: "Filter by publication date with date.from and date.to."}
+        sort: {type: string, enum: [relevance, date_desc]}
+        limit: {type: integer, min: 1, max: 250, default: 10}
+        cursor: {type: string, note: "Pass next_cursor with the same query and filters."}
+    test_request: {body: {query: "arxiv:1706.03762", limit: 1}}
+    expect: {path: response.data, op: present}
+    miss: {when: {path: response.data, op: empty}}
+    price: {value: '1', currency: credit, per: 10, round: up, unit: result, note: "One credit per ten papers rounded up. An empty page is free."}
+    provenance: *context_docs
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 250}}
+    settle: *context_reported
+    added: '2026-12-18'
+    example_response: examples/branddev.scholar.search.json
+    docs_url: https://docs.context.dev/api-reference/scholar/search
+
+  - id: branddev.brand.prefetch
+    capability: companies.brand.prefetch
+    platform: companies
+    domain: companies
+    scope: any_account
+    kind: utility
+    people_data: true
+    method: POST
+    path: /utility/prefetch
+    body_allowlist: true
+    platform_query: declared
+    name: Prefetch brand or styleguide data
+    summary: Queue brand or styleguide data by domain or work email to speed up a later lookup.
+    input:
+      bodyType: json
+      body:
+        type: {type: string, required: true, enum: [brand, styleguide]}
+        identifier: {type: object, required: true, example: {domain: stripe.com}, note: "Supply exactly one domain or work email in the identifier."}
+    test_request: {body: {type: brand, identifier: {domain: stripe.com}}}
+    price: {value: '0', currency: USD, unit: call}
+    added: '2026-12-18'
+    docs_url: https://docs.context.dev/api-reference/utility/prefetch
+
 proposed_capabilities:
+  companies.brand.prefetch: "Queue brand data or a styleguide for the next lookup"
   # Brand assets are a genuine gap: the enrichment platform has companies.enrich for firmographics,
   # but nothing for the visual identity an agent can actually render.
   companies.brand.assets: "Logos, brand colors and imagery for a company domain"
@@ -550,3 +960,4 @@ proposed_capabilities:
   companies.website.screenshot: "Capture a screenshot of a company's website"
   companies.website.extract: "Extract named, caller-defined datapoints from a company's website"
   companies.transaction.identify: "Identify the company behind a card or bank transaction descriptor"
+  web.document.parse: "Convert an uploaded document or image into Markdown"

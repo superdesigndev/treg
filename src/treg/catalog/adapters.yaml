@@ -1689,10 +1689,44 @@ adapters:
           domain: "host(result.website)",
           country: "coalesce(country_alpha2(result.address.addressCountryCode), country_alpha2(result.address.addressCountry))"}
     miss: "result.name == null"
+  branddev.people.enrich:
+    accepts: [[linkedin_url], [email], [first_name, last_name, domain]]
+    in: {email: body.email, first_name: body.name.first, last_name: body.name.last, domain: body.company.domain}
+    in_expr: {body.social_urls: "list(linkedin_url)"}
+    test_identity: {email: "person@example.com"}
+    out: {full_name: match.person.name.full, first_name: match.person.name.first, last_name: match.person.name.last,
+          title: match.person.current_role.title, company: match.person.current_role.organization.name,
+          company_domain: match.person.current_role.organization.domain, location: match.person.location.display,
+          linkedin_url: "first(match.person.social_urls)"}
+  branddev.people.search:
+    test_identity: {q: "Chief executive officer at Example"}
+    accepts: [[q], [company_domain, title], [company_domain], [title]]
+    in: {q: body.query, company_domain: body.company_domains, title: body.titles, cursor: body.cursor}
+    in_expr:
+      body.type: "choose(q, 'semantic', choose(coalesce(company_domain, title), 'explicit', null))"
+      body.query: "choose(q, phrase(q, csv(title), company_domain), null)"
+      body.filters.countries: "choose(q, list(upper(country_code(country))), null)"
+      body.company_domains: "choose(q, null, list(company_domain))"
+      body.titles: "choose(q, null, list(title))"
+      body.countries: "choose(q, null, list(upper(country_code(country))))"
+    in_read: {country: "first(coalesce(body.countries, body.filters.countries))"}
+    paging: {cursor: body.cursor}
+    out: {people: results, count: "len(results)", next_cursor: next_cursor}
+    row: {name: name, title: role.title, title_since: role.started_on,
+          company: role.company.name, company_domain: role.company.domain,
+          location: "place(location.city, location.region, location.country_code)",
+          profile_url: "first(profiles)", summary: description}
+  branddev.companies.search:
+    accepts: [[q]]
+    in: {q: body.query, employees_min: body.filters.employees_min, employees_max: body.filters.employees_max,
+         cursor: body.cursor}
+    in_expr: {body.filters.countries: "upper(country_code(list(country)))"}
+    paging: {cursor: body.cursor}
+    out: {companies: results, count: "len(results)", next_cursor: next_cursor}
   branddev.brand.retrieve:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
-    out: {name: brand.title, domain: brand.domain, description: brand.description,
+    out: &branddev_company {name: brand.title, domain: brand.domain, description: brand.description,
           emails: "strings(brand.email)",
           address: brand.address.street,
           industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
@@ -1706,31 +1740,29 @@ adapters:
   branddev.brand.retrieve-by-name:
     accepts: [[name]]
     in:  {name: queryParams.name}
-    out: {name: brand.title, domain: brand.domain, description: brand.description,
-          emails: "strings(brand.email)",
-          address: brand.address.street,
-          industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
-          employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)",
-          phone: brand.phone,
-          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
-          website: "fmt('https://{}', brand.domain)",
-          country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
+    out: *branddev_company
     miss: "brand.title == null"
   branddev.brand.retrieve-by-email:
     accepts: [[email]]
     in:  {email: queryParams.email}
-    out: {name: brand.title, domain: brand.domain, description: brand.description,
-          emails: "strings(brand.email)",
-          address: brand.address.street,
-          industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
-          employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)",
-          phone: brand.phone,
-          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
-          website: "fmt('https://{}', brand.domain)",
-          country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
+    out: *branddev_company
     miss: "brand.title == null"
+  branddev.brand.retrieve-by-ticker:
+    accepts: [[ticker]]
+    in: {ticker: queryParams.ticker}
+    out: *branddev_company
+    miss: "brand.title == null"
+  branddev.brand.retrieve-by-isin:
+    accepts: [[isin]]
+    in: {isin: queryParams.isin}
+    out: *branddev_company
+    miss: "brand.title == null"
+  branddev.brand.retrieve.unified:
+    route: false
+    accepts: [[domain]]
+    in: {domain: body.domain}
+    const: {body.type: by_domain}
+    out: *branddev_company
   datalegion.companies.enrich:
     accepts: [[domain], [name], [linkedin_url]]
     in: {domain: body.domain, name: body.name, linkedin_url: body.social_url}
@@ -4072,10 +4104,21 @@ adapters:
     in_expr: {body.limit: limit}
     out: {results: data.web, count: "len(data.web)"}
     miss: "choose(coalesce(data.web, []) == [], creditsUsed == 0, false)"
+  branddev.news.search:
+    accepts: [[q]]
+    in: {q: body.searchBy.query, limit: body.limit}
+    const: {body.searchBy.type: natural_language}
+    max: {limit: 100}
+    out: {results: data, count: "len(data)"}
+  branddev.scholar.search:
+    accepts: [[q]]
+    in: {q: body.query, limit: body.limit}
+    max: {limit: 250}
+    out: {results: data, count: "len(data)"}
   branddev.web.search:
     accepts: [[q]]
-    in: {q: body.query}
-    const: {body.numResults: 10}
+    max: {limit: 10}
+    in: {q: body.query, limit: body.numResults}
     out: {results: results, count: "len(results)"}
     miss: "coalesce(results, []) == []"
 
@@ -4229,13 +4272,20 @@ adapters:
     out: {results: links, count: "len(links)"}
     miss: "success == false"
   branddev.web.map:
-    accepts: [[url]]
+    accepts: [[url, q], [url]]
+    max: {limit: 100}
     in_expr: {queryParams.domain: "host(url)"}
     test_identity: {url: "https://docs.context.dev"}
-    in: {limit: queryParams.maxLinks}
+    in: {limit: queryParams.maxLinks, q: queryParams.search}
     out: {results: urls, count: "len(urls)"}
     miss: "coalesce(urls, []) == []"
 
+  branddev.web.crawl:
+    accepts: [[url]]
+    in: {url: body.url, limit: body.maxPages}
+    max: {limit: 10}
+    out: {pages: results, count: "len(results)"}
+    miss: "pages_miss(results, 'markdown')"
   # The endpoint returns at most 10 pages.
   anyapi.web.crawl:
     accepts: [[url]]
@@ -5152,6 +5202,11 @@ adapters:
     in: {q: queryParams.q}
     out: {answer: data.answer.text, sources: data.answer.sources}
     miss: "coalesce(data.answer.text, null) == null"
+  branddev.web.answers:
+    route: false
+    accepts: [[q]]
+    in: {q: body.task}
+    out: {answer: "coalesce(json_content.answer, json_content.description, json_content)", sources: sources}
   exa.web.answer:
     route: false
     accepts: [[q]]
@@ -5265,3 +5320,62 @@ adapters:
     in: {post_id: queryParams.post_id}
     in_read: {post_id: "reddit_post_id(queryParams.post_id)"}
     out: {comments: data.postInfoById.commentForest.trees}
+
+  branddev.brand.search:
+    route: false
+    accepts: [[q]]
+    in: {q: queryParams.query}
+    out: {companies: results}
+  branddev.brand.retrieve-simplified:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {brand: brand}
+    miss: "coalesce(values(brand), []) == []"
+  branddev.brand.styleguide:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {styleguide: styleguide}
+    miss: "coalesce(values(styleguide), []) == []"
+  branddev.web.styleguide:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {styleguide: styleguide}
+  branddev.brand.fonts:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {fonts: fonts}
+    miss: "coalesce(fonts, []) == []"
+  branddev.brand.screenshot:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {url: screenshot}
+    miss: "coalesce(screenshot, '') == ''"
+  branddev.brand.ai.query:
+    route: false
+    accepts: [[domain]]
+    in: {domain: body.domain}
+    out: {fields: data_extracted}
+    miss: "coalesce(data_extracted, []) == []"
+  branddev.brand.ai.products:
+    route: false
+    accepts: [[domain]]
+    in: {domain: body.domain}
+    out: {products: products}
+    miss: "coalesce(products, []) == []"
+  branddev.brand.naics:
+    route: false
+    accepts: [[q]]
+    in: {q: queryParams.input}
+    out: {codes: codes}
+    miss: "coalesce(codes, []) == []"
+  branddev.brand.transaction-identifier:
+    route: false
+    accepts: [[descriptor]]
+    in: {descriptor: queryParams.transaction_info}
+    out: {name: brand.title}
+    miss: "coalesce(brand.title, '') == ''"
