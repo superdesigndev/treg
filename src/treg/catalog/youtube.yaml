@@ -31,7 +31,6 @@ defaults:
     license_quote: "for no longer than 30 calendar days"
     source_url: https://developers.google.com/youtube/terms/developer-policies
     checked: '2026-12-19'
-  response_retention: forbidden
 endpoints:
   - id: youtube.youtube.channel.profile
     capability: youtube.channel.profile
