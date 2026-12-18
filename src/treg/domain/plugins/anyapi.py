@@ -40,11 +40,14 @@ def list_miss(request: Request | None, answer: Answer) -> bool:
     the rows' former `output.data.<rows>` absent-or-empty rules read it. The `jq` query parameter
     replaces `output` with the expression's result, and the envelope's row list goes with it; the
     top-level `items`, the number of rows the run returned, stays, so a reshaped answer is a miss
-    only when `items` is 0."""
+    only when `items` is 0. A body with no `output`, or a null one, has no rows and stays a miss, as
+    the former absent rule read it; so does a body that is not an object."""
     body = answer.body
     if not isinstance(body, dict):
-        return False
+        return True
     output = body.get("output")
+    if output is None:
+        return True
     if isinstance(output, dict) and ("found" in output or "data" in output):
         data = output.get("data")
         rows = [v for v in data.values() if isinstance(v, list)] if isinstance(data, dict) else []

@@ -76,13 +76,16 @@ def _listing(rows: object, items: int = 3, **extra: object) -> dict:
     ({"output": [{"id": "1"}, {"id": "2"}], "items": 2}, False),
     ({"output": {"n": 2, "captions": ["a", "b"]}, "items": 2}, False),
     ({"output": {"posts": [{"id": "1"}]}, "items": 1}, False),
-    ({"output": None, "items": 4}, False),
+    ({"output": None, "items": 4}, True),
     ({"output": [], "items": 0}, True),
     ({"output": {}, "items": 0}, True),
-    ({"output": [], }, False),
+    ({"output": []}, False),
     ({"output": [], "items": True}, False),
-    ([], False),
-    (None, False),
+    ({"output": None, "items": 3}, True),
+    ({"error": {"code": "synthetic_error"}}, True),
+    ({}, True),
+    ([], True),
+    (None, True),
 ])
 def test_list_miss_reads_the_envelope_or_the_row_count_after_jq(body, missed):
     assert anyapi.list_miss(None, _answer(body)) is missed
