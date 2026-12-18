@@ -450,6 +450,39 @@ async def test_overview_finder_includes_vendors_outside_the_podiums():
     assert sorted(re.findall(r'href="/benchmark/vendors/([^"]+)"', finder)) == sorted(bp.vendors())
 
 
+async def test_comparison_uses_each_vendors_best_score_for_the_same_input():
+    html = (await _get("/benchmark")).text
+    data = json.loads(html.split('id="pair-data">')[1].split("</script>")[0])
+    by_input = {b["href"]: b for b in data["boards"]}
+    current = set()
+    for slug in bp.BOARDS:
+        for board in bp.boards(slug):
+            result = by_input.pop(f"/benchmark/{slug}?input={board.input_slug}")
+            assert result["test"] == board.name and result["input"] == board.input_label
+            expected = {}
+            for row in board.rows:
+                expected[row.vendor] = max(expected.get(row.vendor, row.net), row.net)
+            assert result["scores"] == {v: f"{net:.1f}" for v, net in expected.items()}
+            current.update(expected)
+    assert not by_input
+    assert data["vendors"] == {v: bp.name(v) for v in current}
+
+
+async def test_comparison_tray_keeps_the_page_context():
+    for ext in ("js", "css"):
+        assert (await _get(f"/media/benchmark/compare.{ext}")).status_code == 200
+    contexts = [("/benchmark", "", ""), ("/benchmark/vendors/sixtyfour", "sixtyfour", "")]
+    for slug in bp.BOARDS:
+        for board in bp.boards(slug):
+            path = f"/benchmark/{slug}?input={board.input_slug}"
+            contexts.append((path, "", path))
+    for path, vendor, board_path in contexts:
+        html = (await _get(path)).text
+        assert html.count('id="pair"') == 1
+        assert f'data-vendor="{vendor}" data-board="{board_path}"' in html
+        assert '/media/benchmark/compare.js' in html and '/media/benchmark/compare.css' in html
+
+
 async def test_test_menu_links_all_boards_and_marks_only_current_test():
     for slug in bp.BOARDS:
         html = (await _get(f"/benchmark/{slug}")).text

@@ -1,0 +1,203 @@
+.vendor-tools, .vendor-meta { display: flex; align-items: center; gap: 10px }
+.vendor-tools .btn { min-height: 40px; white-space: nowrap }
+.vendor-meta { flex-wrap: wrap; gap: 4px 14px }
+.vendor-meta .pair-trigger {
+  font-size: 13px; color: var(--deep); background: transparent; box-shadow: none;
+  border: 0; border-radius: 4px; min-height: 26px; padding: 0; gap: 6px;
+}
+.vendor-meta .mono { display: inline-flex; gap: 14px; align-items: center }
+.vendor-meta:has(.pair-trigger:not([hidden])) .mono::after { content: ""; height: 13px; border-right: 1px solid var(--line) }
+.pair-trigger span { display: inline-flex; align-items: center; justify-content: center; gap: inherit }
+.pair-trigger svg { width: 16px; height: 16px }
+.tools .pair-trigger { display: grid }
+.tools .pair-trigger span { grid-area: 1/1 }
+.tools .pair-trigger[aria-expanded=false] span:last-child, .tools .pair-trigger[aria-expanded=true] span:first-child { visibility: hidden }
+.tools .pair-trigger[aria-expanded=true] { background: var(--mint); color: var(--deep); border-color: #11845355 }
+
+/* The ranking keeps its layout and its vendor links while picking. */
+.pair-check { display: none }
+.pair-open .tbl .vn { position: relative; z-index: 0; justify-self: start }
+.pair-open .tbl .vn::after { content: none }
+.pair-open .rk { display: flex; align-items: center; gap: 9px; font-size: 12px }
+.pair-open .tbl .hd span:first-child { padding-left: 26px }
+.pair-open .pair-check { display: flex; cursor: pointer }
+.pair-check::before { content: ""; position: absolute; inset: 0 }
+.pair-check input {
+  width: 17px; height: 17px; flex: none; padding: 0; margin: 0; cursor: inherit; appearance: none;
+  border-radius: 5px; background: white; border: 1px solid #c7cbc4; box-shadow: 0 1px 2px #10110f0b;
+  display: grid; place-items: center; scroll-margin-top: 126px;
+}
+.pair-check input:checked { border-color: var(--green); background: var(--green) }
+.pair-check input:checked::after {
+  content: ""; box-sizing: border-box; width: 6px; height: 10px; transform: translateY(-1px) rotate(45deg);
+  border: solid white; border-width: 0 2px 2px 0;
+}
+.pair-check:has(:disabled) { opacity: .42; cursor: default }
+.pair-open .tbl .row[data-v]:has(:checked) { background: #f0f9f3; box-shadow: inset 2px 0 var(--green) }
+.pair-open .row:has(:checked) .vn { color: var(--deep) }
+.pair-open { --tray-space: 118px; scroll-padding-bottom: var(--tray-space) }
+
+.pair {
+  position: fixed; z-index: 12; bottom: calc(var(--keyboard, 0px) + max(24px,env(safe-area-inset-bottom))); inset-inline: 0;
+  width: min(632px,100% - 28px); margin-inline: auto; font-size: 14px;
+  --pair-shadow: 0 17px 52px -10px #15271c29, 0 4px 12px -3px #18241b1c, 0 1px 3px #16271c0d;
+}
+.pair-bar, .pair-panel {
+  border-radius: 21px; border: 1px solid #10110f21; box-shadow: var(--pair-shadow);
+  background: white;
+}
+.pair-bar {
+  display: grid; align-items: center; padding: 10px; grid-template-columns: minmax(0,1fr) 36px minmax(0,1fr) auto auto;
+  background: linear-gradient(#fff,#f9faf7); box-shadow: var(--pair-shadow), inset 0 -2px 0 #10110f09;
+}
+.pair-slot { position: relative; min-width: 0; display: flex; align-items: center }
+.pair-pick {
+  display: flex; gap: 10px; padding: 8px 33px 8px 10px; border-radius: 12px; align-items: center;
+  width: 100%; min-width: 0; min-height: 52px; color: var(--ink); letter-spacing: -.015em; font-weight: 500;
+  background: white; border: 1px solid var(--line); box-shadow: 0 2px 3px #10110f08, inset 0 -2px 0 #10110f06;
+}
+.pair-name { line-height: 1.18; text-align: left; overflow-wrap: anywhere; text-wrap: pretty }
+.pair-slot[data-id=""] .pair-pick {
+  color: var(--mut); border: 1px dashed #c6ccc4; box-shadow: inset 0 2px 4px #10110f05;
+  padding-right: 10px; background: radial-gradient(#10855318 .8px,transparent 1px) top right / 8px 8px, var(--paper);
+}
+.pair .pair-pick[aria-expanded=true] { border-color: var(--green); background: #f5fbf7; color: var(--deep); border-style: solid }
+.pair-logo, .pair-add {
+  display: grid; place-items: center; width: 32px; height: 32px; background: white; border: 1px solid var(--line);
+  padding: 4px; border-radius: 9px; flex: none; object-fit: contain;
+}
+.pair-add { color: var(--green); border-color: #168a4933; background: var(--mint) }
+.pair-vs { position: relative; text-align: center; font: 400 17px/1 var(--pixel); color: var(--mut); letter-spacing: -.04em }
+.pair-bar:has(.pair-go:enabled) .pair-vs { color: var(--deep) }
+.pair-bar:has(.pair-go:enabled) .pair-vs::before, .pair-bar:has(.pair-go:enabled) .pair-vs::after {
+  content: ""; position: absolute; left: calc(50% - 1px); width: 2px; height: 4px;
+  background: var(--green); box-shadow: -5px 2px #11845370, 5px 2px #11845370;
+}
+.pair-vs::before { top: -9px }
+.pair-vs::after { bottom: -10px; rotate: 180deg }
+.pair-remove, .pair-close {
+  display: grid; place-items: center; background: transparent; color: var(--mut); padding: 0;
+  border-radius: 8px; border: 0; width: 32px; height: 32px;
+}
+.pair-remove { position: absolute; right: 2px }
+.pair-remove svg { height: 11px; width: 11px }
+.pair-close { margin-left: 8px; border-radius: 50%; background: var(--soft) }
+.pair-go.btn { min-height: 48px; padding-inline: 19px; margin-left: 12px; border-radius: 12px }
+.pair-go.btn:disabled { background: var(--soft); color: #787b74; border-color: transparent; box-shadow: none; cursor: default }
+.pair-go[aria-expanded=true] svg { rotate: 90deg }
+.pair-panel {
+  position: absolute; inset-inline: 0; bottom: calc(100% + 10px); max-height: min(400px,100dvh - var(--tray-space) - var(--keyboard, 0px));
+  display: flex; flex-direction: column; padding: 6px; border-radius: 17px; margin-inline: auto;
+}
+#pair-picker { width: min(384px,100%); height: 337px; right: auto; left: 0 }
+.pair:has(.pair-slot:nth-child(3) [aria-expanded=true]) #pair-picker { right: 0 }
+.pair-search { display: flex; align-items: center; gap: 10px; padding: 4px 12px 9px; color: var(--mut); border-bottom: 1px solid var(--line) }
+.pair-search svg { width: 17px; height: 17px }
+.pair-search input { color: var(--ink); background: transparent; width: 100%; min-width: 0; min-height: 34px; outline: 0; border: 0; padding: 0 }
+.pair-search:focus-within svg { color: var(--green) }
+#pair-options, .pair-results { overflow-y: auto; overscroll-behavior: contain; scroll-padding: 6px }
+#pair-options { margin-top: 5px }
+.pair-option {
+  background: transparent; display: flex; width: 100%; gap: 10px; min-height: 46px; align-items: center;
+  padding: 7px 10px; font-weight: 500; border: 0; border-radius: 10px; text-align: left; outline-offset: -2px;
+}
+.pair-option .pair-logo { width: 28px; height: 28px; border-radius: 7px; padding: 3px }
+.pair-option small { margin-left: auto; white-space: nowrap; font-size: 11px }
+.pair-option[aria-pressed=true] { color: var(--deep); background: var(--mint) }
+.pair-option:disabled { opacity: .6; cursor: default }
+.pair-empty { margin-block: auto; padding: 16px 12px; color: var(--mut); text-align: center }
+.pair-results { scroll-padding-top: 56px }
+.pair-summary {
+  display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 42px;
+  padding: 10px 12px; border-top: 1px dashed #10110f24; border-radius: 0 0 11px 11px;
+  background: var(--paper); color: var(--mut); text-align: center; font-size: 13px; text-wrap: balance;
+}
+.pair-summary strong { font-weight: 600; color: var(--ink) }
+.pair-summary:not(.won) .pixel-cup { display: none }
+.pair-summary.won { background: #f0f9f3; border-color: #11845340; color: var(--deep) }
+.pair-summary.won strong { color: inherit }
+.pair-line {
+  display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; padding: 10px 14px;
+  font-weight: 500; align-items: center; border-radius: 10px; outline-offset: -2px;
+}
+.pair-line small { display: block; font-weight: 400; color: var(--mut); font-size: 12px }
+.pair-head { position: sticky; top: -6px; background: white; border-bottom: 1px solid var(--line); border-radius: 0; padding-block: 12px }
+.pair-title { display: flex; gap: 6px; align-items: center; justify-content: center; font-size: 13px; overflow-wrap: anywhere }
+.pair-title img { width: 21px; height: 21px; border: 0; padding: 1px; border-radius: 5px }
+.pair-score { text-align: center; font: 400 20px/1 var(--pixel) }
+.pair-score.higher { color: var(--deep); -webkit-text-stroke: .75px currentColor }
+.pair-status { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px }
+@media (max-width:1000px) {
+  .pair-open .tbl .rk { flex-direction: column; gap: 3px; font-size: 11px }
+  .pair-open .tbl .hd span:first-child { text-align: center; padding: 0 }
+  .tools .search { width: auto; min-width: 0; flex: 1 1 140px; max-width: 255px }
+  .vendor-tools .search { width: 200px }
+}
+@media (max-width:840px) {
+  .tools .key { flex-basis: 100%; margin-top: 3px }
+  .tools .search { max-width: none }
+}
+@media (max-width:760px) {
+  .pair-open .tbl .rk { grid-area: 1 / 1 / 3 / 2; gap: 9px }
+}
+@media (max-width:660px) {
+  .vendor-tools { width: 100%; gap: 8px }
+  .vendor-tools .finder { min-width: 0 }
+  .vendor-tools .search { width: 100% }
+  .vendor-tools #vendors { left: 0; right: auto; width: min(280px,100vw - 42px) }
+  .pair-open { --tray-space: 148px }
+  .pair { bottom: calc(var(--keyboard, 0px) + max(10px,env(safe-area-inset-bottom))); width: min(480px,100% - 16px) }
+  .pair-bar { position: relative; grid-template-columns: minmax(0,1fr) 26px minmax(0,1fr); padding: 8px; row-gap: 8px; border-radius: 18px }
+  .pair-pick { gap: 6px; padding: 5px 29px 5px 6px; font-size: 13px; min-height: 46px }
+  .pair-slot[data-id=""] .pair-pick { padding-right: 4px }
+  .pair-logo, .pair-add { width: 27px; height: 27px; border-radius: 7px; padding: 3px }
+  .pair-remove { height: 42px; right: 0 }
+  .pair-vs { font-size: 15px }
+  .pair-go.btn { grid-column: 1/-1; min-height: 42px; margin: 0 50px 0 0 }
+  .pair-close { position: absolute; bottom: 9px; right: 9px; background: var(--soft); height: 42px; width: 42px; border-radius: 12px }
+  #pair-picker { width: 100% }
+  .pair-search input { font-size: 16px }
+  .pair-line { font-size: 13px; padding-inline: 8px; grid-template-columns: 1.35fr 1fr 1fr }
+  .pair-line small { font-size: 11px }
+  .pair-title { flex-direction: column; font-size: 11px; text-align: center; gap: 3px }
+  .pair-results { scroll-padding-top: 90px }
+  .pair-summary { font-size: 12px; padding-inline: 6px; gap: 6px }
+}
+@media (max-width:520px) {
+  .tools { gap: 7px; padding-inline: 10px }
+  .tools .search { flex: 1; min-width: 0; gap: 6px; padding-inline: 8px }
+  .tools .btn, .vendor-tools .btn { font-size: 13px; padding-inline: 9px; gap: 5px }
+  .tools [data-csv] { font-size: 0; gap: 0; width: 40px }
+  .vendor-meta { gap: 0 9px }
+  .vendor-meta .mono { gap: 9px }
+  .vendor-meta .pair-trigger { font-size: 12px; gap: 4px }
+}
+@media (max-width:380px) {
+  .vendor-tools .btn svg, .tools .pair-trigger svg { display: none }
+  .tools .search input::placeholder, .vendor-tools input::placeholder { font-size: 13px }
+  .vendor-tools .search { gap: 6px; padding-inline: 8px }
+  .pair-pick { font-size: 12px; gap: 4px; padding-left: 4px; padding-right: 25px }
+  .pair-remove { width: 26px }
+  .pair-pick .pair-logo { width: 23px; height: 23px; padding: 2px }
+  .pair-option { padding-inline: 6px; gap: 7px; font-size: 13px }
+}
+@media (max-width:360px) {
+  .tools .search svg { display: none }
+  .tools .search { padding-inline: 7px }
+}
+@media (hover:hover) and (pointer:fine) {
+  .vendor-meta .pair-trigger:hover { color: var(--ink) }
+  .pair-option:enabled:hover, a.pair-line:hover, .pair-remove:hover, .pair-close:hover { background: var(--soft); color: var(--ink) }
+  .pair-slot .pair-pick:hover, .row:hover .pair-check input:enabled { border-color: #11845399; color: var(--deep) }
+}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes pair-enter { from { opacity: 0; transform: translateY(12px) scale(.98) } }
+  @keyframes pair-insert { from { opacity: 0; transform: translateY(-3px) scale(.85) } }
+  .pair-bar { animation: pair-enter 230ms var(--ease-out) }
+  .pair-panel { animation: pair-enter 170ms var(--ease-out); transform-origin: bottom }
+  .pair-pick img, .pair-bar:has(.pair-go:enabled) .pair-vs { animation: pair-insert 200ms var(--ease-out) }
+  .pair-pick, .pair-check input, .pair-open .row { transition: border-color 140ms, background-color 140ms }
+  .pair-go.btn { transition: background-color 180ms, color 180ms, border-color 180ms }
+  .pair-go svg { transition: rotate 180ms var(--ease-out) }
+  .pair-pick:active { transform: translateY(1px) }
+}
