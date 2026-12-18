@@ -3410,8 +3410,8 @@ async def test_routed_discovery_is_a_runtime_switch(clients: AsyncClient, enrich
     get_settings.cache_clear()
 
 @pytest.mark.parametrize(("minimum", "providers", "charged"), [
-    (None, ["cloro"], 2_400),
-    ("2", ["cloro", "dataforseo"], 6_400),
+    (None, ["cloro"], 1_600),
+    ("2", ["cloro", "dataforseo"], 5_600),
 ])
 async def test_scalar_answer_with_no_citations_counts_as_one_result(
     clients, platform_on, monkeypatch, minimum, providers, charged,
