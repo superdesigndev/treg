@@ -1,6 +1,8 @@
-"""The /benchmark data, read from `web/media/benchmark/benchmarks.json` (built by
-`scripts/benchmark_export.py`). Every number is the published one; this module only selects,
-groups and names. Ranks come from the published rank label (`=1` is tied for first), never from sorting."""
+"""Load the public snapshot built by `scripts/benchmark_export.py` for /benchmark.
+
+Current boards use net scores rounded to one decimal to calculate ranks and ties.
+Past results retain the rank and field size saved for their round.
+"""
 
 from __future__ import annotations
 
