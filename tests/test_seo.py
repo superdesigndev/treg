@@ -36,8 +36,10 @@ async def test_robots_txt_keeps_crawlers_out_of_what_costs_or_gates(clients: Asy
     """The metered proxy and the authenticated app are the two that actually matter: one bills per
     request, the other has nothing to show a crawler."""
     body = (await clients.get("/robots.txt")).text
-    for path in ("/app", "/call/", "/login", "/oauth/", "/docs/api"):
+    for path in ("/app", "/call/", "/login", "/oauth/", "/docs/api$"):
         assert f"Disallow: {path}" in body, path
+    # A bare prefix rule would also hide every /docs/api-reference/ page.
+    assert "Disallow: /docs/api\n" not in body
     assert "Disallow: /catalog" not in body   # the catalog is the whole point of indexing us
 
 
