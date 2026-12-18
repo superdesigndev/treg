@@ -280,15 +280,12 @@ def _grading_example() -> str:
   </div>"""
 
 
-_TROPHY = '<img class="tro" src="/media/benchmark/trophy.png" width="20" height="20" alt="">'
-_TIED_TROPHY = '<img class="tro" src="/media/benchmark/trophy-tied.png" width="20" height="20" alt="">'
-_SHARED = "\U0001F3C5"
-
-
-def _trophies(html: str) -> str:
-    """Our own trophy pictures in place of the emoji, which every device draws its own way: gold for
-    first alone (🏆), muted gold for a shared first (the medal emoji marks it in the markup)."""
-    return html.replace("\U0001F3C6", _TROPHY).replace(_SHARED, _TIED_TROPHY)
+def _trophy(place: str, size: int = 20) -> str:
+    if place not in (bp.WIN, bp.TIED):
+        return ""
+    muted = " muted" if place == bp.TIED else ""
+    return (f'<img class="pixel-cup{muted}" src="/media/benchmark/podium-cup.svg" '
+            f'width="{size}" height="{size}" alt="">')
 
 
 def _podium_step(top: list[bp.Row], i: int) -> str:
@@ -311,10 +308,7 @@ def _podium_step(top: list[bp.Row], i: int) -> str:
         margin = f"Leads by {points}" if i == 0 else f"{points} behind 1st"
         if row.joint:
             place = f'<span class="tie-label">Tied </span>{place}'
-    award = ""
-    if rank == 1 and not shared:
-        award = ('<picture class="cup"><source type="image/svg+xml" srcset="/media/benchmark/podium-cup.svg">'
-                 f'{_TROPHY}</picture>')
+    award = f'<span class="cup">{_trophy(bp.WIN)}</span>' if rank == 1 and not shared else ""
     return f"""<a class="step{' t' if shared else ''} p{rank}" href="/benchmark/vendors/{e(row.vendor)}"
         aria-label="{e(name)}, {label}, {row.net:.1f} net. {margin}">
       <span class="tile">{_logo(row.vendor, 'pl')}{award}</span>
@@ -333,8 +327,7 @@ def _podium(slug: str) -> str:
     tied = sum(r.rank_num == 1 and r.joint for r in top)
     if tied > 1:
         steps += (f'<span class="bridge blk" style="grid-column:1/span {tied}">'
-                  '<img class="tro" src="/media/benchmark/trophy-tied.png" width="18" height="18" alt="">'
-                  'Tied for 1st place</span>')
+                  f'{_trophy(bp.TIED)} Tied for 1st place</span>')
     return f"""<article class="bd">
       <h3><a href="/benchmark/{slug}">{e(b.name)}{bb.test_icon(slug, 32)}</a></h3>
       <span class="input-name">{e(b.input_label)}</span>
@@ -439,7 +432,7 @@ def home_body() -> str:
 <section class="leaders" id="leaders">
   <div class="rh"><h2>The leaders, test by test</h2>{_vendor_finder()}</div>
   <div class="explain"><span>Net score is right minus wrong per 100 questions.</span>
-    <span>🏆 Highest net score</span><span>🏅 Tied for the same top score</span></div>
+    <span>{_trophy(bp.WIN)} Highest net score</span><span>{_trophy(bp.TIED)} Tied for the same top score</span></div>
   <div class="boards">{cards}
     {_how_we_test()}
   </div>
@@ -670,15 +663,13 @@ def _post_claim(badge: bp.Badge) -> str:
 def _place(b: bp.Board, r: bp.Row) -> str:
     pos, n = bp.place(b, r)
     if r.rank_num == 1:
-        return f"{_SHARED} {bp.TIED}" if r.joint or pos > 1 else "🏆 1st"
+        return bp.TIED if r.joint or pos > 1 else bp.WIN
     return f"{bp.ordinal(pos)} of {n} vendors"
 
 
 def _badge_place(x: bp.Badge) -> str:
-    if x.headline == bp.WIN and x.kind == "rank":
-        return "🏆 1st"
-    if x.headline == bp.TIED:
-        return f"{_SHARED} {bp.TIED}"
+    if x.kind == "rank" and x.headline in (bp.WIN, bp.TIED):
+        return x.headline
     pos, n = bp.badge_place(x)
     return f"{bp.ordinal(pos)} of {n} vendors"
 
@@ -748,8 +739,7 @@ def _vendor_header(vendor: str, badges: list[bp.Badge]) -> str:
 def _showcase_card(badge: bp.Badge, index: int) -> str:
     board = badge.board
     winner = badge.headline in (bp.WIN, bp.TIED)
-    emblem = ('<img class="pixel-cup" src="/media/benchmark/podium-cup.svg" width="40" height="40" alt="">'
-              if winner else bb.test_icon(board.slug, 40))
+    emblem = _trophy(badge.headline, 40) if winner else bb.test_icon(board.slug, 40)
     caption = bb.caption(badge)
     variant = "tied" if badge.headline == bp.TIED else "won" if winner else badge.kind
     return f"""<div class="plaque {variant}"{' hidden' if index else ''}>
@@ -821,7 +811,7 @@ def vendor_body(vendor: str) -> str:
         return (f'<div class="tr{"" if lead else " x"}"><span><a class="go" href="{_href(b)}"><strong>{e(b.name)}</strong></a>'
                 f'<span class="mono">{e(b.input_label)}{e(when)}'
                 f'<span class="ep"> · {e(r.endpoint.split(".", 1)[-1])}</span></span></span>'
-                f'<span class="pl{" g" if green else ""}">{e(place)}</span>'
+                f'<span class="pl{" g" if green else ""}">{_trophy(place)}{e(place)}</span>'
                 f'<span class="nt">{r.net:.1f}</span>{_cells(r.right, r.wrong, "matrix sm", tip_vendor=vendor)}{share}</div>')
 
     rows = []
@@ -836,7 +826,7 @@ def vendor_body(vendor: str) -> str:
 <div class="rh"><h2>Results by test</h2>
 <div class="seg small rows"><button type="button" data-rows="best" aria-pressed="true">Best per test</button><button type="button" data-rows="all" aria-pressed="false">All results ({len(rows)})</button></div></div>
 <div class="tests" data-rows><div class="th mono"><span>Test</span><span>Place</span><span>Net</span><span>Answers</span><span></span></div>{"".join(rows)}</div>
-<p class="mono legend"><span>🏆 1st has the highest net score.</span><span>🏅 Tied 1st shares the top score.</span></p>
+<p class="mono legend"><span>{_trophy(bp.WIN)} 1st has the highest net score.</span><span>{_trophy(bp.TIED)} Tied 1st shares the top score.</span></p>
 {"".join(shares)}
 <div class="mail"><span>Want to see the questions you missed?</span>
 <a class="btn" href="mailto:{CONTACT}?subject={subject}">Email the benchmark team {_UP_RIGHT}</a></div>"""
@@ -861,7 +851,7 @@ def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
                    {"@type": "ListItem", "position": i, "name": bp.board(s).name, "url": f"{base}/benchmark/{s}"}
                    for i, s in enumerate(bp.BOARDS, 1)]}},
               _crumbs([("treg", "/"), ("Benchmark", "/benchmark")])]
-        return _shell(title=title[:65], description=desc, path="/benchmark", body=_trophies(home_body()), ld=ld, ref="benchmark")
+        return _shell(title=title[:65], description=desc, path="/benchmark", body=home_body(), ld=ld, ref="benchmark")
     if kind == "board":
         brd = bp.board(a, b or None)
         if brd is None:
@@ -890,7 +880,7 @@ def _render(kind: str, a: str = "", b: str = "", c: str = "") -> str | None:
         ld = [{"@context": "https://schema.org", "@type": "ProfilePage", "name": title, "url": base + path,
                "about": {"@type": "Organization", "name": n}, "dateModified": bp.built()},
               _crumbs([("treg", "/"), ("Benchmark", "/benchmark"), (n, path)])]
-        return _shell(title=title[:65], description=desc, path=path, body=_trophies(vendor_body(a)), ld=ld,
+        return _shell(title=title[:65], description=desc, path=path, body=vendor_body(a), ld=ld,
                       ref=f"benchmark-vendor-{a}")
     return None
 

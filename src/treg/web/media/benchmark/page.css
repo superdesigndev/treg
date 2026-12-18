@@ -225,7 +225,9 @@ h3 { font-size: 21px; letter-spacing: -.028em }
 .search svg { width: 16px; height: 16px }
 #vendors { width: 100%; min-width: 242px }
 .explain, .legend { display: flex; gap: 8px 22px; align-items: center; flex-wrap: wrap; margin-top: 12px; color: var(--mut); font: 400 14px/1.5 var(--sans) }
-.tro { display: inline-block; vertical-align: -.25em; margin-right: 3px; width: 1.35em; height: 1.35em }
+.pixel-cup { display: block; flex: none }
+.pixel-cup.muted { filter: saturate(.38) }
+.explain > span, .legend > span, .tr .pl { display: flex; align-items: center; gap: 6px }
 .boards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; margin-top: 28px }
 .bd {
   --edge: 20px; --foot: 54px;
@@ -266,7 +268,6 @@ h3 { font-size: 21px; letter-spacing: -.028em }
   border: 2px solid white; border-radius: 9px; background: #fff9df;
   box-shadow: 0 0 0 1px #bc830d27, 0 2px 3px #59340025, 0 4px 8px -3px #80520540;
 }
-.cup .tro { margin: 0; width: 20px; height: 20px; object-fit: contain }
 .step small {
   margin: 11px 0 5px; font: 500 clamp(12px,4.3cqw,14px)/1.25 var(--sans);
   letter-spacing: -.024em; overflow-wrap: anywhere; text-wrap: balance; max-width: 100%;
@@ -636,7 +637,6 @@ i.w { background: var(--red) }
 .seal b { font: 400 9.4cqw/1 var(--pixel); letter-spacing: -.055em }
 .seal small { font: 500 3.12cqw/1.2 var(--sans); letter-spacing: -.016em; margin-top: 1.4cqw }
 .plaque.tied .seal b, .plaque.award .seal b { font-size: 6.45cqw }
-.plaque.tied .pixel-cup { filter: saturate(.38) }
 .plaque.tested .seal { filter: saturate(.25) }
 .plaque.tested .emblem::before, .plaque.tested .emblem::after { display: none }
 .inscription {

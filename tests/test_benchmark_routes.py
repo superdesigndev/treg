@@ -334,9 +334,9 @@ async def test_home_podiums_say_places_in_words():
     assert "Ties are marked =" not in html and "the same top score" in html
     phone = next(p for p in pods if "surfe" in p)
     assert 'class="bridge' not in html and "margin of error" not in html
-    assert phone.count('src="/media/benchmark/trophy.png"') == 1 and ">2nd<" in phone
+    assert phone.count('src="/media/benchmark/podium-cup.svg"') == 1 and ">2nd<" in phone
     work = next(p for p in pods if "anymailfinder" in p)
-    assert work.count('src="/media/benchmark/trophy.png"') == 1 and ">2nd<" in work and ">3rd<" in work
+    assert work.count('src="/media/benchmark/podium-cup.svg"') == 1 and ">2nd<" in work and ">3rd<" in work
 
 
 def test_a_podium_bridges_the_steps_that_share_first(monkeypatch):
@@ -345,7 +345,8 @@ def test_a_podium_bridges_the_steps_that_share_first(monkeypatch):
     pod = route._podium("people-search")
     assert pod.count('class="step t ') == 2 and ">3rd<" in pod
     bridge = pod.split('class="bridge')[1]
-    assert "Tied for" in bridge and "1st place" in bridge and "trophy-tied.png" in bridge
+    assert "Tied for 1st place" in bridge and 'class="pixel-cup muted"' in bridge
+    assert pod.count('src="/media/benchmark/podium-cup.svg"') == 1
 
 
 async def test_home_cards_name_the_vendor_count_without_a_see_all_link():
@@ -354,19 +355,28 @@ async def test_home_cards_name_the_vendor_count_without_a_see_all_link():
     assert "200 questions · 28 vendors" in html
 
 
-async def test_pages_use_the_trophy_picture_not_the_emoji():
-    for path in ("/benchmark", "/benchmark/vendors/sixtyfour"):
+async def test_legends_use_the_same_pixel_trophies_as_the_podium():
+    for path, marker in (("/benchmark", 'class="explain"'), ("/benchmark/vendors/sixtyfour", 'class="mono legend"')):
         html = (await _get(path)).text
-        assert "\U0001F3C6" not in html and 'src="/media/benchmark/trophy.png"' in html
-        assert "\U0001F3C5" not in html and "trophy-grey" not in html
+        assert "\U0001F3C6" not in html and "\U0001F3C5" not in html
+        assert "/media/benchmark/trophy" not in html
+        legend = html.split(marker)[1].split("</span></")[0]
+        assert legend.count('src="/media/benchmark/podium-cup.svg"') == 2
+        assert 'class="pixel-cup"' in legend and 'class="pixel-cup muted"' in legend
 
 
-async def test_tied_first_carries_the_muted_gold_trophy_on_every_page():
-    tied = '<img class="tro" src="/media/benchmark/trophy-tied.png"'
-    vendor = (await _get("/benchmark/vendors/aiark")).text
-    assert re.search(r'trophy-tied\.png"[^>]*>\s*Tied 1st', vendor)
-    home = (await _get("/benchmark")).text
-    assert tied in home.split("The leaders, test by test")[1].split('class="boards"')[0]
+async def test_vendor_results_use_gold_for_first_and_muted_gold_for_ties_only():
+    for vendor in ("sixtyfour", "aiark"):
+        html = (await _get(f"/benchmark/vendors/{vendor}")).text
+        table = html.split('class="tests" data-rows>')[1].split('<p class="mono legend">')[0]
+        places = re.findall(r'<span class="pl(?: g)?">(.*?)</span>', table)
+        assert any(p.endswith("Tied 1st" if vendor == "aiark" else ">1st") for p in places)
+        for place in places:
+            if place.endswith("1st"):
+                assert 'src="/media/benchmark/podium-cup.svg"' in place
+                assert ('class="pixel-cup muted"' in place) == place.endswith("Tied 1st")
+            else:
+                assert "<img" not in place
 
 
 async def test_vendor_table_says_it_shows_the_best_result():
