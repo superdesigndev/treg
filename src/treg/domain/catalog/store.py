@@ -162,6 +162,14 @@ class Catalog:
         ids = set(endpoint_ids)
         return [*ids, *(alias for alias, endpoint_id in self.id_aliases.items() if endpoint_id in ids)]
 
+    def kinds_recorded_as(self, kind: str) -> list[str]:
+        """Every kind rows of this resource kind may be stored under: a job kind (`poll:<id>`,
+        `fetch:<id>`) names a tool, so it is also stored under that tool's former ids."""
+        verb, _, endpoint_id = kind.partition(":")
+        if verb not in ("poll", "fetch") or not endpoint_id:
+            return [kind]
+        return [f"{verb}:{each}" for each in self.recorded_as([self.id_of(endpoint_id)])]
+
     def for_capability(self, capability: str) -> list[dict]:
         return [e for e in self.endpoints if capability and (
             e["capability"] == capability or

@@ -1203,6 +1203,27 @@ async def test_platform_task_status_requires_same_org_submission(
     assert denied.json()["detail"] == unknown.json()["detail"]
 
 
+async def test_a_task_submitted_before_its_status_tool_was_renamed_is_still_its_owned_poll(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    call_id = (await _submit(clients, monkeypatch, {"id": "instant-task"})).headers["X-Treg-Call-Id"]
+    monkeypatch.setitem(catalog_store.load().id_aliases, "replicate.former-get", "replicate.predictions.get")
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        row.descriptor = {**row.descriptor, "poll": {**row.descriptor["poll"], "endpoint": "replicate.former-get"}}
+        (await db.execute(select(AsyncResourceRecord))).scalar_one().resource_kind = "poll:replicate.former-get"
+        await db.commit()
+
+    async def fake_poll(*args, **kwargs):
+        return _response(200, {"id": "instant-task", "status": "succeeded", "output": []})
+
+    monkeypatch.setattr(call_service, "relay", fake_poll)
+    polled = await clients.get("/call/replicate.predictions.get?id=instant-task")
+    assert polled.status_code == 200 and polled.headers["X-Treg-Cost-Micro"] == "0"
+    async with session_maker() as db:
+        assert (await db.get(AsyncTaskRecord, call_id)).status == "settled"
+
+
 @pytest.mark.parametrize("platform, secret, url", [
     ("replicate_platform", "replicate",
      "/call/replicate.predictions.get?id=arbitrary-own-account-id"),

@@ -257,10 +257,9 @@ iterates each row once, so search and browse show ids only.
 - **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,
   `TREG_ARCHIVE_SERVE_MAX_AGE_S`, an extension's sponsor pools): they match the tool's id as text. The
   startup check accepts a pool's alias, and the tool then is not free.
-- **Before renaming a tool that an `async` block polls or fetches from**, or that a
-  `resource_ownership` kind names: a started job stores that id in its descriptor and its
-  `AsyncResourceRecord` / `EndUserJob` kind, and the ownership checks compare it as text. They do
-  not read aliases yet.
+- **A started job keeps the ids of the tools that poll and fetch it**, in its descriptor and in its
+  `AsyncResourceRecord` / `EndUserJob` kinds (`poll:<id>`, `fetch:<id>`). The ownership checks read
+  the descriptor through `Catalog.id_of` and look kinds up with `Catalog.kinds_recorded_as`.
 - The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
   so a renamed tool's earlier calls leave its window.
 
