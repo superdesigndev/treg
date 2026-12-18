@@ -1,0 +1,323 @@
+# Callin.io documents 34 operations under /public/v1. Every one acts on the caller's own Callin.io
+# account (its agents, campaigns, contacts, knowledge base and calls), so every row is own_account.
+# Multipart uploads, the binary recording download and bulk delete/import routes are left out.
+provider: callin
+source:
+  docs: https://support.callin.io/api-reference/introduction
+  openapi: https://support.callin.io/openapi.json
+  curated: '2026-12-18'
+pricing_url: https://callin.io/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://callin.io/pricing', checked: '2026-12-18', confidence: documented}
+proposed_capabilities:
+  callin.agents.list: List your AI phone agents
+  callin.agent.detail: Get one AI phone agent's configuration
+  callin.agent.create: Create an AI phone agent from a prompt
+  callin.agent.update: Change an AI phone agent's prompt, voice or settings
+  callin.calls.list: List your agents' phone calls
+  callin.call.detail: Get one phone call's transcript, summary and outcome
+  callin.campaigns.list: List your outbound call campaigns
+  callin.campaign.create: Create an outbound call campaign for a list of contacts
+  callin.campaign.launch: Start an outbound call campaign now
+  callin.campaign.calls: List the calls of one campaign
+  callin.contacts.list: List your call contacts
+  callin.contact.create: Save a contact to call
+  callin.knowledge.add_url: Add a web page to your agents' knowledge base
+proposed_people_data:
+  callin.agents.list: false
+  callin.agent.detail: false
+  callin.agent.create: false
+  callin.agent.update: false
+  callin.calls.list: true
+  callin.call.detail: true
+  callin.campaigns.list: false
+  callin.campaign.create: true
+  callin.campaign.launch: false
+  callin.campaign.calls: true
+  callin.contacts.list: true
+  callin.contact.create: true
+  callin.knowledge.add_url: false
+endpoints:
+  - id: callin.account.identity
+    added: '2026-12-18'
+    capability: account.identity
+    platform: account
+    scope: own_account
+    kind: account
+    domain: account
+    method: GET
+    path: /public/v1/me
+    name: Check the Callin.io key
+    summary: Get the account and workspace the API key belongs to
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.agents.list
+    added: '2026-12-18'
+    capability: callin.agents.list
+    platform: callin
+    scope: own_account
+    method: GET
+    path: /public/v1/agents
+    name: List agents
+    summary: List the account's AI phone agents with name, direction and tags
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "matches the agent name", example: "reception"}
+        sortBy: {type: string, required: false, enum: [name, created_at], example: "created_at"}
+        sortDirection: {type: string, required: false, enum: [asc, desc], example: "desc"}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        pageSize: {type: integer, required: false, min: 1, max: 100, default: 30, example: 1}
+    test_request: {queryParams: {pageSize: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.agent.detail
+    added: '2026-12-18'
+    capability: callin.agent.detail
+    platform: callin
+    scope: own_account
+    method: GET
+    path: /public/v1/agents/{agentId}
+    name: Get agent
+    summary: Get one agent's prompt, greeting, language, voice and settings
+    input:
+      pathParams:
+        agentId: {type: string, required: true, note: "an id from callin.agents.list", example: "agt_123"}
+    test_request: {pathParams: {agentId: "agt_123"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no agent with this id in the account"}
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.agent.create
+    added: '2026-12-18'
+    capability: callin.agent.create
+    platform: callin
+    scope: own_account
+    method: POST
+    path: /public/v1/agents/create
+    name: Create agent
+    summary: Create an AI phone agent from a name and a prompt, inbound, outbound or both
+    input:
+      body:
+        name: {type: string, required: true, example: "Front desk"}
+        conversationConfig: {type: object, required: true, note: "agent.prompt.prompt must be non-empty; agent.greetingMessage sets the first line, agent.primaryLanguage the language (default en)", example: {agent: {prompt: {prompt: "You answer calls for a dental clinic and book appointments."}, greetingMessage: "Hello, how can I help?", primaryLanguage: "en"}}}
+        direction: {type: string, required: false, enum: [outbound, inbound, both], example: "inbound"}
+        tags: {type: array, items: {type: string}, required: false, example: ["test"]}
+        platformSettings: {type: object, required: false}
+    test_request: {body: {name: "treg test agent", conversationConfig: {agent: {prompt: {prompt: "You are a test agent. Say hello and end the call."}}}, direction: "inbound", tags: ["test"]}}
+    price: {value: '0', currency: USD, unit: call, note: "creating an agent is free; calls it takes or places are billed per minute to the Callin.io account"}
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.agent.update
+    added: '2026-12-18'
+    capability: callin.agent.update
+    platform: callin
+    scope: own_account
+    method: PATCH
+    path: /public/v1/agents/{agentId}
+    name: Update agent
+    summary: Change an agent's name, direction, tags, prompt, greeting or settings
+    input:
+      pathParams:
+        agentId: {type: string, required: true, example: "agt_123"}
+      body:
+        name: {type: string, required: false, example: "Front desk"}
+        direction: {type: string, required: false, enum: [outbound, inbound, both], example: "both"}
+        tags: {type: array, items: {type: string}, required: false, example: ["test"]}
+        conversationConfig: {type: object, required: false, note: "only the keys sent are changed"}
+        platformSettings: {type: object, required: false}
+    test_request: {pathParams: {agentId: "agt_123"}, body: {tags: ["test"]}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no agent with this id in the account"}
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.calls.list
+    added: '2026-12-18'
+    capability: callin.calls.list
+    platform: callin
+    scope: own_account
+    method: GET
+    path: /public/v1/conversations
+    name: List calls
+    summary: List the account's phone calls with agent, status, start time and duration
+    input:
+      queryParams:
+        agentId: {type: string, required: false, example: "agt_123"}
+        status: {type: string, required: false, enum: [completed, in_progress, cancelled, failed, scheduled], example: "completed"}
+        startAfterUnix: {type: number, required: false, note: "Unix seconds", example: 1765000000}
+        startBeforeUnix: {type: number, required: false, note: "Unix seconds", example: 1766000000}
+        minCallDuration: {type: number, required: false, min: 0, note: "seconds", example: 10}
+        maxCallDuration: {type: number, required: false, min: 0, note: "seconds", example: 600}
+        cursor: {type: string, required: false}
+        pageSize: {type: integer, required: false, min: 1, max: 100, example: 1}
+    test_request: {queryParams: {pageSize: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: true
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.call.detail
+    added: '2026-12-18'
+    capability: callin.call.detail
+    platform: callin
+    scope: own_account
+    method: GET
+    path: /public/v1/conversations/{conversationId}
+    name: Get call
+    summary: Get one call's transcript, summary, outcome, caller number and duration
+    input:
+      pathParams:
+        conversationId: {type: string, required: true, note: "an id from callin.calls.list", example: "conv_123"}
+    test_request: {pathParams: {conversationId: "conv_123"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no call with this id in the account"}
+    people_data: true
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.campaigns.list
+    added: '2026-12-18'
+    capability: callin.campaigns.list
+    platform: callin
+    scope: own_account
+    method: GET
+    path: /public/v1/campaigns
+    name: List campaigns
+    summary: List the account's outbound call campaigns with status and agent
+    input:
+      queryParams:
+        search: {type: string, required: false, example: "december"}
+        status: {type: string, required: false, enum: [draft, waiting, running, paused, stopped, completed, failed, delayed], example: "running"}
+        agentId: {type: string, required: false, example: "agt_123"}
+        includeDeleted: {type: boolean, required: false, example: false}
+        cursor: {type: string, required: false}
+        pageSize: {type: integer, required: false, min: 1, max: 100, example: 1}
+    test_request: {queryParams: {pageSize: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.campaign.create
+    added: '2026-12-18'
+    capability: callin.campaign.create
+    platform: callin
+    scope: own_account
+    method: POST
+    path: /public/v1/campaigns
+    name: Create campaign
+    summary: Create an outbound call campaign for an agent and a list of contacts, optionally scheduled or launched
+    note: "launch: true starts calling at once; calls are billed per minute to the Callin.io account."
+    input:
+      body:
+        name: {type: string, required: true, example: "Follow-up December"}
+        agentId: {type: string, required: true, note: "uuid of an outbound or both agent", example: "00000000-0000-0000-0000-000000000000"}
+        contacts: {type: array, items: {type: object}, required: false, note: "each item has phoneNumber (E.164), name and email", example: [{phoneNumber: "+14155550100", name: "Test"}]}
+        contactIds: {type: array, items: {type: string}, required: false, note: "uuids from callin.contacts.list"}
+        launch: {type: boolean, required: false, default: false, example: false}
+        scheduled: {type: boolean, required: false, example: false}
+        startTime: {type: string, required: false, note: "ISO 8601"}
+        endTime: {type: string, required: false, note: "ISO 8601"}
+        timezone: {type: string, required: false, example: "Europe/Madrid"}
+        followUpCall: {type: boolean, required: false}
+        followUpAttempts: {type: integer, required: false, min: 1, max: 10}
+        followUpIntervals: {type: array, items: {type: integer}, required: false}
+    test_request: {body: {name: "treg test campaign", agentId: "00000000-0000-0000-0000-000000000000", launch: false}}
+    price: {value: '0', currency: USD, unit: call, note: "creating a campaign is free; its calls are billed per minute to the Callin.io account"}
+    people_data: true
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.campaign.launch
+    added: '2026-12-18'
+    capability: callin.campaign.launch
+    platform: callin
+    scope: own_account
+    method: POST
+    path: /public/v1/campaigns/{campaignId}/launch
+    name: Launch campaign
+    summary: Start calling a campaign's contacts now
+    note: "Places real phone calls, billed per minute to the Callin.io account."
+    input:
+      pathParams:
+        campaignId: {type: string, required: true, note: "uuid", example: "00000000-0000-0000-0000-000000000000"}
+      body:
+        startIndex: {type: integer, required: false, min: 0, note: "contact to start from", example: 0}
+    test_request: {pathParams: {campaignId: "00000000-0000-0000-0000-000000000000"}}
+    price: {value: '0', currency: USD, unit: call, note: "the launch request is free; the calls are billed per minute to the Callin.io account"}
+    miss: {status: [404], means: "no campaign with this id in the account"}
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.campaign.calls
+    added: '2026-12-18'
+    capability: callin.campaign.calls
+    platform: callin
+    scope: own_account
+    method: GET
+    path: /public/v1/campaigns/{campaignId}/calls
+    name: List campaign calls
+    summary: List one campaign's calls with contact, status and outcome
+    input:
+      pathParams:
+        campaignId: {type: string, required: true, note: "uuid", example: "00000000-0000-0000-0000-000000000000"}
+      queryParams:
+        status: {type: string, required: false, example: "completed"}
+        cursor: {type: string, required: false}
+        pageSize: {type: integer, required: false, min: 1, max: 100, example: 1}
+    test_request: {pathParams: {campaignId: "00000000-0000-0000-0000-000000000000"}, queryParams: {pageSize: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no campaign with this id in the account"}
+    people_data: true
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.contacts.list
+    added: '2026-12-18'
+    capability: callin.contacts.list
+    platform: callin
+    scope: own_account
+    method: GET
+    path: /public/v1/contacts
+    name: List contacts
+    summary: List the account's saved contacts with phone number, name and email
+    input:
+      queryParams:
+        search: {type: string, required: false, example: "smith"}
+        cursor: {type: string, required: false}
+        pageSize: {type: integer, required: false, min: 1, max: 100, example: 1}
+    test_request: {queryParams: {pageSize: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: true
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.contact.create
+    added: '2026-12-18'
+    capability: callin.contact.create
+    platform: callin
+    scope: own_account
+    method: POST
+    path: /public/v1/contacts
+    name: Create contact
+    summary: Save a contact with phone number, name and email for campaigns
+    input:
+      body:
+        phoneNumber: {type: string, required: false, note: "E.164", example: "+14155550100"}
+        name: {type: string, required: false, example: "Test contact"}
+        email: {type: string, required: false, example: "hello@callin.io"}
+    test_request: {body: {phoneNumber: "+14155550100", name: "treg test contact", email: "hello@callin.io"}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: true
+    docs_url: https://support.callin.io/api-reference/introduction
+
+  - id: callin.knowledge.add_url
+    added: '2026-12-18'
+    capability: callin.knowledge.add_url
+    platform: callin
+    scope: own_account
+    method: POST
+    path: /public/v1/knowledge-base/documents/url
+    name: Add knowledge from a URL
+    summary: Add a public web page as a knowledge document agents can use during calls
+    input:
+      body:
+        url: {type: string, required: true, example: "https://callin.io/pricing"}
+        name: {type: string, required: true, example: "Pricing page"}
+    test_request: {body: {url: "https://callin.io/pricing", name: "treg test document"}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://support.callin.io/api-reference/introduction

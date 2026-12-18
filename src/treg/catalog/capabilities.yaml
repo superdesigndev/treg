@@ -115,6 +115,7 @@ platforms:
 
   # --- Community -------------------------------------------------------------------------------
   slack: {label: "Slack", category: "Community", featured: 1, summary: "Read channels and post messages in your own Slack workspace via your bot token."}
+  callin: {label: "Callin.io AI phone agents", category: "Community", summary: "Your own Callin.io voice agents, outbound call campaigns, contacts and call transcripts."}
   telegram: {label: "Telegram", category: "Community", featured: 2, summary: "Channel and chat data from Telegram."}
 
   # --- Advertising: own-account ad platforms ---------------------------------------------------
