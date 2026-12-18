@@ -378,6 +378,8 @@ def test_calling_code(number, code):
     ("abc:v2", ("abc", "v2", None)),
     ("abc:v2:r0", ("abc:v2", "r0", 0)),
     ("abc:u", ("abc", "u", None)),
+    ("abc:n", ("abc", "n", None)),
+    ("abc:n:r1", ("abc:n", "r1", 1)),
     ("abc:r0:p3", ("abc:r0", "p3", None)),
     ("abc:s2", ("abc", "s2", None)),
     ("abc:s2.0", ("abc", "s2.0", None)),
