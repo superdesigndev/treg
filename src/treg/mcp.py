@@ -3939,8 +3939,12 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         refused("invalid_url", team_slug=slug)
         raise
     deadline_arm = "off"
+    # The experiment covers calls that run the default order, however they name it: no variant,
+    # `:flash`, or `X-Treg-Route: flash`.
+    route_sent = {str(v).strip().lower() for k, v in (headers or {}).items() if k.lower() == call_variant.ROUTE_HEADER}
+    runs_default = asked_variant in (None, call_variant.DEFAULT_ROUTE) and route_sent <= {"", call_variant.DEFAULT_ROUTE}
     if (surface is _TEAM_SURFACE and ep is not None and ep["id"] == _EMAIL_DEADLINE_ENDPOINT
-            and asked_variant is None):
+            and runs_default):
         deadline_arm = _email_deadline_arm(token)
     budget_s = get_settings().mcp_email_deadline_s if deadline_arm == "treatment" else None
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request(method, url, **kw),
