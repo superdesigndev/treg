@@ -237,6 +237,103 @@ endpoints:
     terminal_example_response: examples/reapi.image-gen.gpt-image-2-5.terminal.json
     docs_url: https://reapi.ai/docs/gpt-image-2-5
 
+  - id: reapi.image-gen.gpt-image-2-6
+    capability: image-gen.gpt-image-2-6.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images/generations
+    name: "OpenAI: GPT Image 2.6 (Flare / Sunburst)"
+    summary: "Generate or edit images with GPT Image 2.6. Flare is the fast default; Sunburst is the detailed editor. Adds animated GIF and SVG output, markup-guided edits, and a complexity setting. The -official models are OpenAI's own metered channel; the flat-rate channel prices one price per image, and the -adobe models price per image by quality tier."
+    async:
+      id_from: id
+      poll:
+        endpoint: reapi.tasks.get
+        param: {in: pathParams, name: id}
+      status:
+        path: status
+        success: [completed]
+        failure: [failed]
+        progress: [processing]
+      result:
+        path: output.image_urls
+        ttl_note: "7d"
+      interval: 5
+    input:
+      body:
+        model: {type: string, required: true, enum: [gpt-image-2.6-flare-official, gpt-image-2.6-sunburst-official, gpt-image-2.6-flare, gpt-image-2.6-sunburst, gpt-image-2.6-flare-adobe, gpt-image-2.6-sunburst-adobe], example: gpt-image-2.6-flare-official}
+        prompt: {type: string, required: true, example: "A clean editorial illustration of a paper airplane.", note: "Up to 32,000 characters."}
+        size: {type: string, required: false, default: auto, example: 1024x1024, note: "auto, a listed size, or a custom WIDTHxHEIGHT within reAPI limits: edges divisible by 16, max edge 3840, ratio 1:3 to 3:1. For gif, both edges must be divisible by 16 and the frame sheet must fit within 3840 pixels per edge."}
+        quality: {type: string, required: false, default: auto, enum: [auto, low, medium, high, xhigh, max], example: low, note: "Quality is the biggest cost lever on the official channel."}
+        complexity: {type: string, required: false, default: high, enum: [low, medium, high], example: high, note: "How much the model plans before rendering. Low suits quick, focused edits; higher levels help dense text and busy layouts but can add latency. No separate fee."}
+        background: {type: string, required: false, default: auto, enum: [auto, opaque, transparent], note: "Transparent needs output_format png, gif or svg."}
+        output_format: {type: string, required: false, default: png, enum: [png, jpeg, gif, svg], example: png, note: "gif and svg are generation-only (no image_urls, mask_url or markup_url)."}
+        output_compression: {type: integer, required: false, min: 0, max: 100, example: 100, note: "Applied to jpeg only and ignored for other formats."}
+        frame_count: {type: integer, required: false, min: 2, max: 16, example: 9, note: "gif only."}
+        frame_duration_ms: {type: integer, required: false, min: 20, example: 200, note: "gif only. At least 20 ms per frame."}
+        n: {type: integer, required: false, default: 1, min: 1, max: 10, example: 1, note: "Must be 1 for svg."}
+        moderation: {type: string, required: false, default: auto, enum: [auto, low], example: auto}
+        image_urls: {type: array, items: {type: string}, required: false, note: "Up to 16 public image URLs to edit or reference. Each URL must answer a plain GET with the raw image bytes and an image/* content-type (signed cloud-storage or CDN links work; file-page hosts such as tmpfiles.org return HTML, and the task then fails unbilled with the vendor's generic upstream error). `treg host <file>` prints a URL that satisfies this."}
+        mask_url: {type: string, required: false, note: "Masked inpainting; needs image_urls and cannot be combined with markup_url."}
+        markup_url: {type: string, required: false, note: "Public PNG URL with your marks on a transparent layer; needs image_urls and cannot be combined with mask_url."}
+      bodyType: json
+    test_request:
+      body: {model: gpt-image-2.6-flare-official, prompt: "A clean editorial illustration of a paper airplane.", size: 1024x1024, quality: low, n: 1}
+    cost:
+      type: per_success
+      # Hold cells. Standard ids bill a flat price per image at every size, quality and format
+      # ($0.01). Adobe ids bill per image by quality tier ($0.015 low/medium, $0.035 high and up).
+      # Official ids bill on OpenAI's token rates at the 2.5 output rate ($22.50 per 1M): the rows
+      # with a size are the 1024x1024 hold per quality, rounded up to whole credits, and a row
+      # without a size holds n images at the largest frame (3840x2160).
+      table:
+        - {when: {body.model: gpt-image-2.6-flare, body.quality: low}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare, body.quality: medium}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare, body.quality: high}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare, body.quality: xhigh}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare, body.quality: max}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst, body.quality: low}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst, body.quality: medium}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst, body.quality: high}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst, body.quality: xhigh}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst, body.quality: max}, value: 0.01, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-adobe, body.quality: low}, value: 0.015, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-adobe, body.quality: medium}, value: 0.015, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-adobe, body.quality: auto}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-adobe, body.quality: high}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-adobe, body.quality: xhigh}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-adobe, body.quality: max}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-adobe, body.quality: low}, value: 0.015, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-adobe, body.quality: medium}, value: 0.015, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-adobe, body.quality: auto}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-adobe, body.quality: high}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-adobe, body.quality: xhigh}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-adobe, body.quality: max}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-official, body.quality: low, body.size: 1024x1024}, value: 0.021, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-official, body.quality: low}, value: 0.15, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-official, body.quality: medium, body.size: 1024x1024}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-official, body.quality: medium}, value: 0.26, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-official, body.quality: high, body.size: 1024x1024}, value: 0.042, times: body.n}
+        - {when: {body.model: gpt-image-2.6-flare-official, body.quality: high}, value: 0.32, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-official, body.quality: low, body.size: 1024x1024}, value: 0.021, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-official, body.quality: low}, value: 0.15, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-official, body.quality: medium, body.size: 1024x1024}, value: 0.035, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-official, body.quality: medium}, value: 0.26, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-official, body.quality: high, body.size: 1024x1024}, value: 0.042, times: body.n}
+        - {when: {body.model: gpt-image-2.6-sunburst-official, body.quality: high}, value: 0.32, times: body.n}
+      fallback: {value: 3.21, note: "Ten high-quality images at the largest frame on the official channel ($3.20), rounded up a cent to clear float comparison. The table is only the hold: a call with image_urls, a long prompt or SVG output can settle above it, and the caller pays the difference."}
+      currency: USD
+      settle: usage
+      usage: {path: usage.credits, unit: credit}
+      source: docs
+      source_url: https://reapi.ai/docs/gpt-image-2-6
+      checked: 2026-12-18
+      confidence: documented
+      note: "Every task settles at the credits reAPI reports on the completed task (usage.credits); failed tasks are refunded in full. Standard ids bill one flat price per image, Adobe ids by quality tier, and official ids by token (SVG output adds the SVG author's tokens)."
+    added: '2026-12-18'
+    docs_url: https://reapi.ai/docs/gpt-image-2-6
+
   - id: reapi.image-gen.gpt-image-2
     capability: image-gen.gpt-image-2.generate
     platform: image-gen
