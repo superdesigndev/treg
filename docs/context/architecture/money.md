@@ -1307,9 +1307,11 @@ is a rollback floor: dropping it would reopen a gift to every alias of an alread
 A promo link `/?promo=<code>` (`application/promo_campaigns.py`, `PromoCampaign`) changes what the
 signup claim above pays; it never changes who may claim. The landing page parks the code in the
 `treg_promo` cookie (30 days, last link wins) and, for a signed-out visitor while the campaign still
-has a spot, shows a bar offering the amount to new accounts. Every team-creation door passes the
-cookie to `signup.create_org` and then drops it, so a later account on that browser needs the link
-again. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
+has a spot, shows a bar offering the amount to new accounts and a badge under the sign-in dialog's
+subtitle. A plain `/` visit with the cookie still parked shows the same offer without renewing the
+cookie. Every team-creation door passes the cookie to `signup.create_org` and then drops it, so a
+later account on that browser needs the link again. `create_org` reports a campaign grant as
+`campaign_credit_micro` in its reply, which the first-run welcome shows. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
 take_campaign_spot` runs one conditional UPDATE that adds 1 to `claimed` while the campaign is
 `active`, `claimed < cap` and `ends_at` has not passed, returning the amount. A spot pays that amount
 as one block of kind `campaign` carrying `campaign_id`, in place of `promo_grant_micro`, with

@@ -11,6 +11,7 @@ export default { components: { BrandMark, TregAgentPicker, TregSetupInstructions
         <div style="padding:26px 26px 22px">
           <template v-if="welcome.step===1">
             <div class="brand" style="color:var(--accent);font-size:15px;letter-spacing:.5px;margin-bottom:12px"><BrandMark/>treg</div>
+            <div v-if="welcome.campaignMicro" class="welcome-campaign">{{money(welcome.campaignMicro)}} free credit from your link was added to your team.</div>
             <h2 style="margin:0 0 8px;font-size:20px">Which agent are you using?</h2>
             <p class="sub" style="margin:0 0 18px">Choose your agent for the best setup instructions.</p>
             <treg-agent-picker v-model="welcome.agent" :icon="agentIcon"></treg-agent-picker>

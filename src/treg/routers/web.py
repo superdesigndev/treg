@@ -39,7 +39,7 @@ from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platfor
 from ..domain.identity.access import user_from_session
 from ..domain.identity.promotions import campaign_code
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
-from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral
+from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral, _take_promo
 
 
 def _dashboard_index() -> Path:
@@ -3361,12 +3361,17 @@ def _usd_label(micro: int) -> str:
 
 
 def _promo_banner(html: str, amount_micro: int) -> str:
-    """A bar pinned to the bottom of the viewport saying what a promo link gives. Both landing arms pin
-    their navigation to the top, so the bottom keeps it clear; its z-index sits above the page and
-    below the sign-in dialogs (100 and 120). Both arms define `openSignin`."""
+    """A bar pinned to the bottom of the viewport saying what a promo link gives, and the same offer in
+    the sign-in dialog's subtitle. Both landing arms pin their navigation to the top, so the bottom
+    keeps it clear; its z-index sits above the page and below the sign-in dialogs (100 and 120). It
+    overlays the footer's last strip, which holds no links. Both arms define `openSignin`."""
     label = _usd_label(amount_micro)
-    bar = ('<style>body{padding-bottom:72px}</style>'
-           '<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
+    badge = ('<span style="display:inline-block;margin-top:8px;padding:3px 10px;border:1px solid #a7dcb8;'
+             'border-radius:6px;background:#effaf2;color:#15803d;'
+             f'font:600 12.5px/1.4 system-ui,-apple-system,sans-serif">{label} free from your link</span>')
+    html = html.replace("<p>first sign-in creates your account</p>",
+                        f"<p>first sign-in creates your account<br>{badge}</p>", 1)
+    bar = ('<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
            'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
            'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
            'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
@@ -3428,7 +3433,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
     # appends utm_* to the ref, and Dub's partner redirect appends `via` (the partner's link key)
     # and `dub_id` (the click), plus any ad-click ids the original link carried.
-    ref_only = all(k in _SHARE_LINK_PARAMS or k.startswith("utm_") for k in request.query_params.keys())
+    ref_only = all(k in _SHARE_LINK_PARAMS or k == "home" or k.startswith("utm_")
+                   for k in request.query_params.keys())
     sso_error = request.query_params.get("sso_error", "")
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
@@ -3451,7 +3457,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:
             html = re.sub(r"<!--signed-out-->.*?<!--/signed-out-->", "", html, flags=re.S)
-        elif promo and (offer := await promo_campaigns.landing_offer(db, promo)) is not None:
+        elif ((shown := promo or _take_promo(request))
+              and (offer := await promo_campaigns.landing_offer(db, shown)) is not None):
             html = _promo_banner(html, offer)
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():

@@ -170,7 +170,7 @@ async def grant_signup_promo_on_proof(user_id: int) -> None:
 
 
 async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conversion: bool = True,
-                              promo_code: str = "") -> None:
+                              promo_code: str = "") -> int:
     """Queue team attribution and grant at most once to its verified creator.
 
     The user claim, money block, balance and ledger entry share one transaction. A
@@ -181,12 +181,14 @@ async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conve
     `promo_code` (the `/?promo=` link) changes only what the claim pays: a spot of a live campaign
     pays the campaign's amount as `campaign` credit in place of the gift; with no spot to take, the
     gift is paid as usual. The spot is taken in the same transaction, after the claim succeeded, so
-    a refused or failed claim never uses one.
+    a refused or failed claim never uses one. Returns the campaign amount paid, else 0, so the
+    first-run welcome can say what the link gave.
     """
     if org is None or org.id is None or org.demo:
-        return
+        return 0
     org_id = org.id
     amount = get_settings().promo_grant_micro
+    campaign_micro = 0
     try:
         pays = amount > 0 or (bool(promo_code) and await open_campaign(db, promo_code) is not None)
         claimed = pays and await _policy_grants(db, org_id, user_id) and await claim_signup_promo(db, user_id)
@@ -201,13 +203,16 @@ async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conve
                 await ledger.grant(db, org_id, amount_micro=spot.amount_micro, kind="campaign", once=False,
                                    campaign_id=spot.id,
                                    meta={"source": "campaign", "user_id": user_id, "campaign_id": spot.id})
+                campaign_micro = spot.amount_micro
             elif amount > 0:
                 await ledger.grant(db, org_id, amount_micro=amount, once=False,
                                    meta={"source": "signup", "user_id": user_id})
         await db.commit()
+        return campaign_micro
     except Exception as exc:  # noqa: BLE001 - team creation already committed
         await db.rollback()
         logging.getLogger("treg").warning("promo grant failed for org %s: %s", org_id, exc)
+        return 0
 
 
 async def _policy_grants(db: AsyncSession, org_id: int, user_id: int) -> bool:
@@ -466,7 +471,8 @@ async def create_org(
             "role": "owner",
             "token": token,
         }
-        await _grant_signup_promo(db, org, user_id=user.id, promo_code=promo_cookie)
+        if campaign_micro := await _grant_signup_promo(db, org, user_id=user.id, promo_code=promo_cookie):
+            response["campaign_credit_micro"] = campaign_micro
         if not affiliate:
             await _redeem_referral(db, referral_cookie, user, org)
         return response
