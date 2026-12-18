@@ -37,10 +37,12 @@ Rollback floor: a hard floor (`contract = True`). Once this revision has run, a 
 not know it cannot be deployed again: its pre-deploy upgrade stops with `SchemaNewerThanBuild`.
 Instances of the older build that still serve keep working, as above. The downgrade numbers every
 row new code wrote from the sequence, restores the `id` primary key and `uq_archive_key_org`, and
-builds both indexes while it holds ACCESS EXCLUSIVE on `archivekeyorg`. On a large table every
-mark waits for minutes, and the index builds can run past the 120 s statement timeout env.py sets,
-so the downgrade fails after holding the lock that long. Recovery after this deploy is a new
-deploy forward, not the downgrade; deploy this revision in a release of its own.
+builds their two indexes and 0120's unique index (the upgrade turned that one into the primary
+key, and the next upgrade refuses to run without it) while it holds ACCESS EXCLUSIVE on
+`archivekeyorg`. On a large table every mark waits for minutes, and the index builds can run past
+the 120 s statement timeout env.py sets, so the downgrade fails after holding the lock that long.
+Recovery after this deploy is a new deploy forward, not the downgrade; deploy this revision in a
+release of its own.
 """
 from collections.abc import Sequence
 
@@ -135,3 +137,4 @@ def downgrade() -> None:
         "ALTER COLUMN id SET NOT NULL, "
         "ADD CONSTRAINT archivekeyorg_pkey PRIMARY KEY (id), "
         "ADD CONSTRAINT uq_archive_key_org UNIQUE (org_id, key_hash)")
+    op.execute(f"CREATE UNIQUE INDEX {_INDEX} ON archivekeyorg (org_id, key_hash)")
