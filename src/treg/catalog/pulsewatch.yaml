@@ -1,0 +1,95 @@
+# PulseWatch (pulsewatch.us): is a SaaS or cloud vendor down right now? Current status and recent incidents for 1,700+ vendors, read live from PulseWatch. A status is PulseWatch's own conclusion, not the vendor's; every answer carries data_source, checked_at and freshness.
+# Prices below are the x402 list prices published in https://api.pulsewatch.us/openapi.json (x-payment-info);
+# the partner-key price is an open question in the pull request. Invalid input answers 400 and an
+# unknown target answers 404; neither is charged (documented in https://api.pulsewatch.us/llms.txt).
+provider: pulsewatch
+source:
+  docs: https://api.pulsewatch.us/llms.txt
+  openapi: https://api.pulsewatch.us/openapi.json
+  curated: 2026-12-12
+pricing_url: https://api.pulsewatch.us/llms.txt
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.pulsewatch.us/openapi.json', checked: '2026-12-12', confidence: documented}
+proposed_capabilities:
+  companies.outage.status: "Check whether a SaaS or cloud vendor is having an outage right now"
+  companies.outage.incidents: "List a SaaS or cloud vendor's recent outage incidents"
+proposed_people_data:
+  companies.outage.status: false
+  companies.outage.incidents: false
+endpoints:
+  - id: pulsewatch.companies.outage.status
+    added: '2026-12-12'
+    capability: companies.outage.status
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/status
+    name: "Check if a vendor is down"
+    summary: "Check one SaaS or cloud vendor for a current outage and return its status, active-incident summary, last-checked time and source URL"
+    note: "unknown means PulseWatch lacks current evidence, not that the vendor is up. A vendor PulseWatch does not track answers 404 and is not charged."
+    input:
+      queryParams:
+        vendor: {type: string, required: true, minLength: 2, maxLength: 100, note: "a vendor name, slug or domain", example: "stripe.com"}
+    test_request:
+      queryParams: {vendor: "stripe.com"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.pulsewatch.us/llms.txt
+
+  - id: pulsewatch.companies.outage.status.bulk
+    added: '2026-12-12'
+    capability: companies.outage.status
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/status/batch
+    name: "Check up to 25 vendors for outages"
+    summary: "Check up to 25 SaaS or cloud vendors in one call and return one status row per vendor plus the ones that are not operational"
+    note: "Vendors PulseWatch does not track come back in the not_tracked count; the batch price is the same either way."
+    input:
+      queryParams:
+        vendors: {type: string, required: true, minLength: 2, maxLength: 2600, note: "comma-separated vendor names, slugs or domains, at most 25", example: "stripe.com,github,slack"}
+    test_request:
+      queryParams: {vendors: "stripe.com,github"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "one price for up to 25 vendors"}
+    people_data: false
+    docs_url: https://api.pulsewatch.us/llms.txt
+
+  - id: pulsewatch.companies.outage.incidents
+    added: '2026-12-12'
+    capability: companies.outage.incidents
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/incidents
+    name: "List a vendor's recent incidents"
+    summary: "List up to 10 of the newest outage incidents for one SaaS or cloud vendor with title, status, severity, start and resolve times"
+    note: "A vendor PulseWatch does not track answers 404 and is not charged."
+    input:
+      queryParams:
+        vendor: {type: string, required: true, minLength: 2, maxLength: 100, note: "a vendor name, slug or domain", example: "stripe"}
+    test_request:
+      queryParams: {vendor: "stripe"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    people_data: false
+    docs_url: https://api.pulsewatch.us/llms.txt
+
+  - id: pulsewatch.account.identity
+    added: '2026-12-12'
+    kind: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/auth/check
+    name: "Check that an API key is valid"
+    summary: "Check that the API key is accepted and return the key's status (free)"
+    input:
+      note: "no parameters: the key rides in the X-API-Key header"
+    test_request: {queryParams: {}}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free; this is the registry's key check and health probe
+    docs_url: https://api.pulsewatch.us/llms.txt
