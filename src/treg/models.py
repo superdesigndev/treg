@@ -310,6 +310,9 @@ class User(SQLModel, table=True):
     avatar_key: str | None = Field(default=None)
     # When this person turned lifecycle email off (`application.lifecycle_email`). Appended last.
     lifecycle_email_off_at: NaiveUTC | None = Field(default=None)
+    # The tool that started this person's signup when it named itself (`treg login --github --source
+    # <slug>`), set once when the user is created; empty otherwise. Sponsor pools can be limited to it.
+    signup_source: str = Field(default="", sa_column=Column(String, nullable=False, server_default=""))
 
 
 class PeopleSuppression(SQLModel, table=True):

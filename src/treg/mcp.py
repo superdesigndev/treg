@@ -2271,19 +2271,22 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
                      shown: price_arms.Prices = price_arms.CONTROL) -> int:
     """`daily_free` on each row the team may try at no cost (`daily_free.pools_of`), a routed one
     included, with its numbers where the access lookup brought them. Own keys keep priority in
-    templates. When the lookup answered (`looked_up`), its offers decide, so a row the team's
-    capability pins refuse is not marked; otherwise every such row is. Returns how many rows it gave
-    the sponsored call as their template."""
+    templates. When the lookup answered (`looked_up`), its offers decide, so a row the team's source
+    or capability pins rule out is not marked; otherwise every row any caller may try is. Returns how
+    many rows it gave the sponsored call as their template."""
     cat = catalog_store.load()
     marked, available, sponsored_templates = False, False, 0
     for row in out.get("results") or ():
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
         if ep is None:
             continue
-        pools = daily_free.pools_of(ep)
-        if not pools or (looked_up and row["endpoint_id"] not in offered.rows):
+        if looked_up:
+            offer = offered.rows.get(row["endpoint_id"])
+        else:
+            pools = daily_free.pools_of(ep)
+            offer = daily_free.terms(pools, route=daily_free.route_of(ep)) if pools else None
+        if offer is None:
             continue
-        offer = offered.rows.get(row["endpoint_id"]) or daily_free.terms(pools)
         row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(ep["id"], _list_price(cat, ep)))
         marked = True
         if daily_free.used_up(offer):

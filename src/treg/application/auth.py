@@ -714,7 +714,7 @@ async def _provision_social_user(
         try:
             user = await signup.find_or_create_user(
                 db, email, door=door, created=created, verified=True, proven=proven,
-                promo_eligible=promo_eligible,
+                promo_eligible=promo_eligible, signup_source=source,
             )  # first login creates only the user
         except signup.MachineIdentityError as exc:
             raise SocialLoginError("machine_identity") from exc

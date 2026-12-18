@@ -803,12 +803,15 @@ def check_sponsored_endpoints() -> None:
     from the files shipped with treg once per process, so the set cannot go stale before a restart.
     One whose provider has no platform key here is a deployment fact, not a wrong list: it is logged
     once at error level and closed in the pools for the life of the process, and treg starts."""
-    if endpoints := {e for pool in policy.registry.sponsor_pools for e in pool.endpoints}:
+    pools = policy.registry.sponsor_pools
+    listed = {e for pool in pools for e in pool.endpoints}
+    routes = {route: children for pool in pools for route, children in pool.routes.items()}
+    if endpoints := listed | {e for children in routes.values() for e in children}:
         from .application.call import sponsored as sponsored_call
         from .domain.catalog import sponsored
         from .domain.catalog import store as catalog_store
         cat = catalog_store.load()
-        sponsored.check_sponsored_endpoints(endpoints, cat, sponsored_call.unservable)
+        sponsored.check_sponsored_endpoints(listed, cat, sponsored_call.unservable, routes)
         if closed := sponsored_call.without_platform_key(endpoints, cat):
             logging.getLogger("treg").error(
                 "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
