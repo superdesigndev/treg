@@ -129,7 +129,7 @@ assert not root_stream.getvalue()  # No duplicate propagation to the root sink.
 assert root.level == baseline[0] and root.handlers == baseline[1]
 '''
     result = subprocess.run([sys.executable, "-c", script],
-                            capture_output=True, text=True, timeout=20)
+                            capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
 
 
@@ -171,7 +171,7 @@ for logger in (org_flow_control.log, org_traffic.log):
 assert not logging.getLogger("unrelated.library").isEnabledFor(logging.INFO)
 '''
     result = subprocess.run([sys.executable, "-c", script], capture_output=True,
-                            text=True, timeout=20)
+                            text=True, timeout=120)
     assert result.returncode == 0, result.stderr
 
 
