@@ -1072,9 +1072,13 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
+    routed_cap = ep["capability"] if ep.get("kind") == "routed" and ep.get("capability") else None
+    # What a call with no suffix runs, where the default variant's rules order some of its calls.
+    if routed_cap and (default := route_rules_app.default_text(routed_cap)):
+        view["route_default"] = {"variant": call_variant.DEFAULT_ROUTE, "note": default[0]}
+        hints.append(call_variant.default_hint(endpoint_id, *default))
     # The route variants other than the default, where the published rules make them differ from it.
-    offered = (route_rules_app.offered(ep["capability"])
-               if ep.get("kind") == "routed" and ep.get("capability") else ())
+    offered = route_rules_app.offered(routed_cap) if routed_cap else ()
     if offered:
         texts = {v: route_rules_app.offer_text(ep["capability"], v) for v in offered}
         view["route_variants"] = {v: {"call_template": catalog_store.call_template(ep, v),

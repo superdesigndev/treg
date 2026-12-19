@@ -807,6 +807,7 @@ class RouteOptions:
     ad_hashes: bool = False  # add the hit's email as ad-platform hashes (`X-Treg-Route-Ad-Hashes`)
     free_only: bool = False  # only children priced at $0, and nothing charged (`X-Treg-Route: free`, `:free`)
     route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:pro`, `:flash`)
+    route_default: bool = False  # `route` is `call_variant.DEFAULT_ROUTE` because the call named none
     verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
 
     @classmethod
@@ -1339,6 +1340,8 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     route_rule: dict[str, str] = {}
     if options.route:
         route_rule["route_variant"] = options.route
+        if options.route_default:
+            route_rule["route_variant_default"] = "true"
         if fallback or decision is None or options.prefer:
             route_rule["route_variant_fallback"] = "header" if options.prefer else "default"
     if decision is not None:
@@ -1823,16 +1826,28 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
 
 
 def _variant_header(plan) -> dict[str, str]:
-    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or the default order's name
-    (`call_variant.DEFAULT_ROUTE`) when no variant was asked, none of its rules matched, or
+    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or the base rules' name
+    (`call_variant.BASE_ROUTE`) when no variant ran (a free call), none of its rules matched, or
     `X-Treg-Route-Prefer` replaced it."""
     rule = plan.route_rule or {}
     asked = rule.get("route_variant")
-    ran = asked if asked and not rule.get("route_variant_fallback") else call_variant.DEFAULT_ROUTE
+    ran = asked if asked and not rule.get("route_variant_fallback") else call_variant.BASE_ROUTE
     return {"X-Treg-Route-Variant": ran}
 
 
 RuleDecision = tuple  # (route_rules Decision | None, fell back to the default rules, segment meta)
+
+
+def _default_route(options: RouteOptions, *, sponsored: bool, child: bool = False) -> None:
+    """A paid call that names no route variant runs `call_variant.DEFAULT_ROUTE`. A free call (`:free`
+    on the sponsored service, `X-Treg-Route: free`) keeps the base rules: its rules' check could not
+    run there (`route_sponsored_unsupported`), and nobody pays for more providers. So does a routed
+    call's own follow-up (`child`: `X-Treg-Route-Upgrade`, a check, a name lookup): the call it
+    serves decides what is checked, and a rule's check here would bill the same value twice. A
+    default that is the base rules sets nothing, as before there was one."""
+    if (options.route is None and not options.free_only and not sponsored and not child
+            and call_variant.DEFAULT_ROUTE != call_variant.BASE_ROUTE):
+        options.route, options.route_default = call_variant.DEFAULT_ROUTE, True
 
 
 def resolve_rules(contract, identity_given: dict, options: RouteOptions) -> RuleDecision:
@@ -1851,7 +1866,11 @@ def resolve_rules(contract, identity_given: dict, options: RouteOptions) -> Rule
 
 def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
     """The check the route variant's rule for this call asks for, as `X-Treg-Route-Verify` would set
-    it. Only a variant's own rule adds one, never the default rules it fell back to."""
+    it. Only a variant's own rule adds one, never the default rules it fell back to. A call that
+    named no variant and chose its providers (`X-Treg-Route-Prefer`) runs no variant order, so it
+    gets no check either: it would bill one the caller never asked for."""
+    if options.route_default and options.prefer:
+        return
     rule = decision[0].rule if decision[0] and not decision[1] else None
     verify = rule.verify if rule else None
     if verify:
@@ -1895,6 +1914,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
+    _default_route(options, sponsored=parent.input.sponsored is not None, child=parent.input.routed_child)
     rule_decision = resolve_rules(contract, given, options) if contract else None
     if options.route and rule_decision and not options.verify_sent and options.waterfall:
         _variant_verify(rule_decision, options)

@@ -1109,7 +1109,7 @@ class TeamCallOut(CallOut, total=False):
     call_template: str | None
     reserved_usd: float | None
     async_task: dict[str, Any] | None
-    route_variant: str | None       # the order that ran: `pro`, or `flash` (the default order)
+    route_variant: str | None       # the order that ran: `pro` (the default), or `flash` (the rules without a variant)
     projection: dict[str, Any] | None
 
 
@@ -3325,6 +3325,8 @@ async def _catalog_get_impl(
             hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
         if raw_ep is not None and raw_ep.get("kind") == "routed" and raw_ep.get("capability"):
             cap = raw_ep["capability"]
+            if default := route_rules_app.default_text(cap):
+                hints.append(call_variant.default_hint(raw_ep["id"], *default, mcp=True))
             hints.extend(call_variant.route_hint(raw_ep["id"], v, *route_rules_app.offer_text(cap, v), mcp=True)
                          for v in route_rules_app.offered(cap))
         siblings = out.get("siblings") or []
@@ -3821,8 +3823,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         refused("invalid_url", team_slug=slug)
         raise
     deadline_arm = "off"
-    # The experiment covers calls that run the default order, however they name it: no variant,
-    # `:flash`, or `X-Treg-Route: flash`.
+    # The experiment covers calls that run the default order (`call_variant.DEFAULT_ROUTE`), however
+    # they name it: no variant, the default's suffix, or its `X-Treg-Route`.
     route_sent = {str(v).strip().lower() for k, v in (headers or {}).items() if k.lower() == call_variant.ROUTE_HEADER}
     runs_default = asked_variant in (None, call_variant.DEFAULT_ROUTE) and route_sent <= {"", call_variant.DEFAULT_ROUTE}
     if (ep is not None and ep["id"] == _EMAIL_DEADLINE_ENDPOINT
@@ -4078,7 +4080,7 @@ def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply) -> dict[str, Any]:
     if r.headers.get("X-Treg-Idempotent-Replay") == "true":
         out["replayed"] = True
     if (route_variant := r.headers.get("X-Treg-Route-Variant")):
-        # `:pro` is off `endpoint_id` by now; this says which order ran (`flash`: the default order).
+        # The suffix is off `endpoint_id` by now; this says which order ran (`pro`, the default, or `flash`).
         out["route_variant"] = route_variant
     if r.status_code >= 400:
         empty = r.headers.get("X-Treg-Result-State") == "empty"
