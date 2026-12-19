@@ -104,17 +104,17 @@ endpoints:
     example_response: examples/cloro.ai-search.chatgpt.scrape.json
     cost:
       type: per_success
-      value: 7
+      value: 5
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-05'
+      checked: '2026-12-18'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "7 = 5 base + the 2-credit sync surcharge every /v1/monitor/* call carries. markdown, html, rawResponse, searchQueries and ads are free. include.shopping adds 0.5 for each product whose offers load, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
+      note: "5 base. markdown, html, rawResponse, searchQueries and ads are free. include.shopping adds 0.5 for each product whose offers load, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.shopping
@@ -159,17 +159,17 @@ endpoints:
     example_response: examples/cloro.ai-search.chatgpt.shopping.json
     cost:
       type: per_success
-      value: 9
+      value: 7
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-12-11'
+      checked: '2026-12-18'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "9 = 5 base + the 2-credit sync surcharge + 0.5 for each of 4 products whose offers load. cloro sets no maximum on the number of products, so 9 is an estimate, not a bound: X-Credits-Charged bills every product that loads, and a call can settle above its hold. An answer with none costs 7. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
+      note: "7 = 5 base + 0.5 for each of 4 products whose offers load. cloro sets no maximum on the number of products, so 7 is an estimate, not a bound: X-Credits-Charged bills every product that loads, and a call can settle above its hold. An answer with none costs 5. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.scrape.task
@@ -182,7 +182,7 @@ endpoints:
     path: /v1/async/task
     body_allowlist: true
     name: "Queue a ChatGPT answer scrape, read it when ready"
-    summary: "Queues the same live ChatGPT scrape as cloro.ai-search.chatgpt.scrape and returns a task id at once, so a long answer never hits a request timeout. Poll cloro.ai-search.task.status (or use treg call --await) for the answer text, sources, citation pills and entities, plus shopping cards and ads when payload.include asks for them. Costs 2 credits less than the synchronous call."
+    summary: "Queues the same live ChatGPT scrape as cloro.ai-search.chatgpt.scrape and returns a task id at once, so a long answer never hits a request timeout. Poll cloro.ai-search.task.status (or use treg call --await) for the answer text, sources, citation pills and entities, plus shopping cards and ads when payload.include asks for them. Costs the same as the synchronous call."
     input:
       body:
         taskType: {type: string, required: true, enum: [CHATGPT], example: CHATGPT}
@@ -283,17 +283,17 @@ endpoints:
     example_response: examples/cloro.ai-search.copilot.scrape.json
     cost:
       type: per_call
-      value: 7
+      value: 5
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-05'
+      checked: '2026-12-18'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "5 base + the 2-credit sync surcharge. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
+      note: "5 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-copilot
 
   - id: cloro.ai-search.perplexity.answer
@@ -328,17 +328,17 @@ endpoints:
     example_response: examples/cloro.ai-search.perplexity.answer.json
     cost:
       type: per_call
-      value: 6
+      value: 4
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-05'
+      checked: '2026-12-18'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "4 base + the 2-credit sync surcharge. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
+      note: "4 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-perplexity
 
   - id: cloro.ai-search.gemini.scrape
@@ -371,17 +371,17 @@ endpoints:
     example_response: examples/cloro.ai-search.gemini.scrape.json
     cost:
       type: per_success
-      value: 6
+      value: 4
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-05'
+      checked: '2026-12-18'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "4 base + the 2-credit sync surcharge. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
+      note: "4 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-gemini
 
   - id: cloro.ai-search.meta_ai.scrape
@@ -413,18 +413,18 @@ endpoints:
     example_response: examples/cloro.ai-search.meta_ai.scrape.json
     cost:
       type: per_success
-      value: 6
+      value: 4
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai'
-      checked: '2026-12-17'
+      checked: '2026-12-18'
       confidence: documented
-      worst_case: 10
+      worst_case: 8
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "4 base + the 2-credit sync surcharge. include.markdown, html and rawResponse are free. include.placeDetails adds 2 and `state` adds 2, so one call costs at most 10, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
+      note: "4 base. include.markdown, html and rawResponse are free. include.placeDetails adds 2 and `state` adds 2, so one call costs at most 8, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai
 
   # --- Google -----------------------------------------------------------------------------------
@@ -461,15 +461,15 @@ endpoints:
     example_response: examples/cloro.google.serp.ai_mode.json
     cost:
       type: per_success
-      value: 6
+      value: 4
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-05'
+      checked: '2026-12-18'
       confidence: documented
-      note: "4 base + the 2-credit sync surcharge. markdown, html and googleGoto are free. include.expandProducts is the one flag left out of the test request: it adds 1 credit per product returned, so its total is not knowable before the response — leave it off for a fixed price. A failed extraction is not charged."
+      note: "4 base. markdown, html and googleGoto are free. include.expandProducts is the one flag left out of the test request: it adds 1 credit per product returned, so its total is not knowable before the response — leave it off for a fixed price. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-aimode
 
   - id: cloro.google.serp.organic
@@ -509,16 +509,16 @@ endpoints:
     example_response: examples/cloro.google.serp.organic.json
     cost:
       type: per_success
-      value: 5
+      value: 3
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.com/docs/guides/providers'
-      checked: '2026-12-17'
+      checked: '2026-12-18'
       confidence: documented
-      worst_case: 25
-      note: "5 = 3 base + the 2-credit sync surcharge, for one page. include.aioverview or paaAioverview adds 2. html and googleGoto are free. Each page past the first adds 2. `pages` is capped at 3, or at 10 with infiniteScroll on a phone, so one call costs at most 25, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
+      worst_case: 23
+      note: "3 base, for one page. include.aioverview or paaAioverview adds 2. html and googleGoto are free. Each page past the first adds 2. `pages` is capped at 3, or at 10 with infiniteScroll on a phone, so one call costs at most 23, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-google
 
   - id: cloro.google.serp.news
@@ -554,15 +554,15 @@ endpoints:
     example_response: examples/cloro.google.serp.news.json
     cost:
       type: per_success
-      value: 5
+      value: 3
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-09-05'
+      checked: '2026-12-18'
       confidence: documented
-      note: "3 base + the 2-credit sync surcharge, for one page. include.html is free. Each page past the first adds 2, and `pages` is capped at 10, so 23 is the ceiling. A failed extraction is not charged."
+      note: "3 base, for one page. include.html is free. Each page past the first adds 2, and `pages` is capped at 10, so 21 is the ceiling. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-google-news
 
   - id: cloro.google.redirect.resolve
@@ -618,17 +618,17 @@ endpoints:
     added: '2026-11-25'
     example_response: examples/cloro.bing.serp.organic.json
     price:
-      value: '5'
+      value: '1'
       currency: credit
-      unit: call
-      display: {unit: call, variable: true}
-      note: "One page costs 5 credits including the sync surcharge. X-Credits-Charged reports the actual charge. A hit with no readable charge header costs the request estimate."
+      unit: credit
+      display: {unit: call, value: '3', variable: true}
+      note: "One page costs 3 credits. X-Credits-Charged reports the actual charge. A hit with no readable charge header costs the request estimate."
     provenance:
       source: docs
       source_url: 'https://cloro.dev/docs/guides/providers'
-      checked: '2026-11-21'
+      checked: '2026-12-18'
       confidence: documented
-    reserve: {plugin: cloro.bing_search_units, max: '25'}
+    reserve: {plugin: cloro.bing_search_units, max: '23'}
     settle: {reported: {header: x-credits-charged, unit: credit}}
     expect: {path: response.success, op: equals, value: true}
     miss:
@@ -667,17 +667,17 @@ endpoints:
     example_response: examples/cloro.bing.serp.ai_mode.json
     cost:
       type: per_success
-      value: 6
+      value: 4
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: 'https://cloro.dev/docs/api-reference/endpoint/monitor-bing-aimode'
-      checked: '2026-11-07'
+      checked: '2026-12-18'
       confidence: documented
       modifiers:
         state: {location: body, when: present, add_credits: 2}
-      note: "4 base + the 2-credit sync surcharge. include.markdown and include.html are free — only `state` moves the price, by 2. A failed extraction is not charged."
+      note: "4 base. include.markdown and include.html are free — only `state` moves the price, by 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-bing-aimode
 
 proposed_capabilities:
