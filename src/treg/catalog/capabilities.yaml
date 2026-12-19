@@ -189,6 +189,7 @@ capabilities:
   image-gen.gemini-nano-banana-2-1.generate: "Nano Banana 2.1"
   image-gen.gpt-image-2.generate: "GPT Image 2"
   image-gen.gpt-image-2-5.generate: "GPT Image 2.5"
+  image-gen.gpt-image-2-6.generate: "GPT Image 2.6"
 
   creators.search: "Find influencers & creators by niche, country, followers & engagement on Instagram, TikTok, YouTube"
   creators.photo.demographics: "Estimate age and gender from a creator's profile photo"
