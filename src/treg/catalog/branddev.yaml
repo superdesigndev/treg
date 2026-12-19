@@ -417,6 +417,99 @@ endpoints:
     example_response: examples/branddev.web.scrape.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/scrape
 
+  - id: branddev.web.parse.prebuilt
+    capability: web.scrape.structured
+    platform: web
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /web/scrape
+    body_allowlist: true
+    name: Extract data with a prebuilt parser
+    summary: Extract structured data from Instagram profiles and posts, TikTok, Reddit, Google Maps, app stores, review sites, Amazon and public web pages.
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://www.instagram.com/natgeo/"}
+        formats: {type: object, required: true, enum: [{parse: true}], example: {parse: true}}
+        parseParams:
+          type: object
+          required: true
+          example: {type: prebuilt, parser: instagram-profile}
+          properties:
+            type: {type: string, required: true, enum: [prebuilt], example: prebuilt}
+            parser:
+              type: string
+              required: true
+              example: instagram-profile
+              enum:
+                - google-maps
+                - google-maps-reviews
+                - google-play
+                - google-play-reviews
+                - app-store
+                - app-store-reviews
+                - instagram-profile
+                - instagram-post
+                - instagram-feed
+                - tiktok-profile
+                - tiktok-video
+                - tiktok-feed
+                - tiktok-comments
+                - tiktok-followers
+                - tiktok-following
+                - tiktok-user-search
+                - reddit-post
+                - reddit-search
+                - reddit-subreddit
+                - reddit-user
+                - g2-reviews
+                - yelp-search
+                - yelp-reviews
+                - tripadvisor-reviews
+                - amazon-search
+                - amazon-product
+                - amazon-pricing
+                - amazon-bestsellers
+                - amazon-seller
+                - amazon-reviews
+                - emails
+                - phone-numbers
+                - links
+            limit: {type: integer, min: 1, max: 1000, note: "Result limit for Google Maps reviews and Reddit parsers."}
+            sort: {type: string, enum: [newest, oldest, relevant, highest, lowest], note: "Review order for Google Maps reviews."}
+            zip: {type: string, note: "Delivery postal code for Amazon search, product, pricing and Best Sellers. Match the marketplace in the URL."}
+        maxAgeMs: {type: integer, min: 0, max: 31536000000, note: "Maximum cache age in milliseconds. Use 0 to fetch fresh."}
+      note: "Choose the parser that matches the URL. Check parsed.success before reading parsed.data; failures include parsed.error_code."
+    test_request:
+      body:
+        url: https://www.instagram.com/natgeo/
+        formats: {parse: true}
+        parseParams: {type: prebuilt, parser: instagram-profile}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "Settle from reported credits. Amazon search with ads_rendered false is free."
+    provenance:
+      source: docs
+      source_url: https://docs.context.dev/account/credits
+      checked: '2026-12-19'
+      confidence: documented
+    settle: {reported: {path: response.key_metadata.credits_consumed, unit: credit}, worst_case: '1'}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss:
+      when: {path: response.parsed.success, op: equals, value: false}
+      means: "the parser returned no answer"
+    not_found:
+      status: [200]
+      when: {path: response.parsed.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+      means: "the target page or host does not exist"
+    added: '2026-12-19'
+    docs_url: https://docs.context.dev/scrape/prebuilt-parsers
+
   - id: branddev.g2.product.reviews
     capability: g2.product.reviews
     platform: g2
