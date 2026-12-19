@@ -359,3 +359,70 @@ def test_balance_text_is_what_the_python_cli_prints(monkeypatch, capsys, body, a
     cli.cmd_balance(cli.build_parser().parse_args(["balance"]), {})
     printed = capsys.readouterr().out.replace(" — ", " - ")
     assert printed == account_views.balance(body, team="acme", autotopup=auto)
+
+
+ALLOWANCE_LEDGER = {
+    **BALANCE,
+    "entries": {"items": [
+        {"kind": "release", "amount_micro": 999_000, "call_id": "allowance:1", "endpoint_id": None,
+         "meta": {"allowance": True, "reason": "idle", "hold_micro": 0},
+         "created_at": "2026-07-30T10:09:00"},
+        {"kind": "settle", "amount_micro": -1_000, "call_id": "c2:r0", "endpoint_id": "tikhub.x.y",
+         "meta": {"allowance": True}, "created_at": "2026-07-30T10:03:00"},
+        {"kind": "reserve", "amount_micro": -1_990, "call_id": "allowance:1", "endpoint_id": None,
+         "meta": {"allowance": True, "charged_micro": 1_990}, "created_at": "2026-07-30T10:02:30"},
+        {"kind": "reserve", "amount_micro": -1_000_000, "call_id": "allowance:1", "endpoint_id": None,
+         "meta": {"allowance": True, "charged_micro": 1_000_000}, "created_at": "2026-07-30T10:02:00"},
+        {"kind": "reserve", "amount_micro": -8_700, "call_id": "c1", "endpoint_id": "enrow.x.y",
+         "meta": {}, "created_at": "2026-07-30T10:01:00"},
+        {"kind": "release", "amount_micro": 8_700, "call_id": "c1", "endpoint_id": "enrow.x.y",
+         "meta": {"reason": "miss"}, "created_at": "2026-07-30T10:01:30"},
+    ]},
+}
+
+
+def test_balance_shows_allowance_hold_movements_as_allowance_rows():
+    """An allowance refill is written as `reserve` on `allowance:<org>`; shown as `reserve` it reads
+    as the next call's reservation. Call rows, including settles drawn from the allowance, keep
+    their kind."""
+    text = account_views.balance(ALLOWANCE_LEDGER, team="acme", autotopup=None)
+    rows = [line.split() for line in text.splitlines() if line.startswith("    2026-07-30")]
+    shown = [(r[2], " ".join(r[4:])) for r in rows]
+    assert shown == [
+        ("allowance", "release (idle)"),
+        ("settle", "tikhub.x.y"),
+        ("allowance", "refill"),
+        ("allowance", "refill"),
+        ("reserve", "enrow.x.y"),
+        ("release", "enrow.x.y"),
+    ]
+    assert not any(r[2] == "reserve" and len(r) == 4 for r in rows)
+
+
+def test_balance_allowance_rows_match_the_python_cli(monkeypatch, capsys):
+    from treg import cli
+
+    class _Resp:
+        def __init__(self, data):
+            self.status_code, self.text, self._data = 200, "", data
+
+        def json(self):
+            return self._data
+
+    class _C:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, path, **kw):
+            return _Resp({"configured": False} if path == "/billing" else ALLOWANCE_LEDGER)
+
+    monkeypatch.setattr(cli, "_client", lambda cfg, **kw: _C())
+    monkeypatch.setattr(cli, "_active_org", lambda cfg, c: {"org_id": 1, "slug": "acme"})
+    cli.cmd_balance(cli.build_parser().parse_args(["balance"]), {})
+    printed = capsys.readouterr().out
+    import re as _re
+    printed = _re.sub(r"\x1b\[[0-9;]*m", "", printed)
+    assert printed == account_views.balance(ALLOWANCE_LEDGER, team="acme", autotopup=None)
