@@ -188,7 +188,7 @@ func loginCmd(env *Env) *cobra.Command {
 	cmd.Flags().StringVar(&token, "token", "", "a per-org token (agents/CI) instead of the browser/email flow")
 	cmd.Flags().StringVar(&email, "email", "", "sign in with a one-time code emailed to this address")
 	cmd.Flags().BoolVar(&github, "github", false, "sign in with GitHub: type a code at github.com/login/device")
-	cmd.Flags().StringVar(&source, "source", "", "the tool that started this sign-in (e.g. last30days)")
+	cmd.Flags().StringVar(&source, "source", "", "the tool that started this sign-in (e.g. last30days); creates a first team if you have none")
 	cmd.Flags().StringVar(&ref, "ref", "", "an affiliate partner's code for the team you create next; "+
 		"also read from TREG_REF")
 	return cmd
@@ -296,8 +296,8 @@ func (e *Env) loginWithGitHub(source string) error {
 	outf("Open %s and enter this code:  %s%s%s%s\n\n", uri, p.Bold, p.Teal, str(d["user_code"]), p.Reset)
 	outln("Waiting for GitHub…")
 	browser.Stdout, browser.Stderr = nil, nil
-	_ = browser.OpenURL(uri)
-	wait := time.Duration(max(interval, 5)) * time.Second
+	_ = openURL(uri)
+	wait := max(time.Duration(interval)*time.Second, githubMinPoll)
 	for deadline := time.Now().Add(time.Duration(max(expires, 60)) * time.Second); time.Now().Before(deadline); {
 		time.Sleep(wait)
 		poll, err := c.Do(api.Request{Method: "POST", Path: "/auth/github/device/poll",
@@ -324,11 +324,26 @@ func (e *Env) loginWithGitHub(source string) error {
 		}
 		e.pickActiveOrg(false)
 		e.pinTokenToActiveOrg(poll.Cookies)
+		if cfg.ActiveOrg == "" && source != "" {
+			_, _ = e.createTeam(teamNameFor(cfg.Email), "")
+		}
 		settleRef(cfg)
 		outln(loggedIn(cfg.Email, cfg.ActiveOrg))
 		return nil
 	}
 	return output.Fail("Login timed out - run `treg login --github` again.")
+}
+
+var openURL = browser.OpenURL
+
+// githubMinPoll is the shortest wait between device-flow polls; GitHub asks for at least 5s.
+var githubMinPoll = 5 * time.Second
+
+// teamNameFor names the first team of a person a tool signed up, after their email.
+func teamNameFor(email string) string {
+	local, _, _ := strings.Cut(email, "@")
+	local, _, _ = strings.Cut(local, "+")
+	return cmp.Or(local, "My team")
 }
 
 // loggedIn is the line a sign-in ends with; without a team it says how to get one, as a token
@@ -384,7 +399,7 @@ func (e *Env) loginInBrowser() error {
 	}
 	outln("Waiting for authorization…")
 	browser.Stdout, browser.Stderr = nil, nil
-	_ = browser.OpenURL(loginURL)
+	_ = openURL(loginURL)
 	cfg := e.Cfg
 	for range 180 {
 		time.Sleep(time.Second)
