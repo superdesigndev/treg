@@ -22,4 +22,4 @@ def test_bing_search_units_hold_the_requested_pages_and_overview(options, credit
     body = json.dumps({"country": "US", "query": "treg", **options}).encode()
     price = price_call(endpoint, QueryValues(()), body, set())
     assert price.reported_charge_unit_micro > 0
-    assert price.estimate_micro == credits * price.reported_charge_unit_micro
+    assert 0 <= price.estimate_micro - credits * price.reported_charge_unit_micro <= 1

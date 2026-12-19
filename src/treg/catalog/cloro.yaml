@@ -618,10 +618,10 @@ endpoints:
     added: '2026-11-25'
     example_response: examples/cloro.bing.serp.organic.json
     price:
-      value: '1'
+      value: '3'
       currency: credit
-      unit: credit
-      display: {unit: call, value: '3', variable: true}
+      unit: call
+      display: {unit: call, variable: true}
       note: "One page costs 3 credits. X-Credits-Charged reports the actual charge. A hit with no readable charge header costs the request estimate."
     provenance:
       source: docs
