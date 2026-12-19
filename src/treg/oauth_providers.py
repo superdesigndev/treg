@@ -4253,6 +4253,31 @@ ATLY = OAuthProvider(
     probe_path="/keys/me",  # free, uses no quota; a bad key gets HTTP 401 (verified live 2026-10-27)
 )
 
+TENDERNATION = OAuthProvider(
+    service="tendernation",
+    display_name="TenderNation",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="your TenderNation API token (tn_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://tendernation.io/settings/api",
+    setup_action_label="Get your TenderNation API token",
+    setup_steps=(
+        "Create a free TenderNation account and verify your email.",
+        "Open Settings, then API, create a token and copy it (it starts with tn_ and is shown once).",
+    ),
+    setup_note="Calls spend TenderNation credits; the free plan includes 500 a month. Empty results and 404s are free, and the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search UK and EU public tenders, contract awards, buyers, suppliers, spend and expiring contracts.",
+    base_url="https://tendernation.io/api/v1",
+    docs_url="https://tendernation.io/developers",
+    probe_path="/me",
+)
+
 
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
@@ -4953,6 +4978,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Public procurement: tenders, contract awards, buyers and suppliers
+        TENDERNATION,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

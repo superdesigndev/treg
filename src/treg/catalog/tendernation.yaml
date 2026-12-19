@@ -1,0 +1,385 @@
+provider: tendernation
+source:
+  docs: https://tendernation.io/developers
+  openapi: https://tendernation.io/api/v1/openapi.json
+  curated: '2026-12-13'
+limits: "Free accounts: 30 reads a minute per token. Paid plans and accounts that bought credits: 120. Also 600 requests a minute per IP address. A 429 carries Retry-After."
+pricing_url: https://tendernation.io/pricing
+defaults:
+  provenance: {source: observed, source_url: 'https://tendernation.io/pricing', checked: '2026-12-13', confidence: verified}
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+proposed_capabilities:
+  economics.procurement.tender.search: "Search public sector tenders by keyword, country, CPV code, value and date"
+  economics.procurement.tender.search.count: "Count the tenders a search would return, before paying for rows"
+  economics.procurement.tender.detail: "Get one tender with its description, buyer contact address, value, dates and awards"
+  economics.procurement.award.search: "Search contract awards by buyer, supplier, company number, CPV division and date"
+  economics.procurement.award.search.count: "Count the contract awards a search would return, before paying for rows"
+  economics.procurement.buyer.search: "Find public sector buyers by name and country"
+  economics.procurement.buyer.detail: "Get a public buyer's profile: live tenders, recent awards, categories, spend and renewals"
+  economics.procurement.buyer.spend: "List what a public buyer paid each supplier, from its published spending files"
+  economics.procurement.supplier.search: "Find companies that win public contracts by name, sector or region"
+  economics.procurement.supplier.detail: "Get a public contract supplier's profile: wins, buyers, sectors, frameworks and latest awards"
+  economics.procurement.supplier.financials: "Get a supplier's company accounts, insolvency notices and payment practice reports"
+  economics.procurement.contract.expiring: "List public contracts ending soon, with a re-tender forecast"
+  economics.procurement.cpv.search: "Look up procurement (CPV) category codes by code or plain words"
+  economics.procurement.framework.search: "Find public sector framework agreements by name, number or status"
+  economics.procurement.signal.search: "List early buying signals: pre-market notices, contracts due for re-tender and contracts at risk"
+endpoints:
+  - id: tendernation.economics.procurement.tender.search
+    added: '2026-12-13'
+    capability: economics.procurement.tender.search
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /tenders
+    name: "Search tenders"
+    summary: "Search UK and EU tenders by keyword, status, source, country, CPV code, value and dates, newest first, with buyer, value, deadline and links"
+    input:
+      queryParams:
+        keyword: {type: string, required: false, maxLength: 200, note: "words to match in the title and description", example: "cleaning"}
+        status: {type: string, required: false, enum: [open, closed, awarded, cancelled, withdrawn, draft, pending, in_progress, completed, expired, all], note: "default open", example: "open"}
+        countries: {type: string, required: false, note: "comma-separated two-letter country codes, up to 30", example: "GB"}
+        cpv: {type: string, required: false, note: "comma-separated CPV codes, up to 30, each up to 12 characters", example: "90910000"}
+        sources: {type: string, required: false, note: "comma-separated source names, up to 10, each up to 40 characters, such as find_a_tender, contracts_finder or ted", example: "find_a_tender"}
+        min_value: {type: number, required: false, min: 0, example: 100000}
+        max_value: {type: number, required: false, min: 0, example: 5000000}
+        sme_only: {type: integer, required: false, enum: [0, 1], note: "1 for only tenders marked suitable for small businesses, 0 for no filter", example: 1}
+        published_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
+        updated_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 10}
+        cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
+    test_request:
+      queryParams: {keyword: "cleaning", countries: "GB", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page whatever the page size; an empty page is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    domain: search
+
+  - id: tendernation.economics.procurement.tender.search.count
+    added: '2026-12-13'
+    capability: economics.procurement.tender.search.count
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /tenders/count
+    name: "Count tenders"
+    summary: "Count the tenders that match the same filters as the tender search, without returning rows"
+    input:
+      queryParams:
+        keyword: {type: string, required: false, maxLength: 200, example: "cleaning"}
+        status: {type: string, required: false, enum: [open, closed, awarded, cancelled, withdrawn, draft, pending, in_progress, completed, expired, all], note: "default open", example: "open"}
+        countries: {type: string, required: false, note: "comma-separated two-letter country codes, up to 30", example: "GB"}
+        cpv: {type: string, required: false, note: "comma-separated CPV codes, up to 30, each up to 12 characters", example: "90910000"}
+        sources: {type: string, required: false, note: "comma-separated source names, up to 10, each up to 40 characters", example: "find_a_tender"}
+        min_value: {type: number, required: false, min: 0, example: 100000}
+        max_value: {type: number, required: false, min: 0, example: 5000000}
+        sme_only: {type: integer, required: false, enum: [0, 1], note: "1 for only tenders marked suitable for small businesses, 0 for no filter", example: 1}
+        published_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
+        updated_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
+    test_request:
+      queryParams: {keyword: "cleaning", countries: "GB"}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+    docs_url: https://tendernation.io/developers
+    domain: search
+    kind: utility
+
+  - id: tendernation.economics.procurement.tender.detail
+    added: '2026-12-13'
+    capability: economics.procurement.tender.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /tenders/{tender}
+    name: "Get a tender"
+    summary: "Get one tender with its full description, status, buyer, value, CPV codes, dates, the buyer organisation's contact address and awards"
+    input:
+      pathParams:
+        tender: {type: string, required: true, note: "the tender id from a search result (data.id)", example: "01a23179-fcec-7292-8a82-3ac42b2b3a83"}
+    test_request:
+      pathParams: {tender: "01a23179-fcec-7292-8a82-3ac42b2b3a83"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "A 404 is free."}
+    miss: {status: [404], means: "no tender has that id"}
+    people_data: true
+    docs_url: https://tendernation.io/developers
+
+  - id: tendernation.economics.procurement.award.search
+    added: '2026-12-13'
+    capability: economics.procurement.award.search
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /awards
+    name: "Search contract awards"
+    summary: "Search contract awards from award notices and council contract registers by buyer, supplier, company number, CPV division, value and date, newest first"
+    input:
+      queryParams:
+        buyer: {type: string, required: false, maxLength: 200, note: "a buyer slug from the buyer search", example: "leeds-city-council"}
+        supplier: {type: string, required: false, maxLength: 200, note: "a supplier slug from the supplier search", example: "serco"}
+        company_number: {type: string, required: false, maxLength: 12, note: "UK Companies House number", example: "00242246"}
+        cpv_division: {type: string, required: false, note: "the first two digits of a CPV code", example: "72"}
+        awarded_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-01-01"}
+        awarded_before: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
+        ending_before: {type: string, required: false, note: "contracts ending before this date, YYYY-MM-DD", example: "2027-12-31"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        min_value: {type: number, required: false, min: 0, example: 100000}
+        max_value: {type: number, required: false, min: 0, example: 5000000}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
+        cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
+    test_request:
+      queryParams: {buyer: "leeds-city-council", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page whatever the page size; an empty page is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    domain: search
+
+  - id: tendernation.economics.procurement.award.search.count
+    added: '2026-12-13'
+    capability: economics.procurement.award.search.count
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /awards/count
+    name: "Count contract awards"
+    summary: "Count the contract awards that match the same filters as the award search, without returning rows"
+    input:
+      queryParams:
+        buyer: {type: string, required: false, maxLength: 200, note: "a buyer slug", example: "leeds-city-council"}
+        supplier: {type: string, required: false, maxLength: 200, note: "a supplier slug", example: "serco"}
+        company_number: {type: string, required: false, maxLength: 12, example: "00242246"}
+        cpv_division: {type: string, required: false, note: "the first two digits of a CPV code", example: "72"}
+        awarded_since: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-01-01"}
+        awarded_before: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2026-12-01"}
+        ending_before: {type: string, required: false, note: "date, YYYY-MM-DD", example: "2027-12-31"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        min_value: {type: number, required: false, min: 0, example: 100000}
+        max_value: {type: number, required: false, min: 0, example: 5000000}
+    test_request:
+      queryParams: {buyer: "leeds-city-council"}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+    docs_url: https://tendernation.io/developers
+    domain: search
+    kind: utility
+
+  - id: tendernation.economics.procurement.buyer.search
+    added: '2026-12-13'
+    capability: economics.procurement.buyer.search
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /buyers
+    name: "Search buyers"
+    summary: "Find public sector buyers by name and country, busiest first, with live and total notice counts and the slug other calls take"
+    input:
+      queryParams:
+        q: {type: string, required: false, minLength: 2, maxLength: 120, note: "words in the buyer's name", example: "leeds city council"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        sort: {type: string, required: false, enum: [live, az], note: "default live, the busiest first", example: "live"}
+        page: {type: integer, required: false, min: 1, max: 10000, note: "default 1", example: 1}
+    test_request:
+      queryParams: {q: "leeds city council"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page; an empty page is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    domain: search
+
+  - id: tendernation.economics.procurement.buyer.detail
+    added: '2026-12-13'
+    capability: economics.procurement.buyer.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /buyers/{slug}
+    name: "Get a buyer"
+    summary: "Get a public buyer's profile: live tenders, recent awards, top categories, contract values, supplier spend, upcoming renewals and planned decisions"
+    input:
+      pathParams:
+        slug: {type: string, required: true, note: "the buyer slug from the buyer search", example: "leeds-city-council"}
+    test_request:
+      pathParams: {slug: "leeds-city-council"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "A 404 is free."}
+    miss: {status: [404], means: "no buyer has that slug"}
+    people_data: false
+    docs_url: https://tendernation.io/developers
+
+  - id: tendernation.economics.procurement.buyer.spend
+    added: '2026-12-13'
+    capability: economics.procurement.buyer.spend
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /buyers/{slug}/spend
+    name: "Buyer spend by supplier"
+    summary: "List what a public buyer paid each supplier, from its published spending files, with totals, payment counts and purpose"
+    input:
+      pathParams:
+        slug: {type: string, required: true, note: "the buyer slug from the buyer search", example: "leeds-city-council"}
+      queryParams:
+        supplier: {type: string, required: false, maxLength: 200, note: "exact supplier slug from the supplier search", example: "serco"}
+        min_total: {type: number, required: false, min: 0, note: "minimum total paid, in GBP", example: 100000}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 50}
+        cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
+    test_request:
+      pathParams: {slug: "leeds-city-council"}
+      queryParams: {limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "Two credits a page; an empty page or a 404 is free."}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: "no buyer has that slug, or no spend matches"}
+    docs_url: https://tendernation.io/developers
+
+  - id: tendernation.economics.procurement.supplier.search
+    added: '2026-12-13'
+    capability: economics.procurement.supplier.search
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /suppliers
+    name: "Search suppliers"
+    summary: "Find companies that win public contracts by name, sector or region, most wins first, with win counts, total value and buyer counts"
+    input:
+      queryParams:
+        q: {type: string, required: false, minLength: 2, maxLength: 120, note: "words in the supplier's name", example: "serco"}
+        sector: {type: string, required: false, note: "a two-digit CPV division", example: "72"}
+        region: {type: string, required: false, enum: [london, south-east, east-of-england, south-west, west-midlands, east-midlands, yorkshire-humber, north-west, north-east, wales, scotland, northern-ireland], note: "a UK region slug", example: "london"}
+        sort: {type: string, required: false, enum: [wins, value, az], note: "default wins", example: "wins"}
+        page: {type: integer, required: false, min: 1, max: 10000, note: "default 1", example: 1}
+    test_request:
+      queryParams: {q: "serco"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page; an empty page is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    domain: search
+
+  - id: tendernation.economics.procurement.supplier.detail
+    added: '2026-12-13'
+    capability: economics.procurement.supplier.detail
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /suppliers/{slug}
+    name: "Get a supplier"
+    summary: "Get a public contract supplier's profile: wins, total value, top buyers and sectors, Companies House record, frameworks, renewals and its 15 latest awards"
+    input:
+      pathParams:
+        slug: {type: string, required: true, note: "the supplier slug from the supplier search", example: "serco"}
+    test_request:
+      pathParams: {slug: "serco"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "A 404 is free."}
+    miss: {status: [404], means: "no supplier has that slug"}
+    people_data: false
+    docs_url: https://tendernation.io/developers
+
+  - id: tendernation.economics.procurement.supplier.financials
+    added: '2026-12-13'
+    capability: economics.procurement.supplier.financials
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /suppliers/{slug}/financials
+    name: "Supplier financials"
+    summary: "Get a supplier's Companies House accounts, insolvency notices and payment practice reports"
+    input:
+      pathParams:
+        slug: {type: string, required: true, note: "the supplier slug from the supplier search", example: "serco"}
+    test_request:
+      pathParams: {slug: "serco"}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "A 404, or a supplier with no financial records, is free."}
+    miss:
+      status: [404]
+      ok_when:
+        - {path: response.data.accounts, op: empty}
+        - {path: response.data.insolvency_notices, op: empty}
+        - {path: response.data.payment_practices, op: empty}
+      means: "no supplier has that slug, or it has no financial records"
+    people_data: false
+    docs_url: https://tendernation.io/developers
+
+  - id: tendernation.economics.procurement.contract.expiring
+    added: '2026-12-13'
+    capability: economics.procurement.contract.expiring
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /contracts/expiring
+    name: "Expiring contracts"
+    summary: "List public contracts ending within 6 to 24 months, with supplier, buyer, value, end date and a re-tender forecast"
+    input:
+      queryParams:
+        horizon: {type: integer, required: false, enum: [6, 12, 18, 24], note: "months ahead, default 12", example: 12}
+        keyword: {type: string, required: false, maxLength: 120, example: "waste"}
+        cpv_division: {type: string, required: false, note: "the first two digits of a CPV code", example: "90"}
+        buyer: {type: string, required: false, maxLength: 200, note: "a buyer slug", example: "leeds-city-council"}
+        country: {type: string, required: false, note: "two-letter country code", example: "GB"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
+        cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
+    test_request:
+      queryParams: {horizon: 12, cpv_division: "90", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "Two credits a page; an empty page is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    domain: search
+
+  - id: tendernation.economics.procurement.cpv.search
+    added: '2026-12-13'
+    capability: economics.procurement.cpv.search
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /cpv
+    name: "Look up CPV codes"
+    summary: "Look up Common Procurement Vocabulary codes by code or plain words, for the cpv and cpv_division filters"
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, maxLength: 200, note: "a CPV code or plain words", example: "road maintenance"}
+    test_request:
+      queryParams: {q: "road maintenance"}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    kind: utility
+
+  - id: tendernation.economics.procurement.framework.search
+    added: '2026-12-13'
+    capability: economics.procurement.framework.search
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /frameworks
+    name: "Search frameworks"
+    summary: "Find UK Government Commercial Agency framework agreements by name or RM number and status, with status, dates and supplier counts"
+    input:
+      queryParams:
+        q: {type: string, required: false, maxLength: 120, note: "words in the name, or an RM number", example: "facilities management"}
+        status: {type: string, required: false, enum: [live, open, ending_soon, all], note: "default live", example: "open"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
+        cursor: {type: string, required: false, maxLength: 500, note: "meta.next_cursor from the previous page", example: "eyJpdiI6..."}
+    test_request:
+      queryParams: {status: "open", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page; an empty page is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    domain: search
+
+  - id: tendernation.economics.procurement.signal.search
+    added: '2026-12-13'
+    capability: economics.procurement.signal.search
+    platform: economics
+    scope: any_account
+    method: GET
+    path: /signals
+    name: "Early buying signals"
+    summary: "List early buying signals of one type: pre-market engagement notices, contracts due for re-tender, or contracts at risk"
+    input:
+      queryParams:
+        type: {type: string, required: true, enum: [pre_market, retender, at_risk], example: "retender"}
+        keyword: {type: string, required: false, maxLength: 120, example: "cleaning"}
+        horizon: {type: integer, required: false, enum: [6, 12, 18, 24], note: "months ahead, default 12; applies only to type retender", example: 12}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "page size, default 25", example: 25}
+        page: {type: integer, required: false, min: 1, max: 10000, note: "default 1", example: 1}
+    test_request:
+      queryParams: {type: "retender", horizon: 12, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit a page; an empty page is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://tendernation.io/developers
+    domain: search
