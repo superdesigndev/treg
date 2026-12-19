@@ -1,0 +1,111 @@
+provider: radarlab
+source:
+  docs: https://getradarlab.com/developers/
+  openapi: https://getradarlab.com/openapi.json
+  curated: '2026-12-18'
+pricing_url: https://getradarlab.com/developers/billing/
+limits: "20 requests per 10 seconds per key; 500 free lookups (resolve and not-found answers) per organisation per UTC day."
+cache:
+  mode: forbidden
+  license_quote: "Scale API: personal and internal business use … Not allowed: … reusing an answer fetched for one customer to serve a different customer."
+  source_url: https://getradarlab.com/developers/data/
+  checked: '2026-12-18'
+response_retention: forbidden
+proposed_capabilities:
+  ads.advertiser.resolve: "Resolve one advertiser from a website domain"
+  ads.sponsorships.summary: "Summarize a company's observed newsletter sponsorships: totals, activity, momentum and recent newsletters"
+  ads.sponsorships.list: "List every newsletter a company was observed sponsoring, with dates and public issue links"
+proposed_people_data:
+  ads.advertiser.resolve: false
+  ads.sponsorships.summary: false
+  ads.sponsorships.list: false
+
+defaults:
+  provenance: {source: docs, source_url: 'https://getradarlab.com/developers/billing/', checked: '2026-12-18', confidence: documented}
+
+endpoints:
+  - id: radarlab.ads.advertiser.resolve
+    added: '2026-12-18'
+    capability: ads.advertiser.resolve
+    platform: ads
+    domain: companies
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /companies/resolve
+    name: Resolve a company by domain
+    summary: Match a website domain to the company Radar Lab tracks, returning its stable id, name and domain.
+    input:
+      queryParams:
+        domain: {type: string, required: true, maxLength: 253, note: "a website domain, no scheme or path", example: "notion.so"}
+    test_request:
+      queryParams: {domain: "notion.so"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.status, op: in, value: [no_match, ambiguous_match]}}
+    docs_url: https://getradarlab.com/developers/endpoints/
+
+  - id: radarlab.ads.sponsorships.summary
+    added: '2026-12-18'
+    capability: ads.sponsorships.summary
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /companies/{company}/sponsorships
+    name: Newsletter sponsorship summary
+    summary: Summarize a company's newsletter sponsorships, with totals, 7/30/90-day activity, momentum, top markets and up to 3 recent newsletters.
+    note: "Counts are sightings in the newsletters Radar reads, a floor rather than a total; they do not measure spend or results. Keep the answer's notes beside the numbers."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "a company id from resolve, or a website domain", example: "notion.so"}
+      queryParams:
+        view: {type: string, required: false, enum: [summary, detail], default: summary, example: summary}
+    test_request:
+      pathParams: {company: "notion.so"}
+      queryParams: {view: summary}
+    price: {value: '0.20', currency: USD, per: 1, unit: call, note: "charged only when status is intelligence_found or no_recent_intelligence; misses, partial answers and errors are free; a repeat of the same company within 1 hour is free"}
+    settle: {reported: {path: response.billing.units, unit: credit}}
+    miss: {when: {path: response.status, op: in, value: [company_found_no_intelligence, no_match, ambiguous_match]}}
+    error: {when: {path: response.status, op: in, value: [intelligence_partial, internal_failure, refused, invalid_input]}}
+    docs_url: https://getradarlab.com/developers/endpoints/
+
+  - id: radarlab.ads.sponsorships.list
+    added: '2026-12-18'
+    capability: ads.sponsorships.list
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /companies/{company}/sponsorships
+    name: Newsletter sponsorship detail
+    summary: List the newsletters a company sponsors, 25 per page, with placements, first and last seen dates and up to 3 public issue links each.
+    note: "Page 1 is charged; later pages via next_cursor are free, valid for 1 hour and at most 40 pages. Counts are sightings, not spend."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "a company id from resolve, or a website domain", example: "notion.so"}
+      queryParams:
+        view: {type: string, required: true, enum: [detail], example: detail}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page; omit for page 1"}
+    test_request:
+      pathParams: {company: "notion.so"}
+      queryParams: {view: detail}
+    price: {value: '0.50', currency: USD, per: 1, unit: call, note: "charged once on page 1, only when status is intelligence_found or no_recent_intelligence; later pages, misses and errors are free; a Summary bought earlier does not reduce it"}
+    settle: {reported: {path: response.billing.units, unit: credit}}
+    miss: {when: {path: response.status, op: in, value: [company_found_no_intelligence, no_match, ambiguous_match]}}
+    error: {when: {path: response.status, op: in, value: [intelligence_partial, internal_failure, refused, invalid_input]}}
+    docs_url: https://getradarlab.com/developers/endpoints/
+
+  - id: radarlab.account.usage
+    added: '2026-12-18'
+    capability: account.usage
+    platform: account
+    domain: account
+    scope: own_account
+    kind: account
+    method: GET
+    path: /usage
+    name: Radar Lab credits and usage
+    summary: Show the key's credit balance, next credit expiry and this month's calls by product.
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://getradarlab.com/developers/endpoints/
