@@ -9,7 +9,7 @@ from ... import crypto as _crypto
 from ... import models as _models
 from ...infra import credential_cipher
 from ...infra.db import session_maker
-from ...domain.identity.access import norm_email
+from ...domain.identity.emails import norm_email
 from ...models import Invite, Org, User
 
 

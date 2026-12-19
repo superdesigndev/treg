@@ -8,7 +8,7 @@ from conftest import unproven_member, verified_identity
 from treg.config import get_settings
 from treg.domain import money
 from treg.infra.db import session_maker
-from treg.domain.identity.access import norm_email
+from treg.domain.identity.emails import norm_email
 from treg.domain.identity.promotions import promo_inbox
 from treg.models import CreditBlock, Hold, LedgerEntry, Org, SignupPromoClaim, User
 

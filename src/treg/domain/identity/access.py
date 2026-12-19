@@ -17,6 +17,12 @@ from ...config import get_settings
 from ...infra.db import get_session
 from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Ephemeral, Membership, Org, User
 from . import api_keys as managed_keys
+from .emails import (
+    PUBLIC_DEMO_DOMAIN,
+    SANDBOX_DOMAIN,
+    is_machine_email,
+    norm_email,
+)
 from . import session as sess
 
 
@@ -460,48 +466,10 @@ def require_can_register(caller: Caller) -> None:
         raise HTTPException(status_code=403, detail="viewers can call and read, but cannot register")
 
 
-def norm_email(email: str) -> str:
-    """Canonical email identity: trimmed + lowercased. One human = one identity regardless of the
-    case they type. Applied at every identity door + every invite comparison so `Bob@X.com` and
-    `bob@x.com` never fork into two users / two orgs and an invite is always redeemable. A domain's
-    trailing dots are the fully-qualified spelling of the same domain, so `bob@x.com.` is `bob@x.com`
-    too; left in, they slip a listed domain past the blocklist's label walk."""
-    email = email.strip().lower()
-    local, at, domain = email.rpartition("@")
-    return f"{local}@{domain.rstrip('.')}" if at and domain.rstrip(".") else email
-
-
-_ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
-_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
-_PLAIN_ADDRESS = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@{_LABEL}(?:\.{_LABEL})*")
-
-
-def is_plain_address(email: str) -> bool:
-    return _PLAIN_ADDRESS.fullmatch(email) is not None
-
-
-# Machine identities are Users on an UNROUTABLE domain, which is what makes them machines rather
-# than people: no login door can ever resolve one (guarded in `_find_or_create_user`) and none may
-# act as a USER (guarded in `require_identity`). Everything else they inherit from Membership.
-# Public demo tokens are retired, but leftover users and tokens on PUBLIC_DEMO_DOMAIN are refused
-# by every resolver alongside SANDBOX_DOMAIN until those rows are removed.
-PUBLIC_DEMO_DOMAIN = "public-demo.treg.local"
-# NOTE: "agent" here is an IDENTITY — a coding agent / automation that calls treg. It is NOT the
-# skill-directory table in `agents.py` (which answers "where does each coding agent keep its skills").
-# The words collide, the concepts don't; kept apart deliberately.
-AGENT_DOMAIN = "agents.treg.local"  # unroutable — an agent acts only by its token
-# The landing sandbox is gone, but its visitor users and their tokens may remain in a deployment:
-# every resolver refuses them (`_refuse_sandbox_visitor`) until those rows are removed.
-SANDBOX_DOMAIN = "sandbox.treg.local"
-PAYER_DOMAIN = "payers.treg.local"  # unroutable — an agent payer acts only by a verified payment
 SANDBOX_CLOSED = "the demo sandbox is closed — sign in at treg.to to use treg"
 
 
 PUBLIC_DEMO_CLOSED = "public demo tokens are closed - use a team API key"
-
-
-def is_agent_email(email: str) -> bool:
-    return norm_email(email).endswith(f"@{AGENT_DOMAIN}")
 
 
 def _refuse_sandbox_visitor(user: User | None) -> None:
@@ -512,12 +480,6 @@ def _refuse_sandbox_visitor(user: User | None) -> None:
         raise HTTPException(status_code=403, detail=SANDBOX_CLOSED)
     if email.endswith(f"@{PUBLIC_DEMO_DOMAIN}"):
         raise HTTPException(status_code=403, detail=PUBLIC_DEMO_CLOSED)
-
-
-def is_machine_email(email: str) -> bool:
-    """An identity minted by an admin for a machine — never a person who can sign in."""
-    return is_agent_email(email) or norm_email(email).endswith(
-        (f"@{PUBLIC_DEMO_DOMAIN}", f"@{PAYER_DOMAIN}"))
 
 
 # Entirely configuration: `TREG_BLOCKED_EMAIL_DOMAINS` and nothing else. An unset variable blocks

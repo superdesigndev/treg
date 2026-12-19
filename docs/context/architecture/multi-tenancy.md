@@ -21,6 +21,7 @@ sources:
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/access.py
+  - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
@@ -266,8 +267,8 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 ## Agent payer teams
 
 `governance.teams.make_payer_team` creates the team of one agent-payments wallet address on one
-network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.access.PAYER_DOMAIN`, counted by
-`access.is_machine_email` and `api_keys.is_machine_email`, so no sign-in door and no signup credit), one
+network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.emails.PAYER_DOMAIN`, a machine email per
+`identity.emails.is_machine_email`, so no sign-in door and no signup credit), one
 `member` membership with an empty `token_hash`, and the `AgentPayer` row. No token or session can
 reach it; `routers.call._paid_call` acts for it only after a verified payment or proof from that
 address on that network

@@ -89,7 +89,8 @@ from ...models import (
 )
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
-from ..identity.access import PAYER_DOMAIN, membership_by_token, resolve_org, lock_user
+from ..identity.access import membership_by_token, resolve_org, lock_user
+from ..identity.emails import PAYER_DOMAIN
 
 
 MAX_OWNED_TEAMS = 10
