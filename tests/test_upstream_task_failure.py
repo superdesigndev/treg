@@ -295,6 +295,24 @@ async def test_a_search_is_a_miss_only_when_a_provider_ran_it(clients, x_search_
         assert r.json()["_treg"]["outcome"] == "miss" and r.json()["_treg"]["incomplete"] is True
 
 
+async def test_a_next_page_the_provider_failed_to_fetch_is_not_the_last_page(clients, x_search_platform, monkeypatch):
+    def page(tweet: str, cursor: str | None) -> dict:
+        return {"code": 0, "message": None, "data": {"timeline": [{"tweet_id": tweet}], "next_cursor": cursor}}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"justoneapi": [(200, page("1", "c2")), (200, JOA_FAILED), (200, page("2", None))]}, seen))
+    first = await clients.post("/call/treg.x.search.posts", json={"q": "notion"},
+                               headers={"X-Treg-Route-Prefer": "justoneapi"})
+    body = {"q": "notion", "cursor": first.json()["output"]["next_cursor"]}
+    before = await _balance(clients)
+    failed = await clients.post("/call/treg.x.search.posts", json=body, headers={"Idempotency-Key": "p2"})
+    assert failed.status_code == 502 and failed.json()["detail"]["error"] == "route_failed", failed.text
+    assert await _balance(clients) == before
+    again = await clients.post("/call/treg.x.search.posts", json=body, headers={"Idempotency-Key": "p2"})
+    assert again.status_code == 200 and again.json()["output"]["posts"] == [{"tweet_id": "2"}], again.text
+    assert [s[0] for s in seen] == ["justoneapi"] * 3, "a page stays with the provider that served the first"
+
+
 @pytest.mark.parametrize("eid, status, raw, answered", [
     ("justoneapi.twitter-search-v1", 200, json.dumps(JOA_FAILED).encode(), False),
     ("justoneapi.twitter-search-v1", 200, b"<html>busy</html>", False),

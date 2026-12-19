@@ -2534,6 +2534,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     if weak_hits > MAX_WEAK_FALLBACKS:
                         break
                 continue
+            if resume and not outcome.answered:
+                break   # a page nobody fetched is not the last page: no winner, so `route_failed`
             if doc is None:
                 answered_by.pop(id(cand), None)   # not JSON: the caller gets the router's `{}`
             winner = (cand, doc if doc is not None else {}, {}, raw)
