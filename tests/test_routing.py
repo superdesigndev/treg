@@ -4704,7 +4704,7 @@ async def test_a_declared_not_found_ends_the_job_and_an_empty_page_is_a_miss(cli
     # a 404 that is not the site's own answer keeps its old meaning: the job goes on
     seen.clear()
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(404, {"ok": False, "reason": "something-else"})], "*": [(200, {"data": {"markdown": ""}})]}, seen))
+        {"crawl4ai": [(404, {"ok": False, "reason": "something-else"})], "*": [(200, {"success": True, "data": {"markdown": ""}})]}, seen))
     r = await clients.post("/call/treg.web.extract", json={"url": "https://example.com/gone"})
     assert [s[0] for s in seen] == ["crawl4ai", "*"]
     assert r.status_code == 200 and r.json()["_treg"]["tried"][-1]["outcome"] == "miss", "an empty page is a miss, not a hit"

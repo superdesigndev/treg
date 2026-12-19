@@ -1109,7 +1109,10 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **Miss or failure**: the call is a 200 miss as soon as one provider answered a miss and none hit,
   even if another failed on the way (`_treg.incomplete`); the failed attempts are unbilled. Only a
   call where nobody answered is 502 `route_failed` (429 when every request that left was rate
-  limited). Before, one failing provider turned every all-miss call into a 502 and failed a whole
+  limited). A 2xx that fails the row's `expect` rule, or is not JSON (a 204 aside), keeps its `miss`
+  attempt, its place in the walk and its charge, but is no answer: alone or beside errors it ends in
+  `route_failed`, which charges nothing. A 2xx matching the row's `error` rule still counts as an
+  answer, because some providers word an honest empty result that way. Before, one failing provider turned every all-miss call into a 502 and failed a whole
   high-volume capability.
 - **Child guards** keep one failing child from stalling or failing a routed call. *Time bound*: a
   synchronous child runs under a deadline (the route default or twice its p95, never past the call

@@ -10,6 +10,7 @@ import pytest
 
 from treg import archive
 from treg.application.call import service as call_service
+from treg.application.call.route import child_outcome
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.results import classify, fails_expect, judged_outcome
@@ -245,6 +246,68 @@ async def test_the_router_treats_a_task_failure_as_a_miss_and_asks_the_next_prov
         assert attempt["outcome"] == "miss" and "tasks.0.status_code=40101" in attempt["detail"]
         assert attempt["charged_micro"] == 2000
     assert r.json()["_treg"]["provider"] == "anyapi"
+
+
+async def test_a_billed_task_failure_nobody_else_answered_is_route_failed_and_free(clients, dfs_platform, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "dataforseo": [(200, FAILED), (200, FAILED)], "*": [(503, {"error": "down"})]}, seen))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.google.serp.organic", json={"q": "coffee"},
+                           headers={"X-Treg-Route-Prefer": "dataforseo,anyapi"})
+    assert [s[0] for s in seen] == ["dataforseo", "dataforseo", "*"], "the walk is unchanged"
+    detail = r.json()["detail"]
+    assert (r.status_code, detail["error"], detail["charged_micro"]) == (502, "route_failed", 0)
+    assert [t["outcome"] for t in detail["tried"]] == ["miss", "miss", "error"]
+    assert await _balance(clients) == before
+
+
+@pytest.fixture
+def x_search_platform(monkeypatch):
+    for name in ("ANYAPI", "TIKHUB", "JUSTONEAPI"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name}", "token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "anyapi,tikhub,justoneapi")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("last, status", [
+    (JOA_FAILED, 502),
+    ({"code": 0, "message": None, "data": {"timeline": [], "next_cursor": None}}, 200),
+])
+async def test_a_search_is_a_miss_only_when_a_provider_ran_it(clients, x_search_platform, monkeypatch, last, status):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "anyapi": [(429, {"error": "this API is at capacity right now", "code": "lane_capacity_full"})],
+        "tikhub": [(400, {"detail": {"code": 400, "message": "Request failed. Please retry."}})],
+        "justoneapi": [(200, last)],
+    }, seen))
+    r = await clients.post("/call/treg.x.search.posts", json={"q": "notion"},
+                           headers={"X-Treg-Route-Prefer": "anyapi,tikhub,justoneapi"})
+    assert [s[0] for s in seen] == ["anyapi", "tikhub", "justoneapi"]
+    assert r.status_code == status, r.text
+    if status == 502:
+        detail = r.json()["detail"]
+        assert detail["error"] == "route_failed" and detail["charged_micro"] == 0
+        assert "code=301" in detail["tried"][-1]["detail"]
+    else:
+        assert r.json()["_treg"]["outcome"] == "miss" and r.json()["_treg"]["incomplete"] is True
+
+
+@pytest.mark.parametrize("eid, status, raw, answered", [
+    ("justoneapi.twitter-search-v1", 200, json.dumps(JOA_FAILED).encode(), False),
+    ("justoneapi.twitter-search-v1", 200, b"<html>busy</html>", False),
+    ("justoneapi.twitter-search-v1", 204, b"", True),
+    ("justoneapi.twitter-search-v1", 200, b'{"code": 0, "data": {"timeline": []}}', True),
+    ("serpapi.google.serp.organic", 200,
+     b'{"error": "Google hasn\'t returned any results for this query."}', True),
+])
+def test_which_misses_are_answers(eid, status, raw, answered):
+    cat = catalog_store.load()
+    ep = cat.by_id[eid]
+    outcome = child_outcome(ep, cat.contracts[ep["capability"]], cat.adapters[eid], status, raw, tier="platform")
+    assert (outcome.kind, outcome.answered) == ("miss", answered)
 
 
 async def test_mcp_says_the_provider_reported_a_failure(clients, dfs_platform, monkeypatch):
