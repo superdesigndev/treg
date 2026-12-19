@@ -285,7 +285,6 @@ _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-enc
 _CALLER_FAULT = frozenset({400, 401, 403, 404, 405, 409, 422})
 _CANDIDATE_LOCAL_FAILURES = frozenset({"tool_access_denied", "policy_denied", "capability_pinned",
                                        "org_endpoint_quota_exceeded"})
-OVER_BALANCE = "costs more than the team's balance"
 _QUOTA_REFUSALS = frozenset({"org_endpoint_quota_exceeded"})
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "free_credit_excludes_video",
                               "tag_spend_cap_reached", "end_user_spend_cap_reached", "platform_daily_cap_reached",
@@ -2054,7 +2053,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
     sponsor_refusals: list[CallFailure] = []
-    short: tuple[int, CallFailure] | None = None   # the smallest amount the team's balance was short by, and its 402
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
     # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
@@ -2224,20 +2222,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                      exc.status_code, 0, "treg's money is not available to this team here"))
                 _unsent(not_sent, child, tried[-1])
                 admission_refusals.append(exc)
-                continue
-            if exc.kind == "insufficient_balance":
-                # Not the same refusal everywhere, unlike the rest of `_GLOBAL_REFUSALS`: the balance
-                # cannot hold this candidate's price. A cheaper one, or one on the team's own key,
-                # may still serve; with no answer the 402 is raised after the walk. Only its own
-                # reserve says what a candidate holds (the plan's price is an estimate), so none is
-                # skipped on its price.
-                tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
-                                     exc.status_code, 0, OVER_BALANCE))
-                _unsent(not_sent, child, tried[-1])
-                facts = exc.detail if isinstance(exc.detail, dict) else {}
-                gap = int(facts.get("estimated_cost_micro") or 0) - int(facts.get("balance_micro") or 0)
-                if short is None or gap < short[0]:
-                    short = (gap, exc)
                 continue
             if exc.kind in _ENDS_ROUTE:
                 raise  # an answer kept so far is not returned either, and nothing is charged
@@ -2686,12 +2670,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if winner is None and strict_emptied:
         winner = strict_emptied[0]  # no row met the filters: the first such answer, paid for, its rows in `raw`
     if winner is None:
-        if short is not None and not failed_checks:
-            # Nobody the team can pay for answered: the remedy is the balance, so say that, with the
-            # refusal it was the least short for, rather than a miss. A hit its check rejected is paid
-            # for and reported below.
-            _summarize(parent, tried_count=len(tried))
-            raise short[1]
         if tried and len(rate_waits) == len(tried):
             wait = min(rate_waits)
             _summarize(parent, tried_count=len(tried))

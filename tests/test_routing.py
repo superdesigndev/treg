@@ -38,7 +38,7 @@ from treg.domain.catalog.routing.contracts import canonical_identity, parse_cont
 from treg.domain.catalog.routing.plan import UNMEASURED_HIT_PRIOR, Candidate, cost_at, rank, sampled_provider_allowed
 from treg.infra.catalog_observations import CachedEndpointObservationReader
 from treg.infra.upstream import relay as relay_module
-from treg.models import CallRecord, Hold, LedgerEntry, Org, OverflowRoute
+from treg.models import CallRecord, Hold, LedgerEntry, OverflowRoute
 from treg.timeutil import utcnow_naive
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
@@ -1889,78 +1889,6 @@ async def test_routed_insufficient_balance_still_stops_before_fallback(
     assert response.status_code == 402
     assert response.json()["detail"]["error"] == "insufficient_balance"
     assert seen == []
-
-
-async def _leave(org_id: int, micro: int) -> None:
-    async with session_maker() as db:
-        balance = (await db.get(Org, org_id)).balance_micro
-        await ledger.reserve(db, org_id, "drain to a small balance", balance - micro)
-
-
-@pytest.mark.parametrize("email", ["patrick@stripe.com", None])
-async def test_a_provider_over_the_balance_is_skipped_for_one_it_covers(
-    clients: AsyncClient, enrichment_on, monkeypatch, email,
-):
-    """The first pick's price is past the balance: a cheaper provider is asked. When it finds nobody,
-    the call is the 402 that names the smallest amount the balance was short of, and nothing is charged."""
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    await _leave(org_id, 12_900)
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "tomba": [(200, {"data": {"email": email, "score": 99}})],
-    }, seen))
-    before = await _balance(clients)
-    response = await clients.post(
-        f"/call/{ROUTED}",
-        json={"full_name": "Patrick Collison", "domain": "stripe.com"},
-        headers={"X-Treg-Route-Prefer": "hunter,tomba",
-                 "X-Treg-Route-Exclude": "findymail,leadmagic,leadsforge,aviato,fiber-ai"},
-    )
-    assert [provider for provider, *_ in seen] == ["tomba"]
-    charged = before - await _balance(clients)
-    if email:
-        assert response.status_code == 200, response.text
-        meta = response.json()["_treg"]
-        assert [(t["provider"], t["outcome"]) for t in meta["tried"]] == [("hunter", "skipped"), ("tomba", "hit")]
-        assert charged == meta["charged_micro"] == 8_900
-    else:
-        assert response.status_code == 402, response.text
-        detail = response.json()["detail"]
-        assert detail["error"] == "insufficient_balance" and detail["provider"] == "hunter"
-        assert detail["estimated_cost_micro"] > 12_900 and charged == 0
-
-
-@pytest.mark.parametrize("providers, balance, limit, answers, outcome", [
-    # Tavily's plan price (16000) is past what Exa was refused at, its own reserve (8000) is not.
-    ("exa,tavily", 8_000, 10, {"tavily": [(200, {"results": [{"url": "https://a.example"}], "usage": {"credits": 1}})]},
-     ("tavily.web.search", 8_000)),
-    # Olostep is short by 1000; Exa, asked while Brave's paid miss holds 5000, by 3000.
-    ("olostep,bravesearch,exa", 9_000, 3, {"brave.com": [(200, {"web": {"results": []}})]},
-     ("olostep", 10_000)),
-])
-async def test_each_provider_is_judged_by_its_own_reserve_and_the_402_is_the_closest(
-    clients: AsyncClient, platform_on, monkeypatch, providers, balance, limit, answers, outcome,
-):
-    for p in providers.split(","):
-        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", f"PLATFORM-{p}-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", providers)
-    monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0")
-    get_settings.cache_clear()
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    await _leave(org_id, balance)
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider(answers, seen))
-    response = await clients.post("/call/treg.web.search", json={"q": "example query", "limit": limit},
-                                  headers={"X-Treg-Route-Prefer": providers})
-    left = await _balance(clients)
-    if response.status_code == 200:
-        assert (response.json()["_treg"]["served_by"], balance - left) == outcome
-    else:
-        detail = response.json()["detail"]
-        assert response.status_code == 402 and detail["error"] == "insufficient_balance", response.text
-        assert (detail["provider"], detail["estimated_cost_micro"]) == outcome
-        assert [p for p, *_ in seen] == ["brave.com"] and left == balance, "the paid miss is released"
-    get_settings.cache_clear()
 
 
 def _money_queue_busy_after(monkeypatch, admitted: int) -> None:
