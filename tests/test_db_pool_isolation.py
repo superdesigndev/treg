@@ -61,6 +61,9 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/table.py": {API},
     # `/tasks/`: one primary-key read, closed before the look's poll goes on the call road.
     "application/tasks.py": {API},
+    # Wrapped analytics use `read_session_maker` (replica when configured). Bounded public share
+    # and wall reads use short read-only API-pool transactions.
+    "application/wrapped.py": {API, "read_session_maker"},
     # Snapshot read on the request path; the collector runs in the `treg-worker` process (see
     # `worker.py` below), where the API pool is the only one in use.
     "application/arena_insights.py": {API},

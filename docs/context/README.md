@@ -65,6 +65,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [Shell mode (treg shell) - transparent CLI interception](interface/shell.md) | shipped |
 | [The shippable treg skill and its distribution doors](interface/skill.md) | shipped |
 | [Web Arena - private comparisons and live provider observations](interface/web-arena.md) | gated |
+| [Treg Wrapped - usage reports, savings and anonymous wall cards](interface/wrapped.md) | built |
 
 ## Ops (deploy, scale)
 

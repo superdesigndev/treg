@@ -145,6 +145,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `EndpointDayStat`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
+| `WrappedShare` | `application/wrapped.py` with removal through team deletion ([Wrapped](../interface/wrapped.md)) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
 | `PeopleSuppression` | `application/suppression.py`, through the staff routes |
 | `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |
@@ -307,6 +308,13 @@ hold the team's guard shared, and a take for a team already gone takes nothing
 (`team_guard.share_if_there`). Because those writers take the guard before they lock their row, it
 is deleted only in the last pass, under the guard (`ORG_ROWS_AFTER_GUARD_ONLY`), never in the walk:
 locking its rows first and the guard second would be the opposite order, and the two could deadlock.
+
+`WrappedShare` also belongs to `ORG_ROWS_WITHOUT_FOREIGN_KEY` and `ORG_ROWS_AFTER_GUARD_ONLY`,
+outside the initial `ORG_SCOPED_MODELS` walk. After computing the report, `create_share` locks
+the same team incarnation with `FOR UPDATE` before replacing a wall entry or inserting a link.
+SQLite takes the write lock with `BEGIN IMMEDIATE` before that check. Deleting shares in the
+walk could lock a wall entry before the team, reversing the publisher's order. The final
+indexed delete takes even a link committed while deletion waited for the team row.
 
 The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
 team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per
