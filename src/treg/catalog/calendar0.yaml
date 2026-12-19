@@ -1,0 +1,1966 @@
+# Every endpoint is one tool of calendar0's MCP server: a JSON-RPC 2.0 `tools/call` posted to /api/mcp.
+# The server answers plain JSON when the request's Accept is application/json alone (the registry pins it),
+# else an SSE stream. A tool's own answer is a JSON string in result.content[0].text, beside result.isError.
+#
+# Every row acts on the connected person's own calendars and tasks (`own_account`): treg never serves them on
+# its own key. Writes change the person's real Google, Outlook or iCloud calendar, and guests get the
+# provider's own invitations. The test requests write a year ahead, titled "treg check"; the ones that need
+# an existing event or task name one that is not there, which answers a miss.
+provider: calendar0
+source:
+  docs: https://www.calendar0.app/docs/connect-ai-assistants
+  openapi: null
+  curated: '2026-12-04'
+limits: '120 units a minute per person: a read costs 1, a write 2, a meeting-notes search 5'
+pricing_url: https://www.calendar0.app/pricing
+cache: forbidden
+defaults:
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: included in every calendar0 plan, the free one too
+  provenance:
+    source: docs
+    source_url: https://www.calendar0.app/pricing
+    checked: '2026-12-04'
+    confidence: documented
+  expect:
+    any:
+    - path: response.result.isError
+      op: equals
+      value: false
+    - path: response.result.content.0.text
+      op: contains
+      value: '"reason":"not_found"'
+  miss:
+    when:
+      path: response.result.content.0.text
+      op: contains
+      value: '"reason":"not_found"'
+proposed_capabilities:
+  calendar0.events.list: Get events for a day or range
+  calendar0.events.upcoming: Get upcoming events
+  calendar0.events.search: Search events
+  calendar0.event.detail: Get event details
+  calendar0.slots.free: Find my free time
+  calendar0.meeting_times.suggest: Suggest meeting times
+  calendar0.calendars.list: List my calendars
+  calendar0.notes.search: Search meeting notes
+  calendar0.note.detail: Read a meeting's notes and transcript
+  calendar0.booking_links.list: List my booking links
+  calendar0.tasks.list: List my tasks
+  calendar0.event.create: Create an event
+  calendar0.event.create_recurring: Create a recurring event
+  calendar0.event.update: Update an event
+  calendar0.event.reschedule: Reschedule an event
+  calendar0.event.delete: Delete an event
+  calendar0.event.guests.add: Add guests to an event
+  calendar0.focus_time.block: Block focus time
+  calendar0.task.create: Create a task
+  calendar0.task.update: Update a task
+  calendar0.task.plan: Plan time for a task
+proposed_people_data:
+  calendar0.events.list: true
+  calendar0.events.upcoming: true
+  calendar0.events.search: true
+  calendar0.event.detail: true
+  calendar0.slots.free: false
+  calendar0.meeting_times.suggest: true
+  calendar0.calendars.list: true
+  calendar0.notes.search: true
+  calendar0.note.detail: true
+  calendar0.booking_links.list: false
+  calendar0.tasks.list: false
+  calendar0.event.create: true
+  calendar0.event.create_recurring: true
+  calendar0.event.update: true
+  calendar0.event.reschedule: true
+  calendar0.event.delete: true
+  calendar0.event.guests.add: true
+  calendar0.focus_time.block: false
+  calendar0.task.create: false
+  calendar0.task.update: false
+  calendar0.task.plan: false
+endpoints:
+- id: calendar0.calendar0.events.list
+  added: '2026-12-04'
+  capability: calendar0.events.list
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Get events for a day or range
+  summary: List your calendar events on a day or a range of days across every connected Google, Outlook and iCloud calendar,
+    with times, guests and call links
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - get_events_for_date
+        example: get_events_for_date
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.date:
+        type: string
+        required: true
+        note: Date (e.g., "tomorrow", "next Monday", "YYYY-MM-DD")
+        example: '2027-12-06'
+      params.arguments.endDate:
+        type: string
+        required: false
+        note: Optional end date for range query (e.g., "Friday", "end of month", "YYYY-MM-DD")
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: get_events_for_date
+        arguments:
+          date: '2027-12-06'
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.events.upcoming
+  added: '2026-12-04'
+  capability: calendar0.events.upcoming
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Get upcoming events
+  summary: List your next calendar events from now, with times, guests and call links
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - get_upcoming_events
+        example: get_upcoming_events
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.limit:
+        type: number
+        required: false
+        min: 1
+        max: 50
+        default: 10
+        note: Number of events to return
+        example: 1
+      params.arguments.includeAllDay:
+        type: boolean
+        required: false
+        default: true
+        note: Include all-day events
+      params.arguments.skipToday:
+        type: boolean
+        required: false
+        default: false
+        note: Start from tomorrow instead of now
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: get_upcoming_events
+        arguments:
+          limit: 1
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.events.search
+  added: '2026-12-04'
+  capability: calendar0.events.search
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Search events
+  summary: Search your calendar events by words in their title, description or place over a range of days (the next 30 by
+    default)
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - search_events
+        example: search_events
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.query:
+        type: string
+        required: false
+        note: Search query that matches against all event fields (title, description, location, attendees)
+        example: treg check
+      params.arguments.startDate:
+        type: string
+        required: false
+        note: 'Start date for search (e.g., "today", "next week", "YYYY-MM-DD", default: today)'
+      params.arguments.endDate:
+        type: string
+        required: false
+        note: 'End date for search (e.g., "tomorrow", "end of month", "YYYY-MM-DD", default: 30 days after the start date)'
+      params.arguments.limit:
+        type: number
+        required: false
+        default: 10
+        note: Maximum number of results to return
+        example: 1
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: search_events
+        arguments:
+          query: treg check
+          limit: 1
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+  miss:
+    when:
+      any:
+      - path: response.result.content.0.text
+        op: contains
+        value: '"reason":"not_found"'
+      - path: response.result.content.0.text
+        op: contains
+        value: '"events":[]'
+- id: calendar0.calendar0.event.detail
+  added: '2026-12-04'
+  capability: calendar0.event.detail
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Get event details
+  summary: 'Get one calendar event by its id or title: times, guests and their answers, call link, place, description and
+    repeat'
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - get_event_details
+        example: get_event_details
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.eventIdentifier:
+        type: string
+        required: true
+        note: Event ID or title
+        example: treg-check-no-such-event
+      params.arguments.searchDate:
+        type: string
+        required: false
+        note: 'Date to search for the event (e.g., "today", "tomorrow", "next Monday", "YYYY-MM-DD", default: today)'
+      params.arguments.includeAttendeeDetails:
+        type: boolean
+        required: false
+        default: true
+        note: Include full attendee information
+      params.arguments.includeRecurrenceDetails:
+        type: boolean
+        required: false
+        default: true
+        note: Include recurrence pattern details
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: get_event_details
+        arguments:
+          eventIdentifier: treg-check-no-such-event
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.slots.free
+  added: '2026-12-04'
+  capability: calendar0.slots.free
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Find my free time
+  summary: List your free time blocks on a day inside your working hours, of at least a given length
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - my_free_slots
+        example: my_free_slots
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.date:
+        type: string
+        required: true
+        note: Date to check (e.g., "tomorrow", "next Monday", "YYYY-MM-DD")
+        example: '2027-12-06'
+      params.arguments.minDuration:
+        type: number
+        required: false
+        default: 30
+        note: Minimum duration in minutes
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: my_free_slots
+        arguments:
+          date: '2027-12-06'
+  people_data: false
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.meeting_times.suggest
+  added: '2026-12-04'
+  capability: calendar0.meeting_times.suggest
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Suggest meeting times
+  summary: Suggest the best times for a meeting from your own calendars, ranked, for a length and a range of days
+  note: 'Reads only your own calendars: guests'' free time is not checked.'
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - suggest_meeting_times
+        example: suggest_meeting_times
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.attendees:
+        type: array
+        required: true
+        items:
+          type: string
+        note: List of attendees (names or emails)
+        example:
+        - alessandro@calendar0.app
+      params.arguments.duration:
+        type: number
+        required: false
+        min: 15
+        max: 480
+        default: 30
+        note: Meeting duration in minutes
+        example: 30
+      params.arguments.meetingType:
+        type: string
+        required: false
+        enum:
+        - brainstorm
+        - status
+        - one-on-one
+        - review
+        - general
+        note: Type of meeting for optimization
+      params.arguments.startDate:
+        type: string
+        required: false
+        note: Start date (e.g., "tomorrow", "next week", "YYYY-MM-DD")
+        example: '2027-12-06'
+      params.arguments.endDate:
+        type: string
+        required: false
+        note: End date (e.g., "Friday", "end of month", "YYYY-MM-DD")
+        example: '2027-12-07'
+      params.arguments.suggestCount:
+        type: number
+        required: false
+        min: 1
+        max: 10
+        default: 5
+        note: Number of suggestions to return
+        example: 1
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: suggest_meeting_times
+        arguments:
+          attendees:
+          - alessandro@calendar0.app
+          duration: 30
+          startDate: '2027-12-06'
+          endDate: '2027-12-07'
+          suggestCount: 1
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.calendars.list
+  added: '2026-12-04'
+  capability: calendar0.calendars.list
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: List my calendars
+  summary: List your connected calendars with their account, provider, whether they take new events and which one is the default
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - get_calendar_list
+        example: get_calendar_list
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: get_calendar_list
+        arguments: {}
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.notes.search
+  added: '2026-12-04'
+  capability: calendar0.notes.search
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Search meeting notes
+  summary: Search your meeting notes and call transcripts by meaning, with the meeting each hit comes from
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - search_meeting_notes
+        example: search_meeting_notes
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.query:
+        type: string
+        required: true
+        note: What to search for (e.g., "action items from standup", "what did we decide about the API", "meetings with John")
+        example: treg check
+      params.arguments.dateRange:
+        type: string
+        required: false
+        note: Time period to search (e.g., "last week", "past month", "yesterday"). If user mentions a time period, extract
+          it here.
+      params.arguments.limit:
+        type: integer
+        required: false
+        min: 1
+        max: 20
+        default: 5
+        note: 'Number of results (default: 5, max: 20)'
+        example: 1
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: search_meeting_notes
+        arguments:
+          query: treg check
+          limit: 1
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+  miss:
+    when:
+      any:
+      - path: response.result.content.0.text
+        op: contains
+        value: '"reason":"not_found"'
+      - path: response.result.content.0.text
+        op: contains
+        value: '"results":[]'
+- id: calendar0.calendar0.note.detail
+  added: '2026-12-04'
+  capability: calendar0.note.detail
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: Read a meeting's notes and transcript
+  summary: 'Read one meeting whole as markdown: its details, AI notes, private notes, tasks and named transcript, in pages'
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - get_meeting_notes
+        example: get_meeting_notes
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.noteId:
+        type: string
+        required: true
+        note: The noteId of a search_meeting_notes result
+        example: 00000000-0000-4000-8000-000000000000
+      params.arguments.page:
+        type: integer
+        required: false
+        min: 1
+        default: 1
+        note: 'The page to read (default: 1)'
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: get_meeting_notes
+        arguments:
+          noteId: 00000000-0000-4000-8000-000000000000
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.booking_links.list
+  added: '2026-12-04'
+  capability: calendar0.booking_links.list
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: List my booking links
+  summary: List your booking links with their public URLs, lengths and whether each takes bookings
+  note: An account with no booking URL claimed answers `needsSetup` with where to claim one.
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - list_booking_links
+        example: list_booking_links
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: list_booking_links
+        arguments: {}
+  people_data: false
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.tasks.list
+  added: '2026-12-04'
+  capability: calendar0.tasks.list
+  platform: calendar0
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: List my tasks
+  summary: List your calendar0 tasks, open or done in the last 30 days, with ID, state, project, due day, planned time and
+    sub-issues
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - list_tasks
+        example: list_tasks
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.view:
+        type: string
+        required: false
+        enum:
+        - open
+        - done
+        note: 'open (default): still to do; done: finished in the last 30 days'
+      params.arguments.project:
+        type: string
+        required: false
+        minLength: 1
+        note: Only the tasks in this project, by name or key; "Inbox" for tasks in no project
+      params.arguments.state:
+        type: string
+        required: false
+        enum:
+        - backlog
+        - todo
+        - in_progress
+        - done
+        note: Only the tasks in this state; done reads what was finished in the last 30 days
+      params.arguments.list:
+        type: string
+        required: false
+        minLength: 1
+        note: The same as project
+      params.arguments.page:
+        type: integer
+        required: false
+        min: 1
+        note: The page to read, from 1 (default)
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: list_tasks
+        arguments: {}
+  people_data: false
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.event.create
+  added: '2026-12-04'
+  capability: calendar0.event.create
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Create an event
+  summary: Create a calendar event on your default calendar or a named one, with guests, a place and a video call
+  note: Guests get the provider's own invitation. A time that overlaps another event is refused unless `ignoreConflicts` is
+    true.
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - create_event
+        example: create_event
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.title:
+        type: string
+        required: true
+        note: Event title
+        example: treg check
+      params.arguments.startDate:
+        type: string
+        required: true
+        note: Start date (e.g., "tomorrow", "next Monday", "YYYY-MM-DD")
+        example: '2027-12-06'
+      params.arguments.endDate:
+        type: string
+        required: false
+        note: 'End date for multi-day events. This is the LAST day of the event (inclusive). Examples: "vacation Dec 15-20"
+          → startDate="Dec 15", endDate="Dec 20". For single-day events, omit this parameter.'
+      params.arguments.startTime:
+        type: string
+        required: false
+        note: 'Start time (e.g., "3pm", "15:00", "noon"). IMPORTANT: Infer from context if not explicit - "morning"→9am, "afternoon"→2pm,
+          "evening"→6pm, "night"→8pm. Required for timed events. OMIT for all-day events.'
+        example: '09:00'
+      params.arguments.endTime:
+        type: string
+        required: false
+        note: End time (e.g., "5pm", "17:00"). OMIT for all-day events.
+        example: '09:15'
+      params.arguments.description:
+        type: string
+        required: false
+        note: Event description
+      params.arguments.location:
+        type: string
+        required: false
+        note: Event location
+      params.arguments.allDay:
+        type: boolean
+        required: false
+        note: 'Set TRUE when: (1) no times mentioned, OR (2) user says vacation/holiday/birthday/trip/PTO/OOO/out-of-office/conference
+          (multi-day). Set FALSE/omit when: specific times are mentioned, OR user says meeting/call/appointment/sync/standup.'
+      params.arguments.attendees:
+        type: array
+        required: false
+        items:
+          type: string
+        note: List of attendees
+      params.arguments.createConference:
+        type: boolean
+        required: false
+        note: Create a video meeting link for this event
+      params.arguments.calendar:
+        type: string
+        required: false
+        note: 'Which calendar to put it on, when the user names one: the calendar''s name ("Work", "Family") or a ref from
+          get_calendar_list. Omit for their default calendar.'
+      params.arguments.ignoreConflicts:
+        type: boolean
+        required: false
+        note: Set to true ONLY if user explicitly says to ignore conflicts, double-book, or override existing events. Default
+          is false.
+        example: true
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: create_event
+        arguments:
+          title: treg check
+          startDate: '2027-12-06'
+          startTime: '09:00'
+          endTime: '09:15'
+          ignoreConflicts: true
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.event.create_recurring
+  added: '2026-12-04'
+  capability: calendar0.event.create_recurring
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Create a recurring event
+  summary: 'Create a repeating calendar event: daily, weekdays, weekly on chosen days, monthly or yearly, with an end count
+    or date'
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - create_recurring_event
+        example: create_recurring_event
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.title:
+        type: string
+        required: true
+        note: Event title
+        example: treg check
+      params.arguments.pattern:
+        type: string
+        required: true
+        enum:
+        - daily
+        - weekly
+        - weekdays
+        - monthly
+        - yearly
+        note: 'REQUIRED: The recurrence pattern. IMPORTANT - Timezone is preserved through DST changes: - daily: Every single
+          day - weekly: Every week on specific days (MUST specify byDay parameter) - weekdays: Monday-Friday only (excludes
+          weekends…'
+        example: daily
+      params.arguments.startDate:
+        type: string
+        required: true
+        note: Start date for the recurrence (e.g., "tomorrow", "next Monday", "YYYY-MM-DD")
+        example: '2027-12-07'
+      params.arguments.startTime:
+        type: string
+        required: false
+        note: Start time (e.g., "3pm", "15:00", "noon"). Required for timed events. OMIT for all-day events.
+        example: '09:00'
+      params.arguments.endTime:
+        type: string
+        required: false
+        note: End time (e.g., "5pm", "17:00"). OMIT for all-day events.
+        example: '09:15'
+      params.arguments.description:
+        type: string
+        required: false
+        note: Event description
+      params.arguments.location:
+        type: string
+        required: false
+        note: Event location
+      params.arguments.allDay:
+        type: boolean
+        required: false
+        note: 'Set TRUE when: (1) no times mentioned, OR (2) user says vacation/holiday/birthday/trip/PTO/OOO. Set FALSE/omit
+          when: specific times are mentioned, OR user says meeting/call/standup.'
+      params.arguments.attendees:
+        type: array
+        required: false
+        items:
+          type: string
+        note: List of attendees
+      params.arguments.createConference:
+        type: boolean
+        required: false
+        note: Create a video meeting link
+      params.arguments.interval:
+        type: integer
+        required: false
+        min: 1
+        max: 52
+        default: 1
+        note: Interval (e.g., 2 for "every 2 weeks")
+      params.arguments.byDay:
+        type: array
+        required: false
+        items:
+          type: string
+          enum:
+          - MO
+          - TU
+          - WE
+          - TH
+          - FR
+          - SA
+          - SU
+        note: REQUIRED for weekly pattern. Days of week (e.g., ["MO", "WE", "FR"] for Mon/Wed/Fri)
+      params.arguments.count:
+        type: number
+        required: false
+        min: 1
+        max: 365
+        note: How many times in all (e.g., 10 for "10 times"), only when the user names a number; null for a repeat with no
+          end. Cannot be used with until.
+        example: 1
+      params.arguments.until:
+        type: string
+        required: false
+        note: Last date of the repeat (e.g., "end of October", "October 31", "YYYY-MM-DD"), only when the user names one;
+          null for a repeat with no end. Cannot be used with count.
+      params.arguments.excludeDates:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Specific dates to skip (e.g., ["YYYY-MM-DD", "YYYY-MM-DD"] for holidays)
+      params.arguments.calendar:
+        type: string
+        required: false
+        note: 'Which calendar to put it on, when the user names one: the calendar''s name ("Work", "Family") or a ref from
+          get_calendar_list. Omit for their default calendar.'
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: create_recurring_event
+        arguments:
+          title: treg check
+          pattern: daily
+          startDate: '2027-12-07'
+          startTime: '09:00'
+          endTime: '09:15'
+          count: 1
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.event.update
+  added: '2026-12-04'
+  capability: calendar0.event.update
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Update an event
+  summary: Change a calendar event's title, time, place, description, guests or repeat, by its id or title
+  note: A new time that overlaps another event is refused unless `ignoreConflicts` is true.
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - update_event
+        example: update_event
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.eventIdentifier:
+        type: string
+        required: true
+        note: Event ID or title
+        example: treg-check-no-such-event
+      params.arguments.searchDate:
+        type: string
+        required: false
+        note: 'Date to search for the event (e.g., "today", "tomorrow", "YYYY-MM-DD", default: today)'
+      params.arguments.updateAll:
+        type: boolean
+        required: false
+        note: 'For recurring events: update all instances if user says "all" or "every"'
+      params.arguments.ignoreConflicts:
+        type: boolean
+        required: false
+        note: Set to true ONLY if user explicitly says to ignore conflicts, double-book, or override existing events. Default
+          is false.
+      params.arguments.updates:
+        type: object
+        required: true
+        note: 'Only what changes: null for a field to leave as it is. A new repeat is written whole, its pattern included:
+          its null count and end mean no end.'
+        example:
+          title: treg check
+      params.arguments.updates.title:
+        type: string
+        required: false
+        example: treg check
+      params.arguments.updates.date:
+        type: string
+        required: false
+        note: New date (e.g., "tomorrow", "next Monday", "YYYY-MM-DD")
+      params.arguments.updates.startTime:
+        type: string
+        required: false
+        note: New start time (e.g., "3pm", "15:00", "noon")
+      params.arguments.updates.endTime:
+        type: string
+        required: false
+        note: New end time (e.g., "5pm", "17:00")
+      params.arguments.updates.description:
+        type: string
+        required: false
+      params.arguments.updates.location:
+        type: string
+        required: false
+      params.arguments.updates.attendees:
+        type: array
+        required: false
+        items:
+          type: string
+        note: List of attendees (names or emails) - replaces existing attendees
+      params.arguments.updates.recurrence:
+        type: string
+        required: false
+        enum:
+        - daily
+        - weekly
+        - monthly
+        - yearly
+        note: New recurrence pattern (daily/weekly/monthly/yearly), only when the user asks to change how the event repeats
+      params.arguments.updates.recurrenceCount:
+        type: number
+        required: false
+        min: 1
+        max: 365
+        note: How many times in all, only when the user names a number; null for a repeat with no end. Cannot be used with
+          recurrenceUntil.
+      params.arguments.updates.recurrenceUntil:
+        type: string
+        required: false
+        note: Last date of the repeat (e.g., "next month", "YYYY-MM-DD"), only when the user names one; null for a repeat
+          with no end. Cannot be used with recurrenceCount.
+      params.arguments.updates.interval:
+        type: integer
+        required: false
+        min: 1
+        max: 52
+        note: Recurrence interval (e.g., 2 for "every 2 weeks")
+      params.arguments.updates.byDay:
+        type: array
+        required: false
+        items:
+          type: string
+          enum:
+          - MO
+          - TU
+          - WE
+          - TH
+          - FR
+          - SA
+          - SU
+        note: Days of week for weekly recurrence (e.g., ["MO", "WE", "FR"])
+      params.arguments.updates.excludeDates:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Specific dates to exclude from recurrence (e.g., ["YYYY-MM-DD"] for holidays)
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: update_event
+        arguments:
+          eventIdentifier: treg-check-no-such-event
+          updates:
+            title: treg check
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.event.reschedule
+  added: '2026-12-04'
+  capability: calendar0.event.reschedule
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Reschedule an event
+  summary: Move a calendar event by an offset, to a new date and time, or to your next free slot
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - reschedule_event
+        example: reschedule_event
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.eventIdentifier:
+        type: string
+        required: true
+        note: Event ID or title
+        example: treg-check-no-such-event
+      params.arguments.searchDate:
+        type: string
+        required: false
+        note: 'Date to search for the event (e.g., "today", "tomorrow", "YYYY-MM-DD", default: today)'
+      params.arguments.rescheduleOption:
+        type: object
+        required: true
+        example:
+          type: offset
+          offset: +1 day
+        note: 'one of {"type": "offset", "offset": "+1 day"}, {"type": "absolute", "newDate": "YYYY-MM-DD", "newStartTime":
+          "15:00"} or {"type": "nextAvailable"}'
+      params.arguments.updateAll:
+        type: boolean
+        required: false
+        default: false
+        note: 'For recurring events: reschedule all instances if user says "all" or "every"'
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: reschedule_event
+        arguments:
+          eventIdentifier: treg-check-no-such-event
+          rescheduleOption:
+            type: offset
+            offset: +1 day
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.event.delete
+  added: '2026-12-04'
+  capability: calendar0.event.delete
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Delete an event
+  summary: Delete a calendar event, one occurrence or a whole series, by its id or title
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - delete_event
+        example: delete_event
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.eventIdentifier:
+        type: string
+        required: true
+        note: Event ID or title
+        example: treg-check-no-such-event
+      params.arguments.searchDate:
+        type: string
+        required: false
+        note: 'Date to search for the event (e.g., "today", "tomorrow", "next Monday", "YYYY-MM-DD", default: today)'
+      params.arguments.deleteAll:
+        type: boolean
+        required: false
+        default: false
+        note: 'For recurring events: delete all instances if user says "all" or "every"'
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: delete_event
+        arguments:
+          eventIdentifier: treg-check-no-such-event
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.event.guests.add
+  added: '2026-12-04'
+  capability: calendar0.event.guests.add
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Add guests to an event
+  summary: Add guests to a calendar event by email, optionally checking they are free
+  note: Guests get the provider's own invitation.
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - add_attendees
+        example: add_attendees
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.eventIdentifier:
+        type: string
+        required: true
+        note: Event ID or title
+        example: treg-check-no-such-event
+      params.arguments.searchDate:
+        type: string
+        required: false
+        note: 'Date to search for the event (e.g., "today", "tomorrow", "next Monday", "YYYY-MM-DD", default: today)'
+      params.arguments.attendees:
+        type: array
+        required: true
+        items:
+          type: string
+        note: List of attendees to add (names or emails)
+        example:
+        - alessandro@calendar0.app
+      params.arguments.checkAvailability:
+        type: boolean
+        required: false
+        default: false
+        note: Check if attendees are available
+      params.arguments.sendNotifications:
+        type: boolean
+        required: false
+        default: true
+        note: Send update notifications to attendees
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: add_attendees
+        arguments:
+          eventIdentifier: treg-check-no-such-event
+          attendees:
+          - alessandro@calendar0.app
+  people_data: true
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.focus_time.block
+  added: '2026-12-04'
+  capability: calendar0.focus_time.block
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Block focus time
+  summary: Block focus time on your calendar for a day, at a time or the first free slot
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - block_focus_time
+        example: block_focus_time
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.date:
+        type: string
+        required: false
+        note: 'Date (e.g., "today", "tomorrow", "YYYY-MM-DD") (default: today)'
+        example: '2027-12-08'
+      params.arguments.startTime:
+        type: string
+        required: false
+        note: 'Start time (e.g., "9am", "09:00"). Auto-finds free slot if not specified. IMPORTANT: Infer from context - "morning"→9am,
+          "afternoon"→2pm, "evening"→6pm.'
+        example: '09:00'
+      params.arguments.duration:
+        type: number
+        required: false
+        min: 30
+        max: 480
+        default: 120
+        note: 'Duration in minutes (default: 120)'
+        example: 30
+      params.arguments.title:
+        type: string
+        required: false
+        note: Custom title for focus block
+        example: treg check
+      params.arguments.description:
+        type: string
+        required: false
+        note: What to focus on during this time
+      params.arguments.checkConflicts:
+        type: boolean
+        required: false
+        default: true
+        note: Check for conflicts before creating
+        example: false
+      params.arguments.calendar:
+        type: string
+        required: false
+        note: 'Which calendar to put it on, when the user names one: the calendar''s name ("Work", "Family") or a ref from
+          get_calendar_list. Omit for their default calendar.'
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: block_focus_time
+        arguments:
+          date: '2027-12-08'
+          startTime: '09:00'
+          duration: 30
+          title: treg check
+          checkConflicts: false
+  people_data: false
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.task.create
+  added: '2026-12-04'
+  capability: calendar0.task.create
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Create a task
+  summary: Add a task to your calendar0 Tasks with notes, a due day, a project, a parent, importance and an estimate
+  note: 'On calendar0''s Free plan a person keeps 100 open tasks: the 101st is refused until one is done.'
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - create_task
+        example: create_task
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.title:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 500
+        example: treg check
+      params.arguments.notes:
+        type: string
+        required: false
+        maxLength: 20000
+        note: Notes, in markdown
+      params.arguments.due:
+        type: string
+        required: false
+        note: The day it is due (e.g. "friday", "YYYY-MM-DD")
+        example: '2027-12-06'
+      params.arguments.project:
+        type: string
+        required: false
+        minLength: 1
+        note: A project's name or key, or "Inbox" for no project
+      params.arguments.list:
+        type: string
+        required: false
+        minLength: 1
+        note: The same as project
+      params.arguments.parent:
+        type: string
+        required: false
+        minLength: 1
+        note: The ID (CAL-14) of the task it is a sub-issue of, an open top-level task
+      params.arguments.importance:
+        type: string
+        required: false
+        enum:
+        - none
+        - low
+        - medium
+        - high
+      params.arguments.estimateMinutes:
+        type: integer
+        required: false
+        min: 5
+        max: 1440
+        note: How long it takes, in minutes
+      params.arguments.state:
+        type: string
+        required: false
+        enum:
+        - backlog
+        - todo
+        - in_progress
+        note: backlog, todo (the default) or in_progress
+        example: backlog
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: create_task
+        arguments:
+          title: treg check
+          due: '2027-12-06'
+          state: backlog
+  people_data: false
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.task.update
+  added: '2026-12-04'
+  capability: calendar0.task.update
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Update a task
+  summary: 'Change a calendar0 task by its ID: title, notes, state, done, due day, project, parent, importance or estimate'
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - update_task
+        example: update_task
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.taskId:
+        type: string
+        required: true
+        minLength: 1
+        note: The task’s ID (CAL-14) from list_tasks
+        example: T-999999
+      params.arguments.status:
+        type: string
+        required: false
+        enum:
+        - open
+        - done
+        note: done ticks it off; open reopens it
+      params.arguments.state:
+        type: string
+        required: false
+        enum:
+        - backlog
+        - todo
+        - in_progress
+        - done
+        note: 'Move it to this state: backlog, todo, in_progress, or done, which ticks it off'
+      params.arguments.title:
+        type: string
+        required: false
+        minLength: 1
+        maxLength: 500
+        example: treg check
+      params.arguments.notes:
+        type: string
+        required: false
+        maxLength: 20000
+        note: 'New notes, in markdown: they replace all the notes. To add to notes list_tasks cut (`notesCut`), use addNotes'
+      params.arguments.due:
+        type: string
+        required: false
+        note: The day it is due (e.g. "friday", "YYYY-MM-DD")
+      params.arguments.project:
+        type: string
+        required: false
+        minLength: 1
+        note: Move it to this project, by name or key; "Inbox" for no project
+      params.arguments.list:
+        type: string
+        required: false
+        minLength: 1
+        note: The same as project
+      params.arguments.parent:
+        type: string
+        required: false
+        minLength: 1
+        note: The ID (CAL-14) of the task it is a sub-issue of, an open top-level task
+      params.arguments.importance:
+        type: string
+        required: false
+        enum:
+        - none
+        - low
+        - medium
+        - high
+      params.arguments.estimateMinutes:
+        type: integer
+        required: false
+        min: 5
+        max: 1440
+        note: How long it takes, in minutes
+      params.arguments.addNotes:
+        type: string
+        required: false
+        minLength: 1
+        maxLength: 20000
+        note: Text to add after the notes, keeping them
+      params.arguments.clear:
+        type: array
+        required: false
+        items:
+          type: string
+          enum:
+          - notes
+          - due
+          - estimate
+          - parent
+        note: Fields to empty; parent takes it out from under its parent
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: update_task
+        arguments:
+          taskId: T-999999
+          title: treg check
+  people_data: false
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
+- id: calendar0.calendar0.task.plan
+  added: '2026-12-04'
+  capability: calendar0.task.plan
+  platform: calendar0
+  scope: own_account
+  kind: action
+  method: POST
+  path: /mcp
+  name: Plan time for a task
+  summary: 'Give a calendar0 task time on your calendar: a block on a day from a start time to an end'
+  input:
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        note: any number, echoed back
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        note: the tool name and its arguments
+      params.name:
+        type: string
+        required: true
+        enum:
+        - plan_task
+        example: plan_task
+      params.arguments:
+        type: object
+        required: true
+        note: the tool's arguments, below; {} when none
+      params.arguments.taskId:
+        type: string
+        required: true
+        minLength: 1
+        note: The task’s ID (CAL-14) from list_tasks
+        example: T-999999
+      params.arguments.date:
+        type: string
+        required: true
+        note: The day it starts (e.g. "tomorrow", "YYYY-MM-DD")
+        example: '2027-12-06'
+      params.arguments.startTime:
+        type: string
+        required: true
+        note: When it starts (e.g. "2pm", "14:00")
+        example: '09:00'
+      params.arguments.endTime:
+        type: string
+        required: false
+        note: When it ends; without one, the task’s estimate, else 30 minutes
+  test_request:
+    body:
+      jsonrpc: '2.0'
+      id: 1
+      method: tools/call
+      params:
+        name: plan_task
+        arguments:
+          taskId: T-999999
+          date: '2027-12-06'
+          startTime: '09:00'
+  people_data: false
+  docs_url: https://www.calendar0.app/docs/connect-ai-assistants
