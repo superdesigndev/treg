@@ -4928,6 +4928,36 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+SELLFY = OAuthProvider(
+    service="sellfy",
+    display_name="Sellfy",
+    auth_kind="key",
+    token_label="Secret API key",
+    token_placeholder="your Sellfy secret API key (sellfy_sk_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://sellfy.com/auth/login/",
+    setup_action_label="Get your Sellfy secret API key",
+    setup_steps=(
+        "Sign in to Sellfy and open Store settings, then Developers, then Secret API keys.",
+        "Create an API key with the licenses:write and orders:read scopes.",
+        "Copy the key that starts with sellfy_sk_ right away: the full value is shown only once.",
+    ),
+    setup_note=(
+        "Calls are included in the Sellfy plan and are not billed per request. "
+        "A secret API key only ever sees your own store. "
+        "The key check on GET /ping/ is free. An invalid key returns 401 token_invalid."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Validate, activate and revoke the license keys your Sellfy store sells, and read its storefront orders.",
+    base_url="https://api.sellfy.com",
+    docs_url="https://api.sellfy.com/",
+    probe_path="/ping/",  # free; an invalid key gets 401 token_invalid. Keep the slash: /ping answers 308
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4959,6 +4989,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Other: API-key providers that act on the caller's own account
+        SELLFY,
     )
 }
 
