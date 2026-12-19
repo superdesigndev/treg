@@ -1,0 +1,31 @@
+provider: klippdreviews
+source:
+  docs: https://reviews-api.klippdstudio.com/
+  openapi: https://reviews-api.klippdstudio.com/openapi.json
+  curated: 2026-12-14
+pricing_url: https://reviews-api.klippdstudio.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://reviews-api.klippdstudio.com/pricing', checked: '2026-12-14', confidence: documented}
+endpoints:
+  - id: klippdreviews.google.maps.reviews
+    added: '2026-12-14'
+    capability: google.maps.reviews
+    platform: google
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/reviews
+    name: "Review report for a local business and its competitors"
+    summary: "Read a local business's newest Google reviews and its top nearby competitors', sorted into 8 themes, with unanswered bad reviews and the themes where competitors draw complaints"
+    note: "Name the business with its town (Name, Town ST); the first Google Maps match is used. A run takes 10 to 60 seconds."
+    input:
+      body:
+        business: {type: string, required: true, minLength: 3, note: "business name with town and state", example: "Katz's Delicatessen, New York NY"}
+        competitors: {type: integer, required: false, min: 0, max: 5, default: 3, note: "nearby competitors to compare, most-reviewed first", example: 0}
+        reviews: {type: integer, required: false, min: 10, max: 100, default: 50, note: "newest reviews to read for the business", example: 10}
+    test_request:
+      body: {business: "Katz's Delicatessen, New York NY", competitors: 0, reviews: 10}
+    price: {value: '0.12', currency: USD, per: 1, unit: call}
+    settle: {reported: {header: x-klippd-charge-usd, unit: usd}}
+    miss: {status: [404], means: "no Google Maps listing matches the business"}
+    docs_url: https://reviews-api.klippdstudio.com/

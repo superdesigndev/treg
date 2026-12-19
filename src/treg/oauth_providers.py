@@ -3130,6 +3130,31 @@ BRAVESEARCH = OAuthProvider(
     probe_path="/v1/web/search?q=example.com&count=1",
 )
 
+KLIPPDREVIEWS = OAuthProvider(
+    service="klippdreviews",
+    display_name="Klippd Reviews",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Klippd Reviews API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://reviews-api.klippdstudio.com/#key",
+    setup_action_label="Get your Klippd Reviews API key",
+    setup_steps=(
+        "Open https://reviews-api.klippdstudio.com/ and create a key with your email (free, instant).",
+        "Add credit on the same page (card, from $5), then copy the key.",
+    ),
+    setup_note="Billed per report; a business with no Google Maps listing and the key check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="A local business's Google reviews and its top competitors' reviews, sorted into themes, with unanswered complaints and selling angles.",
+    base_url="https://reviews-api.klippdstudio.com",
+    docs_url="https://reviews-api.klippdstudio.com/",
+    probe_path="/v1/me",  # free; an invalid key gets a 401 here
+)
+
 LOCALFALCON = OAuthProvider(
     service="localfalcon", display_name="Local Falcon", auth_kind="key",
     token_label="API key", token_placeholder="your Local Falcon API key",
@@ -4946,7 +4971,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, KLIPPDREVIEWS,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
