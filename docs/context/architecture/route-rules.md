@@ -112,6 +112,10 @@ So:
 - `X-Treg-Route-Prefer` replaces the rule and with it the cap. Quality and Decisive reorder inside
   the cap. Checks run by `X-Treg-Route-Verify` and the other follow-up lookups are not walk
   candidates and do not count.
+- A candidate the team's balance cannot hold is skipped, and so is every later one at that price or
+  more; a cheaper provider, or one on the team's own key, is still asked. When nobody answers, the
+  call is the 402 `insufficient_balance` with the smallest amount the balance was short of, not a
+  miss, and charges nothing.
 - The walk's other stops still apply: the first good answer, the weak-answer bound of
   `fill_limit_when` and min-results, and the cost ceiling. A provider's 4xx stays
   `route_caller_fault` when no free-on-failure candidate within the cap is left to retry.

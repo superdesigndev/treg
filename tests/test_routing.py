@@ -38,7 +38,7 @@ from treg.domain.catalog.routing.contracts import canonical_identity, parse_cont
 from treg.domain.catalog.routing.plan import UNMEASURED_HIT_PRIOR, Candidate, cost_at, rank, sampled_provider_allowed
 from treg.infra.catalog_observations import CachedEndpointObservationReader
 from treg.infra.upstream import relay as relay_module
-from treg.models import CallRecord, Hold, LedgerEntry, OverflowRoute
+from treg.models import CallRecord, Hold, LedgerEntry, Org, OverflowRoute
 from treg.timeutil import utcnow_naive
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
@@ -1889,6 +1889,45 @@ async def test_routed_insufficient_balance_still_stops_before_fallback(
     assert response.status_code == 402
     assert response.json()["detail"]["error"] == "insufficient_balance"
     assert seen == []
+
+
+async def _leave(org_id: int, micro: int) -> None:
+    async with session_maker() as db:
+        balance = (await db.get(Org, org_id)).balance_micro
+        await ledger.reserve(db, org_id, "drain to a small balance", balance - micro)
+
+
+@pytest.mark.parametrize("email", ["patrick@stripe.com", None])
+async def test_a_provider_over_the_balance_is_skipped_for_one_it_covers(
+    clients: AsyncClient, enrichment_on, monkeypatch, email,
+):
+    """The first pick's price is past the balance: a cheaper provider is asked. When it finds nobody,
+    the call is the 402 that names the smallest amount the balance was short of, and nothing is charged."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await _leave(org_id, 12_900)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "tomba": [(200, {"data": {"email": email, "score": 99}})],
+    }, seen))
+    before = await _balance(clients)
+    response = await clients.post(
+        f"/call/{ROUTED}",
+        json={"full_name": "Patrick Collison", "domain": "stripe.com"},
+        headers={"X-Treg-Route-Prefer": "hunter,tomba",
+                 "X-Treg-Route-Exclude": "findymail,leadmagic,leadsforge,aviato,fiber-ai"},
+    )
+    assert [provider for provider, *_ in seen] == ["tomba"]
+    charged = before - await _balance(clients)
+    if email:
+        assert response.status_code == 200, response.text
+        meta = response.json()["_treg"]
+        assert [(t["provider"], t["outcome"]) for t in meta["tried"]] == [("hunter", "skipped"), ("tomba", "hit")]
+        assert charged == meta["charged_micro"] == 8_900
+    else:
+        assert response.status_code == 402, response.text
+        detail = response.json()["detail"]
+        assert detail["error"] == "insufficient_balance" and detail["provider"] == "hunter"
+        assert detail["estimated_cost_micro"] > 12_900 and charged == 0
 
 
 def _money_queue_busy_after(monkeypatch, admitted: int) -> None:
