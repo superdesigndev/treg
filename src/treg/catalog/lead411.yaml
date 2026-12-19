@@ -1,0 +1,249 @@
+# Lead411 API v3 listing. Search and company lookups were free on the test key.
+# The first unlock of an employee spent 1 credit; unlocking the same employee again did not.
+# Do not write verified:, example_response, or added: by hand.
+provider: lead411
+source:
+  docs: https://api.lead411.com/v3/docs/
+  openapi: https://api.lead411.com/v3/docs/openapi.json
+  curated: '2026-12-19'
+pricing_url: https://www.lead411.com/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: documented}
+endpoints:
+  - id: lead411.account.usage
+    added: '2026-12-19'
+    kind: account
+    capability: account.usage
+    platform: account
+    domain: account
+    scope: own_account
+    method: POST
+    path: /get_customer_quota
+    name: "Get unlock quota"
+    summary: "Read the remaining unlock credits on the authenticated Lead411 account"
+    people_data: false
+    test_request:
+      body: {}
+    price: {value: '0', currency: USD, unit: call, note: "Free. This is the registry probe."}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.people.search
+    added: '2026-12-19'
+    capability: people.search
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /search/get_company_employees_data
+    name: "Search people"
+    summary: "Find people by title, company domain, and country, and return matching employee rows"
+    people_data: true
+    input:
+      body:
+        employee_company: {type: string, required: false, example: "microsoft.com", note: "Company domain. Pipe-separated domains are also accepted."}
+        title_keyword: {type: string, required: false, example: "CEO", note: "Comma-separated title match. Wrap a phrase in quotes and an exact title in square brackets."}
+        country_code: {type: string, required: false, example: "US", note: "Two-letter country code."}
+        page: {type: integer, required: false, example: 1}
+        per_page: {type: integer, required: false, example: 1}
+    test_request:
+      body: {employee_company: "microsoft.com", title_keyword: "CEO", country_code: "US", page: 1, per_page: 1}
+    price: {value: '0', currency: USD, unit: call, note: "Search did not change the unlock quota."}
+    provenance: {source: observed, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: verified}
+    miss: {when: {path: response.data.AllResults, op: empty}}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.people.contact.get
+    added: '2026-12-19'
+    capability: people.contact.get
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /employee/getEmployeeInformation
+    name: "Get a person"
+    summary: "Look up one person by employee id, email, LinkedIn URL, or title and company"
+    people_data: true
+    input:
+      body:
+        employee_id: {type: integer, required: false, example: 19497900}
+        email: {type: string, required: false, example: "support@lead411.com"}
+        linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/in/satyanadella", linkedin: true}
+        title: {type: string, required: false, example: "CEO"}
+        company_url: {type: string, required: false, example: "microsoft.com"}
+        company_id: {type: integer, required: false, example: 5220}
+      note: "Send employee_id, email, linkedin_url, or title plus company_url or company_id."
+    test_request:
+      body: {company_url: "microsoft.com", title: "CEO"}
+    price: {value: '0', currency: USD, unit: call, note: "Lookup did not change the unlock quota. Contact fields can stay locked until unlock."}
+    provenance: {source: observed, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: verified}
+    miss: {when: {path: response.message, op: equals, value: "Employee data not found"}}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.people.contact.get.unlock
+    added: '2026-12-19'
+    capability: people.contact.get
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /employee/unlock_employee_record
+    name: "Unlock a person"
+    summary: "Unlock one employee and return the email and phone on that record"
+    people_data: true
+    input:
+      body:
+        employee_id: {type: string, required: true, example: "19497900", note: "One employee id. employee_ids_json accepts a JSON array string for more than one id."}
+    test_request:
+      body: {employee_id: "19497900"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit on the first unlock of an employee. Unlocking the same employee again did not change the quota. A missing employee is free."}
+    provenance: {source: observed, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: verified}
+    miss: {status: [404], means: "no employee on record for this id"}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.companies.enrich
+    added: '2026-12-19'
+    capability: companies.enrich
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /company/getCompanyInfo
+    name: "Get a company"
+    summary: "Look up one company by id, website, name, or LinkedIn URL and return its profile"
+    people_data: true
+    input:
+      body:
+        company_id: {type: integer, required: false, example: 5220}
+        company_url: {type: string, required: false, example: "microsoft.com"}
+        company_name: {type: string, required: false, example: "Microsoft"}
+        linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/microsoft", linkedin: true}
+      note: "Send at least one of company_id, company_url, company_name, or linkedin_url."
+    test_request:
+      body: {company_url: "microsoft.com"}
+    price: {value: '0', currency: USD, unit: call, note: "Company lookup did not change the unlock quota."}
+    provenance: {source: observed, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: verified}
+    miss: {status: [404], means: "no company on record for this identifier"}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.people.search.by_company
+    added: '2026-12-19'
+    capability: people.search
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /company/getCompanyEmployees
+    name: "List people at a company"
+    summary: "List employees at one company, one page at a time"
+    people_data: true
+    input:
+      body:
+        company_id: {type: integer, required: true, example: 5220}
+        page: {type: integer, required: false, example: 1}
+        page_size: {type: integer, required: false, example: 1}
+    test_request:
+      body: {company_id: 5220, page: 1, page_size: 1}
+    price: {value: '0', currency: USD, unit: call, note: "Employee list did not change the unlock quota."}
+    provenance: {source: observed, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: verified}
+    miss: {when: {path: response.data.companyEmployees, op: empty}}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.companies.jobs
+    added: '2026-12-19'
+    capability: companies.jobs
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: POST
+    path: /company/getCompanyJobs
+    name: "Get company jobs"
+    summary: "Return open job postings for one company id"
+    people_data: true
+    input:
+      body:
+        company_id: {type: integer, required: true, example: 5220}
+    test_request:
+      body: {company_id: 5220}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: verified}
+    miss: {status: [404], means: "no company on record for this id"}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.companies.tech_stack
+    added: '2026-12-19'
+    capability: companies.tech_stack
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /company/getCompanyTech
+    name: "Get company technology stack"
+    summary: "Return one page of technologies used by a company"
+    people_data: false
+    input:
+      body:
+        company_id: {type: integer, required: true, example: 5220}
+        page: {type: integer, required: false, example: 1, note: "Page size is always 50."}
+    test_request:
+      body: {company_id: 5220, page: 1}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://www.lead411.com/pricing/', checked: '2026-12-19', confidence: verified}
+    miss: {status: [404], means: "no company on record for this id"}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.companies.tech_stack.taxonomy
+    added: '2026-12-19'
+    capability: companies.tech_stack.taxonomy
+    platform: companies
+    domain: search
+    scope: any_account
+    method: POST
+    path: /search/search_technology
+    name: "Search technology names"
+    summary: "Look up technology names used as search filters"
+    people_data: false
+    input:
+      body:
+        search_keyword: {type: string, required: false, example: "salesforce"}
+    test_request:
+      body: {search_keyword: "salesforce"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.people.search.filters
+    added: '2026-12-19'
+    capability: people.search.filters
+    platform: people
+    domain: search
+    scope: any_account
+    method: POST
+    path: /options/search_industry_linkedin_keywords
+    name: "Search industry filters"
+    summary: "Look up LinkedIn industry ids used by people and company search"
+    people_data: false
+    input:
+      body:
+        search_string: {type: string, required: false, example: "software"}
+    test_request:
+      body: {search_string: "software"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.lead411.com/v3/docs/
+
+  - id: lead411.people.search.filters.titles
+    added: '2026-12-19'
+    capability: people.search.filters
+    platform: people
+    domain: search
+    scope: any_account
+    method: POST
+    path: /options/search_title
+    name: "Search job titles"
+    summary: "Look up job-title suggestions for people search"
+    people_data: false
+    input:
+      body:
+        q: {type: string, required: true, example: "ceo", note: "At least 3 characters. The API returns at most 8 suggestions."}
+    test_request:
+      body: {q: "ceo"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.lead411.com/v3/docs/
