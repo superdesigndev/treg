@@ -1,0 +1,320 @@
+# unverified: every endpoint acts on the connected BulkPublish workspace, so it needs a treg
+# connection to a BulkPublish account before it can be called.
+#
+# One BulkPublish workspace holds social channels on 15 networks (Facebook, Instagram, TikTok,
+# YouTube, X, Threads, Bluesky, Pinterest, Google Business, LinkedIn, Mastodon, Discord, Telegram,
+# Tumblr, Snapchat). A channel's `id` from bulkpublish.channels.list is what every channel-scoped
+# endpoint and every post takes. The usual flow: list channels, read a channel's options (boards,
+# playlists), create the post as a draft or scheduled, publish it, then read its metrics.
+#
+# DELIBERATELY ABSENT: media upload (a multipart file body or a presigned PUT to storage, neither of
+# which an agent sends through a JSON proxy), disconnecting a channel, and the account
+# administration routes (organizations, API keys, notifications, quota checkouts, OAuth).
+provider: bulkpublish
+source:
+  docs: https://app.bulkpublish.com/docs
+  openapi: https://app.bulkpublish.com/openapi.json
+  curated: 2026-12-03
+
+limits: "API requests a day per workspace: 10 on Free, 5,000 on Pro, 50,000 on Business"
+pricing_url: https://www.bulkpublish.com/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://www.bulkpublish.com/pricing/', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's BulkPublish plan; counts against the plan's daily API requests"}
+
+proposed_capabilities:
+  bulkpublish.channels.list: "List your connected social channels"
+  bulkpublish.channel.options: "Get a channel's platform options, like Pinterest boards or YouTube playlists"
+  bulkpublish.channel.health: "Check whether a channel can still publish"
+  bulkpublish.platforms.list: "List the supported social networks and whether each is available"
+  bulkpublish.posts.list: "List your posts, filtered by status, channel or date"
+  bulkpublish.post.detail: "Get a post's content, schedule and per-network status"
+  bulkpublish.post.create: "Create a draft or scheduled post for your channels"
+  bulkpublish.post.publish: "Publish a post to its channels now"
+  bulkpublish.post.delete: "Delete a post"
+  bulkpublish.post.metrics: "Get a published post's engagement per network"
+  bulkpublish.slot.find: "Find the next free posting time in your queue"
+  bulkpublish.media.list: "List your media library"
+  bulkpublish.analytics.summary: "Count your posts by status, network and day"
+  bulkpublish.analytics.engagement: "Get your posts' engagement over a date range"
+  bulkpublish.analytics.account: "Get your channels' followers and reach over time"
+
+endpoints:
+  - id: bulkpublish.bulkpublish.channels.list
+    added: '2026-12-03'
+    capability: bulkpublish.channels.list
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /channels
+    name: "Your BulkPublish channels — id, network, account name"
+    summary: "List the social channels connected to your BulkPublish workspace, with id, platform, account name, token status, and which post actions the key allows"
+    input:
+      queryParams:
+        active: {type: boolean, required: false, default: true, note: "false also returns up to 100 disconnected channels", example: true}
+      note: "a channel's `id` is what every post's `channels[].channelId` takes. `capabilities` says whether this key can create, publish or approve posts: a Read-only key gets false for all three"
+    test_request: {queryParams: {}}
+    docs_url: https://app.bulkpublish.com/docs#get-api-channels
+
+  - id: bulkpublish.bulkpublish.channel.options
+    added: '2026-12-03'
+    kind: utility
+    capability: bulkpublish.channel.options
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /channels/{id}/options
+    name: "BulkPublish channel options — boards, playlists"
+    summary: "Get a channel's platform sub-resources a post can target: Pinterest boards and sections, YouTube playlists, Tumblr blogs, Discord text channels, Threads locations, TikTok creator info or Instagram audio"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a channel id from bulkpublish.channels.list"}
+      queryParams:
+        q: {type: string, required: false, note: "Threads: a place to search. Instagram: words to search audio tracks"}
+        boardId: {type: string, required: false, note: "Pinterest only: a numeric board id; returns that board's sections instead"}
+      note: "networks without sub-resources answer {type: null, items: []}. The chosen item's id goes in the post's `platformSpecific` for that network"
+    unverified: "the path takes a channel id from the connected workspace"
+    docs_url: https://app.bulkpublish.com/docs#get-api-channels-id-options
+
+  - id: bulkpublish.bulkpublish.channel.health
+    added: '2026-12-03'
+    kind: utility
+    capability: bulkpublish.channel.health
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /channels/{id}/health
+    name: "BulkPublish channel health by channel id"
+    summary: "Check with the social network whether a connected channel's access still works, so a post to it can publish"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a channel id from bulkpublish.channels.list"}
+      note: "calls the social network live; on X it counts against the workspace's X read allowance"
+    unverified: "the path takes a channel id from the connected workspace"
+    docs_url: https://app.bulkpublish.com/docs#get-api-channels-id-health
+
+  - id: bulkpublish.bulkpublish.platforms.list
+    added: '2026-12-03'
+    capability: bulkpublish.platforms.list
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /platforms
+    name: "BulkPublish networks — availability to connect and publish"
+    summary: "List every social network BulkPublish supports, with whether it can currently be connected and published to, and why not when it is off"
+    test_request: {queryParams: {}}
+    docs_url: https://app.bulkpublish.com/docs#get-api-platforms
+
+  - id: bulkpublish.bulkpublish.posts.list
+    added: '2026-12-03'
+    capability: bulkpublish.posts.list
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your BulkPublish posts — content, status, schedule"
+    summary: "List the posts in your BulkPublish workspace, newest first, with content, status, scheduled and published times, and per-network results"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 20, example: 20}
+        status: {type: string, required: false, enum: [draft, scheduled, publishing, published, processing, failed, partial], note: "published also covers partial", example: "scheduled"}
+        channelId: {type: integer, required: false, note: "a channel id from bulkpublish.channels.list"}
+        search: {type: string, required: false, note: "text to find in the post content"}
+        scheduledFrom: {type: string, required: false, note: "YYYY-MM-DD; posts scheduled on or after this date", example: "2026-12-01"}
+        scheduledTo: {type: string, required: false, note: "YYYY-MM-DD; posts scheduled on or before this date", example: "2026-12-31"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://app.bulkpublish.com/docs#get-api-posts
+
+  - id: bulkpublish.bulkpublish.post.detail
+    added: '2026-12-03'
+    capability: bulkpublish.post.detail
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /posts/{id}
+    name: "BulkPublish post by id — content, status, per-network URLs"
+    summary: "Get one post's content, media, schedule, approval state and per-network status, with each network's post URL once published"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from bulkpublish.posts.list or bulkpublish.post.create"}
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://app.bulkpublish.com/docs#get-api-posts-id
+
+  - id: bulkpublish.bulkpublish.post.create
+    added: '2026-12-03'
+    kind: action
+    capability: bulkpublish.post.create
+    platform: bulkpublish
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Create a BulkPublish draft or scheduled post"
+    summary: "Create one post for one or more of your channels, saved as a draft or scheduled for a time, with per-network text and options"
+    input:
+      body:
+        channels: {type: array, required: true, items: {type: object}, note: "[{channelId}] items with ids from bulkpublish.channels.list", example: [{channelId: 1}]}
+        content: {type: string, required: false, note: "the post text; optional when media is attached. Limits per network: X 280, Bluesky 300, Threads 500, Instagram 2200, LinkedIn 3000", example: "Hello from the API"}
+        status: {type: string, required: false, enum: [draft, scheduled], default: draft, example: "scheduled"}
+        scheduledAt: {type: string, required: false, note: "ISO 8601 date-time; required when status is scheduled", example: "2026-12-14T10:00:00Z"}
+        timezone: {type: string, required: false, default: UTC, note: "IANA timezone name", example: "UTC"}
+        mediaFiles: {type: array, required: false, items: {type: integer}, note: "media ids from bulkpublish.media.list"}
+        postFormat: {type: string, required: false, enum: [post, video, reel, story, carousel, thread], default: post, example: "post"}
+        platformContent: {type: object, required: false, note: "per-network text overrides, network name to a plain string", example: {x: "Short version"}}
+        platformSpecific: {type: object, required: false, note: "per-network options keyed by network name, such as a Pinterest board or a YouTube title, from bulkpublish.channel.options"}
+      note: "a scheduled post publishes by itself at scheduledAt; a draft waits for bulkpublish.post.publish. YouTube needs a video and TikTok a video or images. A text that breaks a network's limit is refused with a 400"
+    unverified: "write action: a scheduled post publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's BulkPublish plan; counts against the plan's post quota. X posts use the workspace's X allowance, then pay-as-you-go credits"}
+    docs_url: https://app.bulkpublish.com/docs#post-api-posts
+
+  - id: bulkpublish.bulkpublish.post.publish
+    added: '2026-12-03'
+    kind: action
+    capability: bulkpublish.post.publish
+    platform: bulkpublish
+    scope: own_account
+    method: POST
+    path: /posts/{id}/publish
+    name: "Publish a BulkPublish post now by post id"
+    summary: "Publish a draft, scheduled or failed post to its channels immediately; on a failed post it re-sends only the networks that failed"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from bulkpublish.post.create or bulkpublish.posts.list"}
+      note: "cannot be undone: the post goes live on public networks. Answers 409 ALREADY_PUBLISHING while a publish is in flight, and 403 APPROVAL_REQUIRED for a role that must submit posts for approval"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's BulkPublish plan; X posts use the workspace's X allowance, then pay-as-you-go credits"}
+    docs_url: https://app.bulkpublish.com/docs#post-api-posts-id-publish
+
+  - id: bulkpublish.bulkpublish.post.delete
+    added: '2026-12-03'
+    kind: action
+    capability: bulkpublish.post.delete
+    platform: bulkpublish
+    scope: own_account
+    method: DELETE
+    path: /posts/{id}
+    name: "Delete a BulkPublish post by id"
+    summary: "Delete a post from your BulkPublish workspace"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from bulkpublish.posts.list or bulkpublish.post.create"}
+      note: "a post that is publishing answers 409 PUBLISH_IN_PROGRESS: wait for it to settle, then delete"
+    unverified: "write action: deletes a post in the connected workspace"
+    docs_url: https://app.bulkpublish.com/docs#delete-api-posts-id
+
+  - id: bulkpublish.bulkpublish.post.metrics
+    added: '2026-12-03'
+    capability: bulkpublish.post.metrics
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /posts/{id}/metrics
+    name: "BulkPublish post metrics by post id — likes, reach, views"
+    summary: "Get a published post's engagement per network, such as impressions, reach, likes, comments, shares, saves, clicks and video views, with history snapshots"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a published post's id from bulkpublish.posts.list"}
+      note: "`metricsSupported: false` marks a network that never reports per-post metrics"
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://app.bulkpublish.com/docs#get-api-posts-id-metrics
+
+  - id: bulkpublish.bulkpublish.slot.find
+    added: '2026-12-03'
+    capability: bulkpublish.slot.find
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /posts/queue-slot
+    name: "Next free BulkPublish queue slot"
+    summary: "Find the next free time slot in your posting queue, or the slot after the last queued post"
+    input:
+      queryParams:
+        timezone: {type: string, required: false, default: UTC, note: "IANA timezone name", example: "UTC"}
+        position: {type: string, required: false, enum: [next, end], default: next, note: "end returns the slot after the last scheduled post", example: "next"}
+      note: "a full queue answers 422 QUEUE_FULL"
+    test_request:
+      queryParams: {timezone: "UTC"}
+    docs_url: https://app.bulkpublish.com/docs#get-api-posts-queue-slot
+
+  - id: bulkpublish.bulkpublish.media.list
+    added: '2026-12-03'
+    capability: bulkpublish.media.list
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /media
+    name: "Your BulkPublish media library — id, type, URL"
+    summary: "List the files in your BulkPublish media library, with the id a post's `mediaFiles` takes, type, size and preview URLs"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, default: 20, example: 20}
+        search: {type: string, required: false, note: "text to find in the file name"}
+        type: {type: string, required: false, enum: [image, video, document], example: "image"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://app.bulkpublish.com/docs#get-api-media
+
+  - id: bulkpublish.bulkpublish.analytics.summary
+    added: '2026-12-03'
+    capability: bulkpublish.analytics.summary
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /analytics/summary
+    name: "BulkPublish post counts by status, network and day"
+    summary: "Count your posts in a date range by status, network and day: total, published, scheduled, failed and partial"
+    input:
+      queryParams:
+        from: {type: string, required: true, note: "YYYY-MM-DD; at most 30 days before `to`, an earlier date is raised to that", example: "2026-11-26"}
+        to: {type: string, required: true, note: "YYYY-MM-DD", example: "2026-12-02"}
+        tz: {type: string, required: false, default: UTC, note: "IANA timezone for day boundaries", example: "UTC"}
+        channelIds: {type: string, required: false, note: "comma-separated channel ids", example: "12,15"}
+        platforms: {type: string, required: false, note: "comma-separated network names", example: "x,linkedin"}
+    test_request:
+      queryParams: {from: "2026-11-26", to: "2026-12-02"}
+    docs_url: https://app.bulkpublish.com/docs#get-api-analytics-summary
+
+  - id: bulkpublish.bulkpublish.analytics.engagement
+    added: '2026-12-03'
+    capability: bulkpublish.analytics.engagement
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /analytics/engagement
+    name: "BulkPublish engagement — impressions, likes, top posts"
+    summary: "Get your posts' impressions, reach, likes, comments, shares, saves, clicks and video views over a date range, per network, with the top posts"
+    input:
+      queryParams:
+        from: {type: string, required: true, note: "YYYY-MM-DD; at most 30 days before `to`, an earlier date is raised to that", example: "2026-11-26"}
+        to: {type: string, required: true, note: "YYYY-MM-DD", example: "2026-12-02"}
+        tz: {type: string, required: false, default: UTC, note: "IANA timezone for day boundaries", example: "UTC"}
+        channelIds: {type: string, required: false, note: "comma-separated channel ids", example: "12,15"}
+        platforms: {type: string, required: false, note: "comma-separated network names", example: "x,linkedin"}
+        top: {type: string, required: false, enum: ['1'], note: "1 returns only the ranked `topPosts` and leaves `allPosts` empty", example: "1"}
+        topBy: {type: string, required: false, enum: [impressions, reach, likes, comments, shares, saves, clicks, videoViews, linkClicks, engagements, engagementRate], default: impressions, example: "engagements"}
+      note: "answers are cached for 5 minutes"
+    test_request:
+      queryParams: {from: "2026-11-26", to: "2026-12-02", top: "1"}
+    docs_url: https://app.bulkpublish.com/docs#get-api-analytics-engagement
+
+  - id: bulkpublish.bulkpublish.analytics.account
+    added: '2026-12-03'
+    capability: bulkpublish.analytics.account
+    platform: bulkpublish
+    scope: own_account
+    method: GET
+    path: /analytics/account
+    name: "BulkPublish channel growth — followers, reach by day"
+    summary: "Get daily snapshots of followers, following, impressions, reach and profile views for each of your connected channels"
+    input:
+      queryParams:
+        from: {type: string, required: false, note: "YYYY-MM-DD, default 30 days ago; dates earlier than that are raised to it", example: "2026-11-26"}
+        to: {type: string, required: false, note: "YYYY-MM-DD, default today", example: "2026-12-02"}
+        channelIds: {type: string, required: false, note: "comma-separated channel ids", example: "12,15"}
+        platforms: {type: string, required: false, note: "comma-separated network names", example: "x,linkedin"}
+      note: "snapshots sync every 4 hours"
+    test_request:
+      queryParams: {from: "2026-11-26", to: "2026-12-02"}
+    docs_url: https://app.bulkpublish.com/docs#get-api-analytics-account
