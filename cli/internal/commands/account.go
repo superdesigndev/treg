@@ -322,9 +322,9 @@ func (e *Env) loginWithGitHub(source string) error {
 		if err := e.Save(); err != nil {
 			return err
 		}
-		e.pickActiveOrg(false)
+		teamless := e.pickActiveOrg(false)
 		e.pinTokenToActiveOrg(poll.Cookies)
-		if cfg.ActiveOrg == "" && source != "" {
+		if teamless && source != "" {
 			_, _ = e.createTeam(teamNameFor(cfg.Email), "")
 		}
 		settleRef(cfg)
@@ -448,13 +448,16 @@ func pendingAdLink() string {
 
 // pickActiveOrg sets the active team from /orgs, best effort: the token is already saved, so a
 // transient failure must never lose it. With pin, the stored identity token is then exchanged for
-// that team's Default key, so the token also works outside the CLI.
-func (e *Env) pickActiveOrg(pin bool) {
+// that team's Default key, so the token also works outside the CLI. It reports teamless only when
+// the registry answered with no teams, never on a failed lookup.
+func (e *Env) pickActiveOrg(pin bool) (teamless bool) {
 	cfg := e.Cfg
 	c := api.New(e.Registry(), api.Token(cfg), e.EffectiveOrg(), e.JSON)
 	if r, err := c.Do(api.Request{Path: "/orgs"}); err == nil && r.Status == 200 {
 		var orgs []map[string]any
-		if json.Unmarshal(r.Body, &orgs) == nil && len(orgs) > 0 {
+		ok := json.Unmarshal(r.Body, &orgs) == nil
+		teamless = ok && len(orgs) == 0
+		if ok && len(orgs) > 0 {
 			claimed := tokenClaim(cfg.Token, "org")
 			chosen := orgs[0]
 			for _, o := range orgs {
@@ -476,6 +479,7 @@ func (e *Env) pickActiveOrg(pin bool) {
 	if pin {
 		e.pinTokenToActiveOrg(nil)
 	}
+	return teamless
 }
 
 // pinTokenToActiveOrg replaces a stored identity credential with the active team's Default key.
