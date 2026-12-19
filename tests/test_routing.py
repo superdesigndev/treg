@@ -1930,6 +1930,39 @@ async def test_a_provider_over_the_balance_is_skipped_for_one_it_covers(
         assert detail["estimated_cost_micro"] > 12_900 and charged == 0
 
 
+@pytest.mark.parametrize("providers, balance, limit, answers, outcome", [
+    # Tavily's plan price (16000) is past what Exa was refused at, its own reserve (8000) is not.
+    ("exa,tavily", 8_000, 10, {"tavily": [(200, {"results": [{"url": "https://a.example"}], "usage": {"credits": 1}})]},
+     ("tavily.web.search", 8_000)),
+    # Olostep is short by 1000; Exa, asked while Brave's paid miss holds 5000, by 3000.
+    ("olostep,bravesearch,exa", 9_000, 3, {"brave.com": [(200, {"web": {"results": []}})]},
+     ("olostep", 10_000)),
+])
+async def test_each_provider_is_judged_by_its_own_reserve_and_the_402_is_the_closest(
+    clients: AsyncClient, platform_on, monkeypatch, providers, balance, limit, answers, outcome,
+):
+    for p in providers.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", providers)
+    monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await _leave(org_id, balance)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(answers, seen))
+    response = await clients.post("/call/treg.web.search", json={"q": "example query", "limit": limit},
+                                  headers={"X-Treg-Route-Prefer": providers})
+    left = await _balance(clients)
+    if response.status_code == 200:
+        assert (response.json()["_treg"]["served_by"], balance - left) == outcome
+    else:
+        detail = response.json()["detail"]
+        assert response.status_code == 402 and detail["error"] == "insufficient_balance", response.text
+        assert (detail["provider"], detail["estimated_cost_micro"]) == outcome
+        assert [p for p, *_ in seen] == ["brave.com"] and left == balance, "the paid miss is released"
+    get_settings.cache_clear()
+
+
 def _money_queue_busy_after(monkeypatch, admitted: int) -> None:
     """The team's money queue admits `admitted` reserves, then times out every later one."""
     from contextlib import asynccontextmanager

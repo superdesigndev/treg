@@ -2054,7 +2054,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
     sponsor_refusals: list[CallFailure] = []
-    short: tuple[int, CallFailure] | None = None   # the smallest hold the team's balance could not cover, and its 402
+    short: tuple[int, CallFailure] | None = None   # the smallest amount the team's balance was short by, and its 402
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
     # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
@@ -2118,12 +2118,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
             cost_capped = True
-            continue
-        if short is not None and (cand.price_micro or 0) >= max(1, short[0]):
-            # The balance did not cover this much: no second reserve to hear the same. The team's own
-            # key costs nothing here, so it is never skipped.
-            tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, OVER_BALANCE))
-            not_sent.add(id(tried[-1]))
             continue
         if rejected_by and (cand.endpoint["provider"] in rejected_by or not _free_on_failure(cand)):
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
@@ -2233,14 +2227,17 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 continue
             if exc.kind == "insufficient_balance":
                 # Not the same refusal everywhere, unlike the rest of `_GLOBAL_REFUSALS`: the balance
-                # cannot hold this candidate's price. A cheaper one, or one on the
-                # team's own key, may still serve; with no answer the 402 is raised after the walk.
+                # cannot hold this candidate's price. A cheaper one, or one on the team's own key,
+                # may still serve; with no answer the 402 is raised after the walk. Only its own
+                # reserve says what a candidate holds (the plan's price is an estimate), so none is
+                # skipped on its price.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, OVER_BALANCE))
                 _unsent(not_sent, child, tried[-1])
-                needed = int((exc.detail or {}).get("estimated_cost_micro") or 0) if isinstance(exc.detail, dict) else 0
-                if short is None or needed < short[0]:
-                    short = (needed, exc)
+                facts = exc.detail if isinstance(exc.detail, dict) else {}
+                gap = int(facts.get("estimated_cost_micro") or 0) - int(facts.get("balance_micro") or 0)
+                if short is None or gap < short[0]:
+                    short = (gap, exc)
                 continue
             if exc.kind in _ENDS_ROUTE:
                 raise  # an answer kept so far is not returned either, and nothing is charged
@@ -2691,7 +2688,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if winner is None:
         if short is not None and not failed_checks:
             # Nobody the team can pay for answered: the remedy is the balance, so say that, with the
-            # smallest amount it was short of, rather than a miss. A hit its check rejected is paid
+            # refusal it was the least short for, rather than a miss. A hit its check rejected is paid
             # for and reported below.
             _summarize(parent, tried_count=len(tried))
             raise short[1]
