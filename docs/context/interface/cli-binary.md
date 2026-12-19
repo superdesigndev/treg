@@ -134,6 +134,8 @@ again, on the channel its config names, and never falls back to the Python CLI.
   JSON and shows `daily_free` only under `--json`.
 - **GitHub device sign-in (binary only).** `treg login --github [--source NAME]` exists only in the
   binary; it prints GitHub's code, opens `github.com/login/device` and polls at GitHub's interval.
+  With `--source`, a person still without a team gets a first one, named after their email: the tool
+  that started the sign-in copies the saved token, and a token without a team cannot call.
 - **Requests.** `api/url.go` reproduces httpx's encoding, the only one the registry and every
   upstream behind `/call/` have seen: dot segments resolved after the path joins the base URL,
   existing `%XX` kept, everything outside httpx's `PATH_SAFE` percent-encoded; the query is
