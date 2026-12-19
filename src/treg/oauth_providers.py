@@ -4558,6 +4558,31 @@ FINANCIALDATASETS = OAuthProvider(
 # never ship a key provider whose key cannot be checked. Its fx.yaml shared-plan pilot rate is
 # unaffected (platform-tier serving uses OUR OWN subscribed key, which needs no connect verify).
 
+KLIPPDTEARDOWN = OAuthProvider(
+    service="klippdteardown",
+    display_name="Klippd Teardown",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Klippd Teardown API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://teardown-api.klippdstudio.com/#key",
+    setup_action_label="Get your Klippd Teardown API key",
+    setup_steps=(
+        "Open https://teardown-api.klippdstudio.com/ and create a key with your email (free, instant).",
+        "Add credit on the same page (card, from $5), then copy the key.",
+    ),
+    setup_note="Billed per teardown; a domain with no data anywhere and the key check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="One domain in, a competitor teardown out: SEO and ad spend, live Meta, Google and TikTok ads, and ChatGPT visibility.",
+    base_url="https://teardown-api.klippdstudio.com",
+    docs_url="https://teardown-api.klippdstudio.com/",
+    probe_path="/v1/me",  # free; an invalid key gets a 401 here
+)
+
 SPYFU = OAuthProvider(
     service="spyfu",
     display_name="SpyFu",
@@ -4957,7 +4982,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
+        SPYFU, KLIPPDTEARDOWN, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }

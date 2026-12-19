@@ -1,0 +1,33 @@
+provider: klippdteardown
+source:
+  docs: https://teardown-api.klippdstudio.com/
+  openapi: https://teardown-api.klippdstudio.com/openapi.json
+  curated: 2026-12-14
+pricing_url: https://teardown-api.klippdstudio.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://teardown-api.klippdstudio.com/pricing', checked: '2026-12-14', confidence: documented}
+endpoints:
+  - id: klippdteardown.google.domain.overview
+    added: '2026-12-14'
+    capability: google.domain.overview
+    platform: google
+    domain: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/teardown
+    name: "Competitor teardown for a domain"
+    summary: "Summarize a domain's marketing: SEO clicks and ad spend, top keywords, running Meta, Google and TikTok ads, advertisers naming it, and whether ChatGPT recommends it"
+    note: "Pass category to measure ChatGPT visibility; without it only ChatGPT's alternatives to the brand are listed. A run takes 20 to 80 seconds."
+    input:
+      body:
+        domain: {type: string, required: true, minLength: 3, note: "a bare domain", example: "hubspot.com"}
+        brand: {type: string, required: false, note: "brand name when it differs from the domain", example: "HubSpot"}
+        category: {type: string, required: false, note: "what the business sells, for the ChatGPT visibility questions", example: "CRM software"}
+        country: {type: string, required: false, default: "US", note: "two-letter country for SEO data", example: "US"}
+    test_request:
+      body: {domain: "hubspot.com"}
+    price: {value: '0.15', currency: USD, per: 1, unit: call}
+    settle: {reported: {header: x-klippd-charge-usd, unit: usd}}
+    miss: {status: [404], means: "no company record, SEO data or ads for the domain"}
+    docs_url: https://teardown-api.klippdstudio.com/
