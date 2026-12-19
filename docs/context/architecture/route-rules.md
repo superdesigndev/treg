@@ -129,7 +129,9 @@ same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-
 paid call that names no variant runs it, as if it sent `X-Treg-Route: pro` (`route._default_route`).
 `flash` names the rules without a variant (`call_variant.BASE_ROUTE`): `:flash` runs them, and so
 does a free call (`:free`, `X-Treg-Route: free`), which names no variant and does not get the
-default's, since its check could not run there. A call that names no variant and sends
+default's, since its check could not run there. Nor does a routed call's own follow-up lookup
+(`X-Treg-Route-Upgrade`, a check, a name lookup): the call it serves runs the checks, once per
+value. A call that names no variant and sends
 `X-Treg-Route-Prefer` runs its own order and gets no Pro check either, so it is billed for none
 it did not ask for. `max` was `pro`'s old name: as a
 suffix or header it is refused like any unknown variant. The `/call/` middleware and the MCP

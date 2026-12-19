@@ -1838,12 +1838,14 @@ def _variant_header(plan) -> dict[str, str]:
 RuleDecision = tuple  # (route_rules Decision | None, fell back to the default rules, segment meta)
 
 
-def _default_route(options: RouteOptions, *, sponsored: bool) -> None:
+def _default_route(options: RouteOptions, *, sponsored: bool, child: bool = False) -> None:
     """A paid call that names no route variant runs `call_variant.DEFAULT_ROUTE`. A free call (`:free`
     on the sponsored service, `X-Treg-Route: free`) keeps the base rules: its rules' check could not
-    run there (`route_sponsored_unsupported`), and nobody pays for more providers. A default that is
-    the base rules sets nothing, as before there was one."""
-    if (options.route is None and not options.free_only and not sponsored
+    run there (`route_sponsored_unsupported`), and nobody pays for more providers. So does a routed
+    call's own follow-up (`child`: `X-Treg-Route-Upgrade`, a check, a name lookup): the call it
+    serves decides what is checked, and a rule's check here would bill the same value twice. A
+    default that is the base rules sets nothing, as before there was one."""
+    if (options.route is None and not options.free_only and not sponsored and not child
             and call_variant.DEFAULT_ROUTE != call_variant.BASE_ROUTE):
         options.route, options.route_default = call_variant.DEFAULT_ROUTE, True
 
@@ -1912,7 +1914,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
-    _default_route(options, sponsored=parent.input.sponsored is not None)
+    _default_route(options, sponsored=parent.input.sponsored is not None, child=parent.input.routed_child)
     rule_decision = resolve_rules(contract, given, options) if contract else None
     if options.route and rule_decision and not options.verify_sent and options.waterfall:
         _variant_verify(rule_decision, options)

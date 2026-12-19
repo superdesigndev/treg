@@ -949,6 +949,14 @@ def test_a_free_call_keeps_the_rules_without_a_variant(headers, sponsored):
     assert options.route is None and not options.route_default
 
 
+def test_a_routed_calls_own_follow_up_keeps_the_rules_without_a_variant():
+    """An upgrade, a check or a name lookup names no variant: the call it serves decides the checks."""
+    from treg.application.call import route as route_app
+    options = route_app.RouteOptions.from_headers(lambda _: None)
+    route_app._default_route(options, sponsored=False, child=True)
+    assert options.route is None and not options.route_default
+
+
 def test_a_flash_default_sets_no_variant(monkeypatch):
     """Turning the default back to the base rules restores calls that name no variant as they were."""
     from treg.application.call import route as route_app
