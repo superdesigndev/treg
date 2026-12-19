@@ -8,6 +8,7 @@ sources:
   - src/treg/routers/call.py
   - src/treg/routers/table.py
   - src/treg/mcp.py
+  - src/treg/mcp_calls.py
   - src/treg/application/call/types.py
   - src/treg/application/call/service.py
   - tests/test_org_traffic.py
@@ -20,10 +21,12 @@ related:
 
 # Organization traffic logs
 
-`org_traffic.RequestLogMiddleware` emits one application-owned `request` JSON line per `/call/`,
-`/catalog/call/` and `/table/` root, and each all/dataplane worker emits an `org_traffic_top`
-summary per window. The Uvicorn access log cannot replace it: it has no resolved Caller and never
-sees MCP, whose adapters reach these routes through an in-process HTTP client.
+`org_traffic.RequestLogMiddleware` emits one application-owned `request` JSON line per `/call/`
+or `/table/` root, and each all/dataplane worker emits an `org_traffic_top`
+summary per window. MCP's call tools and a hub tool's check run take the call road without a
+request to these routes, so `mcp_calls` emits the same line through `org_traffic.adapter_call`, with
+`surface` `call` and `adapter` the MCP tool (null for a check run). The Uvicorn access log cannot replace either: it has no
+resolved Caller and never sees an MCP call.
 
 ## Logging setup
 
@@ -49,7 +52,9 @@ bodies or exception text, and never add counter dimensions from these fields.
 
 `mcp_adapter` labels `_call_impl` and `_call_media_impl`; the underlying HTTP root owns the single
 request line and counter. Adapter preflight exits and eager MCP 401 challenges log a null org and
-are not aggregated. Children (routing, verification, overflow, hub steps) never count as roots;
+are not aggregated. A sponsored forward refused by the main service supplies its `failure_kind`
+to the MCP request line without a caller lookup. Children (routing, verification, overflow, hub
+steps) never count as roots;
 direct `/hub/run`, provider-resource, arena and background work are out of scope.
 
 ## Failed child attempts

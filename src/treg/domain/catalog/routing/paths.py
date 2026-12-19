@@ -6,9 +6,9 @@ from __future__ import annotations
 import json
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import unquote_plus
+from urllib.parse import unquote, unquote_plus
 
 _MISSING = object()
 _INDEX = re.compile(r"^(\w+)\[(\d+)\]$")
@@ -104,6 +104,143 @@ def phrase(*parts: Any) -> str | None:
     return " ".join(words) if words else None
 
 
+def or_text(v: Any) -> str | None:
+    """`or_text(['CTO', 'CIO'])` → "CTO or CIO": a list of alternatives as one text a semantic search
+    reads, so a text join that skips lists still says them. A string stays as written; None when
+    nothing in it is text."""
+    vals = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+    words = [x.strip() for x in vals if isinstance(x, str) and x.strip()]
+    return " or ".join(words) if words else None
+
+
+# The domains a creator platform's profiles live on (`platform` in people.search).
+PLATFORM_SITES = {"instagram": ("instagram.com",), "tiktok": ("tiktok.com",), "youtube": ("youtube.com",),
+                  "x": ("x.com", "twitter.com"), "twitch": ("twitch.tv",)}
+
+
+# How a page names a platform, for a search that reads the open web for its creators. A bare name,
+# so `phrase` leaves it out when q already says it ("Instagram fitness coaches").
+PLATFORM_WORDS = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube", "x": "Twitter", "twitch": "Twitch"}
+
+
+def platform_words(platform: Any) -> str | None:
+    """`platform_words('x')` → 'Twitter': the platform as a search text says it."""
+    return PLATFORM_WORDS.get(platform.strip().lower()) if isinstance(platform, str) else None
+
+
+def platform_sites(platform: Any) -> list[str] | None:
+    """`platform_sites('x')` → ['x.com', 'twitter.com']: where a platform's creator profiles are."""
+    sites = PLATFORM_SITES.get(platform.strip().lower()) if isinstance(platform, str) else None
+    return list(sites) if sites else None
+
+
+# Each platform's account paths, tried on the URL's path without query or trailing slash: a match
+# is (platform, handle, account path). Anything else (a post, a song, a live page) names no account.
+# Instagram and X put the handle first, so their reserved first words are pages, not accounts.
+# Lengths are the platforms' maxima only: an account named under older rules (Twitch `xqc`) is still one.
+_IG_PAGES = {"p", "reel", "reels", "tv", "explore", "stories", "accounts", "direct", "about", "legal",
+             "developer", "web", "challenge", "emails", "session", "privacy"}
+_X_PAGES = {"i", "search", "hashtag", "home", "intent", "share", "explore", "settings", "messages",
+            "notifications", "compose", "tos", "privacy", "login", "signup", "jobs"}
+_TWITCH_PAGES = {"directory", "videos", "search", "settings", "downloads", "jobs", "turbo", "p", "subscriptions",
+                 "wallet", "drops", "inventory", "store", "prime", "moderator"}
+_ACCOUNT_PATHS = {
+    "instagram.com": ("instagram", r"([A-Za-z0-9._]{1,30})(?:/.*)?", _IG_PAGES),
+    "tiktok.com": ("tiktok", r"(@[A-Za-z0-9._]{1,24})(?:/.*)?", set()),
+    # A YouTube handle may be written in any script (`@料理研究家`): word characters, `.`, `-`, `·`
+    "youtube.com": ("youtube", r"(@[\w.\-·]{1,30}|(?:channel|c|user)/[A-Za-z0-9_-]+)(?:/.*)?", set()),
+    "x.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
+    "twitter.com": ("x", r"([A-Za-z0-9_]{1,15})(?:/.*)?", _X_PAGES),
+    "twitch.tv": ("twitch", r"([A-Za-z0-9_]{1,25})(?:/.*)?", _TWITCH_PAGES),
+}
+
+
+def _page(url: Any) -> tuple[str, str] | None:
+    """(host, path) of a platform URL: lower-case host without www./m., path percent-decoded
+    (`/@%E6%96%99` is `/@料`) without query, fragment or slashes at either end. None for any other host."""
+    if not isinstance(url, str):
+        return None
+    m = re.match(r"(?i)^(?:https?://)?(?:www\.|m\.|mobile\.)?([^/?#]+)/*([^?#]*)", url.strip())
+    if not m or m.group(1).lower() not in _ACCOUNT_PATHS:
+        return None
+    return m.group(1).lower(), unquote(m.group(2)).strip("/")
+
+
+def account_key(url: Any) -> tuple[str, str, str] | None:
+    """(platform, handle, account URL) of the account a creator platform page belongs to:
+    `instagram.com/ana.slot/reel/x` → ('instagram', 'ana.slot', 'https://www.instagram.com/ana.slot'),
+    `twitter.com/Coach/status/1` → ('x', 'coach', 'https://x.com/Coach'). A handle is lower-case,
+    as the platforms match it; a YouTube channel id keeps its case. None for a page that names no account (`instagram.com/p/<id>`,
+    `tiktok.com/music/…`, `youtube.com/watch`) or a host not in `PLATFORM_SITES`."""
+    page = _page(url)
+    if page is None:
+        return None
+    host, path = page
+    platform, pattern, reserved = _ACCOUNT_PATHS[host]
+    m = re.fullmatch(pattern, path)
+    if not m or m.group(1).split("/")[0].lower() in reserved:
+        return None
+    handle = m.group(1)
+    base = {"instagram": "https://www.instagram.com", "tiktok": "https://www.tiktok.com",
+            "youtube": "https://www.youtube.com", "x": "https://x.com", "twitch": "https://www.twitch.tv"}[platform]
+    # A channel id is case-sensitive; a handle is not
+    return platform, handle if "/" in handle else handle.lower(), f"{base}/{handle}"
+
+
+def account_url(url: Any) -> str | None:
+    """The account URL `account_key` reads from a platform page, or None."""
+    key = account_key(url)
+    return key[2] if key else None
+
+
+def person_page(entities: Any, url: Any) -> bool:
+    """Whether an open-web result is about one person: the provider tagged a person on it, or it is a
+    LinkedIn profile or a platform account. A creator list, an article or a paper is a page that may
+    name many people, not a person."""
+    return has_type(entities, "person") or bool(account_url(url)) or bool(
+        isinstance(url, str) and re.search(r"linkedin\.com/in/[^/?#]+", url, re.I))
+
+
+def platform_profiles(results: Any) -> list | None:
+    """A platform search's results as one row per account: a post or video page stands for the
+    account that posted it (its `url` the account's, its `title` the handle), the account's own page
+    preferred when both come back, and an account seen again (`x.com/coach` and
+    `twitter.com/Coach/status/1`) is left out. Results on any other host (professional profiles) pass
+    unchanged; a platform page that names no account is left out, as it is no person. The provider's
+    own results stay in `raw`."""
+    if not isinstance(results, list):
+        return None
+    out: list = []
+    at: dict[tuple[str, str], tuple[int, bool]] = {}  # (platform, handle) -> (row index, own page)
+    for r in results:
+        url = r.get("url") if isinstance(r, dict) else None
+        page = _page(url)
+        if page is None:
+            out.append(r)
+            continue
+        key = account_key(url)
+        if key is None:
+            continue
+        platform, handle, account = key
+        path = account.split("/", 3)[3]  # `ana.slot`, `@ana`, `channel/UC1`
+        own_page = page[1].lower() == path.lower()
+        # A channel id is no name: the page's own title is the better one there
+        title = path if path.startswith("@") else f"@{path}" if "/" not in path else r.get("title")
+        row = {**r, "url": account} if own_page else {**r, "url": account, "title": title}
+        if (platform, handle) not in at:
+            at[(platform, handle)] = (len(out), own_page)
+            out.append(row)
+        elif own_page and not at[(platform, handle)][1]:  # the account's own page says more about the person
+            out[at[(platform, handle)][0]] = row
+            at[(platform, handle)] = (at[(platform, handle)][0], True)
+    return out
+
+
+def people_category(platform: Any) -> str | None:
+    """Exa's `people` category (professional profiles), except for creators on a platform."""
+    return None if platform_sites(platform) else "people"
+
+
 def _says(text: str, part: str) -> bool:
     """Whether `text` holds `part` as whole words, case-insensitive. A domain ('example.com') is
     whole only as the entire host: 'example.com.au' and 'sub.example.com' do not say it."""
@@ -119,9 +256,10 @@ def people_text(full_name: Any, title: Any, company_domain: Any, location: Any, 
     stripe.com in Dublin, Ireland": who (the name, the title, both, or "people" when only the
     company is known), at the company, in the place, as a profile search reads a brief. The country
     follows the location unless the location already says it. A title listing several roles stays
-    as written. None when it names no person, role or company; a part not a string is left out."""
+    as written; a list of titles reads "CTO or CIO". None when it names no person, role or company; a part not a string is left out."""
     said = lambda v: v.strip() if isinstance(v, str) and v.strip() else None  # noqa: E731
-    name, role, domain = said(full_name), said(title), said(company_domain)
+    role = or_text(title)
+    name, domain = said(full_name), said(company_domain)
     if not (name or role or domain):
         return None
     text = ", ".join(w for w in (name, role) if w) or "people"
@@ -160,6 +298,25 @@ def of_type(items: Any, kind: Any) -> dict | None:
     return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
 
 
+def assistant_text_block(output: Any) -> dict | None:
+    """The first nonblank `output_text` block in the last assistant message with text."""
+    if not isinstance(output, list):
+        return None
+    for message in reversed(output):
+        if not isinstance(message, dict) or message.get("type") != "message":
+            continue
+        content = message.get("content")
+        if message.get("role") not in (None, "assistant") or not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "output_text":
+                continue
+            text = block.get("text")
+            if isinstance(text, str) and text.strip():
+                return block
+    return None
+
+
 def year(v: Any) -> int | None:
     """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
     year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
@@ -178,6 +335,17 @@ def year(v: Any) -> int | None:
     else:
         return None
     return y if 1000 <= y <= 9999 else None
+
+
+def iso_time(v: Any) -> str | None:
+    """`iso_time(1789483497)` → '2026-09-15T14:44:57Z': epoch seconds as the ISO date-time other
+    providers answer. Zero, a negative number and anything that is not a number give None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(int(v), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 # LinkedIn's company size buckets, by their lower bound.
@@ -263,10 +431,16 @@ def seranking_source(country: Any) -> str:
 
 
 def lower(v: Any) -> Any:
+    """Lower case; a list is lowered item by item."""
+    if isinstance(v, list):
+        return [lower(x) for x in v]
     return v.lower() if isinstance(v, str) else v
 
 
 def upper(v: Any) -> Any:
+    """Upper case; a list is raised item by item."""
+    if isinstance(v, list):
+        return [upper(x) for x in v]
     return v.upper() if isinstance(v, str) else v
 
 
@@ -314,10 +488,11 @@ def linkedin_handle(v: Any) -> str | None:
     return m.group(1) if m else (v if "/" not in v else None)
 
 
-def linkedin_url(v: Any) -> str | None:
-    """A handle → the public profile URL; a URL passes through; a scheme-less URL
-    (`linkedin.com/in/x`, `www.linkedin.com/in/x`) gets `https://`. Anything else that is not
-    handle-shaped (no letter or digit, or a `/`, `?`, `#` or space in it: `N/A`, `-`) is None, never `/in/N/A`."""
+def linkedin_url(v: Any, page: str = "in") -> str | None:
+    """A handle → the public profile URL (`page` = `company` for a company page); a URL passes
+    through; a scheme-less URL (`linkedin.com/in/x`, `www.linkedin.com/in/x`) gets `https://`.
+    Anything else that is not handle-shaped (no letter or digit, or a `/`, `?`, `#` or space in
+    it: `N/A`, `-`) is None, never `/in/N/A`."""
     if not isinstance(v, str) or not v:
         return None
     v = v.strip()
@@ -329,7 +504,7 @@ def linkedin_url(v: Any) -> str | None:
     handle = v.strip("/")
     if not re.search(r"[^\W_]", handle) or re.search(r"[/?#\s]", handle):
         return None
-    return f"https://www.linkedin.com/in/{handle}"
+    return f"https://www.linkedin.com/{'company' if page == 'company' else 'in'}/{handle}"
 
 
 def free_mail(domain: Any) -> bool:
@@ -438,7 +613,7 @@ _TABLES: dict[str, dict[str, str]] = {}
 
 def _table(name: str) -> dict[str, str]:
     """An ISO 3166 table keyed by lowercase alpha-2 code, generated from pycountry: `countries.json`
-    (common names), `country_numeric.json` (the numeric code)."""
+    (common names), `country_numeric.json` (the numeric code), `country_alpha3.json`."""
     if name not in _TABLES:
         from pathlib import Path
         _TABLES[name] = json.loads((Path(__file__).resolve().parents[3] / "catalog" / name).read_text())
@@ -514,7 +689,8 @@ def country_alpha2(v: Any) -> str | None:
     names = _table("countries.json")
     if not _COUNTRY_NAMES:
         _COUNTRY_NAMES.update({_fold(name): code for code, name in names.items()})
-    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key))
+    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key)) or next(
+        (alpha2 for alpha2, alpha3 in _table("country_alpha3.json").items() if alpha3.lower() == key), None)
     return code.upper() if code else None
 
 
@@ -525,14 +701,31 @@ def country_names() -> frozenset[str]:
 
 def country_code(v: Any) -> Any:
     """`country_code('United Kingdom')` → 'gb': the ISO 3166 alpha-2 code, lowercase, for providers that
-    take only a code. A value that names no ISO country passes through, so the provider still says why."""
-    return _country_code(v) or v
+    take only a code. A value that names no ISO country passes through, so the provider still says why.
+    A list is read item by item."""
+    if isinstance(v, list):
+        return [country_code(x) for x in v]
+    code = country_alpha2(v)
+    return code.lower() if code else v
+
+
+def country_alpha3(v: Any) -> Any:
+    """`country_alpha3('uk')` → 'GBR': the ISO 3166 alpha-3 code, for providers that take only that. A
+    value that names no ISO country passes through, so the provider still says why. A list is read
+    item by item."""
+    if isinstance(v, list):
+        return [country_alpha3(x) for x in v]
+    code = country_alpha2(v)
+    return _table("country_alpha3.json")[code.lower()] if code else v
 
 
 def country_name(v: Any) -> str | None:
     """`country_name('fr')` → 'France' — the ISO 3166 alpha-2 table (catalog/countries.json, generated
     from pycountry, common names). Providers that filter on a location NAME (icypeas, lusha, apollo)
-    get this; code-taking providers keep the code. A name passes through."""
+    get this; code-taking providers keep the code. A name passes through. A list is read item by
+    item."""
+    if isinstance(v, list):
+        return [n for n in (country_name(x) for x in v) if n] or None
     if not isinstance(v, str) or not v.strip():
         return None
     return _table("countries.json").get(v.strip().lower(), v if len(v) > 3 else None)
@@ -543,6 +736,212 @@ def as_list(v: Any) -> Any:
     if v is None:
         return None
     return v if isinstance(v, list) else [v]
+
+
+def first(v: Any) -> Any:
+    """The first item of a list (the one country a place belongs to); a scalar passes through."""
+    if isinstance(v, list):
+        return next((x for x in v if x not in (None, "")), None)
+    return v
+
+
+def union(*parts: Any) -> list | None:
+    """`union(list(industry), industry_v1(industry))` → every value once, in order: a provider whose
+    vocabulary mixes two spellings of a list gets both. A text differing only in case counts once.
+    None when nothing is left."""
+    out: list = []
+    seen: set = set()
+    for p in parts:
+        for x in p if isinstance(p, list) else [p]:
+            key = x.lower() if isinstance(x, str) else json.dumps(x, sort_keys=True)
+            if x not in (None, "") and key not in seen:
+                seen.add(key)
+                out.append(x)
+    return out or None
+
+
+def items(*vals: Any) -> list | None:
+    """`items(a, b, c)` → [a, b, c] without the missing ones: a provider's list of conditions built
+    from whichever the caller sent. None when none is."""
+    out = [v for v in vals if v not in (None, "", [], {})]
+    return out or None
+
+
+def objs(key: Any, values: Any, *extra: Any) -> list | None:
+    """`objs('country', ['US', 'CA'])` → [{country: US}, {country: CA}]: one object per value, each
+    with the `extra` key/value pairs too (`objs('v', names, 'b', 'country')`). None for no values."""
+    vals = [v for v in (values if isinstance(values, list) else [values]) if v not in (None, "")]
+    if not isinstance(key, str) or not vals:
+        return None
+    more = {extra[i]: extra[i + 1] for i in range(0, len(extra) - 1, 2) if extra[i + 1] is not None}
+    return [{key: v, **more} for v in vals]
+
+
+def all_of(conditions: Any) -> Any:
+    """`all_of(items(a, b))` → one condition as itself, several under `{op: and, conditions}`: a
+    provider whose filters are a condition tree (Crustdata). None for none."""
+    if not isinstance(conditions, list) or not conditions:
+        return None
+    return conditions[0] if len(conditions) == 1 else {"op": "and", "conditions": conditions}
+
+
+def conds(field_name: Any, kind: Any, values: Any) -> list | None:
+    """`conds('basic_info.description', '[.]', keywords)` → one `{field, type, value}` condition per
+    value, for a provider whose filters are a condition tree (Crustdata). None for no values."""
+    return objs("value", values, "field", field_name, "type", kind)
+
+
+def add(v: Any, n: Any) -> Any:
+    """`add(employees_min, -1)` → the number plus `n`: a provider whose lower bound is exclusive."""
+    if isinstance(v, bool) or not isinstance(v, int) or isinstance(n, bool) or not isinstance(n, int):
+        return None
+    return v + n
+
+
+def _industry_v1_table() -> dict[str, str]:
+    """LinkedIn v2 industry label -> its legacy (v1) label, from LinkedIn's public code tables: the
+    same id where v2 kept one, else the nearest v2 ancestor that has a v1 id."""
+    if "linkedin_industries_v1.json" not in _TABLES:
+        _table("linkedin_industries_v1.json")
+        _TABLES["_v1_labels"] = {v.lower(): v for v in _TABLES["linkedin_industries_v1.json"].values()}
+        _TABLES["_v2_labels"] = {k.lower(): k for k in _TABLES["linkedin_industries_v1.json"]}
+    return _TABLES["linkedin_industries_v1.json"]
+
+
+def industry_v1(v: Any) -> list | None:
+    """`industry_v1('Software Development')` → ['Computer Software']: LinkedIn v2 industry labels in
+    LinkedIn's legacy (v1) vocabulary, for providers that index only the old labels. A label that is
+    already v1 is kept; one with no v1 equivalent is left out, so the provider is told nothing rather
+    than a word it would not match. None when no label is left."""
+    table = _industry_v1_table()
+    v1, v2 = _TABLES["_v1_labels"], _TABLES["_v2_labels"]
+    out: list[str] = []
+    for x in v if isinstance(v, list) else [v]:
+        if not isinstance(x, str) or not x.strip():
+            continue
+        key = x.strip().lower()
+        label = table.get(v2.get(key, "")) or v1.get(key)
+        if label and label not in out:
+            out.append(label)
+    return out or None
+
+
+def industry_v1_all(v: Any) -> list | None:
+    """`industry_v1` for a list that must arrive whole (an exclusion): None unless every label has a
+    legacy equivalent, so a provider is never sent part of what the caller excluded."""
+    labels = [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+    mapped = [industry_v1(x) for x in labels]
+    if not labels or any(m is None for m in mapped):
+        return None
+    return industry_v1(labels)
+
+
+def places(city: Any, state: Any, countries: Any) -> list | None:
+    """`places('London', None, ['CA', 'GB'])` → ['London, CA', 'London, GB']: a city or state with
+    each country asked, in turn; with no country, the city and state alone. None when no part is sent."""
+    lands = [c for c in (countries if isinstance(countries, list) else [countries]) if isinstance(c, str) and c.strip()]
+    out = [p for p in (place(city, state, c) for c in (lands or [None])) if p]
+    return list(dict.fromkeys(out)) or None
+
+
+def long_words(v: Any) -> list | None:
+    """Keywords for a provider that takes only 3 to 100 characters each (Prospeo): the list when every
+    keyword fits, else None, so the provider is never sent part of the question."""
+    words = [x.strip() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+    if not words or any(not 3 <= len(w) <= 100 for w in words):
+        return None
+    return words
+
+
+def ampersand(v: Any) -> Any:
+    """`ampersand('Wine and Spirits')` → 'Wine & Spirits': the spelling some providers index labels in.
+    A list is read item by item."""
+    if isinstance(v, list):
+        return [ampersand(x) for x in v]
+    return re.sub(r"\s+and\s+", " & ", v) if isinstance(v, str) else v
+
+
+def semicolons(v: Any) -> Any:
+    """`semicolons('Technology, Information and Internet')` → 'Technology; Information and Internet':
+    a label whose comma a provider would read as a list separator. A list is read item by item."""
+    if isinstance(v, list):
+        return [semicolons(x) for x in v]
+    return v.replace(",", ";") if isinstance(v, str) else v
+
+
+def slug(v: Any) -> Any:
+    """`slug('IT Services and IT Consulting')` → 'it-services-and-it-consulting': a lowercase,
+    hyphenated tag. A list is read item by item."""
+    if isinstance(v, list):
+        return [x for x in (slug(y) for y in v) if x] or None
+    if not isinstance(v, str):
+        return v
+    return re.sub(r"[^a-z0-9]+", "-", v.lower()).strip("-") or None
+
+
+# Company size bands by provider vocabulary: (label, low, high), high None = open-ended.
+_SIZE_BANDS: dict[str, list[tuple[Any, int, int | None]]] = {
+    "linkedin": [("1-10", 1, 10), ("11-50", 11, 50), ("51-200", 51, 200), ("201-500", 201, 500),
+                 ("501-1000", 501, 1000), ("1001-5000", 1001, 5000), ("5001-10000", 5001, 10000),
+                 ("10001+", 10001, None)],
+    "companyenrich": [("1-10", 1, 10), ("11-50", 11, 50), ("51-200", 51, 200), ("201-500", 201, 500),
+                      ("501-1K", 501, 1000), ("1K-5K", 1001, 5000), ("5K-10K", 5001, 10000),
+                      ("over-10K", 10001, None)],
+    "tomba": [("1-10", 1, 10), ("11-50", 11, 50), ("51-250", 51, 250), ("251-1K", 251, 1000),
+              ("1K-5K", 1001, 5000), ("5K-10K", 5001, 10000), ("10K-50K", 10001, 50000), ("50K-100K", 50001, 100000),
+              ("100K+", 100001, None)],
+    "quickenrich": [("< 5", 1, 4), ("5 - 19", 5, 19), ("20 - 99", 20, 99), ("100 - 249", 100, 249),
+                    ("250 - 499", 250, 499), ("500 - 999", 500, 999), ("1000 - 4999", 1000, 4999),
+                    ("5000 - 9999", 5000, 9999), (">10000", 10000, None)],
+    # Its labels share their edges ("200-500", "500-1k"); each band is read from one past the lower edge,
+    # so a range ending at 500 does not take "500-1k".
+    "thecompaniesapi": [("1-10", 1, 10), ("10-50", 11, 50), ("50-200", 51, 200), ("200-500", 201, 500),
+                        ("500-1k", 501, 1000), ("1k-5k", 1001, 5000), ("5k-10k", 5001, 10000), ("over-10k", 10001, None)],
+}
+_SIZE_BANDS["lusha"] = [({"min": lo, "max": hi} if hi else {"min": lo}, lo, hi) for _, lo, hi in _SIZE_BANDS["linkedin"]]
+
+
+def size_bands(low: Any, high: Any, scheme: Any) -> list | None:
+    """`size_bands(51, 500, 'linkedin')` → ['51-200', '201-500']: a provider's own company-size bands
+    that overlap the employee range asked. One end may be missing. None when neither is sent or the
+    scheme is unknown."""
+    num = lambda x: x if isinstance(x, int) and not isinstance(x, bool) else None  # noqa: E731
+    lo, hi = num(low), num(high)
+    bands = _SIZE_BANDS.get(scheme) if isinstance(scheme, str) else None
+    if bands is None or (lo is None and hi is None):
+        return None
+    out = [label for label, a, b in bands if (hi is None or a <= hi) and (lo is None or b is None or b >= lo)]
+    return out or None
+
+
+def company_text(industry: Any, keywords: Any, country: Any, state: Any, city: Any, low: Any, high: Any) -> str | None:
+    """`company_text('Software Development', ['payments'], 'Ireland', None, 'Dublin', 11, 50)` →
+    "Software Development companies in Dublin, Ireland with 11 to 50 employees, about payments": a
+    structured company search as the sentence a semantic search reads. None when it names nothing."""
+    said = lambda v: [x.strip() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]  # noqa: E731
+    kinds, words, lands = said(industry), said(keywords), said(country)
+    where = place(*said(city), *said(state), " or ".join(lands) or None)
+    num = lambda x: x if isinstance(x, int) and not isinstance(x, bool) else None  # noqa: E731
+    lo, hi = num(low), num(high)
+    size = (f"{lo} to {hi} employees" if lo is not None and hi is not None
+            else f"at least {lo} employees" if lo is not None else f"at most {hi} employees" if hi is not None else None)
+    if not (kinds or words or where or size):
+        return None
+    text = (" or ".join(kinds) + " companies") if kinds else "companies"
+    text += f" in {where}" if where else ""
+    text += f" with {size}" if size else ""
+    return text + (f", about {', '.join(words)}" if words else "")
+
+
+def tca_filters(*pairs: Any) -> str | None:
+    """`tca_filters('about.industries', industries, 'about.totalEmployees', bands)` — The Companies
+    API's JSON-string `query`: one `equals` condition per attribute that has values. None for none."""
+    conditions = []
+    for i in range(0, len(pairs) - 1, 2):
+        vals = [v for v in (pairs[i + 1] if isinstance(pairs[i + 1], list) else [pairs[i + 1]]) if v not in (None, "")]
+        if vals:
+            conditions.append({"attribute": pairs[i], "operator": "or", "sign": "equals", "values": vals})
+    return json.dumps(conditions) if conditions else None
 
 
 # Role words in a job title → the seniority and department a people search can filter by. Checked
@@ -698,12 +1097,13 @@ def current_role(history: Any) -> dict | None:
 _LEGAL_SUFFIX = re.compile(r"[\s,]+(?:inc|corp|corporation|co|company|ltd|limited|llc|plc|gmbh|ag|sa)\.?$", re.I)
 
 
-def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dict | None:
+def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None, *headlines: Any) -> dict | None:
     """`main_role(currentPosition, headline, 'companyName')` — of a person's current positions, the
     one whose company their headline names (`Microsoft` says `Microsoft Corporation`), else the
     first: a chief executive with a board seat lists both as current. With a flag, only the items
     it marks current count: `'is_current'` true, or an end date that reads `Present` (`'endDate'`,
-    as text or as `{text}`)."""
+    as text or as `{text}`). A name under either of two keys: `'companyName|company.name'`. Any
+    further headlines are tried in order, each when the ones before it name no position."""
     rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
     def now(r: dict) -> bool:
         mark = get_path(r, str(flag))
@@ -711,13 +1111,12 @@ def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dic
         return mark is True or isinstance(mark, str) and mark.strip().lower() == "present"
     if flag is not None:
         rows = [r for r in rows if now(r)]
-    said = headline if isinstance(headline, str) else ""
-    def named(r: dict) -> bool:
-        name = get_path(r, str(name_key))
-        if not isinstance(name, str) or not name.strip():
-            return False
-        return _says(said, name.strip()) or _says(said, _LEGAL_SUFFIX.sub("", name.strip()) or name.strip())
-    return next((r for r in rows if named(r)), rows[0] if rows else None)
+    def named(r: dict, said: str) -> bool:
+        names = [get_path(r, k) for k in str(name_key).split("|")]
+        return any(_says(said, n) or _says(said, _LEGAL_SUFFIX.sub("", n) or n)
+                   for n in (v.strip() for v in names if isinstance(v, str)) if n)
+    said = [h for h in (headline, *headlines) if isinstance(h, str)]
+    return next((r for h in said for r in rows if named(r, h)), rows[0] if rows else None)
 
 
 def flagged(items: Any, *flags: Any) -> dict | None:
@@ -729,6 +1128,30 @@ def flagged(items: Any, *flags: Any) -> dict | None:
         if hit is not None:
             return hit
     return None
+
+
+def where(items: Any, path: Any, value: Any) -> list:
+    """`where(experienceList, 'endDate', null)` — the objects whose value at `path` is `value`; `null`
+    keeps those that lack it."""
+    rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+    return [r for r in rows if _same(get_path(r, str(path)), value)]
+
+
+def strings(v: Any, path: Any = None) -> list[str] | None:
+    """`strings(technologies, 'name')` — a provider's list of names as a list of text: a list of
+    strings, a list of objects read at `path`, or one comma-separated string. Blanks and repeats are
+    dropped; nothing left gives None."""
+    if isinstance(v, str):
+        v = v.split(",")
+    if not isinstance(v, list):
+        return None
+    out: list[str] = []
+    for item in v:
+        if isinstance(item, dict) and path is not None:
+            item = get_path(item, str(path))
+        if isinstance(item, str) and (t := item.strip()) and t not in out:
+            out.append(t)
+    return out or None
 
 
 def past_titles(history: Any) -> list | None:
@@ -810,6 +1233,63 @@ def on_site(site: tuple[str, str], link: tuple[str, str]) -> bool:
     return (lh == sh or lh.endswith("." + sh)) and (not sp or lp == sp or lp.startswith(sp + "/"))
 
 
+def comparable_host(value: Any) -> str | None:
+    """A single domain a strict filter can compare, without a port or trailing dot."""
+    if isinstance(value, str) and "@" in value:
+        value = value.rsplit("@", 1)[1]
+    h = host(value) if isinstance(value, str) else None
+    h = (h or "").split(":")[0].rstrip(".")
+    return h if "." in h and "*" not in h and not h.startswith(".") else None
+
+
+def _breadcrumb_on_site(sites: list[tuple[str, str]], breadcrumb: Any, *, strict: bool = False) -> bool | None:
+    """Google display labels can confirm a path but cannot rule one out. Only a complete URL can."""
+    if not isinstance(breadcrumb, str) or not breadcrumb.lower().startswith(("https://", "http://")):
+        return None
+    head, *labels = breadcrumb.split("›")
+    token = head.split(maxsplit=1)[0]
+    try:
+        h, path = host_path(token)
+    except ValueError:
+        return None
+    if not h or "..." in h or "…" in h:
+        return None
+    if strict:
+        h = comparable_host(h)
+        if not h:
+            return None
+    if not any(on_site((sh, ""), (h, path)) for sh, _ in sites):
+        return False
+    if any(on_site(site, (h, path)) for site in sites):
+        return True
+    if "..." in breadcrumb or "…" in breadcrumb or "%" in path or head.strip() != token:
+        return None
+    if labels:
+        display_path = path + "/" + "/".join(label.strip().strip("/").lower() for label in labels)
+        return True if any(on_site(site, (h, display_path)) for site in sites) else None
+    return False if path else None
+
+
+def result_on_site(sites: list[tuple[str, str]], url: Any, breadcrumb: Any = None, *, strict: bool = False) -> bool | None:
+    """Judge the destination, leaving an opaque redirect unchecked. A Google /goto link carries
+    the destination only in the leading URL of the result's breadcrumb."""
+    if not isinstance(url, str) or not url:
+        return None
+    try:
+        h, path = host_path(url)
+    except ValueError:
+        return None
+    if h == "google.com" and (path == "/goto" or path.startswith("/goto/")):
+        return _breadcrumb_on_site(sites, breadcrumb, strict=strict)
+    if "/url?" in url and (strict or path == "/url"):
+        return None
+    if strict:
+        h = comparable_host(h)
+        if not h or "%" in url:
+            return None
+    return any(on_site(site, (h, path)) for site in sites)
+
+
 def no_result_on_site(q: Any, rows: Any) -> bool:
     """True when the question restricts results to sites (`site_restrictions`) and not one row's
     link is on any of them (`on_site`). A question with no `site:`, no rows, or no row with a
@@ -819,15 +1299,16 @@ def no_result_on_site(q: Any, rows: Any) -> bool:
     sites = site_restrictions(q)
     if not sites:
         return False
-    links = []
+    off_site = False
     for row in rows:
         if isinstance(row, dict):
             link = next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
-            if link:
-                links.append(host_path(link))
-    if not links:
-        return False
-    return not any(on_site(s, ln) for s in sites for ln in links)
+            match = result_on_site(sites, link, row.get("breadcrumb"))
+            if match is True:
+                return False
+            if match is False:
+                off_site = True
+    return off_site
 
 
 _QUOTED = re.compile(r'"([^"]{2,})"|\u201c([^\u201d]{2,})\u201d')
@@ -1023,6 +1504,30 @@ def wall_page(page: Any) -> bool:
     return _wall_page_one(page, [0, 0])
 
 
+def _field_empty(v: Any, budget: list[int]) -> bool:
+    if v in (None, "", [], {}):
+        return True
+    if isinstance(v, str):
+        if not v[0].isspace():
+            return False
+        budget[1] += len(v) + 1
+        return budget[1] <= _WALL_SCAN_MAX and v.isspace()
+    if isinstance(v, list):
+        for x in v:
+            budget[0] += 1
+            if budget[0] > _WALL_NODES_MAX:
+                return False
+            if x is None or x == "":
+                continue
+            if not isinstance(x, str) or not x[0].isspace():
+                return False
+            budget[1] += len(x) + 1
+            if budget[1] > _WALL_SCAN_MAX or not x.isspace():
+                return False
+        return True
+    return False
+
+
 def pages_miss(pages: Any, *fields: str) -> bool:
     """True when `pages` has no usable page: not a non-empty list, or every item is empty across
     `fields`, a wall page, or (when an arg is written `requested->final`) a `lost_path` redirect.
@@ -1047,7 +1552,7 @@ def pages_miss(pages: Any, *fields: str) -> bool:
         if redirect and lost_path(item.get(redirect[0]), item.get(redirect[1])):
             budget[0] += 1
             continue
-        if text_fields and all(item.get(k) in (None, "", []) for k in text_fields):
+        if text_fields and all(_field_empty(item.get(k), budget) for k in text_fields):
             budget[0] += 1
             continue
         if not _wall_page_one(item, budget):
@@ -1061,16 +1566,17 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_words": platform_words, "platform_profiles": platform_profiles, "person_page": person_page, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "iso_time": iso_time, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+              "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
-              "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
+              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
-              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2,
+              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "past_titles": past_titles}
+              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
 _DIV = re.compile(r"^(.+?)\s*/\s*(\d+(?:\.\d+)?)$")
@@ -1093,6 +1599,10 @@ def _literal(tok: str):
         return _MISSING
 
 
+def _same(a: Any, b: Any) -> bool:
+    return a == b and isinstance(a, bool) is isinstance(b, bool)
+
+
 def evaluate(expr: str, doc: Any) -> Any:
     """Evaluate one adapter expression against `doc` (the provider body, or the contract input)."""
     e = expr.strip()
@@ -1103,7 +1613,7 @@ def evaluate(expr: str, doc: Any) -> Any:
         rv = _literal(right)
         if rv is _MISSING:
             rv = evaluate(right, doc)
-        same = lv == rv and (isinstance(lv, bool) is isinstance(rv, bool))
+        same = _same(lv, rv)
         return same if op == "==" else not same
     m = _DIV.match(e)
     if m and not _CALL.match(e):

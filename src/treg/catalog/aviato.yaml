@@ -219,6 +219,7 @@ endpoints:
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-founders
 
   - id: aviato.companies.funding_rounds
+    people_data: true
     domain: funding
     capability: companies.funding_rounds
     platform: companies

@@ -531,7 +531,7 @@ async def test_a_credit_price_is_served_in_usd_per_provider(clients: AsyncClient
     """A "credit" is a provider-scoped unit, not a currency: each provider converts at its OWN
     fx.yaml rate ($0.00188 on scrapecreators, $0.026 on apollo), and a provider with no rate
     stays native — "we don't know" must never surface as a dollar figure."""
-    priced = (await clients.get("/catalog/endpoints/scrapecreators.x.v1-amazon-shop")).json()["endpoint"]["cost"]
+    priced = (await clients.get("/catalog/endpoints/scrapecreators.v1-amazon-shop")).json()["endpoint"]["cost"]
     assert priced["currency"] == "credit" and priced["value"]
     assert priced["usd"] == round(priced["value"] * cs.load().credit_rates["scrapecreators"], 6)
     assert priced["usd"] > 0, "a credit rate exists, so the dashboard gets a comparable number"
@@ -1030,11 +1030,11 @@ def test_a_trial_priced_row_shows_its_daily_allowance_beside_its_zero_price():
 async def test_an_unknown_id_names_the_ids_it_nearly_matched(clients: AsyncClient):
     """An id is not free text. An agent holding one that misses by a segment has hit a dead end
     mid-plan, and the usual next move is to invent another and fail again."""
-    r = await clients.get("/catalog/endpoints/lusha.companies-signals")
+    r = await clients.get("/catalog/endpoints/lusha.company-signals")
     assert r.status_code == 404
     detail = r.json()["detail"]
-    assert detail["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert "lusha.x.companies-signals" in detail["hint"]
+    assert detail["did_you_mean"][0] == "lusha.companies-signals"
+    assert "lusha.companies-signals" in detail["hint"]
 
 
 async def test_an_id_that_resembles_nothing_is_sent_to_search(clients: AsyncClient):

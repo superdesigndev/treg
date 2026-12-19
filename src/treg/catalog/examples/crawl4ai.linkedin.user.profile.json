@@ -2,22 +2,23 @@
   "data": {
     "meta": {
       "blocked": [],
-      "elapsed_ms": 0,
-      "from_cache": true,
+      "elapsed_ms": 82,
+      "from_cache": false,
       "llm_calls": 0,
-      "pages_fetched": 0,
+      "pages_fetched": 1,
       "partial": false,
       "warnings": [
-        "module: step module: 1 null fields across 1 items",
-        "module: linkedin-profile: williamhgates · Bill Gates · 41000000 followers"
+        "module: step module: 2 null fields across 1 items",
+        "module: linkedin-profile: williamhgates · Bill Gates · 40914288 followers"
       ]
     },
     "recipe": "linkedin-profile",
     "usage": {
       "boxes": [
-        "gate"
+        "gate",
+        "crawl"
       ],
-      "cache": "hit",
+      "cache": "miss",
       "engine": "recipe",
       "lines": [
         {
@@ -29,23 +30,51 @@
           "call": "recipes",
           "engine": "gate",
           "units": 1
+        },
+        {
+          "cache": "archive",
+          "call": "scrape",
+          "engine": "cache",
+          "units": 1,
+          "url": "https://www.linkedin.com/in/williamhgates"
         }
       ],
       "remaining_before": {
-        "concurrent": 99,
-        "requests": 199,
+        "concurrent": 1499,
+        "requests": 1998,
         "search": 3000
       },
-      "units": 1
+      "units": 2
     },
-    "version": 3
+    "version": 10
   },
-  "request_id": "req_…",
+  "request_id": "req_f0cab3218fa5f536",
   "rows": [
     {
       "about": "Chair of the Gates Foundation. Founder of Breakthrough Energy. Co-founder of Microsoft. Voracious reader. Avid traveler. Active blogger.",
+      "country_code": "US",
       "current_company": "Gates Foundation",
-      "followers": 41000000,
+      "current_title": "Co-chair",
+      "experience": [
+        {
+          "company": "Gates Foundation",
+          "end_date": null,
+          "is_current": true,
+          "location": null,
+          "start_date": "2000",
+          "title": "Co-chair"
+        },
+        {
+          "company": "Breakthrough Energy",
+          "end_date": null,
+          "is_current": true,
+          "location": null,
+          "start_date": "2015",
+          "title": "Founder"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "followers": 40914288,
       "headline": "Chair, Gates Foundation and Founder, Breakthrough Energy",
       "location": "Seattle, Washington, United States",
       "name": "Bill Gates",
@@ -53,7 +82,7 @@
       "url": "https://www.linkedin.com/in/williamhgates"
     }
   ],
-  "took_ms": 0,
+  "took_ms": 84,
   "tool": "linkedin-profile",
   "usage": {
     "credits": 0.9

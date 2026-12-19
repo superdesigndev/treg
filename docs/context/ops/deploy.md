@@ -8,12 +8,14 @@ sources:
   - scripts/build-web.sh
   - scripts/frontend-e2e-server.sh
   - src/treg/__main__.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/maintenance.py
   - src/treg/alembic/env.py
   - src/treg/alembic/versions/0034_managed_api_keys.py
   - src/treg/alembic/versions/0035_default_key_generation.py
   - src/treg/alembic/versions/0036_activity_key_indexes.py
   - src/treg/worker.py
+  - src/treg/application/db_watch.py
   - src/treg/web/selfhost.sh
   - src/treg/config.py
   - src/treg/infra/db.py
@@ -78,6 +80,51 @@ revision behind head is refused; an unknown newer revision (code older than sche
 above this build's head) warns and serves, because additive revisions tolerate rollback; any other
 unknown stamp is refused. Startup never creates tables, stamps or runs release
 tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` raises.
+
+## The sponsored service
+
+A deployment whose policy extension grants sponsored calls may serve them from a second process
+([policy extensions](../architecture/policy-extensions.md), "The sponsored service"), from the same
+build:
+
+```
+uvicorn --factory treg.bootstrap_sponsored:create_sponsored_app --host 0.0.0.0 --port $PORT
+```
+
+It runs no release phase, so deploy it after the main service's `python -m treg upgrade`; its
+lifespan's `verify_db()` refuses a database behind its build. Give it the main service's settings
+(database, platform keys, extensions and their configuration, call events, the shared key-value
+store and `TREG_ORG_FLOW_CONTROL_ENABLED`, without which an operator's pause misses sponsored calls), plus
+`TREG_SPONSORED_FORWARD_TOKEN`, the secret the main service forwards with, and
+`TREG_DATABASE_APPLICATION_NAME`. Keep it off the public internet: only the main service should
+reach it. `GET /healthz` answers without the secret and reads nothing.
+
+On the main service, `TREG_SPONSORED_FORWARD_URL` is the sponsored service's base URL (private
+network address); it refuses to start without `TREG_SPONSORED_FORWARD_TOKEN` beside it. Unset, every
+`:free` call is a 400 with no call id, which is also how to stop forwarding. `TREG_CLIENT_ASN_HEADER` names a header
+only the edge sets with the client's ASN; unset, the ASN is unknown.
+
+A pooled endpoint whose provider has no platform key on a service is not offered there: each
+service logs `event=sponsored_endpoints_closed reason=no_platform_key` at error level at startup,
+naming the endpoints and providers, and starts. Give both services the same platform keys.
+
+To prove the forward before any endpoint is sponsored, deploy both services with an extension that
+opens no pool and make one `:free` call through the main service with a member's key:
+
+| Answer | Meaning |
+| --- | --- |
+| 400 `sponsored_not_offered` with an `X-Treg-Call-Id` starting `sf1_` | The forward works: the sponsored service answered. |
+| 503 `sponsored_misconfigured` | The far end refused the forward: the secrets differ, or the URL points at a main service. The main service logs `event=sponsored_forward_misconfigured`. |
+| 503 `sponsored_unavailable` | The sponsored service could not be reached at the URL. |
+| 400 `sponsored_not_offered` with no call id | The main service did not forward: the URL is unset or no extension registered a sponsor. |
+
+Every PostgreSQL connection sends `application_name` as `TREG_DATABASE_APPLICATION_NAME` (unset:
+`treg`). A direct connection adds a colon and the pool or connection it belongs to (`api`, `admin`,
+`background`, `read`, `own`, `run-lock`); one through PgBouncer sends the service name alone, since
+PgBouncer resets a server connection's `application_name` whenever the next client's differs. So
+`pg_stat_activity` and a server log whose `log_line_prefix` has `%a` tell the two services apart,
+and each direct pool. `pg_stat_statements` keys by database role, not by application name: it
+cannot split them while both use one role.
 
 ## Schema upgrade safety
 
@@ -244,24 +291,32 @@ hold back `CREATE INDEX CONCURRENTLY`; for a build that waits, look for conflict
 table or a session with an old `backend_xmin`. `tests/test_db_cancelled_close.py` pins the abort
 against a real server.
 
-`TREG_BACKGROUND_DATABASE_URL` sends the background pool through a transaction-pooling PgBouncer
-in front of the same database. The API and admin pools, the read pool, migrations (`maintenance.py`
-reads `_db_url`) and startup checks keep `TREG_DATABASE_URL`. Only the background pool may go
-there: PgBouncer reports a full server pool only by closing the client connection after
-`query_wait_timeout`, which asyncpg raises as `ConnectionDoesNotExistError`, the same error as a
-dropped connection and far later than `pool_timeout`, so a request pool would wait instead of
-answering the typed 503; and PgBouncer refuses the read pool's `default_transaction_read_only`
-startup parameter. Startup (`verify_background_database`) refuses the URL when it reaches another
-database, role, schema or server, or when asyncpg's prepared statements reach the server under
-their own names: asyncpg prepares every statement, so the pooler must track prepared statements
-(PgBouncer 1.21 or later, `max_prepared_statements` above 0). Behind it the pool's retained
-connections are held by PgBouncer, so `connection_budget()` leaves the pool out: the database sees
-the transactions in flight plus the server connections PgBouncer keeps until its idle timeout,
-which count against the ceiling together with the direct pools. Keep the background cap times
-every process that can run at once, both deploy generations included, below the pooler's server
-pool, so a background checkout never waits there for a server. Nothing survives a transaction
-there: session-level state (session advisory locks, a plain `SET`, `LISTEN`, temporary tables) is
-allowed only where `tests/test_db_pooler.py` lists it.
+`TREG_API_DATABASE_URL` and `TREG_BACKGROUND_DATABASE_URL` send the API and background pools
+through a transaction-pooling PgBouncer in front of the same database. The admin pool, the read
+pool (PgBouncer refuses its `default_transaction_read_only` startup parameter), migrations
+(`maintenance.py` reads `_db_url`) and a job's run lock (`only_one_run`) keep `TREG_DATABASE_URL`;
+`own_connection_session` follows the API pool's URL. Startup (`verify_pooler_databases`) refuses
+either URL when it reaches another database, role, schema or server, or when asyncpg's prepared
+statements reach the server under their own names: asyncpg prepares every statement, so the pooler
+must track prepared statements (PgBouncer 1.21 or later, `max_prepared_statements` above 0).
+
+PgBouncer hands a client connection out at once and queues its first statement until a server
+connection is free, for up to its `query_wait_timeout`, and then closes the client connection,
+which asyncpg reports like any dropped connection. So a pool behind it does not pre-ping: each
+checkout makes one round trip bounded like `pool_timeout`
+(`_wait_for_a_server_on_checkout`), which raises the pool's own `TimeoutError`, hence the same 503,
+when no server is free in time, and replaces a dropped connection as a pre-ping would. On a timeout
+the connection is terminated, not closed: asyncpg's close waits for the cancel of the queued
+statement, which PgBouncer answers only once a server is free. A statement after the checkout can
+still wait for a server; only `query_wait_timeout` bounds it.
+
+Behind PgBouncer a pool's retained connections are held by PgBouncer, so `connection_budget()`
+leaves the pool out: the database sees the transactions in flight plus the server connections
+PgBouncer keeps until its idle timeout, which count against the ceiling together with the direct
+connections. PgBouncer's own server pool limit counts against that ceiling too: what it leaves
+below `max_connections` is all the direct connections have. Nothing survives a transaction there:
+session-level state (session advisory locks, a plain `SET`, `LISTEN`, temporary tables) is allowed
+only where `tests/test_db_pooler.py` lists it.
 
 A request that gets no slot within `pool_timeout` receives `503 {"treg_saturated": true}` with
 `Retry-After: 2` (`bootstrap_handlers._pool_saturated`). The database refusing a new connection
@@ -292,10 +347,11 @@ Team reports that aggregate whole windows of the audit and ledger tables (`/orgs
 `/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`), and `GET /calls` with its pages of whole
 audit rows, take `get_report_session`, which opens
 `read_session_maker` (the replica when configured, else the API pool). At most `_REPORT_SLOTS`
-reports run per process; a report that cannot get a slot within `_REPORT_WAIT_S`, or exceeds
-`_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, answers
-`429 {"report_busy": "busy" | "timeout"}` with `Retry-After: 2`. That is not `treg_saturated` and
-records no `db_pool` fault. The deadline is an `asyncio.timeout` around the dependency's yield:
+reports run per process. A report that cannot get a slot within `_REPORT_WAIT_S`, exceeds
+`_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, or conflicts with
+replica recovery answers `429 {"report_busy": "busy" | "timeout" | "conflict"}` with
+`Retry-After: 2`. This records no `db_pool` fault and leaves `treg_saturated` unset.
+The deadline is an `asyncio.timeout` around the dependency's yield:
 FastAPI runs a dependency body and the endpoint in one task, and cancelling an in-flight asyncpg
 query cancels it on the server.
 
@@ -373,6 +429,8 @@ meaning is not obvious from the field:
 - `TREG_ROUTED_DISCOVERY` steers discovery to routed tools without making endpoint ids uncallable.
 - `TREG_SEARCH_EXPERIMENT` ([find](../architecture/find.md)) and
   `TREG_FIND_ENGINE` ([find](../architecture/find.md)) are their own kill switches.
+- `TREG_OUTPUT_EXPERIMENTS` ([data model](../architecture/data-model.md), "Output experiments")
+  deals callers into arms of the catalog output experiments; empty or malformed runs none.
 - `TREG_REQUIRED_EXTENSIONS` names installed [policy extensions](../architecture/policy-extensions.md)
   so a build that lost one fails to start instead of serving without it.
 - `TREG_PARAM_CHECK` is `log` (the default; any value but `refuse` reads as it) or `refuse`. Log
@@ -646,13 +704,11 @@ database (web and scheduled workers) must build the same way. Render's bundled `
 `uv lock --upgrade-package <name>` commit that CI tests first. The published wheel carries no lock,
 so a wheel operator pins versions in their own requirements.
 
-**Release order.** The served installer installs the CLI from PyPI, so a server change that needs a
-new CLI ships only after that CLI is released. After a release is on PyPI, set `TREG_CLI_LATEST_VERSION` to it so
-older CLIs are told to update; set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
-from working. A binary version there must be the one the stable channel serves, since a Python
-CLI's update moves it to stable (a prerelease such as `1.0.0-beta.7` is shown as written), and only
-makes sense with `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100: below it, the rest of the Python CLIs
-update into the Python CLI again and keep being told.
+**Release order.** A server change that needs a new CLI ships only after that CLI is released.
+Naming a release in `TREG_CLI_STABLE_VERSION` also tells every older CLI to update to it; set
+`TREG_CLI_MIN_VERSION` when a server change stops an older CLI from working. Keep `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100 while a binary release is
+named there: below it, the rest of the Python CLIs update into the Python CLI again and keep being
+told.
 
 **The binary CLI** is released by pushing a `v1.2.3` tag (`v1.3.0-beta.1` for beta), which runs
 the `CLI release` workflow; it needs the `cli-release` environment's `MINISIGN_SECRET_KEY` (an
@@ -690,7 +746,7 @@ into a restart.
 ## Worker commands
 
 `treg-worker` (console script in the `[server]` extra) hosts scheduled commands without importing
-the database stack into the light `treg` CLI. Each calls `verify_db()` first and needs only its own
+the database stack into the light `treg` CLI. Each calls `verify_db()` first unless noted and needs only its own
 job's credentials. `treg-worker --help` lists them; what follows is what a scheduler must know.
 
 Unlike active commands, `treg-worker compare collect` remains a compatibility no-op: it accepts
@@ -747,6 +803,14 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
   set. A run reads the replica when the read database URL is set and prints one JSON line of counts
   per step.
+- **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
+  than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
+  idle ones included (each 0 when none). Run it every minute against the primary and alert on both:
+  PostgreSQL logs a slow statement only when it ends, and one long read can use up the disk's IOPS
+  and stall every commit before then; a transaction left open between short statements is never
+  logged, yet holds back vacuum on every table, the hottest included. It skips `verify_db()`, so it
+  also runs mid-release. Its role must see other roles' sessions (superuser or
+  `pg_read_all_stats`), or it misses them.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are

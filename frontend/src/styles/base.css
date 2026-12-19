@@ -294,6 +294,7 @@
   @keyframes treg-spin{to{transform:rotate(360deg)}}
   .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(680px,94vw);max-height:88vh;overflow:auto}
   /* first-run welcome: agent picker cards + the Skip/Next footer */
+  .welcome-campaign{display:block;width:fit-content;margin:0 0 14px;padding:5px 12px;border:1px solid #a7dcb8;border-radius:6px;background:#effaf2;color:#15803d;font-size:13px;font-weight:600}
   .agent-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   @media(max-width:560px){ .agent-grid{grid-template-columns:repeat(2,1fr)} }
   .agent-card{display:flex;align-items:center;gap:9px;padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font-family:inherit;font-size:13.5px;cursor:pointer;text-align:left}

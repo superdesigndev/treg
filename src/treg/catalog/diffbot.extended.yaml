@@ -13,9 +13,9 @@
 # before they can replay these entries safely; a catalog row cannot introduce a credential host.
 #
 # Verification traps found only by calling, not documented anywhere:
-#   - diffbot.x.nl-process (nl.diffbot.com) does accept `?token=` as documented; an initial attempt
+#   - diffbot.nl-process (nl.diffbot.com) does accept `?token=` as documented; an initial attempt
 #     that put the token in the JSON body instead (matching a plausible reading of the docs) 401'd.
-#   - diffbot.x.extract-product's first probe target (a Micro Center SKU from the docs' own
+#   - diffbot.extract-product's first probe target (a Micro Center SKU from the docs' own
 #     example) both 403'd and later 404'd — dead/blocked, not a broken endpoint. Retargeted to
 #     books.toscrape.com, a stable public scraping sandbox, which passed cleanly.
 #
@@ -76,7 +76,7 @@ source:
     - https://docs.diffbot.com/reference/account
     - https://www.diffbot.com/pricing/
 endpoints:
-  - id: diffbot.x.extract-analyze
+  - id: diffbot.extract-analyze
     tier: extended
     capability: web.scrape.structured
     platform: web
@@ -115,10 +115,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-analyze.json
+    example_response: examples/diffbot.extract-analyze.json
     docs_url: https://docs.diffbot.com/reference/extract-analyze
 
-  - id: diffbot.x.extract-article
+  - id: diffbot.extract-article
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -160,10 +160,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-article.json
+    example_response: examples/diffbot.extract-article.json
     docs_url: https://docs.diffbot.com/reference/article
 
-  - id: diffbot.x.extract-product
+  - id: diffbot.extract-product
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -199,10 +199,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-product.json
+    example_response: examples/diffbot.extract-product.json
     docs_url: https://docs.diffbot.com/reference/product
 
-  - id: diffbot.x.extract-image
+  - id: diffbot.extract-image
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -237,10 +237,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-image.json
+    example_response: examples/diffbot.extract-image.json
     docs_url: https://docs.diffbot.com/reference/image
 
-  - id: diffbot.x.extract-video
+  - id: diffbot.extract-video
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -275,10 +275,11 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-video.json
+    example_response: examples/diffbot.extract-video.json
     docs_url: https://docs.diffbot.com/reference/video
 
-  - id: diffbot.x.extract-discussion
+  - id: diffbot.extract-discussion
+    people_data: true
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -315,10 +316,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-discussion.json
+    example_response: examples/diffbot.extract-discussion.json
     docs_url: https://docs.diffbot.com/reference/discussion
 
-  - id: diffbot.x.extract-job
+  - id: diffbot.extract-job
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -353,10 +354,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-job.json
+    example_response: examples/diffbot.extract-job.json
     docs_url: https://docs.diffbot.com/reference/job
 
-  - id: diffbot.x.extract-list
+  - id: diffbot.extract-list
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -391,10 +392,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-list.json
+    example_response: examples/diffbot.extract-list.json
     docs_url: https://docs.diffbot.com/reference/list
 
-  - id: diffbot.x.extract-event
+  - id: diffbot.extract-event
     tier: extended
     platform: web
     host: api.diffbot.com
@@ -429,10 +430,10 @@ endpoints:
       note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-event.json
+    example_response: examples/diffbot.extract-event.json
     docs_url: https://docs.diffbot.com/reference/event
 
-  - id: diffbot.x.crawl-create
+  - id: diffbot.crawl-create
     echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     added: '2026-07-28'
     kind: account
@@ -460,7 +461,7 @@ endpoints:
         notifyEmail: {type: string, required: false}
         notifyWebhook: {type: string, required: false}
         repeat: {type: number, required: false, note: "days between automatic re-crawls"}
-      note: "different HOST than base_url — api.diffbot.com. The docs claim Plus-plan-only access; that is not what the API does — a Free-plan token lists crawl jobs fine (verified 2026-07-31 on diffbot.x.crawl-manage)"
+      note: "different HOST than base_url — api.diffbot.com. The docs claim Plus-plan-only access; that is not what the API does — a Free-plan token lists crawl jobs fine (verified 2026-07-31 on diffbot.crawl-manage)"
     cost:
       type: per_result
       value: null
@@ -474,7 +475,7 @@ endpoints:
     untestable: "starts an open-ended background job that spiders a third-party site and bills per page processed — not safe to blind-call. NOT plan-gated: the docs' Plus-plan claim was disproved on a Free token 2026-07-31"
     docs_url: https://docs.diffbot.com/reference/create-a-crawl
 
-  - id: diffbot.x.crawl-manage
+  - id: diffbot.crawl-manage
     echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     kind: account
     tier: extended
@@ -497,10 +498,10 @@ endpoints:
       queryParams: {}
     verified: 2026-07-31
     added: '2026-07-28'
-    example_response: examples/diffbot.x.crawl-manage.json
+    example_response: examples/diffbot.crawl-manage.json
     docs_url: https://docs.diffbot.com/reference/manage-a-crawl-job
 
-  - id: diffbot.x.crawl-data
+  - id: diffbot.crawl-data
     added: '2026-07-28'
     kind: account
     tier: extended
@@ -521,7 +522,7 @@ endpoints:
     untestable: "requires an existing completed crawl job to name; no test target exists until one is run. NOT plan-gated — the docs' Plus-plan claim was disproved on a Free token 2026-07-31"
     docs_url: https://docs.diffbot.com/reference/retrieve-crawl-job-data
 
-  - id: diffbot.x.bulk-create
+  - id: diffbot.bulk-create
     echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     added: '2026-07-28'
     kind: account
@@ -559,7 +560,7 @@ endpoints:
     untestable: "starts a real background job that bills per URL processed — not safe to blind-call. NOT plan-gated: GET /v3/bulk answers 200 on a Free token (2026-07-31)"
     docs_url: https://docs.diffbot.com/reference/create-a-bulk-job
 
-  - id: diffbot.x.bulk-data
+  - id: diffbot.bulk-data
     added: '2026-07-28'
     kind: account
     tier: extended
@@ -580,7 +581,7 @@ endpoints:
     untestable: "requires an existing completed bulk job to name; no test target exists until one is run. NOT plan-gated — it 302s rather than refusing on a Free token (2026-07-31)"
     docs_url: https://docs.diffbot.com/reference/retrieve-bulk-job-data
 
-  - id: diffbot.x.nl-process
+  - id: diffbot.nl-process
     tier: extended
     platform: web
     host: nl.diffbot.com
@@ -614,10 +615,10 @@ endpoints:
       note: 1 credit per 10,000 characters of input (document cap 100,000 chars; request cap 1,000,000 chars) — scales with input length, no single fixed per-call figure to record
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.nl-process.json
+    example_response: examples/diffbot.nl-process.json
     docs_url: https://docs.diffbot.com/reference/introduction-to-natural-language-api
 
-  - id: diffbot.x.account
+  - id: diffbot.account
     status: retired
     status_note: "The answer lists the account's child tokens (sub-keys), which credential masking cannot cover: it masks only the injected key. Retired so a sub-key never reaches the caller; connecting a Diffbot key does not use this row."
     echoes_credential: true  # the answer's token member is the account token
@@ -644,5 +645,5 @@ endpoints:
       note: account/usage lookups are not metered
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.account.json
+    example_response: examples/diffbot.account.json
     docs_url: https://docs.diffbot.com/reference/account

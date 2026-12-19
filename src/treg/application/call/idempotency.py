@@ -100,7 +100,8 @@ def _idem_display(key: str) -> str:
     return key.rsplit(_IDEM_SCOPE_SEP, 1)[-1]
 
 
-def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -> str:
+def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
+                         variant: str | None = None) -> str:
     """What the label was used FOR, so reusing it on a different request can be caught.
 
     A client that reuses one label for two different requests has a bug. Quietly returning the first
@@ -114,16 +115,21 @@ def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -
 
     The surface a label was taken on (`/call/` or `/table/`) is checked beside it, from
     `IdempotentCall.surface`, not hashed into it (`_replay_idempotent`).
+
+    The route variant (`:pro`, `:flash`, or `X-Treg-Route`, normalized) is hashed in: the suffix is
+    gone from `rest` by now, and a `:pro` call must not be answered from a default call's answer. A call
+    without one hashes as it always did, so labels taken before variants still replay.
     """
-    return _fingerprint(method, rest, _canonical_json(body), query)
+    return _fingerprint(method, rest, _canonical_json(body), query, variant)
 
 
-def _raw_request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -> str:
+def _raw_request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
+                             variant: str | None = None) -> str:
     """The fingerprint of the body's exact bytes, as labels taken before `_canonical_json` stored it."""
-    return _fingerprint(method, rest, body, query)
+    return _fingerprint(method, rest, body, query, variant)
 
 
-def _fingerprint(method: str, rest: str, body: bytes, query: str) -> str:
+def _fingerprint(method: str, rest: str, body: bytes, query: str, variant: str | None = None) -> str:
     h = hashlib.sha256()
     h.update(method.upper().encode())
     h.update(b"\0")
@@ -132,6 +138,9 @@ def _fingerprint(method: str, rest: str, body: bytes, query: str) -> str:
     h.update((query or "").encode())
     h.update(b"\0")
     h.update(body or b"")
+    if variant:
+        h.update(b"\0variant=")
+        h.update(variant.encode())
     return h.hexdigest()
 
 
@@ -268,6 +277,7 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
         # The ORIGINAL call's id: a retry must resolve to the row that actually holds the
         # money, not to a fresh reference for work that never happened.
         call_ref=row.call_ref or "",
+        route_variant=row.route_variant,
     )
 
 
@@ -495,7 +505,8 @@ async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> Idempot
         body = None
     if body is not None:
         return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
-                                charged_micro=replay.charged_micro, call_ref=replay.call_ref)
+                                charged_micro=replay.charged_micro, call_ref=replay.call_ref,
+                                route_variant=replay.route_variant)
     detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
               "charged_micro": replay.charged_micro,
               "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
@@ -593,7 +604,7 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                             media_type: str, charged_micro: int, metered: bool,
                             call_ref: str, terminal: bool = False,
                             response_retention_forbidden: bool = False,
-                            free_failure: bool = False) -> None:
+                            free_failure: bool = False, route_variant: str | None = None) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
 
     Metered calls keep their answer. A team calling on its OWN key is billed by the provider, not
@@ -629,7 +640,7 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                 await db.execute(update(IdempotentCall).where(*owned).values(
                     status="done", response_status=status_code, response_body=body,
                     response_media_type=media_type or "application/json",
-                    charged_micro=charged_micro))
+                    charged_micro=charged_micro, route_variant=route_variant))
             await db.commit()
 
     try:
@@ -775,6 +786,42 @@ class IdempotencyTrimResult:
     stopped: str = ""
 
 
+# One trim page can hold a thousand answers of up to `archive_max_body_bytes` each, so their number
+# does not bound the worker's memory; their size does.
+_TRIM_READ_BYTES = 16 * 1024 * 1024
+
+
+async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str], left,
+                                 ) -> tuple[list[tuple[int, int]], set[int]]:
+    """`(id, size)` of each row in `wanted` (id -> archived sha256) whose own bytes have that hash,
+    and the ids not read because `left()`, the seconds still allowed, ran out between groups.
+
+    Sizes are read first (`length` of a stored value reads no body), then the bodies at most
+    `_TRIM_READ_BYTES` at a time, or one at a time when a single answer is larger. Each group is
+    dropped before the next is read."""
+    sizes = (await db.execute(select(IdempotentCall.id, func.length(IdempotentCall.response_body)).where(
+        IdempotentCall.id.in_(wanted), IdempotentCall.response_body.is_not(None),
+    ).order_by(IdempotentCall.id))).all()
+    groups: list[list[int]] = []
+    room = 0
+    for row_id, size in sizes:
+        if not groups or size > room:
+            groups.append([])
+            room = _TRIM_READ_BYTES
+        groups[-1].append(row_id)
+        room -= size
+    same: list[tuple[int, int]] = []
+    for n, ids in enumerate(groups):
+        if left() <= 0:
+            return same, {i for group in groups[n:] for i in group}
+        bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
+                                   .where(IdempotentCall.id.in_(ids)))).all()
+        same += sorted((b.id, len(b.response_body)) for b in bodies
+                       if b.response_body is not None and archive.content_hash(b.response_body) == wanted[b.id])
+        del bodies
+    return same, set()
+
+
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
@@ -789,7 +836,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
 
     `min_age_s`: the archive records a moment after the call and can shed a recording under load,
     so a row is looked at only once it is ten minutes old. Paged like `prune_expired_idempotency`:
-    a fixed upper id, id pages without bodies first, bodies read only for qualifying rows.
+    a fixed upper id, id pages without bodies first, bodies read only for qualifying rows and at
+    most `_TRIM_READ_BYTES` at a time.
 
     `after` starts the walk past an id an earlier pass already decided; `resume_after` is the last id
     up to which every row was decided here, so the next pass starts there instead of re-reading the
@@ -892,11 +940,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                     on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
-                bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
-                                           .where(IdempotentCall.id.in_(wanted)))).all()
-                same = sorted((b.id, len(b.response_body)) for b in bodies
-                              if b.response_body is not None
-                              and archive.content_hash(b.response_body) == wanted[b.id][1])
+                same, unread = await _rows_matching_archive(
+                    db, {i: pair[1] for i, pair in wanted.items()}, left)
+                if unread:
+                    undecided |= unread
+                    out_of_time = True
                 if same and not dry_run:
                     # Hold the keys only for the updates below, after the bodies are read and
                     # hashed, so row retention cannot delete an answer between the check above and
@@ -946,3 +994,27 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
         await asyncio.sleep(max(0.0, min(pause_s, left())))
     return IdempotencyTrimResult(cutoff, upper_id, examined, trimmed, freed, batches, complete,
                                  after, resume_after, stopped)
+
+
+ERASED_REPLAY_DETAIL = {
+    "error": "erased",
+    "message": "This call's stored answer was erased on request. Send a new Idempotency-Key to call again.",
+}
+
+
+async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> int:
+    """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed.
+
+    A finished claim of the team's on one of `call_refs` keeps its money and its key, but its
+    stored answer and archive pointer go and a retry gets a 410 saying so, the shape an abandoned
+    claim gets: never an empty success, and never the archived answer the erasure removed."""
+    if not call_refs:
+        return 0
+    body = json.dumps({"detail": ERASED_REPLAY_DETAIL}, separators=(",", ":")).encode()
+    result = await db.execute(update(IdempotentCall).where(
+        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs),
+        IdempotentCall.status == "done",
+    ).values(response_status=410, response_body=body, response_media_type="application/json",
+             archive_key_hash=None, archive_content_hash=None
+    ).execution_options(synchronize_session=False))
+    return int(result.rowcount or 0)

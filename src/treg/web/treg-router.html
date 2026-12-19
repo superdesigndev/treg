@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Treg Smart Router · Compare people and company data APIs</title>
+    <meta
+      name="description"
+      content="Compare providers for work emails, phone numbers and more. See benchmark results by task, check costs and let Treg route requests for your agent."
+    />
+    <link rel="canonical" href="{BASE}/smart-router" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/media/brand/logo.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="treg" />
+    <meta property="og:url" content="{BASE}/smart-router" />
+    <meta property="og:title" content="Treg Smart Router" />
+    <meta
+      property="og:description"
+      content="Compare people and company data APIs by accuracy, coverage and cost. Try a provider or let Treg route your next request."
+    />
+    <meta property="og:image" content="{BASE}/media/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="preload"
+      href="/media/home-v2/fonts/GeistPixel-400.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" href="/media/treg-router/benchmarks.json" as="fetch" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&amp;family=Inter:wght@400;450;500;550;600;650;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap"
+    />
+    <link rel="stylesheet" href="/media/treg-router/page.css" />
+    <link rel="stylesheet" href="/media/home-v2/benchmark.css" />
+    <script defer src="/media/home-v2/benchmark.js"></script>
+    <script src="/click-id.js"></script>
+    <script src="/gtag.js"></script>
+    <script defer src="/media/treg-router/page.js"></script>
+  </head>
+  <body data-registry="{BASE}">
+<div class="navwrap">
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="/" aria-label="Treg home"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
+    <div class="links">
+      <a href="https://github.com/superdesigndev/treg" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Repo</a>
+      <a href="https://discord.gg/6mQYYfFMAn" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.61-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06c0 .02.01.04.03.05a19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.24.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6.02-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>Community</a>
+      <a href="/search?ref=treg-router-nav" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'treg-router-nav'})">Tools</a>
+      <a href="/catalog">Catalog</a>
+      {SIGN_IN_LINK}
+      <a class="candy sm" href="{START_HREF}">{START_LABEL}</a>
+    </div>
+  </nav>
+</div>
+    <section class="fusion" aria-labelledby="hero-title">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div id="vendor-field" aria-hidden="true"></div>
+      <div class="hero-body">
+        <h1 id="hero-title">Treg Smart Router<span>.</span></h1>
+        <p class="lead">Connect best APIs &amp; tools with best price</p>
+        <div class="compare">
+          <div class="givebox">
+            <div class="gb-h">
+              <span id="try-label">Try in</span>
+              <span class="agicons">
+                <img
+                  src="/media/landing/assets/claudecode-color.svg"
+                  alt="Claude Code"
+                  title="Claude Code"
+                />
+                <img src="/media/landing/assets/codex-color.svg" alt="Codex" title="Codex" />
+                <img src="/media/landing/assets/openclaw-color.svg" alt="OpenClaw" title="OpenClaw" />
+                <img src="/media/landing/assets/hermesagent.svg" alt="Hermes" title="Hermes" />
+                <img src="/media/landing/assets/opencode.svg" alt="OpenCode" title="OpenCode" />
+                <img src="/media/landing/assets/pi.svg" alt="Pi" title="Pi" />
+              </span>
+              <a class="hero-key" href="{START_HREF}">Get free API key <i data-icon="next"></i></a>
+            </div>
+            <div class="gb-cmd">
+              <code id="short-prompt">Check <span id="registry-host">treg.to</span>/llms.txt and do a cost/quality benchmark test against my existing provider</code>
+              <button data-action="short-copy" aria-live="polite" title="Copy comparison prompt">copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <main>
+      <section id="benchmarks" aria-labelledby="benchmark-heading">
+        <h2 id="benchmark-heading">Routing based on <em>real-time benchmark</em></h2>
+        <div class="bench">
+          <div class="rail" id="rail" role="tablist" aria-label="Job"><span class="lab">Job</span></div>
+          <div class="board" id="board"><p class="tt" role="status">Loading benchmark…</p></div>
+        </div>
+      </section>
+
+      <section id="platforms" aria-label="Compare enrichment platforms" hidden>
+        <h2 id="study-verdict" aria-live="polite" aria-atomic="true"></h2>
+        <div id="study-tasks" role="tablist" aria-label="Enrichment task"></div>
+        <div id="study-panel" role="tabpanel">
+          <div class="study-heading">
+            <div id="platform-title">
+              <span class="study-pair">
+                <span class="study-picker">
+                  <span id="study-route-name" aria-hidden="true"></span>
+                  <i data-icon="down"></i>
+                  <select id="study-route" aria-label="Treg route">
+                    <option value="best">Treg Router Pro</option>
+                    <option value="default">Treg Router Flash</option>
+                  </select>
+                </span>
+                <span class="study-vs">VS</span>
+                <span class="study-picker">
+                  <span id="study-vendor-name" aria-hidden="true"></span>
+                  <i data-icon="down"></i>
+                  <select id="study-vendor" aria-label="Compare Treg Router with"></select>
+                </span>
+              </span>
+            </div>
+            <a class="btn dark agent-setup" href="{START_HREF}">Setup treg in</a>
+          </div>
+          <div id="study-chart" role="table">
+            <div class="study-row study-columns" role="row">
+              <span role="columnheader">
+                Platform
+                <select id="study-inputs" aria-label="Input type"></select>
+              </span>
+              <span class="study-metric" role="columnheader">
+                <span>Coverage &amp; Accuracy ↑</span>
+                <small id="study-scale"></small>
+              </span>
+              <span class="study-metric" role="columnheader">Cost per right result ↓</span>
+            </div>
+            <div id="study-rows" role="rowgroup"></div>
+          </div>
+          <div class="study-route" id="study-path"></div>
+        </div>
+        <div class="study-foot">
+          <span>Offline replay by Treg · Dec 16, 2026</span>
+          <div class="study-actions">
+            <button id="export-study"><i data-icon="desc"></i>Download CSV</button>
+            <button id="share-comparison" aria-live="polite"><i data-icon="link"></i>Copy link</button>
+          </div>
+        </div>
+        <input id="share-manual" aria-label="Copy link manually" readonly hidden />
+        <details class="study-details" id="study-method">
+          <summary>Methodology and limitations<i data-icon="down"></i></summary>
+          <div class="study-notes">
+            <div>
+              <h3>Quality</h3>
+              <p>Treg replayed provider responses offline and compared platforms on the same cases. For email, phone and company enrichment, the score is the percentage correct minus the percentage wrong. Misses score zero. People enrichment scores job title, employer and location.</p>
+              <p>The headline ranks the selected Treg route by quality among the platforms shown. Equal scores share a rank. The price comparison uses cost per right result for the selected input. The dashed line marks the selected route’s quality score. The comparison uses the displayed scores. Small differences may reflect sampling variation. A hollow dot marks a score below the range shown in the column heading.</p>
+            </div>
+            <div>
+              <h3>Cost</h3>
+              <p>Unit cost divides total charges, including verification and paid misses, by correct results. Costs are in US dollars. They exclude subscription minimums, unused credits and volume discounts.</p>
+              <p>Rates use recorded charges or published monthly plans. For Clay, the calculation uses measured credits at $50 per 500 credits. A reported $0 means no charge was recorded for that test.</p>
+            </div>
+            <div>
+              <h3>Routing</h3>
+              <p>Treg Router Flash follows the default order on the test date. Treg Router Pro shows the highest-scoring strategy tested for each input. Some were experimental, and some were tuned on the test cases.</p>
+              <p>LinkedIn people enrichment has one published replay. The two strategies differed on one of 100 profiles. People enrichment samples included only people found by at least one provider.</p>
+            </div>
+            <div>
+              <h3>Verification</h3>
+              <p>Trestle for phones and BounceBan for personal email contributed to both verification and scoring. This can inflate results. The phone replay verified every number. Checking only +1 numbers reduced the best tested scores to 80.0 for LinkedIn and 81.2 for name and domain.</p>
+              <p>For company enrichment, Composio and Treg’s best tested route both used CompanyEnrich.</p>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <div id="load-status" role="status">Loading comparison…</div>
+      <section class="proof" id="tools" aria-labelledby="tools-heading">
+        <div class="proof-heading">
+          <h2 id="tools-heading"><span>{ENDPOINTS}</span> data &amp; tools</h2>
+          <a class="btn" href="/catalog">View full catalog <i data-icon="next"></i></a>
+        </div>
+        <div class="catalog-group">
+          <div><h3>People &amp; Company data</h3><small>5 platforms</small></div>
+          <div class="catalog-links">
+            <a href="/catalog/people">
+              <img loading="lazy" src="/media/home-v2/plat/people.svg" alt="">
+              <span>People</span><small title="Endpoints" aria-label="325 endpoints">325</small>
+              <small><strong>$0.10</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/companies">
+              <img loading="lazy" src="/media/home-v2/plat/companies.svg" alt="">
+              <span>Companies</span><small title="Endpoints" aria-label="308 endpoints">308</small>
+              <small><strong>$0.016</strong> /1k records</small>
+            </a>
+            <a href="/catalog/creators">
+              <img loading="lazy" src="/media/home-v2/plat/creators.svg" alt="">
+              <span>Creators</span><small title="Endpoints" aria-label="13 endpoints">13</small>
+              <small><strong>$17.94</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/jobs">
+              <img loading="lazy" src="/media/home-v2/plat/jobs.svg" alt="">
+              <span>Jobs</span><small title="Endpoints" aria-label="4 endpoints">4</small>
+              <small><strong>$1.50</strong> /1k records</small>
+            </a>
+            <a href="/catalog/crunchbase">
+              <img loading="lazy" src="/media/home-v2/plat/crunchbase.svg" alt="">
+              <span>Crunchbase</span><small title="Endpoints" aria-label="1 endpoints">1</small>
+              <small><strong>$0.15</strong> /1k calls</small>
+            </a>
+            <a class="catalog-more" href="/catalog">View all <i data-icon="next"></i></a>
+          </div>
+        </div>
+        <div class="catalog-group">
+          <div><h3>Social</h3><small>34 platforms</small></div>
+          <div class="catalog-links">
+            <a href="/catalog/linkedin">
+              <img loading="lazy" src="/media/home-v2/plat/linkedin.svg" alt="">
+              <span>LinkedIn</span><small title="Endpoints" aria-label="116 endpoints">116</small>
+              <small><strong>$0.45</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/x">
+              <img loading="lazy" src="/media/home-v2/plat/x.svg" alt="">
+              <span>X / Twitter</span><small title="Endpoints" aria-label="167 endpoints">167</small>
+              <small><strong>$0.10</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/instagram">
+              <img loading="lazy" src="/media/home-v2/plat/instagram.svg" alt="">
+              <span>Instagram</span><small title="Endpoints" aria-label="187 endpoints">187</small>
+              <small><strong>$0.70</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/tiktok">
+              <img loading="lazy" src="/media/home-v2/plat/tiktok.svg" alt="">
+              <span>TikTok</span><small title="Endpoints" aria-label="192 endpoints">192</small>
+              <small><strong>$0.50</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/youtube">
+              <img loading="lazy" src="/media/home-v2/plat/youtube.svg" alt="">
+              <span>YouTube</span><small title="Endpoints" aria-label="168 endpoints">168</small>
+              <small><strong>$0.90</strong> /1k calls</small>
+            </a>
+            <a class="catalog-more" href="/catalog">29 more <i data-icon="next"></i></a>
+          </div>
+        </div>
+        <div class="catalog-group">
+          <div><h3>Search &amp; SEO</h3><small>13 platforms</small></div>
+          <div class="catalog-links">
+            <a href="/catalog/google">
+              <img loading="lazy" src="/media/home-v2/plat/google.svg" alt="">
+              <span>Google</span><small title="Endpoints" aria-label="174 endpoints">174</small>
+              <small><strong>$0.12</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/web">
+              <img loading="lazy" src="/media/home-v2/plat/web.svg" alt="">
+              <span>Open web</span><small title="Endpoints" aria-label="245 endpoints">245</small>
+              <small><strong>$0.12</strong> /1M chars</small>
+            </a>
+            <a href="/catalog/ai-search">
+              <img loading="lazy" src="/media/home-v2/plat/ai-search.svg" alt="">
+              <span>AI search</span><small title="Endpoints" aria-label="35 endpoints">35</small>
+              <small><strong>$1.20</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/bing">
+              <img loading="lazy" src="/media/home-v2/plat/bing.svg" alt="">
+              <span>Bing</span><small title="Endpoints" aria-label="18 endpoints">18</small>
+              <small><strong>$0.15</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/duckduckgo">
+              <img loading="lazy" src="/media/home-v2/plat/duckduckgo.svg" alt="">
+              <span>DuckDuckGo</span><small title="Endpoints" aria-label="6 endpoints">6</small>
+              <small><strong>$0.15</strong> /1k calls</small>
+            </a>
+            <a class="catalog-more" href="/catalog">8 more <i data-icon="next"></i></a>
+          </div>
+        </div>
+        <div class="catalog-group">
+          <div><h3>Advertising</h3><small>11 platforms</small></div>
+          <div class="catalog-links">
+            <a href="/catalog/meta-ads">
+              <img loading="lazy" src="/media/home-v2/plat/meta-ads.svg" alt="">
+              <span>Meta Ads</span><small title="Endpoints" aria-label="47 endpoints">47</small>
+              <small><strong>$1.20</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/google-ads">
+              <img loading="lazy" src="/media/home-v2/plat/google-ads.svg" alt="">
+              <span>Google Ads</span><small title="Endpoints" aria-label="49 endpoints">49</small>
+              <small><strong>$1.88</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/tiktok-ads">
+              <img loading="lazy" src="/media/home-v2/plat/tiktok-ads.svg" alt="">
+              <span>TikTok Ads</span><small title="Endpoints" aria-label="20 endpoints">20</small>
+              <small><strong>$1.00</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/google-tag-manager">
+              <img loading="lazy" src="/media/home-v2/plat/google-tag-manager.svg" alt="">
+              <span>Tag Manager</span><small title="Endpoints" aria-label="106 endpoints">106</small>
+              <small>your own key</small>
+            </a>
+            <a href="/catalog/pinterest-ads">
+              <img loading="lazy" src="/media/home-v2/plat/pinterest-ads.svg" alt="">
+              <span>Pinterest Ads</span><small title="Endpoints" aria-label="6 endpoints">6</small>
+              <small>your own key</small>
+            </a>
+            <a class="catalog-more" href="/catalog">6 more <i data-icon="next"></i></a>
+          </div>
+        </div>
+        <div class="catalog-group">
+          <div><h3>Reviews &amp; Apps</h3><small>12 platforms</small></div>
+          <div class="catalog-links">
+            <a href="/catalog/app-store">
+              <img loading="lazy" src="/media/home-v2/plat/app-store.svg" alt="">
+              <span>App Store</span><small title="Endpoints" aria-label="17 endpoints">17</small>
+              <small><strong>$0.15</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/google-play">
+              <img loading="lazy" src="/media/home-v2/plat/google-play.svg" alt="">
+              <span>Google Play</span><small title="Endpoints" aria-label="15 endpoints">15</small>
+              <small><strong>$0.15</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/yelp">
+              <img loading="lazy" src="/media/home-v2/plat/yelp.svg" alt="">
+              <span>Yelp</span><small title="Endpoints" aria-label="7 endpoints">7</small>
+              <small><strong>$0.15</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/tripadvisor">
+              <img loading="lazy" src="/media/home-v2/plat/tripadvisor.svg" alt="">
+              <span>Tripadvisor</span><small title="Endpoints" aria-label="6 endpoints">6</small>
+              <small><strong>$0.15</strong> /1k calls</small>
+            </a>
+            <a href="/catalog/trustpilot">
+              <img loading="lazy" src="/media/home-v2/plat/trustpilot.svg" alt="">
+              <span>Trustpilot</span><small title="Endpoints" aria-label="4 endpoints">4</small>
+              <small><strong>$1.35</strong> /1k calls</small>
+            </a>
+            <a class="catalog-more" href="/catalog">7 more <i data-icon="next"></i></a>
+          </div>
+        </div>
+        <p class="evidence">Endpoint counts and starting prices from the Treg catalog on December 4, 2026.</p>
+      </section>
+
+      <section class="proof" id="pricing" aria-labelledby="pricing-heading">
+        <div class="proof-heading">
+          <h2 id="pricing-heading">No subscription, Pay per call</h2>
+        </div>
+        <div class="billing">
+          <article>
+            <h3>No per-seat subscription</h3>
+            <ul class="plans">
+              <li style="--order:0"><img src="/media/home-v2/v/clay.png" alt="">Clay<span>$185<small>/mo</small></span></li>
+              <li style="--order:1"><img src="/media/home-v2/logos/apollo.svg" alt="">Apollo<span>$59<small>/mo</small></span></li>
+              <li style="--order:2"><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter<span>$49<small>/mo</small></span></li>
+              <li style="--order:3"><img src="/media/home-v2/logos/semrush.svg" alt="">Semrush<span>$139<small>/mo</small></span></li>
+              <li style="--order:4"><img src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl<span>$19<small>/mo</small></span></li>
+            </ul>
+          </article>
+          <article>
+            <span class="billing-arrow" aria-hidden="true"><i data-icon="next"></i></span>
+            <h3>Pay per call</h3>
+            <div class="receipt-frame">
+              <div class="receipt">
+                <div class="receipt-heading"><span>Example calls</span><span>Provider price</span></div>
+                <div class="roll-window">
+                  <ul id="receipt-roll">
+                    <li><span>people.enrich</span><span><img src="/media/home-v2/logos/apollo.svg" alt="">Apollo</span><data value="0.026">$0.026</data></li>
+                    <li><span>people.email.find</span><span><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.0245">$0.0245</data></li>
+                    <li><span>web.extract</span><span><img src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl</span><data value="0.005">$0.005</data></li>
+                    <li><span>web.backlinks.list</span><span><img src="/media/home-v2/p/moz.svg" alt="">Moz</span><data value="0.0067">$0.0067</data></li>
+                    <li><span>companies.enrich</span><span><img src="/media/home-v2/b/blitzapi.png" alt="">BlitzAPI</span><data value="0.001">$0.001</data></li>
+                    <li><span>google.serp.maps</span><span><img src="/media/home-v2/p/serpapi.svg" alt="">SerpApi</span><data value="0.015">$0.015</data></li>
+                    <li><span>tiktok.video.comments</span><span><img src="/media/home-v2/p/scrapecreators.svg" alt="">ScrapeCreators</span><data value="0.0019">$0.0019</data></li>
+                    <li><span>people.email.verify</span><span><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.01225">$0.01225</data></li>
+                  </ul>
+                </div>
+                <div class="receipt-sum">Total for 4 calls <b id="receipt-total">$0.0622</b></div>
+              </div>
+            </div>
+            <button id="receipt-toggle" aria-label="Pause receipt animation" hidden></button>
+          </article>
+        </div>
+        <p class="evidence">Monthly entry plans as listed in November 2026. Apollo pricing is per seat. Example call prices come from the Treg catalog on December 4, 2026.</p>
+        <div class="rate-band">
+          <h3>0% additional fee.</h3>
+          <div class="rate-line"><span aria-hidden="true">$</span><code>provider rate <b>+ $0.000 markup</b> = your price</code></div>
+          <p class="rate-note">we earn on volume pricing with vendors - not on you</p>
+        </div>
+      </section>
+    </main>
+<footer class="site-foot">
+  <div class="foot-in">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="foot-cols" aria-label="Site">
+      <div class="foot-col"><div class="lab">Explore</div>
+        <a href="/search?ref=treg-router-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'treg-router-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a></div>
+      <div class="foot-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="foot-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
+      <div class="foot-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div>
+      <div class="foot-col"><div class="lab">Community</div>
+        <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord ↗</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener">X ↗</a></div>
+    </nav>
+  </div>
+  <div class="watermark" aria-hidden="true">treg</div>
+</footer>
+    <dialog id="dialog" aria-labelledby="title">
+      <button class="iconbtn close" data-action="close" aria-label="Close"><i data-icon="x"></i></button>
+      <div id="content"></div>
+      <div id="vendor-action" hidden>
+        <a class="btn dark vendor-cta" href="{START_HREF}"><span id="vendor-label"></span></a>
+      </div>
+    </dialog>
+<div class="scrim" id="signin-scrim">
+  <div class="smodal" role="dialog" aria-modal="true" aria-label="Sign in">
+    <button class="cls" id="signinClose" aria-label="Close">✕</button>
+    <h3>Sign in to treg</h3>
+    <p>first sign-in creates your account</p>
+    <a class="pill dark" href="/auth/github" style="text-decoration:none">Continue with GitHub</a>
+    <a class="pill" href="/auth/google" style="text-decoration:none">Continue with Google</a>
+    <div class="div">or email a code</div>
+    <div id="em-step1">
+      <input id="em-input" aria-label="Email" type="email" data-captcha="email_start" placeholder="you@work.com"/>
+      <button class="pill" id="em-btn1">Email me a sign-in code</button>
+    </div>
+    <div id="em-step2" style="display:none">
+      <input id="em-code" aria-label="Sign-in code" inputmode="numeric" placeholder="6-digit code"/>
+      <button class="pill dark" id="em-btn2">Sign in</button>
+    </div>
+    <div class="err" id="em-err" role="status"></div>
+  </div>
+</div>
+<script src="/captcha.js" defer></script>
+<script src="/media/compare/signin.js" defer></script>
+<script src="/sitetrack.js"></script>
+<script src="/media/signin-sso.js" defer></script>
+
+  </body>
+</html>

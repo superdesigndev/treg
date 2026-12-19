@@ -1,0 +1,4879 @@
+{
+  "names": {
+    "aiark": "AI Ark",
+    "airscale": "Airscale",
+    "anymailfinder": "Anymail Finder",
+    "apollo": "Apollo",
+    "aviato": "Aviato",
+    "blitzapi": "BlitzAPI",
+    "branddev": "Brand.dev",
+    "companyenrich": "CompanyEnrich",
+    "contactout": "ContactOut",
+    "crustdata": "Crustdata",
+    "datalegion": "DataLegion",
+    "descovo": "Descovo",
+    "dropcontact": "Dropcontact",
+    "enrichlayer": "Enrichlayer",
+    "enrow": "Enrow",
+    "exa": "Exa",
+    "fiber-ai": "Fiber AI",
+    "filtrat-finder": "Filtrat Finder",
+    "findymail": "Findymail",
+    "forager": "Forager",
+    "getleadsio": "GetLeads.io",
+    "harvestapi": "HarvestAPI",
+    "hunter": "Hunter",
+    "icypeas": "Icypeas",
+    "leadmagic": "LeadMagic",
+    "leadocean": "LeadOcean",
+    "leadsforge": "LeadsForge",
+    "limadata": "LimaData",
+    "lusha": "Lusha",
+    "millionphones": "MillionPhones",
+    "moltsets": "MoltSets",
+    "oceanio": "Ocean.io",
+    "orbisearch": "OrbiSearch",
+    "parallel": "Parallel",
+    "pdl": "People Data Labs",
+    "prospeo": "Prospeo",
+    "quickenrich": "QuickEnrich",
+    "sixtyfour": "Sixtyfour AI",
+    "surfe": "Surfe",
+    "tomba": "Tomba",
+    "upcell": "Upcell",
+    "wiza": "Wiza"
+  },
+  "jobs": [
+    {
+      "name": "Find a work email",
+      "cap": "people.email.find",
+      "metric": "Net correct emails per 100 requests",
+      "boards": [
+        {
+          "label": "Name + company domain",
+          "cost": "Cost per right answer",
+          "tested": 27,
+          "rows": [
+            {
+              "e": "anymailfinder.people.email.find",
+              "v": "anymailfinder",
+              "s": 55.7,
+              "c": 0.0086,
+              "n": 1330,
+              "seconds": 5.8,
+              "r": 58.8,
+              "w": 3.1
+            },
+            {
+              "e": "enrow.people.email.find",
+              "v": "enrow",
+              "s": 51.9,
+              "c": 0.0107,
+              "n": 1331,
+              "seconds": 7.2,
+              "r": 54.7,
+              "w": 2.8
+            },
+            {
+              "e": "findymail.search.name",
+              "v": "findymail",
+              "s": 51.6,
+              "c": 0.0253,
+              "n": 1331,
+              "seconds": 2.9,
+              "r": 55.3,
+              "w": 3.7
+            },
+            {
+              "e": "forager.people.email.find",
+              "v": "forager",
+              "s": 50.7,
+              "c": 0.0793,
+              "n": 1327,
+              "seconds": 26.0,
+              "r": 53.6,
+              "w": 2.9
+            },
+            {
+              "e": "wiza.people.email.find",
+              "v": "wiza",
+              "s": 49.3,
+              "c": 0.0679,
+              "n": 1331,
+              "seconds": 7.3,
+              "r": 53.0,
+              "w": 3.7
+            },
+            {
+              "e": "airscale.people.email.find",
+              "v": "airscale",
+              "s": 48.9,
+              "c": 0.0315,
+              "n": 1330,
+              "seconds": 11.7,
+              "r": 52.6,
+              "w": 3.7
+            },
+            {
+              "e": "orbisearch.people.email.find",
+              "v": "orbisearch",
+              "s": 47.3,
+              "c": 0.0134,
+              "n": 1331,
+              "seconds": 2.0,
+              "r": 49.7,
+              "w": 2.4
+            },
+            {
+              "e": "leadmagic.people.email.find",
+              "v": "leadmagic",
+              "s": 46.0,
+              "c": 0.0294,
+              "n": 1330,
+              "seconds": 8.5,
+              "r": 48.2,
+              "w": 2.2
+            },
+            {
+              "e": "dropcontact.people.email.find",
+              "v": "dropcontact",
+              "s": 44.5,
+              "c": 0.0452,
+              "n": 1331,
+              "seconds": 29.7,
+              "r": 52.1,
+              "w": 7.6
+            },
+            {
+              "e": "filtrat-finder.people.email.find",
+              "v": "filtrat-finder",
+              "s": 43.1,
+              "c": 0.0038,
+              "n": 1330,
+              "seconds": 2.8,
+              "r": 47.1,
+              "w": 4.0
+            }
+          ],
+          "dims": [
+            {
+              "l": "country",
+              "segs": [
+                {
+                  "l": "Australia",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      59.0
+                    ],
+                    [
+                      "enrow",
+                      53.0
+                    ],
+                    [
+                      "findymail",
+                      59.0
+                    ],
+                    [
+                      "forager",
+                      58.0
+                    ],
+                    [
+                      "wiza",
+                      50.0
+                    ],
+                    [
+                      "airscale",
+                      54.0
+                    ],
+                    [
+                      "orbisearch",
+                      53.0
+                    ],
+                    [
+                      "leadmagic",
+                      46.0
+                    ],
+                    [
+                      "dropcontact",
+                      51.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      49.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Brazil",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      49.0
+                    ],
+                    [
+                      "enrow",
+                      44.0
+                    ],
+                    [
+                      "findymail",
+                      45.0
+                    ],
+                    [
+                      "forager",
+                      45.5
+                    ],
+                    [
+                      "wiza",
+                      36.0
+                    ],
+                    [
+                      "airscale",
+                      45.0
+                    ],
+                    [
+                      "orbisearch",
+                      45.0
+                    ],
+                    [
+                      "leadmagic",
+                      42.4
+                    ],
+                    [
+                      "dropcontact",
+                      42.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      39.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Canada",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      53.0
+                    ],
+                    [
+                      "enrow",
+                      48.0
+                    ],
+                    [
+                      "findymail",
+                      50.0
+                    ],
+                    [
+                      "forager",
+                      47.0
+                    ],
+                    [
+                      "wiza",
+                      48.0
+                    ],
+                    [
+                      "airscale",
+                      45.0
+                    ],
+                    [
+                      "orbisearch",
+                      45.0
+                    ],
+                    [
+                      "leadmagic",
+                      41.0
+                    ],
+                    [
+                      "dropcontact",
+                      49.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      45.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Germany",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      43.0
+                    ],
+                    [
+                      "enrow",
+                      40.0
+                    ],
+                    [
+                      "findymail",
+                      42.0
+                    ],
+                    [
+                      "forager",
+                      34.0
+                    ],
+                    [
+                      "wiza",
+                      43.0
+                    ],
+                    [
+                      "airscale",
+                      43.0
+                    ],
+                    [
+                      "orbisearch",
+                      32.0
+                    ],
+                    [
+                      "leadmagic",
+                      28.0
+                    ],
+                    [
+                      "dropcontact",
+                      30.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      32.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Spain",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      48.9
+                    ],
+                    [
+                      "enrow",
+                      38.8
+                    ],
+                    [
+                      "findymail",
+                      43.9
+                    ],
+                    [
+                      "forager",
+                      36.7
+                    ],
+                    [
+                      "wiza",
+                      29.6
+                    ],
+                    [
+                      "airscale",
+                      38.8
+                    ],
+                    [
+                      "orbisearch",
+                      34.7
+                    ],
+                    [
+                      "leadmagic",
+                      36.7
+                    ],
+                    [
+                      "dropcontact",
+                      41.8
+                    ],
+                    [
+                      "filtrat-finder",
+                      32.7
+                    ]
+                  ]
+                },
+                {
+                  "l": "France",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      62.0
+                    ],
+                    [
+                      "enrow",
+                      57.0
+                    ],
+                    [
+                      "findymail",
+                      59.0
+                    ],
+                    [
+                      "forager",
+                      56.0
+                    ],
+                    [
+                      "wiza",
+                      54.0
+                    ],
+                    [
+                      "airscale",
+                      53.0
+                    ],
+                    [
+                      "orbisearch",
+                      54.0
+                    ],
+                    [
+                      "leadmagic",
+                      46.0
+                    ],
+                    [
+                      "dropcontact",
+                      49.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      44.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "United Kingdom",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      61.5
+                    ],
+                    [
+                      "enrow",
+                      56.7
+                    ],
+                    [
+                      "findymail",
+                      56.7
+                    ],
+                    [
+                      "forager",
+                      60.4
+                    ],
+                    [
+                      "wiza",
+                      59.8
+                    ],
+                    [
+                      "airscale",
+                      52.1
+                    ],
+                    [
+                      "orbisearch",
+                      54.6
+                    ],
+                    [
+                      "leadmagic",
+                      44.3
+                    ],
+                    [
+                      "dropcontact",
+                      48.5
+                    ],
+                    [
+                      "filtrat-finder",
+                      45.9
+                    ]
+                  ]
+                },
+                {
+                  "l": "India",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      50.0
+                    ],
+                    [
+                      "enrow",
+                      40.0
+                    ],
+                    [
+                      "findymail",
+                      34.0
+                    ],
+                    [
+                      "forager",
+                      37.0
+                    ],
+                    [
+                      "wiza",
+                      34.0
+                    ],
+                    [
+                      "airscale",
+                      44.0
+                    ],
+                    [
+                      "orbisearch",
+                      40.0
+                    ],
+                    [
+                      "leadmagic",
+                      42.0
+                    ],
+                    [
+                      "dropcontact",
+                      35.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      41.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Netherlands",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      57.0
+                    ],
+                    [
+                      "enrow",
+                      46.0
+                    ],
+                    [
+                      "findymail",
+                      55.0
+                    ],
+                    [
+                      "forager",
+                      38.0
+                    ],
+                    [
+                      "wiza",
+                      39.0
+                    ],
+                    [
+                      "airscale",
+                      46.0
+                    ],
+                    [
+                      "orbisearch",
+                      36.0
+                    ],
+                    [
+                      "leadmagic",
+                      42.0
+                    ],
+                    [
+                      "dropcontact",
+                      50.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      36.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "United States",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      60.0
+                    ],
+                    [
+                      "enrow",
+                      55.0
+                    ],
+                    [
+                      "findymail",
+                      50.0
+                    ],
+                    [
+                      "forager",
+                      51.0
+                    ],
+                    [
+                      "wiza",
+                      40.0
+                    ],
+                    [
+                      "airscale",
+                      57.0
+                    ],
+                    [
+                      "orbisearch",
+                      51.0
+                    ],
+                    [
+                      "leadmagic",
+                      47.0
+                    ],
+                    [
+                      "dropcontact",
+                      44.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      40.0
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "l": "industry",
+              "segs": [
+                {
+                  "l": "Education, gov and nonprofit",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      50.0
+                    ],
+                    [
+                      "enrow",
+                      45.0
+                    ],
+                    [
+                      "findymail",
+                      45.0
+                    ],
+                    [
+                      "forager",
+                      45.0
+                    ],
+                    [
+                      "wiza",
+                      40.0
+                    ],
+                    [
+                      "airscale",
+                      41.0
+                    ],
+                    [
+                      "orbisearch",
+                      45.0
+                    ],
+                    [
+                      "leadmagic",
+                      40.0
+                    ],
+                    [
+                      "dropcontact",
+                      34.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      33.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Finance and insurance",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      54.0
+                    ],
+                    [
+                      "enrow",
+                      46.0
+                    ],
+                    [
+                      "findymail",
+                      53.0
+                    ],
+                    [
+                      "forager",
+                      50.0
+                    ],
+                    [
+                      "wiza",
+                      50.0
+                    ],
+                    [
+                      "airscale",
+                      46.0
+                    ],
+                    [
+                      "orbisearch",
+                      47.0
+                    ],
+                    [
+                      "leadmagic",
+                      43.0
+                    ],
+                    [
+                      "dropcontact",
+                      36.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      44.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Health care",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      59.6
+                    ],
+                    [
+                      "enrow",
+                      56.6
+                    ],
+                    [
+                      "findymail",
+                      56.6
+                    ],
+                    [
+                      "forager",
+                      47.5
+                    ],
+                    [
+                      "wiza",
+                      50.5
+                    ],
+                    [
+                      "airscale",
+                      56.6
+                    ],
+                    [
+                      "orbisearch",
+                      46.5
+                    ],
+                    [
+                      "leadmagic",
+                      51.5
+                    ],
+                    [
+                      "dropcontact",
+                      52.5
+                    ],
+                    [
+                      "filtrat-finder",
+                      42.5
+                    ]
+                  ]
+                },
+                {
+                  "l": "Manufacturing and industrial",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      60.0
+                    ],
+                    [
+                      "enrow",
+                      54.0
+                    ],
+                    [
+                      "findymail",
+                      57.0
+                    ],
+                    [
+                      "forager",
+                      53.0
+                    ],
+                    [
+                      "wiza",
+                      48.0
+                    ],
+                    [
+                      "airscale",
+                      55.0
+                    ],
+                    [
+                      "orbisearch",
+                      56.0
+                    ],
+                    [
+                      "leadmagic",
+                      47.0
+                    ],
+                    [
+                      "dropcontact",
+                      51.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      47.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Media and telecom",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      51.0
+                    ],
+                    [
+                      "enrow",
+                      46.0
+                    ],
+                    [
+                      "findymail",
+                      47.0
+                    ],
+                    [
+                      "forager",
+                      54.1
+                    ],
+                    [
+                      "wiza",
+                      50.0
+                    ],
+                    [
+                      "airscale",
+                      45.0
+                    ],
+                    [
+                      "orbisearch",
+                      46.0
+                    ],
+                    [
+                      "leadmagic",
+                      46.0
+                    ],
+                    [
+                      "dropcontact",
+                      44.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      46.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Professional services",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      60.6
+                    ],
+                    [
+                      "enrow",
+                      51.6
+                    ],
+                    [
+                      "findymail",
+                      50.5
+                    ],
+                    [
+                      "forager",
+                      51.0
+                    ],
+                    [
+                      "wiza",
+                      44.4
+                    ],
+                    [
+                      "airscale",
+                      51.5
+                    ],
+                    [
+                      "orbisearch",
+                      50.5
+                    ],
+                    [
+                      "leadmagic",
+                      47.5
+                    ],
+                    [
+                      "dropcontact",
+                      45.4
+                    ],
+                    [
+                      "filtrat-finder",
+                      48.5
+                    ]
+                  ]
+                },
+                {
+                  "l": "Real estate and construction",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      61.6
+                    ],
+                    [
+                      "enrow",
+                      57.0
+                    ],
+                    [
+                      "findymail",
+                      58.0
+                    ],
+                    [
+                      "forager",
+                      53.6
+                    ],
+                    [
+                      "wiza",
+                      59.0
+                    ],
+                    [
+                      "airscale",
+                      54.6
+                    ],
+                    [
+                      "orbisearch",
+                      52.0
+                    ],
+                    [
+                      "leadmagic",
+                      48.0
+                    ],
+                    [
+                      "dropcontact",
+                      53.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      47.5
+                    ]
+                  ]
+                },
+                {
+                  "l": "Retail and consumer",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      49.0
+                    ],
+                    [
+                      "enrow",
+                      48.0
+                    ],
+                    [
+                      "findymail",
+                      42.0
+                    ],
+                    [
+                      "forager",
+                      49.0
+                    ],
+                    [
+                      "wiza",
+                      40.0
+                    ],
+                    [
+                      "airscale",
+                      45.0
+                    ],
+                    [
+                      "orbisearch",
+                      40.0
+                    ],
+                    [
+                      "leadmagic",
+                      42.4
+                    ],
+                    [
+                      "dropcontact",
+                      41.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      38.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Software and IT",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      57.0
+                    ],
+                    [
+                      "enrow",
+                      53.0
+                    ],
+                    [
+                      "findymail",
+                      54.0
+                    ],
+                    [
+                      "forager",
+                      51.0
+                    ],
+                    [
+                      "wiza",
+                      46.0
+                    ],
+                    [
+                      "airscale",
+                      53.0
+                    ],
+                    [
+                      "orbisearch",
+                      50.0
+                    ],
+                    [
+                      "leadmagic",
+                      51.0
+                    ],
+                    [
+                      "dropcontact",
+                      50.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      48.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Transport and logistics",
+                  "c": [
+                    [
+                      "anymailfinder",
+                      46.0
+                    ],
+                    [
+                      "enrow",
+                      45.0
+                    ],
+                    [
+                      "findymail",
+                      41.0
+                    ],
+                    [
+                      "forager",
+                      37.0
+                    ],
+                    [
+                      "wiza",
+                      40.0
+                    ],
+                    [
+                      "airscale",
+                      34.0
+                    ],
+                    [
+                      "orbisearch",
+                      35.0
+                    ],
+                    [
+                      "leadmagic",
+                      31.0
+                    ],
+                    [
+                      "dropcontact",
+                      33.0
+                    ],
+                    [
+                      "filtrat-finder",
+                      27.0
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "LinkedIn URL",
+          "cost": "Cost per right answer",
+          "tested": 32,
+          "rows": [
+            {
+              "e": "sixtyfour.people.email.find.work",
+              "v": "sixtyfour",
+              "s": 53.7,
+              "c": 0.1955,
+              "n": 149,
+              "seconds": 9.2,
+              "r": 59.7,
+              "w": 6.0
+            },
+            {
+              "e": "anymailfinder.people.email.find",
+              "v": "anymailfinder",
+              "s": 49.3,
+              "c": 0.0088,
+              "n": 150,
+              "seconds": 4.1,
+              "r": 54.0,
+              "w": 4.7
+            },
+            {
+              "e": "airscale.people.email.find",
+              "v": "airscale",
+              "s": 48.0,
+              "c": 0.0327,
+              "n": 150,
+              "seconds": 3.7,
+              "r": 54.0,
+              "w": 6.0
+            },
+            {
+              "e": "wiza.people.email.find",
+              "v": "wiza",
+              "s": 48.0,
+              "c": 0.0685,
+              "n": 150,
+              "seconds": 6.7,
+              "r": 48.7,
+              "w": 0.7
+            },
+            {
+              "e": "fiber-ai.people.contacts.reveal",
+              "v": "fiber-ai",
+              "s": 46.7,
+              "c": 0.0537,
+              "n": 150,
+              "seconds": 22.6,
+              "r": 52.7,
+              "w": 6.0
+            },
+            {
+              "e": "findymail.search.business-profile",
+              "v": "findymail",
+              "s": 45.4,
+              "c": 0.0266,
+              "n": 150,
+              "seconds": 4.3,
+              "r": 50.7,
+              "w": 5.3
+            },
+            {
+              "e": "dropcontact.people.email.find.linkedin",
+              "v": "dropcontact",
+              "s": 44.0,
+              "c": 0.0389,
+              "n": 150,
+              "seconds": 25.3,
+              "r": 46.0,
+              "w": 2.0
+            },
+            {
+              "e": "descovo.people.email.find",
+              "v": "descovo",
+              "s": 43.4,
+              "c": 0.0542,
+              "n": 150,
+              "seconds": 25.9,
+              "r": 48.7,
+              "w": 5.3
+            },
+            {
+              "e": "apollo.people.enrich",
+              "v": "apollo",
+              "s": 42.0,
+              "c": 0.0488,
+              "n": 150,
+              "seconds": 1.1,
+              "r": 48.7,
+              "w": 6.7
+            },
+            {
+              "e": "enrow.people.email.find",
+              "v": "enrow",
+              "s": 38.0,
+              "c": 0.0104,
+              "n": 150,
+              "seconds": 5.2,
+              "r": 43.3,
+              "w": 5.3
+            }
+          ],
+          "dims": []
+        }
+      ],
+      "month": "Dec 2026"
+    },
+    {
+      "name": "Find a personal email",
+      "cap": "people.email.find.personal",
+      "metric": "Net correct emails per 100 requests",
+      "boards": [
+        {
+          "label": "LinkedIn URL",
+          "cost": "Cost per right answer",
+          "tested": 14,
+          "rows": [
+            {
+              "e": "sixtyfour.people.email.find.personal",
+              "v": "sixtyfour",
+              "s": 50.7,
+              "c": 0.952,
+              "n": 150,
+              "seconds": 12.5,
+              "r": 53.33,
+              "w": 2.67
+            },
+            {
+              "e": "contactout.people.contact.personal",
+              "v": "contactout",
+              "s": 44.7,
+              "c": 0.39,
+              "n": 150,
+              "seconds": 1.1,
+              "r": 48.67,
+              "w": 4.0
+            },
+            {
+              "e": "forager.people.email.find.personal",
+              "v": "forager",
+              "s": 38.0,
+              "c": 0.103,
+              "n": 150,
+              "seconds": 1.1,
+              "r": 38.67,
+              "w": 0.67
+            },
+            {
+              "e": "aviato.people.email.find.personal",
+              "v": "aviato",
+              "s": 34.7,
+              "c": 0.121,
+              "n": 150,
+              "seconds": 0.9,
+              "r": 37.33,
+              "w": 2.67
+            },
+            {
+              "e": "datalegion.people.email.find.personal",
+              "v": "datalegion",
+              "s": 30.0,
+              "c": 0.079,
+              "n": 150,
+              "seconds": 0.6,
+              "r": 34.0,
+              "w": 4.0
+            },
+            {
+              "e": "fiber-ai.people.contacts.reveal.personal",
+              "v": "fiber-ai",
+              "s": 26.7,
+              "c": 0.069,
+              "n": 150,
+              "seconds": 9.7,
+              "r": 28.67,
+              "w": 2.0
+            },
+            {
+              "e": "limadata.people.email.find.personal",
+              "v": "limadata",
+              "s": 26.7,
+              "c": 0.202,
+              "n": 150,
+              "seconds": 1.0,
+              "r": 36.0,
+              "w": 9.33
+            },
+            {
+              "e": "leadmagic.x.personal-email-finder",
+              "v": "leadmagic",
+              "s": 22.7,
+              "c": 0.1,
+              "n": 150,
+              "seconds": 1.7,
+              "r": 28.0,
+              "w": 5.33
+            },
+            {
+              "e": "pdl.people.enrich",
+              "v": "pdl",
+              "s": 20.0,
+              "c": 1.199,
+              "n": 150,
+              "seconds": 1.0,
+              "r": 21.33,
+              "w": 1.33
+            },
+            {
+              "e": "enrichlayer.contacts.personal-email",
+              "v": "enrichlayer",
+              "s": 18.0,
+              "c": 0.182,
+              "n": 150,
+              "seconds": 0.8,
+              "r": 18.67,
+              "w": 0.67
+            }
+          ],
+          "dims": []
+        }
+      ],
+      "month": "Dec 2026"
+    },
+    {
+      "name": "Find a phone number",
+      "cap": "people.phone.find",
+      "metric": "Net correct numbers per 100 requests · US and Canada",
+      "boards": [
+        {
+          "label": "LinkedIn URL",
+          "cost": "Cost per right answer",
+          "tested": 28,
+          "rows": [
+            {
+              "e": "surfe.people.phone.find",
+              "v": "surfe",
+              "s": 65.5,
+              "c": 0.361,
+              "n": 200,
+              "seconds": 10.63,
+              "r": 81.0,
+              "w": 15.5
+            },
+            {
+              "e": "limadata.people.phone.find",
+              "v": "limadata",
+              "s": 61.5,
+              "c": 0.224,
+              "n": 200,
+              "seconds": 0.94,
+              "r": 70.0,
+              "w": 8.5
+            },
+            {
+              "e": "airscale.people.phone.find",
+              "v": "airscale",
+              "s": 60.0,
+              "c": 0.619,
+              "n": 200,
+              "seconds": 3.64,
+              "r": 78.0,
+              "w": 18.0
+            },
+            {
+              "e": "prospeo.people.phone.find",
+              "v": "prospeo",
+              "s": 60.0,
+              "c": 0.282,
+              "n": 200,
+              "seconds": 0.89,
+              "r": 70.0,
+              "w": 10.0
+            },
+            {
+              "e": "wiza.people.phone.find",
+              "v": "wiza",
+              "s": 60.0,
+              "c": 0.154,
+              "n": 200,
+              "seconds": 6.47,
+              "r": 76.0,
+              "w": 16.0
+            },
+            {
+              "e": "millionphones.people.phone.find",
+              "v": "millionphones",
+              "s": 59.0,
+              "c": 0.093,
+              "n": 200,
+              "seconds": 0.82,
+              "r": 74.0,
+              "w": 15.0
+            },
+            {
+              "e": "contactout.people.contact.phone",
+              "v": "contactout",
+              "s": 58.5,
+              "c": 0.31,
+              "n": 200,
+              "seconds": 1.05,
+              "r": 75.0,
+              "w": 16.5
+            },
+            {
+              "e": "upcell.people.phone.find",
+              "v": "upcell",
+              "s": 57.5,
+              "c": 0.107,
+              "n": 200,
+              "seconds": 0.98,
+              "r": 61.0,
+              "w": 3.5
+            },
+            {
+              "e": "aiark.people.phone.find",
+              "v": "aiark",
+              "s": 56.0,
+              "c": 0.029,
+              "n": 200,
+              "seconds": 1.09,
+              "r": 61.5,
+              "w": 5.5
+            },
+            {
+              "e": "leadocean.people.phone.find",
+              "v": "leadocean",
+              "s": 56.0,
+              "c": 0.006,
+              "n": 200,
+              "seconds": 0.92,
+              "r": 64.5,
+              "w": 8.5
+            }
+          ],
+          "dims": []
+        },
+        {
+          "label": "Name + company domain",
+          "cost": "Cost per right answer",
+          "tested": 15,
+          "rows": [
+            {
+              "e": "sixtyfour.people.phone.find",
+              "v": "sixtyfour",
+              "s": 72.1,
+              "c": 0.959,
+              "n": 197,
+              "seconds": 48.69,
+              "r": 77.16,
+              "w": 5.08
+            },
+            {
+              "e": "surfe.people.phone.find",
+              "v": "surfe",
+              "s": 67.0,
+              "c": 0.34,
+              "n": 197,
+              "seconds": 18.29,
+              "r": 76.65,
+              "w": 9.64
+            },
+            {
+              "e": "wiza.people.phone.find",
+              "v": "wiza",
+              "s": 64.0,
+              "c": 0.139,
+              "n": 197,
+              "seconds": 5.95,
+              "r": 70.05,
+              "w": 6.09
+            },
+            {
+              "e": "limadata.people.phone.find",
+              "v": "limadata",
+              "s": 57.4,
+              "c": 0.23,
+              "n": 197,
+              "seconds": 1.24,
+              "r": 64.97,
+              "w": 7.61
+            },
+            {
+              "e": "datalegion.people.phone.find.mobile",
+              "v": "datalegion",
+              "s": 49.2,
+              "c": 0.052,
+              "n": 197,
+              "seconds": 0.84,
+              "r": 50.25,
+              "w": 1.02
+            },
+            {
+              "e": "leadsforge.people.phone.find",
+              "v": "leadsforge",
+              "s": 43.1,
+              "c": 0.276,
+              "n": 197,
+              "seconds": 1.83,
+              "r": 47.72,
+              "w": 4.57
+            },
+            {
+              "e": "lusha.people.phone.find",
+              "v": "lusha",
+              "s": 42.6,
+              "c": 0.883,
+              "n": 197,
+              "seconds": 1.2,
+              "r": 49.75,
+              "w": 7.11
+            },
+            {
+              "e": "apollo.people.phone.find",
+              "v": "apollo",
+              "s": 38.6,
+              "c": 0.255,
+              "n": 197,
+              "seconds": 12.64,
+              "r": 52.28,
+              "w": 13.71
+            },
+            {
+              "e": "quickenrich.people.phone.find",
+              "v": "quickenrich",
+              "s": 37.1,
+              "c": 0.006,
+              "n": 197,
+              "seconds": 0.74,
+              "r": 42.13,
+              "w": 5.08
+            },
+            {
+              "e": "aiark.people.phone.find",
+              "v": "aiark",
+              "s": 36.5,
+              "c": 0.029,
+              "n": 197,
+              "seconds": 1.11,
+              "r": 40.1,
+              "w": 3.55
+            }
+          ],
+          "dims": []
+        }
+      ],
+      "month": "Dec 2026"
+    },
+    {
+      "name": "Enrich a person",
+      "cap": "people.enrich",
+      "metric": "Net field score for title, employer and location",
+      "boards": [
+        {
+          "label": "LinkedIn URL",
+          "cost": "Cost per useful result",
+          "tested": 23,
+          "rows": [
+            {
+              "e": "harvestapi.linkedin.user.profile",
+              "v": "harvestapi",
+              "s": 96.7,
+              "c": 0.0019,
+              "n": 100,
+              "seconds": 2.599
+            },
+            {
+              "e": "leadmagic.people.enrich",
+              "v": "leadmagic",
+              "s": 95.3,
+              "c": 0.0266,
+              "n": 100,
+              "seconds": 5.396
+            },
+            {
+              "e": "crustdata.people.enrich",
+              "v": "crustdata",
+              "s": 95.0,
+              "c": 0.3161,
+              "n": 100,
+              "seconds": 1.311
+            },
+            {
+              "e": "forager.people.enrich",
+              "v": "forager",
+              "s": 93.7,
+              "c": 0.0139,
+              "n": 100,
+              "seconds": 2.186
+            },
+            {
+              "e": "descovo.people.enrich",
+              "v": "descovo",
+              "s": 91.7,
+              "c": 0.0441,
+              "n": 100,
+              "seconds": 18.637
+            },
+            {
+              "e": "apollo.people.enrich",
+              "v": "apollo",
+              "s": 90.0,
+              "c": 0.03,
+              "n": 100,
+              "seconds": 1.783
+            },
+            {
+              "e": "contactout.people.enrich",
+              "v": "contactout",
+              "s": 90.0,
+              "c": 0.0223,
+              "n": 100,
+              "seconds": 1.842
+            },
+            {
+              "e": "aviato.people.enrich",
+              "v": "aviato",
+              "s": 89.7,
+              "c": 0.0552,
+              "n": 100,
+              "seconds": 1.892
+            },
+            {
+              "e": "enrichlayer.person.profile",
+              "v": "enrichlayer",
+              "s": 86.3,
+              "c": 0.1122,
+              "n": 100,
+              "seconds": 2.5
+            },
+            {
+              "e": "sixtyfour.linkedin.enrich",
+              "v": "sixtyfour",
+              "s": 86.3,
+              "c": 0.1125,
+              "n": 100,
+              "seconds": 14.138
+            }
+          ],
+          "dims": []
+        },
+        {
+          "label": "Work email",
+          "cost": "Cost per useful result",
+          "tested": 20,
+          "rows": [
+            {
+              "e": "sixtyfour.people.intelligence.start",
+              "v": "sixtyfour",
+              "s": 75.0,
+              "c": 0.1299,
+              "n": 1592,
+              "seconds": 47.915
+            },
+            {
+              "e": "apollo.people.enrich",
+              "v": "apollo",
+              "s": 70.6,
+              "c": 0.0434,
+              "n": 1592,
+              "seconds": 1.449
+            },
+            {
+              "e": "pdl.people.enrich",
+              "v": "pdl",
+              "s": 53.7,
+              "c": 0.3407,
+              "n": 1592,
+              "seconds": 1.266
+            },
+            {
+              "e": "datalegion.people.enrich",
+              "v": "datalegion",
+              "s": 52.3,
+              "c": 0.0962,
+              "n": 1592,
+              "seconds": 1.328
+            },
+            {
+              "e": "aviato.people.enrich",
+              "v": "aviato",
+              "s": 51.5,
+              "c": 0.089,
+              "n": 1592,
+              "seconds": 1.357
+            },
+            {
+              "e": "leadocean.people.enrich",
+              "v": "leadocean",
+              "s": 45.2,
+              "c": 0.0069,
+              "n": 1592,
+              "seconds": 0.902
+            },
+            {
+              "e": "aiark.people.enrich",
+              "v": "aiark",
+              "s": 43.8,
+              "c": 0.0029,
+              "n": 1592,
+              "seconds": 1.258
+            },
+            {
+              "e": "contactout.people.enrich",
+              "v": "contactout",
+              "s": 43.2,
+              "c": 0.0241,
+              "n": 1592,
+              "seconds": 1.548
+            },
+            {
+              "e": "blitzapi.people.email.reverse",
+              "v": "blitzapi",
+              "s": 41.7,
+              "c": 0.0011,
+              "n": 1592,
+              "seconds": 1.456
+            },
+            {
+              "e": "prospeo.people.enrich",
+              "v": "prospeo",
+              "s": 41.6,
+              "c": 0.029,
+              "n": 1592,
+              "seconds": 1.316
+            }
+          ],
+          "dims": []
+        },
+        {
+          "label": "Personal email",
+          "cost": "Cost per useful result",
+          "tested": 15,
+          "rows": [
+            {
+              "e": "sixtyfour.people.intelligence.start",
+              "v": "sixtyfour",
+              "s": 43.7,
+              "c": 0.3103,
+              "n": 100,
+              "seconds": 49.117
+            },
+            {
+              "e": "contactout.people.enrich",
+              "v": "contactout",
+              "s": 37.3,
+              "c": 0.0352,
+              "n": 100,
+              "seconds": 1.551
+            },
+            {
+              "e": "aviato.people.enrich",
+              "v": "aviato",
+              "s": 34.7,
+              "c": 0.1387,
+              "n": 100,
+              "seconds": 1.844
+            },
+            {
+              "e": "forager.people.enrich.by_email",
+              "v": "forager",
+              "s": 33.0,
+              "c": 0.0978,
+              "n": 100,
+              "seconds": 1.758
+            },
+            {
+              "e": "apollo.people.enrich",
+              "v": "apollo",
+              "s": 29.3,
+              "c": 0.1733,
+              "n": 100,
+              "seconds": 1.554
+            },
+            {
+              "e": "pdl.people.enrich",
+              "v": "pdl",
+              "s": 23.7,
+              "c": 0.7093,
+              "n": 100,
+              "seconds": 1.166
+            },
+            {
+              "e": "getleadsio.people.enrich.from_personal_email",
+              "v": "getleadsio",
+              "s": 22.7,
+              "c": 0.02,
+              "n": 100,
+              "seconds": 1.811
+            },
+            {
+              "e": "datalegion.people.enrich",
+              "v": "datalegion",
+              "s": 17.7,
+              "c": 0.1908,
+              "n": 100,
+              "seconds": 1.146
+            },
+            {
+              "e": "moltsets.people.enrich.email",
+              "v": "moltsets",
+              "s": 15.7,
+              "c": 0.0225,
+              "n": 100,
+              "seconds": 1.852
+            },
+            {
+              "e": "tomba.people.enrich",
+              "v": "tomba",
+              "s": 12.7,
+              "c": null,
+              "n": 100,
+              "seconds": 1.815
+            }
+          ],
+          "dims": []
+        },
+        {
+          "label": "Name + company domain",
+          "cost": "Cost per useful result",
+          "tested": 13,
+          "rows": [
+            {
+              "e": "sixtyfour.people.intelligence.start",
+              "v": "sixtyfour",
+              "s": 89.0,
+              "c": 0.1071,
+              "n": 100,
+              "seconds": 51.19
+            },
+            {
+              "e": "apollo.people.enrich",
+              "v": "apollo",
+              "s": 78.3,
+              "c": 0.0297,
+              "n": 100,
+              "seconds": 1.474
+            },
+            {
+              "e": "datalegion.people.enrich.base-contact",
+              "v": "datalegion",
+              "s": 68.3,
+              "c": 0.0551,
+              "n": 100,
+              "seconds": 1.222
+            },
+            {
+              "e": "oceanio.people.enrich",
+              "v": "oceanio",
+              "s": 63.7,
+              "c": 0.0086,
+              "n": 100,
+              "seconds": 1.964
+            },
+            {
+              "e": "lusha.people.enrich",
+              "v": "lusha",
+              "s": 61.0,
+              "c": 0.2802,
+              "n": 100,
+              "seconds": 2.201
+            },
+            {
+              "e": "pdl.people.enrich",
+              "v": "pdl",
+              "s": 60.0,
+              "c": 0.3193,
+              "n": 100,
+              "seconds": 1.301
+            },
+            {
+              "e": "contactout.people.enrich",
+              "v": "contactout",
+              "s": 55.7,
+              "c": 0.0223,
+              "n": 100,
+              "seconds": 1.711
+            },
+            {
+              "e": "getleadsio.people.enrich.from_person",
+              "v": "getleadsio",
+              "s": 53.0,
+              "c": 0.0114,
+              "n": 100,
+              "seconds": 1.805
+            },
+            {
+              "e": "moltsets.people.enrich.name",
+              "v": "moltsets",
+              "s": 51.7,
+              "c": 0.0119,
+              "n": 100,
+              "seconds": 1.636
+            },
+            {
+              "e": "prospeo.people.enrich",
+              "v": "prospeo",
+              "s": 47.7,
+              "c": 0.0223,
+              "n": 100,
+              "seconds": 1.486
+            }
+          ],
+          "dims": []
+        }
+      ],
+      "month": "Dec 2026"
+    },
+    {
+      "name": "Find people",
+      "cap": "people.search",
+      "metric": "Net searches with a match in the first 10 results per 100 requests",
+      "boards": [
+        {
+          "label": "Job title + company domain",
+          "cost": "Cost per right answer",
+          "tested": 24,
+          "rows": [
+            {
+              "e": "aiark.people.search",
+              "v": "aiark",
+              "s": 78.9,
+              "c": 0.0128,
+              "n": 1628,
+              "seconds": 0.28,
+              "r": 80.0,
+              "w": 1.1
+            },
+            {
+              "e": "apollo.people.search",
+              "v": "apollo",
+              "s": 76.5,
+              "c": 0.0897,
+              "n": 1628,
+              "seconds": 0.21,
+              "r": 79.2,
+              "w": 2.7
+            },
+            {
+              "e": "lusha.people.search",
+              "v": "lusha",
+              "s": 75.1,
+              "c": 0.1369,
+              "n": 1628,
+              "seconds": 0.57,
+              "r": 77.8,
+              "w": 2.7
+            },
+            {
+              "e": "fiber-ai.people.search",
+              "v": "fiber-ai",
+              "s": 73.8,
+              "c": 0.0974,
+              "n": 1628,
+              "seconds": 0.94,
+              "r": 74.8,
+              "w": 0.9
+            },
+            {
+              "e": "descovo.people.search",
+              "v": "descovo",
+              "s": 73.2,
+              "c": 0.0946,
+              "n": 1628,
+              "seconds": 0.42,
+              "r": 74.4,
+              "w": 1.2
+            },
+            {
+              "e": "oceanio.people.search",
+              "v": "oceanio",
+              "s": 72.7,
+              "c": 0.0809,
+              "n": 1628,
+              "seconds": 0.51,
+              "r": 74.0,
+              "w": 1.3
+            },
+            {
+              "e": "contactout.people.search",
+              "v": "contactout",
+              "s": 72.3,
+              "c": 0.1025,
+              "n": 1628,
+              "seconds": 0.65,
+              "r": 74.1,
+              "w": 1.8
+            },
+            {
+              "e": "blitzapi.people.search",
+              "v": "blitzapi",
+              "s": 71.9,
+              "c": 0.0064,
+              "n": 1628,
+              "seconds": 0.75,
+              "r": 73.9,
+              "w": 2.0
+            },
+            {
+              "e": "datalegion.people.search",
+              "v": "datalegion",
+              "s": 70.9,
+              "c": 0.3884,
+              "n": 1628,
+              "seconds": 0.37,
+              "r": 72.2,
+              "w": 1.4
+            },
+            {
+              "e": "leadocean.people.search",
+              "v": "leadocean",
+              "s": 69.9,
+              "c": 0.0059,
+              "n": 1628,
+              "seconds": 0.31,
+              "r": 73.0,
+              "w": 3.1
+            }
+          ],
+          "dims": []
+        },
+        {
+          "label": "Company domain",
+          "cost": "Cost per right answer",
+          "tested": 24,
+          "rows": [
+            {
+              "e": "leadocean.people.search",
+              "v": "leadocean",
+              "s": 87.0,
+              "c": 0.0084,
+              "n": 108,
+              "seconds": 0.34,
+              "r": 87.0,
+              "w": 0.0
+            },
+            {
+              "e": "apollo.people.search",
+              "v": "apollo",
+              "s": 86.1,
+              "c": 0.2108,
+              "n": 108,
+              "seconds": 0.2,
+              "r": 86.1,
+              "w": 0.0
+            },
+            {
+              "e": "leadmagic.people.search",
+              "v": "leadmagic",
+              "s": 85.2,
+              "c": 0.0,
+              "n": 108,
+              "seconds": 1.26,
+              "r": 85.2,
+              "w": 0.0
+            },
+            {
+              "e": "lusha.people.search",
+              "v": "lusha",
+              "s": 83.3,
+              "c": 0.1288,
+              "n": 108,
+              "seconds": 0.58,
+              "r": 86.1,
+              "w": 2.8
+            },
+            {
+              "e": "aviato.people.search",
+              "v": "aviato",
+              "s": 81.5,
+              "c": 0.0027,
+              "n": 108,
+              "seconds": 0.71,
+              "r": 85.2,
+              "w": 3.7
+            },
+            {
+              "e": "fiber-ai.people.search",
+              "v": "fiber-ai",
+              "s": 81.5,
+              "c": 0.1652,
+              "n": 108,
+              "seconds": 1.02,
+              "r": 82.4,
+              "w": 0.9
+            },
+            {
+              "e": "oceanio.people.search",
+              "v": "oceanio",
+              "s": 81.5,
+              "c": 0.1363,
+              "n": 108,
+              "seconds": 0.58,
+              "r": 82.4,
+              "w": 0.9
+            },
+            {
+              "e": "aiark.people.search",
+              "v": "aiark",
+              "s": 80.6,
+              "c": 0.0217,
+              "n": 108,
+              "seconds": 0.28,
+              "r": 80.6,
+              "w": 0.0
+            },
+            {
+              "e": "contactout.people.search",
+              "v": "contactout",
+              "s": 80.6,
+              "c": 0.1636,
+              "n": 108,
+              "seconds": 0.63,
+              "r": 81.5,
+              "w": 0.9
+            },
+            {
+              "e": "datalegion.people.search",
+              "v": "datalegion",
+              "s": 80.6,
+              "c": 0.6373,
+              "n": 108,
+              "seconds": 0.42,
+              "r": 82.4,
+              "w": 1.9
+            }
+          ],
+          "dims": []
+        },
+        {
+          "label": "Job title, no company",
+          "cost": "Cost per right answer",
+          "tested": 23,
+          "rows": [
+            {
+              "e": "aiark.people.search",
+              "v": "aiark",
+              "s": 87.3,
+              "c": 0.0265,
+              "n": 71,
+              "seconds": 0.3,
+              "r": 90.1,
+              "w": 2.8
+            },
+            {
+              "e": "apollo.people.search",
+              "v": "apollo",
+              "s": 87.3,
+              "c": 0.2648,
+              "n": 71,
+              "seconds": 0.23,
+              "r": 91.5,
+              "w": 4.2
+            },
+            {
+              "e": "contactout.people.search",
+              "v": "contactout",
+              "s": 85.9,
+              "c": 0.1941,
+              "n": 71,
+              "seconds": 1.2,
+              "r": 85.9,
+              "w": 0.0
+            },
+            {
+              "e": "datalegion.people.search",
+              "v": "datalegion",
+              "s": 85.9,
+              "c": 0.7751,
+              "n": 71,
+              "seconds": 0.63,
+              "r": 85.9,
+              "w": 0.0
+            },
+            {
+              "e": "leadocean.people.search",
+              "v": "leadocean",
+              "s": 85.9,
+              "c": 0.0097,
+              "n": 71,
+              "seconds": 0.85,
+              "r": 85.9,
+              "w": 0.0
+            },
+            {
+              "e": "wiza.people.search",
+              "v": "wiza",
+              "s": 85.9,
+              "c": 0.1219,
+              "n": 71,
+              "seconds": 0.57,
+              "r": 85.9,
+              "w": 0.0
+            },
+            {
+              "e": "quickenrich.people.search",
+              "v": "quickenrich",
+              "s": 84.5,
+              "c": 0.0,
+              "n": 71,
+              "seconds": 0.91,
+              "r": 88.7,
+              "w": 4.2
+            },
+            {
+              "e": "icypeas.people.search",
+              "v": "icypeas",
+              "s": 83.1,
+              "c": 0.0038,
+              "n": 71,
+              "seconds": 1.06,
+              "r": 84.5,
+              "w": 1.4
+            },
+            {
+              "e": "oceanio.people.search",
+              "v": "oceanio",
+              "s": 83.1,
+              "c": 0.1585,
+              "n": 71,
+              "seconds": 0.76,
+              "r": 84.5,
+              "w": 1.4
+            },
+            {
+              "e": "blitzapi.people.search",
+              "v": "blitzapi",
+              "s": 81.7,
+              "c": 0.0103,
+              "n": 71,
+              "seconds": 0.43,
+              "r": 87.3,
+              "w": 5.6
+            }
+          ],
+          "dims": []
+        },
+        {
+          "label": "Search description",
+          "cost": "Cost per right answer",
+          "tested": 4,
+          "rows": [
+            {
+              "e": "exa.people.search",
+              "v": "exa",
+              "s": 86.4,
+              "c": 0.0075,
+              "n": 132,
+              "seconds": 0.8,
+              "r": 93.2,
+              "w": 6.8
+            },
+            {
+              "e": "sixtyfour.people.search",
+              "v": "sixtyfour",
+              "s": 49.2,
+              "c": 0.2774,
+              "n": 132,
+              "seconds": 10.61,
+              "r": 64.4,
+              "w": 15.2
+            },
+            {
+              "e": "parallel.people.search",
+              "v": "parallel",
+              "s": 34.8,
+              "c": 0.0081,
+              "n": 132,
+              "seconds": 1.04,
+              "r": 61.4,
+              "w": 26.5
+            },
+            {
+              "e": "companyenrich.people.search",
+              "v": "companyenrich",
+              "s": -3.8,
+              "c": 0.3528,
+              "n": 132,
+              "seconds": 6.32,
+              "r": 37.1,
+              "w": 40.9
+            }
+          ],
+          "dims": []
+        }
+      ],
+      "month": "Dec 2026"
+    },
+    {
+      "name": "Find companies",
+      "cap": "companies.search",
+      "metric": "Net successful searches per 100 requests",
+      "boards": [
+        {
+          "label": "Structured filters",
+          "cost": "Price per 10 companies",
+          "tested": 23,
+          "rows": [
+            {
+              "e": "datalegion.companies.search.base",
+              "v": "datalegion",
+              "s": 93.8,
+              "c": 0.1,
+              "n": 647,
+              "r": 95.1,
+              "w": 1.2
+            },
+            {
+              "e": "crustdata.companies.search",
+              "v": "crustdata",
+              "s": 92.4,
+              "c": 0.09,
+              "n": 655,
+              "r": 95.0,
+              "w": 2.6
+            },
+            {
+              "e": "leadocean.companies.search",
+              "v": "leadocean",
+              "s": 91.9,
+              "c": 0.01,
+              "n": 655,
+              "r": 94.2,
+              "w": 2.3
+            },
+            {
+              "e": "leadmagic.x.companies-search-v3",
+              "v": "leadmagic",
+              "s": 91.6,
+              "c": 0.25,
+              "n": 655,
+              "r": 93.1,
+              "w": 1.5
+            },
+            {
+              "e": "apollo.companies.search",
+              "v": "apollo",
+              "s": 90.8,
+              "c": 0.026,
+              "n": 655,
+              "r": 94.0,
+              "w": 3.2
+            },
+            {
+              "e": "icypeas.companies.search",
+              "v": "icypeas",
+              "s": 90.8,
+              "c": 0.0038,
+              "n": 655,
+              "r": 93.7,
+              "w": 2.9
+            },
+            {
+              "e": "fiber-ai.companies.search",
+              "v": "fiber-ai",
+              "s": 86.0,
+              "c": 0.2,
+              "n": 655,
+              "r": 91.8,
+              "w": 5.8
+            },
+            {
+              "e": "hunter.discover-companies",
+              "v": "hunter",
+              "s": 85.3,
+              "c": 0.0,
+              "n": 655,
+              "r": 90.7,
+              "w": 5.3
+            },
+            {
+              "e": "oceanio.companies.search",
+              "v": "oceanio",
+              "s": 85.3,
+              "c": 0.162,
+              "n": 655,
+              "r": 90.7,
+              "w": 5.3
+            },
+            {
+              "e": "forager.companies.search",
+              "v": "forager",
+              "s": 85.0,
+              "c": 0.01333,
+              "n": 655,
+              "r": 90.1,
+              "w": 5.0
+            }
+          ],
+          "dims": [
+            {
+              "l": "country",
+              "segs": [
+                {
+                  "l": "Australia",
+                  "c": [
+                    [
+                      "datalegion",
+                      87.1
+                    ],
+                    [
+                      "crustdata",
+                      90.0
+                    ],
+                    [
+                      "leadocean",
+                      94.3
+                    ],
+                    [
+                      "leadmagic",
+                      85.7
+                    ],
+                    [
+                      "apollo",
+                      90.0
+                    ],
+                    [
+                      "icypeas",
+                      87.1
+                    ],
+                    [
+                      "fiber-ai",
+                      88.6
+                    ],
+                    [
+                      "hunter",
+                      90.0
+                    ],
+                    [
+                      "oceanio",
+                      85.7
+                    ],
+                    [
+                      "forager",
+                      90.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "France",
+                  "c": [
+                    [
+                      "datalegion",
+                      88.6
+                    ],
+                    [
+                      "crustdata",
+                      90.0
+                    ],
+                    [
+                      "leadocean",
+                      88.6
+                    ],
+                    [
+                      "leadmagic",
+                      87.1
+                    ],
+                    [
+                      "apollo",
+                      90.0
+                    ],
+                    [
+                      "icypeas",
+                      84.3
+                    ],
+                    [
+                      "fiber-ai",
+                      81.4
+                    ],
+                    [
+                      "hunter",
+                      81.4
+                    ],
+                    [
+                      "oceanio",
+                      84.3
+                    ],
+                    [
+                      "forager",
+                      71.4
+                    ]
+                  ]
+                },
+                {
+                  "l": "Germany",
+                  "c": [
+                    [
+                      "datalegion",
+                      98.6
+                    ],
+                    [
+                      "crustdata",
+                      98.6
+                    ],
+                    [
+                      "leadocean",
+                      95.7
+                    ],
+                    [
+                      "leadmagic",
+                      95.7
+                    ],
+                    [
+                      "apollo",
+                      90.0
+                    ],
+                    [
+                      "icypeas",
+                      97.1
+                    ],
+                    [
+                      "fiber-ai",
+                      90.0
+                    ],
+                    [
+                      "hunter",
+                      94.3
+                    ],
+                    [
+                      "oceanio",
+                      100.0
+                    ],
+                    [
+                      "forager",
+                      90.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Netherlands",
+                  "c": [
+                    [
+                      "datalegion",
+                      91.4
+                    ],
+                    [
+                      "crustdata",
+                      92.9
+                    ],
+                    [
+                      "leadocean",
+                      90.0
+                    ],
+                    [
+                      "leadmagic",
+                      87.1
+                    ],
+                    [
+                      "apollo",
+                      90.0
+                    ],
+                    [
+                      "icypeas",
+                      82.9
+                    ],
+                    [
+                      "fiber-ai",
+                      82.9
+                    ],
+                    [
+                      "hunter",
+                      72.9
+                    ],
+                    [
+                      "oceanio",
+                      90.0
+                    ],
+                    [
+                      "forager",
+                      77.1
+                    ]
+                  ]
+                },
+                {
+                  "l": "United Kingdom",
+                  "c": [
+                    [
+                      "datalegion",
+                      100.0
+                    ],
+                    [
+                      "crustdata",
+                      91.4
+                    ],
+                    [
+                      "leadocean",
+                      94.3
+                    ],
+                    [
+                      "leadmagic",
+                      88.6
+                    ],
+                    [
+                      "apollo",
+                      95.7
+                    ],
+                    [
+                      "icypeas",
+                      97.1
+                    ],
+                    [
+                      "fiber-ai",
+                      94.3
+                    ],
+                    [
+                      "hunter",
+                      90.0
+                    ],
+                    [
+                      "oceanio",
+                      82.9
+                    ],
+                    [
+                      "forager",
+                      95.7
+                    ]
+                  ]
+                },
+                {
+                  "l": "United States",
+                  "c": [
+                    [
+                      "datalegion",
+                      98.6
+                    ],
+                    [
+                      "crustdata",
+                      95.7
+                    ],
+                    [
+                      "leadocean",
+                      91.4
+                    ],
+                    [
+                      "leadmagic",
+                      94.3
+                    ],
+                    [
+                      "apollo",
+                      90.0
+                    ],
+                    [
+                      "icypeas",
+                      97.1
+                    ],
+                    [
+                      "fiber-ai",
+                      88.6
+                    ],
+                    [
+                      "hunter",
+                      81.4
+                    ],
+                    [
+                      "oceanio",
+                      71.4
+                    ],
+                    [
+                      "forager",
+                      92.9
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "l": "industry",
+              "segs": [
+                {
+                  "l": "Manufacturing and industrial",
+                  "c": [
+                    [
+                      "datalegion",
+                      91.4
+                    ],
+                    [
+                      "crustdata",
+                      94.3
+                    ],
+                    [
+                      "leadocean",
+                      88.6
+                    ],
+                    [
+                      "leadmagic",
+                      91.4
+                    ],
+                    [
+                      "apollo",
+                      95.7
+                    ],
+                    [
+                      "icypeas",
+                      88.6
+                    ],
+                    [
+                      "fiber-ai",
+                      85.7
+                    ],
+                    [
+                      "hunter",
+                      81.4
+                    ],
+                    [
+                      "oceanio",
+                      90.0
+                    ],
+                    [
+                      "forager",
+                      85.7
+                    ]
+                  ]
+                },
+                {
+                  "l": "Professional services",
+                  "c": [
+                    [
+                      "datalegion",
+                      91.4
+                    ],
+                    [
+                      "crustdata",
+                      91.4
+                    ],
+                    [
+                      "leadocean",
+                      90.0
+                    ],
+                    [
+                      "leadmagic",
+                      88.6
+                    ],
+                    [
+                      "apollo",
+                      81.4
+                    ],
+                    [
+                      "icypeas",
+                      88.6
+                    ],
+                    [
+                      "fiber-ai",
+                      77.1
+                    ],
+                    [
+                      "hunter",
+                      71.4
+                    ],
+                    [
+                      "oceanio",
+                      75.7
+                    ],
+                    [
+                      "forager",
+                      78.6
+                    ]
+                  ]
+                },
+                {
+                  "l": "Retail and consumer",
+                  "c": [
+                    [
+                      "datalegion",
+                      92.4
+                    ],
+                    [
+                      "crustdata",
+                      81.4
+                    ],
+                    [
+                      "leadocean",
+                      94.3
+                    ],
+                    [
+                      "leadmagic",
+                      97.1
+                    ],
+                    [
+                      "apollo",
+                      90.0
+                    ],
+                    [
+                      "icypeas",
+                      94.3
+                    ],
+                    [
+                      "fiber-ai",
+                      72.9
+                    ],
+                    [
+                      "hunter",
+                      95.7
+                    ],
+                    [
+                      "oceanio",
+                      82.9
+                    ],
+                    [
+                      "forager",
+                      84.3
+                    ]
+                  ]
+                },
+                {
+                  "l": "Software and IT",
+                  "c": [
+                    [
+                      "datalegion",
+                      98.6
+                    ],
+                    [
+                      "crustdata",
+                      88.6
+                    ],
+                    [
+                      "leadocean",
+                      92.9
+                    ],
+                    [
+                      "leadmagic",
+                      98.6
+                    ],
+                    [
+                      "apollo",
+                      95.7
+                    ],
+                    [
+                      "icypeas",
+                      92.9
+                    ],
+                    [
+                      "fiber-ai",
+                      92.9
+                    ],
+                    [
+                      "hunter",
+                      90.0
+                    ],
+                    [
+                      "oceanio",
+                      94.3
+                    ],
+                    [
+                      "forager",
+                      82.9
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Search description",
+          "cost": "Cost per search",
+          "tested": 4,
+          "rows": [
+            {
+              "e": "exa.companies.search",
+              "v": "exa",
+              "s": 97.9,
+              "c": 0.007,
+              "n": 654,
+              "seconds": 1.0,
+              "r": 98.9,
+              "w": 1.1
+            },
+            {
+              "e": "hunter.discover-companies",
+              "v": "hunter",
+              "s": 86.9,
+              "c": 0.0022,
+              "n": 655,
+              "seconds": 2.5,
+              "r": 91.8,
+              "w": 4.9
+            },
+            {
+              "e": "parallel.companies.search",
+              "v": "parallel",
+              "s": 82.5,
+              "c": 0.005,
+              "n": 641,
+              "seconds": 1.9,
+              "r": 90.6,
+              "w": 8.1
+            },
+            {
+              "e": "datalegion.companies.search.natural_language.base",
+              "v": "datalegion",
+              "s": 72.5,
+              "c": 0.1444,
+              "n": 654,
+              "seconds": 2.3,
+              "r": 83.3,
+              "w": 10.9
+            }
+          ],
+          "dims": []
+        }
+      ],
+      "month": "Dec 2026"
+    },
+    {
+      "name": "Enrich a company",
+      "cap": "companies.enrich",
+      "metric": "Net field score for identity, industry, country and LinkedIn",
+      "boards": [
+        {
+          "label": "Company domain",
+          "cost": "Cost per right company",
+          "tested": 21,
+          "rows": [
+            {
+              "e": "companyenrich.companies.enrich",
+              "v": "companyenrich",
+              "s": 93.5,
+              "c": 0.01,
+              "n": 650
+            },
+            {
+              "e": "apollo.companies.enrich",
+              "v": "apollo",
+              "s": 87.0,
+              "c": 0.0275,
+              "n": 650
+            },
+            {
+              "e": "lusha.companies.enrich",
+              "v": "lusha",
+              "s": 85.6,
+              "c": 0.2618,
+              "n": 651
+            },
+            {
+              "e": "datalegion.companies.enrich",
+              "v": "datalegion",
+              "s": 84.8,
+              "c": 0.0416,
+              "n": 651
+            },
+            {
+              "e": "fiber-ai.companies.enrich",
+              "v": "fiber-ai",
+              "s": 84.8,
+              "c": 0.0419,
+              "n": 651
+            },
+            {
+              "e": "hunter.companies.enrich",
+              "v": "hunter",
+              "s": 83.3,
+              "c": 0.005,
+              "n": 650
+            },
+            {
+              "e": "limadata.companies.enrich",
+              "v": "limadata",
+              "s": 82.5,
+              "c": 0.0214,
+              "n": 651
+            },
+            {
+              "e": "prospeo.companies.enrich",
+              "v": "prospeo",
+              "s": 81.4,
+              "c": 0.0255,
+              "n": 650
+            },
+            {
+              "e": "branddev.brand.retrieve",
+              "v": "branddev",
+              "s": 80.8,
+              "c": 0.0257,
+              "n": 641
+            },
+            {
+              "e": "contactout.companies.enrich",
+              "v": "contactout",
+              "s": 79.7,
+              "c": 0.0213,
+              "n": 651
+            }
+          ],
+          "dims": [
+            {
+              "l": "country",
+              "segs": [
+                {
+                  "l": "Australia",
+                  "c": [
+                    [
+                      "companyenrich",
+                      93.8
+                    ],
+                    [
+                      "apollo",
+                      87.5
+                    ],
+                    [
+                      "lusha",
+                      89.7
+                    ],
+                    [
+                      "datalegion",
+                      85.9
+                    ],
+                    [
+                      "fiber-ai",
+                      86.9
+                    ],
+                    [
+                      "hunter",
+                      78.6
+                    ],
+                    [
+                      "limadata",
+                      85.9
+                    ],
+                    [
+                      "prospeo",
+                      73.5
+                    ],
+                    [
+                      "branddev",
+                      75.7
+                    ],
+                    [
+                      "contactout",
+                      83.7
+                    ]
+                  ]
+                },
+                {
+                  "l": "Belgium",
+                  "c": [
+                    [
+                      "companyenrich",
+                      93.1
+                    ],
+                    [
+                      "apollo",
+                      73.3
+                    ],
+                    [
+                      "lusha",
+                      74.6
+                    ],
+                    [
+                      "datalegion",
+                      75.8
+                    ],
+                    [
+                      "fiber-ai",
+                      81.0
+                    ],
+                    [
+                      "hunter",
+                      75.5
+                    ],
+                    [
+                      "limadata",
+                      74.2
+                    ],
+                    [
+                      "prospeo",
+                      65.5
+                    ],
+                    [
+                      "branddev",
+                      71.8
+                    ],
+                    [
+                      "contactout",
+                      67.2
+                    ]
+                  ]
+                },
+                {
+                  "l": "Brazil",
+                  "c": [
+                    [
+                      "companyenrich",
+                      92.7
+                    ],
+                    [
+                      "apollo",
+                      74.2
+                    ],
+                    [
+                      "lusha",
+                      69.2
+                    ],
+                    [
+                      "datalegion",
+                      65.6
+                    ],
+                    [
+                      "fiber-ai",
+                      66.4
+                    ],
+                    [
+                      "hunter",
+                      70.1
+                    ],
+                    [
+                      "limadata",
+                      68.5
+                    ],
+                    [
+                      "prospeo",
+                      55.8
+                    ],
+                    [
+                      "branddev",
+                      76.4
+                    ],
+                    [
+                      "contactout",
+                      65.6
+                    ]
+                  ]
+                },
+                {
+                  "l": "Canada",
+                  "c": [
+                    [
+                      "companyenrich",
+                      86.8
+                    ],
+                    [
+                      "apollo",
+                      89.3
+                    ],
+                    [
+                      "lusha",
+                      83.3
+                    ],
+                    [
+                      "datalegion",
+                      81.4
+                    ],
+                    [
+                      "fiber-ai",
+                      84.1
+                    ],
+                    [
+                      "hunter",
+                      77.2
+                    ],
+                    [
+                      "limadata",
+                      77.2
+                    ],
+                    [
+                      "prospeo",
+                      73.6
+                    ],
+                    [
+                      "branddev",
+                      73.6
+                    ],
+                    [
+                      "contactout",
+                      77.4
+                    ]
+                  ]
+                },
+                {
+                  "l": "Switzerland",
+                  "c": [
+                    [
+                      "companyenrich",
+                      93.9
+                    ],
+                    [
+                      "apollo",
+                      81.7
+                    ],
+                    [
+                      "lusha",
+                      82.1
+                    ],
+                    [
+                      "datalegion",
+                      84.6
+                    ],
+                    [
+                      "fiber-ai",
+                      85.0
+                    ],
+                    [
+                      "hunter",
+                      87.7
+                    ],
+                    [
+                      "limadata",
+                      78.3
+                    ],
+                    [
+                      "prospeo",
+                      78.8
+                    ],
+                    [
+                      "branddev",
+                      77.5
+                    ],
+                    [
+                      "contactout",
+                      75.4
+                    ]
+                  ]
+                },
+                {
+                  "l": "Germany",
+                  "c": [
+                    [
+                      "companyenrich",
+                      95.2
+                    ],
+                    [
+                      "apollo",
+                      83.7
+                    ],
+                    [
+                      "lusha",
+                      74.1
+                    ],
+                    [
+                      "datalegion",
+                      72.4
+                    ],
+                    [
+                      "fiber-ai",
+                      72.6
+                    ],
+                    [
+                      "hunter",
+                      69.4
+                    ],
+                    [
+                      "limadata",
+                      69.4
+                    ],
+                    [
+                      "prospeo",
+                      57.8
+                    ],
+                    [
+                      "branddev",
+                      82.2
+                    ],
+                    [
+                      "contactout",
+                      55.2
+                    ]
+                  ]
+                },
+                {
+                  "l": "Spain",
+                  "c": [
+                    [
+                      "companyenrich",
+                      96.4
+                    ],
+                    [
+                      "apollo",
+                      97.1
+                    ],
+                    [
+                      "lusha",
+                      90.2
+                    ],
+                    [
+                      "datalegion",
+                      86.1
+                    ],
+                    [
+                      "fiber-ai",
+                      82.0
+                    ],
+                    [
+                      "hunter",
+                      82.7
+                    ],
+                    [
+                      "limadata",
+                      80.9
+                    ],
+                    [
+                      "prospeo",
+                      90.1
+                    ],
+                    [
+                      "branddev",
+                      70.6
+                    ],
+                    [
+                      "contactout",
+                      79.2
+                    ]
+                  ]
+                },
+                {
+                  "l": "France",
+                  "c": [
+                    [
+                      "companyenrich",
+                      85.4
+                    ],
+                    [
+                      "apollo",
+                      96.3
+                    ],
+                    [
+                      "lusha",
+                      81.8
+                    ],
+                    [
+                      "datalegion",
+                      91.8
+                    ],
+                    [
+                      "fiber-ai",
+                      90.9
+                    ],
+                    [
+                      "hunter",
+                      89.2
+                    ],
+                    [
+                      "limadata",
+                      94.5
+                    ],
+                    [
+                      "prospeo",
+                      87.2
+                    ],
+                    [
+                      "branddev",
+                      88.2
+                    ],
+                    [
+                      "contactout",
+                      86.3
+                    ]
+                  ]
+                },
+                {
+                  "l": "United Kingdom",
+                  "c": [
+                    [
+                      "companyenrich",
+                      95.2
+                    ],
+                    [
+                      "apollo",
+                      91.8
+                    ],
+                    [
+                      "lusha",
+                      91.8
+                    ],
+                    [
+                      "datalegion",
+                      89.8
+                    ],
+                    [
+                      "fiber-ai",
+                      88.8
+                    ],
+                    [
+                      "hunter",
+                      85.4
+                    ],
+                    [
+                      "limadata",
+                      84.1
+                    ],
+                    [
+                      "prospeo",
+                      73.6
+                    ],
+                    [
+                      "branddev",
+                      80.2
+                    ],
+                    [
+                      "contactout",
+                      80.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "India",
+                  "c": [
+                    [
+                      "companyenrich",
+                      90.7
+                    ],
+                    [
+                      "apollo",
+                      80.5
+                    ],
+                    [
+                      "lusha",
+                      79.5
+                    ],
+                    [
+                      "datalegion",
+                      89.5
+                    ],
+                    [
+                      "fiber-ai",
+                      89.5
+                    ],
+                    [
+                      "hunter",
+                      81.9
+                    ],
+                    [
+                      "limadata",
+                      78.7
+                    ],
+                    [
+                      "prospeo",
+                      85.4
+                    ],
+                    [
+                      "branddev",
+                      82.3
+                    ],
+                    [
+                      "contactout",
+                      83.7
+                    ]
+                  ]
+                },
+                {
+                  "l": "Italy",
+                  "c": [
+                    [
+                      "companyenrich",
+                      84.6
+                    ],
+                    [
+                      "apollo",
+                      76.9
+                    ],
+                    [
+                      "lusha",
+                      89.2
+                    ],
+                    [
+                      "datalegion",
+                      76.0
+                    ],
+                    [
+                      "fiber-ai",
+                      84.8
+                    ],
+                    [
+                      "hunter",
+                      70.2
+                    ],
+                    [
+                      "limadata",
+                      86.7
+                    ],
+                    [
+                      "prospeo",
+                      84.8
+                    ],
+                    [
+                      "branddev",
+                      82.3
+                    ],
+                    [
+                      "contactout",
+                      74.2
+                    ]
+                  ]
+                },
+                {
+                  "l": "Mexico",
+                  "c": [
+                    [
+                      "companyenrich",
+                      93.4
+                    ],
+                    [
+                      "apollo",
+                      72.5
+                    ],
+                    [
+                      "lusha",
+                      72.0
+                    ],
+                    [
+                      "datalegion",
+                      90.5
+                    ],
+                    [
+                      "fiber-ai",
+                      74.5
+                    ],
+                    [
+                      "hunter",
+                      76.7
+                    ],
+                    [
+                      "limadata",
+                      73.5
+                    ],
+                    [
+                      "prospeo",
+                      74.8
+                    ],
+                    [
+                      "branddev",
+                      68.9
+                    ],
+                    [
+                      "contactout",
+                      83.1
+                    ]
+                  ]
+                },
+                {
+                  "l": "Netherlands",
+                  "c": [
+                    [
+                      "companyenrich",
+                      96.0
+                    ],
+                    [
+                      "apollo",
+                      90.8
+                    ],
+                    [
+                      "lusha",
+                      87.0
+                    ],
+                    [
+                      "datalegion",
+                      93.0
+                    ],
+                    [
+                      "fiber-ai",
+                      86.7
+                    ],
+                    [
+                      "hunter",
+                      84.2
+                    ],
+                    [
+                      "limadata",
+                      80.3
+                    ],
+                    [
+                      "prospeo",
+                      86.2
+                    ],
+                    [
+                      "branddev",
+                      74.4
+                    ],
+                    [
+                      "contactout",
+                      82.3
+                    ]
+                  ]
+                },
+                {
+                  "l": "Sweden",
+                  "c": [
+                    [
+                      "companyenrich",
+                      96.5
+                    ],
+                    [
+                      "apollo",
+                      90.7
+                    ],
+                    [
+                      "lusha",
+                      86.9
+                    ],
+                    [
+                      "datalegion",
+                      88.7
+                    ],
+                    [
+                      "fiber-ai",
+                      88.5
+                    ],
+                    [
+                      "hunter",
+                      93.9
+                    ],
+                    [
+                      "limadata",
+                      90.2
+                    ],
+                    [
+                      "prospeo",
+                      90.0
+                    ],
+                    [
+                      "branddev",
+                      79.1
+                    ],
+                    [
+                      "contactout",
+                      90.9
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "l": "Europe industry",
+              "segs": [
+                {
+                  "l": "Education, gov and nonprofit",
+                  "c": [
+                    [
+                      "companyenrich",
+                      100.0
+                    ],
+                    [
+                      "apollo",
+                      79.9
+                    ],
+                    [
+                      "lusha",
+                      81.6
+                    ],
+                    [
+                      "datalegion",
+                      81.2
+                    ],
+                    [
+                      "fiber-ai",
+                      76.2
+                    ],
+                    [
+                      "hunter",
+                      73.4
+                    ],
+                    [
+                      "limadata",
+                      67.9
+                    ],
+                    [
+                      "prospeo",
+                      77.0
+                    ],
+                    [
+                      "branddev",
+                      81.5
+                    ],
+                    [
+                      "contactout",
+                      73.4
+                    ]
+                  ]
+                },
+                {
+                  "l": "Finance and insurance",
+                  "c": [
+                    [
+                      "companyenrich",
+                      87.4
+                    ],
+                    [
+                      "apollo",
+                      85.5
+                    ],
+                    [
+                      "lusha",
+                      91.9
+                    ],
+                    [
+                      "datalegion",
+                      89.8
+                    ],
+                    [
+                      "fiber-ai",
+                      83.3
+                    ],
+                    [
+                      "hunter",
+                      75.6
+                    ],
+                    [
+                      "limadata",
+                      89.8
+                    ],
+                    [
+                      "prospeo",
+                      79.4
+                    ],
+                    [
+                      "branddev",
+                      87.5
+                    ],
+                    [
+                      "contactout",
+                      79.1
+                    ]
+                  ]
+                },
+                {
+                  "l": "Health care",
+                  "c": [
+                    [
+                      "companyenrich",
+                      94.1
+                    ],
+                    [
+                      "apollo",
+                      86.2
+                    ],
+                    [
+                      "lusha",
+                      83.9
+                    ],
+                    [
+                      "datalegion",
+                      78.1
+                    ],
+                    [
+                      "fiber-ai",
+                      86.2
+                    ],
+                    [
+                      "hunter",
+                      76.9
+                    ],
+                    [
+                      "limadata",
+                      88.5
+                    ],
+                    [
+                      "prospeo",
+                      79.2
+                    ],
+                    [
+                      "branddev",
+                      84.4
+                    ],
+                    [
+                      "contactout",
+                      81.5
+                    ]
+                  ]
+                },
+                {
+                  "l": "Manufacturing and industrial",
+                  "c": [
+                    [
+                      "companyenrich",
+                      89.6
+                    ],
+                    [
+                      "apollo",
+                      95.8
+                    ],
+                    [
+                      "lusha",
+                      92.8
+                    ],
+                    [
+                      "datalegion",
+                      81.3
+                    ],
+                    [
+                      "fiber-ai",
+                      96.2
+                    ],
+                    [
+                      "hunter",
+                      84.8
+                    ],
+                    [
+                      "limadata",
+                      89.6
+                    ],
+                    [
+                      "prospeo",
+                      93.0
+                    ],
+                    [
+                      "branddev",
+                      90.7
+                    ],
+                    [
+                      "contactout",
+                      81.0
+                    ]
+                  ]
+                },
+                {
+                  "l": "Media and telecom",
+                  "c": [
+                    [
+                      "companyenrich",
+                      93.6
+                    ],
+                    [
+                      "apollo",
+                      92.3
+                    ],
+                    [
+                      "lusha",
+                      96.8
+                    ],
+                    [
+                      "datalegion",
+                      89.0
+                    ],
+                    [
+                      "fiber-ai",
+                      92.3
+                    ],
+                    [
+                      "hunter",
+                      98.5
+                    ],
+                    [
+                      "limadata",
+                      85.9
+                    ],
+                    [
+                      "prospeo",
+                      85.6
+                    ],
+                    [
+                      "branddev",
+                      90.6
+                    ],
+                    [
+                      "contactout",
+                      84.1
+                    ]
+                  ]
+                },
+                {
+                  "l": "Professional services",
+                  "c": [
+                    [
+                      "companyenrich",
+                      98.4
+                    ],
+                    [
+                      "apollo",
+                      94.7
+                    ],
+                    [
+                      "lusha",
+                      94.7
+                    ],
+                    [
+                      "datalegion",
+                      98.5
+                    ],
+                    [
+                      "fiber-ai",
+                      88.7
+                    ],
+                    [
+                      "hunter",
+                      96.9
+                    ],
+                    [
+                      "limadata",
+                      98.5
+                    ],
+                    [
+                      "prospeo",
+                      83.9
+                    ],
+                    [
+                      "branddev",
+                      76.9
+                    ],
+                    [
+                      "contactout",
+                      92.3
+                    ]
+                  ]
+                },
+                {
+                  "l": "Real estate and construction",
+                  "c": [
+                    [
+                      "companyenrich",
+                      96.4
+                    ],
+                    [
+                      "apollo",
+                      92.8
+                    ],
+                    [
+                      "lusha",
+                      92.8
+                    ],
+                    [
+                      "datalegion",
+                      84.4
+                    ],
+                    [
+                      "fiber-ai",
+                      82.1
+                    ],
+                    [
+                      "hunter",
+                      94.6
+                    ],
+                    [
+                      "limadata",
+                      90.6
+                    ],
+                    [
+                      "prospeo",
+                      92.8
+                    ],
+                    [
+                      "branddev",
+                      73.7
+                    ],
+                    [
+                      "contactout",
+                      80.3
+                    ]
+                  ]
+                },
+                {
+                  "l": "Retail and consumer",
+                  "c": [
+                    [
+                      "companyenrich",
+                      88.7
+                    ],
+                    [
+                      "apollo",
+                      76.1
+                    ],
+                    [
+                      "lusha",
+                      68.7
+                    ],
+                    [
+                      "datalegion",
+                      67.0
+                    ],
+                    [
+                      "fiber-ai",
+                      68.7
+                    ],
+                    [
+                      "hunter",
+                      80.9
+                    ],
+                    [
+                      "limadata",
+                      65.7
+                    ],
+                    [
+                      "prospeo",
+                      77.7
+                    ],
+                    [
+                      "branddev",
+                      90.1
+                    ],
+                    [
+                      "contactout",
+                      70.4
+                    ]
+                  ]
+                },
+                {
+                  "l": "Software and IT",
+                  "c": [
+                    [
+                      "companyenrich",
+                      100.0
+                    ],
+                    [
+                      "apollo",
+                      97.8
+                    ],
+                    [
+                      "lusha",
+                      82.1
+                    ],
+                    [
+                      "datalegion",
+                      95.0
+                    ],
+                    [
+                      "fiber-ai",
+                      95.4
+                    ],
+                    [
+                      "hunter",
+                      85.2
+                    ],
+                    [
+                      "limadata",
+                      97.8
+                    ],
+                    [
+                      "prospeo",
+                      81.5
+                    ],
+                    [
+                      "branddev",
+                      85.7
+                    ],
+                    [
+                      "contactout",
+                      92.9
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "l": "North America industry",
+              "segs": [
+                {
+                  "l": "Education, gov and nonprofit",
+                  "c": [
+                    [
+                      "companyenrich",
+                      86.5
+                    ],
+                    [
+                      "apollo",
+                      74.3
+                    ],
+                    [
+                      "lusha",
+                      77.5
+                    ],
+                    [
+                      "datalegion",
+                      65.0
+                    ],
+                    [
+                      "fiber-ai",
+                      85.0
+                    ],
+                    [
+                      "hunter",
+                      74.5
+                    ],
+                    [
+                      "limadata",
+                      64.3
+                    ],
+                    [
+                      "prospeo",
+                      86.5
+                    ],
+                    [
+                      "branddev",
+                      76.5
+                    ],
+                    [
+                      "contactout",
+                      65.6
+                    ]
+                  ]
+                },
+                {
+                  "l": "Finance and insurance",
+                  "c": [
+                    [
+                      "companyenrich",
+                      92.9
+                    ],
+                    [
+                      "apollo",
+                      85.8
+                    ],
+                    [
+                      "lusha",
+                      95.5
+                    ],
+                    [
+                      "datalegion",
+                      89.3
+                    ],
+                    [
+                      "fiber-ai",
+                      80.9
+                    ],
+                    [
+                      "hunter",
+                      87.5
+                    ],
+                    [
+                      "limadata",
+                      89.7
+                    ],
+                    [
+                      "prospeo",
+                      81.3
+                    ],
+                    [
+                      "branddev",
+                      88.0
+                    ],
+                    [
+                      "contactout",
+                      85.8
+                    ]
+                  ]
+                },
+                {
+                  "l": "Health care",
+                  "c": [
+                    [
+                      "companyenrich",
+                      100.0
+                    ],
+                    [
+                      "apollo",
+                      93.5
+                    ],
+                    [
+                      "lusha",
+                      90.2
+                    ],
+                    [
+                      "datalegion",
+                      93.5
+                    ],
+                    [
+                      "fiber-ai",
+                      100.0
+                    ],
+                    [
+                      "hunter",
+                      87.5
+                    ],
+                    [
+                      "limadata",
+                      88.7
+                    ],
+                    [
+                      "prospeo",
+                      93.5
+                    ],
+                    [
+                      "branddev",
+                      90.2
+                    ],
+                    [
+                      "contactout",
+                      93.5
+                    ]
+                  ]
+                },
+                {
+                  "l": "Manufacturing and industrial",
+                  "c": [
+                    [
+                      "companyenrich",
+                      96.2
+                    ],
+                    [
+                      "apollo",
+                      94.3
+                    ],
+                    [
+                      "lusha",
+                      90.6
+                    ],
+                    [
+                      "datalegion",
+                      73.2
+                    ],
+                    [
+                      "fiber-ai",
+                      83.0
+                    ],
+                    [
+                      "hunter",
+                      65.7
+                    ],
+                    [
+                      "limadata",
+                      67.9
+                    ],
+                    [
+                      "prospeo",
+                      88.7
+                    ],
+                    [
+                      "branddev",
+                      86.8
+                    ],
+                    [
+                      "contactout",
+                      62.8
+                    ]
+                  ]
+                },
+                {
+                  "l": "Media and telecom",
+                  "c": [
+                    [
+                      "companyenrich",
+                      96.3
+                    ],
+                    [
+                      "apollo",
+                      92.4
+                    ],
+                    [
+                      "lusha",
+                      96.3
+                    ],
+                    [
+                      "datalegion",
+                      100.0
+                    ],
+                    [
+                      "fiber-ai",
+                      93.8
+                    ],
+                    [
+                      "hunter",
+                      92.6
+                    ],
+                    [
+                      "limadata",
+                      96.3
+                    ],
+                    [
+                      "prospeo",
+                      92.5
+                    ],
+                    [
+                      "branddev",
+                      69.5
+                    ],
+                    [
+                      "contactout",
+                      89.9
+                    ]
+                  ]
+                },
+                {
+                  "l": "Professional services",
+                  "c": [
+                    [
+                      "companyenrich",
+                      84.2
+                    ],
+                    [
+                      "apollo",
+                      87.5
+                    ],
+                    [
+                      "lusha",
+                      84.2
+                    ],
+                    [
+                      "datalegion",
+                      88.5
+                    ],
+                    [
+                      "fiber-ai",
+                      82.1
+                    ],
+                    [
+                      "hunter",
+                      93.1
+                    ],
+                    [
+                      "limadata",
+                      90.5
+                    ],
+                    [
+                      "prospeo",
+                      85.1
+                    ],
+                    [
+                      "branddev",
+                      82.0
+                    ],
+                    [
+                      "contactout",
+                      85.4
+                    ]
+                  ]
+                },
+                {
+                  "l": "Real estate and construction",
+                  "c": [
+                    [
+                      "companyenrich",
+                      99.2
+                    ],
+                    [
+                      "apollo",
+                      87.5
+                    ],
+                    [
+                      "lusha",
+                      83.7
+                    ],
+                    [
+                      "datalegion",
+                      99.6
+                    ],
+                    [
+                      "fiber-ai",
+                      89.1
+                    ],
+                    [
+                      "hunter",
+                      96.0
+                    ],
+                    [
+                      "limadata",
+                      87.1
+                    ],
+                    [
+                      "prospeo",
+                      83.3
+                    ],
+                    [
+                      "branddev",
+                      86.6
+                    ],
+                    [
+                      "contactout",
+                      87.1
+                    ]
+                  ]
+                },
+                {
+                  "l": "Retail and consumer",
+                  "c": [
+                    [
+                      "companyenrich",
+                      97.5
+                    ],
+                    [
+                      "apollo",
+                      82.6
+                    ],
+                    [
+                      "lusha",
+                      87.5
+                    ],
+                    [
+                      "datalegion",
+                      84.4
+                    ],
+                    [
+                      "fiber-ai",
+                      74.4
+                    ],
+                    [
+                      "hunter",
+                      85.0
+                    ],
+                    [
+                      "limadata",
+                      73.2
+                    ],
+                    [
+                      "prospeo",
+                      90.0
+                    ],
+                    [
+                      "branddev",
+                      74.4
+                    ],
+                    [
+                      "contactout",
+                      74.4
+                    ]
+                  ]
+                },
+                {
+                  "l": "Software and IT",
+                  "c": [
+                    [
+                      "companyenrich",
+                      96.8
+                    ],
+                    [
+                      "apollo",
+                      100.0
+                    ],
+                    [
+                      "lusha",
+                      95.7
+                    ],
+                    [
+                      "datalegion",
+                      83.2
+                    ],
+                    [
+                      "fiber-ai",
+                      93.6
+                    ],
+                    [
+                      "hunter",
+                      94.7
+                    ],
+                    [
+                      "limadata",
+                      84.8
+                    ],
+                    [
+                      "prospeo",
+                      75.5
+                    ],
+                    [
+                      "branddev",
+                      86.8
+                    ],
+                    [
+                      "contactout",
+                      87.2
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "month": "Dec 2026"
+    }
+  ],
+  "comparison": [
+    {
+      "task": "Work email",
+      "input": "Name + domain",
+      "id": "work-domain",
+      "route": [
+        "Default order",
+        "BounceBan verification"
+      ],
+      "defaultRoute": [
+        "Up to 5 providers"
+      ],
+      "competitors": {
+        "FullEnrich": {
+          "score": 51.1,
+          "cost": 0.078
+        },
+        "Firecrawl": {
+          "score": 50.9,
+          "cost": 0.157
+        },
+        "Clay": {
+          "score": 50.4,
+          "cost": 0.225
+        },
+        "Deepline": {
+          "score": 45.5,
+          "cost": 0.028
+        },
+        "Composio": {
+          "score": 36.0,
+          "cost": 0.024
+        },
+        "Apollo": {
+          "score": 32.3,
+          "cost": 0.046
+        },
+        "Exa": {
+          "score": 10.9,
+          "cost": 0.018
+        }
+      },
+      "best": {
+        "score": 53.8,
+        "cost": 0.0119
+      },
+      "default": {
+        "score": 51.5,
+        "cost": 0.0061
+      }
+    },
+    {
+      "task": "Work email",
+      "input": "LinkedIn",
+      "id": "work-linkedin",
+      "route": [
+        "Sixtyfour first",
+        "BounceBan verification"
+      ],
+      "defaultRoute": [
+        "Up to 5 providers"
+      ],
+      "competitors": {
+        "Clay": {
+          "score": 52.3,
+          "cost": 0.154
+        },
+        "Firecrawl": {
+          "score": 47.3,
+          "cost": 0.165
+        },
+        "FullEnrich": {
+          "score": 46.7,
+          "cost": 0.082
+        },
+        "Deepline": {
+          "score": 43.0,
+          "cost": 0.022
+        },
+        "Apollo": {
+          "score": 42.7,
+          "cost": 0.048
+        },
+        "Composio": {
+          "score": 32.2,
+          "cost": 0.047
+        },
+        "Exa": {
+          "score": -5.3,
+          "cost": 0.042
+        }
+      },
+      "best": {
+        "score": 53.1,
+        "cost": 0.196
+      },
+      "default": {
+        "score": 41.3,
+        "cost": 0.0029
+      }
+    },
+    {
+      "task": "Personal email",
+      "input": "LinkedIn",
+      "id": "personal-linkedin",
+      "route": [
+        "Up to 5 providers",
+        "Verify",
+        "Sixtyfour if needed"
+      ],
+      "defaultRoute": [
+        "Up to 5 providers"
+      ],
+      "competitors": {
+        "FullEnrich": {
+          "score": 47.3,
+          "cost": 0.294
+        },
+        "Firecrawl": {
+          "score": 46.7,
+          "cost": 0.64
+        },
+        "Deepline": {
+          "score": 26.0,
+          "cost": 0.288
+        },
+        "Composio": {
+          "score": 26.0,
+          "cost": 0.103
+        },
+        "Apollo": {
+          "score": 10.0,
+          "cost": 0.211
+        },
+        "Exa": {
+          "score": 7.3,
+          "cost": 0.05
+        },
+        "Clay": {
+          "score": 35.3,
+          "cost": 0.5
+        }
+      },
+      "best": {
+        "score": 52.7,
+        "cost": 0.2054
+      },
+      "default": {
+        "score": 46.0,
+        "cost": 0.0674
+      }
+    },
+    {
+      "task": "Phone number",
+      "input": "LinkedIn",
+      "id": "phone-linkedin",
+      "route": [
+        "Up to 8 providers",
+        "Trestle verification"
+      ],
+      "defaultRoute": [
+        "First match from 25 providers"
+      ],
+      "competitors": {
+        "Firecrawl": {
+          "score": 73.5,
+          "cost": 1.273
+        },
+        "FullEnrich": {
+          "score": 72.0,
+          "cost": 0.631
+        },
+        "Deepline": {
+          "score": 65.0,
+          "cost": 0.499
+        },
+        "Clay": {
+          "score": 58.0,
+          "cost": 0.91
+        },
+        "Apollo": {
+          "score": 49.0,
+          "cost": 0.283
+        },
+        "Composio": {
+          "score": 44.5,
+          "cost": 0.009
+        },
+        "Exa": {
+          "score": 27.0,
+          "cost": 0.009
+        }
+      },
+      "best": {
+        "score": 82.0,
+        "cost": 0.0612
+      },
+      "default": {
+        "score": 62.5,
+        "cost": 0.0257
+      }
+    },
+    {
+      "task": "Phone number",
+      "input": "Name + domain",
+      "id": "phone-domain",
+      "route": [
+        "Up to 8 providers",
+        "Trestle verification"
+      ],
+      "defaultRoute": [
+        "First match from 13 providers"
+      ],
+      "competitors": {
+        "Firecrawl": {
+          "score": 72.1,
+          "cost": 1.186
+        },
+        "FullEnrich": {
+          "score": 71.6,
+          "cost": 0.603
+        },
+        "Deepline": {
+          "score": 69.0,
+          "cost": 0.21
+        },
+        "Apollo": {
+          "score": 39.1,
+          "cost": 0.285
+        },
+        "Composio": {
+          "score": 36.5,
+          "cost": 0.093
+        },
+        "Exa": {
+          "score": -18.3,
+          "cost": 0.014
+        },
+        "Clay": {
+          "score": 63.5,
+          "cost": 0.555
+        }
+      },
+      "best": {
+        "score": 82.5,
+        "cost": 0.1055
+      },
+      "default": {
+        "score": 66.0,
+        "cost": 0.0749
+      }
+    },
+    {
+      "task": "People enrichment",
+      "input": "Work email",
+      "id": "people-email",
+      "route": [
+        "Aviato",
+        "PDL",
+        "Apollo",
+        "Sixtyfour",
+        "Crawl4AI"
+      ],
+      "defaultRoute": [
+        "GetLeads",
+        "Crawl4AI",
+        "BlitzAPI",
+        "AI Ark",
+        "Hunter"
+      ],
+      "competitors": {
+        "Apollo": {
+          "score": 70.1,
+          "cost": 0.027
+        },
+        "Firecrawl": {
+          "score": 69.9,
+          "cost": 0.043
+        },
+        "FullEnrich": {
+          "score": 68.3,
+          "cost": 0.062
+        },
+        "Deepline": {
+          "score": 63.6,
+          "cost": 0.08
+        },
+        "Composio": {
+          "score": 59.7,
+          "cost": 0.138
+        },
+        "Exa": {
+          "score": 53.3,
+          "cost": 0.011
+        },
+        "Clay": {
+          "score": 44.1,
+          "cost": 0.052
+        }
+      },
+      "best": {
+        "score": 75.6,
+        "cost": 0.0932
+      },
+      "default": {
+        "score": 58.8,
+        "cost": 0.0012
+      }
+    },
+    {
+      "task": "People enrichment",
+      "input": "LinkedIn",
+      "id": "people-linkedin",
+      "route": [
+        "HarvestAPI",
+        "BlitzAPI"
+      ],
+      "competitors": {
+        "Clay": {
+          "score": 96.7,
+          "cost": 0.05
+        },
+        "Deepline": {
+          "score": 95.7,
+          "cost": 0.004
+        },
+        "Firecrawl": {
+          "score": 89.7,
+          "cost": 0.038
+        },
+        "FullEnrich": {
+          "score": 89.0,
+          "cost": 0.536
+        },
+        "Apollo": {
+          "score": 88.7,
+          "cost": 0.026
+        },
+        "Composio": {
+          "score": 85.3,
+          "cost": 0.25
+        },
+        "Exa": {
+          "score": 59.7,
+          "cost": 0.009
+        }
+      },
+      "best": {
+        "score": 96.7,
+        "cost": 0.0065
+      }
+    },
+    {
+      "task": "People enrichment",
+      "input": "Name + domain",
+      "id": "people-domain",
+      "route": [
+        "Ocean.io",
+        "MoltSets",
+        "DataLegion",
+        "Crawl4AI",
+        "Apollo"
+      ],
+      "defaultRoute": [
+        "Crawl4AI",
+        "Ocean.io",
+        "GetLeads",
+        "MoltSets",
+        "Prospeo"
+      ],
+      "competitors": {
+        "Apollo": {
+          "score": 78.0,
+          "cost": 0.023
+        },
+        "Composio": {
+          "score": 76.7,
+          "cost": 0.02
+        },
+        "Exa": {
+          "score": 74.0,
+          "cost": 0.008
+        },
+        "Clay": {
+          "score": 63.3,
+          "cost": 0.0
+        },
+        "FullEnrich": {
+          "score": 61.3,
+          "cost": 0.482
+        },
+        "Deepline": {
+          "score": 61.0,
+          "cost": 0.102
+        },
+        "Firecrawl": {
+          "score": 57.3,
+          "cost": 0.039
+        }
+      },
+      "best": {
+        "score": 82.0,
+        "cost": 0.0267
+      },
+      "default": {
+        "score": 66.7,
+        "cost": 0.0034
+      }
+    },
+    {
+      "task": "Company enrichment",
+      "input": "Company domain",
+      "id": "company-domain",
+      "route": [
+        "CompanyEnrich"
+      ],
+      "defaultRoute": [
+        "First match from 19 providers"
+      ],
+      "competitors": {
+        "Composio": {
+          "score": 94.5,
+          "cost": 0.00994
+        },
+        "Apollo": {
+          "score": 87.7,
+          "cost": 0.028
+        },
+        "Firecrawl": {
+          "score": 87.7,
+          "cost": 0.044
+        },
+        "Clay": {
+          "score": 85.6,
+          "cost": 0.053
+        },
+        "Deepline": {
+          "score": 82.8,
+          "cost": 0.112
+        },
+        "FullEnrich": {
+          "score": 72.9,
+          "cost": 0.015
+        },
+        "Exa": {
+          "score": 59.1,
+          "cost": 0.009
+        }
+      },
+      "best": {
+        "score": 94.5,
+        "cost": 0.00994
+      },
+      "default": {
+        "score": 82.2,
+        "cost": 0.00108
+      }
+    }
+  ]
+}

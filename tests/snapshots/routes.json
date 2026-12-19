@@ -625,6 +625,22 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "auth_github_device_start",
+    "path": "/auth/github/device/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_github_device_poll",
+    "path": "/auth/github/device/poll"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],
@@ -1036,6 +1052,42 @@
       "GET",
       "HEAD"
     ],
+    "name": "calling_md",
+    "path": "/calling.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "hub_md",
+    "path": "/hub.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "routing_md",
+    "path": "/routing.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "agent_payments_md",
+    "path": "/agent-payments.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "favicon",
     "path": "/favicon.ico"
   },
@@ -1288,6 +1340,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "legacy_treg_router_page",
+    "path": "/treg-router"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "treg_router_page",
+    "path": "/smart-router"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "people_search_page",
     "path": "/people-search"
   },
@@ -1326,6 +1396,15 @@
     ],
     "name": "local_business_page",
     "path": "/local-business"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "company_api_page",
+    "path": "/company-api"
   },
   {
     "kind": "APIRoute",
@@ -1520,6 +1599,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "blog_job_hunt_agent",
+    "path": "/blog/job-hunt-agent"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "blog_work_email_finding_bench",
     "path": "/blog/work-email-finding-bench"
   },
@@ -1632,7 +1720,7 @@
       "GET",
       "HEAD"
     ],
-    "name": "oauth_protected_resource_v2",
+    "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource/mcp/v2/"
   },
   {
@@ -1641,7 +1729,7 @@
       "GET",
       "HEAD"
     ],
-    "name": "oauth_protected_resource_v2",
+    "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource/mcp/v2"
   },
   {
@@ -2358,22 +2446,6 @@
     ],
     "name": "delete_org",
     "path": "/orgs/{org_id}"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "POST"
-    ],
-    "name": "create_public_token",
-    "path": "/orgs/{org_id}/public-token"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE"
-    ],
-    "name": "delete_public_token",
-    "path": "/orgs/{org_id}/public-token"
   },
   {
     "kind": "APIRoute",
@@ -3175,6 +3247,31 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "admin_create_promo_campaign",
+    "path": "/admin/promo-campaigns"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PATCH"
+    ],
+    "name": "admin_change_promo_campaign",
+    "path": "/admin/promo-campaigns/{code}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_promo_campaigns",
+    "path": "/admin/promo-campaigns"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],
@@ -3283,20 +3380,6 @@
     ],
     "name": "agent_payment_credit",
     "path": "/agentpay/credit"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE",
-      "GET",
-      "HEAD",
-      "OPTIONS",
-      "PATCH",
-      "POST",
-      "PUT"
-    ],
-    "name": "call_catalog_endpoint",
-    "path": "/catalog/call/{rest:path}"
   },
   {
     "kind": "APIRoute",
@@ -3801,6 +3884,14 @@
     "methods": [
       "POST"
     ],
+    "name": "suppression_add_request",
+    "path": "/admin/suppression/request"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
     "name": "suppression_check",
     "path": "/admin/suppression/check"
   },
@@ -3812,6 +3903,14 @@
     ],
     "name": "suppression_list",
     "path": "/admin/suppression"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "suppression_remove_request",
+    "path": "/admin/suppression/request/{request_id}"
   },
   {
     "kind": "APIRoute",
@@ -3906,12 +4005,6 @@
     ],
     "name": "run_tool_server",
     "path": "/run"
-  },
-  {
-    "kind": "Mount",
-    "methods": [],
-    "name": null,
-    "path": "/mcp/v2"
   },
   {
     "kind": "Mount",

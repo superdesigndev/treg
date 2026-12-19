@@ -47,7 +47,7 @@ source:
     - https://leadmagic.io/docs/api-reference/b2b-ads-search
 
 endpoints:
-  - id: leadmagic.x.b2b-profile
+  - id: leadmagic.b2b-profile
     domain: contacts
     tier: extended
     platform: people
@@ -77,11 +77,11 @@ endpoints:
       note: "VERIFIED live 2026-08-16 by LeadMagic's own echo: a hit answered credits_consumed: 10 (charged $0.25 exactly), a miss credits_consumed: 0 (charged $0). The 'b2b overstatement' suspicion from the August sweep was checked and REFUTED for this endpoint — the over-billing it was blamed for was the settle bug fixed in d458ee5"
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.b2b-profile.json
+    example_response: examples/leadmagic.b2b-profile.json
     docs_url: https://leadmagic.io/docs/api-reference/email-to-profile
     capability: people.identity.resolve
 
-  - id: leadmagic.x.b2b-profile-email
+  - id: leadmagic.b2b-profile-email
     domain: contacts
     tier: extended
     capability: people.email.find
@@ -93,7 +93,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        profile_url: {type: string, required: true, note: "full profile URL or just the username", example: "https://www.linkedin.com/in/example"}
+        profile_url: {type: string, linkedin: true, required: true, note: "full profile URL or just the username", example: "https://www.linkedin.com/in/example"}
     test_request:
       bodyType: json
       body: {profile_url: "https://www.linkedin.com/in/example"}
@@ -110,10 +110,10 @@ endpoints:
       note: "VERIFIED live 2026-08-16 by LeadMagic's own echo: credits_consumed: 5, charged $0.125 exactly. The August-sweep value was correct"
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.b2b-profile-email.json
+    example_response: examples/leadmagic.b2b-profile-email.json
     docs_url: https://leadmagic.io/docs/api-reference/profile-to-email
 
-  - id: leadmagic.x.personal-email-finder
+  - id: leadmagic.personal-email-finder
     domain: contacts
     tier: extended
     platform: people
@@ -141,11 +141,11 @@ endpoints:
       note: 2 credits if found; free if not found
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.personal-email-finder.json
+    example_response: examples/leadmagic.personal-email-finder.json
     docs_url: https://leadmagic.io/docs/api-reference/personal-email-finder
     capability: people.email.find.personal
 
-  - id: leadmagic.x.role-finder
+  - id: leadmagic.role-finder
     domain: contacts
     tier: extended
     capability: people.search
@@ -177,10 +177,10 @@ endpoints:
       note: 2 credits when found; free on no match
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.role-finder.json
+    example_response: examples/leadmagic.role-finder.json
     docs_url: https://leadmagic.io/docs/reference/role-finder
 
-  - id: leadmagic.x.employee-finder
+  - id: leadmagic.employee-finder
     domain: contacts
     tier: extended
     capability: people.search
@@ -212,10 +212,10 @@ endpoints:
       note: 0.05 credits per employee returned (20 employees = 1 credit); free if no results
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.employee-finder.json
+    example_response: examples/leadmagic.employee-finder.json
     docs_url: https://leadmagic.io/docs/api-reference/employee-finder
 
-  - id: leadmagic.x.job-change-detector
+  - id: leadmagic.job-change-detector
     domain: contacts
     tier: extended
     platform: people
@@ -226,7 +226,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        profile_url: {type: string, required: true, example: "https://www.linkedin.com/in/example"}
+        profile_url: {type: string, linkedin: true, required: true, example: "https://www.linkedin.com/in/example"}
         company_domain: {type: string, required: false, note: "the previously known employer", example: "leadmagic.io"}
         company_name: {type: string, required: false}
       note: "profile_url is required; at least one of company_domain | company_name is also required"
@@ -246,11 +246,11 @@ endpoints:
       note: 3 credits per call, regardless of outcome
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.job-change-detector.json
+    example_response: examples/leadmagic.job-change-detector.json
     docs_url: https://leadmagic.io/docs/api-reference/job-change-detector
     capability: people.signals
 
-  - id: leadmagic.x.competitors-search
+  - id: leadmagic.competitors-search
     added: '2026-07-28'
     domain: companies
     tier: extended
@@ -283,7 +283,8 @@ endpoints:
     unverified: "http 401 invalid_api_key — plan-gated on this key (same 401 shape as core's /v3/people/search); no credits were consumed"
     docs_url: https://leadmagic.io/docs/api-reference/competitors-search
 
-  - id: leadmagic.x.company-funding
+  - id: leadmagic.company-funding
+    people_data: true
     domain: other
     tier: extended
     platform: companies
@@ -313,10 +314,10 @@ endpoints:
       note: 4 credits if funding data is found; free if none found
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.company-funding.json
+    example_response: examples/leadmagic.company-funding.json
     docs_url: https://leadmagic.io/docs/api-reference/company-funding
 
-  - id: leadmagic.x.technographics
+  - id: leadmagic.technographics
     domain: other
     tier: extended
     platform: companies
@@ -344,10 +345,10 @@ endpoints:
       note: 1 credit if technologies are detected; free if none found
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.technographics.json
+    example_response: examples/leadmagic.technographics.json
     docs_url: https://leadmagic.io/docs/api-reference/technographics
 
-  - id: leadmagic.x.companies-search-v3
+  - id: leadmagic.companies-search-v3
     domain: companies
     tier: extended
     capability: companies.search
@@ -387,10 +388,10 @@ endpoints:
       note: 1 credit per company returned; free if zero matches. Rate limit 100 req/min, ~2 req/s burst
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.companies-search-v3.json
+    example_response: examples/leadmagic.companies-search-v3.json
     docs_url: https://leadmagic.io/docs/api-reference/company-search-v3
 
-  - id: leadmagic.x.jobs-search-v3
+  - id: leadmagic.jobs-search-v3
     capability: companies.jobs.search
     platform: companies
     domain: companies
@@ -408,7 +409,7 @@ endpoints:
         seniority: {type: array, items: {type: string}, required: false}
         hasRemote: {type: boolean, required: false}
         postedWithin: {type: integer, required: false, note: "days", example: 30}
-        limit: {type: integer, required: false, example: 1}
+        limit: {type: integer, required: false, note: "jobs to return, max 50; 1 credit each", example: 1}
         cursor: {type: string, required: false, note: "opaque pagination token"}
         dryRun: {type: boolean, required: false}
       note: "every field is optional; an empty body queries the whole index — always set limit deliberately"
@@ -421,6 +422,8 @@ endpoints:
       currency: credit
       per: 1
       unit: record
+      # The docs state the maximum and no default, so a request without a limit holds the maximum.
+      reserve: {rows: {param: body.limit, default: {value: 50, source: docs}, max: 50}}
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
@@ -428,10 +431,10 @@ endpoints:
       note: 1 credit per returned job/signal; free when no jobs are returned. Rate limit 300 req/min, ~5 req/s burst
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.jobs-search-v3.json
+    example_response: examples/leadmagic.jobs-search-v3.json
     docs_url: https://leadmagic.io/docs/api-reference/job-search
 
-  - id: leadmagic.x.jobs-finder
+  - id: leadmagic.jobs-finder
     domain: companies
     tier: extended
     platform: companies
@@ -451,7 +454,7 @@ endpoints:
         location: {type: string, required: false}
         posted_within: {type: integer, required: false, note: "days", example: 30}
         page: {type: integer, required: false, example: 1}
-        per_page: {type: integer, required: false, example: 1}
+        per_page: {type: integer, required: false, note: "jobs per page, default 20, max 50; 1 credit each", example: 1}
       note: "every field is optional — set per_page deliberately to control cost"
     test_request:
       bodyType: json
@@ -462,6 +465,7 @@ endpoints:
       currency: credit
       per: 1
       unit: record
+      reserve: {rows: {param: body.per_page, default: {value: 20, source: docs}, max: 50}}
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
@@ -469,10 +473,10 @@ endpoints:
       note: 1 credit per job returned; free if no jobs found
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.jobs-finder.json
+    example_response: examples/leadmagic.jobs-finder.json
     docs_url: https://leadmagic.io/docs/api-reference/jobs-finder
 
-  - id: leadmagic.x.google-ads-search
+  - id: leadmagic.google-ads-search
     added: '2026-07-28'
     tier: extended
     platform: google-ads
@@ -503,7 +507,7 @@ endpoints:
     skipped: "unbounded per-result cost with no limit param documented; this verify pass ran under a hard 30-credit budget and the other 11 callable extended entries already used it responsibly — clears with a topped-up budget and X-Credits-Max-Cost checked first, not investigation"
     docs_url: https://leadmagic.io/docs/api-reference/google-ads-search
 
-  - id: leadmagic.x.meta-ads-search
+  - id: leadmagic.meta-ads-search
     added: '2026-07-28'
     tier: extended
     platform: meta-ads
@@ -534,7 +538,7 @@ endpoints:
     skipped: "unbounded per-result cost with no limit param documented; ran the rest of this verify pass under a hard 30-credit budget — clears with a topped-up budget, not investigation"
     docs_url: https://leadmagic.io/docs/api-reference/meta-ads-search
 
-  - id: leadmagic.x.b2b-ads-search
+  - id: leadmagic.b2b-ads-search
     domain: companies
     tier: extended
     platform: companies
@@ -556,7 +560,7 @@ endpoints:
     # 0.2 x (ads+1) formula, a fourth confirmation of it), redaction-scanned, $0.03 charged.
     verified: 2026-08-14
     added: '2026-07-28'
-    example_response: examples/leadmagic.x.b2b-ads-search.json
+    example_response: examples/leadmagic.b2b-ads-search.json
     cost:
       type: per_call
       value: 5

@@ -257,11 +257,10 @@ async def _take(org_id: int, amount_micro: int, daily_cap_micro: int, after_refi
                 await store.release_lease(key, token)
             if not refilled:
                 return None
-            return _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
-                          daily_cap_micro, after_refill) or None
-        # Another process holds the lease: for a refill, whose add is what this call is waiting
-        # for, or for a fold, after which this call refills.
-        await asyncio.sleep(0.01 + random.random() * 0.02)
+        else:
+            # Another process holds the lease: for a refill, whose add is what this call is
+            # waiting for, or for a fold, after which this call refills.
+            await asyncio.sleep(0.01 + random.random() * 0.02)
         epoch = _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
                        daily_cap_micro, after_refill)
         if (epoch or epoch is None or time.monotonic() > deadline
@@ -361,7 +360,7 @@ async def _current_team(org_id: int, db) -> allowance.TeamNow:
     row = (await db.execute(
         select(Org.daily_cap_micro, Org.balance_micro).where(Org.id == org_id)
         .with_for_update(key_share=True))).one_or_none()
-    return allowance.TeamNow(budget_policy._effective_daily_cap(row),
+    return allowance.TeamNow(budget_policy.effective_daily_cap(row),
                              int(row.balance_micro) if row is not None else 0)
 
 

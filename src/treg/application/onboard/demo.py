@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import crypto
 from ...domain.governance.teams import (
-    _unique_slug,
+    unique_slug,
     cascade_delete_org,
     drop_member_deny_rules,
     require_owned_team_slot,
@@ -73,7 +73,7 @@ async def provision(db: AsyncSession, owner: User, team_name: str) -> dict:
 
     await require_owned_team_slot(db, owner.id)
     name = (team_name or "").strip() or "Acme Design"
-    org = Org(name=name, slug=await _unique_slug(_slug(name), db), demo=True)
+    org = Org(name=name, slug=await unique_slug(_slug(name), db), demo=True)
     db.add(org)
     await db.flush()
 

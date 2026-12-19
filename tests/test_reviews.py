@@ -204,7 +204,7 @@ async def test_mcp_review_works_without_read_scope(clients, monkeypatch):
 
 
 async def test_mcp_review_schema():
-    from treg.mcp import mcp, directory_mcp
+    from treg.mcp import mcp
     from treg.feedback_contract import REVIEW_ROWS_DESCRIPTION, REVIEW_USEFULNESS
 
     tool = next(tool for tool in await mcp.list_tools() if tool.name == 'review')
@@ -216,8 +216,6 @@ async def test_mcp_review_schema():
     assert tool.annotations.destructive_hint is False
     assert tool.annotations.open_world_hint is True
     assert tool.annotations.idempotent_hint is False
-    # the directory listing was submitted without it
-    assert 'review' not in {tool.name for tool in await directory_mcp.list_tools()}
 
 
 async def test_commit_failure_never_persists_or_acknowledges_a_review(clients, monkeypatch):
@@ -242,17 +240,6 @@ async def test_concurrent_review_retries_share_one_receipt(clients):
     assert sorted([first.status_code, second.status_code]) == [200, 201]
     assert first.json()['review_id'] == second.json()['review_id']
     assert len(await rows()) == 1
-
-
-async def test_public_demo_cannot_submit_reviews(clients):
-    from test_public_demo import _mint_public, _org_with_stripe_tool
-
-    org_id = await _org_with_stripe_tool(clients)
-    token = await _mint_public(clients, org_id)
-    response = await clients.post('/reviews', headers={'X-Treg-Token': token},
-                                  json={'call_id': 'id', 'usefulness': 'useful'})
-    assert response.status_code == 403
-    assert await rows() == []
 
 
 async def marks_for(call_id='review-call'):
@@ -414,19 +401,13 @@ async def test_a_slow_prior_review_does_not_hold_the_call(clients, monkeypatch):
 
 async def test_the_real_submission_gives_up_after_its_timeout(clients, monkeypatch):
     import asyncio
-    from contextlib import asynccontextmanager
     from treg import mcp
 
     monkeypatch.setattr(mcp, 'PRIOR_TIMEOUT_S', 0.05)
 
-    class Slow:
-        async def post(self, *args, **kw):
-            await asyncio.sleep(3600)
-
-    @asynccontextmanager
-    async def slow_api(token, *, client_name='mcp'):
-        yield Slow()
-    monkeypatch.setattr(mcp, '_api', slow_api)
+    async def slow_member(*args, **kw):
+        await asyncio.sleep(3600)
+    monkeypatch.setattr(mcp, '_member', slow_member)
     await asyncio.wait_for(mcp._submit_prior(mcp.PriorReviewIn(call_id='c1', usefulness='useful'), 't'), 1)
 
 

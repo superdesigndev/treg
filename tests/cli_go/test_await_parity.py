@@ -289,9 +289,28 @@ def test_a_routed_pending_answer_is_followed_to_its_end(fake, tmp_path, go_bin):
     assert py.code == 1 and "does not contain the async task id" in py.err
 
 
+def test_a_settled_submission_is_shown_as_charged(fake, tmp_path, go_bin):
+    """The provider started no job: both CLIs print its answer, and its cost as a charge."""
+    descriptor = json.dumps(json.loads(ASYNC) | {"answered_on_submission": {"path": "state", "in": ["skipped"]}})
+    body = b'{"id":"t1","state":"skipped"}'
+    fake.route("/call/x.submit", Canned(200, {"X-Treg-Async": descriptor, "X-Treg-Call-Id": "c1",
+                                              "X-Treg-Cost-Micro": "26000"}, body))
+    fake.route("/tasks/c1", _task("succeeded", task_id=None, task_shown=None, resume=None, status="skipped",
+                                  status_shown="skipped", response={"source": "submission", "http_status": None,
+                                  "content_type": None, "body": body.decode(), "call_id": "c1", "cost_micro": None}))
+    go = _go_alone(fake, tmp_path, go_bin, ["call", "x.submit", "--await"])
+    home = tmp_path / "py"
+    write_config(home, base_url=fake.url, token="tok-1", active_org="acme", email="a@b.c", identity=False)
+    py = run(PYTHON_CLI + ["call", "x.submit", "--await"], home=home)
+    for ran in (go, py):
+        assert ran.code == 0 and ran.out.strip() == body, ran
+        assert ran.err.splitlines() == ["async task charged: $0.026"]
+
+
 def test_the_registry_overloaded_is_retried_then_recoverable(fake, tmp_path, go_bin):
     fake.route("/call/x.submit", Canned(200, {"X-Treg-Async": ASYNC, "X-Treg-Call-Id": "c1",
-                                              "X-Treg-Cost-Micro": "250000"}, b'{"id":"t1"}'))
+                                              "X-Treg-Cost-Micro": "250000",
+                                              "X-Treg-Reserved-Micro": "250000"}, b'{"id":"t1"}'))
     busy = Canned(503, {}, b'{"treg_saturated":true}')
     fake.route("/tasks/c1", _task("pending"), busy, busy, busy, busy, busy)
     go = _go_alone(fake, tmp_path, go_bin, ["call", "x.submit", "--await"])

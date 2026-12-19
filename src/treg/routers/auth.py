@@ -34,7 +34,7 @@ from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
 )
 from .signup_cookies import (
-    REFERRAL_COOKIE, _client_country, _remember_partner_code, _take_affiliate_click, _take_partner_code,
+    REFERRAL_COOKIE, _client_country, _forget_promo, _take_promo, _remember_partner_code, _take_affiliate_click, _take_partner_code,
 )
 
 app = APIRouter()
@@ -60,6 +60,7 @@ class EmailVerifyIn(BaseModel):
 
 
 _EMAIL_HTTP_ERRORS = {
+    "invalid_email": (400, "Use a plain email address, like name@example.com."),
     "demo_address": (400, "that's a demo address — pick a real email"),
     "machine_identity": (403, "this address cannot be used to sign in"),
     # Same words as machine_identity on purpose: the caller learns neither that a list exists nor
@@ -510,6 +511,67 @@ async def auth_cli_poll(response: Response, login_id: str = "") -> dict:
         return await auth_use_cases.poll_cli_login(login_id)
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
+
+
+class GitHubDeviceStartIn(BaseModel):
+    source: str | None = None  # the tool that started the sign-in (`last30days`), for attribution
+
+
+class GitHubDevicePollIn(BaseModel):
+    login_id: str
+
+
+_DEVICE_HTTP_ERRORS = {
+    "github_not_configured": (503, "GitHub login not configured"),
+    "rate_limited": (429, "too many sign-ins from this address — try again later"),
+    "callback_failed": (502, "GitHub did not answer — try again"),
+    "device_expired": (400, "this login has expired — run `treg login --github` again"),
+    "device_denied": (403, "the sign-in was cancelled on GitHub"),
+    "github_no_verified_email": (400, "no verified email on your GitHub account"),
+    "machine_identity": (403, "this address cannot be used to sign in"),
+    "blocked_domain": (403, "this address cannot be used to sign in"),
+    "suspended": (403, "this account has been suspended"),
+}
+
+
+def _device_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, auth_use_cases.CliPairingError):
+        return _cli_http_error(exc)
+    status_code, detail = _DEVICE_HTTP_ERRORS.get(exc.kind, (502, "sign-in failed — try again"))
+    return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/auth/github/device/start")
+async def auth_github_device_start(request: Request, response: Response,
+                                   body: GitHubDeviceStartIn | None = None) -> dict:
+    """`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with
+    no treg web page. Returns the code the person types at github.com/login/device and an opaque
+    login_id to poll with; the GitHub device code never leaves the server."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await auth_use_cases.start_github_device_login(
+            lambda: request.app.state.http, _client_ip(request), (body.source if body else "") or "")
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+
+
+@app.post("/auth/github/device/poll")
+async def auth_github_device_poll(request: Request, response: Response, body: GitHubDevicePollIn) -> dict:
+    """Pending until the person approves on GitHub, then the identity token and a session cookie,
+    exactly once. The cookie is what lets the CLI fetch an existing team's key, as after
+    /auth/email/verify; a bootstrap token alone cannot."""
+    response.headers["Cache-Control"] = "no-store"
+    if not _LOGIN_ID_RE.fullmatch(body.login_id or ""):
+        raise _device_http_error(auth_use_cases.SocialLoginError("device_expired"))
+    try:
+        result = await auth_use_cases.poll_github_device_login(lambda: request.app.state.http, body.login_id)
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+    session_cookie = result.pop("session_cookie", "")
+    if session_cookie:
+        response.set_cookie(sess.COOKIE, session_cookie, httponly=True, samesite="lax",
+                            secure=_is_https(request), max_age=sess.TTL_SECONDS)
+    return result
 
 
 # `treg login` mints the login_id with token_urlsafe(18) (24 chars); anything outside this shape is
@@ -1090,7 +1152,6 @@ def _vendor_console_consent_page(*, user_email: str, teams: list, new_team: str,
 
 
 _wrong_resource = auth_use_cases._wrong_resource
-_effective_mcp_resource = auth_use_cases._effective_mcp_resource
 _same_mcp_resource = auth_use_cases._same_mcp_resource
 
 
@@ -1224,6 +1285,7 @@ async def oauth_authorize_approve(
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
             affiliate_cookie=_take_affiliate_click(request),
             ref_code=_take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
     except auth_use_cases.OAuthServerError as exc:
         return _oauth_server_failure(exc, redirect_uri, state)
@@ -1234,7 +1296,9 @@ async def oauth_authorize_approve(
     if state:
         q["state"] = state
     sep = "&" if "?" in redirect_uri else "?"
-    return RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    resp = RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    _forget_promo(resp)
+    return resp
 
 
 _refresh_grant = auth_use_cases._refresh_grant
@@ -1269,7 +1333,7 @@ def _basic_client_credentials(authorization: str) -> tuple[str, str] | None:
 async def oauth_token(
     grant_type: str = Form(default=""), code: str = Form(default=""),
     redirect_uri: str = Form(default=""), client_id: str = Form(default=""),
-    code_verifier: str = Form(default=""), resource: str = Form(default=""),
+    code_verifier: str = Form(default=""), resource: str = Form(default=""), scope: str = Form(default=""),
     refresh_token: str = Form(default=""), client_secret: str = Form(default=""),
     authorization: str = Header(default=""),
 ):
@@ -1292,6 +1356,7 @@ async def oauth_token(
             client_id=client_id,
             code_verifier=code_verifier,
             resource=resource,
+            scope=scope,
             refresh_token=refresh_token,
             client_secret=client_secret,
         )
@@ -1303,6 +1368,8 @@ async def oauth_token(
     return JSONResponse(token, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
 
+@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
+@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp/", include_in_schema=False)
@@ -1315,16 +1382,6 @@ async def oauth_protected_resource():
     served directly because some clients do not follow a redirect during discovery.
     """
     return JSONResponse(mcp_oauth.protected_resource_metadata(),
-                        headers={"Cache-Control": "public, max-age=3600"})
-
-
-@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
-@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
-async def oauth_protected_resource_v2():
-    """Protected-resource metadata for the catalog-only connector."""
-    if not get_settings().claude_connector_enabled:
-        raise HTTPException(status_code=404, detail="Claude catalog connector is not enabled")
-    return JSONResponse(mcp_oauth.protected_resource_metadata("v2"),
                         headers={"Cache-Control": "public, max-age=3600"})
 
 

@@ -41,7 +41,7 @@ from treg.models import Org
 EP = "tikhub.tiktok.video.comments"          # GET /api/v1/tiktok/web/fetch_post_comment, aweme_id required
 EP_PATH = "/api/v1/tiktok/web/fetch_post_comment"
 EP_MICRO = 1_000                             # $0.001/call, cost.type per_success
-EP_CALL = "scrapecreators.x.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
+EP_CALL = "scrapecreators.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
 EP_CALL_MICRO = 1_880
 EP_DFS = "dataforseo.web.page.audit"         # POST; priced per crawled PAGE, and dataforseo reports
 EP_DFS_MICRO = 150   # $0.00015/page × the ONE task in the test body (array length drives the estimate)
@@ -422,20 +422,15 @@ async def test_tier1_registered_tool_wins(clients: AsyncClient):
     assert (await _telemetry(clients))["tool_name"] == "our-tikhub"
 
 
-async def test_catalog_only_route_cannot_be_shadowed_by_same_named_team_tool(clients: AsyncClient):
-    """The directory route resolves the curated id directly; legacy `/call` still gives an exact
-    same-named team tool precedence, preserving both contracts at once."""
+async def test_team_tools_keep_precedence_and_the_catalog_only_route_is_absent(clients: AsyncClient):
     sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
     await clients.post("/tools", json={"name": EP, "base_url": "http://upstream", "secret_id": sid})
     await clients.post("/secrets", json={"name": "tikhub", "value": "CATALOG"})
 
-    legacy = await clients.get(f"/call/{EP}?aweme_id=7")
-    directory = await clients.get(f"/catalog/call/{EP}?aweme_id=7")
-
-    assert legacy.status_code == 200 and legacy.json()["auth"] == "Bearer OWN"
-    assert directory.status_code == 200
-    assert directory.json()["auth"] == "Bearer CATALOG"
-    assert directory.json()["raw_path"] == EP_PATH
+    response = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert response.status_code == 200 and response.json()["auth"] == "Bearer OWN"
+    assert (await clients.get(f"/catalog/call/{EP}?aweme_id=7")).status_code == 404
+    assert (await clients.post(f"/catalog/call/{EP}")).status_code == 404
 
 
 async def test_tier3_no_credential_is_an_actionable_404(clients: AsyncClient):
@@ -464,7 +459,7 @@ async def test_method_mismatch_is_a_400_hint(clients: AsyncClient):
 async def test_a_json_body_to_a_form_endpoint_is_a_400_hint(clients: AsyncClient):
     """JustOneAPI's WeChat search answers JSON with an opaque 415; the caller hears the fix instead."""
     await clients.post("/secrets", json={"name": "justoneapi", "value": "K"})
-    r = await clients.post("/call/justoneapi.x.weixin-search-article-v1", json={"keyword": "ai"})
+    r = await clients.post("/call/justoneapi.weixin-search-article-v1", json={"keyword": "ai"})
     assert r.status_code == 400
     assert "x-www-form-urlencoded" in r.json()["detail"]
 
@@ -546,7 +541,7 @@ async def test_deny_rules_cover_marketplace_calls(clients: AsyncClient, caplog):
 # ---- tier 4: treg's own key, billed to the org balance ------------------------------------------
 @pytest.mark.parametrize(("endpoint", "params", "target", "charge_micro"), [
     (
-        "diffbot.x.extract-article",
+        "diffbot.extract-article",
         {"url": "https://news.example/article"},
         ("api.diffbot.com", "/v3/article"),
         2_392,
@@ -632,7 +627,7 @@ async def test_you_shared_key_reaches_both_api_hosts_and_settles_returned_pages(
 async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     clients: AsyncClient, diffbot_platform_on, monkeypatch,
 ):
-    endpoint = catalog_store.load().by_id["diffbot.x.extract-article"]
+    endpoint = catalog_store.load().by_id["diffbot.extract-article"]
     monkeypatch.setitem(endpoint, "host", "credentials.example")
     called = False
 
@@ -646,12 +641,12 @@ async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     before = await _balance(clients)
 
     response = await clients.get(
-        "/call/diffbot.x.extract-article",
+        "/call/diffbot.extract-article",
         params={"url": "https://news.example/article"},
     )
 
     assert response.status_code == 502
-    assert response.json()["detail"].startswith("diffbot.x.extract-article declares")
+    assert response.json()["detail"].startswith("diffbot.extract-article declares")
     assert called is False
     assert await _balance(clients) == before
 
@@ -738,6 +733,10 @@ async def test_a_balance_refusal_is_a_treg_refused_event_not_a_vendor_402(
     d = r.json()["detail"]
     assert d["autotopup_enabled"] is False
     (e,) = await posthog_events()
+    (minute,) = await posthog_events("provider_call_minute")
+    (row,) = minute["properties"]["rows"]
+    assert (row["endpoint_id"], row["status_code"], row["calls"]) == (
+        e["properties"]["endpoint_id"], e["properties"]["status_code"], 1)
     p = e["properties"]
     assert p["status_code"] == 402
     assert p["outcome"] == "treg_refused" and p["refused_by"] == "balance"
@@ -796,6 +795,14 @@ async def test_malformed_marketplace_call_still_leaves_an_audit_row(clients: Asy
     assert r.status_code == 400
     row = await _telemetry(clients)
     assert row["status_code"] == 400 and row["endpoint_id"] == EP
+
+
+async def test_a_body_sent_to_a_strict_get_tool_is_told_the_method(clients: AsyncClient, platform_on):
+    r = await clients.post("/call/harvestapi.linkedin.profile.search", json={"search": "John Smith"})
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert detail.startswith("harvestapi.linkedin.profile.search is GET")
+    assert "query parameters" in detail and detail.endswith("add --method GET")
 
 
 @pytest.mark.parametrize(("body", "expected"), [
@@ -859,13 +866,13 @@ def test_fiber_ai_people_search_does_not_add_the_interpretation_fee():
     assert (estimate, unit) == (5 * credit, credit)
 
 
-async def test_unmetered_call_keeps_the_callers_encoding(clients: AsyncClient):
-    """Tier 2 (org's own key) still streams and must keep the relay contract: the caller's own
-    compression choice travels upstream untouched."""
+async def test_unmetered_call_keeps_the_callers_readable_encodings(clients: AsyncClient):
+    """Tier 2 (org's own key) still streams, and keeps the caller's compression choice minus the
+    codings the error scan cannot read."""
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})
     r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"accept-encoding": "gzip, br"})
     assert r.status_code == 200, r.text
-    assert r.json()["headers"]["accept-encoding"] == "gzip, br"
+    assert r.json()["headers"]["accept-encoding"] == "gzip"
 
 
 def _mk(provider: str, **kw) -> call_resolution.MarketplaceCall:
@@ -1195,6 +1202,9 @@ def test_observed_cost_only_trusts_a_real_number():
     assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": "0.007"}}') is None
     assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": 0.007}') is None
     assert call_settle._observed_cost_micro(_mk("exa"), b'{"results": []}') is None
+    # an agent run's submission shows the running total the terminal answer settles; never a separate charge
+    assert call_settle._observed_cost_micro(
+        _mk("exa", async_descriptor={"id_from": "id"}), b'{"status": "running", "costDollars": {"total": 0.012}}') is None
     # akta reports `credits_consumed` — the field that makes its per-section enrich billable at
     # actuals rather than the catalog's upper-bound estimate. $0.05/credit (fx.yaml).
     assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0.5}') == 25_000
@@ -1223,6 +1233,8 @@ _CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"ro
 # AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
 _AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
                     "unit_micro": 26_335}, b'{"data": {"data": [["+15550101000"]]}}')
+_AIARK_SEARCH = ("aiark", {"endpoint_id": "aiark.people.search", "cost_type": "per_result",
+                           "unit_micro": 5_267}, b'{"error": "unavailable"}')
 # cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
 # which settles as unreported rather than as zero.
 _CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
@@ -1235,6 +1247,8 @@ _CREDIT_HEADERS = [
     (_AIARK, {"X-Credit": "5"}, None),
     (_AIARK, {"X-Credit": "NaN"}, None),
     (_AIARK, {}, None),
+    (_AIARK_SEARCH, {}, 0),
+    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 2_634),
     (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
     (_CLORO, {"X-Credits-Charged": "?"}, None),
 ]
@@ -3325,14 +3339,14 @@ def test_icypeas_company_scrape_bills_the_company_rate():
 
 
 _ERROR_IN_2XX = [
-    ("justoneapi", "GET", "/call/justoneapi.x.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
+    ("justoneapi", "GET", "/call/justoneapi.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
      None, b'{"code":301,"data":null,"message":"COLLECT FAILED, SEND REQUEST AGAIN"}'),
     ("harvestapi", "GET", "/call/harvestapi.linkedin.user.profile?publicIdentifier=someone-example",
      None, b'{"data":null,"error":"Too many queued requests (code_22)","status":429}'),
     ("serpstat", "POST", "/call/serpstat.web.backlinks.summary",
      {"id": "1", "method": "SerpstatBacklinksProcedure.getSummaryV2", "params": {"query": "example.com"}},
      b'{"id":"1","error":{"code":-32016,"message":"Invalid domain"}}'),
-    ("brightdata", "POST", "/call/brightdata.x.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
+    ("brightdata", "POST", "/call/brightdata.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
      [{"url": "https://www.tiktok.com/@someone-example"}], b""),
 ]
 

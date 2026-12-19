@@ -49,9 +49,9 @@
     <li>The Treg tools appear in Claude. Ask for a task, for example "find the search volume for
     a keyword, and tell me the cost first".</li>
   </ol>
-  <p>In the Claude apps, install Treg from the plugin directory and connect it the same way.
-  The plugin needs no token and no configuration. Authentication uses OAuth with PKCE; do not paste
-  a Treg token or provider API key into Claude. The plugin's server is <code>{BASE}/mcp/</code>.</p>
+  <p>In Claude.ai, add <code>{BASE}/mcp/</code> as a custom connector using the
+  <a href="/connectors/claude">Claude.ai setup guide</a>. Both setups use OAuth with PKCE.
+  Leave API key and token fields blank.</p>
 
   <h2 class="sec" id="scope"><span class="n">02</span>What the plugin includes</h2>
   <p><b>The Treg skill</b> tells Claude to search the catalog by task, read an endpoint's inputs
@@ -93,9 +93,9 @@
   <a href="/terms">terms of service</a>.</p>
 
   <h2 class="sec" id="uninstall"><span class="n">05</span>Uninstall and revoke</h2>
-  <p>In Claude Code, run <code>/plugin uninstall treg@treg</code>. In the Claude apps, remove the
-  plugin from your plugin settings. To revoke the underlying authorization from Treg as well, sign in
-  to Treg and remove the Claude grant from the connected-apps area, or ask
+  <p>In Claude Code, run <code>/plugin uninstall treg@treg</code>. In Claude.ai, remove the custom
+  connector from the Connectors settings. To revoke the underlying authorization from Treg as well,
+  sign in to Treg and remove the Claude grant from the connected-apps area, or ask
   <a href="/support">Support</a> to revoke it. Uninstalling does not delete your Treg team, balance,
   provider connections, or audit history.</p>
 
