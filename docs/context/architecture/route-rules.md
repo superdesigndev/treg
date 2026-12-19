@@ -165,7 +165,7 @@ publishes with `variant` set, in the same set and version as the default rules.
 - Where the capability has a published rule of the default variant (`route_rules.default_text`),
   `GET /catalog/endpoints/<id>` adds `endpoint.route_default` (`variant`, `note`) and a hint that a
   call with no suffix runs Pro, the MCP `catalog_get` that hint, and `treg catalog get` a
-  `call_note` line under `call`.
+  `call_note` line under `call` (not while `call` is the sponsored `:free` one, which runs no check).
 - The catalog offers every route variant but `call_variant.DEFAULT_ROUTE` (today `:flash`) on a
   routed endpoint whose capability has a published rule of that variant or of the default
   (`route_rules.offered`; with neither, both run the rules without a variant):
@@ -175,8 +175,9 @@ publishes with `variant` set, in the same set and version as the default rules.
   `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default).
 - Every note and hint is written from the capability's published `pro` rules
   (`route_rules.offer_text`), since what they add is what tells the variants apart. The Flash note
-  says it is the same lookup tuned for price, without the check (or with cheaper providers first),
-  and when to use it. The Pro `note` (`call_variant.route_note`) is one line: what the
+  says it is the same lookup tuned for price, without the check (or with cheaper providers first;
+  where a published `flash` rule runs a check of its own, checked only on some inputs), and when to
+  use it. The Pro `note` (`call_variant.route_note`) is one line: what the
   capability's users ask for (`_PRO_GETS`: "a verified work email (only addresses the check calls
   valid)", "the person's own number") for the input types its pro rules cover whole ("on the inputs
   its rules cover" when a rule is narrower), and when to use it. "Verified" only when every pro rule

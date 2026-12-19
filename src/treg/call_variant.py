@@ -99,11 +99,14 @@ def _pro_parts(capability: str, verifies: list, hops: list, inputs: list) -> tup
     return note, f"{how}{others}{price}"
 
 
-def _flash_note(capability: str, verifies: list, hops: list, inputs: list) -> str:
-    """Flash beside Pro on `capability`, said from what Pro's rules add (`verifies`, `inputs`)."""
+def _flash_note(capability: str, verifies: list, hops: list, inputs: list, checks: bool = False) -> str:
+    """Flash beside Pro on `capability`, said from what Pro's rules add (`verifies`, `inputs`).
+    `checks`: a published `flash` rule runs a check of its own, so "no check" would be untrue."""
     (checked_gets, plain_gets), _ = _PRO_GETS.get(capability, _PRO_GENERAL)
     full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
-    if any(verifies):
+    if checks:
+        what = f"with the {_ANSWER.get(capability, 'answer')} checked only on some inputs"
+    elif any(verifies):
         what = f"with no {_ANSWER.get(capability, 'answer')} check"
     else:
         what = "with cheaper providers asked first"
@@ -117,7 +120,7 @@ def _tail(variant: str) -> str:
 
 
 def route_note(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
-               hops: list | tuple = (), inputs: list | tuple = ()) -> str:
+               hops: list | tuple = (), inputs: list | tuple = (), flash_checks: bool = False) -> str:
     """The one line a catalog entry gives a route variant on `capability`: beside `call_<variant>`
     for an offered one, as `call_note` for the default. For Pro: what it gets, for the inputs its
     rules cover (`inputs`, each Pro rule's `input_type`, None where a rule covers no whole type), and
@@ -125,7 +128,7 @@ def route_note(variant: str, capability: str | None = None, *, verifies: list | 
     For Flash: the same lookup for less, said from what those Pro rules add. The facts are always the
     Pro rules'. The details are `route_details`."""
     parts = (capability or "", list(verifies), list(hops), list(inputs))
-    return _pro_parts(*parts)[0] if variant == "pro" else _flash_note(*parts)
+    return _pro_parts(*parts)[0] if variant == "pro" else _flash_note(*parts, checks=flash_checks)
 
 
 def route_details(variant: str, capability: str | None = None, *, verifies: list | tuple = (),

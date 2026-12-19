@@ -351,7 +351,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "access": None if routed_id else f"{access}; calls with :free are not charged"
         if access and (offer or {}).get("call_template") else access,
         "call": template.replace(" --method POST", "", 1) if routed_id else template,
-        **(route_calls_view(e) if routed_id else {}),
+        **(route_calls_view(e, sponsored=calls_sponsored(body)) if routed_id else {}),
         "requires": requires(body.get("routing")),
         **options_view(body.get("routing")),
         **answer_view(body.get("routing")),
@@ -392,11 +392,12 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     return view, help_lines
 
 
-def route_calls_view(e: dict) -> dict:
-    """What the default call runs (`call_note`), and each route variant the catalog offers beside it, as `call_<variant>` written
+def route_calls_view(e: dict, *, sponsored: bool = False) -> dict:
+    """What the default call runs (`call_note`; not where `call` is the `:free` one, which runs the
+    base rules unchecked), and each route variant the catalog offers beside it, as `call_<variant>` written
     verbatim like `call`, with the server's one-line note as `call_<variant>_note`: the server knows
     which variant is its default, a CLI of another version does not."""
-    out = {"call_note": (e.get("route_default") or {}).get("note")}   # what `call` runs, where it says
+    out = {"call_note": None if sponsored else (e.get("route_default") or {}).get("note")}
     for variant, offer in (e.get("route_variants") or {}).items():
         if variant in ROUTE_VIEW_VARIANTS and (template := (offer or {}).get("call_template")):
             out[f"call_{variant}"] = template.replace(" --method POST", "", 1)

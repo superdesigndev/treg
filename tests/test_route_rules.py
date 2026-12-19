@@ -1240,6 +1240,21 @@ async def test_a_flash_rule_without_a_pro_rule_offers_flash_and_no_default_note(
     assert "call_note" not in text and "call_flash:" in text, text
 
 
+async def test_a_flash_rule_with_a_check_is_not_offered_as_unchecked(published):
+    await published(envelope(version=2, rules=[
+        _rule(id="p", order=["tomba"], variant="pro", verify="strict"),
+        _rule(id="f", order=["leadmagic"], variant="flash", verify="strict")]))
+    note = reader_app.offer_text("people.email.find", "flash")[0]
+    assert "no email check" not in note and "the email checked only on some inputs" in note, note
+
+
+def test_the_default_s_note_is_not_said_of_a_free_call():
+    from treg.routers.views import catalog as catalog_views
+    entry = {"route_default": {"variant": "pro", "note": "Treg Router Pro: checked."}}
+    assert catalog_views.route_calls_view(entry)["call_note"] == "Treg Router Pro: checked."
+    assert catalog_views.route_calls_view(entry, sponsored=True)["call_note"] is None
+
+
 async def test_a_rule_set_turned_off_offers_no_pro(clients, enrichment_on, published):
     await published(envelope(version=2, enabled=False, rules=[_rule(id="q", order=["tomba"], variant="pro")]))
     entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()

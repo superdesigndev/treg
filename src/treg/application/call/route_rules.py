@@ -213,7 +213,8 @@ def offer_text(capability: str, variant: str) -> tuple[str, str]:
     rules = variant_rules(capability, "pro")
     facts = {"verifies": [r.verify for r in rules], "hops": [r.max_hops for r in rules],
              "inputs": _covered_inputs(rules)}
-    return (call_variant.route_note(variant, capability, **facts),
+    flash_checks = any(r.verify for r in variant_rules(capability, "flash"))
+    return (call_variant.route_note(variant, capability, **facts, flash_checks=flash_checks),
             call_variant.route_details(variant, capability, **facts))
 
 
