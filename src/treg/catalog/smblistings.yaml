@@ -17,7 +17,7 @@ defaults:
   provenance:
     source: docs
     source_url: https://smblistings.ai/docs#credits
-    checked: '2026-11-22'
+    checked: '2026-12-19'
     confidence: documented
   # The exact charge of every answer, in $0.02 partner credits; 0 when nothing came back.
   settle: {reported: {path: response.credits_charged, unit: usd, scale: 0.02}}
@@ -34,13 +34,13 @@ endpoints:
     summary: Every US business for sale in one search, from 200+ public marketplaces and broker sites, deduped, with asking price, revenue, cash flow and price history.
     input:
       queryParams:
-        q: {type: string, required: false, note: "Words to match in the listing title.", example: "laundromat"}
-        industry: {type: string, required: false, note: "An industry key from the OpenAPI spec, e.g. saas, restaurants_food, home_services."}
-        businessType: {type: string, required: false, note: "A specific business type key from the OpenAPI spec, e.g. hvac, plumbing, car_wash, dental."}
+        q: {type: string, required: false, note: "Words to match in the listing title; every word must appear, in any order.", example: "laundromat"}
+        industry: {type: string, required: false, note: "An industry key from the OpenAPI spec, e.g. home_services; several as a comma list match any."}
+        businessType: {type: string, required: false, note: "A business type key from the OpenAPI spec, e.g. hvac; several as a comma list match any."}
         source: {type: string, required: false, note: "Only listings from this source key, as listed by GET /sources."}
         broker: {type: string, required: false, note: "Words in the brokerage firm's name, case-insensitive."}
-        country: {type: string, required: false, note: "Two-letter ISO 3166-1 code.", example: "US"}
-        state: {type: string, required: false, note: "US state or Canadian province code; implies the country.", example: "TX"}
+        country: {type: string, required: false, note: "Two-letter ISO 3166-1 code, or all. Default: the US plus listings with no country.", example: "US"}
+        state: {type: string, required: false, note: "US state or Canadian province code; several as a comma list match any.", example: "TX"}
         city: {type: string, required: false, note: "Exact city name, case-insensitive.", example: "Austin"}
         currency: {type: string, required: false, note: "ISO 4217 code; money filters use USD unless this names another. Figures are never converted.", example: "USD"}
         minPrice: {type: number, required: false, note: "Minimum asking price."}
@@ -48,14 +48,30 @@ endpoints:
         minCashFlow: {type: number, required: false, note: "Minimum annual cash flow."}
         maxCashFlow: {type: number, required: false, note: "Maximum annual cash flow."}
         minRevenue: {type: number, required: false, note: "Minimum annual revenue."}
-        maxRevenue: {type: number, required: false, note: "Maximum annual revenue."}
+        maxRevenue: {type: number, required: false, note: "Maximum annual revenue; 0 finds pre-revenue listings."}
         minMultiple: {type: number, required: false, min: 0, note: "Minimum asking price over annual cash flow."}
         maxMultiple: {type: number, required: false, min: 0, note: "Maximum asking price over annual cash flow, e.g. 4."}
         priceCutWithinDays: {type: integer, required: false, min: 1, max: 365, note: "Only listings whose asking price dropped in the last N days."}
         minDaysOnMarket: {type: integer, required: false, min: 0, max: 3650}
-        sort: {type: string, required: false, default: newest, enum: [newest, price_asc, price_desc, cash_flow_desc, multiple_asc, legitimacy]}
+        minValue: {type: integer, required: false, min: 0, max: 100, note: "Minimum value score: 50 is the median multiple of comparable listings, higher is cheaper for what it earns."}
+        minQuality: {type: integer, required: false, min: 0, max: 100, note: "Minimum quality score: 50 is average, higher is a sturdier business."}
         minLegitimacy: {type: integer, required: false, min: 0, max: 100, note: "Only listings whose legitimacy score is at least this, e.g. 50. A higher score means more evidence of a real business still for sale."}
-        includeJunk: {type: boolean, required: false, default: false, note: "Include listings flagged as junk (placeholders, very old unchanged posts)."}
+        sellerFinancing: {type: boolean, required: false, note: "true keeps listings where a source says seller financing is offered."}
+        exclusive: {type: boolean, required: false, note: "true keeps businesses found only on broker sites and smaller sources, not the largest marketplaces."}
+        ownerRole: {type: string, required: false, enum: [absentee, semi_absentee, owner_operator], note: "Only listings whose page says how involved the owner is."}
+        minEmployees: {type: integer, required: false, min: 0, note: "At least this many stated employees."}
+        maxEmployees: {type: integer, required: false, min: 0, note: "At most this many stated employees."}
+        financialsBasis: {type: string, required: false, enum: [tax_return, p_and_l, broker_estimate], note: "Only listings whose page says what the financials rest on."}
+        inventoryIncluded: {type: boolean, required: false, note: "true: asking price includes inventory; false: inventory is extra."}
+        ffeIncluded: {type: boolean, required: false, note: "true: asking price includes furniture, fixtures and equipment; false: extra."}
+        listedVia: {type: string, required: false, enum: [broker, owner, mls], note: "How the business is being sold."}
+        excludeIndustry: {type: string, required: false, note: "Leave out these industry keys (comma list)."}
+        excludeBusinessType: {type: string, required: false, note: "Leave out these business type keys (comma list)."}
+        excludeState: {type: string, required: false, note: "Leave out these state or province codes (comma list)."}
+        excludeLicensed: {type: boolean, required: false, note: "true leaves out trades that need a state contractor or trade license."}
+        excludeQ: {type: string, required: false, note: "Leave out listings whose title matches any of these words or phrases (comma list)."}
+        sort: {type: string, required: false, enum: [relevance, newest, price_asc, price_desc, cash_flow_desc, multiple_asc, legitimacy, value, quality], note: "Default relevance with q, newest without."}
+        includePending: {type: boolean, required: false, default: false, note: "Include businesses under contract or with a sale pending."}
         includeDuplicates: {type: boolean, required: false, default: false, note: "Include same-source copies of a listing (each with duplicateOf)."}
         limit: {type: integer, required: false, default: 25, min: 1, max: 100}
         offset: {type: integer, required: false, default: 0, min: 0}
@@ -79,9 +95,12 @@ endpoints:
     input:
       queryParams:
         since: {type: string, required: true, note: "ISO 8601 timestamp.", example: "2026-11-20T00:00:00Z"}
+        industry: {type: string, required: false, note: "An industry key from the OpenAPI spec; several as a comma list match any."}
+        businessType: {type: string, required: false, note: "A business type key from the OpenAPI spec; several as a comma list match any."}
+        country: {type: string, required: false, note: "Two-letter ISO 3166-1 code, or all. Default: the US plus listings with no country."}
+        state: {type: string, required: false, note: "US state or Canadian province code; several as a comma list match any."}
         limit: {type: integer, required: false, default: 100, min: 1, max: 100, note: "Most listings to return, newest first; this is the price dial."}
         minLegitimacy: {type: integer, required: false, min: 0, max: 100, note: "Only listings whose legitimacy score is at least this, e.g. 50. A higher score means more evidence of a real business still for sale."}
-        includeJunk: {type: boolean, required: false, default: false, note: "Include listings flagged as junk (placeholders, very old unchanged posts)."}
         includeDuplicates: {type: boolean, required: false, default: false, note: "Include same-source copies of a listing (each with duplicateOf)."}
     test_request: {queryParams: {since: "2026-11-20T00:00:00Z", limit: 2}}
     reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 100}}
