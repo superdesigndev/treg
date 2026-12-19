@@ -31,14 +31,14 @@ endpoints:
     method: GET
     path: /listings/search
     name: Search businesses for sale - price, revenue, cash flow
-    summary: One search across BizBuySell, Flippa and other public marketplaces and broker sites, deduped, with asking price, revenue, cash flow and price history.
+    summary: Every US business for sale in one search, from 200+ public marketplaces and broker sites, deduped, with asking price, revenue, cash flow and price history.
     input:
       queryParams:
         q: {type: string, required: false, note: "Words to match in the listing title.", example: "laundromat"}
         industry: {type: string, required: false, note: "An industry key from the OpenAPI spec, e.g. saas, restaurants_food, home_services."}
         businessType: {type: string, required: false, note: "A specific business type key from the OpenAPI spec, e.g. hvac, plumbing, car_wash, dental."}
-        source: {type: string, required: false, note: "Only listings from this source, e.g. bizbuysell."}
-        broker: {type: string, required: false, note: "Words in the brokerage firm's name, case-insensitive.", example: "Sunbelt"}
+        source: {type: string, required: false, note: "Only listings from this source key, as listed by GET /sources."}
+        broker: {type: string, required: false, note: "Words in the brokerage firm's name, case-insensitive."}
         country: {type: string, required: false, note: "Two-letter ISO 3166-1 code.", example: "US"}
         state: {type: string, required: false, note: "US state or Canadian province code; implies the country.", example: "TX"}
         city: {type: string, required: false, note: "Exact city name, case-insensitive.", example: "Austin"}
