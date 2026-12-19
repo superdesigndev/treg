@@ -43,11 +43,12 @@ endpoints:
       settle: usage
       usage: {path: credits_used, unit: credit}
       fallback: {value: 1, note: "One credit is the maximum for a single email find, including a LinkedIn lookup."}
+      bills_miss: true
       source: observed
       source_url: https://docs.enrow.io/api-reference/email-finder/get-single-result
       checked: '2026-10-28'
       confidence: verified
-      note: "The terminal credits_used settles found and missed searches. A name-and-domain hit used one credit and a miss zero; a nonexistent LinkedIn profile also used zero on this account, although the docs allow a 0.25-credit LinkedIn miss."
+      note: "The terminal credits_used settles found and missed searches. A hit uses one credit. A miss, from a LinkedIn profile or from a name and company, used 0.125 credit."
     docs_url: https://docs.enrow.io/api-reference/email-finder/find-single
     verified: '2026-10-28'
     example_response: examples/enrow.people.email.find.submit.json
