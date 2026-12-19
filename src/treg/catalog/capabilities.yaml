@@ -58,6 +58,7 @@ platforms:
   apple-music: {label: "Apple Music", category: "Social", summary: "Public artists, albums, tracks and search from Apple Music."}
   soundcloud: {label: "SoundCloud", category: "Social", summary: "Artists, tracks and uploads from SoundCloud."}
   linkinbio: {label: "Link-in-bio pages (Linktree, Komi, Link.me, Pillar…)", category: "Social", summary: "The links a creator lists on their link-in-bio page, across Linktree-style services."}
+  multigroupposter: {label: "MultiGroupPoster", category: "Social", summary: "Post to the Facebook groups you belong to from your own Chrome and Facebook account, now or on a schedule, and see how each group did."}
   postiz: {label: "Postiz", category: "Social", summary: "Schedule and publish posts to your own social channels from one Postiz workspace, and read their analytics."}
 
   # --- Developer: code hosting & developer platforms -------------------------------------------
