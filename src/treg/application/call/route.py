@@ -672,7 +672,8 @@ class ChildOutcome:
 
     `kind` is `declared_miss`, `not_found`, `rejected` (a 4xx the caller caused), `error`,
     `adapter_error` (the adapter threw on the body), `miss` or `hit`. A `miss` names its reasons
-    in `why`; a `hit` carries the parsed body, the contract's core output and its row count."""
+    in `why`; a `hit` carries the parsed body, the contract's core output and its row count.
+    `answered` is False on a `miss` whose body shows the search never ran."""
 
     kind: str
     why: tuple[str, ...] = ()
@@ -680,6 +681,7 @@ class ChildOutcome:
     doc: object = None
     core: dict = field(default_factory=dict)
     rows: int = 0
+    answered: bool = True
 
 
 def _tenant_answer(contract, adapter, identity: dict | None, core: dict) -> bool:
@@ -771,7 +773,10 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
             ("question_miss", off_question), ("tenant_page", tenant)) if on)
         return ChildOutcome(
             "miss", why=why, doc=doc, core=core if off_question else {},
-            detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "")
+            detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "",
+            # `provider_error` is not in this list: SerpApi and Hunter use an error rule's shape for
+            # an honest empty answer too.
+            answered=not upstream_failed and (doc is not None or status == 204))
     return ChildOutcome("hit", doc=doc, core=core, rows=_rows(contract, core))
 
 
@@ -880,6 +885,7 @@ class Attempt:
     detail: str = ""
     ignored: tuple[str, ...] = ()  # filters the caller sent that this provider's adapter has no place for
     verification: dict | None = None  # the check that rejected this hit (`X-Treg-Route-Verify: strict`)
+    answered: bool = True  # False on a `miss` that is a failure inside a 2xx (`ChildOutcome.answered`)
 
     def view(self) -> dict:
         return {"endpoint_id": self.endpoint_id, "provider": self.provider, "outcome": self.outcome,
@@ -2521,13 +2527,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             continue
         if outcome.kind == "miss":
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
-                                 outcome.detail, ignored=ignored))
+                                 outcome.detail, ignored=ignored, answered=outcome.answered))
             if options.waterfall:
                 if wall_seen:
                     weak_hits += 1
                     if weak_hits > MAX_WEAK_FALLBACKS:
                         break
                 continue
+            if resume and not outcome.answered:
+                break   # a page nobody fetched is not the last page: no winner, so `route_failed`
             if doc is None:
                 answered_by.pop(id(cand), None)   # not JSON: the caller gets the router's `{}`
             winner = (cand, doc if doc is not None else {}, {}, raw)
@@ -2720,8 +2728,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # One provider's failure does not turn the others' honest "nobody" into treg's 502: when at
         # least one provider answered a miss, the call is a miss, marked `incomplete` when a
         # provider on the way failed (its attempt says which), so a caller can ask again later.
-        # Only a call where no provider answered at all is `route_failed`.
-        outcome = "miss" if any(t.outcome == "miss" for t in tried) else "error"
+        # Only a call where no provider answered at all is `route_failed`; a failure inside a 2xx is
+        # no answer, though its attempt reads `miss`.
+        outcome = "miss" if any(t.outcome == "miss" and t.answered for t in tried) else "error"
         incomplete = outcome == "miss" and any(t.outcome == "error" for t in tried)
         if incomplete:
             spent = _refund_errors(errored, pending, spent)
