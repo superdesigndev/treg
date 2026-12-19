@@ -3254,6 +3254,34 @@ FIRECRAWL = OAuthProvider(
     probe_path="/v2/team/credit-usage",
 )
 
+GAINFLOW = OAuthProvider(
+    service="gainflow",
+    display_name="Gainflow",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="gf_live_…",
+    setup_url="https://app.gainflow.ai/api-keys",
+    setup_action_label="Get your Gainflow API key",
+    setup_steps=(
+        "Sign in to Gainflow and open API keys.",
+        "Create or copy an API key.",
+    ),
+    setup_note=(
+        "Gainflow meters calls in credits and every answer reports meta.credits_used: a page "
+        "costs one credit (two for more complex pages), Search two, Map one and a brand "
+        "lookup five, KYB included. Connecting checks the free balance endpoint."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Get a company's logos, colors, fonts and KYB data (MCC, NAICS, legal entity) from "
+            "its domain, and read web pages as clean Markdown, search the web and map sites.",
+    base_url="https://api.gainflow.ai",
+    docs_url="https://docs.gainflow.ai",
+    probe_path="/v1/account/balance",  # free; an invalid key gets a 401 here
+)
+
 CRAWL4AI = OAuthProvider(
     service="crawl4ai",
     display_name="Crawl4AI",
@@ -4949,7 +4977,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, GAINFLOW, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
