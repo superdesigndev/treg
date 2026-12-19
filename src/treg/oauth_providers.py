@@ -2330,6 +2330,35 @@ GETXAPI = OAuthProvider(
     probe_path="/account/me",
 )
 
+XDATAAPI = OAuthProvider(
+    service="xdataapi",
+    display_name="xdataapi.io",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your xdataapi.io API key (xd_live_...)",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://xdataapi.io/dashboard/keys",
+    setup_action_label="Get your xdataapi.io API key",
+    setup_steps=(
+        "Sign up at xdataapi.io (Google, an emailed code or a password); a new account gets 1,000 free credits once.",
+        "Open Dashboard, then API keys, create a key and copy it. It is shown once.",
+    ),
+    setup_note="Billed per item returned (post, profile, follower); empty results, 404s and other errors are free. The account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Read public X (Twitter) data: profiles, posts, threads, replies, quotes, reposters, "
+        "followers and search with x.com operators, with batch lookups of up to 100 ids."
+    ),
+    base_url="https://api.xdataapi.io",
+    docs_url="https://xdataapi.io/docs",
+    # Free: 200 with the key's name, balance and rate limit for a good key; 401 for a bad one.
+    probe_path="/v1/me",
+)
+
 BRIGHTDATA = OAuthProvider(
     service="brightdata",
     display_name="Bright Data",
@@ -4942,7 +4971,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, GETXAPI, XDATAAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
