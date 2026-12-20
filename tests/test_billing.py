@@ -2861,3 +2861,56 @@ async def test_card_sync_worker_reports_each_team_and_fails_on_an_error(c: Async
              if line.startswith("{")]
     assert lines == [{"action": "none", "applied": False, "org_id": org_id},
                      {"action": "error", "error": "APIConnectionError", "org_id": org_id + 1}]
+
+
+async def test_a_top_up_receipt_is_sent_holding_no_db_connection(c: AsyncClient, monkeypatch,
+                                                                 connections_held_here):
+    org_id, _ = await _org(c)
+    seen: list[int] = []
+
+    async def receipt(*args, **kwargs):
+        seen.append(connections_held_here())
+
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    monkeypatch.setattr(billing.email_mod, "send_topup_receipt", receipt)
+    assert (await _deliver(c, _pi_event(org_id, pi="pi_receipt_pool"))).status_code == 200
+    assert seen == [0]
+
+
+async def test_the_billing_portal_calls_stripe_holding_no_db_connection(c: AsyncClient, monkeypatch,
+                                                                        connections_held_here):
+    org_id, owner = await _org(c)
+    await _set_org(org_id, stripe_customer_id="cus_portal_pool")
+    seen: list[int] = []
+
+    async def fake_sdk(fn, /, **kw):
+        seen.append(connections_held_here())
+        return {"url": "https://billing.stripe.com/p/session/test_pool"}
+
+    monkeypatch.setattr(billing, "_sdk", fake_sdk)
+    assert (await c.post("/billing/portal", headers=_h(owner))).status_code == 200
+    assert seen == [0]
+
+
+async def test_auto_top_up_setup_calls_stripe_holding_no_db_connection(c: AsyncClient, monkeypatch,
+                                                                       connections_held_here):
+    org_id, owner = await _org(c)
+    await _set_org(org_id, stripe_customer_id="cus_setup_pool")
+    seen: list[int] = []
+
+    async def fake_sdk(fn, /, **kw):
+        seen.append(connections_held_here())
+        return {"id": "cs_setup_pool", "url": "https://checkout.stripe.com/c/pay/cs_setup_pool"}
+
+    monkeypatch.setattr(billing, "_sdk", fake_sdk)
+    r = await c.post("/billing/autotopup",
+                     json={"enabled": True, "consent": True, "threshold_usd": 5, "amount_usd": 25},
+                     headers=_h(owner))
+    assert r.status_code == 200, r.text
+    assert r.json()["setup_url"].endswith("cs_setup_pool")
+    assert seen == [0]
+
+
+def test_stripe_requests_have_an_explicit_timeout():
+    client = stripe.default_http_client
+    assert client is not None and client._timeout == billing.stripe_adapter.TIMEOUT_S

@@ -1486,7 +1486,14 @@ told to retry.
 The Stripe SDK is synchronous, so `infra/stripe.py` runs every call on a worker thread, and converts
 results to plain dicts (`StripeObject.to_dict()`): SDK objects no longer subclass dict, and test fakes
 return dicts through the same funnel, so a consumer written against the object API passes tests and
-breaks prod or vice versa. Keep every consumer dict-style.
+breaks prod or vice versa. Keep every consumer dict-style. Every request has an explicit timeout
+(`TIMEOUT_S`), set on the SDK's default client and on the preview-version client alike, so a
+slow Stripe ends a call at that bound instead of at the SDK's default.
+
+A billing function that reads before a Stripe or email request commits first, so the request
+waits with no database connection open: `get_or_create_customer`, `create_topup_checkout`,
+`create_setup_checkout`, `create_portal_session`, and `_credit` before its receipt. The commit is `commit`, not `rollback`, where the rows read are used afterwards.
+`tests/test_billing.py` samples the connections held at each of these requests.
 
 **Idempotency on `topup` is enforced by the database.** `stripe_payment_intent` is UNIQUE, and `topup`
 flushes its INSERT inside a SAVEPOINT before the balance moves: the loser of a race rolls back only

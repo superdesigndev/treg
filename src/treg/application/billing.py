@@ -724,6 +724,7 @@ async def create_setup_checkout(db: AsyncSession, org: Org, *, return_base: str 
     surface to reason about instead of two.
     """
     customer = await get_or_create_customer(db, org, email=email)
+    await db.commit()
     base = (return_base or get_settings().public_url).rstrip("/")
     session = await _sdk(
         stripe_adapter.CHECKOUT_SESSION_CREATE,
@@ -763,6 +764,7 @@ async def create_portal_session(db: AsyncSession, org: Org, *, return_base: str 
     _require_configured()
     if not org.stripe_customer_id:
         raise TopupRejected("no billing details yet — add funds once and the portal opens after that")
+    await db.commit()
     base = (return_base or get_settings().public_url).rstrip("/")
     session = await _sdk(
         stripe_adapter.PORTAL_SESSION_CREATE,
@@ -1764,6 +1766,7 @@ async def _credit(db: AsyncSession, org_id: int, amount_micro: int, pi_id: str, 
             db.add(org)
             await db.commit()
         to = await owner_email(db, org_id)
+        await db.commit()
         if to:
             await email_mod.send_topup_receipt(to, (org.name or org.slug) if org else "", amount_micro,
                                               after, auto=auto, bonus_micro=bonus_micro)
