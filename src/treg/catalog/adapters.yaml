@@ -4560,6 +4560,14 @@ adapters:
     max: {limit: 12}
     out: {reels: rows}
     miss: "coalesce(rows, []) == []"
+  # The recipe takes the post's URL or its short code in one field.
+  crawl4ai.instagram.post.comments:
+    accepts: [[shortcode], [url]]
+    in: {shortcode: body.post, url: body.post}
+    test_identity: {url: "https://www.instagram.com/p/DcOX3hWFiey/"}
+    out: {comments: rows, count: "len(rows)", next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
+    miss: "coalesce(rows, []) == []"
   crawl4ai.tiktok.user.profile:
     accepts: [[username]]
     in: {username: body.username}
@@ -4699,6 +4707,13 @@ adapters:
     in: {url: body.page}
     out: {posts: rows}
     miss: "coalesce(rows, []) == []"
+  # The recipe takes the profile's URL, its numeric id or the name after facebook.com/ in one field.
+  crawl4ai.facebook.user.profile:
+    accepts: [[url], [profile_id]]
+    in: {url: body.profile, profile_id: body.profile}
+    test_identity: {profile_id: nasa}
+    out: {name: "rows[0].name", id: "rows[0].profile_id", url: "rows[0].url"}
+    miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.channel.profile:
     accepts: [[channel_id]]
     in: {channel_id: body.channel}
@@ -4767,6 +4782,14 @@ adapters:
     max: {limit: 500}
     test_identity: {video_id: "7654036719242726670"}
     out: {comments: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  # Above 20 videos the row's second source can take minutes.
+  crawl4ai.tiktok.search.videos:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.limit: limit}
+    max: {limit: 20}
+    out: {videos: rows}
     miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.search.videos:
     accepts: [[q]]

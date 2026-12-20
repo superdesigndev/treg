@@ -1652,7 +1652,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 1.35 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -2622,11 +2622,15 @@ endpoints:
     path: /tools/instagram-comments
     name: Comments of an Instagram post
     summary: List the top-level comments of one Instagram post or reel with author, text, likes, reply count and time.
-    note: 'Needs the caller''s own Instagram login, which treg does not send: every call answers 400 bad_input, free.'
+    note: Comments come newest first whatever `sort` says, about 20 a page, and each `replies` count is null.
     body_allowlist: true
     input:
       bodyType: json
       body:
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor'
         limit:
           type: integer
           required: false
@@ -2650,7 +2654,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 0.7 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -2658,7 +2662,8 @@ endpoints:
     test_request:
       body:
         post: https://www.instagram.com/p/DcOX3hWFiey/
-    unverified: not run yet
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.instagram.post.comments.json
     added: '2026-10-11'
   - id: crawl4ai.instagram.search.general
     async: false
@@ -4163,7 +4168,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 0.5 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
