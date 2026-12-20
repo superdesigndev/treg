@@ -42,6 +42,7 @@
     },
     "version": 8
   },
+  "next_cursor": "c1.example-next-page-token",
   "partial": true,
   "request_id": "req_…",
   "took_ms": 11622,

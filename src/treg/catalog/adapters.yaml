@@ -4814,7 +4814,8 @@ adapters:
   crawl4ai.x.search.posts:
     accepts: [[q]]
     in: {q: body.query}
-    out: {posts: rows}
+    out: {posts: rows, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
     miss: "coalesce(rows, []) == []"
   # Not a router candidate: an answer holds at most the 3 top replies of the post.
   crawl4ai.x.post.comments:

@@ -802,10 +802,12 @@ TEXT: dict[str, dict] = {
     "x-search": {
         "summary": "Search X (Twitter) posts by keyword, hashtag or from:<account>, newest first, with text, time, "
                    "counts, views, language and media.",
-        "note": "A keyword search reads X's Latest results and can skip posts between pages: `partial` is then "
-                "true. `mode` top answers 400 bad_input, free.",
+        "note": "A keyword search can skip posts between pages: `partial` is then true. `next_cursor` is null on "
+                "the last page; null with `partial` true means only an account's top posts were shown. `mode` top "
+                "answers 400 bad_input, free.",
         "input": {"query": "X search text, like rust lang, #ai lang:en or from:nasa",
-                  "limit": "at most 100; a keyword search returns at most 32"},
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same query; valid for 24 hours",
+                  "limit": "at most 100 a page; a page can hold fewer and still carry a next_cursor"},
     },
     "x-tweet-replies": {
         "summary": "List the replies to one X (Twitter) post, most relevant first, with author, text, time, "
