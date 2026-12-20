@@ -39,6 +39,7 @@ from ..domain.identity.access import (
     user_from_session,
 )
 from ..domain.identity.emails import is_machine_email, is_plain_address, norm_email
+from ..domain.identity.promotions import signup_credit_state
 from ..domain.identity.mcp_oauth import (
     ensure_grant,
     family_org,
@@ -207,6 +208,7 @@ class CurrentIdentity:
     org: str | None = None
     role: str | None = None
     avatar_key: str | None = None
+    user_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1016,7 +1018,15 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
             org_id=org_id,
             org=org_slug,
             role=role,
+            user_id=user.id,
         )
+
+
+async def signup_credit_of(user_id: int) -> str | None:
+    """`promotions.signup_credit_state` for `GET /auth/me`. Not part of `current_identity`, which
+    every MCP call resolves."""
+    async with database.session_maker() as db:
+        return await signup_credit_state(db, user_id)
 
 
 async def _live_invite_by_email_token(db: AsyncSession, t: str) -> Invite | None:

@@ -147,3 +147,19 @@ async def test_out_of_range_row_ids_do_not_bind_integer_columns(clients, row_id)
     assert correction == response.json()
     assert "replaces must name an earlier mark" in correction["detail"]
     assert not any("callrecord.id =" in query or "from callmark" in query for query in sql)
+
+
+@pytest.mark.parametrize(("tool", "args"), [("call", {"endpoint_id": "exa.web.search.deep"}), ("my_tools", {})])
+async def test_a_call_reads_no_signup_credit_state(clients, monkeypatch, tool, args):
+    """The state is for `/auth/me`, team creation and the balance answer, never the call path."""
+    from treg.application import auth
+    from treg.domain.identity import promotions
+    seen = []
+
+    async def recording(*a, **kw):
+        seen.append(tool)
+    monkeypatch.setattr(auth, "signup_credit_state", recording)
+    monkeypatch.setattr(promotions, "signup_credit_state", recording)
+    async with paired_mcp_session() as session:
+        out = await _call_tool(session, tool, args, clients.headers["X-Treg-Token"], path="/mcp/")
+    assert out and seen == []

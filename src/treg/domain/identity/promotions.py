@@ -4,11 +4,12 @@ import re
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...models import PromoCampaign, SignupPromoClaim, User
+from ...config import get_settings
+from ...models import Membership, Org, PromoCampaign, SignupPromoClaim, User
 from ...timeutil import utcnow_naive
 from .access import norm_email
 
@@ -65,6 +66,64 @@ async def claim_signup_promo(db: AsyncSession, user_id: int) -> bool:
         .on_conflict_do_nothing(index_elements=[SignupPromoClaim.inbox])
     )
     return claimed.rowcount == 1
+
+
+SIGNUP_CREDIT_GRANTED = "granted"
+SIGNUP_CREDIT_WITHHELD = "withheld"
+SIGNUP_CREDIT_PENDING = "pending"
+SIGNUP_CREDIT_WITHHELD_NOTE = (
+    "No signup credit was added to this account. Add credit with `treg topup` or on the team's "
+    "Billing tab, or write to dev@treg.to if you think this is a mistake."
+)
+
+
+_first_claim: list[datetime] = []
+
+
+async def _first_claim_at(db: AsyncSession) -> datetime | None:
+    """When the claim table got its first row. Rows are never deleted, so once read the answer
+    holds for the life of the process."""
+    if not _first_claim:
+        first = (await db.execute(select(func.min(SignupPromoClaim.created_at)))).scalar_one_or_none()
+        if first is None:
+            return None
+        _first_claim.append(first)
+    return _first_claim[0]
+
+
+async def signup_credit_state(db: AsyncSession, user_id: int) -> str | None:
+    """Where the one-time signup credit of this user stands, for display only; it decides nothing.
+
+    `granted`: the claim row of the user's inbox is theirs. `withheld`: the claim is gone without
+    such a row, or the user still holds it although they already own a team, the point where it
+    would have paid. `pending`: it can still pay, on the first proof of the inbox or the first
+    team. None for a demo user, an unknown one, where the deployment gives no signup credit, and
+    for an account without a claim row that is older than the first claim row: the claim table
+    cannot say what such an account was given.
+    """
+    row = (await db.execute(select(
+        User.email, User.email_verified_at, User.signup_promo_available, User.demo, User.created_at,
+    ).where(User.id == user_id))).first()
+    if row is None or row.demo:
+        return None
+    if not row.signup_promo_available:
+        claim = (await db.execute(select(SignupPromoClaim.user_id).where(
+            SignupPromoClaim.inbox == promo_inbox(row.email)))).scalar_one_or_none()
+        if claim == user_id:
+            return SIGNUP_CREDIT_GRANTED
+        first = await _first_claim_at(db)
+        if first is None or row.created_at < first:
+            return None
+        state = SIGNUP_CREDIT_WITHHELD
+    elif row.email_verified_at is None:
+        state = SIGNUP_CREDIT_PENDING
+    else:
+        owns = (await db.execute(
+            select(Membership.id).join(Org, Org.id == Membership.org_id)
+            .where(Membership.user_id == user_id, Membership.role == "owner", Org.demo.is_(False))
+            .limit(1))).first()
+        state = SIGNUP_CREDIT_WITHHELD if owns else SIGNUP_CREDIT_PENDING
+    return state if get_settings().promo_grant_micro > 0 else None
 
 
 _CAMPAIGN_CODE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")

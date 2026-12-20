@@ -71,7 +71,8 @@ The eligibility read is committed before asking, so no database connection waits
 
 `defer` writes nothing (no claim row, no ledger entry) and leaves the user eligible, so the point is
 asked again at their next team creation; a later `grant` is the release path and needs no new ledger
-entry type. A first-proof deferral is never re-asked, since a first proof happens once.
+entry type. A first-proof deferral is never re-asked, since a first proof happens once. The user is
+told that no credit was added, never why ([money](money.md), "Signup credit eligibility").
 
 Failure grants because the other signup-credit defenses (one credit per inbox, the human check, the
 domain blocklist) still apply, so a broken extension returns to the public baseline instead of

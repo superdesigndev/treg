@@ -7,7 +7,7 @@
 // install plugins.
 export type Agent = { id: string, name: string, icon: string | null, plugin?: string, connector?: boolean,
   setupFallback?: string, directiveSetup?: boolean }
-export type Example = { k: string, cat: string, logo: string, avatar?: string, show?: string, prompt: string }
+export type Example = { k: string, cat: string, logo: string, avatar?: string, show?: string, note?: string, prompt: string }
 export type OAuthGroup = { label: string, items: { s: string, n: string }[], soon: { s: string, n: string }[] }
 export type IconUrl = (icon: string | null | undefined, theme?: string) => string
 
@@ -69,7 +69,8 @@ export const examples: Example[] = [
   {k:'trend',cat:'Trending videos pattern', logo:'tiktok',  prompt:'Use treg to pull today\'s trending TikTok videos (video links included)'},
   {k:'enr',  cat:'Get contact emails',      logo:'people', avatar:'https://pbs.twimg.com/profile_images/1131851609774985216/OcsssQ9J_400x400.png', prompt:'Use treg to find the work email of Peter Steinberger'},
   {k:'ugc',  cat:'Make UGC videos',         logo:'seedance',  show:'Use treg to make AI UGC videos for my product, from trending hooks to finished clips',
-    prompt:'Read '+location.origin+'/skills/ugc/SKILL.md and follow it with treg to make UGC videos for my product: pull the trending TikTok and Instagram videos in my vertical, extract the hook patterns, create a character with the same vibe as a presenter I pick, generate 3-5 talking-head hook clips on Seedance 2.5, and add captions. Ask me for the product and vertical first.'},
+    note:'Costs more than the $1.00 signup credit: add credit first.',
+    prompt:'Read '+location.origin+'/skills/ugc/SKILL.md and follow it with treg to make UGC videos for my product: pull the trending TikTok and Instagram videos in my vertical, extract the hook patterns, create a character with the same vibe as a presenter I pick, generate 3-5 talking-head hook clips on Seedance 2.5, and add captions. Ask me for the product and vertical first, and tell me what the clips will cost before you generate them.'},
   {k:'soc',  cat:'Scrape linkedin',         logo:'linkedin',prompt:'Use treg to look up linkedin.com/in/jasonzhoudesign'},
   {k:'posts',cat:'LinkedIn posts',          logo:'linkedin',prompt:'Use treg to pull the latest LinkedIn posts from linkedin.com/in/jasonzhoudesign and summarise what they talk about'},
   {k:'serp', cat:'Keyword volume',          logo:'google',  prompt:'Use treg to pull real monthly search volume and top related keywords worth targeting for my business'},

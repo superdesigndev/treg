@@ -5860,6 +5860,8 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
             "balance_micro": body.get("balance_micro"),
             "holds_micro": sum(int(h.get("amount_micro") or 0) for h in body.get("holds") or []),
         }
+        if body.get("signup_credit_note"):
+            out["hint"] = body["signup_credit_note"]
         usage.outcome = "ok"
         return out
 

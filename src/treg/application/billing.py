@@ -59,6 +59,7 @@ from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
 from ..infra.db import session_maker
 from ..domain.identity.access import Caller, role_at_least
+from ..domain.identity import promotions
 from .call import allowance as call_allowance
 from . import affiliate_bonus, affiliates, enterprise_sso
 
@@ -2901,11 +2902,16 @@ async def balance_of(db: AsyncSession, caller: Caller, *, limit: int = 20, offse
     blocks = await ledger.blocks_of(db, caller.org_id)
     holds = await ledger.open_holds_of(db, caller.org_id)
     entries = await ledger.entries_of(db, caller.org_id, limit=limit, offset=offset)
+    signup_credit = await promotions.signup_credit_state(db, caller.user.id)
+    # The credit would have paid into a team its user owns; on any other team it says nothing.
+    withheld = signup_credit == promotions.SIGNUP_CREDIT_WITHHELD and caller.role == "owner"
     return {
         "org_id": caller.org_id,
         "balance_micro": balance,
         "balance_usd": ledger.usd(balance),
-        "promo_grant_micro": get_settings().promo_grant_micro,
+        "promo_grant_micro": 0 if withheld else get_settings().promo_grant_micro,
+        "signup_credit": signup_credit,
+        **({"signup_credit_note": promotions.SIGNUP_CREDIT_WITHHELD_NOTE} if withheld and balance <= 0 else {}),
         # admin+ only — see the docstring: the wallet is everyone's, the purchase history is not
         "blocks": [] if not detailed else [
             {"id": b.id, "kind": b.kind, "amount_micro": b.amount_micro,
