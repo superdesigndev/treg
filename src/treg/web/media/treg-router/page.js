@@ -1,4 +1,6 @@
 "use strict";
+// Render the hero with the system fallback while the external typefaces load.
+document.getElementById("router-fonts").media = "all";
 const navWrap = document.querySelector(".navwrap");
 function updateNav() {
   navWrap.classList.toggle("scrolled", window.scrollY > 8);
@@ -11,6 +13,7 @@ const host = registry.replace(/^https?:[/][/]/, "");
 document.getElementById("registry-host").textContent = host;
 const $ = (id) => document.getElementById(id),
   icons = {
+    copy: "M9 9h11v12H9z M15 6V3H4v12h2",
     check: "M5 12l4 4L19 6",
     link: "M9 15l6-6M7 11l-2 2a4.25 4.25 0 0 0 6 6l2-2M11 7l2-2a4.25 4.25 0 0 1 6 6l-2 2",
     at: "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0V8m0 4v1a3 3 0 0 0 6 0v-1a10 10 0 1 0-5 8.66",
@@ -101,119 +104,381 @@ dialog.onclick = (e) => {
       dialog.close();
   }
 };
-// Position the vendor field around the actual text and prompt, including when they wrap.
-function network() {
+function network(marks) {
   const field = $("vendor-field");
-  const prompt = document.querySelector(".compare");
-  const title = $("hero-title");
-  const sides = [
-    ["firecrawl", "bravesearch", "exa", "perplexity", "tavily", "apify", "serpapi",
-      "openrouter", "dataforseo", "hunter", "enrow", "findymail", "icypeas", "crunchbase",
-      "brightdata", "semrush", "moz", "crawl4ai"],
-    ["blitzapi", "quickenrich", "leadocean", "crustdata", "lusha", "contactout", "oceanio",
-      "airscale", "leadsforge", "linkedin", "fiber-ai", "wiza", "leadmagic", "aiark",
-      "companyenrich", "forager", "pdl", "apollo"],
-  ];
-  // Position across the side gutter, height in the field, and relative tile size.
-  const positions = [
-    [0.28, 0.11, 45], [0.34, 0.32, 48], [0.72, 0.40, 58],
-    [0.04, 0.24, 33], [0.58, 0.07, 32], [0.85, 0.18, 42],
-    [0.15, 0.47, 38], [0.50, 0.49, 32], [0.65, 0.24, 29],
-    [0.78, 0.67, 53], [0.43, 0.75, 42], [0.27, 0.91, 46],
-    [0.12, 0.68, 32], [0.37, 0.60, 39], [0.87, 0.51, 32],
-    [0.65, 0.94, 34], [0.88, 0.83, 36], [0.03, 0.96, 26],
-  ];
-  const caps = [
-    ["x", "instagram", "google-ads", "youtube", "google", "slack", "facebook", "tiktok", "meta-ads"],
-    ["serper", "datagma", "dropleads", "anymailfinder", "seranking", "branddev", "surfe", "linkup", "zerobounce"],
-  ];
-  const draw = () => {
-    const w = field.clientWidth, h = field.clientHeight;
-    if (w < 120 || !h) return;
-    const gap = (w - prompt.offsetWidth) / 2;
-    const wide = gap >= 138;
-    const scale = Math.min(1, Math.max(0.68, gap / 330));
-    const middle = w / 2, top = title.offsetTop, bottom = prompt.offsetTop + prompt.offsetHeight;
-    const nodes = [], paths = [];
-    function tile(name, x, y, size, end = false) {
-      const index = nodes.length;
-      const src = name === "google" ? "/media/home-v2/plat/google.svg" : `/logos/${name}.svg`;
-      nodes.push(`<span class="brand-node${end ? " destination" : ""}" style="left:${x}px;top:${y}px;--size:${size}px;--turn:${(index * 7) % 13 - 6}deg;--delay:${(index * 83) % 420}ms">
-        <img alt="" src="${src}">${end ? icon("check") : ""}</span>`);
-      return [x, y];
-    }
-    function line(points, route = false) {
-      const d = "M" + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L");
-      paths.push(`<path d="${d}" class="${route ? "route" : "spoke"}"/>`);
-      if (route || paths.length % 3 === 0) {
-        const delay = -((paths.length * 0.79) % 4);
-        paths.push(`<path d="${d}" pathLength="100" class="pulse${route ? " routed" : ""}" style="animation-delay:${delay}s"/>`);
-        if (route) {
-          paths.push(`<path d="${d}" pathLength="100" class="pulse routed spark" style="animation-delay:${delay}s"/>`);
-        }
-      }
-    }
-    if (wide) {
-      sides.forEach((vendors, side) => {
-        const edge = (distance) => side ? w - distance : distance;
-        const extent = gap - 48;
-        const points = positions.map(([u, v, size], i) => {
-          if (gap < 245 && i >= 13) return;
-          if (gap < 210 && [3, 4, 8].includes(i)) return;
-          const y = side && gap >= 210 ? v + [0.035, -0.025, -0.04, -0.01][i % 4] : v;
-          const x = side && gap >= 210 ? u + [0.05, -0.02, -0.04][i % 3] : u;
-          return tile(vendors[i], edge(24 + extent * x), h * y, size * scale, i === 0 || i === 11);
-        });
-        points.forEach((point, i) => {
-          if (!point) return;
-          const y = prompt.offsetTop + prompt.offsetHeight * (0.09 + positions[i][1] * 0.82);
-          line([[edge(gap + 5), y], point]);
-        });
-        line([[edge(gap + 3), prompt.offsetTop + 22], points[2], points[1], points[0]], true);
-        line([[edge(gap + 3), bottom - 24], points[9], points[10], points[11]], true);
-      });
-    }
-    caps.forEach((names, row) => {
-      const span = wide ? prompt.offsetWidth : w - 56;
-      const count = Math.min(names.length, Math.floor(span / 45) + 1);
-      const points = [];
-      const start = paths.length;
-      for (let i = 0; i < count; i++) {
-        const t = i / (count - 1);
-        const x = middle + (t - 0.5) * span;
-        const depth = [0.35, 0.68, 0.23, 0.55, 0.32, 0.72, 0.42, 0.22, 0.62][row ? count - 1 - i : i];
-        const y = row ? bottom + (h - bottom) * (1 - depth) : top * depth;
-        const size = (wide ? 1 : 0.8) * [36, 43, 32, 39, 46, 34, 42, 32, 36][i];
-        const point = tile(names[i], x, y, size, !wide && i === (row ? count - 1 : 0));
-        points.push(point);
-        line([[middle + (x - middle) * 0.65, row ? bottom - 3 : top + 6], point]);
-      }
-      if (!wide) {
-        const route = row ? points.slice(-3) : points.slice(0, 3).reverse();
-        line([[middle, row ? bottom : top + 6], ...route], true);
-      }
-      if (!row) paths.push(`<g mask="url(#title-fade)">${paths.splice(start).join("")}</g>`);
-    });
-    field.innerHTML = `<svg width="100%" height="100%" fill="none">
-      <defs>
-        <linearGradient id="fade-out" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${top * 0.65}" y2="${top}">
-          <stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
-        </linearGradient>
-        <mask id="title-fade"><rect width="100%" height="100%" fill="url(#fade-out)"/></mask>
-      </defs>${paths.join("")}</svg>` + nodes.join("");
-  };
-  const observer = new ResizeObserver(draw);
-  observer.observe(field);
-  observer.observe(prompt);
+  const hero = field.parentNode;
+  // Follow the same two ellipses as the SVG, including after a resize.
+  const { width, height } = field.querySelector("svg").viewBox.baseVal;
+  field.querySelectorAll("ellipse").forEach((ellipse, i) => {
+    const rx = 100 * ellipse.rx.baseVal.value / width;
+    const ry = 100 * ellipse.ry.baseVal.value / height;
+    field.style.setProperty("--orbit-" + i, `ellipse(${rx}% ${ry}% at 50% 50%)`);
+  });
+  // The decorative icons share a single download with their silver treatment baked in.
+  const logos = Object.entries(marks).map(([name, src]) => {
+    const img = new Image();
+    img.alt = "";
+    img.dataset.name = name;
+    img.onerror = () => img.parentElement?.remove();
+    img.src = src;
+    return img;
+  });
+  // Stagger the two tracks by half a slot. Equal lap times keep the gap
+  // between neighbouring marks stable even on the narrow ends of the ellipse.
+  const perTrack = Math.ceil(logos.length / 2);
+  const slots = [12, 14, 19, 21, 3, 8, 10].map((n) => (2 * Math.round((n * perTrack) / 22)) % (2 * perTrack));
+  const order = [...new Set([...slots, ...Array.from({ length: 2 * perTrack }, (_, i) => i)])];
+  logos.forEach((img, index) => {
+    const slot = order[index];
+    const tile = document.createElement("span");
+    tile.className = slot % 2 ? "vendor distant" : "vendor";
+    const size = [42, 36, 39, 42, 37, 38, 40][index] ?? (slot % 2 ? 26 : 31);
+    tile.style.setProperty("--start", ((slot + 0.31) / (2 * perTrack)) * 100 + "%");
+    tile.style.setProperty("--tilt", ((slot * 5) % 7) - 3 + "deg");
+    tile.style.setProperty("--size", size);
+    tile.append(img);
+    field.append(tile);
+  });
+
+  // Clip the rear arc in the unrotated coordinate system of the static still.
+  const stage = document.createElement("div");
+  stage.className = "orbit-stage";
+  const viewport = document.createElement("div");
+  viewport.className = "orbit-viewport";
+  field.before(viewport);
+  viewport.append(stage);
+  stage.append(field);
+  const art = hero.querySelector(".hero-bg");
+  function layout() {
+    const bounds = stage.getBoundingClientRect();
+    const bg = art.getBoundingClientRect();
+    // The rim in the 1920x1080 still is centred on (960,580), radius 468.
+    stage.style.setProperty("--globe-y", bg.top - bounds.top + (bg.height * 580) / 1080 + "px");
+    stage.style.setProperty("--radius", (bg.width * 468) / 1920 + "px");
+  }
+  const resize = new ResizeObserver(layout);
+  resize.observe(stage);
+  resize.observe(art);
+  layout();
 }
 document.querySelector(".agent-setup").append(agentIcons.cloneNode(true));
-network();
+
+function motionButton(button, label, paused) {
+  button.setAttribute("aria-label", (paused ? "Play " : "Pause ") + label + " animation");
+  button.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3" d="' +
+    (paused ? "M7 4l12 8-12 8z" : "M8 5v14M16 5v14") + '"/></svg>';
+}
+
+const galaxy = document.querySelector(".fusion");
+const pause = $("motion-toggle");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let stopped = false;
+let galaxyOnScreen = true;
+function updateGalaxy() {
+  pause.hidden = reduceMotion.matches;
+  motionButton(pause, "galaxy", stopped);
+  galaxy.classList.toggle("paused", stopped || document.hidden || !galaxyOnScreen);
+}
+pause.onclick = () => {
+  stopped = !stopped;
+  updateGalaxy();
+};
+reduceMotion.addEventListener("change", updateGalaxy);
+document.addEventListener("visibilitychange", updateGalaxy);
+new IntersectionObserver(([entry]) => {
+  galaxyOnScreen = entry.isIntersecting;
+  updateGalaxy();
+}).observe(galaxy);
+updateGalaxy();
 
 const vendorCTA = document.querySelector(".vendor-cta");
 vendorCTA.append(agentIcons.cloneNode(true));
 vendorCTA.addEventListener("click", event => {
   if (!event.metaKey && !event.ctrlKey && !event.shiftKey) dialog.close();
 });
+
+// Match each mark to its own live screen coordinates, including the table's
+// perspective and the globe camera. All positions follow scroll in both directions.
+function createLogoMoves(scene, vendors, lines) {
+  const layer = document.createElement("div");
+  layer.className = "demo-moves";
+  layer.setAttribute("aria-hidden", "true");
+  scene.append(layer);
+
+  function token(source, target, hub = false) {
+    const tile = document.createElement("span");
+    const trail = document.createElement("i");
+    layer.prepend(trail);
+    // Clone only the artwork. The network's position and scale belong to the source.
+    const logo = source.cloneNode();
+    logo.style.removeProperty("left");
+    logo.style.removeProperty("top");
+    tile.append(logo);
+    if (hub) tile.className = "move-hub";
+    else tile.append(target.cloneNode());
+    layer.append(tile);
+    return { tile, trail, source, target };
+  }
+  const hub = token(scene.querySelector(".demo-hub img"), scene.querySelector(".demo-caption img"), true);
+  const tokens = vendors.map((img, i) => token(img, lines[i].querySelector("img")));
+  let current;
+  function center(rect, origin) {
+    return [rect.left - origin.left + rect.width / 2, rect.top - origin.top + rect.height / 2];
+  }
+  return (mode, progress) => {
+    if (mode !== current) {
+      current = mode;
+      scene.dataset.move = mode;
+      layer.hidden = !mode;
+      hub.tile.hidden = mode !== "rank";
+      hub.trail.style.display = mode === "rank" ? "" : "none";
+    }
+    if (!mode) return;
+    const rank = mode === "rank";
+    const origin = scene.getBoundingClientRect();
+    const destinations = rank ? [] : [...scene.querySelectorAll(".demo-globe div")].reverse();
+    // Read all bounding boxes together before changing any moving element.
+    const moving = rank ? [hub, ...tokens] : tokens;
+    const boxes = moving.map(({ source, target }, i) => [
+      (rank ? source : target).getBoundingClientRect(),
+      (rank ? target : destinations[i]).getBoundingClientRect(),
+    ]);
+    moving.forEach(({ tile, trail }, i) => {
+      const isHub = rank && i === 0;
+      const [from, to] = boxes[i];
+      const [x0, y0] = center(from, origin);
+      const [x1, y1] = center(to, origin);
+      const order = i / Math.max(1, moving.length - 1);
+      const delay = isHub ? 0 : .04 + order * (rank ? .29 : .34);
+      const t = Math.max(0, Math.min(1, (progress - delay) / (isHub ? .60 : rank ? .67 : .62)));
+      const u = t * t * (3 - 2 * t);
+      const lift = 4 * u * (1 - u);
+      // Bow each trajectory slightly so adjacent marks arrive in a wave.
+      const dx = x1 - x0, dy = y1 - y0;
+      const arch = Math.sin(order * Math.PI);
+      const bx = rank ? -dy * (order - .5) * .32 : -arch * origin.width * .04;
+      const by = rank
+        ? dx * (order - .5) * .32 - (isHub ? 32 : 14)
+        : origin.height * (.22 * order - .08 - .31 * arch);
+      const x = x0 + dx * u + lift * bx;
+      const y = y0 + dy * u + lift * by;
+      const size = from.width + (to.width - from.width) * u + lift * (isHub ? 8 : Math.min(12, origin.width * .02));
+      const board = rank ? u ** 5 : (1 - u) ** 5;
+      tile.style.transform = `translate3d(${x}px,${y}px,0) scale(${size / 40})`;
+      tile.style.setProperty("--badge", board);
+      tile.style.setProperty("--light", lift);
+      tile.style.setProperty("--plate", rank ? lift : 1 - board);
+      tile.style.opacity = rank
+        ? (isHub ? 1 : .9 + u * .1)
+        : (i < 3 ? 1 : .53 + u * .47);
+      const tail = Math.max(0, u - .12 * lift);
+      const curve = 4 * tail * (1 - tail);
+      // Transform a fixed strip rather than invalidating an SVG path on every frame.
+      const tx = x0 + dx * tail + bx * curve - x;
+      const ty = y0 + dy * tail + by * curve - y;
+      trail.style.transform = `translate(${x}px,${y}px) rotate(${Math.atan2(ty, tx)}rad) scaleX(${Math.hypot(tx, ty) / 100})`;
+      trail.style.opacity = lift * (isHub ? .8 : .36);
+    });
+  };
+}
+
+// The film starts with a list of matching companies and searches each domain by title.
+// The AU × Software & IT net score is measured directly, never averaged from the columns.
+function routingExample(data) {
+  const demo = $("route-demo");
+  const panel = data.routingExample;
+  if (!panel?.rows.length) return;
+  const slots = [1, 5, 9, 14, 18, 22, 26, 29, 33, 37];
+  const rows = panel.rows.slice(0, slots.length);
+  const steps = [...demo.querySelectorAll(".demo-controls button")];
+  const titles = [...demo.querySelectorAll("h2 span")];
+  const prompt = demo.querySelector(".demo-prompt p");
+  prompt.innerHTML = prompt.textContent.replace("Series A", "Series A").split(" ").map((word, i) =>
+    `<span style="--i:${i}">${escapeHTML(word)}</span>`).join(" ");
+
+  // Reuse the same monochrome marks as the hero, with the paths ending at their centres.
+  const network = demo.querySelector(".demo-network");
+  const marks = [...document.querySelectorAll("#vendor-field .vendor img")];
+  // Spread the ten measured vendors across the three tiers, in row order.
+  const featured = rows.map(({ v }) => {
+    const mark = marks.find((img) => img.dataset.name === v);
+    if (mark) return mark;
+    // A newly ranked vendor may not be in the hero yet.
+    const img = new Image();
+    img.src = "/logos/" + encodeURIComponent(v) + ".svg";
+    img.dataset.name = v;
+    img.alt = "";
+    return img;
+  });
+  const others = marks.filter((img) => !featured.includes(img));
+  const networkVendors = [];
+  const paths = [];
+  const counts = [12, 13, 14];
+  let index = 0;
+  counts.forEach((count, ring) => {
+    for (let i = 0; i < count; i++) {
+      const slot = slots.indexOf(index++);
+      const img = (slot >= 0 ? featured[slot] : others.shift())?.cloneNode();
+      if (!img) continue;
+      if (slot >= 0) {
+        img.classList.add("matched");
+        networkVendors.push(img);
+      }
+      const t = (i + 0.5) / count;
+      const x = 1000 * t;
+      const y = 46 + ring * 66 + 32 * Math.sin(Math.PI * t);
+      const delay = ring * .25 + Math.abs(t - .5);
+      img.style.left = x / 10 + "%";
+      img.style.top = (y / 220) * 100 + "%";
+      img.style.setProperty("--delay", delay);
+      img.style.setProperty("--size", 22 + ((i * 7 + ring) % 4) * 5 + "px");
+      network.append(img);
+      paths.push(`<path d="M500 0 C500 ${y * 0.45},${x} ${y * 0.28},${x} ${y}" pathLength="1" style="--delay:${delay}"/>`);
+    }
+  });
+  network.querySelector("svg").innerHTML = paths.join("");
+
+  const pin = demo.querySelector(".demo-pin");
+  const request = demo.querySelector(".demo-request");
+  const board = demo.querySelector(".demo-board");
+  const route = demo.querySelector(".demo-route");
+  let globe;
+  const countsText = [...route.querySelectorAll("strong")];
+  const counterFormat = new Intl.NumberFormat("en-US");
+  const totals = countsText.map((el) => Number(el.textContent.replace(/\D/g, "")));
+  const vendor = (row) => {
+    const name = row.v === "getleadsio" ? "GetLeads" : data.names[row.v];
+    return `<img loading="lazy" src="/logos/${encodeURIComponent(row.v)}.svg" alt="">${escapeHTML(name)}`;
+  };
+  board.querySelector("tbody").innerHTML = rows.map((r) => `
+    <tr>
+      <th scope="row"><span>${vendor(r)}</span></th>
+      <td>${r.au.toFixed(1)}</td><td>${r.it.toFixed(1)}</td><td>${r.headcount.toFixed(1)}</td>
+      <td><span><i style="--score:${r.s}%"></i><b>${r.s.toFixed(1)}</b></span></td>
+    </tr>`).join("");
+  const lines = [...board.querySelectorAll("tbody tr")];
+  board.querySelector(".demo-note").textContent =
+    `Net score = right % − wrong % across ${panel.cases} Australian software & IT searches. Headcount accuracy is measured separately. ${panel.month}.`;
+  route.querySelector(".demo-choice").innerHTML =
+    `People search ${icon("next")} <strong>${vendor(rows[0])}</strong> · ${cost(rows[0].c)} per correct search`;
+
+  // All four scenes share one reversible scroll timeline. The buttons seek to held frames.
+  const scene = demo.querySelector(".demo-scene");
+  const moveLogos = createLogoMoves(scene, networkVendors, lines);
+  const starts = [0, .13, .375, .665, 1];
+  const stops = [.04, .285, .545, .99];
+  const phase = (p, a, b) => Math.min(1, Math.max(0, (p - a) / (b - a)));
+  const ease = (p) => p * p * (3 - 2 * p);
+  let active = -1, lastProgress = 0;
+  function draw(p) {
+    lastProgress = p;
+    const step = starts.slice(1, -1).filter((at) => p >= at).length;
+    const rank = phase(p, .30, .455);
+    const launch = phase(p, .605, .735);
+    if (step !== active) {
+      active = step;
+      demo.dataset.step = step;
+      steps.forEach((button, i) => {
+        button.setAttribute("aria-pressed", i === step);
+        titles[i].setAttribute("aria-hidden", i !== step);
+      });
+      request.setAttribute("aria-hidden", step > 1);
+      board.setAttribute("aria-hidden", step !== 2);
+      route.setAttribute("aria-hidden", step !== 3);
+    }
+    steps.forEach((button, i) => {
+      button.style.setProperty("--progress", phase(p, starts[i], starts[i + 1]));
+      const enter = i ? ease(phase(p, starts[i] - .003, starts[i] + .016)) : 1;
+      const exit = i === 3 ? 0 : ease(phase(p, starts[i + 1] - .016, starts[i + 1] + .003));
+      titles[i].style.opacity = enter * (1 - exit);
+      titles[i].style.transform = `translateY(${(1 - enter - exit) * 18}px)`;
+      titles[i].style.filter = `blur(${(1 - enter + exit) * 3}px)`;
+    });
+
+    // Keep both scenes measurable for each handoff, even when the user reverses.
+    request.hidden = rank === 1;
+    board.hidden = rank === 0 || launch === 1;
+    route.hidden = launch === 0;
+    if (!request.hidden) {
+      request.style.setProperty("--words", phase(p, -.16, 0) * 13);
+      request.style.setProperty("--rise", ease(phase(p, .085, .18)));
+      request.style.setProperty("--spread", phase(p, .155, .29) * 2.5);
+      request.style.setProperty("--pull", ease(phase(rank, 0, .56)));
+    }
+    if (!board.hidden) {
+      const enter = ease(phase(p, .337, .505));
+      const focus = ease(phase(p, .535, .605));
+      board.style.setProperty("--enter", enter);
+      board.style.setProperty("--sweep", phase(p, .372, .458));
+      board.style.setProperty("--focus", focus);
+      board.style.setProperty("--leave", ease(phase(launch, 0, .64)));
+      board.style.opacity = ease(phase(rank, .35, .7)) * (1 - ease(phase(launch, .08, .63)));
+      lines.forEach((line, i) => {
+        const t = .371 + i * .046 / lines.length;
+        line.style.setProperty("--reveal", ease(phase(p, t, t + .041)));
+        line.style.setProperty("--fill", ease(phase(p, t + .016, t + .084)));
+      });
+    }
+    if (!route.hidden) {
+      const travel = phase(p, .735, .973);
+      const count = 1 - (1 - phase(p, .645, .92)) ** 3;
+      countsText.forEach((el, i) => {
+        const text = counterFormat.format(Math.round(totals[i] * count)) + "+";
+        if (text !== el.textContent) el.textContent = text;
+      });
+      route.style.setProperty("--enter", ease(phase(launch, .33, .82)));
+      route.style.setProperty("--arrive", ease(phase(travel, .8, 1)));
+      if (!globe) {
+        globe = createRoutingGlobe(
+          route.querySelector(".demo-globe"),
+          [...featured].reverse(),
+          [...network.querySelectorAll("img")].filter((img) => !rows.some((r) => r.v === img.dataset.name)),
+        );
+      }
+      globe(travel);
+    }
+    if (rank > 0 && rank < 1) moveLogos("rank", rank);
+    else if (launch > 0 && launch < 1) moveLogos("launch", launch);
+    else moveLogos("");
+  }
+
+  function position() {
+    const distance = demo.offsetHeight - pin.offsetHeight;
+    const offset = parseFloat(getComputedStyle(pin).top) - demo.getBoundingClientRect().top;
+    return { distance, offset };
+  }
+  let frame;
+  function update() {
+    frame = null;
+    const { distance, offset } = position();
+    const progress = distance > 0
+      ? Math.max(-.16, Math.min(1, offset / distance))
+      : stops[Math.max(0, active)];
+    if (active < 0 || progress !== lastProgress) draw(progress);
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(update);
+  }
+  steps.forEach((button, i) => button.onclick = () => {
+    const { distance, offset } = position();
+    if (distance <= 0) draw(stops[i]);
+    else window.scrollBy({ top: distance * stops[i] - offset, behavior: "smooth" });
+  });
+  demo.hidden = false;
+  if (location.hash === "#route-demo") demo.scrollIntoView({ behavior: "instant" });
+  update();
+  // Stop reading sticky layout on every scroll elsewhere on the page.
+  new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) window.addEventListener("scroll", schedule, { passive: true });
+    else window.removeEventListener("scroll", schedule);
+    schedule();
+  }, { rootMargin: "200px" }).observe(demo);
+  window.addEventListener("resize", () => {
+    lastProgress = null;
+    schedule();
+  });
+  reduceMotion.addEventListener("change", schedule);
+}
 
 function showBenchmarks(data) {
   const { names } = data;
@@ -261,206 +526,101 @@ Once approved, run one request. Show the result, how well it matches and actual 
     $("vendor-action").hidden = false;
     $("preview").onclick = e => e.target.select();
   }
-  mountBenchmark({ jobs, names }, tryVendor);
+  // Keep the below-fold table and full-size SVG fetches off the critical path.
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    mountBenchmark({ jobs, names }, tryVendor);
+  }, { rootMargin: "1200px" });
+  observer.observe($("benchmarks"));
 }
 
 
 function showPlatforms(inputs) {
-  const tabs = $("study-tasks"),
-    chart = $("study-chart"),
-    input = $("study-inputs"),
-    vendor = $("study-vendor"),
-    route = $("study-route");
-  const params = new URLSearchParams(location.search);
-  const marks = {
-    Treg: "/media/home-v2/logos/treg.svg",
-    Clay: "/media/home-v2/v/clay.png",
-    Composio: "/media/home-v2/b/composio.png",
-    Deepline: "/media/home-v2/b/deepline.png",
-    Firecrawl: "/logos/firecrawl.svg",
-    FullEnrich: "/media/treg-router/fullenrich.svg",
-  };
-  const vendors = Object.keys(inputs[0].competitors)
-    .filter((name) => Object.hasOwn(marks, name))
-    .sort();
-  const requested = params.get("case") === "people-domain" ? "people-linkedin" : params.get("case");
+  const picker = $("study-tasks");
+  const cases = new Map(inputs.filter((row) => row.best && row.competitors.Clay).map((row) => [row.id, row]));
+  const requested = new URLSearchParams(location.search).get("case");
   const tasks = [
-    ["Phone number", "phone", ["phone-linkedin", "phone-domain"]],
-    ["Work email", "mail", ["work-domain", "work-linkedin"]],
-    ["Personal email", "at", ["personal-linkedin"]],
+    ["Phone numbers", "phone", ["phone-linkedin", "phone-domain"]],
+    ["Work emails", "mail", ["work-domain", "work-linkedin"]],
+    ["Personal emails", "at", ["personal-linkedin"]],
     ["People enrichment", "person", ["people-linkedin", "people-email"]],
     ["Company enrichment", "company", ["company-domain"]],
-  ].map(([title, glyph, cases]) => {
-    const group = cases.map((id) => inputs.find((r) => r.id === id)).filter(Boolean);
-    return { title, glyph, group, selected: group.find((r) => r.id === requested) || group[0] };
-  }).filter((task) => task.group.length);
-  let active = tasks.find((t) => t.selected.id === requested) || tasks[0];
-  let strategy = params.get("route") === "default" ? "default" : "best";
-  for (const name of vendors) vendor.add(new Option(name, name));
-  vendor.value = [params.get("vs"), params.get("route")].find((name) => vendors.includes(name)) || "Clay";
-  tabs.innerHTML = tasks
-    .map(
-      ({ title, glyph }, i) =>
-        `<button role="tab" id="study-task-${i}" aria-controls="study-panel">${icon(glyph)}${title}</button>`,
-    )
-    .join("");
+  ]
+    .map(([title, glyph, ids]) => {
+      const group = ids.map((id) => cases.get(id)).filter(Boolean);
+      return { title, glyph, selected: group.find((row) => row.id === requested) ?? group[0] };
+    })
+    .filter((task) => task.selected);
+  if (!tasks.length) return;
+  let active = tasks.find((task) => task.selected.id === requested) ?? tasks[0];
 
-  const routes = Object.fromEntries([...route.options].map((opt) => [opt.value, opt.textContent]));
-  const mark = (key) => `<img src="${marks[key]}" alt="">`;
-  // Native menus can display brand marks in browsers with customizable selects.
-  if (CSS.supports("appearance", "base-select")) {
-    for (const select of [vendor, route]) {
-      for (const option of select.options) {
-        option.insertAdjacentHTML("afterbegin", mark(select === route ? "Treg" : option.value));
-      }
-    }
-  }
-  const activities = {
-    phone: "finding phone numbers",
-    mail: "finding work emails",
-    at: "finding personal emails",
-    person: "people enrichment",
-    company: "company enrichment",
-  };
-  function verdict(row) {
-    const own = row[strategy] || row.best;
-    const points = results(row);
-    const rank = 1 + points.filter(p => p.score > own.score).length;
-    const tied = points.filter(p => p.score === own.score).length > 1;
-    const place = (tied ? "Tied for #" : "#") + rank;
-    const other = row.competitors[vendor.value].cost;
-    let price = "same cost as";
-    if (own.cost !== other) {
-      if (other === 0) {
-        price = cost(own.cost) + " more than";
-      } else if (own.cost >= 3 * other) {
-        price = (own.cost / other).toFixed(1) + "× the cost of";
-      } else {
-        const change = Math.round(100 * Math.abs(other - own.cost) / other);
-        const percent = change === 0 ? "<1%" : change === 100 && own.cost > 0 && own.cost < other
-          ? ">99%" : change + "%";
-        price = percent + (own.cost < other ? " cheaper than" : " more expensive than");
-      }
-    }
-    const preposition = tied ? "in" : "for";
-    return `${place} ${preposition} ${activities[active.glyph]},\n${price} ${vendor.value}`;
-  }
+  picker.replaceChildren(...tasks.map((task) => new Option(task.title, task.selected.id)));
+  picker.value = active.selected.id;
+  const chart = $("study-chart");
+  const plot = createPriceQuality(document.querySelector(".price-quality"), reduceMotion, cost);
 
-  function results(row) {
-    // LinkedIn people enrichment has a single published result for the two routes.
-    const entries = row.default
-      ? [
-          { key: "best", name: routes.best, ...row.best },
-          { key: "default", name: routes.default, ...row.default },
-        ]
-      : [{ key: "shared", name: `${routes.best} / ${routes.default}`, ...row.best }];
-    return [...entries, ...vendors.map((key) => ({ key, name: key, ...row.competitors[key] }))].sort(
-      (a, b) => b.score - a.score,
-    );
-  }
-  function drawChart(row) {
-    const points = results(row);
-    const top = points[0].score;
-    const high = Math.min(100, Math.ceil((top + 1) / 5) * 5);
-    const low = Math.floor(Math.max(top - 40, points.at(-1).score) / 5) * 5;
-    const position = (score) => (100 * (Math.max(low, score) - low)) / (high - low);
-    const maxCost = Math.max(...points.map((p) => p.cost)) || 1;
-    for (const key of ["best", "default"])
-      chart.style.setProperty("--" + key, position((row[key] || row.best).score) + "%");
-    chart.setAttribute("aria-label", row.task + " by " + row.input);
-    $("study-scale").textContent = `${low}–${high}`;
-    $("study-rows").innerHTML = points
-      .map((p) => {
-        const name = escapeHTML(p.name);
-        const own = Boolean(routes[p.key]) || p.key === "shared";
-        const key = escapeHTML(p.key);
-        const button =
-          p.key === "shared"
-            ? `${mark("Treg")}<span>${routes.best}<br>${routes.default}</span>`
-            : `<button data-compare="${key}" aria-label="${own ? "Select" : "Compare against"} ${name}">${mark(own ? "Treg" : p.key)}<span>${name}</span></button>`;
-        return `<div role="row" class="study-row ${own ? "own" : "rival"}">
-        <span role="rowheader">${button}</span>
-        <span role="cell"><i class="study-score" aria-hidden="true"><i style="left:${position(p.score)}%" class="${p.score < low ? "clipped" : ""}"></i></i>${p.score.toFixed(1)}</span>
-        <span role="cell"><i class="study-bar" aria-hidden="true" style="--width:${(100 * p.cost) / maxCost}%"></i>${cost(p.cost)}</span>
-      </div>`;
-      })
-      .join("");
-  }
-  function highlight() {
-    const row = active.selected;
-    $("study-route-name").innerHTML = mark("Treg") + routes[strategy];
-    $("study-vendor-name").innerHTML = mark(vendor.value) + escapeHTML(vendor.value);
-    route.value = strategy;
-    chart.style.setProperty("--guide", `var(--${strategy})`);
-    const path = strategy === "default" && row.defaultRoute ? row.defaultRoute : row.route;
-    $("study-path").innerHTML =
-      `${mark("Treg")}<strong>${row.default ? routes[strategy] : "Shared result"}</strong><span>${escapeHTML(path.join(" → "))}</span>`;
-    $("study-verdict").textContent = verdict(row);
-    for (const line of chart.querySelectorAll(".study-row:not(.study-columns)")) {
-      const button = line.querySelector("[data-compare]");
-      const selected = !button || button.dataset.compare === (line.classList.contains("own") ? strategy : vendor.value);
-      button?.setAttribute("aria-pressed", selected);
-      line.classList.toggle("chosen", selected);
+  function roll(el, value) {
+    if (el.textContent === value) return;
+    const previous = el.textContent;
+    el.textContent = value;
+    if (previous && !reduceMotion.matches) {
+      el.getAnimations().forEach((a) => a.cancel());
+      el.animate(
+        [
+          {
+            transform: "perspective(420px) translateY(22%) rotateX(-35deg)",
+            opacity: 0.25,
+            filter: "blur(3px)",
+          },
+          { transform: "none", opacity: 1, filter: "blur(0)" },
+        ],
+        { duration: 435, easing: "cubic-bezier(.18,.75,.22,1)" },
+      );
     }
-    $("share-manual").hidden = true;
+  }
+  function difference(own, other, metric) {
+    if (own === other) return metric === "quality" ? "Same score" : "Same cost";
+    if (other <= 0) return metric === "quality" ? (own - other).toFixed(1) + " pts" : "Higher cost";
+    const pct = Math.round((Math.abs(own - other) / other) * 100);
+    const word =
+      metric === "quality" ? (own > other ? "better" : "worse") : own < other ? "cheaper" : "costlier";
+    return (pct || "<1") + "% " + word;
   }
   function render() {
     const row = active.selected;
-    tasks.forEach((task, i) => {
-      const tab = tabs.children[i];
-      tab.setAttribute("aria-selected", task === active);
-      tab.tabIndex = task === active ? 0 : -1;
-      if (task === active) $("study-panel").setAttribute("aria-labelledby", tab.id);
+    const points = [row.best, row.competitors.Clay];
+    plot(row, active.title);
+    $("task-name").innerHTML = icon(active.glyph) + active.title;
+    chart.setAttribute(
+      "aria-label",
+      active.title + " from " + row.input + ". Treg Router Pro compared with Clay.",
+    );
+    const [treg, clay] = points;
+    const ceiling = Math.ceil(Math.max(treg.cost, clay.cost) * 10) / 10 || 0.1;
+    roll($("quality-gap"), difference(treg.score, clay.score, "quality"));
+    roll($("cost-gap"), difference(treg.cost, clay.cost, "cost"));
+    points.forEach((p, i) => {
+      const line = $("study-rows").children[i];
+      for (const [key, label, value] of [
+        ["quality", p.score.toFixed(1), p.score / 100],
+        ["price", cost(p.cost), p.cost / ceiling],
+      ]) {
+        const measure = line.querySelector("." + key);
+        measure.style.setProperty("--ratio", value);
+        roll(measure.querySelector("span"), label);
+      }
     });
-    input.replaceChildren(...active.group.map((r) =>
-      new Option(r.input === "Name + domain" ? "Name + Domain" : r.input, r.id),
-    ));
-    input.value = row.id;
-    input.disabled = active.group.length === 1;
-    drawChart(row);
-    highlight();
+    $("share-manual").hidden = true;
   }
-  function switchTask(index) {
-    active = tasks[index];
+  picker.onchange = () => {
+    active = tasks[picker.selectedIndex];
     render();
-    tabs.children[index].focus({ preventScroll: true });
-    tabs.children[index].scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-  tabs.onclick = (e) => {
-    const tab = e.target.closest("button");
-    if (tab) switchTask([...tabs.children].indexOf(tab));
   };
-  tabs.onkeydown = (e) => {
-    const i = tasks.indexOf(active),
-      n = tasks.length;
-    const next = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
-    if (next !== undefined) {
-      e.preventDefault();
-      switchTask(next);
-    }
-  };
-  input.onchange = () => {
-    active.selected = active.group.find((r) => r.id === input.value);
-    drawChart(active.selected);
-    highlight();
-  };
-  route.onchange = () => {
-    strategy = route.value;
-    highlight();
-  };
-  vendor.onchange = highlight;
-  chart.onclick = (e) => {
-    const button = e.target.closest(".study-row")?.querySelector("[data-compare]");
-    if (!button) return;
-    if (routes[button.dataset.compare]) strategy = button.dataset.compare;
-    else vendor.value = button.dataset.compare;
-    highlight();
-  };
-
   $("export-study").onclick = () => {
     const header = ["Date", "Test", "Task", "Input", "Platform", "Quality score", "USD per correct result"];
     const row = active.selected;
-    const lines = results(row).map((p) => [
+    const lines = priceQualityPoints(row).map((p) => [
       "2026-12-16",
       "Offline replay",
       row.task,
@@ -481,8 +641,8 @@ function showPlatforms(inputs) {
   const share = $("share-comparison");
   let feedback;
   share.onclick = async () => {
-    const url = new URL("/smart-router", registry);
-    url.search = new URLSearchParams({ case: active.selected.id, route: strategy, vs: vendor.value });
+    const url = new URL(location.pathname, location.origin);
+    url.search = new URLSearchParams({ case: active.selected.id, route: "best", vs: "Clay" });
     url.hash = "platforms";
     try {
       await navigator.clipboard.writeText(url.href);
@@ -499,19 +659,25 @@ function showPlatforms(inputs) {
   render();
   $("platforms").hidden = false;
   if (location.hash === "#platforms") {
-    requestAnimationFrame(() => {
-      const tab = tabs.querySelector('[aria-selected="true"]');
-      tabs.scrollLeft = Math.max(0, tab.offsetLeft - tabs.offsetLeft - 12);
-      $("platforms").scrollIntoView();
-    });
+    requestAnimationFrame(() => $("platforms").scrollIntoView());
   }
 }
 
 async function loadComparison() {
+  // The hero can appear while the benchmark data is still loading.
+  const marksReady = fetch("/media/treg-router/orbit-marks.json")
+    .then((response) => {
+      if (!response.ok) throw new Error("Vendor icons unavailable");
+      return response.json();
+    })
+    .then(network)
+    .catch((error) => console.warn(error));
+  let snapshot;
   try {
     const response = await fetch("/media/treg-router/benchmarks.json");
     if (!response.ok) throw new Error("Benchmark request failed");
     const data = await response.json();
+    snapshot = data;
     showPlatforms(data.comparison);
     showBenchmarks(data);
     $("load-status").hidden = true;
@@ -522,6 +688,8 @@ async function loadComparison() {
       'The comparison is unavailable. <a href="/smart-router">Retry</a> or <a href="/catalog">browse the catalog</a>.';
     console.error(error);
   }
+  await marksReady;
+  if (snapshot) routingExample(snapshot);
 }
 loadComparison();
 
@@ -529,7 +697,6 @@ loadComparison();
 function animateProof() {
   const roll = $("receipt-roll");
   const toggle = $("receipt-toggle");
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let visible = false,
     paused = false,
     interval;
@@ -554,19 +721,15 @@ function animateProof() {
   }
   function refresh() {
     clearInterval(interval);
-    toggle.hidden = reduced.matches;
-    toggle.setAttribute("aria-label", paused ? "Play receipt animation" : "Pause receipt animation");
-    toggle.innerHTML =
-      '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3" d="' +
-      (paused ? "M7 4l12 8-12 8z" : "M8 5v14M16 5v14") +
-      '"/></svg>';
-    if (visible && !paused && !reduced.matches && !document.hidden) interval = setInterval(advance, 2300);
+    toggle.hidden = reduceMotion.matches;
+    motionButton(toggle, "receipt", paused);
+    if (visible && !paused && !reduceMotion.matches && !document.hidden) interval = setInterval(advance, 2300);
   }
   toggle.onclick = () => {
     paused = !paused;
     refresh();
   };
-  reduced.addEventListener("change", refresh);
+  reduceMotion.addEventListener("change", refresh);
   document.addEventListener("visibilitychange", refresh);
   updateTotal();
   const onScreen = new IntersectionObserver(
