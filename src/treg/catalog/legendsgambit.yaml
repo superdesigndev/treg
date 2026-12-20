@@ -3,7 +3,7 @@ source:
   docs: https://gambit.cto-legends.com/docs
   openapi: https://gambit.cto-legends.com/openapi.json
   curated: '2026-12-11'
-# Verified live 2026-12-11 with catalog_verify.py on a funded standard-tier key (every row PASS).
+# Verified live 2026-12-19 with catalog_verify.py on a funded standard-tier key (7/7 PASS).
 # Prices come from the machine-readable rate card at GET /v1/pricing (public, no key, version
 # 2026-12-05), and each observed charge matched it to the micro-dollar. Every paid response carries
 # an exact billing envelope (billing.charged_usd); failed grid points are charged $0; a request can
@@ -14,7 +14,7 @@ pricing_url: https://gambit.cto-legends.com/pricing
 limits: "Prepaid USD wallet, no subscription, credits never expire. Paid calls above $0.25 need max_cost_usd set at or above the quote. Standard scans queue (about 5 minutes); fast scans of 25 points or fewer usually answer inline."
 
 defaults:
-  provenance: {source: rate_card_api, source_url: 'https://gambit.cto-legends.com/v1/pricing', checked: '2026-12-11', confidence: documented}
+  provenance: {source: rate_card_api, source_url: 'https://gambit.cto-legends.com/v1/pricing', checked: '2026-12-19', confidence: documented}
   settle: {reported: {path: response.billing.charged_usd, unit: usd}}
 
 endpoints:
@@ -40,7 +40,7 @@ endpoints:
     test_request: {queryParams: {center_lat: 40.7484, center_lng: -73.9857, shape: square, grid_size: 3, radius_km: 1}}
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     settle: null
-    verified: '2026-12-11'
+    verified: '2026-12-19'
     example_response: examples/legendsgambit.google.maps.grid_points.json
     docs_url: https://gambit.cto-legends.com/docs
 
@@ -66,7 +66,7 @@ endpoints:
         max_cost_usd: {type: number, required: false, note: "Spend cap for this call."}
     test_request: {body: {business_name: "Katz's Delicatessen", keyword: deli, lat: 40.722233, lng: -73.987429}}
     price: {value: '0.0045', currency: USD, unit: call, note: "One rank check. A business that is absent at the point is a delivered answer (rank_status not_found) and is billed; a failed check is $0."}
-    verified: '2026-12-11'
+    verified: '2026-12-19'
     example_response: examples/legendsgambit.google.maps.rank.json
     docs_url: https://gambit.cto-legends.com/docs
 
@@ -135,7 +135,7 @@ endpoints:
     # The 202 submission carries a hold (billing.settled false, charged_usd 0); the final charge is
     # on the job, so the row settles at the table price rather than the submission's figure.
     settle: null
-    verified: '2026-12-11'
+    verified: '2026-12-19'
     example_response: examples/legendsgambit.google.maps.rank_grid.json
     docs_url: https://gambit.cto-legends.com/docs
 
@@ -202,7 +202,7 @@ endpoints:
       note: "$0.0025 per point standard, $0.0045 per point fast. Failed points are $0."
     # Same as the square row: the submission is a hold, the job carries the final charge.
     settle: null
-    verified: '2026-12-11'
+    verified: '2026-12-19'
     example_response: examples/legendsgambit.google.maps.rank_grid.hex.json
     docs_url: https://gambit.cto-legends.com/docs
 
@@ -225,7 +225,7 @@ endpoints:
         max_cost_usd: {type: number, required: false}
     test_request: {body: {keywords: [deli near me], location_name: United States, language_name: English}}
     price: {value: '0.05', currency: USD, unit: call, note: "$0.05 per batch of up to 25 keywords, $0.02 when served from another account's cached answer, $0 when the same account repeats the batch within 24 hours. A batch with no demand data answers 422 keyword_demand_no_data and is billed $0."}
-    verified: '2026-12-11'
+    verified: '2026-12-19'
     example_response: examples/legendsgambit.google.keywords.volume.json
     docs_url: https://gambit.cto-legends.com/docs
 
@@ -249,7 +249,7 @@ endpoints:
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     provenance: null
     settle: null
-    verified: '2026-12-11'
+    verified: '2026-12-19'
     example_response: examples/legendsgambit.jobs.get.json
     docs_url: https://gambit.cto-legends.com/docs
 
@@ -268,6 +268,6 @@ endpoints:
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     provenance: null
     settle: null
-    verified: '2026-12-11'
+    verified: '2026-12-19'
     example_response: examples/legendsgambit.account.usage.json
     docs_url: https://gambit.cto-legends.com/docs
