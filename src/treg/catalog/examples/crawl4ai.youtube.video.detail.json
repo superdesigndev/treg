@@ -30,11 +30,6 @@
           "units": 1
         }
       ],
-      "remaining_before": {
-        "concurrent": 1499,
-        "requests": 1999,
-        "search": 3000
-      },
       "units": 1
     },
     "version": 4

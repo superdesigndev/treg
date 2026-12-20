@@ -247,12 +247,7 @@
   },
   "chargeInfo": {
     "method": "charged…",
-    "creditsCharged": 2,
-    "lowCreditAlert": {
-      "getMoreCreditsUrl": "https:/…",
-      "message": "Your cr…",
-      "availableCredits": 491
-    }
+    "creditsCharged": 2
   },
   "advice": [
     "Kitchen…",
