@@ -2,7 +2,7 @@
 
 Until this existed a failure recorded a status code and nothing else, so it could not be explained
 afterwards — the provider's message was never stored and the caller's parameters survived only inside
-`params_hash`, which is one-way. In one real week `tikhub.x.twitter-web-fetch-search-timeline`
+`params_hash`, which is one-way. In one real week `tikhub.twitter-web-fetch-search-timeline`
 returned 80 identical 400s across 6 orgs and none of them could be diagnosed.
 
 Three properties are load-bearing here, and each has its own test below:

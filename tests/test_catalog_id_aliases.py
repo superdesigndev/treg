@@ -7,7 +7,6 @@ import pytest
 import yaml
 from httpx import AsyncClient, MockTransport
 
-from scripts import catalog_ingest as ingest
 from scripts import catalog_validate as validator
 from tests.test_marketplace_call import (EP_CALL, EP_CALL_MICRO, _balance, _dropleads_response, _entries,
                                          _telemetry, platform_on)  # noqa: F401 - a fixture
@@ -118,26 +117,18 @@ def test_a_bad_alias_fails_the_load(tmp_path, aliases, says):
         catalog_store.load(directory=tmp_path)
 
 
-def test_the_validator_refuses_a_new_id_with_the_tier_marker():
+def test_the_validator_refuses_an_id_with_the_tier_marker():
     rows = {
-        "example.x.kept": {"capability": ""},
+        "example.kept": {"capability": ""},
         "example.x.user.profile": {"capability": "x.user.profile"},
         "example.x.user.profile.by_id": {"capability": "x.user.profile"},
     }
     errors: list[str] = []
-    validator.check_ids(rows, {"example.kept": "example.x.kept"}, errors)
+    validator.check_ids(rows, {"example.x.kept": "example.kept"}, errors)
     assert errors == []
-    validator.check_ids(rows | {"example.x.twitter-user": {"capability": "x.user.profile"}},
-                        {"example.kept": "example.x.kept", "other.kept": "example.x.kept"}, errors)
-    assert len(errors) == 2
+    validator.check_ids(rows | {"example.x.twitter-user": {"capability": "x.user.profile"},
+                                "example.x.old": {"capability": ""}},
+                        {"example.x.kept": "example.kept", "other.kept": "example.kept"}, errors)
+    assert len(errors) == 3
     assert "other.kept" in errors[0] and "another provider" in errors[0]
-    assert "'example.twitter-user'" in errors[1]
-
-
-def test_ingest_keeps_a_listed_marked_id_and_marks_no_new_one(tmp_path, monkeypatch):
-    monkeypatch.setattr(ingest, "CATALOG", tmp_path)
-    listed = tmp_path / "example.extended.yaml"
-    listed.write_text("provider: example\nendpoints:\n- id: example.x.v1-old\n")
-    assert ingest.slug_id("example", "/v1/old") == "example.x.v1-old"
-    assert ingest.slug_id("example", "/v1/new") == "example.v1-new"
-    assert ingest.slug_id("unlisted", "/v1/new") == "unlisted.v1-new"
+    assert "'example.twitter-user'" in errors[1] and "'example.old'" in errors[2]

@@ -13,7 +13,7 @@ from treg.application.call.types import ResolutionFailed
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 
-SERP = "dataforseo.x.serp-google-organic-live-advanced"
+SERP = "dataforseo.serp-google-organic-live-advanced"
 ANSWER = b'{"status_code":20000,"cost":0.002,"tasks":[{"status_code":20000,"result":[{"items":[{"t":1}]}]}]}'
 
 

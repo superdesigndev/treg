@@ -298,7 +298,7 @@ endpoints:
 
   - id: cloro.ai-search.perplexity.answer
     status: retired
-    status_note: "cloro discontinued its Perplexity endpoint: Perplexity now blocks logged-out sessions, and every call answers 400 MODEL_UNAVAILABLE at no credit cost. For a Perplexity answer, use dataforseo.x.ai-optimization-perplexity-llm-responses-live (the sonar model API)."
+    status_note: "cloro discontinued its Perplexity endpoint: Perplexity now blocks logged-out sessions, and every call answers 400 MODEL_UNAVAILABLE at no credit cost. For a Perplexity answer, use dataforseo.ai-optimization-perplexity-llm-responses-live (the sonar model API)."
     domain: perplexity
     capability: ai-search.perplexity.answer
     platform: ai-search

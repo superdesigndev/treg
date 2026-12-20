@@ -1653,8 +1653,8 @@ def check_aliases(errors: list[str], warnings: list[str]) -> None:
 
 
 def check_ids(rows: dict[str, dict], aliases: dict[str, str], errors: list[str]) -> None:
-    """An alias is its own name for one tool of the same provider, and no tool takes a new id with
-    the old `.x.` tier marker: the second segment `x` is the platform X."""
+    """An alias is its own name for one tool of the same provider, and no tool's id carries the old
+    `.x.` tier marker: the second segment `x` is the platform X."""
     for alias, endpoint_id in aliases.items():
         where = f"id_aliases.yaml {alias}"
         if alias in rows:
@@ -1665,12 +1665,11 @@ def check_ids(rows: dict[str, dict], aliases: dict[str, str], errors: list[str])
             fail(errors, where, f"names another provider's tool: {endpoint_id}")
         if ":" in alias:
             fail(errors, where, "must not contain ':', which starts a call variant")
-    kept = set(aliases.values())
     for eid, row in rows.items():
         capability = str(row.get("capability") or "")
         names_x = capability.startswith("x.") and eid.partition(".")[2].startswith(capability)
-        if eid.split(".")[1:2] == ["x"] and not names_x and eid not in kept:
-            fail(errors, eid, "new ids carry no `.x.` tier marker; write "
+        if eid.split(".")[1:2] == ["x"] and not names_x:
+            fail(errors, eid, "ids carry no `.x.` tier marker; write "
                               f"'{eid.replace('.x.', '.', 1)}'")
 
 

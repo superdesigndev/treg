@@ -1899,7 +1899,7 @@ async def test_catalog_inline_query_preserves_call_variant(clients, monkeypatch,
     ("exa.web.search.deep%3Afree", "data", ["params={...}"]),
     ("forager.people.enrich", "data", ["params={...}"]),
     ("dataforseo.google.serp.organic", "json", ["params=[...]"]),
-    ("tikhub.x.douyin-web-fetch-query-user", "data", ['body="..."']),
+    ("tikhub.douyin-web-fetch-query-user", "data", ['body="..."']),
     ("openmart.businesses.lookup.openmart", "args", ["body=[...]"]),
     ("brightdata.instagram.user.profile", "payload", ["query={...}", "body=[...]"]),
     ("anyapi.x.user.profile", "payload", ["query={...}", "body={...}"]),
@@ -2106,7 +2106,7 @@ async def test_search_breaks_ties_on_what_treg_has_MEASURED(clients):
     ranked, _, truncated = cs.rank_band("ad library", cat, 8)
     assert not truncated, "24 matches sit well inside the band"
     ids = [ep["id"] for ep, _ in ranked]
-    good, broken = "scrapecreators.v1-tiktok-ad-library-search", "tikhub.x.tiktok-ads-search-ads"
+    good, broken = "scrapecreators.v1-tiktok-ad-library-search", "tikhub.tiktok-ads-search-ads"
     assert {good, broken} <= set(ids), "both are in the band before any evidence is applied"
 
     stats = {good: {"samples": 16, "ok_rate": 1.0},
@@ -2250,7 +2250,7 @@ async def test_the_SEARCH_TOOL_itself_ranks_on_evidence_not_just_the_helper(clie
     from datetime import timedelta
 
     broken = "apify.tiktok-ads.library.search"  # earlier in file order: rerank must move it
-    good = "tikhub.x.tiktok-ads-search-ads"
+    good = "tikhub.tiktok-ads-search-ads"
     async with session_maker() as db:
         for status in (200, 200, 200, 200, 503):
             db.add(CallRecord(org_id=1, user_email="a@b.c", tool_name=good, method="GET", path="/x",
@@ -3805,7 +3805,7 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
 
 
 @pytest.mark.parametrize("endpoint,args,expected", [
-    ("tikhub.x.bilibili-web-fetch-comment-reply", {}, ("Required", "params.bv_id", "params.rpid")),
+    ("tikhub.bilibili-web-fetch-comment-reply", {}, ("Required", "params.bv_id", "params.rpid")),
     ("perplexity.web.research.status", {}, ("Required: params.id.",)),
     ("perplexity.web.research.status", {"params": {"id": "%2e%2e"}}, ("params.id", "path segment")),
     ("branddev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),

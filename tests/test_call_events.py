@@ -352,7 +352,7 @@ def test_llm_scrape_keyword_roundtrips_to_the_original_question(engine, slug, ev
 def test_direct_llm_scrape_reports_only_an_identifiable_country(location, expected):
     cat = catalog_store.load()
     contract = cat.contracts["ai-search.gemini.scrape"]
-    adapter = cat.adapters["dataforseo.x.ai-optimization-gemini-llm-scraper-live-advanced"]
+    adapter = cat.adapters["dataforseo.ai-optimization-gemini-llm-scraper-live-advanced"]
     body = json.dumps([{"keyword": "best+streaming%2B", **location}]).encode()
     given = ev.vendor_identity(adapter, contract, [], body)
     assert given["q"] == "best streaming+"

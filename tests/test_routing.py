@@ -3420,7 +3420,7 @@ async def test_scalar_answer_with_no_citations_counts_as_one_result(
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "cloro,dataforseo")
     get_settings.cache_clear()
     cloro = _example("cloro.ai-search.gemini.scrape")
-    dataforseo = _example("dataforseo.x.ai-optimization-gemini-llm-scraper-live-advanced")
+    dataforseo = _example("dataforseo.ai-optimization-gemini-llm-scraper-live-advanced")
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
         "cloro": [(200, cloro)], "dataforseo": [(200, dataforseo)],
@@ -3954,7 +3954,7 @@ def test_every_declared_miss_status_names_its_meaning():
         assert isinstance(m, dict) and m.get("status") is not None and m.get("means"), eid
         assert int(m["status"]) < 500, f"{eid}: a 5xx is never 'asked and answered'"
     assert call_route._miss_status(cat.by_id["aviato.people.phone.find"]) == 404
-    assert call_route._miss_status(cat.by_id["tikhub.x.reddit-app-fetch-post-comments"]) is None
+    assert call_route._miss_status(cat.by_id["tikhub.reddit-app-fetch-post-comments"]) is None
     assert call_route._miss_status({"id": "x"}) is None
 
 

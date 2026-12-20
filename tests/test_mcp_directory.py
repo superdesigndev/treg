@@ -550,7 +550,7 @@ async def test_team_parameter_recovery_omits_incomplete_and_team_scoped_template
             watch = await _call_tool(client, "call", {"endpoint_id": "crawl4ai.watch.create", "params": {}},
                                      token, path="/mcp/")
             # Endpoint with an undeclared URL path segment whose template lacks {country} must fall back to catalog_get.
-            loc = await _call_tool(client, "call", {"endpoint_id": "dataforseo.x.serp-bing-locations-country"},
+            loc = await _call_tool(client, "call", {"endpoint_id": "dataforseo.serp-bing-locations-country"},
                                    token, path="/mcp/")
             # Strict-query GET endpoint called with a body must direct parameters to params={...}, not body={...}.
             strict_get = await _call_tool(client, "call", {
@@ -567,7 +567,7 @@ async def test_team_parameter_recovery_omits_incomplete_and_team_scoped_template
     assert loc["status"] == 400 and "call_template" not in loc
     assert "params.country" in loc["hint"] and "--query" not in loc["hint"]
     assert "params={...}" in loc["hint"]
-    assert "catalog_get(endpoint_id='dataforseo.x.serp-bing-locations-country')" in loc["hint"]
+    assert "catalog_get(endpoint_id='dataforseo.serp-bing-locations-country')" in loc["hint"]
     assert strict_get["status"] == 400
     assert strict_get["body"]["detail"]["constraint"] == {"parameter": "body", "rule": "undeclared"}
     assert "takes query parameters in `params={...}`, not a request body" in strict_get["hint"]
