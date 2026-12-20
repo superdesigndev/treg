@@ -92,7 +92,10 @@ CAPABILITY = {
     "instagram-profile": "instagram.user.profile",
     "instagram-reels": "instagram.user.reels",
     "instagram-search": "instagram.search.general",
+    "linkedin-ads-search": "linkedin.search.ads",
     "linkedin-company": "linkedin.company.profile",
+    "linkedin-company-people": "linkedin.company.people",
+    "linkedin-company-posts": "linkedin.company.posts",
     "linkedin-jobs": "linkedin.search.jobs",
     "linkedin-people-search": "linkedin.search.people",
     "linkedin-post-comments": "linkedin.post.comments",
@@ -150,6 +153,8 @@ CAPABILITY = {
 # treg's account price per call, in credits, for recipes priced on their own (the rest: DEFAULT_PRICE).
 PRICE = {
     "google-news": 0.14,
+    "linkedin-ads-search": 0.15,
+    "linkedin-company-posts": 0.15,
     "x-profile": 0.2,
     "coingecko-markets": 0.25,
     "google-maps-places": 0.28,
@@ -236,7 +241,8 @@ DEFAULT_PRICE = 0.15
 # Facebook pfbid post id reads like a token; the replacement is a public post of the same page), or
 # where the routed contract the row serves takes a page URL and the recipe's example is a short id.
 EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013",
-           ("capterra-reviews", "product"): "https://www.capterra.com/p/152373/HubSpot-CRM/"}
+           ("capterra-reviews", "product"): "https://www.capterra.com/p/152373/HubSpot-CRM/",
+           ("linkedin-company-posts", "company"): "https://www.linkedin.com/company/microsoft"}
 # A recipe whose `session` input is required cannot run on a call treg relays: the input is secret,
 # so it is never declared.
 NEEDS_LOGIN = "Needs the caller's own {} login, which treg does not send: every call answers 400 bad_input, free."
@@ -521,10 +527,46 @@ TEXT: dict[str, dict] = {
         "note": NEEDS_LOGIN.format("Instagram"),
         "input": {"kind": "users, hashtags, places or all (Instagram's blended list)"},
     },
+    "linkedin-ads-search": {
+        "summary": "Search LinkedIn's public Ad Library by keyword, advertiser or company and get each ad's link, "
+                   "advertiser, format, text, headline and image.",
+        "note": "An ad's `text` is the one-line preview of LinkedIn's list, cut with … when the ad's text is "
+                "longer.",
+        "people_data": True,    # an ad a member posted names that member, with headline and photo
+        "input": {"keyword": "words in the ad's text; send at least one of keyword, advertiser or company_id, and "
+                             "an ad must match all that are sent",
+                  "advertiser": "words in the advertiser's name: other pages named after it come back too",
+                  "company_id": "LinkedIn's number for one company (1035): only that company's ads",
+                  "country": "ALL or a two-letter country code (US, GB)",
+                  "date": "last-30-days, current-month, current-year or last-year",
+                  "start_date": "YYYY-MM-DD, sent with end_date in place of date",
+                  "end_date": "YYYY-MM-DD, sent with start_date in place of date",
+                  "limit": "24 ads a page, at most 48",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same inputs"},
+    },
     "linkedin-company": {
         "summary": "Get one LinkedIn company page: tagline, industry, size, headquarters, website, followers and "
                    "About text.",
         "input": {"company": "the slug (microsoft) or the linkedin.com/company/ URL"},
+    },
+    "linkedin-company-people": {
+        "summary": "List people who work at one LinkedIn company with name, headline, location and profile link, "
+                   "narrowed by a keyword when one is sent.",
+        "note": "Lists current employees who have a public profile; `connection_degree` is always null.",
+        "input": {"company": "the slug (microsoft) or the linkedin.com/company/ URL",
+                  "keywords": "keeps people whose profile mentions it, such as a job title (engineer)",
+                  "limit": "a large company gives 40 to 55 people, whatever higher number is sent"},
+    },
+    "linkedin-company-posts": {
+        "summary": "List a LinkedIn company page's recent posts, newest first, with text, time, likes, comments, "
+                   "kind, one media link and author.",
+        "note": "A page LinkedIn does not have answers 503 try_again, free, not an empty list: check the slug "
+                "before a retry.",
+        "people_data": True,    # a repost's row names the member who wrote it, with the profile link
+        "input": {"company": "the page's slug (microsoft) or its linkedin.com/company/ or /showcase/ URL, not "
+                             "LinkedIn's number for it",
+                  "limit": "at most 70, all LinkedIn shows a visitor",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same company and limit"},
     },
     "linkedin-jobs": {
         "summary": "Search LinkedIn's public job listings and get title, company, location, posting date, link "
@@ -918,6 +960,7 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
         "name": _name(str(r.get("title") or r["name"])),
         "summary": text["summary"],
         **({"note": text["note"]} if text.get("note") else {}),
+        **({"people_data": True} if text.get("people_data") else {}),
         "body_allowlist": True,
         "input": {"bodyType": "json", "body": body},
         "cost": {

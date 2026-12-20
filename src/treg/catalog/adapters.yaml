@@ -4845,6 +4845,22 @@ adapters:
     test_identity: {linkedin_handle: williamhgates}
     out: {posts: rows}
     miss: "coalesce(rows, []) == []"
+  # `company` takes a page URL or slug, never LinkedIn's number for the page. It is filled by
+  # expression, as a company's page is no person's profile field.
+  crawl4ai.linkedin.company.posts:
+    accepts: [[linkedin_url]]
+    in: {}
+    in_expr: {body.company: linkedin_url, body.limit: limit}
+    test_identity: {linkedin_url: "https://www.linkedin.com/company/microsoft"}
+    max: {limit: 70}
+    out: {posts: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  crawl4ai.linkedin.search.ads:
+    accepts: [[linkedin_page_id], [keyword]]
+    in: {linkedin_page_id: body.company_id, keyword: body.keyword}
+    test_identity: {keyword: crm}
+    out: {ads: rows, count: "len(rows)", next_cursor: next_cursor}
+    miss: "coalesce(rows, []) == []"
   crawl4ai.reddit.subreddit.posts:
     accepts: [[subreddit]]
     in: {subreddit: body.subreddit}
