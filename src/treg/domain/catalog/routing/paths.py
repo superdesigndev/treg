@@ -1504,9 +1504,6 @@ _WALL_GENERIC = tuple(_fold(p) for p in (
     "create an account to", "create a free account to", "you must be logged in", "please log in",
     "please sign in"))
 _WALL_SECONDARY = (_fold("forgot password"),)   # counted only beside a common phrase, never alone
-# An error document standing in for the page (a CDN's refusal, a browser's own error page) gives
-# these words a line of their own; a page that discusses the error writes them inside a sentence.
-_ERROR_LINE = re.compile(r"(?:error )?(?:the request could not be satisfied|http error [45]\d\d)")
 
 
 def _wall_page_one(page: Any, budget: list[int]) -> bool:
@@ -1538,8 +1535,7 @@ def _wall_page_one(page: Any, budget: list[int]) -> bool:
     if not raw or raw[:1] in ("{", "["):
         return False
     text = f" {_fold(raw)} "
-    if len(raw) <= _WALL_CHARS_MAX and (any(f" {p} " in text for p in _WALL_PHRASES)
-                                        or any(_ERROR_LINE.fullmatch(_fold(line)) for part in parts for line in part.splitlines())):
+    if len(raw) <= _WALL_CHARS_MAX and any(f" {p} " in text for p in _WALL_PHRASES):
         return True
     said = sum(f" {p} " in text for p in _WALL_GENERIC)
     if not said:
@@ -1552,9 +1548,8 @@ def _wall_page_one(page: Any, budget: list[int]) -> bool:
 def wall_page(page: Any) -> bool:
     """True when an extracted page (a page object, its text, or a non-empty list whose items are
     all walls) is not content: its text, links and markup left out, says it is a wall. An
-    interstitial's phrase (a captcha, a browser check), or an error document's on a line of its
-    own (a CDN's "The request could not be satisfied", a browser's "HTTP ERROR 403"), decides on a
-    page of at most 1,000 characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
+    interstitial's phrase (a captcha, a browser check) decides on a page of at most 1,000
+    characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
     JavaScript or cookies) only on a short page: two of them under twenty-five words, one alone
     under fifteen. A short answer is not a wall for
     being short ("OK", an address, a price). A structured answer (text starting with `{` or `[`), a
@@ -1566,6 +1561,35 @@ def wall_page(page: Any) -> bool:
         budget = [0, 0]
         return all(_wall_page_one(item, budget) for item in page)
     return _wall_page_one(page, [0, 0])
+
+
+# An error document standing in for the page (a CDN's refusal, a browser's own error page) gives
+# these words a line of their own; a page that discusses the error writes them inside a sentence.
+_ERROR_LINE = re.compile(r"(?:error )?(?:the request could not be satisfied|http error [45]\d\d)")
+_ERROR_PAGE_NODES_MAX = 200
+
+
+def error_page(page: Any) -> bool:
+    """True when an extracted page (its text, or a page object) is the target's own error document
+    relayed as content: at most 1,000 characters of text, bare links left out, with a line that is
+    only an error document's words ("The request could not be satisfied", "HTTP ERROR 403"). For a
+    provider that answers 200 and reports no target status; a larger or deeper answer is a page."""
+    lines, size, seen, stack = [], 0, 0, [page]
+    while stack:
+        v = stack.pop()
+        seen += 1
+        if seen > _ERROR_PAGE_NODES_MAX:
+            return False
+        if isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+        elif isinstance(v, str) and not _URL.fullmatch(v.strip()):
+            size += len(v)
+            if size > _WALL_CHARS_MAX:
+                return False
+            lines.extend(v.splitlines())
+    return any(_ERROR_LINE.fullmatch(_fold(line)) for line in lines)
 
 
 def _field_empty(v: Any, budget: list[int]) -> bool:
@@ -1640,7 +1664,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan, "first_on_plan": first_on_plan,
+              "error_page": error_page, "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan, "first_on_plan": first_on_plan,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
