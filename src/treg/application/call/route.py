@@ -329,11 +329,11 @@ def _over_ceiling(held: int | None, remaining: int) -> str:
 
 def _free_on_failure(cand: Candidate) -> bool:
     """A candidate worth asking after another provider's 4xx: it bills nothing for a rejected request
-    (per_success pricing, a free endpoint, the org's own key) or so little (≤ 1¢ per call) that a
+    (per_success or per_result pricing, a free endpoint, the org's own key) or so little (≤ 1¢ per call) that a
     repeated mistake costs less than failing the caller — scrapers answer 400 for their own outages."""
     if cand.tier == "credential" or not cand.price_micro:
         return True
-    if (cand.endpoint.get("cost") or {}).get("type") == "per_success":
+    if (cand.endpoint.get("cost") or {}).get("type") in ("per_success", "per_result"):
         return True
     return cand.price_micro <= CHEAP_RETRY_MICRO
 
@@ -725,11 +725,12 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
         return ChildOutcome("account_exhausted", detail=capacity_signal.kind)
     temporary_capacity = capacity_signal is not None and capacity_signal.kind in ("burst", "unknown")
     platform_auth_failure = tier == "platform" and status in (401, 403)
+    own_failure = health_rules.failure_body(endpoint["provider"], status, raw)
     # 405 and 410 Gone say the PROVIDER cannot serve this route (a discontinued endpoint answers
     # 410 to every request), whatever the caller sent: fall over as after a 5xx, paid providers too.
     # 424 Failed Dependency says what the provider itself depends on failed, not the request.
     if (400 <= status < 500 and status not in (402, 405, 408, 410, 424, 429)
-            and not platform_auth_failure and not temporary_capacity):
+            and not platform_auth_failure and not temporary_capacity and not own_failure):
         return ChildOutcome("rejected")
     if not 200 <= status < 300:
         return ChildOutcome("error")
@@ -1506,15 +1507,34 @@ async def _close_quietly(response: UpstreamResponse) -> None:
         log.debug("closing a timed-out child response failed", exc_info=True)
 
 
-def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: bool) -> None:
+def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: bool,
+                 team: int | None = None) -> None:
     """Count a treg-paid child's answer toward its short-window health (`route_health`). A local
-    refusal or an archived answer says nothing about the provider now, so neither counts."""
+    refusal or an archived answer says nothing about the provider now, so neither counts. `team`:
+    a failure one team's own request can cause, counted only once other teams share it."""
     if cand.tier not in _GUARDED_TIERS or not child.reached_provider or child.cached:
         return
     try:
-        route_health.note(cand.endpoint["id"], failed=failed, slow=slow)
+        route_health.note(cand.endpoint["id"], failed=failed, slow=slow, team=team)
     except Exception:
         log.warning("route health note failed", exc_info=True)
+
+
+def _provider_failed(cand: Candidate, child: CallContext, response: UpstreamResponse,
+                     raw: bytes) -> tuple[bool, int | None]:
+    """Whether a child's answer counts against its provider's health, and the team to keep the
+    failure under when its own request can cause it. A down status counts, and treg's own key
+    refused (a 401, or a 403 the provider's declared rule names, that the capacity system does not
+    read). The provider's declared own-failure body counts under the caller's team. A team's own
+    key is never judged."""
+    provider, status = cand.endpoint["provider"], response.status
+    if health_rules.failed_status(status):
+        return True, None
+    if health_rules.failure_body(provider, status, raw):
+        return True, child.input.caller.org_id
+    return (cand.tier == "platform" and child.credential_tier == "platform"
+            and health_rules.key_refused(provider, status, raw)
+            and classify_capacity(provider, status, response.raw_headers, body=raw) is None), None
 
 
 def _endpoints(cands) -> list[str]:
@@ -2290,7 +2310,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
                 break
             continue
-        _note_health(cand, child, failed=health_rules.failed_status(response.status),
+        failed, failed_team = _provider_failed(cand, child, response, raw)
+        _note_health(cand, child, failed=failed, team=failed_team,
                      slow=bound_s is not None and loop.time() - started >= bound_s / 2)
         charged = int(_header(response, "X-Treg-Cost-Micro") or 0)
         descriptor = cand.endpoint.get("async")
@@ -2422,9 +2443,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "provider_response": raw[:600].decode("utf-8", "replace")})
         if outcome.kind == "rejected":
             # The vendor rejected the REQUEST. Usually the caller's mistake and the same answer
-            # everywhere - but a scraper's "Request failed. Please retry" is also a 400 (tikhub), so
-            # the waterfall goes on to providers that are FREE ON FAILURE (per_success / free / <= 1c
-            # per call, another provider, the usual error bound). A dearer paid-per-call provider is
+            # everywhere - but scrapers answer 400 for their own outages too, so the waterfall goes
+            # on to providers that are FREE ON FAILURE (per_success / per_result / free / <= 1c per
+            # call, another provider, the usual error bound). A dearer paid-per-call provider is
             # never asked to bill the same mistake twice.
             # Another provider already ANSWERED this same question (a hit, a weak hit or a miss), so
             # the question is valid and this rejection is this provider's own: note it and go on,

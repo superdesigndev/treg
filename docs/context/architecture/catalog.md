@@ -979,6 +979,14 @@ team's own key are unaffected.
   nothing on an `empty_is_failure` contract. No provider is named in the stats code.
 - **A 4xx never counts against the provider, except 405**: `/call/` refuses a method mismatch before
   relay, so a provider 405 says the recorded method is stale.
+- **`failed` is the provider's own failure under another status** (`CallRecord.outcome`, written
+  by the call path on a row in either spelling): an answer `routing.health.failure_body` lists for
+  that provider and status when it comes to a routed job's child (a direct caller's own request
+  can draw the same answer, so a direct call's row is stored as any 4xx is), or a key refusal on treg's own key that the capacity table does not
+  read (`routing.health.key_refused`: any 401, and a 403 only where that provider's rule names it;
+  another 403 may be about the request). Both rules read one named field of the JSON answer,
+  never the body's text, because a provider may echo the request. It counts against the endpoint; the same status without it stays the caller's, and a
+  team's own key is never marked for a key refusal.
 - **A treg refusal is not evidence**: rows with `refused_by` never reached the provider.
 - **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
   into view, and on a quiet endpoint a rate could expose one team's outcome.
@@ -1108,10 +1116,14 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   deferred hold exactly once at the end, settled when the routed call answers, released when it
   fails or is cancelled. A failed routed call charges nothing.
 - **Vendor 4xx** is usually the caller's fault, but scrapers answer 400 for their own outages, so
-  the walk continues only to candidates that bill nothing, or at most `CHEAP_RETRY_MICRO`, for a
+  the walk continues only to candidates that bill nothing (per-success or per-result pricing, a
+  free tool, the team's own key), or at most `CHEAP_RETRY_MICRO`, for a
   rejection, never the same provider. Once another provider has answered the question, a 4xx is that
   provider's own and the walk goes on.
-  405, 410 and 424 are the provider's own and fall over like a 5xx. treg's own transient team-level
+  405, 410 and 424 are the provider's own and fall over like a 5xx, and so does a provider's
+  declared own-failure answer (`routing.health._FAILURE_BODIES`: one provider, one status, the start
+  of the provider's own JSON field; TikHub's 400 "Request failed. Please retry"), paid providers
+  included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
   call.
 - **Miss or failure**: the call is a 200 miss as soon as one provider answered a miss and none hit,
@@ -1130,7 +1142,16 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   health* (`route_health`, shared through the key-value store): a treg-key child failing now is
   dropped from plans, except for one probe call per interval fleet-wide or when it is the last
   candidate left; a slow one is asked after the healthy. It recovers on its own as failures age out.
-  A team's own key is never counted or reordered, and 429 and 402 stay with the capacity system.
+  A failure is a 5xx, a 405, 408 or 410, a timeout, no connection, the provider's declared
+  own-failure answer, or a key refusal on treg's own key (a 401, or a 403 its provider's rule names).
+  A declared own-failure answer can also be the provider's answer to a request that never works,
+  so the store keeps it under the caller's team and it counts only once `health.SHARED_BY` teams
+  have one in the window: one team's requests alone never drop a child, though that team's walk
+  still moves on. Calls that skip a failing child
+  add nothing to its window, so it is asked normally again at most one window after its last
+  failed answer.
+  A team's own key is never counted or reordered, and 429, 402 and any answer the capacity table
+  reads stay with the capacity system.
 - **The routed read is bounded** at 8 MiB, as settlement is; a child cut there is an unbilled error
   naming the endpoint to call directly.
 - **Async children** go through the shared bridge; one still pending after the wait returns 202 with

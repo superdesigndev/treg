@@ -400,7 +400,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   streams on); excludes token refresh, archive lookup, retry sleeps and treg's work.
 - `verdict`: one word from the contract's closed list, never content ([catalog](catalog.md)).
 - `outcome`: what a v2 row's own declaration judged the answer (`hit`, `miss`, `error`,
-  `not_found`); null where the status rule decides. Reliability reads it first ([catalog](catalog.md)).
+  `not_found`), or `failed` on any row for the provider's own failure under a 4xx; null where the
+  status rule decides. Reliability reads it first ([catalog](catalog.md)).
 - `archive_key_hash` / `archive_content_hash`: the link for `GET /calls/{id}/result`
   ([archive](archive.md)).
 - `route_cost_hit` (Alembic 0155): on a routed root only, its verdict when its charge is evidence of

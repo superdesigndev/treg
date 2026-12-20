@@ -6340,3 +6340,41 @@ def test_lusha_asks_the_state_in_every_country_whatever_their_order(countries):
     sent = body["filters"]["companies"]["include"]["locations"]
     assert sorted(sent, key=lambda x: x["country"]) == [
         {"country": "Canada", "state": "Ontario"}, {"country": "United States", "state": "Ontario"}]
+
+
+def test_a_per_result_child_is_free_on_failure_whatever_its_price():
+    """A per-result provider bills rows, and a rejected request has none (`_platform_billable`), so
+    it is asked after another provider's 4xx like a per-success one; a dear per-call one is not."""
+    from treg.domain.catalog.routing.plan import Candidate
+
+    def cand(cost_type: str, price: int) -> Candidate:
+        return Candidate(endpoint={"id": "p.x", "provider": "p", "cost": {"type": cost_type}}, adapter=None,
+                         variant=("q",), tier="platform", price_micro=price, hit_rate=0.5, ok_rate=None,
+                         p50_ms=None, last_ok_days=None)
+    assert call_route._free_on_failure(cand("per_result", 12_500))
+    assert call_route._free_on_failure(cand("per_success", 12_500))
+    assert not call_route._free_on_failure(cand("per_call", 12_500))
+    assert call_route._free_on_failure(cand("per_call", call_route.CHEAP_RETRY_MICRO))
+    from treg.application.call.settle import _platform_billable
+    assert not _platform_billable(400, "per_result") and _platform_billable(400, "per_call")
+
+
+async def test_a_per_result_provider_above_a_cent_is_asked_after_another_providers_400(
+        clients: AsyncClient, enrichment_on, monkeypatch):
+    """leadmagic.employee-finder at limit 10 holds more than a cent and bills per row: after
+    another provider's 400 it is still asked, and its rows are the answer."""
+    seen = []
+    rows = [{"full_name": "Ada Lovelace", "title": "Engineer", "company_name": "Royal Farms",
+             "website": "https://royalfarms.com", "profile_url": "https://www.linkedin.com/in/ada"}]
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"leadsforge": [(400, {"error": "bad request"})],
+         "leadmagic": [(200, {"data": rows, "total_count": 1})]}, seen))
+    headers = {"X-Treg-Route-Prefer": "leadsforge,leadmagic",
+               "X-Treg-Route-Exclude": "hunter,aviato,fiber-ai,findymail,tomba"}
+    r = await clients.post("/call/treg.people.search", json={"company_domain": "royalfarms.com", "limit": 10},
+                           headers=headers)
+    assert r.status_code == 200, r.text
+    doc = r.json()["_treg"]
+    assert [p for p, *_ in seen] == ["leadsforge", "leadmagic"], doc
+    assert doc["served_by"] == "leadmagic.employee-finder"
+    assert [(t["provider"], t["outcome"]) for t in doc["tried"]] == [("leadsforge", "error"), ("leadmagic", "hit")]
