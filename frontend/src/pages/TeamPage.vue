@@ -626,7 +626,7 @@ export default {
                       </label>
                       <p class="sub" style="margin:8px 0 0">
                         <template v-if="billing.autotopup.enabled">On - we add {{money(billing.autotopup.amount_micro)}}<span v-if="tierBonus(billing.autotopup.amount_micro/1e6)" style="color:var(--green)"> + {{money(tierBonus(billing.autotopup.amount_micro/1e6))}} bonus</span> whenever the balance drops below {{money(billing.autotopup.threshold_micro)}}, up to {{billing.autotopup.per_hour}} times per hour. This month: {{money(billing.autotopup.month_spend_micro)}}<template v-if="billing.autotopup.monthly_cap_micro"> of the {{money(billing.autotopup.monthly_cap_micro)}} monthly limit</template><template v-else>, no monthly limit</template>.
-                          <a href="#" @click.prevent="autoOpen=!autoOpen;autoConsent=false">{{autoOpen?'Cancel':'Edit'}}</a></template>
+                          <a href="#" @click.prevent="autoOpen=!autoOpen;autoConsent=false;autoErr=''">{{autoOpen?'Cancel':'Edit'}}</a></template>
                         <template v-else>Keep agents running without watching the balance. We charge your saved card only when it dips below your threshold.<template v-if="maxBonusPct"> Bigger refills earn bonus credit, up to +{{maxBonusPct}}% on every refill.</template></template>
                       </p>
                       <p v-if="billing.autotopup.enabled&&!autoOpen&&nextBonusTier(billing.autotopup.amount_micro/1e6)" class="sub" style="margin:4px 0 0">
@@ -638,13 +638,14 @@ export default {
                       <div v-if="autoOpen" style="margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--rb);padding:12px 14px;max-width:560px">
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                           <span class="sub" style="margin:0">Add $</span>
-                          <input class="msel" style="width:70px" type="number" min="5" v-model.number="autoAmount"/>
+                          <input class="msel" style="width:70px" type="number" :min="billing.topup.min_usd" v-model.number="autoAmount" :aria-invalid="!!autoAmountErr"/>
                           <span class="sub" style="margin:0">when the balance drops below $</span>
                           <input class="msel" style="width:70px" type="number" min="5" v-model.number="autoThreshold"/>
                           <span class="sub" style="margin:0">, up to</span>
                           <input class="msel" style="width:56px" type="number" min="1" max="60" v-model.number="autoPerHour"/>
                           <span class="sub" style="margin:0">times per hour</span>
                         </div>
+                        <p v-if="autoAmountErr||autoErr" class="sub" role="alert" style="color:var(--red);margin:6px 0 0">{{autoAmountErr||autoErr}}</p>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
                           <span class="sub" style="margin:0">Monthly limit: $</span>
                           <input class="msel" style="width:90px" type="number" min="0" v-model.number="autoMonthlyCap" placeholder="none"/>
@@ -661,7 +662,7 @@ export default {
                           <span class="sub" style="margin:0">I authorize treg to charge my saved card ${{autoAmount}} automatically whenever my balance drops below ${{autoThreshold}}, up to {{autoPerHour}} times per hour. Cancel any time.</span>
                         </label>
                         <div style="margin-top:12px">
-                          <button class="btn primary" :disabled="!autoConsent||billingBusy" @click="setAuto(true)">{{billingBusy?'…':(billing.autotopup.enabled?'Save':'Turn on auto top-up')}}</button>
+                          <button class="btn primary" :disabled="!autoConsent||billingBusy||!!autoAmountErr" @click="setAuto(true)">{{billingBusy?'…':(billing.autotopup.enabled?'Save':'Turn on auto top-up')}}</button>
                         </div>
                       </div>
                     </div>

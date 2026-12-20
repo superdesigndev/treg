@@ -1675,6 +1675,9 @@ failure to that Slack incoming webhook (`infra/slack.py`).
 top-up, capped at `topup_default_cap_usd`; auto refills are skipped so the ladder cannot ratchet on
 its own. `POST /billing/topup` with no amount uses it. The auto-top-up threshold is validated
 separately (`validate_threshold_usd`): it is not a charge, so the top-up minimum must not apply to it.
+The refill amount is a charge and is held to it (`validate_topup_usd`): the dashboard's auto top-up
+form reads the minimum from `GET /billing` (`topup.min_usd`, `autoAmountErr`) and shows a refusal
+beside its fields (`autoErr`).
 
 **A saved card arms a consented policy from either webhook.** Consent is recorded first
 (`set_autotopup` to `no_card`) and the top-up Checkout saves the card; `_set_default_pm` (from
