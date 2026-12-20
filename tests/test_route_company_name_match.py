@@ -46,7 +46,7 @@ def two_name_children_on(monkeypatch, platform_on):
     get_settings.cache_clear()
 
 
-PREFER = {"X-Treg-Route-Prefer": "getleadsio.companies.enrich,crawl4ai.companies.enrich"}
+PREFER = {"X-Treg-Route-Prefer": "getleadsio,crawl4ai"}
 
 
 async def test_a_hit_naming_the_company_asked_ends_the_call(clients: AsyncClient, two_name_children_on, monkeypatch):
@@ -98,6 +98,40 @@ async def test_no_matching_hit_returns_the_first_other_company_answer_marked(cli
     assert d["_treg"]["served_by"] == "getleadsio.companies.enrich"
     assert d["_treg"]["outcome"] == "weak" and r.headers["X-Treg-Route-Outcome"] == "weak"
     assert d["_treg"]["name_match"] is False
+
+
+async def test_a_refused_next_reserve_keeps_the_other_company_answer(clients: AsyncClient, two_name_children_on,
+                                                                     monkeypatch):
+    """The balance covers the first hit but not the next provider: the answer already paid for
+    comes back marked, instead of a 402 that would drop it."""
+    from sqlalchemy import select
+
+    from treg.domain import money as ledger
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    seen = []
+    answer = _relay_by_provider(
+        {"getleads": [_named("getleadsio.companies.enrich", "Northwind Traders Home Services", "nths.example")]}, seen)
+
+    async def relay(*args, **kwargs):
+        response = await answer(*args, **kwargs)
+        async with session_maker() as db:
+            left = (await db.execute(select(Org.balance_micro).where(Org.id == org_id))).scalar_one()
+            await ledger.reserve(db, org_id, "spend what the first hold left", left)
+        return response
+
+    monkeypatch.setattr(call_service, "relay", relay)
+    r = await clients.post("/call/treg.companies.enrich", json={"name": "Northwind Traders"}, headers=PREFER)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [s[0] for s in seen] == ["getleads"]
+    assert d["output"]["name"] == "Northwind Traders Home Services"
+    assert d["_treg"]["outcome"] == "weak" and d["_treg"]["name_match"] is False
+    assert [t["outcome"] for t in d["_treg"]["tried"]] == ["weak", "skipped"]
+    assert d["_treg"]["tried"][1]["detail"] == "refused by treg: insufficient_balance"
+    assert int(r.headers["X-Treg-Cost-Micro"]) == d["_treg"]["charged_micro"] > 0
 
 
 async def test_waterfall_off_keeps_the_other_company_hit_and_says_so(clients: AsyncClient, two_name_children_on,

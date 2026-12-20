@@ -687,9 +687,9 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
     group, and the contract's miss rule (`name == null`) counts any named record as a hit. Judged
     only when `name` is the one identifier the caller sent: with a domain, website, LinkedIn page or
     email the lookup is keyed by that, and the returned name may be a trading or legal name. Two
-    names match when their distinctive words are equal or one name's words start the other's and
-    every extra word is a legal-form word (`Stripe` / `Stripe Payments Company` match, `Berkshire
-    Hathaway` / `Berkshire Hathaway HomeServices` do not: the extra word names another firm)."""
+    names match when their distinctive words (`_company_name_key`) are equal (`Stripe` / `stripe,
+    LLC` match, `Berkshire Hathaway` / `Berkshire Hathaway HomeServices` do not: the extra word
+    names another firm)."""
     if contract is None or contract.capability != "companies.enrich" or not core:
         return None
     sent = {k for k, v in (given or {}).items() if v not in (None, "") and v is not False}
@@ -2312,7 +2312,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if exc.kind in _ENDS_ROUTE:
                 raise  # an answer kept so far is not returned either, and nothing is charged
             if exc.kind in _GLOBAL_REFUSALS or exc.kind in _TEAM_BUSY:
-                if unconfirmed or undecided or best is not None or failed_checks:
+                if unconfirmed or undecided or best is not None or failed_checks or other_name:
                     # An answer (or a rejected hit) is already paid for: keep it, and say the next ask was refused.
                     tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                          exc.status_code, 0, f"refused by treg: {exc.kind}"))
