@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 
+import functools
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -1428,6 +1429,92 @@ def lost_path(requested: Any, final: Any) -> bool:
     return len(asked) > len(ended)
 
 
+@functools.lru_cache(maxsize=1)
+def _psl() -> Any:
+    from publicsuffixlist import PublicSuffixList
+    return PublicSuffixList()
+
+
+def _idna_host(h: str) -> str:
+    if h.isascii():
+        return h
+    try:
+        import idna
+        return idna.encode(h, uts46=True).decode("ascii").lower()
+    except (ImportError, UnicodeError):
+        try:
+            return h.encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            return h
+
+
+def _registrable_domain(value: Any) -> str | None:
+    """The site's registrable domain using the Mozilla Public Suffix List and IDNA normalization
+    (https://docs.bbc.co.uk/a -> bbc.co.uk, https://bücher.de/a -> xn--bcher-kva.de). IP addresses,
+    single-label hosts, and bare public suffixes pass through."""
+    h = host(value) if isinstance(value, str) else None
+    if not h:
+        return None
+    h = h.rstrip(".")
+    if not h or h.startswith("[") or re.fullmatch(r"\d+(?:\.\d+){3}", h):
+        return h or None
+    h = _idna_host(h).rstrip(".")
+    if not h:
+        return None
+    return _psl().privatesuffix(h) or h
+
+
+def _http_url(v: Any) -> str | None:
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    return s if s.lower().startswith(("http://", "https://")) else None
+
+
+def page_final_url(page: Any) -> str | None:
+    """The final URL a web-extract page object reports, or None when the provider does not report one.
+    Prefers explicit final-URL fields (final_url, redirected_url, metadata.final_url,
+    metadata.url) over url so providers that keep the requested URL in url still surface the
+    actual destination."""
+    if not isinstance(page, dict):
+        return None
+    meta = page.get("metadata") if isinstance(page.get("metadata"), dict) else None
+    for candidate in (
+        page.get("final_url"),
+        page.get("redirected_url"),
+        meta.get("final_url") if meta else None,
+        meta.get("url") if meta else None,
+        page.get("url"),
+    ):
+        if u := _http_url(candidate):
+            return u
+    return None
+
+
+def off_domain(requested: Any, pages: Any) -> bool:
+    """True when pages reports final URLs and every reported final URL landed on a different
+    registrable domain than requested. A page that does not report a final URL is left unjudged;
+    same-site redirects (subdomains, www, http->https) are not off-domain."""
+    asked = _registrable_domain(requested)
+    if not asked:
+        return False
+    items = pages if isinstance(pages, list) else [pages]
+    if not items:
+        return False
+    saw_final = False
+    for item in items:
+        fin = page_final_url(item)
+        if not fin:
+            continue
+        fin_dom = _registrable_domain(fin)
+        if not fin_dom:
+            continue
+        saw_final = True
+        if fin_dom == asked:
+            return False
+    return saw_final
+
+
 def http_error(v: Any) -> bool:
     """True when `v` is an HTTP error status, 400 to 599 (an int or a numeric string). A provider that
     answers 200 while reporting the TARGET's own status in the body names that field in its miss rule,
@@ -1492,7 +1579,12 @@ _WALL_PHRASES = tuple(_fold(p) for p in (
     "confirm you are human", "confirm you are a human", "prove you are human",
     "recaptcha requires verification", "complete the captcha", "solve the captcha",
     "checking your browser", "pardon our interruption", "complete the security check",
-    "needs to review the security of your connection", "click the button below to continue shopping"))
+    "needs to review the security of your connection", "click the button below to continue shopping",
+    "parked free courtesy of", "this web page is parked", "this page is parked",
+    "domain is parked", "is parked free", "domain parked by",
+    "this domain is for sale", "this domain may be for sale", "this domain name is for sale",
+    "this domain has expired", "this domain name has expired",
+    "buy this domain", "inquire about this domain", "this domain is registered at"))
 # Also said by real pages (a profile with a sign-in line, a form with "I'm not a robot").
 _WALL_GENERIC = tuple(_fold(p) for p in (
     "are you a robot", "not a robot", "human verification", "security checkpoint", "verify your browser",
@@ -1502,8 +1594,8 @@ _WALL_GENERIC = tuple(_fold(p) for p in (
     "cookies must be enabled", "accept cookies to continue", "sign in to continue", "log in to continue",
     "login to continue", "sign in to view", "log in to view", "sign up to view", "join to view",
     "create an account to", "create a free account to", "you must be logged in", "please log in",
-    "please sign in"))
-_WALL_SECONDARY = (_fold("forgot password"),)   # counted only beside a common phrase, never alone
+    "please sign in", "get this domain", "domain is for sale", "domain parking"))
+_WALL_SECONDARY = tuple(_fold(p) for p in ("forgot password", "sponsored listings", "related searches"))   # counted only beside a common phrase, never alone
 
 
 def _wall_page_one(page: Any, budget: list[int]) -> bool:
@@ -1662,7 +1754,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
-              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
+              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "off_domain": off_domain, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
               "error_page": error_page, "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan, "first_on_plan": first_on_plan,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}

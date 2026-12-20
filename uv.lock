@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.14"
 
 [[package]]
@@ -1327,6 +1327,15 @@ wheels = [
 ]
 
 [[package]]
+name = "publicsuffixlist"
+version = "1.1.2.20261218"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/db/a8/70d34fe2530b230f7a002a495d6daaf44fa8345163a3ddeb074e3d48622e/publicsuffixlist-1.1.2.20261218.tar.gz", hash = "sha256:b9cc4f82613be77c89b4f1ca3c53e255d29192e57e362b2fe7bdd8aeffdf469a", size = 110882, upload-time = "2026-12-18T09:25:29.714Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c3/27/fb37b139cd8f330190145dbf24464ba742bad9cd28437ae715df81da72cb/publicsuffixlist-1.1.2.20261218-py3-none-any.whl", hash = "sha256:28dc8b8d181b326841ed56a287915834c4ba091e36771361218d382d40fb8f45", size = 113730, upload-time = "2026-12-18T09:25:28.374Z" },
+]
+
+[[package]]
 name = "py-ecc"
 version = "8.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1977,6 +1986,7 @@ server = [
     { name = "obstore" },
     { name = "phonenumbers" },
     { name = "pillow" },
+    { name = "publicsuffixlist" },
     { name = "pydantic-settings", extra = ["aws-secrets-manager"] },
     { name = "pympp", extra = ["cdp", "tempo"] },
     { name = "pyyaml" },
@@ -2015,6 +2025,7 @@ requires-dist = [
     { name = "phonenumbers", marker = "extra == 'server'", specifier = ">=9.0.44" },
     { name = "pillow", marker = "extra == 'server'", specifier = ">=11" },
     { name = "posthog", specifier = ">=7.47.3" },
+    { name = "publicsuffixlist", marker = "extra == 'server'", specifier = ">=1.1.2.20261218" },
     { name = "pydantic-settings", extras = ["aws-secrets-manager"], marker = "extra == 'server'", specifier = ">=2.5" },
     { name = "pympp", extras = ["cdp", "tempo"], marker = "extra == 'server'", specifier = ">=0.28,<0.29" },
     { name = "pyyaml", marker = "extra == 'server'", specifier = ">=6" },

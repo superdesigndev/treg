@@ -4855,6 +4855,137 @@ async def test_a_provider_that_reports_its_own_failure_does_not_count_toward_the
     get_settings.cache_clear()
 
 
+@pytest.mark.parametrize(("asked", "page", "expected"), [
+    ("https://httpbin.org/redirect-to?url=https://example.com", {"url": "https://example.com/"}, True),
+    ("https://docs.site.example/guide", {"url": "https://docs.site.example/guide", "final_url": "https://parking.example/search"}, True),
+    ("https://httpbin.org/redirect-to?url=https://example.com", {"metadata": {"sourceURL": "https://httpbin.org/redirect-to?url=https://example.com", "url": "https://example.com/"}}, True),
+    ("https://docs.example.com/old", {"final_url": "https://www.example.com/new"}, False),
+    ("https://shop.bbc.co.uk/a", {"final_url": "https://www.bbc.co.uk/b"}, False),
+    ("https://bücher.de/article", {"final_url": "https://xn--bcher-kva.de/article"}, False),
+    ("https://sub.bücher.de/a", {"final_url": "https://xn--bcher-kva.de/b"}, False),
+    ("https://straße.de/article", {"final_url": "https://xn--strae-oqa.de/article"}, False),
+    ("https://bücher.de/article", {"final_url": "https://other.de/article"}, True),
+    ("https://example.co.ke/article", {"final_url": "https://other.co.ke/page"}, True),
+    ("https://docs.example.co.ke/a", {"final_url": "https://www.example.co.ke/b"}, False),
+    ("https://foo.github.io/docs", {"final_url": "https://bar.github.io/spam"}, True),
+    ("http://example.com/a", {"url": "https://example.com/a"}, False),
+    ("https://example.com/a", {"markdown": "No URL field reported by provider."}, False),
+    ("https://example.com/a", "plain string page", False),
+])
+def test_off_domain_detects_cross_site_final_urls_only(asked, page, expected):
+    assert P.evaluate("off_domain(url, pages)", {"url": asked, "pages": [page]}) is expected
+
+
+@pytest.mark.parametrize(("page", "wall"), [
+    ("example.org — This Web page is parked for FREE, courtesy of GoDaddy.com.", True),
+    ("Parked free, courtesy of GoDaddy. Get this domain.", True),
+    ("This domain is for sale. Inquire about this domain today.", True),
+    ("This domain has expired. Contact your registrar to renew.", True),
+    ("example.org — Get this domain. Related searches: Web Hosting, Domain Names.", True),
+    ("Related searches: hiking, camping, kayaking", False),
+    ("How to buy this domain when this domain has expired. " + "Real guide paragraph about renewals. " * 40, False),
+])
+def test_wall_page_catches_parked_domains_without_catching_articles(page, wall):
+    assert P.evaluate("wall_page(pages)", {"pages": page}) is wall
+
+
+async def test_web_extract_off_domain_redirect_is_weak_and_surfaces_final_url(clients, monkeypatch):
+    """An off-domain redirect reported by the provider is ruled out by question_miss (weak, hit=False),
+    keeps the billed output unaltered, and surfaces _treg.final_url without inventing one when absent."""
+    for name in ("ANYAPI", "FIRECRAWL", "TINYFISH", "CRAWL4AI"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name}", f"PLATFORM-{name}")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "anyapi,firecrawl,tinyfish,crawl4ai")
+    get_settings.cache_clear()
+
+    seen, summaries = [], []
+    real_summarize = call_route._summarize
+    monkeypatch.setattr(call_route, "_summarize", lambda parent, **o: (summaries.append(o), real_summarize(parent, **o)))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "anyapi": [(200, {"output": {"found": True, "data": {
+            "url": "https://example.com/", "title": "Example Domain", "markdown": _ARTICLE}}})],
+        "firecrawl": [(200, {"success": True, "data": {
+            "markdown": _ARTICLE, "metadata": {
+                "sourceURL": "https://httpbin.org/redirect-to?url=https://example.com",
+                "url": "https://example.com/"}}})],
+        "tinyfish": [(200, {"results": [{
+            "url": "https://httpbin.org/redirect-to?url=https://example.com",
+            "final_url": "https://example.com/", "text": _ARTICLE}]})],
+        "crawl4ai": [(200, {"data": {"ok": True, "markdown": _ARTICLE, "text_len": len(_ARTICLE)}})],
+    }, seen))
+
+    r = await clients.post("/call/treg.web.extract",
+                           json={"url": "https://httpbin.org/redirect-to?url=https://example.com"},
+                           headers={"X-Treg-Route-Prefer": "anyapi,firecrawl,tinyfish,crawl4ai"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    meta = body["_treg"]
+    assert [s[0] for s in seen] == ["anyapi", "firecrawl", "tinyfish"], "crawl4ai is never asked after the bound"
+    assert meta["outcome"] == "weak" and meta["served_by"] == "anyapi.web.scrape"
+    assert meta["final_url"] == "https://example.com/"
+    assert body["output"]["pages"][0]["url"] == "https://example.com/"
+    assert all(t["outcome"] == "weak" and t["detail"].startswith("question_miss") for t in meta["tried"])
+    assert [o["hit"] for o in summaries if "hit" in o] == [False]
+
+    # Same-site redirect stays a hit and still surfaces _treg.final_url.
+    seen.clear()
+    summaries.clear()
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "tinyfish": [(200, {"results": [{
+            "url": "https://docs.example.com/old",
+            "final_url": "https://www.example.com/new",
+            "text": _ARTICLE}]})],
+    }, seen))
+    r2 = await clients.post("/call/treg.web.extract",
+                            json={"url": "https://docs.example.com/old"},
+                            headers={"X-Treg-Route-Prefer": "tinyfish", "X-Treg-Route-Waterfall": "off"})
+    assert r2.status_code == 200, r2.text
+    meta2 = r2.json()["_treg"]
+    assert meta2["outcome"] == "hit"
+    assert meta2["final_url"] == "https://www.example.com/new"
+    assert [o["hit"] for o in summaries if "hit" in o] == [True]
+
+    # Provider without a final URL field stays a hit and does not invent _treg.final_url.
+    seen.clear()
+    summaries.clear()
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "crawl4ai": [(200, {"data": {"ok": True, "markdown": _ARTICLE, "text_len": len(_ARTICLE)}})],
+    }, seen))
+    r3 = await clients.post("/call/treg.web.extract",
+                            json={"url": "https://example.com/page"},
+                            headers={"X-Treg-Route-Prefer": "crawl4ai", "X-Treg-Route-Waterfall": "off"})
+    assert r3.status_code == 200, r3.text
+    meta3 = r3.json()["_treg"]
+    assert meta3["outcome"] == "hit"
+    assert "final_url" not in meta3
+    get_settings.cache_clear()
+
+
+async def test_web_extract_parked_domain_page_is_weak_and_recorded_as_miss(clients, monkeypatch):
+    """A parked-domain page (e.g. GoDaddy) is ruled out by question_miss even without a cross-domain redirect."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TINYFISH", "PLATFORM-TINYFISH")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tinyfish")
+    get_settings.cache_clear()
+    seen, summaries = [], []
+    real_summarize = call_route._summarize
+    monkeypatch.setattr(call_route, "_summarize", lambda parent, **o: (summaries.append(o), real_summarize(parent, **o)))
+    parked = "This Web page is parked for FREE, courtesy of GoDaddy.com. Buy this domain."
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "tinyfish": [(200, {"results": [{
+            "url": "https://expired.example/article",
+            "final_url": "https://expired.example/article",
+            "text": parked}]})],
+    }, seen))
+    r = await clients.post("/call/treg.web.extract",
+                           json={"url": "https://expired.example/article"},
+                           headers={"X-Treg-Route-Prefer": "tinyfish"})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert meta["outcome"] == "weak"
+    assert "final_url" not in meta
+    assert [o["hit"] for o in summaries if "hit" in o] == [False]
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def google_search_on(monkeypatch):
     providers = "crawl4ai,scrapecreators,anyapi,dataforseo"
