@@ -4418,8 +4418,7 @@ OPESBORSA = OAuthProvider(
         "Create an API key under Keys and copy it.",
     ),
     setup_note=(
-        "Opes Borsa bills prepaid monthly credits. Connecting calls GET /coverage, which costs "
-        "1 credit; there is no free key-checked endpoint."
+        "Opes Borsa bills prepaid monthly credits. The connection check (GET /key-check) is free."
     ),
     auth_uri="", token_uri="",
     scopes={},
@@ -4431,8 +4430,9 @@ OPESBORSA = OAuthProvider(
     ),
     base_url="https://api.opesborsa.com/api/v1/programmatic",
     docs_url="https://www.opesborsa.com/docs/api-overview",
-    # 1 credit; an invalid key answers 401 {"detail":"Invalid or revoked API key"}.
-    probe_path="/coverage",
+    # Free (no credits), 10 calls a minute per key; a valid key answers 200
+    # {"valid": true, "active": ...}, an invalid one 401 {"detail":"Invalid or revoked API key"}.
+    probe_path="/key-check",
 )
 
 FMP = OAuthProvider(
