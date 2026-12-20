@@ -4845,11 +4845,12 @@ adapters:
     test_identity: {linkedin_handle: williamhgates}
     out: {posts: rows}
     miss: "coalesce(rows, []) == []"
-  # `company` takes a page URL or slug, never LinkedIn's number for the page.
+  # `company` takes a page URL or slug, never LinkedIn's number for the page. It is filled by
+  # expression, as a company's page is no person's profile field.
   crawl4ai.linkedin.company.posts:
     accepts: [[linkedin_url]]
-    in: {linkedin_url: body.company}
-    in_expr: {body.limit: limit}
+    in: {}
+    in_expr: {body.company: linkedin_url, body.limit: limit}
     test_identity: {linkedin_url: "https://www.linkedin.com/company/microsoft"}
     max: {limit: 70}
     out: {posts: rows, count: "len(rows)"}
