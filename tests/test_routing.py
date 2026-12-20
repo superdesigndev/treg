@@ -3117,6 +3117,25 @@ def test_firecrawl_reads_the_target_status_it_reports():
     assert read(None, _ARTICLE) == (False, "hit")
 
 
+def test_a_youtube_channel_answer_with_a_title_and_no_counts_is_a_miss():
+    """TikHub answers 200 with the channel's title and null counts: the profile route asks the next
+    provider instead of ending on it. One count is an answer (a channel may hide its subscribers)."""
+    cat = catalog_store.load()
+    contract = cat.contracts["youtube.channel.profile"]
+    endpoint_id = "tikhub.youtube-web-get-channel-info"
+    ep, adapter = cat.by_id[endpoint_id], cat.adapters[endpoint_id]
+
+    def read(**data):
+        doc = {"code": 200, "data": {"channel_id": "UCXuqSBlHAE6Xw-yeJA0Tunw", **data}}
+        return call_route.child_outcome(ep, contract, adapter, 200, json.dumps(doc).encode(), tier="platform").kind
+
+    assert read(title="Linus Tech Tips", subscriber_count=None, video_count=None, description=None) == "miss"
+    assert read(title="Linus Tech Tips") == "miss"
+    assert read(title=None, subscriber_count=None, video_count=None) == "miss"
+    assert read(title="Linus Tech Tips", subscriber_count="16.9M subscribers", video_count="7.8K videos") == "hit"
+    assert read(title="Linus Tech Tips", subscriber_count=None, video_count="7.8K videos") == "hit"
+
+
 def test_wall_page_does_not_read_a_long_page():
     """The rule runs on the event loop, up to three times per child: a page past the read limit is
     judged at once, never scanned, even when it opens like a wall."""

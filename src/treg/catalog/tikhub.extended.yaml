@@ -26223,7 +26223,10 @@ endpoints:
   summary: 'Youtube: get channel info (web)'
   price: {value: '0.001', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss: {when: {path: response.data.title, op: absent}}
+  miss:
+    when: {any: [{path: response.data.title, op: absent},
+                 [{path: response.data.subscriber_count, op: absent}, {path: response.data.video_count, op: absent}]]}
+    means: "no channel, or a title with neither a subscriber count nor a video count"
   input:
     queryParams:
       channel_id:
