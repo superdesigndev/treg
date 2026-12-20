@@ -6,7 +6,7 @@ source:
 limits: "Developer plan: 1,000 credits a month, 30 requests a minute, at most 20 credits per request. Growth: 10,000 credits, 120 a minute, 100 per request. Every answer carries X-Credits-Charged and X-Credits-Remaining."
 pricing_url: https://www.opesborsa.com/pricing
 defaults:
-  provenance: {source: docs, source_url: 'https://www.opesborsa.com/pricing', checked: '2026-12-20', confidence: documented}
+  provenance: {source: observed, source_url: 'https://www.opesborsa.com/pricing', checked: '2026-12-20', confidence: verified}
   error: {when: {path: response.error, op: present}}
 proposed_capabilities:
   stocks.coverage.list: "List the markets and index codes a provider covers"
@@ -149,7 +149,7 @@ endpoints:
       pathParams:
         slug: {type: string, required: true, note: "a slug from opesborsa.stocks.themes.list", example: "surgical-robotics"}
     test_request: {pathParams: {slug: "surgical-robotics"}}
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit plus 1 per started 10 constituents carrying a signal"}
+    price: {value: '1', currency: credit, per: 1, unit: call, display: {unit: call, variable: true}, note: "1 credit plus 1 per started 10 constituents carrying a signal; X-Credits-Charged reports the actual charge"}
     settle: {reported: {header: x-credits-charged, unit: credit}}
     miss: {status: [404], means: "no theme with this slug"}
     people_data: false
