@@ -2792,7 +2792,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # A declaration judges a whole answer only: a spooled 2xx keeps only its usage evidence
         # here and a free result streams unread.
         partial = 200 <= response.status < 300 and (spooled_bytes is not None or streaming_free_result)
-        judged = (judged_outcome(mk.endpoint_id, response.status, body)
+        judged = (judged_outcome(mk.endpoint_id, response.status, body,
+                                 routed_child=request.context.input.routed_child)
                   if not deferred and not partial else None)
         if (judged is None and mk.tier == "platform" and capacity_signal is None
                 and health_rules.key_refused(mk.provider, response.status, body)):

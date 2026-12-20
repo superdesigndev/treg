@@ -24,6 +24,9 @@ _FAILURE_BODIES: dict[tuple[str, int], tuple[tuple[str, ...], str]] = {
     # query under `detail.params`.
     ("tikhub", 400): (("detail", "message"), "Request failed. Please retry"),
 }
+# A declared own-failure answer can also be the provider's answer to a request that never works, so
+# it moves a child's health only when this many teams got one in the window.
+SHARED_BY = 2
 # A 403 that refuses the KEY, in the same shape. A 403 no row names may be about the request (a
 # private target, a parameter the plan does not include) and is never held against the provider.
 _KEY_REFUSED_BODIES: dict[tuple[str, int], tuple[tuple[str, ...], str]] = {

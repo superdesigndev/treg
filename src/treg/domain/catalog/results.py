@@ -163,11 +163,12 @@ def _judged(endpoint: dict, status: int, body: bytes, doc: object) -> Result:
 FAILED = "failed"   # `CallRecord.outcome`: the provider's own failure under a status that is not a 5xx
 
 
-def judged_outcome(endpoint_id: str, status: int, body: bytes) -> str | None:
+def judged_outcome(endpoint_id: str, status: int, body: bytes, *, routed_child: bool = False) -> str | None:
     """What a v2 row's own declaration says of one answer, for reliability: `not_found` when its
     `not_found` rule holds, else `outcome.judge`'s `hit`, `miss` or `error`, a non-2xx its `miss`
     rule lists included. `failed` for the provider's declared own-failure answer
-    (`routing.health.failure_body`), on a row in either spelling, where no declaration decides.
+    (`routing.health.failure_body`), on a row in either spelling, where no declaration decides and
+    only for a routed job's child (`routed_child`): a direct caller's own request can draw it.
     None for any other answer of a row in today's spelling and for a non-2xx the declaration does
     not decide, which keep the status rule. Needs no adapter: the row's declaration is the whole judgement."""
     from .store import load
@@ -175,7 +176,7 @@ def judged_outcome(endpoint_id: str, status: int, body: bytes) -> str | None:
     endpoint = load().by_id.get(endpoint_id)
     if endpoint is None:
         return None
-    failed = FAILED if health.failure_body(endpoint.get("provider"), status, body) else None
+    failed = FAILED if routed_child and health.failure_body(endpoint.get("provider"), status, body) else None
     if not is_v2(endpoint):
         return failed
     try:

@@ -316,53 +316,97 @@ async def _outcomes(endpoint_id: str) -> list[str | None]:
             CallRecord.endpoint_id == endpoint_id).order_by(CallRecord.id))).scalars().all())
 
 
-async def test_tikhubs_retry_400_moves_it_down_and_it_returns_once_it_answers_again(
+async def _second_team(clients):
+    """A client signed in as another team, on the same app."""
+    from httpx import ASGITransport, AsyncClient
+    from conftest import verified_signup
+    other = AsyncClient(transport=ASGITransport(app=clients._transport.app), base_url="http://registry")
+    r = await verified_signup(other, json={"email": "ada@other-team.dev"})
+    assert r.status_code == 200, r.text
+    other.headers["X-Treg-Token"] = r.json()["token"]
+    return other
+
+
+async def test_one_teams_retry_400s_never_demote_the_child_and_two_teams_do_until_it_recovers(
         clients, x_search_on, quick_trip, monkeypatch):
-    """TikHub answers its own short failures as a 400. The walk goes on, the answers count against
-    its health and its statistics, calls skip it while it fails without adding to its count, and
-    once it answers again it is asked first again within one health window, traffic continuing."""
-    from treg.domain.catalog import stats as endpoint_stats
+    """TikHub sends its retry 400 for its own failures and for requests that never work, so one
+    team's answers alone never move its health: the walk goes on for that team and the child stays
+    in every plan. Once a second team gets one, they all count, calls skip the child without
+    adding to its window, and one window after it answers again it is asked first on every call."""
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"tikhub": [TIKHUB_RETRY] * 3, "anyapi": [ANYAPI_HIT] * 6}, seen))
+        {"tikhub": [TIKHUB_RETRY] * 22, "anyapi": [ANYAPI_HIT] * 26}, seen))
 
-    async def call():
+    async def call(client=clients):
         seen.clear()
-        r = await clients.post(f"/call/{X_SEARCH}", json={"q": "openai"}, headers=X_HEADERS)
+        r = await client.post(f"/call/{X_SEARCH}", json={"q": "openai"}, headers=X_HEADERS)
         assert r.status_code == 200, r.text
         await asyncio.sleep(0)   # the background store writes
         return r.json()["_treg"], [s[0] for s in seen]
 
-    # failing: the walk moves on to the next provider, and each answer is a strike
-    for _ in range(2):
+    # one team, 20 such answers: each call is served by the next provider, the child is never dropped
+    for _ in range(20):
         doc, asked = await call()
         assert asked == ["tikhub", "anyapi"] and doc["served_by"] == ANYAPI_X
         assert (doc["tried"][0]["outcome"], doc["tried"][0]["status"]) == ("error", 400)
-    doc, asked = await call()                       # the probe turn: asked once more, still failing
-    assert asked == ["tikhub", "anyapi"]
-    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 3, 0)
-    # degraded: traffic continues without it, and the calls that skip it do not extend its window
-    for _ in range(3):
-        doc, asked = await call()
-        assert asked == ["anyapi"] and doc["served_by"] == ANYAPI_X
-        assert [d["health"] for d in doc["dropped"] if d["endpoint_id"] == TIKHUB_X] == ["failing"]
-    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 3, 0)
-    assert await _outcomes(TIKHUB_X) == ["failed"] * 3
-    async with session_maker() as db:
-        tally = (await endpoint_stats.observed(db, [TIKHUB_X]))[TIKHUB_X]
-    assert tally["samples"] == 3 and tally["ok_rate"] is None    # 3 decided failures, below the floor
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(20, 0, 0)
 
-    # recovered: one window later its failures are gone and it is asked first on every call
-    window_s, width = route_health._window()
-    later = time.time() + window_s + width
-    monkeypatch.setattr(route_health.time, "time", lambda: later)
-    route_health.reset()
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_HIT] * 2}, seen))
-    for _ in range(2):
-        doc, asked = await call()
-        assert asked == ["tikhub"] and doc["served_by"] == TIKHUB_X
-        assert TIKHUB_X not in [d["endpoint_id"] for d in doc.get("dropped", [])]
-    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(2, 0, 0)
+    # a second team gets the same answer: now it is the provider's, and every one of them counts
+    other = await _second_team(clients)
+    try:
+        doc, asked = await call(other)
+        assert asked == ["tikhub", "anyapi"]
+        assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(21, 21, 0)
+        doc, asked = await call()                   # the probe turn: asked once more, still failing
+        assert asked == ["tikhub", "anyapi"]
+        # degraded: traffic continues without it, and the calls that skip it do not extend its window
+        for client in (clients, other, clients):
+            doc, asked = await call(client)
+            assert asked == ["anyapi"] and doc["served_by"] == ANYAPI_X
+            assert [d["health"] for d in doc["dropped"] if d["endpoint_id"] == TIKHUB_X] == ["failing"]
+        assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(22, 22, 0)
+        assert await _outcomes(TIKHUB_X) == ["failed"] * 22
+
+        # recovered: one window later its failures are gone and it is asked first on every call
+        window_s, width = route_health._window()
+        later = time.time() + window_s + width
+        monkeypatch.setattr(route_health.time, "time", lambda: later)
+        route_health.reset()
+        monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_HIT] * 2}, seen))
+        for client in (clients, other):
+            doc, asked = await call(client)
+            assert asked == ["tikhub"] and doc["served_by"] == TIKHUB_X
+            assert TIKHUB_X not in [d["endpoint_id"] for d in doc.get("dropped", [])]
+        assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(2, 0, 0)
+    finally:
+        await other.aclose()
+
+
+async def test_a_direct_calls_retry_400_is_stored_as_on_any_4xx(clients, x_search_on, monkeypatch):
+    """A direct caller's own request can draw the retry 400, so its row carries no `failed`, it is
+    no health strike and it does not move the endpoint's published rate; the answer is relayed as sent."""
+    from treg.domain.catalog import stats as endpoint_stats
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_RETRY] * 6}, []))
+    for _ in range(6):
+        r = await clients.get(f"/call/{TIKHUB_X}", params={"keyword": "openai"})
+        assert r.status_code == 400 and r.json() == TIKHUB_RETRY[1]
+    await asyncio.sleep(0)
+    assert await _outcomes(TIKHUB_X) == [None] * 6
+    assert (await route_health.read([TIKHUB_X])).get(TIKHUB_X, rules.Tally()) == rules.Tally()
+    async with session_maker() as db:
+        seen = (await endpoint_stats.observed(db, [TIKHUB_X]))[TIKHUB_X]
+    assert seen["samples"] == 6 and seen["ok_rate"] is None and seen.get("decided", 0) == 0
+
+
+async def test_failures_kept_under_a_team_count_only_when_two_teams_share_them():
+    store = kv.LocalStore()
+    for _ in range(20):
+        await store.note_route_health("e", 10, failed=True, slow=False, ttl_s=60, team=7)
+    await store.note_route_health("e", 10, failed=True, slow=False, ttl_s=60)        # a 5xx: counts alone
+    assert (await store.read_route_health(["e"], [10, 11])) == {"e": (21, 1, 0)}
+    await store.note_route_health("e", 11, failed=True, slow=False, ttl_s=60, team=8)  # another bucket of the window
+    assert (await store.read_route_health(["e"], [10, 11])) == {"e": (22, 22, 0)}
+    assert (await store.read_route_health(["e"], [11])) == {"e": (1, 0, 0)}           # the first team aged out
 
 
 async def test_a_call_only_tikhubs_retry_400_answered_is_a_route_failure_not_the_callers_fault(

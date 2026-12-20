@@ -1507,27 +1507,34 @@ async def _close_quietly(response: UpstreamResponse) -> None:
         log.debug("closing a timed-out child response failed", exc_info=True)
 
 
-def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: bool) -> None:
+def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: bool,
+                 team: int | None = None) -> None:
     """Count a treg-paid child's answer toward its short-window health (`route_health`). A local
-    refusal or an archived answer says nothing about the provider now, so neither counts."""
+    refusal or an archived answer says nothing about the provider now, so neither counts. `team`:
+    a failure one team's own request can cause, counted only once other teams share it."""
     if cand.tier not in _GUARDED_TIERS or not child.reached_provider or child.cached:
         return
     try:
-        route_health.note(cand.endpoint["id"], failed=failed, slow=slow)
+        route_health.note(cand.endpoint["id"], failed=failed, slow=slow, team=team)
     except Exception:
         log.warning("route health note failed", exc_info=True)
 
 
-def _provider_failed(cand: Candidate, child: CallContext, response: UpstreamResponse, raw: bytes) -> bool:
-    """Whether a child's answer counts against its provider's health: a down status, the provider's
-    declared own-failure body, or treg's own key refused (a 401, or a 403 the provider's declared
-    rule names, that the capacity system does not read). A team's own key is never judged."""
+def _provider_failed(cand: Candidate, child: CallContext, response: UpstreamResponse,
+                     raw: bytes) -> tuple[bool, int | None]:
+    """Whether a child's answer counts against its provider's health, and the team to keep the
+    failure under when its own request can cause it. A down status counts, and treg's own key
+    refused (a 401, or a 403 the provider's declared rule names, that the capacity system does not
+    read). The provider's declared own-failure body counts under the caller's team. A team's own
+    key is never judged."""
     provider, status = cand.endpoint["provider"], response.status
-    if health_rules.failed_status(status) or health_rules.failure_body(provider, status, raw):
-        return True
+    if health_rules.failed_status(status):
+        return True, None
+    if health_rules.failure_body(provider, status, raw):
+        return True, child.input.caller.org_id
     return (cand.tier == "platform" and child.credential_tier == "platform"
             and health_rules.key_refused(provider, status, raw)
-            and classify_capacity(provider, status, response.raw_headers, body=raw) is None)
+            and classify_capacity(provider, status, response.raw_headers, body=raw) is None), None
 
 
 def _endpoints(cands) -> list[str]:
@@ -2303,7 +2310,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
                 break
             continue
-        _note_health(cand, child, failed=_provider_failed(cand, child, response, raw),
+        failed, failed_team = _provider_failed(cand, child, response, raw)
+        _note_health(cand, child, failed=failed, team=failed_team,
                      slow=bound_s is not None and loop.time() - started >= bound_s / 2)
         charged = int(_header(response, "X-Treg-Cost-Micro") or 0)
         descriptor = cand.endpoint.get("async")

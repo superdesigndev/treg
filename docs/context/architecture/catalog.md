@@ -973,7 +973,8 @@ team's own key are unaffected.
   relay, so a provider 405 says the recorded method is stale.
 - **`failed` is the provider's own failure under another status** (`CallRecord.outcome`, written
   by the call path on a row in either spelling): an answer `routing.health.failure_body` lists for
-  that provider and status, or a key refusal on treg's own key that the capacity table does not
+  that provider and status when it comes to a routed job's child (a direct caller's own request
+  can draw the same answer, so a direct call's row is stored as any 4xx is), or a key refusal on treg's own key that the capacity table does not
   read (`routing.health.key_refused`: any 401, and a 403 only where that provider's rule names it;
   another 403 may be about the request). Both rules read one named field of the JSON answer,
   never the body's text, because a provider may echo the request. It counts against the endpoint; the same status without it stays the caller's, and a
@@ -1134,7 +1135,11 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   dropped from plans, except for one probe call per interval fleet-wide or when it is the last
   candidate left; a slow one is asked after the healthy. It recovers on its own as failures age out.
   A failure is a 5xx, a 405, 408 or 410, a timeout, no connection, the provider's declared
-  own-failure answer, or a key refusal on treg's own key (a 401, or a 403 its provider's rule names). Calls that skip a failing child
+  own-failure answer, or a key refusal on treg's own key (a 401, or a 403 its provider's rule names).
+  A declared own-failure answer can also be the provider's answer to a request that never works,
+  so the store keeps it under the caller's team and it counts only once `health.SHARED_BY` teams
+  have one in the window: one team's requests alone never drop a child, though that team's walk
+  still moves on. Calls that skip a failing child
   add nothing to its window, so it is asked normally again at most one window after its last
   failed answer.
   A team's own key is never counted or reordered, and 429, 402 and any answer the capacity table

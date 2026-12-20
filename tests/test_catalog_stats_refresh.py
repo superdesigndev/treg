@@ -544,13 +544,16 @@ async def test_a_failed_outcome_counts_against_the_endpoint_on_both_paths(client
     assert decided(400, None, "failed", False) == decided(403, None, "failed", True) == (False, True)
 
 
-def test_a_declared_failure_body_is_judged_failed_on_a_row_in_either_spelling():
+def test_a_declared_failure_body_is_judged_failed_for_a_routed_child_only():
     from treg.domain.catalog.results import judged_outcome
     retry = b'{"detail":{"code":400,"message":"Request failed. Please retry. Check the docs below"}}'
-    assert judged_outcome("tikhub.tiktok.user.profile", 400, retry) == "failed"
-    assert judged_outcome("tikhub.tiktok.user.profile", 400, b'{"detail":{"message":"bad uniqueId"}}') is None
-    assert judged_outcome("tikhub.x.twitter-web-fetch-search-timeline", 400, retry) == "failed"
-    assert judged_outcome("greenhouse.companies.jobs", 400, retry) is None     # another provider's row
+    child = {"routed_child": True}
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, retry, **child) == "failed"
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, b'{"detail":{"message":"bad uniqueId"}}', **child) is None
+    assert judged_outcome("tikhub.x.twitter-web-fetch-search-timeline", 400, retry, **child) == "failed"
+    assert judged_outcome("greenhouse.companies.jobs", 400, retry, **child) is None     # another provider's row
+    # a direct call: the caller's own request can draw this answer, so it is stored as any 4xx is
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, retry) is None
 
 
 def test_a_declaration_judges_only_v2_rows_and_only_what_it_decides():
