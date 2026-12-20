@@ -30,6 +30,7 @@ from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
 from treg.domain.catalog import store as catalog_store
 from treg.application.call import contactout, octen
+from treg.application.call import reserve as call_reserve
 from treg.application.call import resolve as call_resolution
 from treg.application.call import settle as call_settle
 from treg.application.call import service as call_service
@@ -762,9 +763,10 @@ async def test_402_offers_a_first_top_up_until_the_team_has_paid_then_auto_top_u
 
 
 async def test_402_tells_a_team_with_a_saved_card_to_turn_auto_top_up_on(clients: AsyncClient, platform_on):
-    """A saved card with auto top-up off by the team's own choice: the refusal names the one
-    command that ends it. A card whose charges switched auto top-up off is not offered; every
-    other team is told to add funds. No line of the offer holds a link, so MCP keeps it."""
+    """A saved card with auto top-up off by the team's own choice: the refusal says a team admin
+    can turn it on and where, with no command an agent could run alone (the CLI asks for consent
+    at a terminal). A card whose charges switched auto top-up off is not offered; every other
+    team is told to add funds. No line of the offer holds a link, so MCP keeps it."""
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     async with session_maker() as db:
         org = await db.get(Org, org_id)
@@ -781,11 +783,13 @@ async def test_402_tells_a_team_with_a_saved_card_to_turn_auto_top_up_on(clients
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     d = r.json()["detail"]
     assert r.status_code == 402 and d["error"] == "insufficient_balance"
-    assert d["recovery"] == {"action": "enable_autotopup",
-                             "command": "treg topup --auto on --threshold 5 --amount 20"}
+    assert d["recovery"] == {"action": "enable_autotopup", "needs": "team_admin",
+                             "topup_url": "/app#billing", "how": call_reserve.AUTOTOPUP_HOW}
+    assert "command" not in d["recovery"], "no step an agent could run unattended"
+    assert "team admin" in d["recovery"]["how"] and "at a terminal" in d["recovery"]["how"]
     assert d["autotopup_enabled"] is False and d["topup_url"] == "/app#billing"
     (line,) = [ln for ln in d["message"].splitlines() if "auto top-up:" in ln]
-    assert "this team has a saved card" in line and d["recovery"]["command"] in line
+    assert "this team has a saved card" in line and d["recovery"]["how"] in line
     assert "http" not in line
 
     async with session_maker() as db:

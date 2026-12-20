@@ -810,9 +810,9 @@ async def onto_balance(org_id: int, amount_micro: int) -> bool:
 
 class Onto(NamedTuple):
     """`onto_balance`'s answer, and whether the refusal is a confirmed shortfall (`short`): the
-    database alone said the money is not there, wherever it sits. `shown_micro` is then the
-    balance the team is shown (`spendable`) when its allowance hold has some of it, else None:
-    the balance the reserve read is the shown one."""
+    database alone said the money is not there, wherever it sits. `shown_micro` on a refusal
+    is the balance the team is shown (`shown_when_short`) when its allowance hold has some of
+    it, else None: the balance the reserve read is the shown one."""
 
     moved: bool
     short: bool = False
@@ -839,43 +839,49 @@ async def onto_balance_or_short(org_id: int, amount_micro: int) -> Onto:
             return Onto(False, short=True)
         bound = await allowance.credit_bound(db, org_id)
     if bound < amount_micro:
-        return Onto(False, short=True, shown_micro=await _shown_when_short(org_id, free, bound))
+        return Onto(False, short=True, shown_micro=await shown_when_short(org_id, free, bound))
     async with _team_lease(org_id) as lease:
         if lease != "acquired":
-            return Onto(False)
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
         async with session_maker() as db:
             free = await allowance.unheld_free(db, org_id)
         if free >= amount_micro:
             return Onto(True)
         state = await _counter_state(org_id)
         if state is None or not state[1] or state[0] < amount_micro - free:
-            return Onto(False)
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
         try:
             returned = await _give_back(org_id, state[1])
         except money_admission.AdmissionTimeout:
-            return Onto(False)
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
         except Exception:
             # The call is refused as it would have been: never an error of the give-back's own.
             log.error("returning the allowance of org %s for the exact path failed", org_id,
                       exc_info=True)
-            return Onto(False)
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
     if returned:
         log.info("allowance_given_back org_id=%s returned=%s", org_id, returned)
-    return Onto(free + returned >= amount_micro)
+    if free + returned >= amount_micro:
+        return Onto(True)
+    return Onto(False, shown_micro=max(0, free + returned) if returned else None)
 
 
-async def _shown_when_short(org_id: int, free_micro: int, bound_micro: int) -> int | None:
-    """The balance a team short of a call is shown, when part of its money is in its allowance
-    hold: `spendable`, never above its money wherever it sits. None when the hold has none of
-    it (nothing more is read) or the figure cannot be read."""
-    if bound_micro <= max(0, free_micro):
+async def shown_when_short(org_id: int, free_micro: int | None = None,
+                           bound_micro: int | None = None) -> int | None:
+    """The balance a team refused for a call is shown, when part of its money is in its
+    allowance hold: `spendable`, never above its money wherever it sits (`bound_micro`, when
+    the caller read it). None when the hold has none of it or the figure cannot be read: the
+    balance the reserve read is then the shown one. The counter is read with no session held,
+    and a session is opened only when the counter offers something."""
+    if bound_micro is not None and bound_micro <= max(0, free_micro or 0):
         return None
     try:
         offer = await counter_offer(org_id)
         if offer[0] <= 0:
             return None
         async with session_maker() as db:
-            return min(bound_micro, await spendable(db, org_id, offer))
+            shown = await spendable(db, org_id, offer)
+        return shown if bound_micro is None else min(bound_micro, shown)
     except Exception:
         log.warning("reading the shown balance of org %s failed", org_id, exc_info=True)
         return None
