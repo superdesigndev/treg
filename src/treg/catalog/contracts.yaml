@@ -181,7 +181,7 @@ contracts:
       linkedin_handle: "linkedin_handle(linkedin_url)"
     filters: {}
     output:
-      phone: {type: string, required: true, note: "as the provider formats it; E.164 when it offers one, and +1 added to a 10-digit number the provider marks US or CA", analytics: key}
+      phone: {type: string, required: true, note: "as the provider formats it; E.164 when it offers one, +1 added to a 10-digit number the provider marks US or CA, and a national 0 left after the country code dropped", analytics: key}
       line_type: {type: string, analytics: value}
       country_code: {type: string, analytics: value}
     miss: "phone == null"

@@ -1066,6 +1066,46 @@ def with_country_code(v: Any, country: Any) -> Any:
     return f"+{plan[0]}{digits}"
 
 
+# Calling codes whose national numbers never begin with 0: there a 0 written after the code is the
+# national trunk prefix. Italy (39) and the other plans that keep a leading 0 are left out.
+_TRUNK_ZERO = frozenset({"27", "31", "32", "33", "41", "43", "44", "46", "49", "61", "64", "91", "353"})
+
+
+def drop_trunk_zero(v: Any) -> Any:
+    """`+330612345678` or `+44 (0)20 7946 0000` → `+33612345678`, `+442079460000`: an international
+    number that keeps its national trunk 0 after the country code, rewritten without it. Only for
+    the calling codes in `_TRUNK_ZERO`; anything else comes back unchanged."""
+    code = calling_code(v)
+    if code not in _TRUNK_ZERO:
+        return v
+    rest = e164_digits(v)[len(code):]
+    return f"+{code}{rest[1:]}" if rest.startswith("0") else v
+
+
+_NANP = re.compile(r"[2-9]\d{2}[2-9]\d{6}")
+
+
+def off_plan(v: Any) -> bool:
+    """True when a number cannot be a subscriber line under the North American plan: written as
+    `+1` without ten national digits that fit it (`+1 665 054 737`, `+1 123 456 7890`), or, with
+    `+1` or as ten bare digits that fit it, on the unassigned 555 exchange (`514 555 5555`). The
+    555-0100 to 555-0199 block, reserved for examples, is not judged, nor is any other plan."""
+    if not isinstance(v, str):
+        return False
+    digits = e164_digits(v)
+    if digits is None:
+        national = re.sub(r"[\s\-.()]", "", v)
+        if not _NANP.fullmatch(national):
+            return False
+    elif digits[0] != "1":
+        return False
+    else:
+        national = digits[1:]
+        if not _NANP.fullmatch(national):
+            return True
+    return national[3:6] == "555" and national[6:8] != "01"
+
+
 # An Instagram handle in page text: `instagram.com/<handle>` anywhere, or `@<handle>` on a page that
 # mentions Instagram (elsewhere an @ is as likely an X or TikTok handle). Not after a word or a dot, so
 # an email address is no handle.
@@ -1576,6 +1616,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
+              "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")

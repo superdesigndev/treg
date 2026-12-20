@@ -200,6 +200,49 @@ def test_quickenrich_output_gets_plus_one_and_raw_stays(phone, country, out):
     assert doc["data"]["employee_phone"] == phone, "raw is what QuickEnrich sent"
 
 
+@pytest.mark.parametrize("phone,off", [
+    ("5145555555", True), ("(514) 555-5555", True), ("+1 514 555 5555", True), ("+15145551212", True),
+    ("+16650547370", True), ("+1665054737", True), ("+166505473701", True), ("+11234567890", True),
+    ("+12025550100", False), ("+1-202-555-0199", False), ("2025550142", False),
+    ("+14155238886", False), ("4155238886", False), ("0612345678", False), ("5550199", False),
+    ("+447790606023", False), ("+33612345678", False), ("", False), (None, False),
+])
+def test_off_plan_is_a_plus_one_number_no_subscriber_can_hold(phone, off):
+    assert P.off_plan(phone) is off
+
+
+def test_a_number_nobody_can_dial_is_a_miss_on_the_rows_that_returned_one():
+    adapters = catalog_store.load().adapters
+    aviato, leadocean = adapters["aviato.people.phone.find"], adapters["leadocean.people.phone.find"]
+    assert aviato.is_miss({"phones": [{"phoneNumber": "5145555555", "score": 0.9}]})
+    assert aviato.is_miss({"phones": []})
+    assert not aviato.is_miss({"phones": [{"phoneNumber": "+15145238886", "score": 0.9}]})
+    assert not aviato.is_miss({"phones": [{"phoneNumber": "+44 7790 606023"}]})
+    assert leadocean.is_miss({"data": {"best": {"phone": "+16650547370", "type": "mobile"}}})
+    assert leadocean.is_miss({"data": {"best": {"phone": None}}})
+    assert not leadocean.is_miss({"data": {"best": {"phone": "+14155238886", "type": "mobile"}}})
+    assert not leadocean.is_miss({"data": {"best": {"phone": "+447790606023", "type": "mobile"}}})
+
+
+@pytest.mark.parametrize("raw,out", [
+    ("+330612345678", "+33612345678"), ("+33 06 12 34 56 78", "+33612345678"), ("+91 09876543210", "+919876543210"),
+    ("+3530871234567", "+353871234567"), ("+44 (0)20 7946 0000", "+442079460000"), ("0033 06 12 34 56 78", "+33612345678"),
+    ("+33 6 12 34 56 78", "+33 6 12 34 56 78"), ("+390612345678", "+390612345678"), ("+14155550142", "+14155550142"),
+    ("0612345678", "0612345678"), ("", ""), (None, None),
+])
+def test_drop_trunk_zero_rewrites_only_a_zero_the_country_code_never_keeps(raw, out):
+    assert P.drop_trunk_zero(raw) == out
+
+
+def test_aiark_output_drops_the_trunk_zero_and_raw_stays():
+    adapter = catalog_store.load().adapters["aiark.people.phone.find"]
+    doc = {"status": 200, "error": None, "data": {"id": "1", "linkedin": "https://www.linkedin.com/in/example",
+                                                  "data": [["+330612345678"]]}}
+    phone = adapter.from_upstream(doc)["phone"]
+    assert phone == "+33612345678" and not adapter.is_miss(doc)
+    assert doc["data"]["data"] == [["+330612345678"]], "raw is what AI Ark sent"
+
+
 async def test_a_quickenrich_us_hit_is_now_checked_live(clients: AsyncClient, quickenrich_on, monkeypatch):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay(
