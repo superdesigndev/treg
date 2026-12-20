@@ -725,11 +725,12 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
         return ChildOutcome("account_exhausted", detail=capacity_signal.kind)
     temporary_capacity = capacity_signal is not None and capacity_signal.kind in ("burst", "unknown")
     platform_auth_failure = tier == "platform" and status in (401, 403)
+    own_failure = health_rules.failure_body(endpoint["provider"], status, raw)
     # 405 and 410 Gone say the PROVIDER cannot serve this route (a discontinued endpoint answers
     # 410 to every request), whatever the caller sent: fall over as after a 5xx, paid providers too.
     # 424 Failed Dependency says what the provider itself depends on failed, not the request.
     if (400 <= status < 500 and status not in (402, 405, 408, 410, 424, 429)
-            and not platform_auth_failure and not temporary_capacity):
+            and not platform_auth_failure and not temporary_capacity and not own_failure):
         return ChildOutcome("rejected")
     if not 200 <= status < 300:
         return ChildOutcome("error")
@@ -1517,6 +1518,18 @@ def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: boo
         log.warning("route health note failed", exc_info=True)
 
 
+def _provider_failed(cand: Candidate, child: CallContext, response: UpstreamResponse, raw: bytes) -> bool:
+    """Whether a child's answer counts against its provider's health: a down status, the provider's
+    declared own-failure body, or treg's own key refused (401 or 403 that the capacity system does
+    not read as a rate limit or a used-up account). A team's own key is never judged."""
+    provider, status = cand.endpoint["provider"], response.status
+    if health_rules.failed_status(status) or health_rules.failure_body(provider, status, raw):
+        return True
+    return (cand.tier == "platform" and child.credential_tier == "platform"
+            and health_rules.key_refused(status)
+            and classify_capacity(provider, status, response.raw_headers, body=raw) is None)
+
+
 def _endpoints(cands) -> list[str]:
     return [c.endpoint["id"] for c in cands]
 
@@ -2290,7 +2303,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
                 break
             continue
-        _note_health(cand, child, failed=health_rules.failed_status(response.status),
+        _note_health(cand, child, failed=_provider_failed(cand, child, response, raw),
                      slow=bound_s is not None and loop.time() - started >= bound_s / 2)
         charged = int(_header(response, "X-Treg-Cost-Micro") or 0)
         descriptor = cand.endpoint.get("async")

@@ -7,12 +7,24 @@ whether to ask it at all (`failing`), ask it after the others (`slow`), or leave
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 OK, SLOW, FAILING = "ok", "slow", "failing"
 # Statuses that say the provider cannot answer right now, whatever the question. 429 and 402 are
 # the capacity system's (rate windows, exhausted accounts), never health.
 _DOWN_STATUSES = frozenset({405, 408, 410})
+# A provider's own failure sent under a status that otherwise reads as the caller's mistake, by
+# (provider, status): a phrase of the provider's own field, never one the request can put there.
+# Record a body only from a real response.
+_FAILURE_BODIES: dict[tuple[str, int], re.Pattern[bytes]] = {
+    # TikHub answers its short failures as a 400 {"detail": {"message": "Request failed. Please
+    # retry. ..."}}; the same request succeeds minutes before and after.
+    ("tikhub", 400): re.compile(rb'"message"\s*:\s*"Request failed\. Please retry'),
+}
+# The statuses a provider answers when it refuses the key itself (revoked, expired, or on a plan
+# without the endpoint).
+_KEY_REFUSED = frozenset({401, 403})
 
 
 @dataclass(frozen=True)
@@ -50,6 +62,18 @@ def verdict(tally: Tally, t: Thresholds) -> str:
 def failed_status(status: int | None) -> bool:
     """A provider status that counts against its health: any 5xx, or one of `_DOWN_STATUSES`."""
     return status is not None and (status >= 500 or status in _DOWN_STATUSES)
+
+
+def failure_body(provider: str | None, status: int | None, body: bytes | None) -> bool:
+    """A provider's declared own-failure answer (`_FAILURE_BODIES`): a failure whatever its status."""
+    rule = _FAILURE_BODIES.get(((provider or "").lower(), status or 0))
+    return rule is not None and rule.search(body or b"") is not None
+
+
+def key_refused(status: int | None) -> bool:
+    """A status that refuses the key. It counts against the provider only on treg's own key, and
+    only when the capacity system does not read the answer; the caller decides both."""
+    return status in _KEY_REFUSED
 
 
 def child_timeout_s(floor_s: float, cap_s: float, p95_ms: int | None, multiple: float = 2.0) -> float | None:

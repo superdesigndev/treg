@@ -521,6 +521,38 @@ async def test_a_rows_own_outcome_decides_before_its_status_on_both_paths(client
     assert live[plain]["ok_rate"] == 1.0
 
 
+async def test_a_failed_outcome_counts_against_the_endpoint_on_both_paths(clients):
+    """`failed` is the provider's own failure under a 4xx (its declared failure body, or treg's own
+    key refused): held against the endpoint whatever the status, while the same status without it
+    stays the caller's. The fold and the live query agree."""
+    old = timedelta(days=2)
+    for _ in range(6):
+        await _record(EP, 200, 100, ago=old)
+    for _ in range(2):
+        await _record(EP, 400, 100, ago=old, outcome="failed")
+    await _record(EP, 403, 100, ago=old, outcome="failed")
+    await _record(EP, 400, 100, ago=old)
+    await _record(EP, 403, 100, ago=old)
+    assert (await catalog_stats.refresh(session_maker, now=_now()))["caught_up"]
+
+    live = await _live([EP])
+    folded = await PostgresEndpointObservationReader(session_maker).get_many([EP])
+    assert folded == live
+    assert live[EP]["samples"] == 11 and live[EP]["decided"] == 9
+    assert live[EP]["ok_rate"] == round(6 / 9, 4)
+    from treg.domain.catalog.stats import decided
+    assert decided(400, None, "failed", False) == decided(403, None, "failed", True) == (False, True)
+
+
+def test_a_declared_failure_body_is_judged_failed_on_a_row_in_either_spelling():
+    from treg.domain.catalog.results import judged_outcome
+    retry = b'{"detail":{"code":400,"message":"Request failed. Please retry. Check the docs below"}}'
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, retry) == "failed"
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, b'{"detail":{"message":"bad uniqueId"}}') is None
+    assert judged_outcome("tikhub.x.twitter-web-fetch-search-timeline", 400, retry) == "failed"
+    assert judged_outcome("greenhouse.companies.jobs", 400, retry) is None     # another provider's row
+
+
 def test_a_declaration_judges_only_v2_rows_and_only_what_it_decides():
     """`judged_outcome` speaks for a v2 row's declaration and for nothing else: a row in today's
     spelling and a status the declaration does not name stay with the status rule."""

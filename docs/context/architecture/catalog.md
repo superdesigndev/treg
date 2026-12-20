@@ -971,6 +971,11 @@ team's own key are unaffected.
   nothing on an `empty_is_failure` contract. No provider is named in the stats code.
 - **A 4xx never counts against the provider, except 405**: `/call/` refuses a method mismatch before
   relay, so a provider 405 says the recorded method is stale.
+- **`failed` is the provider's own failure under another status** (`CallRecord.outcome`, written
+  by the call path on a row in either spelling): an answer `routing.health.failure_body` lists for
+  that provider and status, or a 401 or 403 on treg's own key that the capacity table does not
+  read. It counts against the endpoint; the same status without it stays the caller's, and a
+  team's own key is never marked for a 401 or 403.
 - **A treg refusal is not evidence**: rows with `refused_by` never reached the provider.
 - **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
   into view, and on a quiet endpoint a rate could expose one team's outcome.
@@ -1104,7 +1109,10 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   free tool, the team's own key), or at most `CHEAP_RETRY_MICRO`, for a
   rejection, never the same provider. Once another provider has answered the question, a 4xx is that
   provider's own and the walk goes on.
-  405, 410 and 424 are the provider's own and fall over like a 5xx. treg's own transient team-level
+  405, 410 and 424 are the provider's own and fall over like a 5xx, and so does a provider's
+  declared own-failure answer (`routing.health._FAILURE_BODIES`: one provider, one status, a phrase
+  of the provider's own field; TikHub's 400 "Request failed. Please retry"), paid providers
+  included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
   call.
 - **Miss or failure**: the call is a 200 miss as soon as one provider answered a miss and none hit,
@@ -1123,7 +1131,12 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   health* (`route_health`, shared through the key-value store): a treg-key child failing now is
   dropped from plans, except for one probe call per interval fleet-wide or when it is the last
   candidate left; a slow one is asked after the healthy. It recovers on its own as failures age out.
-  A team's own key is never counted or reordered, and 429 and 402 stay with the capacity system.
+  A failure is a 5xx, a 405, 408 or 410, a timeout, no connection, the provider's declared
+  own-failure answer, or a 401 or 403 that refused treg's own key. Calls that skip a failing child
+  add nothing to its window, so it is asked normally again at most one window after its last
+  failed answer.
+  A team's own key is never counted or reordered, and 429, 402 and any answer the capacity table
+  reads stay with the capacity system.
 - **The routed read is bounded** at 8 MiB, as settlement is; a child cut there is an unbilled error
   naming the endpoint to call directly.
 - **Async children** go through the shared bridge; one still pending after the wait returns 202 with

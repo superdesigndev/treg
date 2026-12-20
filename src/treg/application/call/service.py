@@ -2782,7 +2782,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     response.raw_headers, body, _renderings)
         platform_failed = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
         may_overflow = platform_failed and not mk.sponsored
+        from ...domain.catalog.results import FAILED as FAILED_OUTCOME
         from ...domain.catalog.results import classify, has_result_rules, judged_outcome, verdict
+        from ...domain.catalog.routing import health as health_rules
 
         # The submission is only a task ticket. Its contact verdict is learned from the
         # terminal poll and copied onto this same CallRecord by the async finalizer.
@@ -2792,6 +2794,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         partial = 200 <= response.status < 300 and (spooled_bytes is not None or streaming_free_result)
         judged = (judged_outcome(mk.endpoint_id, response.status, body)
                   if not deferred and not partial else None)
+        if (judged is None and mk.tier == "platform" and capacity_signal is None
+                and health_rules.key_refused(response.status)):
+            judged = FAILED_OUTCOME
         result_aware = has_result_rules(mk.endpoint_id)
         result_state = result.state if result else "unknown"
         cache_diagnostics.update(
