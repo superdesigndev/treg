@@ -2840,6 +2840,105 @@ endpoints:
     verified: '2026-10-11'
     example_response: examples/crawl4ai.instagram.user.reels.json
     added: '2026-10-11'
+  - id: crawl4ai.linkedin.company.people
+    async: false
+    capability: linkedin.company.people
+    platform: linkedin
+    scope: any_account
+    method: POST
+    path: /tools/linkedin-company-people
+    name: People at a company on LinkedIn, by job title or keyword
+    summary: List people who work at one LinkedIn company with name, headline, location and profile link, narrowed
+      by a keyword when one is sent.
+    note: Lists current employees who have a public profile; `connection_degree` is always null.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company:
+          type: string
+          required: true
+          note: the slug (microsoft) or the linkedin.com/company/ URL
+          example: stripe
+        keywords:
+          type: string
+          required: false
+          note: keeps people whose profile mentions it, such as a job title (engineer)
+          example: engineer
+        limit:
+          type: integer
+          required: false
+          note: a large company gives 40 to 55 people, whatever higher number is sent; default 25
+          example: 25
+    cost:
+      type: per_success
+      value: 3.6
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 3.6 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        company: stripe
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.linkedin.company.people.json
+    added: '2026-12-20'
+  - id: crawl4ai.linkedin.company.posts
+    async: false
+    capability: linkedin.company.posts
+    platform: linkedin
+    scope: any_account
+    method: POST
+    path: /tools/linkedin-company-posts
+    name: Posts of a LinkedIn company page
+    summary: List a LinkedIn company page's recent posts, newest first, with text, time, likes, comments, kind, one
+      media link and author.
+    note: 'A page LinkedIn does not have answers 503 try_again, free, not an empty list: check the slug before a retry.'
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company:
+          type: string
+          required: true
+          note: the page's slug (microsoft) or its linkedin.com/company/ or /showcase/ URL, not LinkedIn's number
+            for it
+          example: https://www.linkedin.com/company/microsoft
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor, sent with the same company and limit'
+        limit:
+          type: integer
+          required: false
+          note: at most 70, all LinkedIn shows a visitor; default 10
+          example: 10
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        company: https://www.linkedin.com/company/microsoft
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.linkedin.company.posts.json
+    added: '2026-12-20'
   - id: crawl4ai.linkedin.company.profile
     async: false
     capability: linkedin.company.profile
@@ -2921,6 +3020,82 @@ endpoints:
     verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.post.comments.json
     added: '2026-10-11'
+  - id: crawl4ai.linkedin.search.ads
+    async: false
+    capability: linkedin.search.ads
+    platform: linkedin
+    scope: any_account
+    method: POST
+    path: /tools/linkedin-ads-search
+    name: LinkedIn Ad Library ads for a search
+    summary: Search LinkedIn's public Ad Library by keyword, advertiser or company and get each ad's link, advertiser,
+      format, text, headline and image.
+    note: An ad's `text` is the one-line preview of LinkedIn's list, cut with … when the ad's text is longer.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        advertiser:
+          type: string
+          required: false
+          note: 'words in the advertiser''s name: other pages named after it come back too'
+          example: HubSpot
+        company_id:
+          type: string
+          required: false
+          note: 'LinkedIn''s number for one company (1035): only that company''s ads'
+        country:
+          type: string
+          required: false
+          note: ALL or a two-letter country code (US, GB); default ALL
+          example: US
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor, sent with the same inputs'
+        date:
+          type: string
+          required: false
+          note: last-30-days, current-month, current-year or last-year
+          example: last-30-days
+        end_date:
+          type: string
+          required: false
+          note: YYYY-MM-DD, sent with start_date in place of date
+        keyword:
+          type: string
+          required: false
+          note: words in the ad's text; send at least one of keyword, advertiser or company_id, and an ad must match
+            all that are sent
+          example: crm
+        limit:
+          type: integer
+          required: false
+          note: 24 ads a page, at most 48; default 24
+          example: 24
+        start_date:
+          type: string
+          required: false
+          note: YYYY-MM-DD, sent with end_date in place of date
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        advertiser: HubSpot
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.linkedin.search.ads.json
+    added: '2026-12-20'
   - id: crawl4ai.linkedin.search.jobs
     async: false
     capability: linkedin.search.jobs

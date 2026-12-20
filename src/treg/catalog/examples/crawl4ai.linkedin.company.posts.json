@@ -1,0 +1,69 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: step module: 45 null fields across 10 items",
+        "module: linkedin-company-posts: 10 posts"
+      ]
+    },
+    "recipe": "linkedin-company-posts",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.example-next-page-token",
+  "request_id": "req_…",
+  "took_ms": 1,
+  "tool": "linkedin-company-posts",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "author": "Satya Nadella",
+      "author_url": "https://www.linkedin.com/in/satyanadella",
+      "comments": 417,
+      "kind": "repost",
+      "likes": 6648,
+      "media": "https://www.microsoft.com/en-us/security/blog/2026/12/18/accelerating-the-transition-to-stronger-cryptography/",
+      "posted_at": "2026-12-18T17:24:00Z",
+      "text": "As we advance the AI frontier, we must advance safety and security with equal urgency. That’s why we’re accelerating our transition to post-quantum cryptography for our critical products and services by the end of 2027 and helping our customers do the same.\n\nLearn more: https://lnkd.in/gsVCAFG7",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7539742277120765952/"
+    },
+    {
+      "author": "Microsoft",
+      "author_url": "https://www.linkedin.com/company/microsoft",
+      "comments": 49,
+      "kind": "article",
+      "likes": 429,
+      "media": "https://www.linkedin.com/pulse/december-2026-helping-hand-microsoft-sjdne",
+      "posted_at": "2026-12-17T17:00:04Z",
+      "text": "This season at Microsoft, we're celebrating those who lend a helping hand.\n\nWe kick off this edition by honoring 25 nonprofits — recipients of our Community-First Grants — who are working to make Microsoft's home state of Washington a better place across education, basic needs, civic life and sustai…",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7539373865462857728/"
+    }
+  ]
+}
