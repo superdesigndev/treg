@@ -1156,6 +1156,31 @@ async def test_search_caps_a_routed_group_at_a_few_children(clients: AsyncClient
     assert "treg.people.email.find" in {r["id"] for r in rows}, "the next job fits on the page now"
 
 
+async def test_routed_detail_lists_the_children_that_bill_a_miss(clients: AsyncClient):
+    """The endpoint's own detail returns `miss_billed_by`, the children its price note counts as
+    charging for an answer counted as a miss; a child priced at $0 is left out, and a search row
+    leaves the field out."""
+    from treg.domain.catalog import store
+
+    cat = store.load()
+
+    def paid(row):
+        return [i for i in row["miss_billed_by"]
+                if (cat.cost_view(cat.by_id[i]["cost"], cat.by_id[i]["provider"]) or {}).get("usd")]
+
+    routed = [r for r in cat.by_id.values() if r.get("kind") == "routed"]
+    some = next(r for r in routed if 0 < len(paid(r)) < len(r["routed_children"]))
+    detail = (await clients.get(f"/catalog/endpoints/{some['id']}")).json()["endpoint"]
+    assert detail["miss_billed_by"] == paid(some)
+    assert f"({', '.join(paid(some))})" in detail["cost"]["note"]
+    free = next((r for r in routed if r["miss_billed_by"] and not paid(r)), None)
+    if free is not None:
+        detail = (await clients.get(f"/catalog/endpoints/{free['id']}")).json()["endpoint"]
+        assert detail["miss_billed_by"] == [] and "is free" in detail["cost"]["note"]
+    rows = (await clients.get("/catalog/search", params={"q": "company jobs"})).json()["results"]
+    assert all("miss_billed_by" not in r for r in rows)
+
+
 def test_generic_display_prices_match_web_and_cli():
     from treg.domain.catalog import store
     from treg.routers.web import _price_label
