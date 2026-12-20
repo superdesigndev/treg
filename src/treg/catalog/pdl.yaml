@@ -105,19 +105,20 @@ endpoints:
       note: "exactly one of sql | query. GET caps `size` at 100, POST at 1000 — the only real difference between the two methods. Always set an explicit small size while iterating: you pay per record, so a size=100 call is a 100-credit call. Rate limit 10 req/min"
     test_request:
       queryParams: {sql: "SELECT * FROM person WHERE location_country='united states'", size: 1}
-    cost:
-      type: per_result
-      value: 0.28
+    price:
+      value: '0.28'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: queryParams.size, default: {value: 1, source: docs}, max: 100}}
-      settle: {count: {path: data}}
+      note: Configured price is $0.28 per returned profile. PDL spends 1 Person Search credit per profile; search uses a separate meter from Person Enrichment.
+    provenance:
       source: docs
       source_url: https://support.peopledatalabs.com/hc/en-us/articles/25794271805211-Pricing-credits
       checked: '2026-10-21'
       confidence: documented
-      note: 'Configured price is $0.28 per returned profile. PDL spends 1 Person Search credit per profile; search uses a separate meter from Person Enrichment.'
+    reserve: {rows: {param: query.size, default: {value: 1, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.people.search.json
@@ -186,19 +187,22 @@ endpoints:
       note: "exactly one of sql | query. Unlike person search, company search caps `size` at 100 on BOTH methods, and the spec does not offer scroll_token here. Rate limit 10 req/min"
     test_request:
       queryParams: {sql: "SELECT * FROM company WHERE name='people data labs'", size: 1}
-    cost:
-      type: per_result
-      value: 0.10
+    price:
+      value: '0.1'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: queryParams.size, default: {value: 1, source: docs}, max: 100}}
-      settle: {count: {path: data}}
+      note: Configured price is $0.10 per returned profile. PDL spends 1 Company Search credit per profile; search uses a separate meter from Company Enrichment.
+    provenance:
       source: docs
       source_url: https://support.peopledatalabs.com/hc/en-us/articles/25794271805211-Pricing-credits
       checked: '2026-10-21'
       confidence: documented
-      note: 'Configured price is $0.10 per returned profile. PDL spends 1 Company Search credit per profile; search uses a separate meter from Company Enrichment.'
+    reserve: {rows: {param: query.size, default: {value: 1, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.companies.search.json
