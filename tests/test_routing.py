@@ -5462,6 +5462,54 @@ def test_a_whole_request_miss_is_ranked_at_the_hold_the_routed_request_reserves(
     assert wrong == []
 
 
+def test_a_v2_row_declaring_bills_miss_is_counted_by_its_routed_row(tmp_path):
+    """A v2 row has no `cost` block to carry `bills_miss`, so it declares `bills_miss: true` on the
+    row; the served cost carries it, and the routed row counts the child instead of saying misses
+    are free. A per-result child that settles on the provider's reported charge pays a reported
+    fraction on such a miss, so ranking keeps that miss free, as for a per-success one."""
+    from treg.domain.catalog import store
+    from treg.domain.catalog.routing.plan import miss_charge_micro
+
+    (tmp_path / "examples").mkdir()
+    rows = []
+    for provider, extra in (("alpha", "    bills_miss: true\n"), ("beta", "")):
+        (tmp_path / "examples" / f"{provider}.json").write_text('{"phone": "+10000000000"}')
+        rows.append(f"""provider: {provider}
+endpoints:
+  - id: {provider}.people.phone.find
+    capability: people.phone.find
+    method: POST
+    path: /find
+    name: Find a phone
+    summary: Find a phone number
+    price: {{value: '6', currency: USD, unit: result}}
+    provenance: {{source: docs, source_url: 'https://example.com/pricing', checked: '2026-12-01', confidence: documented}}
+    reserve: {{entities: {{from: body.contacts.*, max: 10}}}}
+    settle: {{reported: {{path: response.billing.charged, unit: USD}}}}
+{extra}    miss: {{when: {{path: response.phone, op: absent}}}}
+    added: '2026-12-01'
+    example_response: examples/{provider}.json
+""")
+    for provider, text in zip(("alpha", "beta"), rows):
+        (tmp_path / f"{provider}.yaml").write_text(text)
+    cat = store.load(refresh=True, directory=tmp_path)
+    try:
+        alpha = cat.by_id["alpha.people.phone.find"]
+        assert alpha["cost"]["type"] == "per_result"
+        assert alpha["cost"]["bills_miss"] is True
+        assert "bills_miss" not in cat.by_id["beta.people.phone.find"]["cost"]
+        assert alpha["bills_miss"] is True
+        assert "bills_miss" not in cat.by_id["beta.people.phone.find"]  # served as before the key existed
+        cv = cat.cost_view(alpha["cost"], "alpha")
+        assert miss_charge_micro(cv, None, None, 1000) == 0
+        routed = [r for r in cat.by_id.values() if r.get("kind") == "routed"]
+        for r in routed:
+            assert r["miss_billed_by"] == ["alpha.people.phone.find"]
+            assert "misses are free" not in r["cost"]["note"]
+    finally:
+        store.load(refresh=True)
+
+
 def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     """A per-success child is free on a miss unless cost.bills_miss is true; the routed row counts
     those children in miss_billed_by and never claims misses are free while one of them bills."""
@@ -6541,51 +6589,3 @@ async def test_a_per_result_provider_above_a_cent_is_asked_after_another_provide
     assert [p for p, *_ in seen] == ["leadsforge", "leadmagic"], doc
     assert doc["served_by"] == "leadmagic.employee-finder"
     assert [(t["provider"], t["outcome"]) for t in doc["tried"]] == [("leadsforge", "error"), ("leadmagic", "hit")]
-
-
-def test_a_v2_row_declaring_bills_miss_is_counted_by_its_routed_row(tmp_path):
-    """A v2 row has no `cost` block to carry `bills_miss`, so it declares `bills_miss: true` on the
-    row; the served cost carries it, and the routed row counts the child instead of saying misses
-    are free. A per-result child that settles on the provider's reported charge pays a reported
-    fraction on such a miss, so ranking keeps that miss free, as for a per-success one."""
-    from treg.domain.catalog import store
-    from treg.domain.catalog.routing.plan import miss_charge_micro
-
-    (tmp_path / "examples").mkdir()
-    rows = []
-    for provider, extra in (("alpha", "    bills_miss: true\n"), ("beta", "")):
-        (tmp_path / "examples" / f"{provider}.json").write_text('{"phone": "+10000000000"}')
-        rows.append(f"""provider: {provider}
-endpoints:
-  - id: {provider}.people.phone.find
-    capability: people.phone.find
-    method: POST
-    path: /find
-    name: Find a phone
-    summary: Find a phone number
-    price: {{value: '6', currency: USD, unit: result}}
-    provenance: {{source: docs, source_url: 'https://example.com/pricing', checked: '2026-12-01', confidence: documented}}
-    reserve: {{entities: {{from: body.contacts.*, max: 10}}}}
-    settle: {{reported: {{path: response.billing.charged, unit: USD}}}}
-{extra}    miss: {{when: {{path: response.phone, op: absent}}}}
-    added: '2026-12-01'
-    example_response: examples/{provider}.json
-""")
-    for provider, text in zip(("alpha", "beta"), rows):
-        (tmp_path / f"{provider}.yaml").write_text(text)
-    cat = store.load(refresh=True, directory=tmp_path)
-    try:
-        alpha = cat.by_id["alpha.people.phone.find"]
-        assert alpha["cost"]["type"] == "per_result"
-        assert alpha["cost"]["bills_miss"] is True
-        assert "bills_miss" not in cat.by_id["beta.people.phone.find"]["cost"]
-        assert alpha["bills_miss"] is True
-        assert "bills_miss" not in cat.by_id["beta.people.phone.find"]  # served as before the key existed
-        cv = cat.cost_view(alpha["cost"], "alpha")
-        assert miss_charge_micro(cv, None, None, 1000) == 0
-        routed = [r for r in cat.by_id.values() if r.get("kind") == "routed"]
-        for r in routed:
-            assert r["miss_billed_by"] == ["alpha.people.phone.find"]
-            assert "misses are free" not in r["cost"]["note"]
-    finally:
-        store.load(refresh=True)
