@@ -285,9 +285,12 @@ def test_a_declared_failure_body_is_one_providers_exact_answer():
     assert not rules.failure_body("tikhub", 422, retry)                 # another status
     assert not rules.failure_body("scrapecreators", 400, retry)         # another provider
     assert not rules.failure_body("tikhub", 400, b'{"detail":{"code":400,"message":"Invalid keyword"}}')
-    # the phrase where the request can put it (TikHub echoes `params`) is not the provider's field
-    echoed = b'{"detail":{"message":"Invalid","params":{"keyword":"\\"message\\":\\"Request failed. Please retry"}}}'
-    assert not rules.failure_body("tikhub", 400, echoed)
+    # TikHub echoes the caller's query under `params`: a caller's own `message` is not TikHub's field
+    for echoed in (b'{"detail":{"message":"Invalid keyword","params":{"message":"Request failed. Please retry"}}}',
+                   b'{"message":"Request failed. Please retry","detail":{"message":"Invalid keyword"}}',
+                   b'{"detail":{"message":"Invalid: Request failed. Please retry"}}',
+                   b'{"detail":"\\"message\\":\\"Request failed. Please retry"}', b'not json', b'[]'):
+        assert not rules.failure_body("tikhub", 400, echoed), echoed
     assert not rules.failure_body(None, None, None)
 
 
@@ -371,6 +374,79 @@ async def test_a_call_only_tikhubs_retry_400_answered_is_a_route_failure_not_the
     assert r.status_code == 502 and r.json()["detail"]["error"] == "route_failed", r.text
     assert await _balance(clients) == before
     await _no_holds()
+
+
+async def test_a_callers_echoed_message_parameter_stays_the_callers_rejection(clients, x_search_on, monkeypatch):
+    """A direct caller can send any undeclared query parameter and TikHub echoes it back: a bad
+    request carrying `message=Request failed. Please retry` is still the caller's, in the walk, in
+    the stored outcome and in the statistics."""
+    import json as _json
+    from treg.application.call import route as call_route
+    from treg.domain.catalog import store as catalog_store
+    echoed = {"detail": {"code": 400, "message": "Invalid search_type", "params": {
+        "keyword": "openai", "message": "Request failed. Please retry"}}}
+    cat = catalog_store.load()
+    assert call_route.child_outcome(cat.by_id[TIKHUB_X], cat.contracts["x.search.posts"], cat.adapters[TIKHUB_X],
+                                    400, _json.dumps(echoed).encode(), tier="platform").kind == "rejected"
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [(400, echoed)]}, []))
+    r = await clients.get(f"/call/{TIKHUB_X}", params={"keyword": "openai", "message": "Request failed. Please retry"})
+    assert r.status_code == 400 and r.json() == echoed
+    assert await _outcomes(TIKHUB_X) == [None]
+
+
+def test_a_key_refusal_is_a_401_or_a_403_the_providers_rule_names():
+    invalid = b'{"detail":{"code":403,"message":"API token is invalid, see the docs"}}'
+    assert rules.key_refused("tikhub", 403, invalid)
+    assert rules.key_refused("anyprovider", 401, b"")
+    assert not rules.key_refused("tikhub", 403, b'{"detail":{"message":"This account is private"}}')
+    assert not rules.key_refused("tikhub", 403, b'{"detail":{"message":"x","params":{"message":"API token is invalid"}}}')
+    assert not rules.key_refused("anyprovider", 403, invalid)
+    assert not any(rules.key_refused("tikhub", s, invalid) for s in (400, 404, 200))
+
+
+async def test_a_403_about_the_request_is_neutral_and_a_401_counts_until_the_provider_recovers(
+        clients, x_search_on, quick_trip, monkeypatch):
+    """A 403 no rule names may be about the target: no strike, no statistic. A 401 on treg's key
+    is the account's: strikes, then the child leaves the plan, and one window after it answers
+    again it is asked first on every call."""
+    seen = []
+    private = (403, {"detail": {"code": 403, "message": "This account is private"}})
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [private] * 3, "anyapi": [ANYAPI_HIT] * 3}, seen))
+
+    async def call():
+        seen.clear()
+        r = await clients.post(f"/call/{X_SEARCH}", json={"q": "openai"}, headers=X_HEADERS)
+        assert r.status_code == 200, r.text
+        await asyncio.sleep(0)
+        return [s[0] for s in seen]
+
+    for _ in range(3):
+        assert await call() == ["tikhub", "anyapi"]      # never dropped: three neutral answers
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 0, 0)
+    assert await _outcomes(TIKHUB_X) == [None] * 3
+
+    route_health.reset()
+    later = time.time() + sum(route_health._window())
+    monkeypatch.setattr(route_health.time, "time", lambda: later)
+    unauthorized = (401, {"detail": {"code": 401, "message": "Unauthorized"}})
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [unauthorized] * 3, "anyapi": [ANYAPI_HIT] * 5}, seen))
+    for _ in range(3):                                   # two strikes, then the probe turn
+        assert await call() == ["tikhub", "anyapi"]
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 3, 0)
+    for _ in range(2):
+        assert await call() == ["anyapi"]                # degraded: skipped, its window not extended
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 3, 0)
+    assert (await _outcomes(TIKHUB_X))[3:] == ["failed"] * 3
+
+    later2 = later + sum(route_health._window())
+    monkeypatch.setattr(route_health.time, "time", lambda: later2)
+    route_health.reset()
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_HIT] * 2}, seen))
+    for _ in range(2):
+        assert await call() == ["tikhub"]
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(2, 0, 0)
 
 
 # TikHub's answer to a key it does not accept.

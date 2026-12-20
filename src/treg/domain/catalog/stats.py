@@ -417,7 +417,7 @@ async def observed(
     mean, so a 2xx it declares an error is no success, a 4xx it declares a miss is judged as one,
     and neither an error nor an answer it declares `not_found` is held against it. `failed` is the
     one outcome a row in either spelling can carry: the provider's declared own-failure answer, or
-    a 401 or 403 that refused treg's own key, counted against the endpoint.
+    a 401 or a declared 403 that refused treg's own key, counted against the endpoint.
     """
     ids = [e for e in dict.fromkeys(endpoint_ids) if e]
     if not ids:

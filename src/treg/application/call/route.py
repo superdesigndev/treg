@@ -1520,13 +1520,13 @@ def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: boo
 
 def _provider_failed(cand: Candidate, child: CallContext, response: UpstreamResponse, raw: bytes) -> bool:
     """Whether a child's answer counts against its provider's health: a down status, the provider's
-    declared own-failure body, or treg's own key refused (401 or 403 that the capacity system does
-    not read as a rate limit or a used-up account). A team's own key is never judged."""
+    declared own-failure body, or treg's own key refused (a 401, or a 403 the provider's declared
+    rule names, that the capacity system does not read). A team's own key is never judged."""
     provider, status = cand.endpoint["provider"], response.status
     if health_rules.failed_status(status) or health_rules.failure_body(provider, status, raw):
         return True
     return (cand.tier == "platform" and child.credential_tier == "platform"
-            and health_rules.key_refused(status)
+            and health_rules.key_refused(provider, status, raw)
             and classify_capacity(provider, status, response.raw_headers, body=raw) is None)
 
 

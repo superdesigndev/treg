@@ -973,9 +973,11 @@ team's own key are unaffected.
   relay, so a provider 405 says the recorded method is stale.
 - **`failed` is the provider's own failure under another status** (`CallRecord.outcome`, written
   by the call path on a row in either spelling): an answer `routing.health.failure_body` lists for
-  that provider and status, or a 401 or 403 on treg's own key that the capacity table does not
-  read. It counts against the endpoint; the same status without it stays the caller's, and a
-  team's own key is never marked for a 401 or 403.
+  that provider and status, or a key refusal on treg's own key that the capacity table does not
+  read (`routing.health.key_refused`: any 401, and a 403 only where that provider's rule names it;
+  another 403 may be about the request). Both rules read one named field of the JSON answer,
+  never the body's text, because a provider may echo the request. It counts against the endpoint; the same status without it stays the caller's, and a
+  team's own key is never marked for a key refusal.
 - **A treg refusal is not evidence**: rows with `refused_by` never reached the provider.
 - **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
   into view, and on a quiet endpoint a rate could expose one team's outcome.
@@ -1110,8 +1112,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   rejection, never the same provider. Once another provider has answered the question, a 4xx is that
   provider's own and the walk goes on.
   405, 410 and 424 are the provider's own and fall over like a 5xx, and so does a provider's
-  declared own-failure answer (`routing.health._FAILURE_BODIES`: one provider, one status, a phrase
-  of the provider's own field; TikHub's 400 "Request failed. Please retry"), paid providers
+  declared own-failure answer (`routing.health._FAILURE_BODIES`: one provider, one status, the start
+  of the provider's own JSON field; TikHub's 400 "Request failed. Please retry"), paid providers
   included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
   call.
@@ -1132,7 +1134,7 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   dropped from plans, except for one probe call per interval fleet-wide or when it is the last
   candidate left; a slow one is asked after the healthy. It recovers on its own as failures age out.
   A failure is a 5xx, a 405, 408 or 410, a timeout, no connection, the provider's declared
-  own-failure answer, or a 401 or 403 that refused treg's own key. Calls that skip a failing child
+  own-failure answer, or a key refusal on treg's own key (a 401, or a 403 its provider's rule names). Calls that skip a failing child
   add nothing to its window, so it is asked normally again at most one window after its last
   failed answer.
   A team's own key is never counted or reordered, and 429, 402 and any answer the capacity table

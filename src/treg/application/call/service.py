@@ -2795,7 +2795,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         judged = (judged_outcome(mk.endpoint_id, response.status, body)
                   if not deferred and not partial else None)
         if (judged is None and mk.tier == "platform" and capacity_signal is None
-                and health_rules.key_refused(response.status)):
+                and health_rules.key_refused(mk.provider, response.status, body)):
             judged = FAILED_OUTCOME
         result_aware = has_result_rules(mk.endpoint_id)
         result_state = result.state if result else "unknown"
