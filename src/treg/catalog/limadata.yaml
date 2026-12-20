@@ -15,6 +15,12 @@ proposed_capabilities:
   linkedin.company.from_domain: Find a company's LinkedIn page from its domain
   people.identity.from_email: Resolve an email address to social profiles
   web.research: Search and synthesize web research for a question
+proposed_people_data:
+  people.database.autocomplete: false
+  people.employees.search: true
+  people.audience.resolve: true
+  people.identity.from_email: true
+  linkedin.company.from_domain: false
 endpoints:
   - id: limadata.people.enrich
     capability: people.enrich
@@ -81,6 +87,7 @@ endpoints:
       checked: '2026-09-17'
       confidence: verified
       note: One credit on a successful response; HTTP errors are not charged.
+    miss: {status: 404, means: 'No company matched; a miss is free.'}
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'

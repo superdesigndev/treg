@@ -42,6 +42,11 @@ from urllib.parse import urlsplit
 import httpx
 import yaml
 
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
+
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
 sys.path.insert(0, str(ROOT / "src"))
@@ -197,7 +202,9 @@ def main() -> int:
                 form = {**base_query, **form}
                 params = {k: v for k, v in params.items() if k not in base_query}
             try:
-                resp = client.request(ep["method"], url, params=params, headers=headers,
+                # httpx replaces a URL's own query whenever params is given, even empty: a row
+                # whose path carries a fixed query keeps it only when params is None.
+                resp = client.request(ep["method"], url, params=params or None, headers=headers,
                                       data=form,
                                       json=body if body is not None and form is None else None)
             except httpx.HTTPError as exc:
@@ -227,7 +234,7 @@ def main() -> int:
                     ex_rel = ep.get("example_response") or f"examples/{eid}.json"
                     out = CATALOG / ex_rel
                     out.parent.mkdir(parents=True, exist_ok=True)
-                    out.write_text(render_example(doc))
+                    out.write_text(render_example(scrub(eid, doc)))
                     note = f" -> {ex_rel}"
                 print(f"PASS {eid} ({detail}){note}  [stamp verified: {today}]")
             else:

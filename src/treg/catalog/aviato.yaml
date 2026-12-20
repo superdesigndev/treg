@@ -20,6 +20,13 @@ proposed_capabilities:
   companies.acquisitions: "List acquisitions made by a company"
   companies.investments: "List investments received by a company"
   companies.outbound_investments: "List investments made by a company"
+proposed_people_data:
+  companies.employees: true
+  companies.founders: true
+  companies.funding_rounds: false
+  companies.acquisitions: false
+  companies.investments: false
+  companies.outbound_investments: false
 
 endpoints:
   - id: aviato.companies.enrich
@@ -212,6 +219,7 @@ endpoints:
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-founders
 
   - id: aviato.companies.funding_rounds
+    people_data: true
     domain: funding
     capability: companies.funding_rounds
     platform: companies

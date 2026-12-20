@@ -1,5 +1,5 @@
-"""Super-admin (cross-tenant) — auth via the env token OR an is_superadmin user; read dashboards;
-Phase-2 mutations (grant, suspend, delete). Suspension is enforced at the org-scoped gate."""
+"""Super-admin (cross-tenant) — auth via the env token only; read dashboards; mutations (flag,
+suspend, delete, credit). Suspension is enforced at the org-scoped gate."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream, verified_signup
+from conftest import make_upstream, verified_signup, seed_teams
 
 from treg.api import app
 from treg.config import get_settings
@@ -75,14 +75,18 @@ async def test_admin_lists_all_orgs_users_tools(c):
     assert any(t["name"] == "echo" for t in (await c.get("/admin/tools", headers=_a())).json())
 
 
-async def test_grant_and_revoke_superadmin(c):
-    u1, *_ = await _seed(c)
+async def test_the_superadmin_flag_is_set_but_never_opens_admin(c):
+    u1, o1, *_ = await _seed(c)
     uid = await _uid(c, "a@x.dev")
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 403          # before
-    assert (await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": True})).status_code == 200
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 200          # now a superadmin user
-    await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": False})
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 403          # revoked
+    r = await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": True})
+    assert r.json() == {"user_id": uid, "is_superadmin": True}
+    assert next(u for u in (await c.get("/admin/users", headers=_a())).json() if u["id"] == uid)["is_superadmin"]
+    for token in (u1["token"], o1["token"]):
+        assert (await c.get("/admin/orgs", headers=_h(token))).status_code == 403
+        assert (await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_h(token), json={
+            "amount_usd": "5", "ref": "self", "reason": "r"})).status_code == 403
+    r = await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": False})
+    assert r.json() == {"user_id": uid, "is_superadmin": False}
 
 
 async def test_suspend_org_locks_members_out(c):
@@ -120,7 +124,7 @@ async def test_delete_user_cascades_empty_orgs(c):
 # ---- admin credit org: the HTTP equivalent of scripts/manual_grant.py ----
 
 async def test_admin_credit_org_happy_path(c):
-    """A superadmin can credit an org, and the money goes through money.grant()."""
+    """The admin token credits an org, and the money goes through money.grant()."""
     u1, o1, *_ = await _seed(c)
     org_id = o1["org_id"]
 
@@ -156,6 +160,23 @@ async def test_admin_credit_org_happy_path(c):
         assert admin_grant[0].meta["reason"] == "goodwill comp for issue"
         assert admin_grant[0].meta["source"] == "admin_credit_org"
         assert admin_grant[0].meta["principal"] == "env-admin"
+
+
+@pytest.mark.parametrize(("actor", "recorded"), [
+    ("tim-grok-bot", "admin:tim-grok-bot"),
+    ("ops@superdesign.dev", "admin:ops@superdesign.dev"),
+    ("not a name", "admin"),
+])
+async def test_admin_credit_org_records_the_operator_the_console_names(c, actor, recorded):
+    """The operator console names who granted (a person or an agent); the ledger keeps it."""
+    _, o1, *_ = await _seed(c)
+    r = await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_a(), json={
+        "amount_usd": "5", "ref": f"named-{recorded}", "reason": "agent goodwill", "actor": actor})
+    assert r.status_code == 200, r.text
+    async with session_maker() as db:
+        entry = (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.org_id == o1["org_id"], LedgerEntry.kind == "grant"))).scalars().all()
+    assert [e.meta["principal"] for e in entry if e.meta.get("ref") == f"named-{recorded}"] == [recorded]
 
 
 async def test_admin_credit_org_duplicate_ref_is_409(c):
@@ -315,6 +336,7 @@ async def test_admin_calls_reads_new_rows_after_a_cursor_by_provider(c):
     """A live poller reads only what is new: `since_id` returns rows after it oldest first, with
     the provider, charge and timing; `provider` alone is refused so the read stays a key range."""
     from treg.models import CallRecord
+    await seed_teams(1, 2)
     async with session_maker() as s:
         for i, (prov, ok) in enumerate((("crawl4ai", 200), ("firecrawl", 200), ("crawl4ai", 502), ("crawl4ai", 200))):
             s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name=f"{prov}.web.scrape", method="POST",
@@ -339,6 +361,7 @@ async def test_admin_share_counts_requests_per_job_and_answers_per_provider(c):
     answered; a direct call credits its own provider; a failed attempt, a 200 its adapter judged
     empty, an attempt the job moved on from, and any attempt of a failed job credit nobody."""
     from treg.models import CallRecord
+    await seed_teams(1, 2)
     async with session_maker() as s:
         def add(ep, prov, status, ref):
             s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name=ep, method="POST", path="/call/x",
@@ -370,6 +393,7 @@ async def test_admin_share_counts_teams_so_one_heavy_team_is_one_vote(c):
     """`teams`: one team with nine direct crawl4ai answers and one team with one routed tinyfish
     answer are one vote each: team-weighted 50/50, while volume says 90/10."""
     from treg.models import CallRecord
+    await seed_teams(1, 2)
     async with session_maker() as s:
         for i in range(9):
             s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="crawl4ai.web.scrape", method="POST",
@@ -387,3 +411,33 @@ async def test_admin_share_counts_teams_so_one_heavy_team_is_one_vote(c):
     assert teams["weighted"] == {"crawl4ai": 0.5, "tinyfish": 0.5}
     assert teams["direct"] == {"total": 1, "by_provider": {"crawl4ai": 1}}
     assert teams["routed"] == {"total": 1, "by_provider": {"tinyfish": 1}}
+
+
+async def test_two_erasures_in_one_team_take_turns_and_leave_an_owner(c):
+    """Two account erasures in a team that survives both. Each takes the team's hold guard
+    before it touches a membership, so the second waits holding nothing; the other way round,
+    one held a membership row the other needed to hand ownership to, and they deadlocked."""
+    import asyncio
+    from uuid import uuid4
+
+    from treg.models import Membership, Org, User
+
+    async with session_maker() as db:
+        org = Org(name="erasures", slug=f"erasures-{uuid4().hex}")
+        users = [User(email=f"{name}-{uuid4().hex}@x.dev") for name in ("owner", "admin", "stays")]
+        db.add(org)
+        db.add_all(users)
+        await db.flush()
+        for user, role in zip(users, ("owner", "member", "member")):
+            db.add(Membership(user_id=user.id, org_id=org.id, role=role,
+                              token_hash=uuid4().hex))
+        await db.commit()
+        org_id, ids = org.id, [user.id for user in users]
+
+    answers = await asyncio.gather(*(c.delete(f"/admin/users/{uid}", headers=_a())
+                                     for uid in ids[:2]))
+    assert [answer.status_code for answer in answers] == [200, 200], [a.text for a in answers]
+    async with session_maker() as db:
+        left = (await db.execute(select(Membership.user_id, Membership.role)
+                                 .where(Membership.org_id == org_id))).all()
+    assert [tuple(row) for row in left] == [(ids[2], "owner")]

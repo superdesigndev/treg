@@ -30,7 +30,7 @@ from ...domain import money as ledger
 from ...domain.governance import budgets as budget_policy
 from ...domain.money import allowance
 from ...infra import db as infra_db
-from ...infra import kv, money_admission
+from ...infra import kv, money_admission, team_backpressure
 from ...infra.db import session_maker
 from ...infra.money_session import bound_lock_wait, lock_timed_out, money_session
 from ...models import Org
@@ -257,11 +257,10 @@ async def _take(org_id: int, amount_micro: int, daily_cap_micro: int, after_refi
                 await store.release_lease(key, token)
             if not refilled:
                 return None
-            return _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
-                          daily_cap_micro, after_refill) or None
-        # Another process holds the lease: for a refill, whose add is what this call is waiting
-        # for, or for a fold, after which this call refills.
-        await asyncio.sleep(0.01 + random.random() * 0.02)
+        else:
+            # Another process holds the lease: for a refill, whose add is what this call is
+            # waiting for, or for a fold, after which this call refills.
+            await asyncio.sleep(0.01 + random.random() * 0.02)
         epoch = _taken(org_id, await store.allowance_take(org_id, amount_micro, **_ahead()),
                        daily_cap_micro, after_refill)
         if (epoch or epoch is None or time.monotonic() > deadline
@@ -361,7 +360,7 @@ async def _current_team(org_id: int, db) -> allowance.TeamNow:
     row = (await db.execute(
         select(Org.daily_cap_micro, Org.balance_micro).where(Org.id == org_id)
         .with_for_update(key_share=True))).one_or_none()
-    return allowance.TeamNow(budget_policy._effective_daily_cap(row),
+    return allowance.TeamNow(budget_policy.effective_daily_cap(row),
                              int(row.balance_micro) if row is not None else 0)
 
 
@@ -388,7 +387,11 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
 
     Queued charges are the background loop's to fold (`allowance_sweep`), not a refill's: calls
     wait on a refill. The one exception is a frozen counter, where the whole queue is folded
-    here so the balance read after it is the true one."""
+    here so the balance read after it is the true one.
+
+    Calls wait on a refill, so it claims the next turn on the team's money admission ahead of
+    the team's own exact-path traffic. The frozen counter's refill holds the lease for the whole
+    queue and waits in line."""
     store, settings, sizing = kv.store(), get_settings(), _sizing()
     # Sized to the team's spend, the refill reads the pace in the same script as the state: it
     # asks the store nothing a refill to the chunk does not.
@@ -401,11 +404,13 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
     available, seen_frozen, thawed, counter_epoch, run = state[:5]
     target = max(settings.money_allowance_chunk_micro, need_micro)
     grow_to = _sized_target(state[5], state[6], target) if sizing else None
+    fold_all = seen_frozen != thawed
     try:
         async with (
             money_lock(org_id),
             money_admission.admit(
-                money_admission.require_balance_orgs([org_id]), operation="reserve"),
+                money_admission.require_balance_orgs([org_id]), operation="reserve",
+                priority=not fold_all),
             money_session(session_maker()) as db,
         ):
             await ledger.reap_stale_holds(db, org_id=org_id)
@@ -413,7 +418,7 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
             # queued charge is applied and the balance read after that, not after one batch.
             result = await allowance.refill_allowance_in_transaction(
                 db, org_id, max(0, target - available), daily_cap_micro=daily_cap_micro,
-                fold_limit=0, fold_all=seen_frozen != thawed,
+                fold_limit=0, fold_all=fold_all,
                 counter_epoch=counter_epoch, fresh_add_micro=target, counter_micro=available,
                 current_team=functools.partial(_current_team, org_id), grow_to_micro=grow_to,
                 balance_percent=settings.money_allowance_refill_balance_percent,
@@ -423,6 +428,7 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
         _refill_turned_away.set(True)
         log.info("allowance_refill_admission_busy org_id=%s need=%s counter_before=%s",
                  org_id, need_micro, available)
+        team_backpressure.note_admission_timeout(org_id)
         return False
     if result.epoch != counter_epoch:
         # The counter read was built for another hold. Publishing this one replaces it, and
@@ -799,34 +805,86 @@ async def onto_balance(org_id: int, amount_micro: int) -> bool:
     Waits for the lease no longer than a call waits for a refill. False is a refusal, not a
     confirmed shortfall: the balance and the counter are read apart, and the lease, the store
     or the give-back may fail. Opens its own sessions: call it with none held."""
+    return (await onto_balance_or_short(org_id, amount_micro)).moved
+
+
+class Onto(NamedTuple):
+    """`onto_balance`'s answer, and whether the refusal is a confirmed shortfall (`short`): the
+    database alone said the money is not there, wherever it sits. `shown_micro` on a refusal
+    is the balance the team is shown (`shown_when_short`) when its allowance hold has some of
+    it, else None: the balance the reserve read is the shown one."""
+
+    moved: bool
+    short: bool = False
+    shown_micro: int | None = None
+
+
+async def still_short(org_id: int, amount_micro: int) -> bool:
+    """Whether the team's money, wherever it sits (`allowance.credit_bound`), is below
+    `amount_micro` now: one statement on its own session. False when it cannot be read."""
+    try:
+        async with session_maker() as db:
+            return await allowance.credit_bound(db, org_id) < amount_micro
+    except Exception:
+        log.warning("reading the credit bound of org %s failed", org_id, exc_info=True)
+        return False
+
+
+async def onto_balance_or_short(org_id: int, amount_micro: int) -> Onto:
     async with session_maker() as db:
         free = await allowance.unheld_free(db, org_id)
         if free >= amount_micro:
-            return True
-        if not enabled_for(org_id) or await allowance.credit_bound(db, org_id) < amount_micro:
-            return False
+            return Onto(True)
+        if not enabled_for(org_id):
+            return Onto(False, short=True)
+        bound = await allowance.credit_bound(db, org_id)
+    if bound < amount_micro:
+        return Onto(False, short=True, shown_micro=await shown_when_short(org_id, free, bound))
     async with _team_lease(org_id) as lease:
         if lease != "acquired":
-            return False
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
         async with session_maker() as db:
             free = await allowance.unheld_free(db, org_id)
         if free >= amount_micro:
-            return True
+            return Onto(True)
         state = await _counter_state(org_id)
         if state is None or not state[1] or state[0] < amount_micro - free:
-            return False
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
         try:
             returned = await _give_back(org_id, state[1])
         except money_admission.AdmissionTimeout:
-            return False
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
         except Exception:
             # The call is refused as it would have been: never an error of the give-back's own.
             log.error("returning the allowance of org %s for the exact path failed", org_id,
                       exc_info=True)
-            return False
+            return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))
     if returned:
         log.info("allowance_given_back org_id=%s returned=%s", org_id, returned)
-    return free + returned >= amount_micro
+    if free + returned >= amount_micro:
+        return Onto(True)
+    return Onto(False, shown_micro=max(0, free + returned) if returned else None)
+
+
+async def shown_when_short(org_id: int, free_micro: int | None = None,
+                           bound_micro: int | None = None) -> int | None:
+    """The balance a team refused for a call is shown, when part of its money is in its
+    allowance hold: `spendable`, never above its money wherever it sits (`bound_micro`, when
+    the caller read it). None when the hold has none of it or the figure cannot be read: the
+    balance the reserve read is then the shown one. The counter is read with no session held,
+    and a session is opened only when the counter offers something."""
+    if bound_micro is not None and bound_micro <= max(0, free_micro or 0):
+        return None
+    try:
+        offer = await counter_offer(org_id)
+        if offer[0] <= 0:
+            return None
+        async with session_maker() as db:
+            shown = await spendable(db, org_id, offer)
+        return shown if bound_micro is None else min(bound_micro, shown)
+    except Exception:
+        log.warning("reading the shown balance of org %s failed", org_id, exc_info=True)
+        return None
 
 
 async def balance_for(org_id: int, shown_micro: int, need_micro: int) -> int:
@@ -1201,12 +1259,13 @@ class _ChargeWriter:
         """Write one team's rows. True when one of them takes from the balance: it overran what
         its call set aside, or its own hold no longer stands behind it (closed since, with or
         without another in its place)."""
-        # Bounded like every money transaction: this one holds the team's hold row, and a
-        # process that stalled here would keep its refills, folds and sweeps waiting.
+        # Bounded like every money transaction: this one holds the team's hold guard, and a
+        # process that stalled here would keep its closes, sweeps and deletion waiting.
         async with money_session(session_maker()) as db:
-            # PostgreSQL: the shared lock on the hold row comes first, the order a team's
-            # deletion uses too. Where there are no row locks the insert comes first and the
-            # hold is read under the write lock it took.
+            # PostgreSQL: the hold guard, held shared, comes first, before any row lock a
+            # close or a team's deletion may hold while it waits for the guard. SQLite begins
+            # its transaction at the first write: there the insert comes first and the hold is
+            # read under the write lock it took.
             row_locks = db.get_bind().dialect.name == "postgresql"
             holds = await allowance.holds_behind(db, [org_id]) if row_locks else {}
             # A charge admitted for a team that has been deleted is nobody's: neither queued

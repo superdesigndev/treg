@@ -1,34 +1,54 @@
 {
   "id": "0192577c-1d7a-715c-a5b7-1b9b530445e0",
   "name": "Stripe",
+  "legalName": "Stripe, LLC",
   "domain": "stripe.com",
   "website": "https://stripe.com",
+  "logoUrl": "https://api.companyenrich.com/companies/logo/0192577c-1d7a-715c-a5b7-1b9b530445e0",
+  "description": "Stripe provides financial infrastructure for businesses of all sizes. Its products support online and in-person payments, billing, invoicing, payouts, fraud prevention, identity verification, tax, card issuing, and embedded financial services. Stripe also provides APIs, developer tools, and financial products for enterprises, startups, marketplaces, platforms, and global businesses.",
   "type": "private",
-  "legalName": "Stripe, LLC",
+  "foundedYear": 2010,
+  "employees": "over-10K",
+  "reportedEmployees": "5K-10K",
+  "revenue": "over-1b",
   "industry": "Finance",
+  "reportedIndustry": "Technology, Information and Internet",
   "industries": [
     "Finance/Credit Cards & Transaction Processing"
   ],
   "categories": [
     "b2b",
-    "... 1 more items truncated"
+    "service-provider"
   ],
-  "employees": "5K-10K",
-  "reported_employees": "5K-10K",
-  "revenue": "over-1b",
-  "description": "Stripe provides financial infrastructure for businesses of all sizes. Its products support online and in-person payments, billing, invoicing, payouts, fraud prevention, identity verification, tax, car …[truncated]",
-  "keywords": [
-    "payment processing",
-    "... 45 more items truncated"
-  ],
-  "technologies": [
-    "Amazon AWS",
-    "... 18 more items truncated"
-  ],
-  "subsidiaries": null,
-  "founded_year": 2010,
-  "naics_codes": [
-    "522320"
-  ],
-  "_truncated": "7 more fields omitted"
+  "location": {
+    "country": {
+      "code": "US",
+      "name": "United States"
+    },
+    "state": {
+      "id": 4845,
+      "name": "California",
+      "code": "CA"
+    },
+    "city": {
+      "id": 131186,
+      "name": "San Francisco"
+    },
+    "address": "Fred. Roeskestraat 100",
+    "postalCode": "94080-1912",
+    "phone": "+1 555-0100"
+  },
+  "socials": {
+    "linkedinUrl": "https://www.linkedin.com/company/stripe",
+    "linkedinId": "2135371",
+    "twitterUrl": "https://twitter.com/stripe",
+    "facebookUrl": "https://www.facebook.com/StripeHQ",
+    "instagramUrl": "https://www.instagram.com/stripehq/",
+    "angellistUrl": "http://angel.co/stripe",
+    "crunchbaseUrl": "https://www.crunchbase.com/organization/stripe?utm_source=linkedin&utm_medium=referral&utm_campaign=linkedin_companies&utm_content=profile_cta_anon&trk=funding_crunchbase",
+    "youtubeUrl": "https://youtube.com/@stripe",
+    "githubUrl": "https://github.com/stripe",
+    "g2Url": "https://www.g2.com/products/stripe-stripe-payments/reviews"
+  },
+  "updatedAt": "2026-11-27T11:36:26.40325Z"
 }

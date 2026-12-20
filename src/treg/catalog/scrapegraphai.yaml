@@ -117,7 +117,7 @@ endpoints:
       bodyType: json
       body:
         query: {type: string, required: true, example: "ScrapeGraphAI pricing"}
-        numResults: {type: integer, required: true, min: 1, max: 20, example: 3}
+        numResults: {type: integer, required: false, default: 3, min: 1, max: 20, example: 3}
         format: {type: string, required: true, enum: [markdown], example: markdown}
         timeRange: {type: string, required: false, enum: [past_hour, past_24_hours, past_week, past_month, past_year]}
         locationGeoCode: {type: string, required: false, note: "ISO 3166-1 alpha-2 country code."}
@@ -157,7 +157,7 @@ endpoints:
       bodyType: json
       body:
         query: {type: string, required: true, example: "ScrapeGraphAI pricing"}
-        numResults: {type: integer, required: true, min: 1, max: 20, example: 1}
+        numResults: {type: integer, required: false, default: 3, min: 1, max: 20, example: 1}
         prompt: {type: string, required: true, example: "Return the listed one-time price of the smallest credit pack."}
         schema: {type: object, required: false, note: "Optional JSON Schema for the top-level json field."}
         format: {type: string, required: true, enum: [markdown], example: markdown}

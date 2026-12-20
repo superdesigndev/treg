@@ -76,6 +76,8 @@ def balance(b: dict, *, team: str, autotopup: dict | None) -> str:
     billing is configured and the caller may read it."""
     lines = ["", f"  Balance  {usd(b['balance_micro'])}   ({b['balance_micro']} micro-USD)"
              + (f"   team {team}" if team else "")]
+    if b.get("signup_credit_note"):
+        lines += ["", f"  {b['signup_credit_note']}"]
     blocks = b.get("blocks") or []
     if blocks:
         lines += ["", "  credit"]

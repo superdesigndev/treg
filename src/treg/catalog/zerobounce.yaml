@@ -68,20 +68,22 @@ endpoints:
     test_request:
       queryParams: {domain: "stripe.com", first_name: "Patrick", last_name: "Collison"}
     # Deliberately no routing adapter: at $0.276 per hit this tool is an explicit catalog choice,
-    # not an automatic people.email.find fallback or Arena contender. Without an adapter, the
-    # generic per_success settler uses this provider success rule to release free misses.
-    expect: {json_path: failure_reason, equals: ""}
-    cost:
-      type: per_success
-      value: 20
+    # not an automatic people.email.find fallback or Arena contender.
+    price:
+      value: '20'
       currency: credit
       per: 1
       unit: result
+      note: 20 PAYG credits or one subscription query per successful email; undetermined results are free. The account's first 10 successful Finder/Domain Search calls used a promotional allocation and left the PAYG balance unchanged; the next successful Email Finder call reduced the balance by exactly 20 credits.
+    provenance:
       source: observed
       source_url: https://www.zerobounce.net/docs/email-finder-api
       checked: '2026-09-17'
       confidence: verified
-      note: "20 PAYG credits or one subscription query per successful email; undetermined results are free. The account's first 10 successful Finder/Domain Search calls used a promotional allocation and left the PAYG balance unchanged; the next successful Email Finder call reduced the balance by exactly 20 credits."
+    # An undetermined lookup is a completed, free answer whose failure_reason is free text. A
+    # company_name-only lookup answers in Domain Search's shape (`confidence`), in either case.
+    expect: {any: [{path: response.failure_reason, op: equals, value: ''}, {path: response.email_confidence, op: in, value: [undetermined, UNDETERMINED]}, {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}]}
+    miss: {when: {any: [{path: response.email_confidence, op: in, value: [undetermined, UNDETERMINED]}, {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}]}}
     verified: '2026-09-17'
     added: '2026-09-17'
     example_response: examples/zerobounce.people.email.find.json
@@ -103,20 +105,20 @@ endpoints:
       note: "Provide domain or company_name. This returns address formats such as first or first.last, not a specific person's email. A successful format result costs 20 credits; an undetermined result costs nothing."
     test_request:
       queryParams: {domain: "openai.com"}
-    # Domain Search also has no routed contract, so its free-miss settlement uses the same explicit
-    # provider success rule rather than an adapter predicate.
-    expect: {json_path: failure_reason, equals: ""}
-    cost:
-      type: per_success
-      value: 20
+    price:
+      value: '20'
       currency: credit
       per: 1
       unit: result
+      note: 20 PAYG credits or one subscription query per successful format; undetermined results are free. A live successful response used the shared 10-call promotional Finder/Domain Search allocation and left the PAYG balance unchanged. The 20-credit PAYG fallback was subsequently observed on Email Finder, which uses the same upstream route and shared allocation; this Domain Search price remains documented until its own paid result is observed.
+    provenance:
       source: docs
       source_url: https://www.zerobounce.net/docs/domain-search-api
       checked: '2026-09-17'
       confidence: documented
-      note: "20 PAYG credits or one subscription query per successful format; undetermined results are free. A live successful response used the shared 10-call promotional Finder/Domain Search allocation and left the PAYG balance unchanged. The 20-credit PAYG fallback was subsequently observed on Email Finder, which uses the same upstream route and shared allocation; this Domain Search price remains documented until its own paid result is observed."
+    # An undetermined lookup is a completed, free answer whose failure_reason is free text.
+    expect: {any: [{path: response.failure_reason, op: equals, value: ''}, {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}]}
+    miss: {when: {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}}
     verified: '2026-09-17'
     added: '2026-09-17'
     example_response: examples/zerobounce.companies.email_pattern.json

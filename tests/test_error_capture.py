@@ -2,7 +2,7 @@
 
 Until this existed a failure recorded a status code and nothing else, so it could not be explained
 afterwards — the provider's message was never stored and the caller's parameters survived only inside
-`params_hash`, which is one-way. In one real week `tikhub.x.twitter-web-fetch-search-timeline`
+`params_hash`, which is one-way. In one real week `tikhub.twitter-web-fetch-search-timeline`
 returned 80 identical 400s across 6 orgs and none of them could be diagnosed.
 
 Three properties are load-bearing here, and each has its own test below:
@@ -266,6 +266,50 @@ async def test_oauth_provisioned_own_tool_failure_keeps_evidence(
     assert row["credential_tier"] is None
     assert "siteUrl=sc-domain:example.com" in row["error_request"]
     assert "invalid siteUrl" in row["error_response"]
+
+
+async def test_own_tool_failure_keeps_no_evidence_when_its_provider_forbids_retention(
+        clients: AsyncClient, monkeypatch):
+    """A plain-address call on a connection's tool has no catalog row, so the provider decides."""
+    from treg.domain.catalog import store as catalog_store
+
+    monkeypatch.setenv("TREG_GOOGLE_CLIENT_ID", "treg-google-cid")
+    monkeypatch.setenv("TREG_GOOGLE_CLIENT_SECRET", "treg-google-csec")
+    get_settings.cache_clear()
+    state = (await clients.post("/oauth/start", json={
+        "provider": "google-search-console", "name": "google-search-console",
+        "client_id": "cid", "client_secret": "csec",
+        "auth_uri": "http://provider/auth", "token_uri": "http://upstream/token",
+        "scopes": ["https://www.googleapis.com/auth/webmasters.readonly"],
+    })).json()["state"]
+    callback = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert callback.status_code == 200, callback.text
+    monkeypatch.setattr(catalog_store.Catalog, "retention_forbidden",
+                        lambda self, service: service == "google-search-console")
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(400, b'{"error":"invalid siteUrl"}'))
+    r = await clients.get("/call/google-search-console/sites?siteUrl=sc-domain%3Aexample.com")
+    assert r.status_code == 400
+    assert b"invalid siteUrl" in r.content
+    row = await _row(clients)
+    assert row["status_code"] == 400
+    assert row["error_request"] is None
+    assert row["error_response"] is None
+
+
+def test_retention_forbidden_needs_every_row_of_the_provider():
+    from treg.domain.catalog.store import Catalog
+
+    catalog = Catalog(by_id={
+        "a.one": {"provider": "a", "response_retention": "forbidden"},
+        "a.two": {"provider": "a", "response_retention": "forbidden"},
+        "b.one": {"provider": "b", "response_retention": "forbidden"},
+        "b.two": {"provider": "b"},
+    })
+    assert catalog.retention_forbidden("a")
+    assert not catalog.retention_forbidden("b")
+    assert not catalog.retention_forbidden("c")
+    assert not catalog.retention_forbidden(None)
 
 
 async def test_masking_render_failure_is_redacted_not_a_500(clients: AsyncClient, monkeypatch):
@@ -619,7 +663,7 @@ async def test_the_columns_are_not_exposed_to_the_team_yet(clients: AsyncClient,
 
 # ---- the admin view, and ageing ------------------------------------------------------------------
 async def test_admin_errors_lists_all_failed_tiers_and_filters_them(clients: AsyncClient, platform_on,
-                                                                   monkeypatch):
+                                                                   monkeypatch, no_own_key_fallback):
     monkeypatch.setattr(call_service, "relay", _fake_relay(400, b'{"error":"aweme_id must be numeric"}'))
     await clients.get(f"/call/{EP}?aweme_id=bad")
 

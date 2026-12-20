@@ -6,7 +6,7 @@
   Source for src/treg/web/media/og.png — the 1200x630 social card.
 
   Regenerate after a repositioning or a big catalog change:
-    open this file in a headless browser at exactly 1200x630 and screenshot #card.
+    uv run --frozen python scripts/og_images.py /
   It is a BUILD source, not a served page: the favicons below are fetched once at render time and
   baked into the PNG, so the shipped card has no runtime network dependency.
 
@@ -70,7 +70,7 @@
   <div class="mark"><span class="glyph">▚</span><b>treg</b></div>
 
   <h1>OpenRouter for agent tools</h1>
-  <div class="sub">One unified key for <b>2,600+ tools</b><i>·</i>priced per call<i>·</i>open source</div>
+  <div class="sub">One unified key for <b>{ENDPOINTS} tools</b><i>·</i>priced per call<i>·</i>open source</div>
 
   <div class="key"><span class="glyph">▚</span><code>trg_live_<s>••••••••••••••</s></code></div>
 
@@ -99,7 +99,7 @@
       <div class="chip"><img src="https://www.google.com/s2/favicons?domain=crunchbase.com&sz=64"/>Crunchbase</div>
       <div class="chip"><img src="https://www.google.com/s2/favicons?domain=ads.google.com&sz=64"/>Google Ads</div>
       <div class="chip"><img src="https://www.google.com/s2/favicons?domain=facebook.com&sz=64"/>Meta Ads</div>
-      <div class="chip more">+2,600 endpoints</div>
+      <div class="chip more">{ENDPOINTS} endpoints</div>
     </div>
   </div>
 </div>

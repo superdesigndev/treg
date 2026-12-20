@@ -3,8 +3,8 @@
 
 IndexNow is one POST for up to 10,000 URLs; Bing, Yandex, Seznam and Naver share the feed, so one
 submission reaches all of them. Google does not take IndexNow and retired its sitemap ping; its
-resubmission goes through Search Console via the catalog (`google-search-console.x.webmasters-
-sitemaps-submit`), which needs the property owner's OAuth.
+resubmission goes through Search Console via the catalog
+(`google-search-console.webmasters-sitemaps-submit`), which needs the property owner's OAuth.
 
 Run after a deploy that adds or retitles pages:
 
@@ -58,9 +58,9 @@ def main() -> int:
 
     # Google retired its sitemap ping endpoint (June 2023); the only supported path is Search
     # Console, which needs the property owner's OAuth. Through the catalog:
-    #   treg call google-search-console.x.webmasters-sitemaps-submit --method PUT \
+    #   treg call google-search-console.webmasters-sitemaps-submit --method PUT \
     #     --query siteUrl=sc-domain:treg.to --query feedpath=https://treg.to/sitemap.xml
-    print("Google: resubmit through Search Console (google-search-console.x.webmasters-sitemaps-submit)")
+    print("Google: resubmit through Search Console (google-search-console.webmasters-sitemaps-submit)")
     return 0
 
 

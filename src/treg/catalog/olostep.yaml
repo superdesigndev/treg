@@ -209,6 +209,7 @@ endpoints:
       fallback: {value: 100, note: "The input schema caps platform crawls at 100 pages, one credit each."}
       currency: credit
       unit: page
+      display: {unit: page, value: 1}
       settle: usage
       usage: {path: credits_consumed, unit: credit}
       source: observed

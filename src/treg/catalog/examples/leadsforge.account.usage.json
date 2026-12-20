@@ -1,6 +1,6 @@
 {
   "availableCredits": 100,
-  "reservedCredits": 0,
+  "reservedCredits": 100,
   "emailEnrichmentPrice": 1,
   "phoneNumberEnrichmentPrice": 10,
   "linkedinEnrichmentPrice": 1,

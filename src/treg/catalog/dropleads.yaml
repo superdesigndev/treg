@@ -9,6 +9,8 @@ limits: 'Live account headers observed 60 requests/minute on prime.dropleads.io 
 pricing_url: https://dropleads.io/pricing
 proposed_capabilities:
   people.enrich.verified: Enrich one person and require verified email data
+proposed_people_data:
+  people.enrich.verified: true
 endpoints:
   - id: dropleads.people.email.find
     capability: people.email.find

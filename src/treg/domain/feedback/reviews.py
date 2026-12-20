@@ -1,7 +1,7 @@
 """The sole writer of callreview. The application owns the transaction."""
 from datetime import datetime
 
-from sqlalchemy import or_, update
+from sqlalchemy import delete, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -115,3 +115,43 @@ async def record_answer_wait(db: AsyncSession, review_id: int, version: str, see
         CallReview.id == review_id, *_upgradable(version), _attempts_still(seen))
         .values(answer_retry_at=retry_at))
     return result.rowcount == 1
+
+
+async def record_code_retry(db: AsyncSession, review_id: int, version: str, seen: int | None,
+                            retry_at: datetime, *, count: bool = True) -> bool:
+    """A review Jev could not code now (its answer unreadable, or its request failed): not asked
+    again before `retry_at`, and with `count` one more failed try. Only while it is still uncoded
+    under `version` and holds the `seen` tries this run read, so two runs failing together count
+    once. A useful review keeps this back-off in the answer back-off's columns, which it never
+    uses otherwise; `record_codes` clears both."""
+    result = await db.execute(update(CallReview).where(
+        CallReview.id == review_id,
+        or_(CallReview.codebook_version.is_(None), CallReview.codebook_version < version),
+        _attempts_still(seen),
+    ).values(answer_attempts=(seen or 0) + 1 if count else seen, answer_retry_at=retry_at))
+    return result.rowcount == 1
+
+
+async def ids_for_calls(db: AsyncSession, org_id: int, call_ids: list[str]) -> list[int]:
+    if not call_ids:
+        return []
+    rows = await db.execute(select(CallReview.id).where(
+        CallReview.org_id == org_id, CallReview.call_id.in_(call_ids)).order_by(CallReview.id))
+    return [int(r[0]) for r in rows]
+
+
+async def org_of(db: AsyncSession, review_ids: list[int]) -> dict[int, int]:
+    """review id -> its team, for the ids that exist."""
+    if not review_ids:
+        return {}
+    rows = await db.execute(select(CallReview.id, CallReview.org_id).where(CallReview.id.in_(review_ids)))
+    return {int(i): int(o) for i, o in rows}
+
+
+async def delete_ids(db: AsyncSession, org_id: int, review_ids: list[int]) -> int:
+    """An erasure request (application/call_data_erasure.py): the team's reviews, gone."""
+    if not review_ids:
+        return 0
+    result = await db.execute(delete(CallReview).where(
+        CallReview.org_id == org_id, CallReview.id.in_(review_ids)))
+    return result.rowcount or 0

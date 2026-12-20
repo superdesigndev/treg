@@ -15,6 +15,12 @@ proposed_capabilities:
   companies.investors.deals: "List an investor's investments"
   people.investment_deals: "List funding rounds involving an individual investor"
   companies.location.resolve: "Map location names to filter values"
+proposed_people_data:
+  people.investment_deals: true
+  companies.funding: false
+  companies.investors.search: false
+  companies.investors.enrich: false
+  companies.investors.deals: false
 
 defaults:
   expect: {path: response.success, op: equals, value: true}
@@ -81,6 +87,7 @@ endpoints:
   - id: fundable.deals.investors
     capability: companies.funding_round.investors
     platform: companies
+    people_data: true
     domain: funding
     scope: any_account
     method: GET

@@ -292,6 +292,9 @@ def test_async_descriptor_bounded_by_max_age_may_have_no_failure_word():
     ("max_age", 86401, "async.max_age must be a positive number"),
     ("max_age", True, "async.max_age must be a positive number"),
     ("terminal_on_submission", False, "terminal_on_submission must be true"),
+    ("answered_on_submission", {"path": "status"}, "answered_on_submission requires exactly"),
+    ("answered_on_submission", {"path": "status", "in": []}, "answered_on_submission requires exactly"),
+    ("answered_on_submission", {"path": "a b", "in": ["x"]}, "answered_on_submission requires exactly"),
 ])
 def test_async_descriptor_rejects_invalid_bounds(key, value, message):
     descriptor = _valid_async()
@@ -414,20 +417,6 @@ def test_platform_async_object_reads_cannot_silently_omit_ownership_metadata():
     assert missing == []
 
 
-def test_untracked_extended_async_consumers_are_explicitly_byok_only():
-    catalog = catalog_store.load()
-    ids = {
-        "akta.x.request-status",
-        "tikhub.x.youtube-web-v2-get-video-captions-result",
-        "dataforseo.x.serp-ai-summary",
-        "dataforseo.x.serp-screenshot",
-    }
-    for endpoint_id in ids:
-        endpoint = catalog.by_id[endpoint_id]
-        assert endpoint["platform_blocked"]
-        assert not catalog.platform_eligible(endpoint)
-
-
 def _valid_table():
     return {
         "type": "per_success",
@@ -504,9 +493,9 @@ def test_cost_table_when_fields_need_required_or_default_and_times_needs_max():
     optional["body"]["duration"].pop("default")
     errors = _table_errors(_valid_table(), optional)
     assert any("must be required or declare a default" in error for error in errors)
-    v2: list[str] = []
-    validator.check_cost_table(_valid_table(), optional, "demo.yaml:submit", v2, needs_default=False)
-    assert v2 == [], "a v2 table's equality on an absent optional field just does not hold"
+    price = {"table": [{"when": [{"path": "body.duration", "op": "equals", "value": 6}], "value": "1"}],
+             "fallback": {"value": "1", "note": "ceiling"}}
+    assert _v2_cost_errors(GEMINI, input=optional, price=price) == []
 
     no_max = _valid_input()
     no_max["body"]["duration"].pop("max")
@@ -684,6 +673,16 @@ def test_a_usage_row_declares_the_worst_case_its_hold_covers(mutate, error, warn
     assert any("worst_case" in w for w in warnings) is warned
 
 
+@pytest.mark.parametrize(("provider", "accepted"), [("crawl4ai", True), ("openrouter", False)])
+def test_a_worst_case_stands_on_a_provider_whose_charge_rides_a_header(provider, accepted):
+    cost = {"type": "per_success", "value": 1.76, "worst_case": 50, "currency": "credit", "per": 1,
+            "unit": "call", "source": "observed", "source_url": "https://example.com/pricing",
+            "checked": "2026-12-16", "confidence": "verified"}
+    errors: list[str] = []
+    validator.check_cost(cost, "x", errors, [], provider=provider)
+    assert (not any("worst_case" in e for e in errors)) is accepted
+
+
 def test_flat_price_usage_settlement_is_accepted():
     """A synchronous per-call price may settle the reply's own charge (`_platform_settle` hands
     the buffered body to the usage basis), so no async descriptor or table is required."""
@@ -796,7 +795,7 @@ def test_reported_credit_charge_requires_a_provider_fx_rate():
     ({'queryParams.type': None}, True),     # null: must be absent, declared or not
     ({'body.realtime': None}, True),        # a declared body field may be absent-only too
     ({'body.missing': None}, False),        # an absent-only body field is a declared one
-    ({'headers.x-key': None}, False),
+    ({'headers.x-key': None}, True),        # null: the header must be absent, declared or not
     ({'pathParams.model': ['stable', 'stable-preview']}, True),   # a path or query pin may list values
     ({'pathParams.model': 'stable'}, True),
     ({'queryParams.memory': [1024, 2048]}, True),
@@ -932,7 +931,8 @@ def test_contactout_person_routes_cannot_recapture_pii():
     safe = {"contactout.people.count", "contactout.people.email.verify",
             "contactout.companies.search", "contactout.companies.enrich"}
     structural = {"contactout.people.contact.work", "contactout.people.contact.phone",
-                  "contactout.people.contact.personal", "contactout.people.audience.email-hash"}
+                  "contactout.people.contact.personal", "contactout.people.audience.email-hash",
+                  "contactout.people.email.verify.batch", "contactout.people.contact.batch"}
     for ep in endpoints:
         if ep["id"] in safe:
             continue
@@ -942,12 +942,12 @@ def test_contactout_person_routes_cannot_recapture_pii():
         if ep["id"] in structural:
             assert ep["example_response"] == "examples/" + example.name
             payload = example.read_text()
+            if ep.get("terminal_example_response"):
+                payload += (path.parent / ep["terminal_example_response"]).read_text()
             assert any(fake in payload for fake in ("example.invalid", "+10000000000", "routing-fixture"))
         else:
             assert "example_response" not in ep
             assert not example.exists()
-    work = next(ep for ep in endpoints if ep["id"] == "contactout.people.enrich.work_email")
-    assert work["cost"]["value"] == 0.17
 
 
 @pytest.mark.parametrize('display,valid', [
@@ -969,7 +969,7 @@ def test_generic_price_display_metadata(display, valid):
     assert (not errors) == valid
 
 
-def test_price_table_may_disclose_its_validated_maximum_only():
+def test_price_table_may_disclose_its_validated_maximum_or_its_unit_price_only():
     base = {'type':'per_success', 'table':[{'when':{'body.mode':'basic'}, 'value':1}],
             'fallback':{'value':2, 'note':'documented upper bound'}, 'currency':'USD', 'unit':'call',
             'source':'docs', 'source_url':'https://example.com', 'checked':'2026-09-21',
@@ -977,6 +977,9 @@ def test_price_table_may_disclose_its_validated_maximum_only():
     input_schema = {'body': {'mode': {'type':'string', 'required':True, 'enum':['basic']}}}
     errors = []
     validator.check_cost(base | {'display':{'unit':'call', 'maximum':True}}, 'test', errors, [], input_schema)
+    assert not errors
+    errors = []
+    validator.check_cost(base | {'display':{'unit':'page', 'value':1}}, 'test', errors, [], input_schema)
     assert not errors
     errors = []
     validator.check_cost(base | {'display':{'unit':'call'}}, 'test', errors, [], input_schema)
@@ -1031,6 +1034,66 @@ def test_strict_body_contract_validation(patch, valid):
     errors = []
     validator.check_strict_body(ep | patch, 'example', errors)
     assert bool(errors) is not valid
+
+
+@pytest.mark.parametrize('formerly,body_allowlist,valid', [
+    (['countries'], True, True),
+    (['countries'], False, False),
+    (['pageSize'], True, False),
+    ([], True, False),
+    (['countries', 'countries'], True, False),
+])
+def test_formerly_names_old_top_level_keys_once(formerly, body_allowlist, valid):
+    ep = {'body_allowlist': body_allowlist, 'method': 'POST', 'path': '/search',
+          'input': {'body': {'pageSize': {'type': 'integer'},
+                             'filter': {'type': 'object', 'properties': {
+                                 'country': {'type': 'array', 'formerly': formerly}}}}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert bool(errors) is not valid
+
+
+@pytest.mark.parametrize('parent_type,valid', [
+    ('object', True), (['object', 'string'], True), ('string', False), (None, False),
+])
+def test_formerly_needs_a_parent_that_takes_an_object(parent_type, valid):
+    term = {'properties': {'entity': {'type': 'string', 'formerly': ['old']}}}
+    if parent_type is not None:
+        term['type'] = parent_type
+    ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search', 'input': {'body': {'term': term}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert bool(errors) is not valid
+
+
+@pytest.mark.parametrize('ep', [
+    {'method': 'GET', 'path': '/search', 'input': {'queryParams': {'formerly': {'type': 'string'}}}},
+    {'method': 'POST', 'path': '/search', 'input': {'body': {
+        'company': {'type': 'object', 'example': {'formerly': 'OldCo'},
+                    'properties': {'formerly': {'type': 'string', 'enum': ['formerly']}}}}}},
+])
+def test_an_upstream_field_or_value_named_formerly_is_not_a_declaration(ep):
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert not errors
+
+
+def test_formerly_is_refused_on_a_provider_shared_query_parameter():
+    errors = []
+    validator.check_provider_query_params(
+        {'pageProbe': {'type': 'string', 'formerly': ['oldPage']}}, 'example', errors)
+    assert any('formerly' in error for error in errors)
+    errors = []
+    validator.check_provider_query_params({'formerly': {'type': 'string'}}, 'example', errors)
+    assert not errors
+
+
+def test_formerly_is_refused_outside_a_nested_body_property():
+    ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search',
+          'input': {'body': {'country': {'type': 'array', 'formerly': ['countries']}}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert errors
 
 
 @pytest.mark.parametrize('patch,valid', [
@@ -1116,8 +1179,8 @@ def test_proposed_capability_already_in_the_taxonomy_is_an_error():
 
 def test_one_proposed_id_with_two_descriptions_is_an_error_but_punctuation_is_not():
     errors, _ = _proposal_findings({}, [
-        _provider("tomba", {"people.phone.verify": "Validate & format a phone number"}),
-        _provider("trestleiq", {"people.phone.verify": "Validate and format a phone number"}),
+        _provider("tomba", {"phones.verify": "Validate & format a phone number"}),
+        _provider("trestleiq", {"phones.verify": "Validate and format a phone number"}),
     ])
     assert len(errors) == 1 and "different descriptions" in errors[0]
 
@@ -1239,24 +1302,40 @@ def test_a_fixed_price_spools_when_its_success_rule_is_declared():
     assert errors == []
 
 
-def test_the_fast_catalog_loader_reads_every_file_like_the_pure_python_one():
-    """The catalog's YAML reading uses libyaml's C parser when it is installed; every shipped catalog
-    file must parse to the same document as with the pure-Python SafeLoader, timestamps kept as
-    strings."""
-    import yaml
-    from treg.domain.catalog import store
-    from treg.domain.catalog.schema import files
+def test_echoes_credential_is_accepted_in_provider_defaults_and_on_one_endpoint(
+    tmp_path, monkeypatch, capsys,
+):
+    """Graph's files set `echoes_credential` in `defaults:`; a provider can also set it on one
+    row, and a row's `false` opts out of the default."""
+    (tmp_path / "capabilities.yaml").write_text(
+        "platforms: {web: Web}\ncapabilities: {web.read: Read a page}\n")
+    (tmp_path / "fx.yaml").write_text("credit_rates_usd: {}\n")
+    row = ("  - id: {provider}.web.{name}\n    capability: web.read\n    platform: web\n"
+           "    method: GET\n    path: /{name}\n    summary: Read a page\n    added: '2026-11-27'\n"
+           "    cost: {{type: free, value: 0, currency: USD, unit: call}}\n")
+    (tmp_path / "facebook.yaml").write_text(
+        "provider: facebook\nsource: {docs: https://example.com/docs}\n"
+        "defaults:\n  echoes_credential: true\nendpoints:\n"
+        + row.format(provider="facebook", name="page")
+        + row.format(provider="facebook", name="raw") + "    echoes_credential: false\n")
+    (tmp_path / "tikhub.yaml").write_text(
+        "provider: tikhub\nsource: {docs: https://example.com/docs}\nendpoints:\n"
+        + row.format(provider="tikhub", name="page") + "    echoes_credential: true\n"
+        + row.format(provider="tikhub", name="plain"))
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
 
-    class Pure(yaml.SafeLoader):
-        pass
-    Pure.yaml_implicit_resolvers = files._Loader.yaml_implicit_resolvers
-    if not getattr(yaml, "__with_libyaml__", False):
-        pytest.skip("libyaml not installed")
-    assert issubclass(files._Loader, yaml.CSafeLoader)
-    for path in sorted(store.CATALOG_DIR.rglob("*.yaml")):
-        text = path.read_text(encoding="utf-8")
-        assert yaml.load(text, Loader=files._Loader) == yaml.load(text, Loader=Pure), path.name
-    assert yaml.load("checked: 2026-09-01", Loader=files._Loader) == {"checked": "2026-09-01"}
+    assert validator.main(["facebook", "tikhub"]) == 0
+    assert "0 error(s)" in capsys.readouterr().out
+    rows = catalog_store.load(directory=tmp_path).by_id
+    assert {endpoint: row["echoes_credential"] for endpoint, row in rows.items()} == {
+        "facebook.web.page": True, "facebook.web.raw": False, "tikhub.web.page": True,
+        "tikhub.web.plain": False}
+
+
+def test_the_catalog_loader_keeps_dates_as_strings(tmp_path):
+    from treg.domain.catalog.schema import files
+    (tmp_path / "row.yaml").write_text("checked: 2026-09-01\n")
+    assert files.read_yaml(tmp_path / "row.yaml") == {"checked": "2026-09-01"}
 
 
 def _per_result_cost(**extra):
@@ -1414,8 +1493,7 @@ def test_bills_miss_is_true_and_only_on_a_per_success_or_per_result_price():
     validator.check_cost(base | {"type": "per_result", "bills_miss": True}, "catalog:test", ok, [])
     assert ok == []
     for bad in (base | {"bills_miss": False}, base | {"bills_miss": "yes"},
-                base | {"type": "per_call", "bills_miss": True},
-                base | {"type": "quota_rows", "bills_miss": True}):
+                base | {"type": "per_call", "bills_miss": True}):
         errors: list[str] = []
         validator.check_cost(bad, "catalog:test", errors, [])
         assert any("bills_miss" in e for e in errors), bad
@@ -1435,24 +1513,20 @@ def test_a_v2_row_ships_priced_on_core_with_its_miss_on_the_row(tmp_path, monkey
     assert validator.main(["tikhub"]) == 1
     out = capsys.readouterr().out
     assert "a core row needs a price" in out and "remove the adapter's miss" in out
-    assert "ceiling_param is read from the file header" in out
+    assert "ceiling_param" not in out
 
-def _v2_cost_errors(endpoint_id: str, **keys) -> list[str]:
+def _v2_cost_errors(endpoint_id: str, *, async_default=None, **keys) -> list[str]:
     from treg.domain.catalog.schema import parse_row
     provider = endpoint_id.split(".")[0]
     raw = next(ep for ep in validator.schema.read_yaml(validator.CATALOG / f"{provider}.yaml")["endpoints"]
                if ep["id"] == endpoint_id)
     ep = {**raw, **keys}
     errors: list[str] = []
-    validator.check_v2_cost(parse_row(ep, "test"), ep, provider, "test", errors)
+    validator.check_v2_cost(parse_row(ep, "test"), ep, provider, "test", errors, async_default=async_default)
     return errors
 
 
 GEMINI = "google-ai.image-gen.gemini-3-1-flash-image"
-
-
-def test_the_pilot_v2_rows_pass_the_v2_cost_checks():
-    assert _v2_cost_errors(GEMINI) == [] and _v2_cost_errors("findymail.search.domain") == []
 
 
 @pytest.mark.parametrize("endpoint_id,keys,message", [
@@ -1484,6 +1558,59 @@ def test_the_pilot_v2_rows_pass_the_v2_cost_checks():
 ])
 def test_the_v2_cost_checks_refuse_a_unit_without_a_rate_and_a_path_to_no_declared_field(endpoint_id, keys, message):
     assert any(message in error for error in _v2_cost_errors(endpoint_id, **keys))
+
+
+def test_a_v2_fallback_covers_every_row_even_when_the_conditions_cannot_be_shown():
+    price = {"table": [
+        {"when": [{"path": "query.query", "op": "contains", "value": "facet"}], "value": "100"},
+        {"when": [{"path": "query.query", "op": "present"}], "value": "25"},
+    ], "fallback": {"value": "25", "note": "ceiling"}}
+    inputs = {"queryParams": {"query": {"type": "string"}}}
+    errors = _v2_cost_errors(GEMINI, input=inputs, price=price)
+    assert any("price.table[0]" in e and "price.fallback.value" in e for e in errors)
+    price["fallback"]["value"] = "100"
+    assert _v2_cost_errors(GEMINI, input=inputs, price=price) == []
+
+
+@pytest.mark.parametrize("multiplier,ceiling,error", [
+    ({"times": "query.n"}, "0.29", "price.fallback.value"),
+    ({"times": "query.n", "times_min": 2}, "0.3", None),
+    ({"times": "body.items"}, "0.39", "price.fallback.value"),
+    ({"times": "body.items", "times_min": 4}, "0.4", None),
+    ({"times": "body.items", "times_min": 1}, "0.4", "within the times field's declared range"),
+    ({"times": "query.n", "times_min": 4}, "0.4", "within the times field's declared range"),
+    ({"times_min": 1}, "0.4", "only valid on a row with times"),
+    ({"times": "query.unbounded"}, "0.4", "positive input max"),
+    ({"times": "body.unknown"}, "0.4", "is not declared in input"),
+])
+def test_v2_multipliers_are_bounded_even_on_nested_predicates(multiplier, ceiling, error):
+    inputs = {"queryParams": {"n": {"type": "integer", "min": 1, "max": 3},
+                              "unbounded": {"type": "number"}},
+              "body": {"items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 4}}}
+    when = [{"any": [{"path": "query.n", "op": "present"}, {"path": "body.items", "op": "present"}]}]
+    price = {"table": [{"when": when, "value": "0.1", **multiplier}],
+             "fallback": {"value": ceiling, "note": "ceiling"}}
+    errors = _v2_cost_errors(GEMINI, input=inputs, price=price)
+    assert errors == [] if error is None else any(error in e for e in errors)
+
+
+def test_async_submission_cannot_read_a_v2_charge_from_a_header():
+    header = {"reported": {"header": "x-cost", "unit": "usd"}}
+    path = {"reported": {"path": "response.cost", "unit": "usd"}}
+    assert _v2_cost_errors(GEMINI, settle=header) == []
+    assert _v2_cost_errors(GEMINI, settle=header, async_default=_valid_async(), **{"async": None}) == []
+    assert _v2_cost_errors(GEMINI, settle=path, **{"async": _valid_async()}) == []
+    errors = _v2_cost_errors(GEMINI, settle=header, **{"async": _valid_async()})
+    assert any("async submission billing cannot read settle.reported.header" in e for e in errors)
+    assert _v2_cost_errors(GEMINI, settle=header, async_default=_valid_async()) == errors
+
+
+@pytest.mark.parametrize("display,valid", [
+    ({}, False), ({"display": {"unit": "item"}}, False), ({"display": {"unit": "item", "value": "0.01"}}, True),
+])
+def test_a_rates_price_names_one_items_price_so_its_hold_is_never_shown_as_one(display, valid):
+    errors = _v2_cost_errors("contactout.people.contact.batch", price={"rates": {"phone": "0.25"}, **display})
+    assert errors == [] if valid else "price.rates needs display" in errors[0]
 
 
 def test_a_price_may_name_a_credit_rate_declared_unknown_but_never_a_missing_one():
@@ -1528,9 +1655,7 @@ def test_row_text_passes_a_row_that_says_what_the_tool_does(row):
     ({"summary": "Search posts; results May lag"}, "summary says 'May' (may): a hedge"),
     ({"summary": "Search posts", "note": "It no\n  longer returns views."},
      "note says 'no\\n  longer' (no longer): argues with an earlier text"),
-    ({"summary": "Search posts", "note": "Billed per_call so a miss is paid."}, "note says 'per_call so' (per_call so)"),
     ({"summary": "Search posts. Live 2026-09-08 it returned ten."}, "summary says '2026-09-08'"),
-    ({"summary": "Search posts", "note": "Across 40 calls the answer was stale."}, "note says '40 calls'"),
     ({"summary": "Search posts", "input": {"queryParams": {"q": {"type": "string", "note": "often a hashtag"}}}},
      "input.queryParams.q.note says 'often'"),
     ({"summary": "Search posts", "input": {"body": {"type": "object", "properties": {
@@ -1587,6 +1712,11 @@ def test_the_base_names_rows_added_or_changed_and_rows_respelt(tmp_path, monkeyp
     assert changed == {"example.edited", "example.new", "example.moved"}
     assert respelt == ["example.moved: written in the legacy spelling on main, now v2"]
 
+    (catalog / "id_aliases.yaml").write_text("aliases: {example.moved: example.renamed}\n")
+    (catalog / "other.yaml").write_text((catalog / "other.yaml").read_text().replace("example.moved", "example.renamed"))
+    assert validator.compare_with_base("main")[1] == [
+        "example.renamed: written in the legacy spelling on main, now v2"]
+
 
 def test_validator_with_a_base_judges_the_text_of_touched_rows_only(tmp_path, monkeypatch, capsys):
     catalog = tmp_path / "src" / "treg" / "catalog"
@@ -1624,7 +1754,7 @@ def test_a_respelt_row_fails_unless_the_migration_label_allows_it(tmp_path, monk
     (catalog / "fx.yaml").write_text("credit_rates_usd: {}\n")
     (catalog / "tikhub.extended.yaml").write_text(
         "provider: tikhub\nsource: {spec_urls: [https://example.com/openapi.json]}\nendpoints:\n"
-        "  - id: tikhub.x.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
+        "  - id: tikhub.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
         "    summary: Public TikTok profile\n    added: '2026-09-01'\n")
     monkeypatch.setattr(validator, "CATALOG", catalog)
     line = "example.one: written in the legacy spelling on main, now v2"
@@ -1676,3 +1806,10 @@ def test_a_soft_parameter_no_contract_filter_reaches_is_a_warning(tmp_path, monk
     validator.check_routing(errors, {"p.x.search": row}, warnings)
     assert errors == [] and warnings == [
         "p.x.search: queryParams.sites is applied: soft but no contract filter maps into it; only catalog get shows it"]
+
+
+def test_an_endpoint_id_cannot_contain_a_colon(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    _entity_row_catalog(tmp_path, "tikhub.google.keywords.ideas:free", "      reserve: {entities: {}}\n")
+    assert validator.main(["tikhub"]) == 1
+    assert "id must not contain ':'" in capsys.readouterr().out

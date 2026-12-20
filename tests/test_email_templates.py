@@ -17,7 +17,7 @@ from treg import email
 def sent(monkeypatch):
     out: list[str] = []
 
-    async def capture(to, subject, html, text):
+    async def capture(to, subject, html, text, **kw):
         out.append(html)
         return True
 
@@ -34,6 +34,7 @@ async def _every_template() -> None:
     await email.send_topup_receipt("a@example.com", "Team", 20_000_000, 23_000_000, auto=True)
     for reason in ("authentication_required", "max_attempts", "no_card", "stripe_unconfirmed"):
         await email.send_autotopup_disabled("a@example.com", "Team", reason)
+    await email.send_autotopup_blocked("a@example.com", "Team", "monthly_cap", "monthly cap", sender="t <d@t.to>")
 
 
 async def test_no_template_uses_the_background_shorthand(sent):

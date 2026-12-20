@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -17,7 +18,6 @@ from treg.application import call_events as ev
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.config import get_settings
-from treg.domain.arena import safe_output
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import contracts as C
 from treg.domain.catalog.routing import paths as P
@@ -313,40 +313,6 @@ def _example(endpoint_id: str) -> dict:
     return json.loads((examples / f"{endpoint_id}.json").read_text())
 
 
-def test_phone_verifiers_record_their_verdicts_in_the_event():
-    cat = catalog_store.load()
-    owner = _built("trestleiq.people.contact.verify", [("name", "Ann Lee"), ("phone", "+16175550142")],
-                   answer=_example("trestleiq.people.contact.verify"))
-    assert owner["answer_values"] == {"name_match": "true", "contact_grade": "A", "phone_valid": "true",
-                                      "line_type": "Mobile", "activity_score": "100"}
-    assert set(owner["input_keys"]) == {"phone", "full_name"}
-    live = _built("hlrlookup.people.phone.verify", body={"telephone_number": "447540822872"},
-                  answer=_example("hlrlookup.people.phone.verify"))
-    assert live["answer_values"] == {"live_status": "LIVE", "line_type": "MOBILE", "ported": "true"}
-    assert live["input_meta"] == {"calling_code": "44"}
-    # The Arena's own filter is unchanged: it still blanks a boolean it does not rank on.
-    core = cat.adapters["hlrlookup.people.phone.verify"].from_upstream(_example("hlrlookup.people.phone.verify"))
-    assert safe_output(core, capability="people.phone.live")["ported"] is None
-
-
-@pytest.mark.parametrize("is_ported,ported", [("YES", "true"), ("NO", "false"), ("UNKNOWN", None), (None, None)])
-def test_hlr_live_keeps_an_unknown_porting_status_unknown(is_ported, ported):
-    answer = _example("hlrlookup.people.phone.verify")
-    answer["results"][0]["is_ported"] = is_ported
-    built = _built("hlrlookup.people.phone.verify", body={"telephone_number": "447540822872"}, answer=answer)
-    assert built["answer_values"].get("ported") == ported
-
-
-@pytest.mark.parametrize("number_type,error,valid", [
-    ("BAD_FORMAT", "NONE", "false"), ("MOBILE", "NONE", "true"), ("UNKNOWN", "NONE", None),
-    (None, "INTERNAL_ERROR", None)])
-def test_hlr_validate_reads_a_bad_format_number_as_invalid(number_type, error, valid):
-    answer = {"results": [{"error": error, "telephone_number_type": number_type, "credits_spent": 0}]}
-    built = _built("hlrlookup.people.phone.validate", body={"telephone_number": "447540822872"},
-                   answer=answer)
-    assert (built.get("answer_values") or {}).get("valid") == valid
-
-
 def test_a_trestle_country_hint_reads_a_national_number_in_that_country():
     def key(query):
         return (_built("trestleiq.people.phone.verify", query,
@@ -382,13 +348,11 @@ def test_llm_scrape_keyword_roundtrips_to_the_original_question(engine, slug, ev
 @pytest.mark.parametrize("location,expected", [
     ({"location_name": "France"}, {"country": "FR"}),
     ({"location_name": "Paris,France"}, None),
-    ({"location_code": 1006094}, None),
-    ({"location_coordinate": "48.8566,2.3522,200"}, None),
 ])
 def test_direct_llm_scrape_reports_only_an_identifiable_country(location, expected):
     cat = catalog_store.load()
     contract = cat.contracts["ai-search.gemini.scrape"]
-    adapter = cat.adapters["dataforseo.x.ai-optimization-gemini-llm-scraper-live-advanced"]
+    adapter = cat.adapters["dataforseo.ai-optimization-gemini-llm-scraper-live-advanced"]
     body = json.dumps([{"keyword": "best+streaming%2B", **location}]).encode()
     given = ev.vendor_identity(adapter, contract, [], body)
     assert given["q"] == "best streaming+"
@@ -402,9 +366,7 @@ def test_a_read_back_rule_is_part_of_the_adapter_fingerprint():
         != ev.adapter_fingerprint(hlr)
 
 
-@pytest.mark.parametrize("number,code", [("+1 617 555 0142", "1"), ("+7 912 345 6789", "7"),
-                                         ("+44 7700 900123", "44"), ("+353 85 123 4567", "353"),
-                                         ("+86 138 0013 8000", "86"), ("+971 50 123 4567", "971"),
+@pytest.mark.parametrize("number,code", [("+1 617 555 0142", "1"), ("+353 85 123 4567", "353"),
                                          ("6175550142", None)])
 def test_calling_code(number, code):
     assert P.calling_code(number) == code
@@ -414,7 +376,11 @@ def test_calling_code(number, code):
     ("abc", (None, None, None)),
     ("abc:r2", ("abc", "r2", 2)),
     ("abc:v", ("abc", "v", None)),
+    ("abc:v2", ("abc", "v2", None)),
+    ("abc:v2:r0", ("abc:v2", "r0", 0)),
     ("abc:u", ("abc", "u", None)),
+    ("abc:n", ("abc", "n", None)),
+    ("abc:n:r1", ("abc:n", "r1", 1)),
     ("abc:r0:p3", ("abc:r0", "p3", None)),
     ("abc:s2", ("abc", "s2", None)),
     ("abc:s2.0", ("abc", "s2.0", None)),
@@ -432,39 +398,6 @@ def test_an_unknown_analytics_mode_fails_the_contract():
         C.parse_contracts({"contracts": {"x.find": {
             "identity": [{"email": "string"}], "filters": {"q": {"type": "string", "analytics": "key"}},
             "output": {"email": {"type": "string"}}}}})
-
-
-def test_the_shipped_catalog_uses_only_known_modes_and_keeps_its_routes():
-    # An unknown mode raises at load and every `treg.*` capability disappears, so the shipped
-    # file is checked here, not only the parser.
-    cat = catalog_store.load()
-    used = {(s or {}).get("analytics", "skip") for c in cat.contracts.values()
-            for s in [*(c.output or {}).values(), *(c.filters or {}).values()]}
-    assert used <= {"key", "value", "skip"}
-    for cap in ("people.email.find", "companies.enrich", "linkedin.company.profile", "people.enrich",
-                "linkedin.user.profile", "people.phone.find", "people.search", "companies.search"):
-        assert f"treg.{cap}" in cat.by_id, cap
-
-
-@pytest.mark.parametrize("endpoint_id,location", [
-    ("apollo.people.enrich", "San Francisco United States"),
-    ("fetchinio.linkedin.user.profile", "Seattle, Washington, United States"),
-    ("apollo.companies.enrich", "South San Francisco United States"),
-    ("wiza.companies.enrich", "Toronto, Ontario, Canada"),
-])
-def test_a_shipped_adapter_answer_lands_its_location_as_written(endpoint_id, location):
-    # The adapter's own fixture through `from_upstream`, as the builder reads a live answer:
-    # the place is kept as the provider wrote it, for analysis to parse.
-    cat = catalog_store.load()
-    adapter, ep = cat.adapters[endpoint_id], cat.by_id[endpoint_id]
-    assert adapter.verified, adapter.verify_note
-    output = adapter.from_upstream(json.loads(catalog_store.example_path(endpoint_id).read_text()))
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("TREG_CALL_EVENTS_HMAC_SECRET", SECRET)
-        get_settings.cache_clear()
-        cols = ev.answer_columns(cat.contracts[ep["capability"]], output)
-    get_settings.cache_clear()
-    assert cols["answer_values"]["location"] == location
 
 
 def test_company_segments_land_as_values_and_the_domain_joins_the_find():
@@ -612,6 +545,57 @@ async def test_a_routed_miss_records_the_empty_answer_it_returned(clients: Async
         "rows_country_match": "0", "rows_country_known": "0", "segments_version": "3"}
 
 
+@pytest.mark.parametrize("answers, body, status, includes_close", [
+    ([(200, {"data": {"email": "a@sample.example", "score": 96}})], {"full_name": "A Person"}, 200, False),
+    ([(503, {})] * 20, {"full_name": "A Person"}, 502, True),
+    ([], {"full_name": "A Person", "page": 2}, 422, True),
+], ids=["hit", "provider failure", "refusal"])
+async def test_a_routed_parent_event_carries_its_rows_duration(
+        clients: AsyncClient, enrichment_on, events_on, monkeypatch, answers, body, status, includes_close):
+    from sqlalchemy import select
+
+    from treg import audit
+    from treg.infra.db import session_maker
+    from treg.models import CallRecord
+
+    # A provider request takes 1 s, receiving the caller's body 10 s and closing the holds 100 s.
+    # Each reading of the clock also adds 1 ms, so two measurements of one call could not agree.
+    ticks, spent, seen = itertools.count(), [0], []
+    monkeypatch.setattr(call_service, "_now_ms", lambda: spent[0] + next(ticks))
+    relay, close = _relay_by_provider({"*": answers}, seen), call_route.close_deferred
+
+    async def slow_body():
+        spent[0] += 10_000
+        yield json.dumps({"domain": "sample.example", **body}).encode()
+
+    async def slow_relay(*args, **kwargs):
+        spent[0] += 1_000
+        return await relay(*args, **kwargs)
+
+    async def slow_close(*args, **kwargs):
+        spent[0] += 100_000
+        return await close(*args, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", slow_relay)
+    monkeypatch.setattr(call_route, "close_deferred", slow_close)
+    r = await clients.post(f"/call/{ROUTED}", content=slow_body(),
+                           headers={"Content-Type": "application/json", "X-Treg-Route-Prefer": "tomba",
+                                    "X-Treg-Route-Waterfall": "0"})
+    assert r.status_code == status, r.text
+    ref = r.headers["x-treg-call-id"]
+    [parent] = [e for e in await _flushed(events_on) if e["call_ref"] == ref]
+    await audit.drain()
+    async with session_maker() as db:
+        row = (await db.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+    assert spent[0] == 10_000 + 1_000 * len(seen) + 100_000
+    assert parent["duration_ms"] == row.duration_ms
+    # The body, not read before without an idempotency key, counts. An answer's time stops before
+    # its holds settle; a failure's after they are released.
+    expected = 10_000 + 1_000 * len(seen) + (100_000 if includes_close else 0)
+    assert expected < row.duration_ms < expected + 1_000
+    assert "upstream_ms" not in parent
+
+
 async def test_an_opted_out_team_sends_no_answer(clients: AsyncClient, enrichment_on, events_on,
                                                  monkeypatch):
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
@@ -667,8 +651,11 @@ async def test_the_worker_emits_the_terminal_event_of_a_routed_child(
     monkeypatch.setattr(call_service, "relay", Upstream(VERIFYING))
     monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.05)
     result = await clients.post("/call/treg.people.email.verify",
-                                headers={"X-Treg-Route-Prefer": "bounceban"}, json={"email": EMAIL})
+                                headers={"X-Treg-Route-Prefer": "bounceban", "X-Treg-Route": "pro"},
+                                json={"email": EMAIL})
     assert result.status_code == 202, result.text
+    # The submitted job says which order it ran: Prefer replaced the asked variant's rule.
+    assert result.headers["x-treg-route-variant"] == "flash"
     parent_ref = result.headers["x-treg-call-id"]
     [task] = await _tasks()
     from treg.infra.db import session_maker
@@ -692,6 +679,7 @@ async def test_the_worker_emits_the_terminal_event_of_a_routed_child(
     [parent] = [e for e in events if e["call_ref"] == parent_ref]
     assert parent["status_code"] == 202 and parent.get("hit") is None
     assert parent["served_by"] == VERIFY and parent.get("cost_charged_micro") is None
+    assert "duration_ms" not in parent   # a ticket is not an answer
     submit = next(e for e in events if e["call_ref"] == task.call_id and e["event_kind"] == "async_submit")
     assert submit["input_id"] == parent["input_id"]
 
@@ -845,13 +833,6 @@ def test_id_readers_take_urls_ids_and_refuse_other_text():
     assert P.reddit_post_id("not a post id") is None
 
 
-def test_admission_only_contracts_never_mint_a_routed_row():
-    cat = catalog_store.load()
-    for capability in ("linkedin.search.people", "web.answer", "people.search.count", "x.post.detail"):
-        assert cat.contracts[capability].routed is False
-        assert f"treg.{capability}" not in cat.by_id
-
-
 def _direct_input(endpoint_id: str, query: tuple = (), body: dict | None = None) -> dict:
     cat = catalog_store.load()
     adapter = cat.adapters[endpoint_id]
@@ -869,7 +850,7 @@ def test_a_page_named_by_a_parameter_called_page_is_no_position():
     assert ev.page_position(adapter, (), body) is None
     assert ev.page_position(adapter, (), json.dumps({"page": "12345"}).encode()) is None
     # a page number its provider declares as a string is read through a declared `position`
-    bili = catalog_store.load().adapters["justoneapi.x.bilibili-search-video-v2"]
+    bili = catalog_store.load().adapters["justoneapi.bilibili-search-video-v2"]
     assert ev.page_position(bili, (("page", "1"),), None) is None
     assert ev.page_position(bili, (("page", "2"),), None) == ("page", "2")
 

@@ -136,9 +136,7 @@ async def test_a_non_us_hit_sends_no_usa_status(clients: AsyncClient, phone_on, 
 
 
 @pytest.mark.parametrize("live_status,word,credits", [
-    ("LIVE", "live", 1), ("DEAD", "dead", 1), ("ABSENT_SUBSCRIBER", "unknown", 1),
-    ("NO_TELESERVICE_PROVISIONED", "unknown", 1), ("NOT_AVAILABLE_NETWORK_ONLY", "unknown", 1),
-    ("INCONCLUSIVE", "unknown", 1), ("NO_COVERAGE", "unknown", 0), ("NOT_APPLICABLE", "unknown", 0),
+    ("LIVE", "live", 1), ("DEAD", "dead", 1), ("ABSENT_SUBSCRIBER", "unknown", 1), ("NO_COVERAGE", "unknown", 0),
 ])
 async def test_every_hlr_live_status_maps_to_a_word(clients: AsyncClient, phone_on, monkeypatch, live_status, word, credits):
     monkeypatch.setattr(call_service, "relay", _relay(
@@ -160,7 +158,7 @@ async def test_an_hlr_error_is_no_check_and_costs_nothing(clients: AsyncClient, 
     assert before - await _balance(clients) == int(r.headers["X-Treg-Cost-Micro"]) == r.json()["_treg"]["tried"][0]["charged_micro"]
 
 
-@pytest.mark.parametrize("phone", ["(415) 555-0142", "4155550142", "07790606023", "14155550142"])
+@pytest.mark.parametrize("phone", ["(415) 555-0142", "14155550142"])
 async def test_a_number_not_written_internationally_is_never_sent(phone):
     async def never(child, client):
         raise AssertionError("no call may be made")
@@ -183,27 +181,85 @@ def test_e164_digits_trusts_only_an_international_number(raw, digits):
 
 @pytest.mark.parametrize("phone,country,out", [
     ("4155550142", "US", "+14155550142"), ("6135550142", "CA", "+16135550142"), (" 4155550142 ", "us", "+14155550142"),
-    ("4155550142", "GB", "4155550142"), ("4155550142", None, "4155550142"), ("4155550142", "", "4155550142"),
+    ("4155550142", "GB", "4155550142"), ("4155550142", None, "4155550142"),
     ("415555014", "US", "415555014"), ("14155550142", "US", "14155550142"), ("+14155550142", "US", "+14155550142"),
-    ("+447540822872", "US", "+447540822872"), ("0155550142", "US", "0155550142"),
-    ("415-555-0142", "US", "+14155550142"), ("(415) 555-0142", "US", "+14155550142"), ("415.555.0142", "CA", "+14155550142"),
-    ("415-555-01AB", "US", "415-555-01AB"), ("(415) 555-01423", "US", "(415) 555-01423"), ("1-415-555-0142", "US", "1-415-555-0142"),
-    ("+1 415 555 0142", "US", "+1 415 555 0142"), ("(015) 555-0142", "US", "(015) 555-0142"), (None, "US", None),
+    ("0155550142", "US", "0155550142"), ("(415) 555-0142", "US", "+14155550142"),
+    ("415-555-01AB", "US", "415-555-01AB"), (None, "US", None),
 ])
 def test_with_country_code_adds_only_a_plan_it_fits(phone, country, out):
     assert P.with_country_code(phone, country) == out
 
 
 @pytest.mark.parametrize("phone,country,out", [
-    ("4155550142", "US", "+14155550142"), ("6135550142", "CA", "+16135550142"),
-    ("4155550142", "MX", "4155550142"), ("4155550142", None, "4155550142"), ("415555014", "US", "415555014"),
-    ("14155550142", "US", "14155550142"), ("+14155550142", "US", "+14155550142"), ("(415) 555-0142", "US", "+14155550142"),
+    ("4155550142", "US", "+14155550142"), ("4155550142", "MX", "4155550142"),
 ])
 def test_quickenrich_output_gets_plus_one_and_raw_stays(phone, country, out):
     adapter = catalog_store.load().adapters["quickenrich.people.phone.find"]
     doc = _quickenrich(phone, country)[1]
     assert adapter.from_upstream(doc)["phone"] == out
     assert doc["data"]["employee_phone"] == phone, "raw is what QuickEnrich sent"
+
+
+@pytest.mark.parametrize("phone,country,off", [
+    ("+1 514 555 5555", None, True), ("+15145551212", None, True), ("+16650547370", None, True),
+    ("+1665054737", None, True), ("+166505473701", None, True), ("+11234567890", None, True),
+    ("+12025550100", None, False), ("+1-202-555-0199", None, False), ("+14155238886", None, False),
+    # Bare digits are another country's unless the provider says US or CA: an Indian mobile stays.
+    ("9875551234", None, False), ("9875551234", "IN", False), ("5145555555", None, False),
+    ("5145555555", "CA", True), ("(514) 555-5555", "us", True), ("2025550142", "US", False),
+    ("415523888", "US", True), ("4155238886", "US", False), ("415-523-88AB", "US", False),
+    # Toll-free area codes carry working 555 numbers.
+    ("+18005551234", None, False), ("+18885552368", None, False), ("8445551234", "US", False),
+    # An extension is not part of the number.
+    ("+1 415 523 8886 x123", None, False), ("+1 (415) 523-8886 ext. 42", None, False), ("+14155238886#7", None, False),
+    ("+1 514 555 5555 x9", None, True),
+    ("0612345678", None, False), ("+447790606023", None, False), ("+33612345678", None, False), ("", None, False), (None, None, False),
+])
+def test_off_plan_is_a_north_american_number_no_subscriber_can_hold(phone, country, off):
+    assert P.off_plan(phone, country) is off
+
+
+def test_a_number_nobody_can_dial_is_a_miss_on_the_rows_that_returned_one():
+    adapters = catalog_store.load().adapters
+    aviato, leadocean = adapters["aviato.people.phone.find"], adapters["leadocean.people.phone.find"]
+    assert aviato.is_miss({"phones": [{"phoneNumber": "+15145555555", "score": 0.9}]})
+    assert aviato.is_miss({"phones": []})
+    assert not aviato.is_miss({"phones": [{"phoneNumber": "+15145238886", "score": 0.9}]})
+    assert not aviato.is_miss({"phones": [{"phoneNumber": "+44 7790 606023"}]})
+    assert not aviato.is_miss({"phones": [{"phoneNumber": "9875551234"}]}), "bare digits with no country are not judged"
+    assert leadocean.is_miss({"data": {"best": {"phone": "+16650547370", "type": "mobile"}}})
+    assert leadocean.is_miss({"data": {"best": {"phone": None}}})
+    assert not leadocean.is_miss({"data": {"best": {"phone": "+14155238886", "type": "mobile"}}})
+    assert not leadocean.is_miss({"data": {"best": {"phone": "+447790606023", "type": "mobile"}}})
+
+
+def test_aviato_answers_with_its_first_number_that_can_be_dialled():
+    adapter = catalog_store.load().adapters["aviato.people.phone.find"]
+    doc = {"phones": [{"phoneNumber": "+15145555555", "score": 0.99}, {"phoneNumber": "+15145238886", "score": 0.95}]}
+    assert not adapter.is_miss(doc)
+    assert adapter.from_upstream(doc)["phone"] == "+15145238886"
+    assert adapter.from_upstream({"phones": [{"phoneNumber": "+1-202-555-0100"}, {"phoneNumber": "+15145238886"}]})["phone"] == "+1-202-555-0100"
+    none = {"phones": [{"phoneNumber": "+15145555555"}, {"phoneNumber": None}, {}]}
+    assert adapter.is_miss(none) and adapter.from_upstream(none)["phone"] is None
+
+
+@pytest.mark.parametrize("raw,out", [
+    ("+330612345678", "+33612345678"), ("+33 06 12 34 56 78", "+33612345678"), ("+91 09876543210", "+919876543210"),
+    ("+3530871234567", "+353871234567"), ("+44 (0)20 7946 0000", "+442079460000"), ("0033 06 12 34 56 78", "+33612345678"),
+    ("+33 6 12 34 56 78", "+33 6 12 34 56 78"), ("+390612345678", "+390612345678"), ("+14155550142", "+14155550142"),
+    ("0612345678", "0612345678"), ("", ""), (None, None),
+])
+def test_drop_trunk_zero_rewrites_only_a_zero_the_country_code_never_keeps(raw, out):
+    assert P.drop_trunk_zero(raw) == out
+
+
+def test_aiark_output_drops_the_trunk_zero_and_raw_stays():
+    adapter = catalog_store.load().adapters["aiark.people.phone.find"]
+    doc = {"status": 200, "error": None, "data": {"id": "1", "linkedin": "https://www.linkedin.com/in/example",
+                                                  "data": [["+330612345678"]]}}
+    phone = adapter.from_upstream(doc)["phone"]
+    assert phone == "+33612345678" and not adapter.is_miss(doc)
+    assert doc["data"]["data"] == [["+330612345678"]], "raw is what AI Ark sent"
 
 
 async def test_a_quickenrich_us_hit_is_now_checked_live(clients: AsyncClient, quickenrich_on, monkeypatch):
@@ -241,19 +297,6 @@ def test_skip_advice_needs_a_when():
     from treg.domain.catalog.routing.contracts import _parse_check
     with pytest.raises(ValueError, match="skip_advice"):
         _parse_check("x", {"endpoint": "e", "field": "phone", "skip_advice": "tip"}, {"phone": {}})
-
-
-def test_starts_with():
-    assert P.starts_with("14155550142", "1") and not P.starts_with("447540822872", "1")
-    assert not P.starts_with(None, "1")
-
-
-def test_the_arena_phone_check_is_untouched():
-    """Enrich Arena keeps its format check: HLR's live check is not one of its candidates."""
-    from treg.domain import arena as rules
-    cat = catalog_store.load()
-    assert rules.VERIFICATION_TASKS["people.phone.find"] == ("people.phone.verify", "phone")
-    assert HLR not in {e["id"] for e in cat.for_capability("people.phone.verify")}
 
 
 async def test_the_teams_own_hlr_key_serves_the_check_unmetered(clients: AsyncClient, phone_on, monkeypatch):

@@ -337,7 +337,8 @@ endpoints:
       currency: credit
       per: 1
       unit: row
-      bills_miss: true
+      reserve: {rows: {param: queryParams.limit, default: {value: 100, source: docs}, max: 10000}}
+      settle: {count: {path: backlinks}}
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'
@@ -406,7 +407,8 @@ endpoints:
       currency: credit
       per: 1
       unit: row
-      bills_miss: true
+      reserve: {rows: {param: queryParams.limit, default: {value: 100, source: docs}, max: 10000}}
+      settle: {count: {path: anchors}}
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'

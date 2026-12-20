@@ -18,61 +18,6 @@ from httpx import AsyncClient
 from treg import oauth_providers as P
 
 
-async def test_anymailfinder_key_uses_free_account_probe(clients, monkeypatch):
-    def valid(request):
-        assert request.method == "GET"
-        assert request.url.path == "/v5.1/account"
-        assert request.headers["authorization"] == "own-key"
-        return httpx.Response(200, json={"credits_left": 0, "email": "account@example.com"})
-
-    async with AsyncClient(transport=httpx.MockTransport(valid)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "anymailfinder", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
-
-    async with AsyncClient(transport=httpx.MockTransport(
-            lambda request: httpx.Response(401, json={
-                "error": "unauthorized", "message": "Missing or invalid API key."}))) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        rejected = await clients.post(
-            "/connections/token", json={"provider": "anymailfinder", "token": "bad-key"},
-        )
-    assert rejected.status_code == 422 and "rejected" in rejected.text
-
-
-async def test_descovo_key_uses_free_credits_probe(clients, monkeypatch):
-    def probe(request):
-        assert (request.method, request.url.path) == ("GET", "/v1/credits")
-        if request.headers["authorization"] != "Bearer own-key":
-            return httpx.Response(403, json={"error": {"code": "forbidden", "message": "Invalid API key provided!"}})
-        return httpx.Response(200, json={"data": {"available": 0, "used": 500, "limit": 500}})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        bad = await clients.post("/connections/token", json={"provider": "descovo", "token": "bad-key"})
-        assert bad.status_code == 422 and "rejected" in bad.text
-        good = await clients.post("/connections/token", json={"provider": "descovo", "token": "own-key"})
-        assert good.status_code == 200, good.text
-
-
-async def test_millionphones_key_uses_free_credits_probe(clients, monkeypatch):
-    """A good key on an account with 0 credits left still connects: the free routes work."""
-    def probe(request):
-        assert (request.method, request.url.path) == ("GET", "/v1/credits")
-        if request.headers["x-api-key"] != "own-key":
-            return httpx.Response(401, json={"error": "Invalid API key."})
-        return httpx.Response(200, json={"remaining": 0, "used": 50, "plan": "free"})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        bad = await clients.post("/connections/token", json={"provider": "millionphones", "token": "bad-key"})
-        assert bad.status_code == 422 and "rejected" in bad.text
-        good = await clients.post("/connections/token", json={"provider": "millionphones", "token": "own-key"})
-        assert good.status_code == 200, good.text
-
-
 # ---- registry shape ----------------------------------------------------------------------
 def test_key_providers_are_offerable_without_deployment_credentials():
     """The user brings the key, so treg holds no app of its own — a key provider must be offerable,
@@ -83,147 +28,6 @@ def test_key_providers_are_offerable_without_deployment_credentials():
         assert p.uses_pasted_secret is True, p.service
         assert p.is_token_kind is False, f"{p.service}: an API key is not a Slack bot token"
         assert P.is_configured(p) is True, p.service
-
-
-async def test_spidercloud_key_uses_free_balance_probe(clients, monkeypatch):
-    def probe(request):
-        assert request.method == "GET"
-        assert request.url.path == "/data/credits"
-        assert request.headers["authorization"] == "Bearer own-key"
-        return httpx.Response(200, json={"data": {"credits": "250000.000000"}})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "spidercloud", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
-
-
-async def test_crawl4ai_key_uses_free_balance_probe(clients, monkeypatch):
-    def probe(request):
-        assert request.method == "GET"
-        assert request.url.path == "/v1/billing/balance"
-        assert request.headers["authorization"] == "Bearer own-key"
-        return httpx.Response(200, json={"credit": "37500.00", "credit_mc": 37500000, "tier": "supporter"})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "crawl4ai", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
-
-
-async def test_crawl4ai_rejects_a_key_its_balance_endpoint_refuses(clients, monkeypatch):
-    """The live answer to a bogus key, 2026-10-05: 401 {"error": "sign in"}."""
-    async with AsyncClient(transport=httpx.MockTransport(
-            lambda request: httpx.Response(401, json={"error": "sign in"}))) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "crawl4ai", "token": "sk_live_bogus"},
-        )
-    assert response.status_code == 422, response.text
-    assert "rejected" in response.text
-
-
-async def test_dropcontact_key_uses_credit_balance_probe(clients, monkeypatch):
-    def probe(request):
-        assert request.method == "POST"
-        assert request.url.path == "/v1/enrich/all"
-        assert request.headers["x-access-token"] == "own-key"
-        assert json.loads(request.content) == {"data": [{}]}
-        return httpx.Response(200, json={"credits_left": 4050})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "dropcontact", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
-
-
-async def test_dropcontact_rejects_unknown_account(clients, monkeypatch):
-    async with AsyncClient(transport=httpx.MockTransport(
-            lambda request: httpx.Response(401, json={"error": True, "reason": "Unknown account"}))) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "dropcontact", "token": "bogus-key"},
-        )
-    assert response.status_code == 422, response.text
-    assert "rejected" in response.text
-
-
-async def test_search1api_key_uses_free_usage_probe(clients, monkeypatch):
-    def probe(request):
-        assert request.method == "GET"
-        assert request.url.path == "/usage"
-        assert request.headers["authorization"] == "Bearer own-key"
-        return httpx.Response(200, json={"usage": 100, "credential_type": "api_key"})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "search1api", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
-
-
-async def test_parallel_key_uses_free_monitor_stats_probe(clients, monkeypatch):
-    def probe(request):
-        assert request.method == "GET"
-        assert request.url.path == "/v1/monitors/stats"
-        assert request.headers["x-api-key"] == "own-key"
-        return httpx.Response(200, json={"total": 0, "processor_counts": {}})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "parallel", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
-
-
-async def test_parallel_rejects_a_key_its_monitor_stats_refuse(clients, monkeypatch):
-    """The live answer to a bogus key, 2026-10-09."""
-    async with AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(
-            401, json={"code": 16, "message": "Invalid API key (C.1)"}))) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "parallel", "token": "bogus-key"},
-        )
-    assert response.status_code == 422, response.text
-    assert "rejected" in response.text
-
-
-async def test_enrichlayer_key_uses_free_balance_probe(clients, monkeypatch):
-    def probe(request):
-        assert request.method == "GET"
-        assert request.url.path == "/api/v2/credit-balance"
-        assert request.headers["authorization"] == "Bearer own-key"
-        return httpx.Response(200, json={"credit_balance": 100})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "enrichlayer", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
-
-
-async def test_perplexity_key_uses_free_model_list_probe(clients, monkeypatch):
-    def probe(request):
-        assert request.method == "GET"
-        assert request.url.path == "/v1/models"
-        assert request.headers["authorization"] == "Bearer own-key"
-        return httpx.Response(200, json={"object": "list", "data": []})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        response = await clients.post(
-            "/connections/token", json={"provider": "perplexity", "token": "own-key"},
-        )
-    assert response.status_code == 200, response.text
 
 
 async def test_octen_key_uses_unbilled_validation_probe(clients, monkeypatch):
@@ -241,6 +45,52 @@ async def test_octen_key_uses_unbilled_validation_probe(clients, monkeypatch):
         )
     assert response.status_code == 200, response.text
     assert response.json()["health"] == "unknown"
+
+
+async def test_datalegion_key_uses_free_validate_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("POST", "/utility/validate")
+        assert json.loads(request.content) == {"full_name": "Jane Roe"}
+        if request.headers["api-key"] != "own-key":
+            return httpx.Response(401, json={"error": "unauthorized", "message": "Invalid API key."})
+        return httpx.Response(200, json={"valid": True, "errors": [], "warnings": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "datalegion", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "datalegion", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
+async def test_getxapi_key_uses_free_account_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("GET", "/account/me")
+        if request.headers["authorization"] != "Bearer own-key":
+            return httpx.Response(401, json={"error": "Invalid API key"})
+        return httpx.Response(200, json={"credits_remaining": 1, "balance_total": 1})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "getxapi", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "getxapi", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
+async def test_typesafe_key_uses_free_models_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("GET", "/v1/models")
+        if request.headers["authorization"] != "Bearer own-key":
+            return httpx.Response(401, json={"detail": {"error_type": "authentication_error"}})
+        return httpx.Response(200, json={"models": [{"name": "jev-latest"}]})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "typesafe", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "typesafe", "token": "own-key"})
+        assert good.status_code == 200, good.text
 
 
 async def test_adyntel_connect_collects_both_credentials_before_provisioning(clients, monkeypatch):
@@ -307,31 +157,6 @@ async def test_hlrlookup_connect_defers_the_key_until_the_secret_is_added(client
     ]
 
 
-async def test_hlrlookup_connect_rejects_a_wrong_pair(clients, monkeypatch):
-    def probe(request):
-        return httpx.Response(401, json={"error": "UNAUTHORIZED",
-                                         "message": "Invalid api_key or api_secret"})
-
-    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
-        monkeypatch.setattr(app.state, "http", upstream)
-        bad = await clients.post(
-            "/connections/token", json={"provider": "hlrlookup", "token": "bad-key"},
-        )
-    assert bad.status_code == 422, bad.text
-    assert "rejected" in bad.text
-
-
-def test_hlrlookup_platform_bindings_match_the_byok_pair():
-    provider = P.get("hlrlookup")
-    assert provider is not None
-    assert P.platform_bindings(provider) == [
-        {"platform_setting": "platform_key_hlrlookup", "injector": "env",
-         "location": "json", "name": "api_key", "format": "{secret}"},
-        {"platform_setting": "platform_key_hlrlookup_secret", "injector": "env",
-         "location": "json", "name": "api_secret", "format": "{secret}"},
-    ]
-
-
 async def test_forager_connect_checks_the_key_then_binds_the_account_id_to_the_path(clients, monkeypatch):
     def probe(request):
         assert (request.method, request.url.path) == ("GET", "/api/users/current/")
@@ -367,12 +192,12 @@ def test_forager_platform_bindings_match_the_byok_pair():
     ]
 
 
-def test_paid_key_verification_probe_is_typed_and_unique():
-    assert all(isinstance(p.probe_cost_micro, int) and p.probe_cost_micro >= 0
-               for p in P.REGISTRY.values())
+def test_key_verification_probe_cost_is_integer_micro_usd_and_listed():
+    for p in P.REGISTRY.values():
+        assert isinstance(p.probe_cost_micro, int) and p.probe_cost_micro >= 0, p.service
     listing = {row["service"]: row for row in P.listing()}
-    assert listing["trestleiq"]["probe_cost_micro"] == 15_000
-    assert listing["wiza"]["probe_cost_micro"] == 0
+    for service, row in listing.items():
+        assert row["probe_cost_micro"] == P.REGISTRY[service].probe_cost_micro, service
 
 
 async def test_trestleiq_paid_probe_rejects_bad_key_and_is_never_saved_as_health_check(
@@ -763,10 +588,8 @@ async def test_a_public_provider_this_server_has_not_enabled_says_so_and_offers_
 async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_not_served(
         clients, monkeypatch, fd_public):
     """"Not enabled" is said only when the provider is not allow-listed. Allow-listed, a row that is
-    not a verified free anonymous row, or a demo team, is refused for that reason instead."""
-    from types import SimpleNamespace
+    not a verified free anonymous row is refused for that reason instead."""
     from treg.application.call.access import _missing_access
-    from treg.application.call.resolve import _marketplace_no_credential
     from treg.config import get_settings
     monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
     monkeypatch.setattr(get_settings(), "platform_key_financialdatasets", "")
@@ -779,14 +602,20 @@ async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_n
 
     from treg.domain.catalog import store as catalog_store
     tickers = catalog_store.load().by_id["financialdatasets.prices.tickers"]
-    demo = SimpleNamespace(demo=False, slug="team", public_demo=True)
-    refused = _marketplace_no_credential("financialdatasets", tickers["id"], fd_public, tickers, demo)
-    assert "the public demo team does not call it" in refused.detail and "has not enabled" not in refused.detail
-    preview = _missing_access(tickers, fd_public, fd_public, (), "financialdatasets", org=demo)
-    assert "the public demo team does not call it" in preview["detail"], preview
     monkeypatch.setattr(get_settings(), "platform_providers", "")
-    assert "has not enabled" in _missing_access(tickers, fd_public, fd_public, (), "financialdatasets",
-                                                org=demo)["detail"]
+    assert "has not enabled" in _missing_access(tickers, fd_public, fd_public, (), "financialdatasets")["detail"]
+
+
+async def test_a_row_treg_cannot_serve_says_why_where_it_asks_for_a_key(clients):
+    """`platform_blocked` is the reason treg's key cannot serve a row; the caller reads it in the
+    access preview and in the refusal, beside the way to connect a key."""
+    from treg.domain.catalog import store as catalog_store
+    ep_id = "lusha.contacts-signals"
+    reason = catalog_store.load().by_id[ep_id]["platform_blocked"]
+    access = await clients.get(f"/catalog/endpoints/{ep_id}/access")
+    assert f"treg's own key cannot serve it: {reason}" in access.json()["detail"], access.json()
+    r = await clients.post(f"/call/{ep_id}", json={"ids": ["1"]})
+    assert r.status_code == 404 and reason in r.json()["detail"], r.text
 
 
 async def test_a_routed_tool_with_a_keyless_child_is_quoted_and_listed_as_needing_no_key(clients, monkeypatch, fd_public):
@@ -916,27 +745,18 @@ def test_a_public_provider_not_enabled_is_logged_as_treg_side(monkeypatch):
     assert exc.log_kind == "platform_key_missing", exc.log_kind
 
 
-def test_a_demo_teams_refusal_lists_no_keyless_alternative_it_cannot_call_and_logs_policy(monkeypatch):
-    """The public demo team is refused keyless tools: its refusal neither offers one as callable
-    nor blames a provider account it does not need."""
+def test_an_unenabled_public_provider_refusal_logs_platform_key_missing(monkeypatch):
     import dataclasses
-    from types import SimpleNamespace
     from treg.application.call import resolve as R
     from treg.config import get_settings
     from treg.domain.catalog import store as catalog_store
     monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
         P.REGISTRY["financialdatasets"], auth_kind="public"))
-    monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
-    demo = SimpleNamespace(public_demo=True, id=1)
     ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(ep, "platform_auth", "anonymous")
     monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    exc = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep, demo)
-    assert exc.log_kind == "admission_denied", exc.log_kind
-    assert "callable now, no key needed" not in str(exc.detail), exc.detail
-    # not enabled on this server: the message says so first, and the log names the same reason
     monkeypatch.setattr(get_settings(), "platform_providers", "")
-    off = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep, demo)
+    off = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep)
     assert "has not enabled" in str(off.detail) and off.log_kind == "platform_key_missing", (off.log_kind, off.detail)
 
 
@@ -952,27 +772,15 @@ async def test_connecting_a_public_provider_not_enabled_says_so(clients, monkeyp
     assert r.status_code == 422 and "call its catalog tools directly" in r.text
 
 
-@pytest.mark.parametrize("public_demo", [False, True])
-async def test_a_demo_teams_key_provider_refusal_offers_no_keyless_tool_it_is_refused(
-    clients, monkeypatch, public_demo,
-):
-    """Greenhouse and Ashby serve companies.jobs keyless, but not to a public demo team, so a
-    refusal for a missing Hirebase key must not offer them to one."""
+async def test_a_key_provider_refusal_offers_enabled_keyless_alternatives(clients, monkeypatch):
     from treg.config import get_settings
-    from treg.infra.db import session_maker
-    from treg.models import Org
 
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,ashby")
     get_settings.cache_clear()
-    async with session_maker() as db:
-        org = await db.get(Org, (await clients.get("/orgs")).json()[0]["org_id"])
-        org.public_demo = public_demo
-        await db.commit()
     r = await clients.get("/call/hirebase.companies.jobs?company_slug=stripe")
     get_settings.cache_clear()
     assert r.status_code == 404 and "no hirebase credential" in r.text, r.text
-    offered = "greenhouse.companies.jobs  free  (callable now, no key needed)" in r.json()["detail"]
-    assert offered is not public_demo, r.text
+    assert "greenhouse.companies.jobs  free  (callable now, no key needed)" in r.json()["detail"], r.text
 
 
 async def test_a_paused_public_provider_s_key_paste_says_it_is_paused(clients, monkeypatch):
@@ -993,15 +801,16 @@ async def test_the_routed_access_preview_tries_each_child_s_own_test_identity(mo
     sample = {"ats": "board-system", "board": "acme"}
     route = {"id": "treg.x", "capability": "x.y", "routed_children": ["board.list"], "test_request": {"body": {}}}
 
-    async def fake_plan(ep, identity, caller, options):
+    async def fake_plan(ep, identity, caller, options, *, credentials=None):
         hit = identity == sample
         cand = SimpleNamespace(tier="anonymous", endpoint={"id": "board.list", "provider": "board"}, price_micro=0,
-                               variant=("ats", "board"), view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
+                               exhausted=False, variant=("ats", "board"),
+                               view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
         return SimpleNamespace(candidates=[cand] if hit else [], dropped=[], variant=("ats", "board"))
     monkeypatch.setattr(A, "build_plan", fake_plan)
     catalog = SimpleNamespace(contracts={"x.y": SimpleNamespace(identity=[["ats", "board"]])},
                               adapters={"board.list": SimpleNamespace(test_identity=sample)})
-    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog)
+    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog, db=None, credentials=None)
     assert out["tier"] == "routed" and "board.list" in out["detail"], out
 
 
@@ -1014,13 +823,15 @@ async def test_the_access_preview_finds_a_team_tool_on_a_row_s_own_host(clients)
     assert out["tier"] == "tool", out
 
 
-async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients):
+async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients, monkeypatch):
     """A `host` on a provider that approves no second host does not move the call (resolve keeps it on
     the main host), so the preview must not move either: a tool on that host is not what serves it."""
+    monkeypatch.setitem(P.REGISTRY, "google-analytics",
+                        dataclasses.replace(P.REGISTRY["google-analytics"], catalog_targets=()))
     sid = (await clients.post("/secrets", json={"name": "ga-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "my-ga-admin", "base_url": "https://analyticsadmin.googleapis.com",
                                                "secret_id": sid})).status_code == 200
-    out = (await clients.get("/catalog/endpoints/google-analytics.x.analyticsadmin-accountsummaries-list/access")).json()
+    out = (await clients.get("/catalog/endpoints/google-analytics.analyticsadmin-accountsummaries-list/access")).json()
     assert out["tier"] != "tool", out
 
 
@@ -1028,10 +839,10 @@ async def test_the_access_preview_probes_a_second_host_row_at_that_host_s_own_ba
     """A row on another approved host is called at that host's base URL (its own path), so a team
     tool registered there must be what the preview finds."""
     from treg.domain.catalog import store as catalog_store
-    row = catalog_store.load().by_id["diffbot.x.extract-analyze"]
+    row = catalog_store.load().by_id["diffbot.extract-analyze"]
     base = P.REGISTRY["diffbot"].profile_for_catalog_host(row["host"]).base_url.rstrip("/")
     base += "/" + row["path"].lstrip("/").split("/")[0]  # a tool on the row's first path segment there
     sid = (await clients.post("/secrets", json={"name": "db-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "our-db", "base_url": base, "secret_id": sid})).status_code == 200
-    out = (await clients.get("/catalog/endpoints/diffbot.x.extract-analyze/access")).json()
+    out = (await clients.get("/catalog/endpoints/diffbot.extract-analyze/access")).json()
     assert out["tier"] == "tool", (base, out)

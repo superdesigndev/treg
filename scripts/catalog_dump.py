@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Write the loaded catalog as canonical JSON, or compare two such dumps.
 
-    uv run python scripts/catalog_dump.py OUT.json [--catalog DIR]
-    uv run python scripts/catalog_dump.py --compare BASE.json CANDIDATE.json [--declared-in PR_BODY.md]
+    uv run python scripts/catalog_dump.py [--views] OUT.json [--catalog DIR]
+    uv run python scripts/catalog_dump.py [--views] --compare BASE.json CANDIDATE.json [--declared-in PR_BODY.md]
 
 The dump is what readers consume after `catalog_store.load()`: every field of the loaded `Catalog`
 (each served row by id, the discovery order as ids, provider facts, rates, taxonomy, aliases, routing
@@ -16,6 +16,9 @@ first differing path: the loader serves today's catalog unchanged (.github/workf
 A pull request that means to change how existing rows are served lists the dotted paths it changes,
 as globs, one per line in a fenced `dump-declared` block of its body (`--declared-in`); a difference
 at a declared path passes, any other still fails.
+
+`--views` snapshots price, CLI and routing views on each checkout's own catalog. New ids pass.
+Changes to existing ids and removals need a `views-declared` block (e.g. `views.demo.*.cost_usd`).
 """
 
 from __future__ import annotations
@@ -46,13 +49,50 @@ def _plain(value: object) -> object:
     raise TypeError(f"{type(value).__name__} is not JSON")
 
 
-def dump(directory: Path | None = None) -> str:
+def _views(cat) -> dict:
+    from treg.domain.catalog.routing import plan
+    from treg.routers.views import catalog
+
+    views = {}
+    for eid, ep in cat.by_id.items():
+        cv = cat.cost_view(ep.get("cost"), ep.get("provider"))
+        rows = (ep.get("reserve") or (cv or {}).get("reserve") or {}).get("rows") or {}
+        top = rows.get("platform_max") or rows.get("max") or 100
+        view = {
+            "usd": (cv or {}).get("usd"),
+            "usd_min": (cv or {}).get("usd_min"),
+            "advertised_usd": cat.advertised_usd(cv) if hasattr(cat, "advertised_usd") else None,
+            "platform_eligible": cat.platform_eligible(ep) if hasattr(cat, "platform_eligible") else None,
+            "cost_usd": catalog.cost_usd(cv) if hasattr(catalog, "cost_usd") else None,
+            "price_table": (catalog.price_table_view(cv) or None) if hasattr(catalog, "price_table_view") else None,
+            "cost_at": {str(n): plan.cost_at(cv, {"limit": n}) for n in (1, 10, top)}
+                       if hasattr(plan, "cost_at") else None,
+            "bills_miss": plan.bills_miss(cv) if hasattr(plan, "bills_miss") else None,
+            "miss_charge_micro": plan.miss_charge_micro(cv, {"limit": 1}) if hasattr(plan, "miss_charge_micro") else None,
+        }
+        if ep.get("kind") == "routed":
+            cost = ep.get("cost") or {}
+            view.update(miss_billed_by=ep.get("miss_billed_by"), varies=cost.get("varies"),
+                        range=ep.get("cost_range_usd"), note=cost.get("note"))
+        views[eid] = view
+    return views
+
+
+def dump(directory: Path | None = None, *, views: bool = False) -> str:
     from treg.domain.catalog import store
 
+    # CI runs this script on the base checkout's code too, which may predate the seam.
+    if hasattr(store, "configure_table_price"):
+        from treg.application.call import cost
+        if hasattr(cost, "table_price"):
+            store.configure_table_price(cost.table_price)
     cat = store.load(directory=directory)
-    doc = {f.name: getattr(cat, f.name) for f in dataclasses.fields(cat) if f.init}
-    doc["endpoints"] = [ep["id"] for ep in cat.endpoints]
-    doc["cost_views"] = {eid: cat.cost_view(ep.get("cost"), ep.get("provider")) for eid, ep in cat.by_id.items()}
+    if views:
+        doc = {"views": _views(cat)}
+    else:
+        doc = {f.name: getattr(cat, f.name) for f in dataclasses.fields(cat) if f.init}
+        doc["endpoints"] = [ep["id"] for ep in cat.endpoints]
+        doc["cost_views"] = {eid: cat.cost_view(ep.get("cost"), ep.get("provider")) for eid, ep in cat.by_id.items()}
     return json.dumps(doc, sort_keys=True, ensure_ascii=False, default=_plain) + "\n"
 
 
@@ -80,9 +120,10 @@ def first_difference(old: object, new: object, at: str = "") -> str | None:
     return next(differences(old, new, at), None)
 
 
-def declared_paths(body: str) -> list[str]:
-    """The globs in a pull request body's fenced `dump-declared` blocks; `#` starts a reason."""
-    return [glob for block in re.findall(r"```dump-declared[^\n]*\n(.*?)```", body, re.S)
+def declared_paths(body: str, *, views: bool = False) -> list[str]:
+    """The globs in a pull request body's matching fenced blocks; `#` starts a reason."""
+    fence = r"^```views-declared[ \t]*\r?\n(.*?)^```" if views else r"```dump-declared[^\n]*\n(.*?)```"
+    return [glob for block in re.findall(fence, body, re.S | re.M)
             for line in block.splitlines() if (glob := line.split("#", 1)[0].strip())]
 
 
@@ -109,24 +150,46 @@ def compare(base: dict, candidate: dict, declared: list[str] = ()) -> list[str]:
     return out
 
 
+@dataclasses.dataclass(frozen=True)
+class _ViewNumber:
+    """Keep a JSON number distinct from a boolean in a view diff (Python equates 1 and True)."""
+    token: str
+
+
 def main(argv: list[str]) -> int:
+    views = "--views" in argv
+    if views:
+        argv = [arg for arg in argv if arg != "--views"]
     if len(argv) in (3, 5) and argv[0] == "--compare" and argv[3:4] in ([], ["--declared-in"]):
         base, candidate = (Path(p).read_text(encoding="utf-8") for p in argv[1:3])
+        subject = "The catalog views are" if views else "The loaded catalog is"
         if base == candidate:
-            print("The loaded catalog is byte-identical.")
+            print(f"{subject} byte-identical.")
             return 0
-        declared = declared_paths(Path(argv[4]).read_text(encoding="utf-8")) if len(argv) == 5 else []
-        old, new = json.loads(base), json.loads(candidate)
+        declared = declared_paths(Path(argv[4]).read_text(encoding="utf-8"), views=views) if len(argv) == 5 else []
+        if views:
+            old, new = (json.loads(s, parse_int=_ViewNumber, parse_float=_ViewNumber) for s in (base, candidate))
+            added = new["views"].keys() - old["views"].keys()
+            for eid in added:
+                del new["views"][eid]
+            if added:
+                print(f"views: {len(added)} new endpoint(s) skipped")
+                if old == new:
+                    return 0
+        else:
+            old, new = json.loads(base), json.loads(candidate)
         lines = compare(old, new, declared)
         if old == new:
             lines.append("the dumps differ in formatting only")
         elif not any(line.startswith("first difference: ") for line in lines):
-            print("\n".join(lines + ["The loaded catalog differs only at the declared paths."]))
+            passed = "The catalog views differ" if views else "The loaded catalog differs"
+            print("\n".join(lines + [f"{passed} only at the declared paths."]))
             return 0
         print("\n".join(lines))
         return 1
     if len(argv) in (1, 3) and argv[1:2] in ([], ["--catalog"]):
-        Path(argv[0]).write_text(dump(Path(argv[2]) if len(argv) == 3 else None), encoding="utf-8")
+        directory = Path(argv[2]) if len(argv) == 3 else None
+        Path(argv[0]).write_text(dump(directory, views=views), encoding="utf-8")
         return 0
     print(__doc__)
     return 2

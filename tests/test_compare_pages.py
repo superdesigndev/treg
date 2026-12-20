@@ -67,7 +67,8 @@ async def test_each_page_answers_with_its_own_head(clients: AsyncClient):
         assert f'<link rel="canonical" href="{base}{path}"/>' in html
         assert f'property="og:url" content="{base}{path}"' in html
         assert '<meta name="robots" content="index, follow' in html
-        assert html.count("<h1>") == 1 and f"vs</span> {_html.escape(cp.short(key))}</h1>" in html
+        h1 = re.findall(r"<h1>(.*?)</h1>", html, re.S)
+        assert len(h1) == 1 and _html.escape(cp.short(key)) in h1[0], path
         assert cp.checked_label(key) in html
         assert "/click-id.js" in html and "/sitetrack.js" in html
 
@@ -75,7 +76,7 @@ async def test_each_page_answers_with_its_own_head(clients: AsyncClient):
 async def test_the_x402_row_shows_only_where_a_record_fills_it(clients: AsyncClient):
     for key, c in cp.COMPETITORS.items():
         html = (await clients.get(f"/compare/{cp.page_slug(key)}")).text
-        shown = "x402 or stablecoin pay per call</th>" in html
+        shown = "Pay per call with a wallet (x402 or MPP)</th>" in html
         assert shown == ("x402" in c["cells"] or "x402" not in cp.OPTIONAL_ROWS), key
         if shown and not cp.TREG_X402:
             assert cp.TREG_CELLS["x402"].startswith("Not yet"), key
@@ -127,7 +128,7 @@ async def test_footers_name_the_same_comparisons(clients: AsyncClient):
 
 async def test_no_comparison_passes_ranking_credit_to_another_product(clients: AsyncClient):
     """Every link that leaves treg is nofollow, except treg's own code on GitHub."""
-    own = {"treg.to", "www.treg.to", "localhost", "test"}
+    own = {"treg.to", "www.treg.to", "trust.treg.to", "localhost", "test"}
     for path in ["/compare", *PAGES]:
         html = (await clients.get(path)).text
         for tag in re.findall(r"<a\s[^>]*>", html):

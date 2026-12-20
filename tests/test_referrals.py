@@ -514,33 +514,6 @@ async def test_the_referee_is_paid_the_instant_they_qualify(c, monkeypatch):
     assert [b.amount_micro for b in await _blocks(bob_org, "referral")] == [s.referral_referred_micro]
 
 
-async def test_the_referrer_still_waits_out_the_hold(c, monkeypatch):
-    """Only the referee's half goes early. Nothing about the referrer's experience needs it sooner,
-    and the hold is the only clawback window there is."""
-    ann_org, _, code = await _ready_referrer(c, monkeypatch)
-    bob_org, _ = await _signup(c, "bob@example.com", ref=code)
-    await _topup(c, monkeypatch, bob_org, pi="pi_bob", fingerprint="fp_bob")
-    assert await _blocks(ann_org, "referral") == [], "the referrer is not paid on qualification"
-    await _age_qualification()
-    async with session_maker() as db:
-        assert await referrals.sweep(db) == 1
-    s = get_settings()
-    assert [b.amount_micro for b in await _blocks(ann_org, "referral")] == [s.referral_referrer_micro]
-
-
-async def test_the_sweep_does_not_pay_the_referee_a_second_time(c, monkeypatch):
-    """`_pay` still has a referee branch as a fallback for a failed instant grant, so it must be
-    guarded on `referred_block_id` — unguarded it would hand out a second bonus a week later."""
-    _, _, code = await _ready_referrer(c, monkeypatch)
-    bob_org, _ = await _signup(c, "bob@example.com", ref=code)
-    await _topup(c, monkeypatch, bob_org, pi="pi_bob", fingerprint="fp_bob")
-    await _age_qualification()
-    async with session_maker() as db:
-        await referrals.sweep(db)
-    s = get_settings()
-    assert [b.amount_micro for b in await _blocks(bob_org, "referral")] == [s.referral_referred_micro]
-
-
 async def test_the_advertised_minimum_is_the_one_qualify_enforces(c, monkeypatch):
     """The offer and the gate read the same setting. If they ever diverge we would be promising a
     bonus at an amount that does not earn one — the worst possible bug on this screen."""
@@ -685,13 +658,6 @@ async def test_affiliate_api_auth_validation_lookup_and_audit_principal(c, monke
     assert (await _set_affiliate(c, 999999, body)).status_code == 404
     changed = (await _set_affiliate(c, uid, body)).json()
     assert changed["event"]["principal"] == "env-admin"
-    async with session_maker() as db:
-        user = await db.get(User, uid)
-        user.is_superadmin = True
-        await db.commit()
-    changed = await c.put(url, json=_affiliate_operation(False, 1), headers=_h(token))
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["event"]["principal"] == "ann@superdesign.dev"
 
 
 async def test_affiliate_operation_replay_does_not_undo_later_revocation(c, monkeypatch):

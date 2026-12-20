@@ -31,7 +31,7 @@ endpoints:
   body_allowlist: true
   platform_request:
     body.search_type: web
-    body.max_price: 1.5
+    body.max_price: 6.25
     body.response_length: short
   name: Search the open web
   summary: Return ranked live web results.
@@ -44,7 +44,8 @@ endpoints:
         example: What is example.com?
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -57,7 +58,7 @@ endpoints:
         type: number
         required: true
         enum:
-        - 1.5
+        - 6.25
       response_length:
         type: string
         required: true
@@ -69,7 +70,7 @@ endpoints:
       query: What is example.com?
       max_num_results: 1
       search_type: web
-      max_price: 1.5
+      max_price: 6.25
       response_length: short
   example_response: examples/valyu.web.search.json
   cost:
@@ -79,20 +80,20 @@ endpoints:
     table:
     - when:
         body.search_type: web
-      value: 0.0015
+      value: 0.000625
       times: body.max_num_results
     fallback:
-      value: 0.015
+      value: 0.00625
       note: Ten requested results at the highest source rate for this view.
     settle: usage
     usage:
       path: total_deduction_dollars
       unit: credit
     source: observed
-    source_url: https://api.valyu.ai/v1/datasources
-    checked: '2026-09-30'
+    source_url: https://docs.valyu.ai/pricing
+    checked: '2026-11-28'
     confidence: verified
-    note: Web costs one and a half credits per 1,000 results; settle the reported deduction.
+    note: Web costs $0.625 per 1,000 results (0.1 Valyu credits each); settle the reported deduction.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.research.papers.search
   added: '2026-09-29'
@@ -118,7 +119,8 @@ endpoints:
         example: quantum error correction research
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -199,7 +201,8 @@ endpoints:
         example: Apple AAPL stock price
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -280,7 +283,8 @@ endpoints:
         example: Bitcoin BTC price
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -361,7 +365,8 @@ endpoints:
         example: USD EUR exchange rate
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -442,7 +447,8 @@ endpoints:
         example: Apple 2024 annual 10-K filing
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -523,7 +529,8 @@ endpoints:
         example: Apple insider transactions
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -604,7 +611,8 @@ endpoints:
         example: US stocks top gainers today
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -685,7 +693,8 @@ endpoints:
         example: 2028 presidential election winner
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -766,7 +775,8 @@ endpoints:
         example: Clinical trials for semaglutide in type 2 diabetes
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -847,7 +857,8 @@ endpoints:
         example: Ozempic FDA drug label
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -928,7 +939,8 @@ endpoints:
         example: United States unemployment rate
       max_num_results:
         type: integer
-        required: true
+        required: false
+        default: 5
         min: 1
         max: 10
         example: 1
@@ -1130,7 +1142,8 @@ endpoints:
         example: Briefly explain what example.com is and cite its official page.
       mode:
         type: string
-        required: true
+        required: false
+        default: standard
         enum:
         - fast
         - standard

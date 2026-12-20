@@ -29,6 +29,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import yaml
+from treg.application.call import settle as call_settle
 from treg.domain.catalog.schema import CatalogSchemaError, merge, parse_row, read_yaml, spelling
 from treg.domain.catalog.schema.v2 import cost_type
 from treg.domain.catalog.store import _effective_cost
@@ -134,6 +135,8 @@ def _branches(provider: str, endpoint_id: str) -> str | None:
                     or re.search(rf'^\s*"{re.escape(provider)}":\s*\(', line)) \
                     and not re.search(r'"[a-z0-9_-]+\.[a-z0-9_.-]+"', line):
                 return f"{source.name} decides {provider}'s bills in Python"
+    if call_settle.reads_provider_answer(provider, endpoint_id):
+        return f"settle.py decides {endpoint_id}'s bill in Python"
     return None
 
 
@@ -315,8 +318,6 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
     if found := [k for k in PROVIDER_KEYS if k in cost]:
         raise Refused(f"cost.{found[0]} is a single-provider key: a plugin or its batch")
     kind = cost.get("type")
-    if kind == "quota_rows":
-        raise Refused("quota_rows has no v2 rewrite yet")
     settle_word = cost.get("settle")
     if isinstance(settle_word, str) and settle_word in PLUGIN_SETTLES:
         raise Refused(f"cost.settle: {settle_word} is a plugin or a batch decision")

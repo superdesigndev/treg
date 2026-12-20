@@ -27,6 +27,7 @@ class ParamSpec(Model):
     minItems: int | None = None
     maxItems: int | None = None
     format: str | None = None
+    linkedin: bool | None = None
     items: ParamSpec | None = None
     properties: dict[str, ParamSpec] | None = None
     item_required_all: list[str] | None = None
@@ -36,6 +37,7 @@ class ParamSpec(Model):
     minimum: int | float | None = None
     maximum: int | float | None = None
     applied: Literal["soft"] | None = None
+    formerly: list[str] | None = None
     # JSON Schema words nothing reads; each row using one is on the shrink-only list
     description: str | None = None
     examples: list[Json] | None = None
@@ -98,6 +100,7 @@ class RowBase(Model):
     platform: str | None = None
     domain: str | None = None
     kind: Literal["data", "action", "account", "utility"] | None = None
+    people_data: bool | None = field(kind="C")
 
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] | None = field(kind="P")
     path: str | None = field(kind="P")
@@ -128,6 +131,7 @@ class RowBase(Model):
 
     platform_auth: Literal["anonymous"] | None = field(kind="A")
     platform_blocked: str | None = field(kind="A")
+    platform_account: str | None = field(kind="A", pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
     platform_request: dict[str, Json] | None = field(kind="A")
     team_label: list[str] | None = field(kind="A")
     caller_email: list[str] | None = field(kind="A")
@@ -138,8 +142,11 @@ class RowBase(Model):
     strict_body: bool | None = None
 
     cache: str | dict[str, Json] | None = field(kind="P")
+    raw_response: Literal["audio"] | None = field(kind="P")
     spooled_response: bool | None = field(kind="P")
+    echoes_credential: bool | None = field(kind="P")
     resource_ownership: dict[str, Json] | None = field(kind="P")
+    result_links: dict[str, Json] | None = field(kind="P")
     managed_resource: dict[str, Json] | None = field(kind="P")
     response_retention: str | None = field(kind="P")
 
@@ -152,9 +159,14 @@ class RowBase(Model):
 
 
 class CeilingParam(Model):
-    in_: Literal["query"] = Field(alias="in")
+    """Where a call's ceiling goes upstream: a query pair or a top-level JSON body member, in USD
+    or the provider's credits. `value: hold` sends what the call holds, lowered to the caller's own
+    ceiling when one was sent; absent, only a caller's ceiling is sent."""
+
+    in_: Literal["query", "body"] = Field(alias="in")
     name: str
-    unit: Literal["usd"]
+    unit: Literal["usd", "credit"]
+    value: Literal["hold"] | None = None
 
 
 Statuses = Annotated[list[int], Field(min_length=1)]

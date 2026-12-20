@@ -21,6 +21,7 @@ sources:
   - src/treg/domain/capacity/overflow_spend.py
   - src/treg/domain/capacity/routes_view.py
   - src/treg/application/call/overflow.py
+  - src/treg/application/call/overflow_budget.py
   - src/treg/alembic/versions/0007_overflow_spend.py
   - tests/test_capacity_overflow.py
   - tests/test_capacity_overflow_spend.py
@@ -78,7 +79,8 @@ reads it refilled returns it to rotation. A reading below the provider's `_DRAIN
 its own unit) is `low`: the account still serves, but calls go to the provider's other accounts
 while any is not low, so an account leaves the rotation before it runs dry. Size a mark to outlast
 the gap between two sweeps at the provider's busiest burn. With every account out, a call is
-refused or probes the primary as before.
+refused or probes the first account serving the endpoint (the primary, unless the row names
+its account; see [proxy model](../architecture/proxy-model.md)).
 
 Provider-specific facts (meter quirks, rate sources, exhaustion bodies) live on the provider's
 collector, its `_KNOWN` / `_RATE_LIMITS` entry, its signature row or its catalog file, not here.
@@ -104,7 +106,8 @@ collector, its `_KNOWN` / `_RATE_LIMITS` entry, its signature row or its catalog
 - **`policy.py`** - `CapacityPolicy` defaults per account (`_KNOWN`). The population is every
   `platform_key_*` slot, each further account of one, plus `overflow:orthogonal` /
   `overflow:monid` (aggregators are prepaid accounts too). `ensure_policies` inserts missing rows only (a hand-edited row is never
-  overwritten) and returns the providers still `unknown`, which a person must classify; code never
+  overwritten; a stored `rate_limit` still equal to a default listed in `_PREVIOUS_RATE_LIMITS`
+  was seeded, not edited, and moves to the current default) and returns the providers still `unknown`, which a person must classify; code never
   guesses. A further account's row takes its provider's classification. `latest_state()` is the
   pure rule: no, failed or old (`STALE_AFTER`) observation is `stale` and never refuses a call;
   `remaining < EMPTY_BELOW` on an exact observation (a spent float pool can read a few millionths,
@@ -169,7 +172,13 @@ parsed by format, never by provider; a 429 no row matched is a burst when the wa
 and a quota when longer. Exhaustion can arrive as any status, including a 2xx: the call path reads
 a platform 2xx through the table too, so such an answer is released rather than settled, never
 archived, counted as a strike, eligible for overflow and otherwise the typed 503. Bare HTTP 402
-uses the shared balance signature. Two guards against the next unrecorded vendor:
+uses the shared balance signature. A row names what only treg's account causes (empty, unpaid,
+deactivated, unverified), never an answer a request can draw: where a provider gives a wrong token
+the same answer as a revoked one, the row stands only because no caller credential reaches the
+provider on treg's key (a query or header credential the provider also reads is refused before
+any hold, e.g. through the row's `platform_request`). A phrase the provider's answer may echo from
+the request (a moderation error quoting the caller's input) is anchored to the provider's own
+field. Two guards against the next unrecorded vendor:
 
 - `unrecorded`: a 4xx no row matched whose body still names credits, quota or balance (generic
   nouns plus each row's `tripwire` phrase; a row's regex never joins by itself, since alternations
@@ -196,9 +205,10 @@ configuration, and `OverflowSpend` must be watched directly.
 
 `infra/upstream/limiter.py` (per-bucket spacer, bounded wait, in-process, no DB) plus one bounded
 `retry-after` re-send for body-less GET/HEAD; see `architecture/proxy-model.md` § Burst smoothing.
-Rates come from `_RATE_LIMITS` (provider-wide) and `_ENDPOINT_RATE_LIMITS` (an endpoint with its
-own allowance, its own bucket) and travel in the published `LatestState.rate_limit`, so the request
-path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
+Rates come from `_RATE_LIMITS` (provider-wide), `_ENDPOINT_RATE_LIMITS` (an endpoint with its
+own allowance, its own bucket) and `_ENDPOINT_RATE_FAMILIES` (endpoints sharing one allowance, one
+bucket under the family's name); the provider-wide rate travels in the published
+`LatestState.rate_limit`, so the request path never reads the policy table. The spacer is not a quota gate: a call whose computed wait
 exceeds `DEFAULT_MAX_WAIT_MS` proceeds, and a provider-wide rate is the tightest of the provider's
 endpoint families. A concurrency allowance is not a rate and goes in `_CONCURRENCY`, never into the
 token bucket.
@@ -206,7 +216,10 @@ token bucket.
 ## Protect: fair share of a provider's concurrency
 
 A provider that caps the calls in progress on one account (`_CONCURRENCY`, read through
-`view.concurrency_pool`) is shared by every team on treg's key. An endpoint family with its own
+`view.concurrency_pool`) is shared by every team on treg's key. Where the account reports its own
+cap (a collector's `concurrency`), the sweep publishes it as `LatestState.concurrency` and it replaces
+the `_CONCURRENCY` default, per account; a failed read keeps the last reading, and one older than
+`STALE_AFTER` gives way to the default. An endpoint family with its own
 allowance (`_ENDPOINT_CONCURRENCY`: a name, a limit and its endpoints) has its own places, which
 replace the provider's for those endpoints and do not draw from them. `fair_share.py` applies max-min fairness
 on those places, DB-free, after the DB phase and around the relay (platform tier only):
@@ -334,8 +347,8 @@ first, Monid second) when treg's direct account is out. It is a credential rung
 the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro` and
 `X-Treg-Served-Via`.
 
-- **`OverflowRoute`**: one row per `(endpoint_id, aggregator)` with a derived `enabled` and
-  `disabled_reason`. Worker-owned; the call path reads it through `routes_view.py`.
+- **`OverflowRoute`**: one row per tool and aggregator, under the id the tool had when first synced
+  (a rename leaves it there), with a derived `enabled` and `disabled_reason`. Worker-owned; the call path reads it through `routes_view.py`.
   `overflow sync` and `overflow verify` are the only writers.
 - **`routes.py` `eligible`** holds every rule: platform-eligible, not an async job (its task would
   live on the aggregator's account, where neither the caller nor the settlement worker can poll it;
@@ -405,11 +418,30 @@ the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro
   aggregator charged but treg cannot pass on; known no-charge failures return the estimate. Once
   network I/O started, any outcome without a known fee (timeout, cancellation, crash) keeps the
   estimate: deliberately conservative, since it reduces later service instead of allowing excess
-  prepaid spend.
-- **Caller ceiling.** Reservations also enforce `MarketplaceCall.max_cost_micro` at the
-  aggregator's estimate before any request (inherited from a direct caller's ceiling or a routed
-  child's remainder). A refusal releases the budget claim and leaves no child hold
-  (`architecture/money.md`).
+  prepaid spend. Both writes (`application/call/overflow_budget.py`) are short transactions of their
+  own, never part of the child's settle.
+- **The budget row is shared by every team**, so a burst must not queue for it. Each process writes
+  each aggregator's row one transaction at a time, which bounds the connections waiting for it to
+  one per aggregator per process, and a lock on one aggregator's row holds up nothing of another's;
+  other attempts wait their turn without a connection. A claim waits at most `TAKE_WAIT_S` for the
+  turn and `TAKE_LOCK_WAIT_MS` for the row, then gives up: the caller gets the provider's own answer
+  (or, on a skip-direct call, the capacity 503). A spent budget is refused by a plain read, with no
+  lock. Corrections run in a task of their own that nobody waits for (the answer is already
+  settled, and the router and the idempotency record need it at once); those that end together share
+  one write. The writer waits in the row's lock queue for up to `FLUSH_LOCK_WAIT_MS`
+  (nobody waits for it), so a correction is written before any claim another process makes once the
+  row frees: other processes cannot see this queue. One that still fails (no connection, a timeout)
+  waits in memory and is tried again until written, backing off to `RETRY_MAX_S`; only in that gap,
+  or in the moment between an answer and its correction, can another process admit against a total
+  that is too low, as concurrent attempts always could. A claim also writes it before reading the day's total, puts it back if
+  cancelled while writing it, and refuses while one that adds spend is still unwritten. A process that exits first
+  leaves the estimate in place. Nothing carries over between calls, so claims succeed again as soon
+  as the row is free.
+- **Caller ceiling.** `MarketplaceCall.max_cost_micro` (a direct caller's ceiling or a routed
+  child's remainder) is checked against the aggregator's estimate once the day is known to have
+  room and before the budget claim, so a call that cannot be served never writes the shared budget
+  row, and a spent budget is still answered with the capacity refusal. A refusal leaves no claim and no
+  child hold (`architecture/money.md`).
 - **Advisory.** An unexpected budget, adapter, mark or settlement failure is logged, any child hold
   is released, and the caller gets the direct vendor response (or, on a skip-direct call, the
   original `provider_capacity` 503). Cancellation and typed call failures still propagate.
