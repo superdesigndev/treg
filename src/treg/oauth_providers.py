@@ -4928,6 +4928,30 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+FRAMECRAWL = OAuthProvider(
+    service="framecrawl",
+    display_name="Framecrawl",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="Your Framecrawl API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://framecrawl.com/dashboard/#keys",
+    setup_action_label="Get your Framecrawl API key",
+    setup_steps=("Sign in to Framecrawl and open API Keys.", "Create and copy a key."),
+    setup_note="Discovery is free. Transcription spends from your Framecrawl wallet up to the limit you set.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Find embedded videos and transcribe a selected clip or podcast with your own key.",
+    base_url="https://api.framecrawl.com",
+    docs_url="https://framecrawl.com/docs/",
+    probe_path="/mcp",
+    probe_method="POST",
+    probe_json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4935,6 +4959,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
+        FRAMECRAWL,
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
