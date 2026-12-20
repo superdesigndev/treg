@@ -384,6 +384,44 @@ endpoints:
     example_response: examples/apify.google.serp.maps.json
     docs_url: https://apify.com/herus13/google-maps-scraper
 
+  - id: apify.google.serp.maps.alt
+    added: '2026-12-20'
+    capability: google.serp.maps
+    platform: google
+    scope: any_account
+    method: POST
+    path: /actors/miskic~google-maps-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search Google Maps businesses with website emails"
+    summary: "Scrape Google Maps businesses by keyword and location (name, category, address, phone, website, rating, reviews count, hours, coordinates), with map-cell splitting past 120 places and optional live website email and social-profile extraction"
+    input:
+      queryParams:
+        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 20}
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. This actor requires minimalMaxTotalChargeUsd of at least 0.05; treg's key caps at 1 and holds it for the call", example: 0.06}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the apify-actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        searchStringsArray: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1, note: "one Google Maps search term per call (e.g. 'coffee shop', 'dentist'); capped at 1 entry so base covers the single `search` event", example: ["coffee shop"]}
+        locationQuery: {type: string, required: false, note: "city, region or country (e.g. 'Austin, TX', 'Zagreb, Croatia'); leave empty if the search term already names the place", example: "Austin, TX"}
+        maxCrawledPlacesPerSearch: {type: integer, required: false, min: 1, max: 500, note: "max places to return, 1-500 (default 100). Past Google's ~120-place list ceiling, the actor splits the area into smaller map cells without duplicates", example: 20}
+        scrapeContacts: {type: boolean, required: false, note: "read each place's own website (home page, plus contact page if no email on home page) for emails, website phones, and Facebook/Instagram/LinkedIn/X/TikTok/YouTube links. Default false; adds the `contacts` event per place whose website was read (places without a website or unreachable sites cost nothing)", example: true}
+        language: {type: string, required: false, note: "two-letter Google `hl` language code (default `en`)", example: "en"}
+        countryCode: {type: string, required: false, note: "two-letter Google `gl` country code (e.g. `us`, `de`, `hr`)", example: "us"}
+        skipClosedPlaces: {type: boolean, required: false, note: "drop temporarily or permanently closed businesses before they are returned or billed (default false)", example: true}
+        placeMinimumStars: {type: string, required: false, enum: ["", "two", "twoAndHalf", "three", "threeAndHalf", "four", "fourAndHalf"], note: "minimum star rating to keep; filtered-out places are not returned or billed", example: ""}
+        website: {type: string, required: false, enum: [allPlaces, withWebsite, withoutWebsite], note: "filter by whether the place lists a website (default allPlaces); filtered-out places are not returned or billed", example: "allPlaces"}
+      bodyType: json
+      note: "the response is the dataset items array directly — no run envelope, no polling. Each row carries placeId, title, category, categories, address, country, phone, website, rating, reviewsCount, priceLevel, latitude, longitude, openingHours, openNow, businessStatus, permanentlyClosed, temporarilyClosed, url, cid, dataId, imageUrl, rank, searchString, scrapedAt, and (when scrapeContacts is true) emails, phones, facebooks, instagrams, linkedIns, twitters, tiktoks and youtubes. Stateful monitor fields (onlyNew, trackChanges, monitorName) and startUrls are omitted from the allowlist on treg's shared key; connect your own Apify key to use scheduled change tracking."
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {maxItems: 1, memory: 1024, maxTotalChargeUsd: 0.06, timeout: 90}
+      body: {searchStringsArray: ["coffee shop"], locationQuery: "Austin, TX", maxCrawledPlacesPerSearch: 1, scrapeContacts: true, skipClosedPlaces: true}
+    price: {value: '0.002111', base: '0.004', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one place. Value is the FREE-plan ceiling per place with scrapeContacts=true (`apify-default-dataset-item` + `contacts`): FREE 0.00211111 (0.00044444 + 0.00166667), BRONZE 0.0019 (0.0004 + 0.0015), SILVER 0.00168889 (0.00035556 + 0.00133333), GOLD 0.00147778 (0.00031111 + 0.00116667). With scrapeContacts=false, only `apify-default-dataset-item` bills (FREE 0.00044444, BRONZE 0.0004). Base covers one `apify-actor-start` (pinned memory=1024) plus one `search` event: FREE 0.004 (0.002 + 0.002), BRONZE 0.0036 (0.0018 + 0.0018), SILVER 0.0032, GOLD 0.0028. Actor enforces minimalMaxTotalChargeUsd 0.05; apifyMarginPercentage 0.20.'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/miskic~google-maps-scraper', checked: '2026-12-20', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    example_response: examples/apify.google.serp.maps.alt.json
+    docs_url: https://apify.com/miskic/google-maps-scraper
+
   - id: apify.tiktok-shop.search.products
     capability: tiktok-shop.search.products
     platform: tiktok-shop

@@ -1,0 +1,47 @@
+[
+  {
+    "placeId": "ChIJA-4Q6J-1RIYRt-q3EnNB8dc",
+    "title": "Idlewild Coffee",
+    "category": "Coffee shop",
+    "categories": [
+      "Coffee shop"
+    ],
+    "address": "1628 E Cesar Chavez St, Austin, TX 78702",
+    "country": "United States",
+    "phone": null,
+    "website": "https://www.idlewildcoffee.com/",
+    "rating": 5,
+    "reviewsCount": 50,
+    "priceLevel": null,
+    "latitude": 30.2583755,
+    "longitude": -97.7275398,
+    "openingHours": {
+      "monday": "8 AM–1 PM",
+      "tuesday": "8 AM–1 PM",
+      "wednesday": "8 AM–1 PM",
+      "thursday": "8 AM–1 PM",
+      "friday": "8 AM–1 PM",
+      "saturday": "8 AM–1 PM",
+      "sunday": "Open 24 hours"
+    },
+    "openNow": "Open · Closes 12 AM",
+    "businessStatus": "OPERATIONAL",
+    "permanentlyClosed": false,
+    "temporarilyClosed": false,
+    "url": "https://www.google.com/maps/place/?q=place_id:ChIJA-4Q6J-1RIYRt-q3EnNB8dc",
+    "cid": "15560290150032861879",
+    "dataId": "0x8644b59fe810ee03:0xd7f1417312b7eab7",
+    "imageUrl": "https://lh3.googleusercontent.com/grass-cs/AL4_8WjT4dN6X3Ffg3dTf5U_VZxJVHmmDsXVrC5PMiScaM_VHt5MAzUZz6e4-dcmbmN1X6e9mlTCGCoqhHrV1IQShngh4gUS4rKu6JC0Cm0JjoaJJTWhkWaCHG2NERFSg9pHIywne53C9xpKC74D=w86-h114-k-no",
+    "rank": 1,
+    "searchString": "coffee shop in Austin, TX",
+    "scrapedAt": "2026-12-20T09:06:33.032Z",
+    "emails": [],
+    "phones": [],
+    "facebooks": [],
+    "instagrams": [],
+    "linkedIns": [],
+    "twitters": [],
+    "tiktoks": [],
+    "youtubes": []
+  }
+]
