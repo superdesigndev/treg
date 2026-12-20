@@ -1293,9 +1293,9 @@ async def _record_unconfirmed(db: AsyncSession, org_id: int, invoice_id: str,
 async def _refill_balance(db: AsyncSession, org_id: int, *, refused: bool) -> int:
     """The balance auto top-up compares with the team's threshold: its money no call has spent yet
     (`allowance.unspent`), so the hold of a call in flight and the allowance hold do not count as
-    spend. After a call was refused for balance the open call holds do count
-    (`allowance.credit_bound`): they are what left that call no room."""
-    read = ledger_allowance.credit_bound if refused else ledger_allowance.unspent
+    spend. After a call was refused for balance it is what that call could reach
+    (`allowance.unheld_free`): every hold is out of its reach, whatever the hold still carries."""
+    read = ledger_allowance.unheld_free if refused else ledger_allowance.unspent
     return await read(db, org_id)
 
 
@@ -1433,8 +1433,10 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int, *, refused: bool = F
                                                       id=existing_pi)
                         previous_status = previous_payment.get("status")
                         if previous_status in ("requires_payment_method", "canceled"):
+                            # Counted again on purpose: the invoice is still open, so an
+                            # earlier attempt could not close it, and no claim may hide that.
                             await _stop_failed_invoice(invoice_id, key)
-                            return await _record_failure(db, org_id, "card_declined", attempt=key)
+                            return await _record_failure(db, org_id, "card_declined")
                         if previous_status != "requires_confirmation":
                             # Finalizing creates an unconfirmed PaymentIntent before any pay call.
                             # Once it has moved beyond that state, a prior payment may still settle.
@@ -1607,6 +1609,13 @@ async def _record_failure(db: AsyncSession, org_id: int, reason: str, *, attempt
 # In-flight org ids, so a hot call path that fires this on every request doesn't pile up a task per
 # call. The lock inside `attempt_auto_topup` would serialize them anyway — this stops them existing.
 _scheduled: set[int] = set()
+# A refused call that arrived while its team's check was running: the task runs once more for it.
+_refused_pending: set[int] = set()
+# Until when (monotonic) a team found above its threshold starts no other check. Such a team's
+# balance column stays under the threshold while its holds are open, so without this every call
+# would open a session to learn the same answer. A refused call is not held by it.
+_ABOVE_THRESHOLD_WAIT_S = 60.0
+_above_until: dict[int, float] = {}
 
 
 def maybe_schedule_autotopup(org: Org, *, refused: bool = False) -> bool:
@@ -1630,6 +1639,10 @@ def maybe_schedule_autotopup(org: Org, *, refused: bool = False) -> bool:
         return False
     org_id = int(org.id)
     if org_id in _scheduled:
+        if refused:
+            _refused_pending.add(org_id)
+        return False
+    if not refused and _above_until.get(org_id, 0.0) > time.monotonic():
         return False
     try:
         loop = asyncio.get_running_loop()
@@ -1645,16 +1658,26 @@ async def _run_autotopup(org_id: int, *, refused: bool = False) -> None:
     closed its session (and committed or rolled back) long before this runs."""
     from ..infra.db import session_maker
     try:
-        async with session_maker() as db:
-            result = await attempt_auto_topup(db, org_id, refused=refused)
-        if not result.get("ok") and result.get("reason") not in (
-                "above_threshold", "cooldown", "disabled", "no_consent", "no_card", "not_configured",
-                "stripe_busy"):  # stripe_busy already logged its warning
-            log.info("billing: auto top-up for org %s did not fund: %s", org_id, result)
+        while True:
+            async with session_maker() as db:
+                result = await attempt_auto_topup(db, org_id, refused=refused)
+            if result.get("reason") == "above_threshold" and not refused:
+                _above_until[org_id] = time.monotonic() + _ABOVE_THRESHOLD_WAIT_S
+            elif result.get("ok"):
+                _above_until.pop(org_id, None)
+            if not result.get("ok") and result.get("reason") not in (
+                    "above_threshold", "cooldown", "disabled", "no_consent", "no_card", "not_configured",
+                    "stripe_busy"):  # stripe_busy already logged its warning
+                log.info("billing: auto top-up for org %s did not fund: %s", org_id, result)
+            if refused or org_id not in _refused_pending:
+                break
+            _refused_pending.discard(org_id)
+            refused = True
     except Exception as e:  # noqa: BLE001 — a background task's exception must not vanish silently
         log.warning("billing: auto top-up task for org %s crashed: %s", org_id, e)
     finally:
         _scheduled.discard(org_id)
+        _refused_pending.discard(org_id)
 
 
 def verify_event(payload: bytes, signature: str) -> dict:

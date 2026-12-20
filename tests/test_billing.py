@@ -1820,7 +1820,7 @@ async def test_a_hold_alone_never_charges_the_card(c: AsyncClient, monkeypatch):
 
 
 async def test_a_call_refused_for_balance_still_refills_under_open_holds(c: AsyncClient, monkeypatch):
-    """Open holds that leave a call no room are why it was refused: that ask counts them."""
+    """Open holds are out of a refused call's reach: that ask is answered without them."""
     org_id, owner = await _org(c)
     has, call_id = await _funded_under_hold(org_id)
     sdk = _invoice_sdk()
@@ -1829,6 +1829,84 @@ async def test_a_call_refused_for_balance_still_refills_under_open_holds(c: Asyn
         result = await billing.attempt_auto_topup(db, org_id, refused=True)
     assert result["ok"] is True, result
     assert sdk.state["charge_count"] == 1
+
+
+async def test_a_refused_call_refills_when_the_money_sits_in_the_allowance_hold(c: AsyncClient, monkeypatch):
+    """Money in the allowance hold that no call can reach (a counter lost with the store, calls in
+    flight) must not answer a refused call with `above_threshold`."""
+    from treg.models import Hold
+
+    org_id, owner = await _org(c)
+    await _armed(org_id, balance_micro=1_000_000)
+    async with session_maker() as db:
+        db.add(Hold(id=f"allowance:{org_id}", org_id=org_id, amount_micro=20_000_000, allowance=True))
+        await db.commit()
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    assert (await _attempt(org_id))["reason"] == "above_threshold"
+    sdk = _invoice_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    async with session_maker() as db:
+        result = await billing.attempt_auto_topup(db, org_id, refused=True)
+    assert result["ok"] is True, result
+
+
+async def test_a_refusal_during_a_running_check_gets_its_own_decision(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    await _funded_under_hold(org_id)
+    asked: list[bool] = []
+    running, go_on = asyncio.Event(), asyncio.Event()
+
+    async def attempt(db, oid, *, refused=False):
+        asked.append(refused)
+        if not refused:
+            running.set()
+            await go_on.wait()
+        return {"ok": False, "reason": "above_threshold" if not refused else "cooldown"}
+
+    monkeypatch.setattr(billing, "attempt_auto_topup", attempt)
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+    assert billing.maybe_schedule_autotopup(org) is True
+    await running.wait()
+    assert billing.maybe_schedule_autotopup(org, refused=True) is False
+    go_on.set()
+    for _ in range(20):
+        await asyncio.sleep(0)
+        if org_id not in billing._scheduled:
+            break
+    assert asked == [False, True]
+    assert org_id not in billing._scheduled and org_id not in billing._refused_pending
+    # Found above its threshold a moment ago, the team's next refused call is still asked at once.
+    assert billing.maybe_schedule_autotopup(org) is False
+    assert billing.maybe_schedule_autotopup(org, refused=True) is True
+    await asyncio.sleep(0.05)
+    assert asked == [False, True, True]
+
+
+async def test_calls_under_open_holds_start_one_check_not_one_each(c: AsyncClient, monkeypatch):
+    """The balance column is under the threshold while the holds are open, so the in-memory test
+    passes on every call; the answer is `above_threshold` each time and stamps no cooldown."""
+    org_id, owner = await _org(c)
+    await _funded_under_hold(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    attempt, sessions = billing.attempt_auto_topup, []
+
+    async def counted(db, oid, **kw):
+        sessions.append(oid)
+        return await attempt(db, oid, **kw)
+
+    monkeypatch.setattr(billing, "attempt_auto_topup", counted)
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+    for _ in range(50):
+        billing.maybe_schedule_autotopup(org)
+        await asyncio.sleep(0.01)
+    assert len(sessions) == 1
+    # The wait ends by itself: once it has passed, the next call is checked again.
+    billing._above_until[org_id] = time.monotonic() - 1
+    assert billing.maybe_schedule_autotopup(org) is True
+    await asyncio.sleep(0.05)
+    assert len(sessions) == 2
 
 
 async def test_a_burst_under_the_threshold_charges_once_with_holds_open(c: AsyncClient, monkeypatch):
@@ -2022,6 +2100,33 @@ async def test_one_decline_reported_twice_counts_once(c: AsyncClient, monkeypatc
     # The next decline is another payment, on another invoice: it counts.
     await _set_org(org_id, autotopup_last_attempt_at=None)
     assert (await _attempt(org_id))["failures"] == 2
+
+
+async def test_a_failed_invoice_stripe_will_not_void_still_reaches_the_limit(c: AsyncClient, monkeypatch):
+    """Each later attempt finds the same open invoice under the same key. If those sightings did not
+    count, auto top-up would stay on, never refilling and never telling the owner."""
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    err = stripe.CardError("card declined", param=None, code="card_declined")
+    err.error = stripe.ErrorObject.construct_from({"code": "card_declined"}, "sk_test")
+    inner = _invoice_sdk("pi_stuck", pay_error=err, pi_status="requires_payment_method")
+    inner.state["prepay_pi"] = True
+
+    async def sdk(fn, /, **kw):
+        if fn == billing.stripe_adapter.INVOICE_VOID:
+            raise RuntimeError("Stripe refused the void")
+        return await inner(fn, **kw)
+
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    limit = get_settings().autotopup_max_attempts
+    for n in range(1, limit + 1):
+        await _set_org(org_id, autotopup_last_attempt_at=None)
+        result = await _attempt(org_id)
+        if n < limit:
+            assert result["failures"] == n, result
+    assert inner.state["invoice_count"] == 1 and inner.state["status"] == "open"
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["enabled"] is False and state["disabled_reason"].startswith("max_attempts")
 
 
 async def test_a_redelivered_failure_event_counts_once(c: AsyncClient, monkeypatch):

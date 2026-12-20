@@ -1700,15 +1700,21 @@ read is logged without failing the call.
   `allowance.unspent`): the balance with the allowance hold and every open call hold added back,
   less the queued charges. A hold is money set aside, and what its call does not cost comes back,
   so a hold alone never charges the card. A call refused for balance asks with `refused`, and then
-  the open call holds count (`allowance.credit_bound`): they are what left that call no room, so a
-  team whose calls in flight hold all its money is still refilled. `maybe_schedule_autotopup` keeps
-  its in-memory test on the balance column, which only decides whether a task starts.
+  the figure is what that call could reach (`allowance.unheld_free`): every hold is out of its
+  reach, the allowance hold included, whatever it still carries, so a team whose money sits in
+  holds is still refilled. A refused ask that arrives while the team's check is running is kept
+  (`_refused_pending`) and the task runs once more for it. `maybe_schedule_autotopup` keeps its
+  in-memory test on the balance column, which only decides whether a task starts; a team found
+  above its threshold starts no other check for `_ABOVE_THRESHOLD_WAIT_S` (`_above_until`, per
+  process), except for a refused call.
 - One declined payment counts once toward the failure limit. The charge path and Stripe's
   `payment_intent.payment_failed` event both report it, and Stripe delivers an event at least
   once; `_record_failure` claims the invoice's attempt key (or the PaymentIntent id, for a payment
   with no invoice) in `ratestore` (`autotopup_decline`), in the transaction that adds to the
   count, and a second report of the same payment adds nothing. An unconfirmed result carries no
-  claim: each lookup that stays incomplete counts.
+  claim: each lookup that stays incomplete counts. Nor does a failed invoice found still open
+  by a later attempt: an earlier attempt could not void it, and each such sighting counts, so the
+  limit is still reached while Stripe refuses the void.
 - The stamp is a compare-and-set on `autotopup_last_attempt_at`: `_lock` is per process, so only the
   first process to match the value it read proceeds and the rest return `cooldown` before any Stripe
   call. Without it, losers got 409s that counted as failures and switched auto top-up off while the
