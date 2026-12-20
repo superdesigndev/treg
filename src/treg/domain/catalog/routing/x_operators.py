@@ -124,7 +124,10 @@ def _post_time(row: dict) -> datetime | None:
                     return None
             return d.replace(tzinfo=UTC) if d.tzinfo is None else d.astimezone(UTC)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
-            return datetime.fromtimestamp(v / 1000 if v > 1e11 else v, UTC)
+            try:
+                return datetime.fromtimestamp(v / 1000 if v > 1e11 else v, UTC)
+            except (OverflowError, OSError, ValueError):
+                return None
     return None
 
 

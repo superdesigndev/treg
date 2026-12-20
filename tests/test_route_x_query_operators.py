@@ -55,6 +55,12 @@ def test_check_reads_tikhub_row_shape_and_leaves_article_links_unchecked():
     assert by['"machine learning"'] == {"operator": '"machine learning"', "failing": 1, "unchecked": 1}
 
 
+def test_a_date_no_calendar_holds_is_unchecked_not_an_error():
+    posts = [{"text": "a", "created_at": 1.7e18}, {"text": "b", "created_at": 10 ** 30}]
+    note = x_operators.check("since:2026-12-01", posts)
+    assert note["operators"] == [{"operator": "since:2026-12-01", "failing": 0, "unchecked": 2}]
+
+
 def test_boolean_queries_do_not_judge_quoted_phrases():
     note = x_operators.check('("a b" OR "c d") until:2026-12-03', [_post(1, "zz", "2026-12-01")])
     assert note["operators"] == []
