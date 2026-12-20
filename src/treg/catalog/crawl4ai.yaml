@@ -3031,6 +3031,7 @@ endpoints:
     summary: Search LinkedIn's public Ad Library by keyword, advertiser or company and get each ad's link, advertiser,
       format, text, headline and image.
     note: An ad's `text` is the one-line preview of LinkedIn's list, cut with … when the ad's text is longer.
+    people_data: true
     body_allowlist: true
     input:
       bodyType: json

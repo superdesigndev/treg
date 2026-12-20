@@ -153,6 +153,8 @@ CAPABILITY = {
 # treg's account price per call, in credits, for recipes priced on their own (the rest: DEFAULT_PRICE).
 PRICE = {
     "google-news": 0.14,
+    "linkedin-ads-search": 0.15,
+    "linkedin-company-posts": 0.15,
     "x-profile": 0.2,
     "coingecko-markets": 0.25,
     "google-maps-places": 0.28,
@@ -530,6 +532,7 @@ TEXT: dict[str, dict] = {
                    "advertiser, format, text, headline and image.",
         "note": "An ad's `text` is the one-line preview of LinkedIn's list, cut with … when the ad's text is "
                 "longer.",
+        "people_data": True,    # an ad a member posted names that member, with headline and photo
         "input": {"keyword": "words in the ad's text; send at least one of keyword, advertiser or company_id, and "
                              "an ad must match all that are sent",
                   "advertiser": "words in the advertiser's name: other pages named after it come back too",

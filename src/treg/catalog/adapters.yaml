@@ -4851,6 +4851,7 @@ adapters:
     in: {linkedin_url: body.company}
     in_expr: {body.limit: limit}
     test_identity: {linkedin_url: "https://www.linkedin.com/company/microsoft"}
+    max: {limit: 70}
     out: {posts: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
   crawl4ai.linkedin.search.ads:
