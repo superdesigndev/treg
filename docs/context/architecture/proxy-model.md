@@ -381,7 +381,8 @@ classification header. Both direct exits replace or remove upstream copies of th
 `routers.call._relay_answer` removes upstream `X-Treg-Routed-Tool`. With routed discovery enabled,
 `application.call.run.routed_alternative` names it for a direct catalog child on success, a miss,
 429, or 5xx, and `run_call` on typed provider and upstream pool availability failures in
-`_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
+`_ROUTED_FALLBACK_FAILURE_KINDS`. A route whose children are all paused is never named
+(`store.routed_live`). Caller, team and billing refusals follow their own remedies.
 The header suggests a separate call with that route's inputs.
 
 `answer_headers` also removes every upstream copy of `X-Treg-Sponsored-Outcome`. Only the
@@ -479,8 +480,9 @@ Named-miss diagnostics, all on the error path:
 - A dotted name sharing its first segment with a caller-usable own tool gets `hint` and
   `did_you_mean` pointing at `/call/<tool>/<path>`; for a real catalog id this is attached only if
   the credential ladder also dead-ends. Provider-local catalog near-id matching takes precedence.
-- A credential-ladder 404, or a 410 tombstone without `superseded_by`, includes
-  `_capability_alternatives(ep)`: same-capability endpoints, cheapest first, marked callable on
+- A 410 tombstone without `superseded_by` names the routed job of its capability
+  (`resolve.routed_replacement`) when that job has a child left to ask. It also, like a
+  credential-ladder 404, includes `_capability_alternatives(ep)`: same-capability endpoints, cheapest first, marked callable on
   treg's key or own-credential-only. Synchronous, no DB reads; it suggests, never substitutes.
 
 Internal calls such as catalog task polls and own-key fallback can set `CallInput.catalog_only`

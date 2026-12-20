@@ -398,9 +398,8 @@ def routed_alternative(context: CallContext, status: int, *, result_state: str |
     if not (availability_failure or 200 <= status < 300 or status == 429 or status >= 500
             or result_state == "empty"):
         return None
-    by_id = catalog_store.load().by_id
-    capability = (by_id.get(endpoint_id) or {}).get("capability")
-    route = by_id.get(f"treg.{capability}") if capability else None
+    catalog = catalog_store.load()
+    route = catalog_store.routed_parent(catalog, (catalog.by_id.get(endpoint_id) or {}).get("capability"))
     if route is None or endpoint_id not in (route.get("routed_children") or ()):
         return None
     return route["id"]

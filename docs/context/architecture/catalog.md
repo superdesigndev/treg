@@ -858,6 +858,13 @@ their rows out of `_match` (search, candidates, near misses, rank band), `added_
 `_capability_alternatives` and routed plans. `by_id` keeps them, so a direct lookup or call answers
 `503 provider_paused` (`interface/api.md`). Lifting the pause restores them unchanged.
 
+A routed row stays in the catalog while its children are paused. `store.routed_live` says whether
+one of them can still be asked: `routed_parent` answers None for a row with none, and `_match`
+leaves that row out, so search, the search template and the refusals below stop offering it. A
+paused catalog call names what to use instead, from the loaded catalog alone: `replacement`, the
+routed job of the same capability (`resolve.routed_replacement`), and `alternatives`, the lines of
+`_capability_alternatives`.
+
 `near_ids` stays within the requested provider. It ignores separators in an unknown provider
 name only when the spelling identifies exactly one provider. On routed ids, `treg.x.` names the
 X platform, so `x` stays in the match. Routed suggestions require discovery to be enabled and

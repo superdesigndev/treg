@@ -1200,7 +1200,16 @@ def routed_discovery_on() -> bool:
 def routed_parent(cat: Catalog, capability: str | None) -> dict | None:
     """The routed row (`treg.<capability>`) a job leads with, or None where the job has none."""
     parent = cat.by_id.get(f"treg.{capability}") if capability else None
-    return parent if parent is not None and parent.get("kind") == "routed" else None
+    return parent if parent is not None and parent.get("kind") == "routed" and routed_live(parent, cat) else None
+
+
+def routed_live(ep: dict, cat: Catalog) -> bool:
+    """Whether a routed row has a child this deployment can still offer: one that is neither
+    marked nor paused. A row with none would answer every call with no provider to ask."""
+    if not paused_providers():
+        return True
+    return any((child := cat.by_id.get(cid)) is not None and not child.get("status") and not paused(child)
+               for cid in ep.get("routed_children") or ())
 
 
 def group_routed(rows: list[dict], key=lambda r: r, max_children: int | None = None) -> list[dict]:
@@ -1544,7 +1553,8 @@ def _match(query: str, cat: Catalog, stems: bool = False):
     boost = [2 if tok in cat.platforms else 1 for tok in tokens]
     rows = _search_fields(cat)
     if hidden := paused_providers():
-        rows = [row for row in rows if row[0]["provider"] not in hidden]
+        rows = [row for row in rows if row[0]["provider"] not in hidden
+                and (row[0].get("kind") != "routed" or routed_live(row[0], cat))]
     total = len(rows)
     best: list[list[int]] = []
     df = [0] * len(tokens)

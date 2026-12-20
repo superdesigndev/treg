@@ -197,3 +197,64 @@ def test_malformed_messages_fail_at_boot(raw):
     with pytest.raises(ValidationError):
         Settings(paused_provider_messages=raw)
 
+
+
+PAUSED_ROW = "fetchinio.linkedin.post.reactions"
+ROUTE = "treg.linkedin.post.reactions"
+
+
+def _pause(monkeypatch, *providers: str) -> None:
+    monkeypatch.setenv("TREG_PAUSED_PROVIDERS", ",".join(providers))
+    get_settings.cache_clear()
+
+
+def _other_children() -> list[str]:
+    cat = catalog_store.load()
+    return sorted({cat.by_id[i]["provider"] for i in cat.by_id[ROUTE]["routed_children"]} - {"fetchinio"})
+
+
+async def test_a_paused_refusal_names_the_routed_job_that_still_answers(clients: AsyncClient, monkeypatch):
+    assert _other_children(), "the fixture needs a routed job with a second provider"
+    _pause(monkeypatch, "fetchinio")
+    try:
+        r = await clients.get(f"/call/{PAUSED_ROW}")
+        assert r.status_code == 503 and "X-Treg-Cost-Micro" not in r.headers, r.text
+        detail = r.json()["detail"]
+        assert detail["error"] == "provider_paused" and detail["replacement"] == ROUTE
+        assert ROUTE in detail["message"]
+        assert r.headers["X-Treg-Routed-Tool"] == ROUTE
+        assert await _rows(Hold) == []
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_a_routed_job_with_every_child_paused_is_not_offered(clients: AsyncClient, monkeypatch):
+    cat = catalog_store.load()
+    query = "linkedin post reactions"
+    assert ROUTE in {ep["id"] for ep, _ in catalog_store.search(query, cat, 100)[0]}
+    _pause(monkeypatch, "fetchinio", *_other_children())
+    try:
+        assert catalog_store.routed_parent(cat, "linkedin.post.reactions") is None
+        assert ROUTE not in {ep["id"] for ep, _ in catalog_store.search(query, cat, 100)[0]}
+        r = await clients.get("/catalog/search", params={"q": query, "limit": 100})
+        assert r.status_code == 200 and ROUTE not in r.text
+        r = await clients.get(f"/call/{PAUSED_ROW}")
+        assert r.status_code == 503 and "replacement" not in r.json()["detail"]
+        assert "X-Treg-Routed-Tool" not in r.headers
+    finally:
+        get_settings.cache_clear()
+
+
+def test_a_retired_refusal_names_the_routed_job():
+    from treg.application.call.resolve import _enforce_catalog_status
+    from treg.application.call.types import ResolutionFailed
+
+    row = {"id": "example.linkedin.post.reactions", "provider": "example", "status": "retired",
+           "capability": "linkedin.post.reactions"}
+    with pytest.raises(ResolutionFailed) as refused:
+        _enforce_catalog_status(row)
+    assert refused.value.status_code == 410
+    assert f"Use {ROUTE} instead" in refused.value.detail
+    with pytest.raises(ResolutionFailed) as refused:
+        _enforce_catalog_status({**row, "superseded_by": "example.v2"})
+    assert "Use example.v2 instead." in refused.value.detail and ROUTE not in refused.value.detail
