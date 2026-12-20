@@ -1978,7 +1978,9 @@ upstream retry or extra ledger operation is introduced.
   listed) stays charged, since there is no refund entry, and the 451 says so. A hub script whose output names a listed person releases its price hold;
   its steps stay charged.
 - **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
-  rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
+  rule first, then the routing adapter, else the estimate; an adapter miss settles at zero unless
+  the adapter's `billed_miss` holds on the answer (a miss the provider charged for settles as a
+  success does, on a direct call and as a routed child); a value in `expect.misses` settles at zero
   but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`
   rules onto endpoints. An undecidable rule does not imply a free call.
 

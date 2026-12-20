@@ -3086,7 +3086,7 @@ def test_only_the_two_rows_that_name_error_page_read_an_error_document():
     for text in (_CDN_403, _BROWSER_403):
         for shape in (text, {"markdown": text}, {"text": text, "title": "Error"}, [{"content": text}]):
             assert P.wall_page(shape) is False
-    others = {"firecrawl.web.scrape": {"success": True, "data": {"markdown": _CDN_403, "metadata": {"statusCode": 403}}},
+    others = {"firecrawl.web.scrape": {"success": True, "data": {"markdown": _CDN_403, "metadata": {"statusCode": 200}}},
               "crawl4ai.web.scrape": {"data": {"markdown": _CDN_403, "text_len": len(_CDN_403)}},
               "linkup.web.fetch": {"markdown": _BROWSER_403},
               "keenable.web.fetch": {"content": _BROWSER_403},
@@ -4639,6 +4639,139 @@ async def test_a_wall_page_walks_at_most_two_more_providers_then_returns_the_wal
     assert r.status_code == 200, r.text
     assert [s[0] for s in seen] == ["crawl4ai", "firecrawl", "linkup"]
     assert r.json()["_treg"]["outcome"] == "hit" and r.json()["_treg"]["served_by"] == "linkup.web.fetch"
+    get_settings.cache_clear()
+
+
+_ERROR_DOCUMENT = {"success": True, "data": {
+    "markdown": "# Page not found\n\nThe page you asked for is not on this site. " + "Browse the catalog instead. " * 20,
+    "metadata": {"sourceURL": "https://shop.example/p/9", "statusCode": 404}}}
+
+
+def test_a_billed_miss_is_a_miss_that_settles_at_the_row_price():
+    """`billed_miss` on an adapter names a miss the provider charged for: routing reads a miss,
+    settlement the row's price. A page, an empty answer and a wall settle as they did."""
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+
+    cat = catalog_store.load()
+    ep, adapter = cat.by_id["firecrawl.web.scrape"], cat.adapters["firecrawl.web.scrape"]
+    page = {"success": True, "data": {"markdown": _ARTICLE, "metadata": {"statusCode": 200}}}
+    empty = {"success": True, "data": {"markdown": "", "metadata": {"statusCode": 200}}}
+    wall = {"success": True, "data": {"markdown": _WALL, "metadata": {"statusCode": 200}}}
+    assert adapter.is_miss(_ERROR_DOCUMENT) and adapter.is_billed_miss(_ERROR_DOCUMENT)
+    assert not adapter.is_miss(page)
+    assert adapter.is_miss(empty) and not adapter.is_billed_miss(empty)
+    assert adapter.is_miss(wall) and not adapter.is_billed_miss(wall)
+
+    for routed_child in (False, True):
+        mk = platform_call(ep, QueryValues(()), json.dumps({"url": "https://shop.example/p/9", "parsers": []}).encode(),
+                           set(), routed_child=routed_child)
+
+        def settled(doc, mk=mk):
+            return call_settle.decide_settle(mk, 200, json.dumps(doc).encode())
+
+        assert mk.estimate_micro > 0
+        assert settled(_ERROR_DOCUMENT).billable and settled(_ERROR_DOCUMENT).actual_micro == mk.estimate_micro
+        assert settled(page).billable and settled(page).actual_micro == mk.estimate_micro
+        for free in (empty, wall, {"success": False, "error": "no document"}):
+            assert not settled(free).charged_micro
+
+
+def test_ranking_prices_a_billed_miss_as_it_priced_the_row_before():
+    """Only some misses of the row are billed, so ranking keeps its miss free; the routed row
+    still lists the child among those that charge for a miss."""
+    cat = catalog_store.load()
+    ep, adapter = cat.by_id["firecrawl.web.scrape"], cat.adapters["firecrawl.web.scrape"]
+    view = cat.cost_view(ep["cost"], "firecrawl")
+    assert plan_mod.miss_charge_micro(view, {}, adapter, cost_at(view, {}, adapter)) == 0
+    assert "firecrawl.web.scrape" in cat.by_id["treg.web.extract"]["miss_billed_by"]
+
+
+def _extract_on(monkeypatch, *names):
+    for name in names:
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name.upper()}", f"PLATFORM-{name.upper()}")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(names))
+    get_settings.cache_clear()
+
+
+async def test_a_billed_miss_bounds_the_walk_like_a_wall(clients, monkeypatch):
+    """A target that answers every crawler with an error document would be billed once per
+    provider: after a billed miss the walk asks at most MAX_WEAK_FALLBACKS more."""
+    names = ("firecrawl", "keenable", "serper", "linkup", "crawl4ai")
+    _extract_on(monkeypatch, *names)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "firecrawl": [(200, _ERROR_DOCUMENT)], "keenable": [(200, {"content": ""})],
+        "serper": [(200, {"text": "", "markdown": ""})], "linkup": [(200, {"markdown": ""})],
+        "crawl4ai": [(200, {"data": {"ok": True, "markdown": ""}})]}, seen))
+    r = await clients.post("/call/treg.web.extract", json={"url": "https://shop.example/p/9"},
+                           headers={"X-Treg-Route-Prefer": ",".join(names)})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert [s[0] for s in seen] == list(names[:1 + call_route.MAX_WEAK_FALLBACKS])
+    assert sum(t["charged_micro"] > 0 for t in meta["tried"]) <= 1 + call_route.MAX_WEAK_FALLBACKS
+    assert meta["outcome"] == "miss" and meta["served_by"] == "firecrawl.web.scrape"
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("later", [(200, {"markdown": ""}), (500, {"error": "down"})])
+async def test_a_billed_miss_is_the_answer_when_nothing_better_turns_up(clients, monkeypatch, later):
+    """The caller paid for the error document: when every later provider misses or fails, the
+    call answers with that body as a miss, charged once, never a `route_failed` without one."""
+    _extract_on(monkeypatch, "firecrawl", "linkup")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "firecrawl": [(200, _ERROR_DOCUMENT)], "linkup": [later]}, []))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.web.extract", json={"url": "https://shop.example/p/9"},
+                           headers={"X-Treg-Route-Prefer": "firecrawl,linkup"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    meta = body["_treg"]
+    assert meta["outcome"] == "miss" and meta["served_by"] == "firecrawl.web.scrape"
+    assert body["raw"] == _ERROR_DOCUMENT and r.headers["X-Treg-Route-Outcome"] == "miss"
+    cat = catalog_store.load()
+    row_price = ledger.with_margin(cost_at(cat.cost_view(cat.by_id["firecrawl.web.scrape"]["cost"], "firecrawl"), {}))
+    assert [t["charged_micro"] for t in meta["tried"]] == [row_price, 0]
+    assert meta["charged_micro"] == row_price == before - await _balance(clients)
+    call_id = r.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+        entries = (await db.execute(select(LedgerEntry))).scalars().all()
+    assert [e.call_id for e in entries if e.kind == "settle" and e.amount_micro] == [call_id + ":r0"]
+    get_settings.cache_clear()
+
+
+async def test_an_error_document_moves_the_extract_route_on_and_is_charged_once(clients, monkeypatch):
+    """A provider that returns the target's 404 document with HTTP 200 charges for it: the walk
+    asks the next provider, the caller pays for both, and each hold closes once."""
+    for name in ("FIRECRAWL", "LINKUP"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name}", f"PLATFORM-{name}")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "firecrawl,linkup")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "firecrawl": [(200, _ERROR_DOCUMENT)], "linkup": [(200, {"markdown": _ARTICLE})]}, seen))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.web.extract", json={"url": "https://shop.example/p/9"},
+                           headers={"X-Treg-Route-Prefer": "firecrawl,linkup"})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert [s[0] for s in seen] == ["firecrawl", "linkup"]
+    assert [t["outcome"] for t in meta["tried"]] == ["miss", "hit"] and meta["served_by"] == "linkup.web.fetch"
+    cat = catalog_store.load()
+    row_price = ledger.with_margin(cost_at(cat.cost_view(cat.by_id["firecrawl.web.scrape"]["cost"], "firecrawl"), {}))
+    assert meta["tried"][0]["charged_micro"] == row_price > 0 and meta["tried"][1]["charged_micro"] > 0
+    total = sum(t["charged_micro"] for t in meta["tried"])
+    assert meta["charged_micro"] == total == int(r.headers["X-Treg-Cost-Micro"])
+    assert before - await _balance(clients) == total
+    call_id = r.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+        entries = (await db.execute(select(LedgerEntry))).scalars().all()
+    closes = sorted((e.call_id, e.kind) for e in entries if e.kind in ("settle", "release"))
+    assert closes == [(call_id + ":r0", "settle"), (call_id + ":r1", "settle")]
+    assert sorted(e.call_id for e in entries if e.kind == "reserve") == [call_id + ":r0", call_id + ":r1"]
     get_settings.cache_clear()
 
 

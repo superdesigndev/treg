@@ -241,6 +241,7 @@ class Adapter:
     in_map: dict[str, str]                     # contract field → `queryParams.x` | `body.x` | `pathParams.x`
     out_map: dict[str, str]                    # core field → expression over the provider body
     miss: str
+    billed_miss: str = ""                     # a miss the provider charges for: routing moves on, the caller pays the row's price
     const: dict[str, Any] = field(default_factory=dict)   # fixed provider params (`body.type: work`)
     in_expr: dict[str, str] = field(default_factory=dict) # provider param ← expression over the request (filters)
     # identity field ← expression over the provider request ({queryParams, body, pathParams}): how
@@ -379,9 +380,15 @@ class Adapter:
             out.append(row if any(row.get(k) for k in self._row_needs) else item)
         return out
 
+    def is_billed_miss(self, provider_body: Any) -> bool:
+        """`billed_miss` holds: an answer the caller cannot use that the provider charged for."""
+        return bool(self.billed_miss) and bool(P.evaluate(self.billed_miss, provider_body))
+
     def is_miss(self, provider_body: Any, endpoint: dict | None = None) -> bool:
-        """The adapter's `miss` expression, or, for a v2 row (whose adapter only maps fields), the
-        row's own 2xx miss rule."""
+        """The adapter's `miss` or `billed_miss` expression, or, for a v2 row (whose adapter only
+        maps fields), the row's own 2xx miss rule."""
+        if self.is_billed_miss(provider_body):
+            return True
         if self.miss:
             return bool(P.evaluate(self.miss, provider_body))
         if endpoint is None:
@@ -450,8 +457,8 @@ def retired_contract_keys(doc: dict) -> list[str]:
 
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
-    "additional_capabilities", "route", "const", "out", "miss", "verdict", "verdicts", "row", "paging",
-    "position", "soft", "work_email", "single"})
+    "additional_capabilities", "route", "const", "out", "miss", "billed_miss", "verdict", "verdicts", "row",
+    "paging", "position", "soft", "work_email", "single"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -822,7 +829,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
         _known_keys(f"adapter {eid}", a, ADAPTER_KEYS)
         _expressions(f"adapter {eid}", *(a.get("in_expr") or {}).values(), *(a.get("in_read") or {}).values(),
                      *(a.get("out") or {}).values(), *_position(eid, a.get("position")).values(),
-                     *(a.get("row") or {}).values(), *(a[k] for k in ("miss", "verdict") if a.get(k)))
+                     *(a.get("row") or {}).values(), *(a[k] for k in ("miss", "billed_miss", "verdict") if a.get(k)))
         out[eid] = Adapter(
             endpoint_id=eid, accepts=_variants(a.get("accepts")), in_map=dict(a.get("in") or {}),
             in_expr=dict(a.get("in_expr") or {}), in_read=dict(a.get("in_read") or {}),
@@ -838,6 +845,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             paging=_paging(eid, a.get("paging"), a.get("out") or {}),
             position=_position(eid, a.get("position")),
             const=dict(a.get("const") or {}), out_map=dict(a.get("out") or {}), miss=str(a.get("miss") or ""),
+            billed_miss=str(a.get("billed_miss") or ""),
             row_map={str(k): str(v) for k, v in (a.get("row") or {}).items()},
             verdict=str(a.get("verdict") or ""),
             verdicts={_verdict_key(k) or str(k): str(v) for k, v in (a.get("verdicts") or {}).items()})

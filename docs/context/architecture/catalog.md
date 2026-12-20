@@ -1217,6 +1217,18 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   A wall counts against reliability and stays out of the archive only when each adapter's own `miss` calls `wall_page` or
   `pages_miss`; on a `per_success` adapter that miss also stops billing, so add it there only where
   the provider does not bill a wall, or treg pays for walls it never charges.
+- **A miss the provider charges for** (`billed_miss`, beside an adapter's `miss`). An expression
+  that names an answer the caller cannot use and the provider billed, such as the target's own
+  error document returned with HTTP 200 and its status in the body. `Adapter.is_miss` holds on it,
+  so the walk asks the next provider and stats and the archive read a miss; `Adapter.is_billed_miss`
+  keeps settlement's per-success miss rule from freeing it, so the caller pays the row's price
+  ([money](money.md)). It is not a `not_found`: a site that blocks crawlers answers them 404, and
+  another provider may still read the page. The validator accepts it only on a row in today's
+  spelling whose `per_success` cost declares `bills_miss: true`, which lists the child in the
+  routed row's `miss_billed_by`. Ranking prices the row's miss as before: only some of its misses
+  are billed. In the walk a billed miss is kept like an answer the row filters emptied and bounded
+  like a wall: at most `MAX_WEAK_FALLBACKS` more providers are asked, and when none answers the
+  call returns that body as a miss the caller paid for, never a `route_failed` without one.
 - **Strict place filters** remove a row only when it names another state or country, never another
   city: plain text cannot tell a city from a borough, a metro area or its name in another language.
   An ambiguous code is read both ways and removes a row only when both readings do.
