@@ -886,8 +886,8 @@ async def auth_me(
            "uploads": images.enabled()}
     if (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
-    if identity.signup_credit:
-        out["signup_credit"] = identity.signup_credit
+    if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):
+        out["signup_credit"] = signup_credit
     if identity.org_id is not None:
         out |= {"org_id": identity.org_id, "org": identity.org, "role": identity.role}
     return out

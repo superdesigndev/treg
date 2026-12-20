@@ -1295,15 +1295,20 @@ or failing, it grants.
 **What the user is told.** `promotions.signup_credit_state` reads, and decides nothing: `granted`
 (the claim row of the user's inbox is theirs), `withheld` (the claim is gone without such a row, or
 the user still holds it while already owning a team, the point where it would have paid: a
-deferral or a failed grant) or `pending` (the first proof or the first team can still pay it);
-nothing for a demo user or where `promo_grant_micro` is zero. `GET /auth/me`, the team-creation
-answer and `billing.balance_of` carry it as `signup_credit`. On `withheld` the balance answer
-reports `promo_grant_micro` as 0 and, while the team has no credit block, adds
+deferral or a failed grant) or `pending` (the first proof or the first team can still pay it).
+It answers nothing for a demo user, where `promo_grant_micro` is zero, and for an account with no
+claim row that was created before the claim table's first row (`_first_claim_at`, read once per
+process): revision `0071` seeded only users verified at that time, so the table cannot say what an
+older account was given. It is read where it is shown and nowhere else: the `GET /auth/me` route
+(`auth.signup_credit_of`, outside `current_identity`, which every MCP call resolves), the
+team-creation answer and `billing.balance_of`, each as `signup_credit`. The balance answer acts on
+`withheld` only for an owner of the team, where the credit would have paid: it reports
+`promo_grant_micro` as 0 and, while the team's spendable balance is zero, adds
 `signup_credit_note` (`SIGNUP_CREDIT_WITHHELD_NOTE`: no credit was added, top up or write in),
 which the `treg balance` view prints and the MCP `balance` tool returns as `hint`. The note never
-says why: the reason is the abuse policy's. The dashboard reads the state from `/auth/me` and
-the creation answer and swaps its free-credit line for that note (Getting started, Tools, the
-first-run welcome).
+says why: the reason is the abuse policy's. The dashboard swaps its free-credit line for that note
+on Getting started and Tools while `signupCreditHeld` holds (the state is `withheld` and the
+balance it loaded for the active team is zero), and on the first-run welcome of a new team.
 
 Eligibility lives on the user, so team deletion, leaving and ownership changes cannot restore it;
 revision `0033` defaults historical users to ineligible and new users start eligible. The inbox is

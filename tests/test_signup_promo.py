@@ -260,6 +260,7 @@ async def test_a_withheld_credit_is_said_plainly(clients, monkeypatch, held_by):
     from treg import policy
     from treg.domain.identity.promotions import SIGNUP_CREDIT_WITHHELD_NOTE
     email = f'told-{held_by}@example.org'
+    await _team(clients, await verified_identity(clients, f'earlier-{held_by}@example.org'), f'earlier-{held_by}')
     if held_by == 'policy':
         async def defer(ctx):
             return policy.CreditDecision.DEFER
@@ -286,3 +287,54 @@ async def test_a_withheld_credit_is_said_plainly(clients, monkeypatch, held_by):
         await db.commit()
     state, balance = await _told(clients, token, team)
     assert state == 'withheld' and 'signup_credit_note' not in balance
+
+
+async def test_a_withheld_credit_says_nothing_on_another_owner_s_team(clients):
+    """The note and the zeroed amount are for the team the credit would have paid into."""
+    from treg.application import billing
+    from treg.domain.identity.access import Caller
+    from treg.models import Membership
+    await _team(clients, await verified_identity(clients, 'earlier-member@example.org'), 'earlier-member')
+    async with session_maker() as db:
+        db.add(User(email='held-member@example.org', signup_promo_available=False))
+        await db.commit()
+    token = await verified_identity(clients, 'held-member@example.org')
+    own = await _team(clients, token, 'held-own')
+    async with session_maker() as db:
+        user = (await db.execute(select(User).where(User.email == 'held-member@example.org'))).scalar_one()
+        membership = (await db.execute(select(Membership).where(Membership.user_id == user.id))).scalar_one()
+        org = await db.get(Org, own['org_id'])
+        membership.role = 'member'
+        answer = await billing.balance_of(db, Caller(membership=membership, user=user, org=org, api_key=None))
+        await db.rollback()
+    assert answer['signup_credit'] == 'withheld' and answer['balance_micro'] == 0
+    assert answer['promo_grant_micro'] == get_settings().promo_grant_micro
+    assert 'signup_credit_note' not in answer
+
+
+async def test_an_account_older_than_the_claim_table_is_told_nothing(clients):
+    """Such an account has no claim row whether or not it was given credit, so nothing is said."""
+    from datetime import datetime
+    await _team(clients, await verified_identity(clients, 'earlier-legacy@example.org'), 'earlier-legacy')
+    async with session_maker() as db:
+        db.add(User(email='old-account@example.org', signup_promo_available=False, created_at=datetime(2020, 1, 1)))
+        await db.commit()
+    token = await verified_identity(clients, 'old-account@example.org')
+    team = await _team(clients, token, 'old-account')
+    assert 'signup_credit' not in team
+    state, balance = await _told(clients, token, team)
+    assert state is None and balance['signup_credit'] is None
+    assert balance['promo_grant_micro'] == get_settings().promo_grant_micro
+    assert 'signup_credit_note' not in balance
+
+
+async def test_resolving_an_identity_reads_no_signup_credit(clients, monkeypatch):
+    """`current_identity` is on every MCP call's path; only `GET /auth/me` adds the state."""
+    from treg.application import auth
+    token = await verified_identity(clients, 'mcp-path@example.org')
+
+    async def unexpected(*args, **kwargs):
+        raise AssertionError('signup credit read on the identity path')
+    monkeypatch.setattr(auth, 'signup_credit_state', unexpected)
+    identity = await auth.current_identity(token, '')
+    assert identity.email == 'mcp-path@example.org'

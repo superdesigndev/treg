@@ -80,3 +80,13 @@ test('a cancelled payment says nothing was charged and reads nothing', async () 
   expect(ctx.billingNote).toBe('Payment cancelled. Nothing was charged.')
   expect(reads()).toBe(0)
 })
+
+test('the withheld-credit line shows only while the active team has nothing to spend', async () => {
+  const { default: computed } = await import('../src/state/billingComputed.js')
+  const held = (state: any) => computed.signupCreditHeld.call({ signupCredit: 'withheld', activeOrgId: 1, ...state })
+  expect(held({ billing: { org_id: 1, balance_micro: 0 } })).toBe(true)
+  expect(held({ billing: { org_id: 1, balance_micro: 5_000_000 } })).toBe(false)
+  expect(held({ billing: { org_id: 2, balance_micro: 0 } })).toBe(false)
+  expect(held({ billing: null })).toBe(false)
+  expect(held({ signupCredit: 'granted', billing: { org_id: 1, balance_micro: 0 } })).toBe(false)
+})
