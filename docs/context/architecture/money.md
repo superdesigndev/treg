@@ -1292,6 +1292,19 @@ Before claiming, the `signup_credit` decision point ([policy extensions](policy-
 `defer`, which writes nothing and leaves the user eligible. Without an extension, or when one is slow
 or failing, it grants.
 
+**What the user is told.** `promotions.signup_credit_state` reads, and decides nothing: `granted`
+(the claim row of the user's inbox is theirs), `withheld` (the claim is gone without such a row, or
+the user still holds it while already owning a team, the point where it would have paid: a
+deferral or a failed grant) or `pending` (the first proof or the first team can still pay it);
+nothing for a demo user or where `promo_grant_micro` is zero. `GET /auth/me`, the team-creation
+answer and `billing.balance_of` carry it as `signup_credit`. On `withheld` the balance answer
+reports `promo_grant_micro` as 0 and, while the team has no credit block, adds
+`signup_credit_note` (`SIGNUP_CREDIT_WITHHELD_NOTE`: no credit was added, top up or write in),
+which the `treg balance` view prints and the MCP `balance` tool returns as `hint`. The note never
+says why: the reason is the abuse policy's. The dashboard reads the state from `/auth/me` and
+the creation answer and swaps its free-credit line for that note (Getting started, Tools, the
+first-run welcome).
+
 Eligibility lives on the user, so team deletion, leaving and ownership changes cannot restore it;
 revision `0033` defaults historical users to ineligible and new users start eligible. The inbox is
 `promotions.promo_inbox(email)`: lowercased, trailing domain dots and `+tag` dropped for every

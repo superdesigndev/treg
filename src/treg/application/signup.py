@@ -21,7 +21,12 @@ from ..domain.governance.teams import make_org_membership, slugify, reserved_rea
 from ..domain.identity.access import email_domain, is_blocked_email
 from ..domain.identity.emails import is_machine_email, norm_email
 from ..domain.identity.promotions import (
-    claim_signup_promo, open_campaign, promo_inbox, signup_promo_email, take_campaign_spot,
+    claim_signup_promo,
+    open_campaign,
+    promo_inbox,
+    signup_credit_state,
+    signup_promo_email,
+    take_campaign_spot,
 )
 from ..infra import dub
 from ..infra.db import session_maker
@@ -475,6 +480,8 @@ async def create_org(
         }
         if campaign_micro := await _grant_signup_promo(db, org, user_id=user.id, promo_code=promo_cookie):
             response["campaign_credit_micro"] = campaign_micro
+        if signup_credit := await signup_credit_state(db, user.id):
+            response["signup_credit"] = signup_credit
         if not affiliate:
             await _redeem_referral(db, referral_cookie, user, org)
         return response

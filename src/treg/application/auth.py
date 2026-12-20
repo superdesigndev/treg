@@ -39,6 +39,7 @@ from ..domain.identity.access import (
     user_from_session,
 )
 from ..domain.identity.emails import is_machine_email, is_plain_address, norm_email
+from ..domain.identity.promotions import signup_credit_state
 from ..domain.identity.mcp_oauth import (
     ensure_grant,
     family_org,
@@ -207,6 +208,7 @@ class CurrentIdentity:
     org: str | None = None
     role: str | None = None
     avatar_key: str | None = None
+    signup_credit: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1016,6 +1018,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
             org_id=org_id,
             org=org_slug,
             role=role,
+            signup_credit=await signup_credit_state(db, user.id),
         )
 
 

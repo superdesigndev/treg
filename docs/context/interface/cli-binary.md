@@ -164,6 +164,9 @@ again, on the channel its config names, and never falls back to the Python CLI.
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
   views gets its JSON printed and one stderr line saying so. The client prints only what the
   registry cannot know: the `treg:` line (version and path) and a `registry:` line off treg.to.
+  The `balance` view prints `signup_credit_note` when the registry sends it (an account left
+  without signup credit, on a team with no credit yet); the frozen Python CLI builds its own text
+  and shows that member only under `--json`.
 - **`call --await`** follows the registry's task (`/tasks/{call_id}`, [tasks](../architecture/tasks.md))
   and never reads `X-Treg-Async` itself; a registry without the task endpoint gets exit 1 naming it and the registry release that has it.
 - **Bodies and files.** JSON is `encoding/json/v2`, and `internal/ojson` the values whose member

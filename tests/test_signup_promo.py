@@ -234,3 +234,55 @@ async def test_failed_grant_leaves_the_inbox_unclaimed(clients, monkeypatch):
     assert len(entries) == 1
 
 
+
+
+async def _told(client, token, team):
+    me = await client.get('/auth/me', headers={'X-Treg-Token': token})
+    balance = await client.get(f"/orgs/{team['org_id']}/balance", headers={'X-Treg-Token': team['token']})
+    assert me.status_code == 200 and balance.status_code == 200, (me.text, balance.text)
+    return me.json().get('signup_credit'), balance.json()
+
+
+async def test_a_granted_credit_is_reported_as_before(clients):
+    token = await verified_identity(clients, 'told-granted@example.org')
+    me = await clients.get('/auth/me', headers={'X-Treg-Token': token})
+    assert me.json()['signup_credit'] == 'pending'
+    team = await _team(clients, token, 'told-granted')
+    assert team['signup_credit'] == 'granted'
+    state, balance = await _told(clients, token, team)
+    assert state == balance['signup_credit'] == 'granted'
+    assert balance['promo_grant_micro'] == balance['balance_micro'] == get_settings().promo_grant_micro
+    assert 'signup_credit_note' not in balance
+
+
+@pytest.mark.parametrize('held_by', ['browser_check', 'policy'])
+async def test_a_withheld_credit_is_said_plainly(clients, monkeypatch, held_by):
+    from treg import policy
+    from treg.domain.identity.promotions import SIGNUP_CREDIT_WITHHELD_NOTE
+    email = f'told-{held_by}@example.org'
+    if held_by == 'policy':
+        async def defer(ctx):
+            return policy.CreditDecision.DEFER
+        registry = policy.PolicyRegistry()
+        registry.on_signup_credit(defer)
+        monkeypatch.setattr(policy, 'registry', registry)
+    else:
+        async with session_maker() as db:
+            db.add(User(email=email, signup_promo_available=False))
+            await db.commit()
+    token = await verified_identity(clients, email)
+    team = await _team(clients, token, f'told-{held_by}')
+    assert team['signup_credit'] == 'withheld'
+    state, balance = await _told(clients, token, team)
+    assert state == balance['signup_credit'] == 'withheld'
+    assert balance['balance_micro'] == balance['promo_grant_micro'] == 0
+    assert balance['signup_credit_note'] == SIGNUP_CREDIT_WITHHELD_NOTE
+    view = await clients.get(f"/orgs/{team['org_id']}/balance",
+                             headers={'X-Treg-Token': team['token'], 'X-Treg-View': '1'})
+    assert SIGNUP_CREDIT_WITHHELD_NOTE in view.text
+
+    async with session_maker() as db:
+        await money.grant(db, team['org_id'], amount_micro=2_000_000, kind='bonus', once=False)
+        await db.commit()
+    state, balance = await _told(clients, token, team)
+    assert state == 'withheld' and 'signup_credit_note' not in balance

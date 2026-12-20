@@ -29,6 +29,7 @@ async autoTeam(){ if(this.firstTeam.busy) return; this.firstTeam.busy=true; this
         try{ if(typeof window.tregSignupConversion==='function') window.tregSignupConversion(o.org_id||o.org); }catch(e){}
         this.firstTeam.name=o.name;
         this.welcome.campaignMicro=o.campaign_credit_micro||0;
+        if(o.signup_credit) this.signupCredit=o.signup_credit;
         this.welcome.step=1; this.welcome.on=true; }  // the team exists: pick your agent → setup line → a first prompt
       catch(e){ this.firstTeam.err='Could not create your team: '+(e.detail||e.status)+'.'; }
       finally{ this.firstTeam.busy=false; } },

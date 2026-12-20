@@ -78,7 +78,8 @@ Take the first case that holds. The MCP tools or the CLI is enough; having both 
 
 Everything runs in the **active team**: `treg org use <slug>` switches it, `treg invites` lists
 invitations and `treg accept <org-slug>` takes one. A new verified account gets $1.00 of credit once,
-on its first eligible team; aliases of one inbox share it.
+on its first eligible team; aliases of one inbox share it. An account can be left without it:
+`treg balance` then says so, and calls need a top-up first.
 
 **Over MCP** (`https://treg.to/mcp/`), tools replace the CLI:
 
