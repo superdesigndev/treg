@@ -258,7 +258,7 @@ async def test_a_local_pool_wait_is_not_the_provider_failing(clients, enrichment
 # ---- a provider's own failure under a 4xx ----------------------------------------------------
 
 X_SEARCH = "treg.x.search.posts"
-TIKHUB_X = "tikhub.x.twitter-web-fetch-search-timeline"
+TIKHUB_X = "tikhub.twitter-web-fetch-search-timeline"
 ANYAPI_X = "anyapi.x.search.posts"
 # TikHub's answer for its own short failure, as relayed; `params` echoes the caller's request.
 TIKHUB_RETRY = (400, {"detail": {"code": 400, "message": "Request failed. Please retry. Check the docs below "

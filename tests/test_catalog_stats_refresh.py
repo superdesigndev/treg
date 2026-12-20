@@ -550,7 +550,7 @@ def test_a_declared_failure_body_is_judged_failed_for_a_routed_child_only():
     child = {"routed_child": True}
     assert judged_outcome("tikhub.tiktok.user.profile", 400, retry, **child) == "failed"
     assert judged_outcome("tikhub.tiktok.user.profile", 400, b'{"detail":{"message":"bad uniqueId"}}', **child) is None
-    assert judged_outcome("tikhub.x.twitter-web-fetch-search-timeline", 400, retry, **child) == "failed"
+    assert judged_outcome("tikhub.twitter-web-fetch-search-timeline", 400, retry, **child) == "failed"
     assert judged_outcome("greenhouse.companies.jobs", 400, retry, **child) is None     # another provider's row
     # a direct call: the caller's own request can draw this answer, so it is stored as any 4xx is
     assert judged_outcome("tikhub.tiktok.user.profile", 400, retry) is None
