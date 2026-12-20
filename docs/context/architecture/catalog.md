@@ -1182,6 +1182,9 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   `web.search` keeps trying other engines. Both search routes judge `site:` against the destination
   in the result, skipping opaque redirects and keeping uncheckable rows under strict filters.
 - **Walls** (`wall_page`). Extract providers often return the same wall page and some bill it.
+  An error document relayed as the page (a CDN's refusal, a browser's own error page) is read the
+  same way; a provider that reports the target's status names that field instead (`http_error`,
+  or `not_found` for a 404 or 410).
   A wall counts against reliability and stays out of the archive only when each adapter's own `miss` calls `wall_page` or
   `pages_miss`; on a `per_success` adapter that miss also stops billing, so add it there only where
   the provider does not bill a wall, or treg pays for walls it never charges.

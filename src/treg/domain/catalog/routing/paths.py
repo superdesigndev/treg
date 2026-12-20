@@ -1485,6 +1485,8 @@ _WALL_GENERIC = tuple(_fold(p) for p in (
     "create an account to", "create a free account to", "you must be logged in", "please log in",
     "please sign in"))
 _WALL_SECONDARY = (_fold("forgot password"),)   # counted only beside a common phrase, never alone
+# Said by an error document standing in for the page: a CDN's refusal, a browser's own error page.
+_ERROR_PAGE = re.compile(r" (?:the request could not be satisfied|http error [45]\d\d) ")
 
 
 def _wall_page_one(page: Any, budget: list[int]) -> bool:
@@ -1516,7 +1518,7 @@ def _wall_page_one(page: Any, budget: list[int]) -> bool:
     if not raw or raw[:1] in ("{", "["):
         return False
     text = f" {_fold(raw)} "
-    if len(raw) <= _WALL_CHARS_MAX and any(f" {p} " in text for p in _WALL_PHRASES):
+    if len(raw) <= _WALL_CHARS_MAX and (any(f" {p} " in text for p in _WALL_PHRASES) or _ERROR_PAGE.search(text)):
         return True
     said = sum(f" {p} " in text for p in _WALL_GENERIC)
     if not said:
@@ -1529,7 +1531,8 @@ def _wall_page_one(page: Any, budget: list[int]) -> bool:
 def wall_page(page: Any) -> bool:
     """True when an extracted page (a page object, its text, or a non-empty list whose items are
     all walls) is not content: its text, links and markup left out, says it is a wall. An
-    interstitial's phrase (a captcha, a browser check) decides on a page of at most 1,000
+    interstitial's phrase (a captcha, a browser check) or an error document's (a CDN's "the request
+    could not be satisfied", a browser's "HTTP ERROR 403") decides on a page of at most 1,000
     characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
     JavaScript or cookies) only on a short page: two of them under twenty-five words, one alone
     under fifteen. A short answer is not a wall for
