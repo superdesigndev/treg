@@ -18,6 +18,7 @@ from sqlmodel import select
 
 from ... import crypto
 from . import session as identity_session
+from .emails import is_agent_email, is_machine_email
 from ...infra.db import background_session_maker
 from ...models import ApiKey, ApiKeyEvent, Membership, User
 from ...timeutil import utcnow_naive
@@ -43,16 +44,6 @@ _last_used_gate: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = No
 
 class RotationConflict(Exception):
     """Another request already claimed the key that this request tried to rotate."""
-
-
-def is_agent_email(email: str) -> bool:
-    return email.strip().lower().endswith("@agents.treg.local")
-
-
-def is_machine_email(email: str) -> bool:
-    normalized = email.strip().lower()
-    return is_agent_email(normalized) or normalized.endswith(
-        ("@public-demo.treg.local", "@payers.treg.local"))
 
 
 MANAGED_PREFIX = "treg_"

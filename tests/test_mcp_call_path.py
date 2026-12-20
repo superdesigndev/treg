@@ -67,11 +67,10 @@ def test_call_url_refuses_a_path_outside_its_route():
     from treg.mcp import _call_url
 
     for route, endpoint_id in (("/call", "../orgs/1/api-keys"), ("/call", "%2e%2e/orgs/1"),
-                               ("/catalog/call", "x/../../../orgs/1"), ("/call", "")):
+                               ("/call", "x/../../../orgs/1"), ("/call", "")):
         with pytest.raises(httpx.InvalidURL):
             _call_url(route, endpoint_id)
     assert _call_url("/call", "edge/echo") == "/call/edge/echo"
-    assert _call_url("/catalog/call", "dataforseo.x") == "/catalog/call/dataforseo.x"
 
 
 def test_leaves_route_allows_encoded_url_segments():
@@ -105,3 +104,19 @@ async def test_call_accepts_encoded_url_segment_then_404s_unknown_tool(clients, 
     assert path_err not in out.get("error", ""), out
     assert "status" in out, out
     assert path_err not in str(media), media
+
+
+@pytest.mark.parametrize("spelled", [":free", "%3Afree", "%3afree"])
+@pytest.mark.parametrize("tool, endpoint_id", [("call", "tikhub.tiktok.video.comments"),
+                                               ("call_media", "exa.web.search.deep")])
+async def test_a_call_variant_reaches_the_call_road_as_an_argument(clients, monkeypatch, tool, endpoint_id, spelled):
+    import httpx
+    from conftest import stub_mcp_calls
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
+    seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
+    async with paired_mcp_session() as session:
+        await _call_tool(session, tool, {"endpoint_id": endpoint_id + spelled, "body": {}},
+                         clients.headers["X-Treg-Token"], path="/mcp/")
+    [call] = seen
+    assert (call.request.url.path, call.variant) == (f"/call/{endpoint_id}", "free")

@@ -108,7 +108,7 @@ async def test_a_pool_timeout_in_a_limit_check_is_a_503_not_a_cap(
 async def test_a_free_holdless_call_is_admitted_when_its_limits_cannot_be_read(
         clients, icypeas_platform_on, monkeypatch, caplog):
     await _allow_holdless(clients, monkeypatch)
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
     monkeypatch.setattr(money_allowance, "committed_today", _boom)
     with caplog.at_level(logging.INFO, logger="treg.limit_check"):
         r = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY)

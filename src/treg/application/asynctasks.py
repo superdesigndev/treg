@@ -475,8 +475,9 @@ async def views_for(
             if row.provider not in masks:
                 masks[row.provider] = platform_answer_mask(row.provider)
             body = masks[row.provider].answer(body)
+            body = await _checked_terminal(row, body)
             try:
-                found = asynctasks.artifact(row.descriptor, json.loads(body))
+                found = asynctasks.artifact(row.descriptor, json.loads(body)) if body is not None else {}
             except ValueError:
                 found = {}
             view["result_url"] = found.get("result_url")
@@ -485,6 +486,21 @@ async def views_for(
                 view["fetch_command"] = asynctasks.fetch_command(fetch)
         views[row.call_id] = view
     return views
+
+
+async def _checked_terminal(row: AsyncTaskRecord, body: bytes) -> bytes | None:
+    """Enforce mode: an archived terminal answer as a reader may see it now, checked as the worker
+    checks it, its direct result links replaced; None when it is withheld or cannot be checked."""
+    watched = suppression_answer.task_row(row.descriptor, row.endpoint_id)
+    if watched is None:
+        return body
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    checked = await suppression_answer.check_stored(
+        watched["id"], None, 200, "application/json", text, job_endpoint_id=row.endpoint_id)
+    return checked.text.encode("utf-8") if checked.text is not None else None
 
 
 @dataclass(frozen=True)
@@ -881,7 +897,8 @@ async def _process(call_id: str, client: httpx.AsyncClient, attempt: int, *,
         if (watched := _answer_watched(snapshot)) is not None:
             try:
                 checked = await suppression_answer.check_answer(
-                    watched, body, content_type="application/json", content_encoding="", own_key=False)
+                    watched, body, content_type="application/json", content_encoding="", own_key=False,
+                    job_endpoint_id=snapshot.endpoint_id)
             except CallFailure as exc:
                 if exc.kind not in _RELEASES:
                     # The list is not trusted, or the check ran out of time: the job waits, and is
@@ -889,7 +906,7 @@ async def _process(call_id: str, client: httpx.AsyncClient, attempt: int, *,
                     log.warning("async result of call %s not checked (%s); backing off", call_id, exc.kind)
                     return await _finish(call_id, "poll_error", None, utcnow_naive(), expected_attempt=attempt)
                 return await _withhold(snapshot, attempt, deadline)
-            kept = checked.body if checked.removed else None
+            kept = checked.body if checked.changed else None
         document = json.loads(body)
         outcome = asynctasks.classify_terminal(snapshot.descriptor, document)
         if outcome in ("success", "failure", "billed_failure"):
@@ -932,12 +949,7 @@ _RELEASES = frozenset({"opted_out_answer", "suppression_answer_unreadable"})
 
 def _answer_watched(row: AsyncTaskRecord) -> dict | None:
     """The row the task's result is checked as in enforce mode: its poll row, else its own."""
-    by_id = catalog_store.load().by_id
-    poll = by_id.get(((row.descriptor or {}).get("poll") or {}).get("endpoint") or "")
-    for endpoint in (poll, by_id.get(row.endpoint_id)):
-        if suppression_answer.enforcing(endpoint):
-            return endpoint
-    return None
+    return suppression_answer.task_row(row.descriptor, row.endpoint_id)
 
 
 async def _withhold(snapshot: AsyncTaskRecord, attempt: int, deadline: float | None) -> str:

@@ -118,7 +118,12 @@ func Command(command string, exitCode int, duration time.Duration, notes map[str
 
 // Update records how one background update ended: its outcome, the versions, and the fields of
 // update.Download and update.Failure, empty strings left out.
-func Update(props map[string]any, channel string) {
+func Update(props map[string]any, channel string) { report("cli_update_completed", props, channel) }
+
+// Skills records how one pass over the agents' skill folders ended: counts and public skill names.
+func Skills(props map[string]any, channel string) { report("cli_skills_synced", props, channel) }
+
+func report(event string, props map[string]any, channel string) {
 	if !Enabled() {
 		return
 	}
@@ -135,7 +140,7 @@ func Update(props map[string]any, channel string) {
 	if channel != "" {
 		kept["channel"] = channel
 	}
-	record(Event{Event: "cli_update_completed", DistinctID: id, UUID: uuid.New().String(),
+	record(Event{Event: event, DistinctID: id, UUID: uuid.New().String(),
 		Timestamp: time.Now().UTC().Format(time.RFC3339Nano), Properties: kept})
 }
 

@@ -183,7 +183,7 @@ async def test_an_idempotent_retry_replays_the_fallback_answer(clients: AsyncCli
 
 
 async def test_a_free_fallback_failure_is_not_replayed(clients: AsyncClient, monkeypatch):
-    joa = "justoneapi.x.xiaohongshu-search-note-v2"
+    joa = "justoneapi.xiaohongshu-search-note-v2"
     monkeypatch.setenv("TREG_PLATFORM_KEY_JUSTONEAPI", "platform-token")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "justoneapi")
     get_settings.cache_clear()

@@ -89,7 +89,7 @@ async def test_device_login_signs_in_once_with_source(device):
 
     async with session_maker() as db:
         user = (await db.execute(select(User).where(User.email == "octo@example.com"))).scalar_one()
-    assert user.signup_promo_available
+    assert user.signup_promo_available and user.signup_source == "last30days"
     signups = [e for e in state["events"] if e[1] == "signup_completed"]
     assert signups == [("octo@example.com", "signup_completed", {
         "signup_method": "github", "entry_surface": "unknown", "client": "cli_github",
@@ -105,9 +105,22 @@ async def test_young_github_account_signs_in_without_credit(device):
     assert done["status"] == "ok"
     async with session_maker() as db:
         user = (await db.execute(select(User).where(User.email == "octo@example.com"))).scalar_one()
-    assert not user.signup_promo_available
+    assert not user.signup_promo_available and user.signup_source == ""
     signup = next(e for e in state["events"] if e[1] == "signup_completed")
     assert "source" not in signup[2]
+
+
+async def test_a_source_never_changes_an_existing_user(device):
+    c, state = device
+    async with session_maker() as db:
+        db.add(User(email="octo@example.com"))
+        await db.commit()
+    started = await _start(c)
+    state["answers"] = [{"access_token": "gho_test"}]
+    assert (await c.post("/auth/github/device/poll", json={"login_id": started["login_id"]})).json()["status"] == "ok"
+    async with session_maker() as db:
+        user = (await db.execute(select(User).where(User.email == "octo@example.com"))).scalar_one()
+    assert user.signup_source == ""
 
 
 async def test_denied_login_is_forgotten(device):

@@ -6,6 +6,7 @@ sources:
   - src/treg/domain/suppression/jsonvalues.py
   - src/treg/domain/suppression/answers.py
   - src/treg/domain/suppression/names.py
+  - src/treg/domain/suppression/links.py
   - src/treg/application/suppression.py
   - src/treg/application/phone_keys.py
   - src/treg/application/call/suppression.py
@@ -38,6 +39,7 @@ sources:
   - tests/test_suppression_paid.py
   - tests/test_suppression_roads.py
   - tests/test_suppression_jobs.py
+  - tests/test_suppression_job_links.py
   - tests/test_suppression_catalog_coverage.py
 related:
   - architecture/proxy-model.md
@@ -626,7 +628,7 @@ offset can see a row twice; it should step by the page size.
   steps that ran stay charged, and the run is kept as `stopped` with no inputs, output, log or step
   `error`, so it does not count against the maker. With the list not trusted, a script that asked a
   people catalog tool stops 503 `suppression_unavailable`; one that did not passes unchecked.
-- `/mcp/`'s call result shows the header's count as `opted_out_rows`. `/mcp/v2/` does not change.
+- `/mcp/`'s call result shows the header's count as `opted_out_rows`.
 - An async job's result, on every road it reaches a reader by (below, "Async jobs").
 
 `X-Treg-Opted-Out-Rows` passes through `/table/`, which keeps every `X-Treg-` header.
@@ -668,9 +670,37 @@ reads it is labelled: an async `people_data` row's poll and result rows are `peo
   `ROUTED_HOLD_S` after submission, so it does not settle a task its routed call may still release.
 - `GET /calls/{id}/result` of a settled task checks its archived terminal answer as it does an
   archived one; a task released for a withheld result says "withheld".
+- `GET /calls/{id}/result` and the activity view (`asynctasks.views_for`) of a settled task read
+  its archived terminal answer as the worker reads a poll: checked as the task's poll row (else its
+  own row), with the direct result links below replaced. One that cannot be shown shows no result
+  link and no fetch command; `/calls/{id}/result` says "withheld".
 - Each job withheld on treg's key sends `optout_answer_job` (endpoint id, road `poll`, `fetch` or
   `worker`, `paid_before`). A release counts toward the pause below once per job; the worker and
   owned polls remember no question (the poll is free and the job's question is not known there).
+
+**Direct result links.** A job's status answer can carry a link to its result file on the
+provider's own server (a signed URL): the caller opens it without treg, so treg never checks that
+file. A row says where its answers hold such links with `result_links: {paths, read_with}`
+([catalog-schema](catalog-schema.md)). In enforce mode, every string at those paths (through any
+list on the way) is replaced, every other byte as sent, by a note
+(`domain/suppression/links.note`): "treg removed this link: this job's result can name people, and
+treg checks people data only when it comes through treg. Read it with `<read_with>`." This runs on
+every road the answer is checked on (a fresh answer on any key, an owned poll, the worker, a
+replay, an archive hit, overflow, `/calls/{id}/result`, the activity view), after the row rule, and
+whether or not a listed person was found. Nothing in it names a person, so it adds no
+`X-Treg-Opted-Out-Rows` and moves no money: the answer is settled from the provider's own bytes as
+any changed answer is, and is not archived as a fresh answer; a task's archived terminal answer
+keeps the note in place of the link.
+
+The links stay only when treg knows the job was started by a catalog row that is not `people_data`
+(`suppression_answer.links_open`). treg learns that from its own records of the call that started
+the job: on treg's key the job's ownership record (`resource_ownership`, `AsyncResourceRecord`) names
+that call, whose `AsyncTaskRecord` or `CallTask` names its row (`resolve._job_endpoint`, read only on
+a row that declares `result_links`); the worker, the activity view and `/calls/{id}/result` read it
+from the task itself. Everywhere else, so on a team's own key, on a replay, on an archive hit and on
+overflow, the job is unknown and its links are replaced. A list of jobs names no one job in its
+request, so every link in it is replaced. A job whose starting row was later retired
+still counts as that row. The provider's own description of the job (a `kind` field) is never read.
 
 **Where the scan runs.** A scan holds Python's interpreter lock while it parses, which pauses every
 other call of the worker. The road is chosen by the answer's decoded size (a compressed answer is
@@ -756,8 +786,11 @@ error response `treg: <kind>`, and no call event is sent for it.
   phone or LinkedIn slug.
 - **A job charged when it was submitted cannot be refunded** when its result is withheld: there is
   no refund entry. The team asks for a grant.
-- An async task's activity view (`views_for`) still reads a result link or fetch command from a
-  terminal answer archived before enforce mode.
+- **A company job's direct link is replaced where treg cannot place the job**: on a team's own key
+  (no ownership record), on an idempotent replay, on overflow and in a list of jobs. Its
+  through-treg result tool still reads it.
+- A row whose answer carries a job's direct link but declares no `result_links` keeps it; only
+  declared rows are read.
 - **Outside enforce mode, route-verify knows and still answers.** When a find's answer carries a
   listed email, the verification child is refused, but the find's answer is still returned 200
   with `_treg.verification.reason: not_allowed`.

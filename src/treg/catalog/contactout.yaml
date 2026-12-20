@@ -699,6 +699,7 @@ endpoints:
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
 - id: contactout.people.contact.work
+  platform_account: work-email
   added: '2026-09-08'
   domain: contacts
   capability: people.email.find
@@ -965,6 +966,7 @@ endpoints:
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
 - id: contactout.people.enrich.work_email
+  platform_account: work-email
   added: '2026-09-08'
   domain: contacts
   capability: people.enrich
@@ -1194,6 +1196,7 @@ endpoints:
   expect: {path: response.data.status, op: present}
   docs_url: https://api.contactout.com/
 - id: contactout.people.audience.email-hash
+  platform_account: hashed
   added: '2026-11-25'
   domain: contacts
   capability: people.audience.email_hash
@@ -1228,26 +1231,22 @@ endpoints:
     structural fixture hashed from reserved fake addresses.
   example_response: examples/contactout.people.audience.email-hash.json
   price:
-    value: '0.25'
+    value: '0.02'
     currency: USD
     per: 1
     unit: result
-    note: One personal email credit ($0.25 on the account owner's Starter rate) per profile
-      that returns at least one hash, not per hash. A profile with no hash is free; the hold
-      is one credit per profile sent.
+    note: One hashed-email credit per profile that returns at least one hash, not per hash. A
+      profile with no hash is free; the hold is one credit per profile sent.
   provenance:
-    source: docs
+    source: vendor_email
     source_url: https://api.contactout.com/
-    checked: '2026-11-25'
+    checked: '2026-11-30'
     confidence: documented
   expect: {path: response.status_code, op: equals, value: 200}
   reserve: {entities: {from: body.profiles, max: 100}}
   settle: {plugin: contactout.profiles_matched}
   miss: {status: [404], means: "No profile in the batch has a hashed personal email; free"}
   docs_url: https://api.contactout.com/
-  status: retired
-  status_note: "ContactOut's hashed emails moved to their own account and key: use contactout-hashed.people.audience.email-hash."
-  superseded_by: contactout-hashed.people.audience.email-hash
 - id: contactout.people.contact.batch
   added: '2026-11-27'
   domain: contacts
@@ -1287,6 +1286,7 @@ endpoints:
   price:
     rates: {work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
+    display: {unit: profile, value: '0.65'}
     note: Per profile, as a single lookup bills it, once the job finishes - $0.15 when it returns
       a work email, $0.25 when it returns a personal email and $0.25 when it returns a phone, each
       only for a type the request asks for. A profile with nothing found, a failed job and every

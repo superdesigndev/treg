@@ -138,9 +138,11 @@ def test_served_skills_name_only_endpoints_that_exist():
     retired row would send it to a 404 mid-run, after money is spent on earlier steps; this fails first."""
     from treg.domain.catalog import store as catalog_store
 
-    ids = {e["id"] for e in catalog_store.load().endpoints}
+    endpoints = catalog_store.load().endpoints
+    ids, providers = {e["id"] for e in endpoints}, {e["provider"] for e in endpoints}
     skills = sorted((Path(__file__).resolve().parent.parent / "src/treg/web/skills").glob("*/SKILL.md"))
-    named = {p.parent.name: set(re.findall(r"`([a-z0-9]+(?:\.[a-z0-9_-]+){2,})`", p.read_text(encoding="utf-8")))
+    named = {p.parent.name: {token for token in re.findall(r"`([a-z0-9-]+(?:\.[a-z0-9_-]+)+)`", p.read_text(encoding="utf-8"))
+                             if token.split(".")[0] in providers}
              for p in skills}
     assert len(named["rea-growth"]) > 20 and len(named["rea-marketing"]) > 20 and len(named["rea-seo"]) > 20 and len(named["ai-ugc-video"]) >= 8
     assert {name: sorted(n - ids) for name, n in named.items() if n - ids} == {}
@@ -189,3 +191,12 @@ def test_published_skill_frontmatter_is_valid_yaml(path):
     """skills.sh and Claude Code parse the frontmatter as YAML and silently skip a skill that fails."""
     fm = yaml.safe_load(path.read_text().split("---\n", 2)[1])
     assert isinstance(fm, dict) and isinstance(fm.get("name"), str) and isinstance(fm.get("description"), str)
+
+
+def test_skill_md_carries_every_branch_and_points_to_the_rest():
+    size = len((Path(__file__).resolve().parent.parent / "src/treg/web/skill.md").read_text(encoding="utf-8"))
+    assert size <= 25_000, (
+        f"skill.md is {size} chars, over its 25,000 budget; every agent reads it whole on each use. "
+        "Move what only some readers need (one feature's options, a builder's setup) into a served "
+        "document and leave a pointer that says when to read it."
+    )

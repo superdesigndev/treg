@@ -98,6 +98,28 @@ async def test_async_observations_read_reconciled_buckets_without_charge_inferen
     assert got[ASYNC]["p50_ms"] == got[ASYNC]["p95_ms"] == 100
 
 
+@pytest.mark.parametrize("former_reconciled", [True, False])
+async def test_the_days_before_a_rename_count_for_the_tool(
+    clients, catalog_endpoints, no_raw_observation_reads, monkeypatch, former_reconciled,
+):
+    for endpoint_id in (SYNC, ASYNC):
+        monkeypatch.setitem(catalog_endpoints.id_aliases, f"{endpoint_id}.former", endpoint_id)
+    await _cursor()
+    await _bucket(SYNC)
+    await _bucket(f"{SYNC}.former", n=10, ok=4, bad=6)
+    await _bucket(f"{ASYNC}.former", reconciled=former_reconciled)
+    read = PostgresEndpointObservationReader(session_maker).get_many([SYNC, ASYNC])
+    if former_reconciled:
+        got = await read
+        assert got[ASYNC]["hit_samples"] == 20
+    else:
+        with pytest.raises(EndpointObservationUnavailable) as caught:
+            await read
+        got = caught.value.completed
+    assert set(got) == ({SYNC, ASYNC} if former_reconciled else {SYNC})
+    assert got[SYNC]["samples"] == 34 and got[SYNC]["ok_rate"] == round(28 / 34, 4)
+
+
 async def test_one_unreconciled_async_day_preserves_other_endpoints_as_partial_results(
     clients, catalog_endpoints, no_raw_observation_reads,
 ):

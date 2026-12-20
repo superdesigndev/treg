@@ -164,6 +164,10 @@ endpoints:
     cost:
       <<: *one_credit_success
       note: One credit per matched company; a miss or free_enrichment=true is free.
+    miss:
+      status: 400
+      when: "error_code == 'NO_MATCH'"
+      means: "no company matched: a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)"
     docs_url: https://prospeo.io/api-docs/enrich-company
     verified: '2026-09-16'
     added: '2026-09-16'

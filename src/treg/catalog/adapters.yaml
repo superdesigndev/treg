@@ -78,7 +78,7 @@ adapters:
     const: {body.resolve_catchall: true}
     # On a catch-all domain the address is resolved against the mail server instead of returned as
     # a guess; one the resolution could not settle still comes back with catchall_unverified: true.
-    out: {email: found_email, confidence: "confidence / 100", verified: "catchall_unverified != true"}
+    out: {email: found_email, confidence: "confidence / 100"}
     miss: "found_email == null"
   filtrat-finder.companies.enrich:
     accepts: [[linkedin_url]]
@@ -255,7 +255,7 @@ adapters:
   # ---- people.email.find.personal ------------------------------------------------------------
   # Routed cheapest per hit: fiber, forager, aviato, limadata, contactout, sixtyfour; leadocean and
   # leadmagic are asked last (contract ask_last) unless a route rule names them. Enrichlayer is out.
-  leadmagic.x.personal-email-finder:
+  leadmagic.personal-email-finder:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.profile_url}
     out: {email: first_personal_email}
@@ -330,7 +330,7 @@ adapters:
           following: "coalesce(data.data.user.edge_follow.count, data.data.user.following_count)",
           posts_count: "coalesce(null_if(data.data.user.edge_owner_to_timeline_media.count, 0), null_if(data.data.user.media_count, 0))",
           is_verified: data.data.user.is_verified, is_private: data.data.user.is_private, biography: data.data.user.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-username-v2:
+  tikhub.instagram-v1-fetch-user-info-by-username-v2:
     accepts: [[username]]
     in:  {username: queryParams.username}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -338,7 +338,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-username-v3:
+  tikhub.instagram-v1-fetch-user-info-by-username-v3:
     accepts: [[username]]
     in:  {username: queryParams.username}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -346,7 +346,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-id:
+  tikhub.instagram-v1-fetch-user-info-by-id:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -354,7 +354,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-id-v2:
+  tikhub.instagram-v1-fetch-user-info-by-id-v2:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -362,7 +362,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v3-get-user-profile:
+  tikhub.instagram-v3-get-user-profile:
     accepts: [[username]]
     in:  {username: queryParams.username}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -386,7 +386,7 @@ adapters:
           following: "coalesce(data.user.edge_follow.count, data.user.following_count)",
           posts_count: "coalesce(data.user.edge_owner_to_timeline_media.count, data.user.media_count)",
           is_verified: data.user.is_verified, is_private: data.user.is_private, biography: data.user.biography}
-  scrapecreators.x.v1-instagram-basic-profile:
+  scrapecreators.v1-instagram-basic-profile:
     accepts: [[user_id]]
     in:  {user_id: queryParams.userId}
     out: {username: username, user_id: "coalesce(id, pk)", full_name: full_name,
@@ -394,7 +394,7 @@ adapters:
           following: "coalesce(edge_follow.count, following_count)",
           posts_count: "coalesce(edge_owner_to_timeline_media.count, media_count)",
           is_verified: is_verified, is_private: is_private, biography: biography}
-  serpapi.x.instagram-profile:
+  serpapi.instagram-profile:
     accepts: [[username]]
     in:  {username: queryParams.profile_id}
     const: {queryParams.engine: instagram_profile}
@@ -402,19 +402,19 @@ adapters:
           posts_count: posts_count, is_verified: is_verified, biography: biography}
 
   # ---- instagram.hashtag.posts --------------------------------------------------------------
-  # tikhub.x.instagram-v1-fetch-hashtag-posts: no adapter — its captured example truncates the
+  # tikhub.instagram-v1-fetch-hashtag-posts: no adapter — its captured example truncates the
   # `edge_hashtag_to_media` edges, so `out` cannot be fixture-verified; still callable via /call/.
-  tikhub.x.instagram-v2-fetch-hashtag-posts:
+  tikhub.instagram-v2-fetch-hashtag-posts:
     accepts: [[hashtag]]
     in:  {hashtag: queryParams.keyword}
     out: {posts: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.pagination_token}
-  scrapecreators.x.v1-instagram-search-hashtag:
+  scrapecreators.v1-instagram-search-hashtag:
     accepts: [[hashtag]]
     in:  {hashtag: queryParams.hashtag}
     out: {posts: posts, count: "len(posts)", next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
-  justoneapi.x.instagram-search-hashtag-posts-v1:
+  justoneapi.instagram-search-hashtag-posts-v1:
     accepts: [[hashtag]]
     in:  {hashtag: queryParams.hashtag}
     out: {posts: data.data.hashtag.edge_hashtag_to_media.edges, count: data.data.hashtag.edge_hashtag_to_media.count,
@@ -436,7 +436,7 @@ adapters:
     accepts: [[username]]
     in:  {username: queryParams.handle}
     out: {posts: tweets}
-  justoneapi.x.twitter-get-user-posts-v1:
+  justoneapi.twitter-get-user-posts-v1:
     accepts: [[user_id]]
     in:  {user_id: queryParams.restId}
     out: {posts: data.timeline, next_cursor: data.next_cursor}
@@ -465,7 +465,7 @@ adapters:
     out: {username: user.uniqueId, user_id: user.id, sec_uid: user.secUid, nickname: user.nickname,
           followers: stats.followerCount, following: stats.followingCount, likes: stats.heartCount,
           videos_count: stats.videoCount, is_verified: user.verified, biography: user.signature}
-  tikhub.x.tiktok-analytics-fetch-creator-info-and-milestones:
+  tikhub.tiktok-analytics-fetch-creator-info-and-milestones:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {username: data.creator_info.unique_id, user_id: data.user_id, sec_uid: data.creator_info.sec_user_id,
@@ -503,7 +503,7 @@ adapters:
   aiark.people.phone.find:
     accepts: [[linkedin_url], [full_name, domain], [first_name, last_name, domain]]
     in: {linkedin_url: body.linkedin, full_name: body.name, domain: body.domain}
-    out: {phone: "get(data.data[0], '[0]')"}
+    out: {phone: "drop_trunk_zero(get(data.data[0], '[0]'))"}
     miss: "get(data.data[0], '[0]') == null"
   tomba.people.phone.find:
     accepts: [[email], [linkedin_url]]
@@ -535,8 +535,8 @@ adapters:
   aviato.people.phone.find:
     accepts: [[linkedin_url], [email]]
     in:  {linkedin_url: queryParams.linkedinURL, email: queryParams.email}
-    out: {phone: "phones[0].phoneNumber"}
-    miss: "phones == []"
+    out: {phone: "first_on_plan(phones, 'phoneNumber')"}
+    miss: "first_on_plan(phones, 'phoneNumber') == null"
   airscale.people.phone.find:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_profile_url}
@@ -928,9 +928,9 @@ adapters:
           company: "coalesce(get(flagged(roles, 'is_current'), 'organization.name'), get(flagged(roles, 'is_current'), 'organization_name'))",
           company_domain: "get(flagged(roles, 'is_current'), 'organization.domain')",
           linkedin_url: linkedin_info.public_profile_url, location: location.name}
-  # Not a router candidate: almost no email it is sent matches a person, so it only adds a wait.
+  # Few emails match a person, so its cost per hit ranks it late by default; a miss (404) is free.
+  # A route rule may still put it first for the inputs it answers best (personal email).
   forager.people.enrich.by_email:
-    route: false
     accepts: [[email]]
     in: {email: body.email}
     test_identity: {email: jane.doe@example.com}
@@ -968,6 +968,13 @@ adapters:
           company: "get(main_role(result.worksFor, result.headline, 'name'), 'name')", company_domain: "host(get(main_role(result.worksFor, result.headline, 'name'), 'company.website'))", linkedin_url: result.url,
           location: "place(result.address.addressLocality, result.address.addressRegion, result.address.addressCountry)"}
     miss: "result == null"
+  firmable.people.enrich:
+    accepts: [[email], [linkedin_url], [linkedin_handle]]
+    in:  {email: queryParams.work_email, linkedin_url: queryParams.ln_url, linkedin_handle: queryParams.ln_slug}
+    const: {queryParams.required: either}
+    out: {full_name: name, first_name: first_name, last_name: last_name, title: position,
+          company: current_company.name, company_domain: "host(current_company.website)",
+          linkedin_url: "linkedin_url(linkedin)", location: "location[0]"}
   pdl.people.enrich:
     accepts: [[email], [linkedin_url], [full_name, domain]]
     in:  {email: queryParams.email, linkedin_url: queryParams.profile, full_name: queryParams.name, domain: queryParams.company}
@@ -1042,25 +1049,25 @@ adapters:
     paging: {cursor: queryParams.paginationToken}
 
   # ---- instagram.post.detail ----------------------------------------------------------------
-  tikhub.x.instagram-v1-fetch-post-by-id:
+  tikhub.instagram-v1-fetch-post-by-id:
     accepts: [[post_id]]
     in:  {post_id: queryParams.post_id}
     out: {id: data.id, shortcode: data.shortcode, caption: "data.edge_media_to_caption.edges[0].node.text",
           likes: data.edge_media_preview_like.count, comments: data.edge_media_preview_comment.count,
           owner_username: data.owner.username}
-  tikhub.x.instagram-v1-fetch-post-by-url:
+  tikhub.instagram-v1-fetch-post-by-url:
     accepts: [[url]]
     in:  {url: queryParams.post_url}
     out: {id: data.id, shortcode: data.shortcode, caption: "data.edge_media_to_caption.edges[0].node.text",
           likes: data.edge_media_preview_like.count, comments: data.edge_media_preview_comment.count,
           owner_username: data.owner.username}
-  tikhub.x.instagram-v1-fetch-post-by-url-v2:
+  tikhub.instagram-v1-fetch-post-by-url-v2:
     accepts: [[url]]
     in:  {url: queryParams.post_url}
     out: {id: data.id, shortcode: data.shortcode, caption: "data.edge_media_to_caption.edges[0].node.text",
           likes: data.edge_media_preview_like.count, comments: data.edge_media_preview_comment.count,
           owner_username: data.owner.username}
-  justoneapi.x.instagram-get-post-detail-v1:
+  justoneapi.instagram-get-post-detail-v1:
     accepts: [[shortcode]]
     in:  {shortcode: queryParams.code}
     out: {id: data.id, shortcode: data.shortcode, caption: "data.edge_media_to_caption.edges[0].node.text",
@@ -1083,7 +1090,7 @@ adapters:
     in:  {user_id: queryParams.userId}
     out: {username: data.userName, user_id: data.id, name: data.name, followers: data.followers,
           following: data.following, posts_count: data.statusesCount, is_verified: data.isBlueVerified, description: data.description}
-  justoneapi.x.twitter-get-user-detail-v1:
+  justoneapi.twitter-get-user-detail-v1:
     accepts: [[user_id]]
     in:  {user_id: queryParams.restId}
     out: {username: data.profile, user_id: data.rest_id, name: data.name, followers: data.sub_count,
@@ -1121,7 +1128,7 @@ adapters:
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language, body.depth: limit}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  dataforseo.x.serp-google-organic-live-advanced:
+  dataforseo.serp-google-organic-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language, body.depth: limit,
@@ -1134,13 +1141,13 @@ adapters:
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language, queryParams.num: limit}
     const: {queryParams.engine: google}
     out: {results: organic_results, count: search_information.total_results}
-  serpapi.x.google-light:
+  serpapi.google-light:
     accepts: [[q]]
     in:  {q: queryParams.q}
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google_light}
     out: {results: organic_results, count: "len(organic_results)"}
-  scrapecreators.x.v1-google-search:
+  scrapecreators.v1-google-search:
     accepts: [[q]]
     in:  {q: queryParams.query}
     in_expr: {queryParams.region: "upper(country)"}
@@ -1271,11 +1278,10 @@ adapters:
     # A title, place and company the caller sent beside `q` ride in the text too (`phrase` skips
     # what q already says, or what q was built from), so the search keeps the caller's role and place.
     # A list of titles reads "CTO or CIO" (`or_text`): a join skips a list.
-    in_expr: {body.query: "join(phrase(q, or_text(title), location, country_name(country), company_domain), csv(keywords))", body.numResults: limit,
-              body.contents.highlights.query: "join(phrase(q, or_text(title), location, country_name(country)), csv(keywords))",
-              body.category: "people_category(platform)", body.includeDomains: "platform_sites(platform)"}
-    # `platform` (creators who post there) searches that platform's own pages: the `people` category
-    # holds professional profiles, where a creator is found only as an employee of their niche.
+    in_expr: {body.query: "join(phrase(q, or_text(title), location, country_name(country), company_domain, platform_words(platform)), csv(keywords))", body.numResults: limit,
+              body.contents.highlights.query: "join(phrase(q, or_text(title), location, country_name(country), platform_words(platform)), csv(keywords))",
+              body.category: "people_category(platform)"}
+    # Creator lists and interviews live outside the platform, so name it in the query.
     const: {body.contents.highlights.maxCharacters: 1000}
     # The company and place reach the semantic search as words: rows elsewhere still come back.
     soft: [company_domain, location, country]
@@ -1283,13 +1289,15 @@ adapters:
     out: {people: "platform_profiles(results)", count: "len(platform_profiles(results))"}
     miss: "results == []"
     # The current role is the undated-end one, not the history's first item: Exa sometimes lists an
-    # ended role first.
-    row: {name: "coalesce(entities[0].properties.name, title)", title: "get(current_role(entities[0].properties.workHistory), 'title')",
+    # ended role first. An open-web result that is no one person's page (a creator list, an article)
+    # is a `page_url` row: its title is no name.
+    row: {name: "choose(person_page(entities, url), coalesce(entities[0].properties.name, title), null)", title: "get(current_role(entities[0].properties.workHistory), 'title')",
           company: "get(current_role(entities[0].properties.workHistory), 'company.name')",
           title_since: "get(current_role(entities[0].properties.workHistory), 'dates.from')",
           title_until: "get(current_role(entities[0].properties.workHistory), 'dates.to')",
           past_titles: "past_titles(entities[0].properties.workHistory)",
-          location: "entities[0].properties.location", profile_url: url, summary: "texts(highlights)"}
+          location: "entities[0].properties.location", profile_url: "choose(person_page(entities, url), url, null)",
+          page_url: "choose(person_page(entities, url), null, url)", summary: "texts(highlights)"}
   parallel.people.search:
     accepts: [[q]]
     in: {q: body.objective}
@@ -1331,7 +1339,7 @@ adapters:
     # address names its domain, so it is read there, not echoed from the request.
     row: {name: "join(first_name, last_name)", title: position, company_domain: "email_domain(value)",
           profile_url: linkedin, email: value, email_status: verification.status}
-  leadmagic.x.employee-finder:
+  leadmagic.employee-finder:
     accepts: [[company_domain]]
     in:  {company_domain: body.company_domain}
     in_expr: {body.limit: limit}
@@ -1382,7 +1390,7 @@ adapters:
     out: {username: "[0].account", user_id: "[0].id", full_name: "[0].full_name", followers: "[0].followers",
           following: "[0].following", posts_count: "[0].posts_count", is_verified: "[0].is_verified",
           is_private: "[0].is_private", biography: "[0].biography"}
-  brightdata.x.tiktok-profiles:
+  brightdata.tiktok-profiles:
     accepts: [[username]]
     in:  {}
     in_expr: {body.url: "fmt('https://www.tiktok.com/@{}', username)"}
@@ -1392,7 +1400,7 @@ adapters:
     out: {username: "[0].account_id", user_id: "[0].id", sec_uid: "[0].secu_id", nickname: "[0].nickname",
           followers: "[0].followers", following: "[0].following", likes: "[0].likes", videos_count: "[0].videos_count",
           is_verified: "[0].is_verified", biography: "[0].biography"}
-  brightdata.x.instagram-posts:
+  brightdata.instagram-posts:
     accepts: [[url]]
     in:  {url: body.url}
     body_array: true
@@ -1734,6 +1742,17 @@ adapters:
           location: "coalesce(place(get(flagged(matches[0].company.locations, 'primary'), 'city'), get(flagged(matches[0].company.locations, 'primary'), 'country')), place(matches[0].company.locations[0].city, matches[0].company.locations[0].country))",
           linkedin_url: "matches[0].company.linkedin_url",
           country: "coalesce(country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country_code')), country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country')), country_alpha2(matches[0].company.locations[0].country_code), country_alpha2(matches[0].company.locations[0].country))"}
+  firmable.companies.enrich:
+    accepts: [[domain], [website], [linkedin_url], [linkedin_handle]]
+    in:  {domain: queryParams.domain, website: queryParams.website, linkedin_url: queryParams.ln_url,
+          linkedin_handle: queryParams.ln_slug}
+    const: {queryParams.required: either}
+    out: {name: name, domain: "coalesce(fqdn, host(website))", website: "coalesce(website, fmt('https://{}', null_if(fqdn, '')))",
+          description: description, industry: "industries[0]",
+          employees: "coalesce(employee_count, company_size)", founded: year_founded, location: hq_location,
+          country: "country_alpha2(hq_country)", linkedin_url: "linkedin_url(linkedin, 'company')",
+          revenue: revenue, naics: industry_codes.naics, phone: "phones[0]", emails: emails,
+          company_type: company_type, keywords: keywords}
   pdl.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.website}
@@ -1958,7 +1977,7 @@ adapters:
     cost_units: "at_most(limit, 100)"
     out: {companies: companies, count: total, next_cursor: searchAfter}
     paging: {cursor: body.searchAfter}
-  hunter.x.discover-companies:
+  hunter.discover-companies:
     # A sentence (`query`) or filters; headcount takes LinkedIn's size bands.
     accepts: [[q], [industry], [keywords], [country]]
     in:  {q: body.query}
@@ -2020,7 +2039,7 @@ adapters:
     out: {companies: companies, count: total_count, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
     miss: "companies == []"
-  leadmagic.x.companies-search-v3:
+  leadmagic.companies-search-v3:
     accepts: [[domain], [industry], [keywords], [country]]
     in:  {domain: body.company_domain}
     in_expr:
@@ -2080,7 +2099,6 @@ adapters:
     test_identity: {name: people data labs}
     out: {companies: data, count: total, next_cursor: scroll_token}
     paging: {cursor: queryParams.scroll_token}
-    miss: "data == []"
   tomba.companies.search.reveal:
     # Each filter is {include: [...]}; its labels mix current and older LinkedIn spellings, so both go.
     accepts: [[industry], [keywords], [country]]
@@ -2102,13 +2120,13 @@ adapters:
   # predictleads.companies.discover takes no identity.
 
   # ---- google.serp.maps (batch 5) --------------------------------------------------------------
-  dataforseo.x.serp-google-maps-live-advanced:
+  dataforseo.serp-google-maps-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {places: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  serpapi.x.google-maps:
+  serpapi.google-maps:
     accepts: [[q]]
     in:  {q: queryParams.q}
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
@@ -2131,13 +2149,13 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.tiktok-app-v3-fetch-user-post-videos:
+  tikhub.tiktok-app-v3-fetch-user-post-videos:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.max_cursor}
-  tikhub.x.tiktok-app-v3-fetch-user-post-videos-v2:
+  tikhub.tiktok-app-v3-fetch-user-post-videos-v2:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
@@ -2150,7 +2168,7 @@ adapters:
     in:  {sec_uid: queryParams.secUid}
     in_expr: {queryParams.count: limit}
     out: {videos: data.itemList, next_cursor: data.cursor, has_more: data.hasMore}
-  # tikhub.x.tiktok-app-v3-fetch-user-post-videos-v3: its example carries no aweme_list — v1/v2 cover the same lookup.
+  # tikhub.tiktok-app-v3-fetch-user-post-videos-v3: its example carries no aweme_list — v1/v2 cover the same lookup.
 
   # ---- linkedin.user.profile (batch 5) ---------------------------------------------------------
   brightdata.linkedin.user.profile:
@@ -2174,7 +2192,7 @@ adapters:
           title: "get(main_role(output.profile.experiences, output.profile.headline, 'company_name', 'is_current'), 'title')",
           company: "get(main_role(output.profile.experiences, output.profile.headline, 'company_name', 'is_current'), 'company_name')"}
     miss: "output.found == false"
-  justoneapi.x.linkedin-get-user-detail-v1:
+  justoneapi.linkedin-get-user-detail-v1:
     accepts: [[linkedin_handle]]
     in:  {linkedin_handle: queryParams.username}
     out: {full_name: data.full_name, first_name: data.first_name, last_name: data.last_name, headline: data.headline,
@@ -2183,7 +2201,7 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {full_name: name, location: location, followers: followers, connections: connections, about: about}
-  # tikhub.x.linkedin-web-get-user-profile is retired (web → web_v2); web_v2's captured example has data: null,
+  # tikhub.linkedin-web-get-user-profile is retired (web → web_v2); web_v2's captured example has data: null,
   # so its out cannot be verified.
 
   # ---- google.keywords.volume / trends / serp.news (batch 5) ------------------------------------
@@ -2202,20 +2220,20 @@ adapters:
     out: {rows: "."}
     # A miss when the body is a list and no row has is_data_found: true.
     miss: "choose(. == list(.), flagged(., 'is_data_found') == null, false)"
-  dataforseo.x.keywords-data-dataforseo-trends-explore-live:
+  dataforseo.keywords-data-dataforseo-trends-explore-live:
     accepts: [[keywords]]
     in:  {keywords: body.keywords}
     in_expr: {body.location_code: "dfs_location(country)"}
     body_array: true
     out: {series: "tasks[0].result[0].items"}
-  serpapi.x.google-trends:
+  serpapi.google-trends:
     accepts: [[keywords]]
     in:  {}
     in_expr: {queryParams.q: "csv(keywords)", queryParams.geo: "upper(country)"}
     const: {queryParams.engine: google_trends, queryParams.data_type: TIMESERIES}
     test_identity: {keywords: [coffee]}
     out: {series: interest_over_time.timeline_data}
-  dataforseo.x.serp-google-news-live-advanced:
+  dataforseo.serp-google-news-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language, body.depth: limit}
@@ -2227,7 +2245,7 @@ adapters:
     in_expr: {queryParams.num: limit, queryParams.hl: language}
     const: {queryParams.tbm: nws}
     out: {results: news_results, count: "len(news_results)"}
-  serpapi.x.google-news:
+  serpapi.google-news:
     accepts: [[q]]
     in:  {q: queryParams.q}
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
@@ -2248,17 +2266,17 @@ adapters:
     miss: "coalesce(result.newsResults, []) == []"
 
   # ---- instagram.search.reels (batch 5) --------------------------------------------------------
-  justoneapi.x.instagram-search-reels-v1:
+  justoneapi.instagram-search-reels-v1:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     out: {reels: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.paginationToken}
-  tikhub.x.instagram-v2-search-reels:
+  tikhub.instagram-v2-search-reels:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     out: {reels: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.pagination_token}
-  scrapecreators.x.v2-instagram-reels-search:
+  scrapecreators.v2-instagram-reels-search:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {reels: reels, next_cursor: next_page}
@@ -2271,7 +2289,7 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {comments: data.comments, count: data.total, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.tiktok-app-v3-fetch-video-comments:
+  tikhub.tiktok-app-v3-fetch-video-comments:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     in_expr: {queryParams.count: limit}
@@ -2297,23 +2315,23 @@ adapters:
     accepts: [[video_id]]
     in:  {video_id: queryParams.itemId}
     out: {video: data.itemInfo.itemStruct}
-  tikhub.x.tiktok-web-fetch-post-detail-v2:
+  tikhub.tiktok-web-fetch-post-detail-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.itemId}
     out: {video: data.itemInfo.itemStruct}
-  tikhub.x.tiktok-app-v3-fetch-one-video:
+  tikhub.tiktok-app-v3-fetch-one-video:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.tiktok-app-v3-fetch-one-video-v2:
+  tikhub.tiktok-app-v3-fetch-one-video-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.tiktok-app-v3-fetch-one-video-v3:
+  tikhub.tiktok-app-v3-fetch-one-video-v3:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.tiktok-app-v3-fetch-one-video-by-share-url:
+  tikhub.tiktok-app-v3-fetch-one-video-by-share-url:
     accepts: [[url]]
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
@@ -2327,17 +2345,17 @@ adapters:
     accepts: [[channel_id]]
     in:  {channel_id: queryParams.channelId}
     out: {name: name, channel_id: channelId, handle: handle, description: description, subscribers: subscriberCount}
-  tikhub.x.youtube-web-get-channel-info:
+  tikhub.youtube-web-get-channel-info:
     accepts: [[channel_id]]
     in:  {channel_id: queryParams.channel_id}
     out: {name: data.title, channel_id: data.channel_id, description: data.description, subscribers: data.subscriber_count,
           videos_count: data.video_count, country: data.country}
-  tikhub.x.youtube-web-v2-get-channel-description:
+  tikhub.youtube-web-v2-get-channel-description:
     accepts: [[channel_id]]
     in:  {channel_id: queryParams.channel_id}
     out: {name: data.title, channel_id: data.channel_id, handle: data.handle, description: data.description,
           subscribers: data.subscriber_count, videos_count: data.video_count}
-  justoneapi.x.youtube-search-v1:
+  justoneapi.youtube-search-v1:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     out: {videos: "coalesce(data.items, data.videos)", next_cursor: "coalesce(data.nextToken, data.continuation_token)"}
@@ -2348,7 +2366,7 @@ adapters:
     const: {queryParams.type: video}
     out: {videos: data.videos, next_cursor: data.continuation_token}
     paging: {cursor: queryParams.continuation_token}
-  tikhub.x.youtube-web-search-video:
+  tikhub.youtube-web-search-video:
     accepts: [[q]]
     in:  {q: queryParams.search_query}
     out: {videos: data.videos, next_cursor: data.continuation_token}
@@ -2360,11 +2378,11 @@ adapters:
     out: {videos: video_results}
 
   # ---- threads.search.posts (batch 5) ----------------------------------------------------------
-  tikhub.x.threads-web-search-top:
+  tikhub.threads-web-search-top:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {posts: data.searchResults.edges}
-  tikhub.x.threads-web-search-recent:
+  tikhub.threads-web-search-recent:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {posts: data.searchResults.edges}
@@ -2380,13 +2398,13 @@ adapters:
     out: {users: "instagram_handles(results)", count: "len(instagram_handles(results))"}
     miss: "coalesce(instagram_handles(results), []) == []"
     row: {username: username, url: url, biography: biography, matched_from: matched_from}
-  scrapecreators.x.v1-instagram-search-profiles:
+  scrapecreators.v1-instagram-search-profiles:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {users: profiles, next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
     row: {id: id, username: username, full_name: full_name, url: url, follower_count: follower_count, following_count: following_count, media_count: media_count, biography: biography, category_name: category_name, external_url: external_url, is_verified: is_verified, is_private: is_private, is_business_account: is_business_account, is_professional_account: is_professional_account, matched_from: matched_from, google_title: google_title, google_description: google_description}
-  tikhub.x.instagram-v2-search-users:
+  tikhub.instagram-v2-search-users:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     out: {users: data.data.items, count: data.data.count}
@@ -2394,7 +2412,7 @@ adapters:
     # recognises one account across providers by its url.
     row: {id: id, username: username, full_name: full_name, url: "fmt('https://www.instagram.com/{}/', username)",
           is_verified: is_verified, is_private: is_private}
-  tikhub.x.instagram-v3-search-users:
+  tikhub.instagram-v3-search-users:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {users: data.users, count: data.count}
@@ -2403,13 +2421,13 @@ adapters:
     row: {id: id, username: username, full_name: full_name, url: "fmt('https://www.instagram.com/{}/', username)",
           is_verified: is_verified, is_private: is_private}
 
-  dataforseo.x.serp-google-local-finder-live-advanced:
+  dataforseo.serp-google-local-finder-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  serpapi.x.google-local:
+  serpapi.google-local:
     accepts: [[q]]
     in:  {q: queryParams.q}
     in_expr: {queryParams.hl: language, queryParams.gl: "lower(country)"}
@@ -2463,7 +2481,8 @@ adapters:
       body.days_ago: posted_within_days
       body.limit: limit
     max: {limit: 100}
-    out: {jobs: jobs, count: total_count}
+    out: {jobs: jobs, count: total_count, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
   theirstack.jobs.search:
     additional_capabilities: [companies.jobs]
     accepts: [[title, domain], [title, name], [title], [domain], [name]]
@@ -2533,7 +2552,7 @@ adapters:
     test_identity: {ats: workable, board: huggingface}
     out: {jobs: jobs}
 
-  leadmagic.x.jobs-search-v3:
+  leadmagic.jobs-search-v3:
     accepts: [[domain]]
     in:  {domain: body.companies.include}
     in_expr: {body.companies.include: "list(domain)", body.limit: limit}
@@ -2553,14 +2572,14 @@ adapters:
     in_expr: {queryParams.limit: limit}
     out: {articles: data}
 
-  justoneapi.x.tiktok-search-user-v1:
+  justoneapi.tiktok-search-user-v1:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.cursor: "0"}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
   # Out of routing: TikHub answers its generic 400 "Request failed" to every keyword on this row.
-  tikhub.x.tiktok-web-fetch-search-user:
+  tikhub.tiktok-web-fetch-search-user:
     route: false
     accepts: [[q]]
     in:  {q: queryParams.keyword}
@@ -2570,7 +2589,7 @@ adapters:
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
-    out: {videos: data.aweme_list, next_cursor: data.cursor, has_more: data.has_more}
+    out: {videos: "coalesce(data.search_item_list, data.aweme_list)", next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
   scrapecreators.tiktok.search.videos:
     accepts: [[q]]
@@ -2584,7 +2603,7 @@ adapters:
     out: {videos: data.search_item_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
 
-  justoneapi.x.instagram-get-post-comments-v1:
+  justoneapi.instagram-get-post-comments-v1:
     accepts: [[shortcode]]
     in:  {shortcode: queryParams.code}
     out: {comments: data.comments, count: data.comment_count, next_cursor: data.next_min_id}
@@ -2594,7 +2613,7 @@ adapters:
     in:  {url: queryParams.url}
     out: {comments: comments, next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.instagram-v2-fetch-post-comments:
+  tikhub.instagram-v2-fetch-post-comments:
     accepts: [[shortcode]]
     in:  {shortcode: queryParams.code_or_url}
     out: {comments: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
@@ -2621,17 +2640,17 @@ adapters:
     accepts: [[subreddit]]
     in:  {subreddit: queryParams.subreddit}
     out: {posts: posts}
-  tikhub.x.reddit-app-fetch-subreddit-feed:
+  tikhub.reddit-app-fetch-subreddit-feed:
     accepts: [[subreddit]]
     in:  {subreddit: queryParams.subreddit_name}
     out: {posts: data.subredditV3.elements.edges, next_cursor: data.subredditV3.elements.pageInfo.endCursor}
     paging: {cursor: queryParams.after}
 
-  tikhub.x.youtube-web-v2-get-video-info:
+  tikhub.youtube-web-v2-get-video-info:
     accepts: [[video_id]]
     in:  {video_id: queryParams.video_id}
     out: {video_id: data.video_id, title: data.title, channel: data.author, channel_id: data.channel_id, description: data.description}
-  tikhub.x.youtube-web-v2-get-video-info-v2:
+  tikhub.youtube-web-v2-get-video-info-v2:
     accepts: [[video_id], [url]]
     in:  {video_id: queryParams.video_id, url: queryParams.video_url}
     out: {video_id: data.video_id, title: data.title, channel: data.author, channel_id: data.channel_id, description: data.description,
@@ -2653,24 +2672,24 @@ adapters:
   # the fixtures; scrapecreators has no example.
 
   # ---- batch 7 (2026-08-28) ---------------------------------------------------------------------
-  justoneapi.x.facebook-get-post-comments-v1:
+  justoneapi.facebook-get-post-comments-v1:
     accepts: [[post_id]]
     in:  {post_id: queryParams.postId}
     const: {queryParams.cursor: "0"}
     out: {comments: data.results, next_cursor: data.cursor}
     paging: {cursor: queryParams.cursor}
-  scrapecreators.x.v1-facebook-post-comments:
+  scrapecreators.v1-facebook-post-comments:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {comments: comments, next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
 
-  serpapi.x.amazon-product:
+  serpapi.amazon-product:
     accepts: [[asin]]
     in:  {asin: queryParams.asin}
     const: {queryParams.engine: amazon_product, queryParams.amazon_domain: amazon.com}
     out: {product: product_results}
-  justoneapi.x.amazon-get-product-detail-v1:
+  justoneapi.amazon-get-product-detail-v1:
     accepts: [[asin]]
     in:  {asin: queryParams.asin}
     in_expr: {queryParams.country: "upper(country)"}
@@ -2683,42 +2702,42 @@ adapters:
     out: {name: output.company.name, description: output.company.description, followers: output.company.follower_count,
           employees: output.company.employee_count, linkedin_url: output.company.linkedin_url}
     miss: "output.company == null"
-  scrapecreators.x.v1-linkedin-company:
+  scrapecreators.v1-linkedin-company:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {name: name, description: description, website: website, followers: followers, employees: employeeCount,
           location: "join(location.city, location.country)", linkedin_url: url}
-  tikhub.x.linkedin-web-v2-get-company-profile:
+  tikhub.linkedin-web-v2-get-company-profile:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {name: data.name, description: data.about, followers: data.followers, employees: data.company_size,
           location: "data.locations[0]"}
 
-  justoneapi.x.twitter-get-post-comments-v1:
+  justoneapi.twitter-get-post-comments-v1:
     accepts: [[tweet_id]]
     in:  {tweet_id: queryParams.tweetId}
     const: {queryParams.cursor: "0"}
     out: {comments: data.timeline, next_cursor: data.next_cursor}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.twitter-web-fetch-latest-post-comments:
+  tikhub.twitter-web-fetch-latest-post-comments:
     accepts: [[tweet_id]]
     in:  {tweet_id: queryParams.tweet_id}
     out: {comments: data.timeline, next_cursor: data.next_cursor}
     paging: {cursor: queryParams.cursor}
 
-  dataforseo.x.serp-bing-organic-live-advanced:
+  dataforseo.serp-bing-organic-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  dataforseo.x.serp-bing-organic-live-regular:
+  dataforseo.serp-bing-organic-live-regular:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  serpapi.x.bing-search:
+  serpapi.bing-search:
     accepts: [[q]]
     in:  {q: queryParams.q}
     in_expr: {queryParams.cc: "upper(country)"}
@@ -2735,29 +2754,29 @@ adapters:
   # one vendor with a usable fixture each (X's own API is an OAuth tool) — no waterfall yet.
 
   # ---- batch 8 (2026-08-28) ---------------------------------------------------------------------
-  scrapecreators.x.v1-instagram-user-reels:
+  scrapecreators.v1-instagram-user-reels:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {reels: items, has_more: paging_info.more_available}
-  tikhub.x.instagram-v1-fetch-user-reels:
+  tikhub.instagram-v1-fetch-user-reels:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     in_expr: {queryParams.count: limit}
     out: {reels: data.items, next_cursor: data.paging_info.max_id, has_more: data.paging_info.more_available}
     paging: {cursor: queryParams.max_id}
-  tikhub.x.instagram-v2-fetch-user-reels:
+  tikhub.instagram-v2-fetch-user-reels:
     accepts: [[username], [user_id]]
     in:  {username: queryParams.username, user_id: queryParams.user_id}
     out: {reels: data.data.items, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.pagination_token}
-  tikhub.x.instagram-v3-get-user-reels:
+  tikhub.instagram-v3-get-user-reels:
     accepts: [[username]]
     in:  {username: queryParams.username}
     in_expr: {queryParams.page_size: limit}
     # No paging: TikHub answers a page_info.end_cursor sent as `after` with an empty page it still bills.
     out: {reels: data.items}
 
-  justoneapi.x.youtube-get-channel-videos-v1:
+  justoneapi.youtube-get-channel-videos-v1:
     accepts: [[channel_id]]
     in:  {channel_id: queryParams.channelId}
     const: {queryParams.cursor: "0"}
@@ -2810,13 +2829,13 @@ adapters:
     out: {metrics: "pages[0]"}
     miss: "pages == []"
 
-  justoneapi.x.twitter-search-v1:
+  justoneapi.twitter-search-v1:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.searchType: Top, queryParams.cursor: "0"}
     out: {posts: data.timeline, next_cursor: data.next_cursor}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.twitter-web-fetch-search-timeline:
+  tikhub.twitter-web-fetch-search-timeline:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.search_type: Top}
@@ -2840,35 +2859,35 @@ adapters:
     const: {queryParams.page: "1"}
     out: {posts: results, count: totalResults}
     miss: "results == []"
-  scrapecreators.x.v1-linkedin-company-posts:
+  scrapecreators.v1-linkedin-company-posts:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {posts: posts}
 
-  justoneapi.x.amazon-search-products-v1:
+  justoneapi.amazon-search-products-v1:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     in_expr: {queryParams.country: "upper(country)"}
     out: {products: data.products, count: data.total_products}
-  serpapi.x.amazon-search:
+  serpapi.amazon-search:
     accepts: [[q]]
     in:  {q: queryParams.k}
     const: {queryParams.engine: amazon, queryParams.amazon_domain: amazon.com}
     out: {products: organic_results, count: search_information.total_results}
 
-  justoneapi.x.facebook-get-profile-posts-v1:
+  justoneapi.facebook-get-profile-posts-v1:
     accepts: [[profile_id]]
     in:  {profile_id: queryParams.profileId}
     const: {queryParams.cursor: "0"}
     out: {posts: data.results, next_cursor: data.cursor}
     paging: {cursor: queryParams.cursor}
-  scrapecreators.x.v1-facebook-profile-posts:
+  scrapecreators.v1-facebook-profile-posts:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {posts: posts, next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
 
-  brightdata.x.facebook-profiles:
+  brightdata.facebook-profiles:
     accepts: [[url]]
     in:  {}
     in_expr: {body.url: url}
@@ -2876,28 +2895,28 @@ adapters:
     const: {queryParams.dataset_id: gd_mf0urb782734ik94dz, queryParams.format: json}
     test_identity: {url: "https://www.facebook.com/facebook"}
     out: {name: "[0].name", id: "[0].id", url: "[0].url"}
-  scrapecreators.x.v1-facebook-profile:
+  scrapecreators.v1-facebook-profile:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {name: name, id: id, url: url}
-  serpapi.x.facebook-profile:
+  serpapi.facebook-profile:
     accepts: [[profile_id]]
     in:  {profile_id: queryParams.profile_id}
     const: {queryParams.engine: facebook_profile}
     out: {name: profile_results.name, id: profile_results.id, url: profile_results.link}
 
-  justoneapi.x.douyin-hot-search-v1:
+  justoneapi.douyin-hot-search-v1:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.contentType: ALL, queryParams.videoType: ALL, queryParams.sortType: COMPREHENSIVE, queryParams.page: "1"}
     out: {videos: data.content_list, has_more: data.pagination.has_more}
-  tikhub.x.douyin-douplus-search-video:
+  tikhub.douyin-douplus-search-video:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.count: limit, body.cursor: "0"}
     out: {videos: data.data.itemList, next_cursor: data.data.cursor, has_more: data.data.hasMore}
     paging: {cursor: body.cursor}
-  tikhub.x.douyin-search-fetch-video-search-v1:
+  tikhub.douyin-search-fetch-video-search-v1:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.cursor: "0"}
@@ -2905,24 +2924,24 @@ adapters:
     out: {videos: data.data, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: body.cursor}
 
-  tikhub.x.douyin-creator-fetch-user-search:
+  tikhub.douyin-creator-fetch-user-search:
     accepts: [[q]]
     in:  {q: queryParams.user_name}
     out: {users: data.user_infos}
-  tikhub.x.douyin-douplus-search-user:
+  tikhub.douyin-douplus-search-user:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.count: limit, body.cursor: "0"}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: body.cursor}
-  tikhub.x.douyin-douplus-search-user-v2:
+  tikhub.douyin-douplus-search-user-v2:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.count: limit, body.cursor: "0"}
     const: {body.scope: 1}
     out: {users: data.data.userList, next_cursor: data.data.cursor, has_more: data.data.hasMore}
     paging: {cursor: body.cursor}
-  tikhub.x.douyin-search-fetch-user-search:
+  tikhub.douyin-search-fetch-user-search:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.cursor: "0"}
@@ -2934,37 +2953,37 @@ adapters:
 
   # ---- batch 9 (2026-08-28) ---------------------------------------------------------------------
   # xiaohongshu.note.detail: tikhub's fixture truncates note_list; justoneapi alone is one vendor — not routed.
-  justoneapi.x.xiaohongshu-search-user-v2:
+  justoneapi.xiaohongshu-search-user-v2:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.page: "1"}
     out: {users: data.users}
-  tikhub.x.xiaohongshu-app-v2-search-users:
+  tikhub.xiaohongshu-app-v2-search-users:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.page: 1, queryParams.source: explore_feed}
     out: {users: data.data.users}
 
-  justoneapi.x.xiaohongshu-get-user-v3:
+  justoneapi.xiaohongshu-get-user-v3:
     accepts: [[user_id]]
     in:  {user_id: queryParams.userId}
     out: {user: data}
-  tikhub.x.xiaohongshu-app-v2-get-user-info:
+  tikhub.xiaohongshu-app-v2-get-user-info:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {user: data.data}
-  tikhub.x.xiaohongshu-web-v3-fetch-user-info:
+  tikhub.xiaohongshu-web-v3-fetch-user-info:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {user: data.data}
 
-  justoneapi.x.tiktok-get-post-sub-comment-v1:
+  justoneapi.tiktok-get-post-sub-comment-v1:
     accepts: [[video_id, comment_id]]
     in:  {video_id: queryParams.awemeId, comment_id: queryParams.commentId}
     const: {queryParams.cursor: "0"}
     out: {replies: data.comments, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.tiktok-app-v3-fetch-video-comment-replies:
+  tikhub.tiktok-app-v3-fetch-video-comment-replies:
     accepts: [[video_id, comment_id]]
     in:  {video_id: queryParams.item_id, comment_id: queryParams.comment_id}
     in_expr: {queryParams.count: limit}
@@ -3008,29 +3027,29 @@ adapters:
     out: {price: close, open: open, high: high, low: low, previous_close: previousClose, quote: "."}
     miss: "close == null"
 
-  justoneapi.x.reddit-get-post-detail-v1:
+  justoneapi.reddit-get-post-detail-v1:
     accepts: [[post_id]]
     in:  {post_id: queryParams.postId}
     out: {post: "data.postsInfoByIds[0]"}
-  tikhub.x.reddit-app-fetch-post-details:
+  tikhub.reddit-app-fetch-post-details:
     accepts: [[post_id]]
     in:  {post_id: queryParams.post_id}
     out: {post: "data.postsInfoByIds[0]"}
 
-  scrapecreators.x.v1-linkedin-post:
+  scrapecreators.v1-linkedin-post:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {post: ".", title: name, text: description, likes: likeCount, comments: commentCount}
-  tikhub.x.linkedin-web-v2-get-post-detail:
+  tikhub.linkedin-web-v2-get-post-detail:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {post: data, title: data.title, text: data.post_text}
 
-  justoneapi.x.weibo-get-weibo-detail-v1:
+  justoneapi.weibo-get-weibo-detail-v1:
     accepts: [[post_id]]
     in:  {post_id: queryParams.id}
     out: {post: data}
-  tikhub.x.weibo-app-fetch-status-detail:
+  tikhub.weibo-app-fetch-status-detail:
     accepts: [[post_id]]
     in:  {post_id: queryParams.status_id}
     out: {post: data.detailInfo.status}
@@ -3056,88 +3075,88 @@ adapters:
   # companies/people.search.count (filter DSLs), crypto.price.history (coin naming differs per vendor): not routed.
 
   # ---- batch 10 (2026-08-28) --------------------------------------------------------------------
-  justoneapi.x.douyin-get-video-detail-v2:
+  justoneapi.douyin-get-video-detail-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.videoId}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video:
+  tikhub.douyin-app-v3-fetch-one-video:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video-v2:
+  tikhub.douyin-app-v3-fetch-one-video-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video-v3:
+  tikhub.douyin-app-v3-fetch-one-video-v3:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-web-fetch-one-video:
+  tikhub.douyin-web-fetch-one-video:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-web-fetch-one-video-v2:
+  tikhub.douyin-web-fetch-one-video-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video-by-share-url:
+  tikhub.douyin-app-v3-fetch-one-video-by-share-url:
     accepts: [[url]]
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-web-fetch-one-video-by-share-url:
+  tikhub.douyin-web-fetch-one-video-by-share-url:
     accepts: [[url]]
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
 
-  justoneapi.x.douyin-get-video-comment-v1:
+  justoneapi.douyin-get-video-comment-v1:
     accepts: [[video_id]]
     in:  {video_id: queryParams.awemeId}
     const: {queryParams.page: "1"}
     out: {comments: data.comments, count: data.total, has_more: data.has_more}
-  tikhub.x.douyin-app-v3-fetch-video-comments:
+  tikhub.douyin-app-v3-fetch-video-comments:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     in_expr: {queryParams.count: limit}
     out: {comments: data.comments, count: data.total, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.douyin-web-fetch-video-comments:
+  tikhub.douyin-web-fetch-video-comments:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     in_expr: {queryParams.count: limit}
     out: {comments: data.comments, count: data.total, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
 
-  justoneapi.x.douyin-get-user-video-list-v1:
+  justoneapi.douyin-get-user-video-list-v1:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.secUid}
     const: {queryParams.maxCursor: "0", queryParams.sortType: LATEST}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.maxCursor}
-  tikhub.x.douyin-app-v3-fetch-user-post-videos:
+  tikhub.douyin-app-v3-fetch-user-post-videos:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.max_cursor}
-  tikhub.x.douyin-web-fetch-user-post-videos:
+  tikhub.douyin-web-fetch-user-post-videos:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.max_cursor}
-  tikhub.x.douyin-douplus-fetch-user-posts:
+  tikhub.douyin-douplus-fetch-user-posts:
     accepts: [[sec_uid]]
     in:  {sec_uid: body.sec_uid}
     in_expr: {body.count: limit, body.cursor: "0"}
     out: {videos: data.data.itemInfoList, next_cursor: data.data.cursor, has_more: data.data.hasMore}
     paging: {cursor: body.cursor}
 
-  justoneapi.x.xiaohongshu-get-note-comment-v2:
+  justoneapi.xiaohongshu-get-note-comment-v2:
     accepts: [[note_id]]
     in:  {note_id: queryParams.noteId}
     const: {queryParams.sort: latest}
     out: {comments: data.comments, count: data.comment_count}
-  tikhub.x.xiaohongshu-app-v2-get-note-comments:
+  tikhub.xiaohongshu-app-v2-get-note-comments:
     accepts: [[note_id]]
     in:  {note_id: queryParams.note_id}
     const: {queryParams.index: 0, queryParams.pageArea: UNFOLDED}
@@ -3147,7 +3166,7 @@ adapters:
     accepts: [[user_id]]
     in:  {user_id: queryParams.userId}
     out: {notes: data.notes, has_more: data.has_more}
-  tikhub.x.xiaohongshu-app-v2-get-user-posted-notes:
+  tikhub.xiaohongshu-app-v2-get-user-posted-notes:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {notes: data.data.notes, has_more: data.data.has_more}
@@ -3159,7 +3178,7 @@ adapters:
     const: {queryParams.page: "1"}
     out: {reactions: results, count: totalResults}
     miss: "results == []"
-  justoneapi.x.linkedin-get-post-reactions-v1:
+  justoneapi.linkedin-get-post-reactions-v1:
     accepts: [[post_id]]
     in:  {post_id: queryParams.postId}
     const: {queryParams.page: "1", queryParams.type: all}
@@ -3172,7 +3191,7 @@ adapters:
     const: {queryParams.page: "1"}
     out: {comments: results, count: totalResults}
     miss: "results == []"
-  justoneapi.x.linkedin-get-post-comments-v1:
+  justoneapi.linkedin-get-post-comments-v1:
     accepts: [[post_id]]
     in:  {post_id: queryParams.postId}
     const: {queryParams.page: "1", queryParams.sortOrder: relevance, queryParams.postType: activity}
@@ -3222,19 +3241,19 @@ adapters:
     out: {bars: values}
     miss: "values == []"
 
-  dataforseo.x.serp-yahoo-organic-live-advanced:
+  dataforseo.serp-yahoo-organic-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  dataforseo.x.serp-yahoo-organic-live-regular:
+  dataforseo.serp-yahoo-organic-live-regular:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  serpapi.x.yahoo-search:
+  serpapi.yahoo-search:
     accepts: [[q]]
     in:  {q: queryParams.p}
     in_expr: {queryParams.vc: "lower(country)"}
@@ -3246,7 +3265,7 @@ adapters:
     in:  {email: body.email}
     out: {linkedin_url: result}
     miss: "status != 'FOUND'"
-  pdl.x.person-identify:
+  pdl.person-identify:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {linkedin_url: "matches[0].data.linkedin_url", full_name: "matches[0].data.full_name"}
@@ -3264,23 +3283,23 @@ adapters:
     out: {linkedin_url: "output.data[0].url", full_name: "output.data[0].name"}
     miss: "output.data == []"
 
-  justoneapi.x.bilibili-get-video-comment-v2:
+  justoneapi.bilibili-get-video-comment-v2:
     accepts: [[aid]]
     in:  {aid: queryParams.aid}
     const: {queryParams.cursor: "0"}
     out: {comments: data.data.replies}
-  tikhub.x.bilibili-app-fetch-video-comments:
+  tikhub.bilibili-app-fetch-video-comments:
     accepts: [[aid, bvid]]
     in:  {aid: queryParams.av_id, bvid: queryParams.bv_id}
     out: {comments: data.data.replies}
 
-  justoneapi.x.bilibili-search-video-v2:
+  justoneapi.bilibili-search-video-v2:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.page: "1", queryParams.order: general}
     out: {videos: data.data.result, count: data.data.numResults}
     position: {page: queryParams.page}   # a page number declared as a string
-  tikhub.x.bilibili-app-fetch-search-by-type:
+  tikhub.bilibili-app-fetch-search-by-type:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     in_expr: {queryParams.page_size: limit}
@@ -3351,9 +3370,9 @@ adapters:
     miss: "output.data == []"
     row: {name: name, title: current_job.title, title_since: current_job.start_date, company: current_job.company_name, location: "coalesce(locality, inferred_location.full_address)",
           profile_url: url, summary: headline}
-  # hunter.x.multi-domain-search: not routed — free, but answers MASKED rows without names (a reveal teaser)
+  # hunter.multi-domain-search: not routed — free, but answers MASKED rows without names (a reveal teaser)
   # and ignores `limit` (live 2026-08-29: 100 unnamed rows for a 2-row ask); callable by id.
-  leadmagic.x.role-finder:
+  leadmagic.role-finder:
     accepts: [[company_domain, title]]
     in:  {title: body.job_title, company_domain: body.company_domain}
     in_expr: {body.job_title: "scalar(title)"}
@@ -3421,7 +3440,7 @@ adapters:
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
           linkedin_url: "linkedin_url(data.person.linkedin.handle)", location: data.person.location}
     miss: "data.person.name.fullName == null"
-  hunter.x.combined-find:
+  hunter.combined-find:
     accepts: [[email]]
     work_email: true  # Hunter answers 400 invalid_email for a webmail address
     in:  {email: queryParams.email}
@@ -3879,7 +3898,7 @@ adapters:
     in_expr: {body.max_results: limit}
     out: {results: results, count: "len(results)"}
     miss: "coalesce(results, []) == []"
-  diffbot.x.web-search:
+  diffbot.web-search:
     accepts: [[q]]
     in: {q: queryParams.text}
     in_expr: {queryParams.size: limit}
@@ -3887,7 +3906,7 @@ adapters:
     out: {results: search_results, count: "len(search_results)"}
     miss: "coalesce(search_results, []) == []"
   # ---- ai-search.perplexity.answer: the source is said in `source_kind` ------------------------
-  dataforseo.x.ai-optimization-perplexity-llm-responses-live:
+  dataforseo.ai-optimization-perplexity-llm-responses-live:
     accepts: [[prompt]]
     in: {prompt: body.user_prompt}
     in_expr: {body.web_search_country_iso_code: country}
@@ -3904,7 +3923,7 @@ adapters:
     const: {body.include.markdown: true}
     out: {answer: "coalesce(result.text, result.markdown)", markdown: result.markdown, sources: result.sources}
     miss: "coalesce(result.text, result.markdown, null) == null"
-  dataforseo.x.ai-optimization-chat-gpt-llm-scraper-live-advanced:
+  dataforseo.ai-optimization-chat-gpt-llm-scraper-live-advanced:
     accepts: [[q]]
     in_expr: {body.keyword: "dfs_keyword(q)", body.location_code: "dfs_location(country)", body.language_code: language}
     in_read: {q: "dfs_keyword_text(body.keyword)", country: "dfs_country(body.location_code, body.location_name)"}
@@ -3920,7 +3939,7 @@ adapters:
     const: {body.include.markdown: true}
     out: {answer: "coalesce(result.text, result.markdown)", markdown: result.markdown, sources: result.sources}
     miss: "coalesce(result.text, result.markdown, null) == null"
-  dataforseo.x.ai-optimization-gemini-llm-scraper-live-advanced:
+  dataforseo.ai-optimization-gemini-llm-scraper-live-advanced:
     accepts: [[q]]
     in_expr: {body.keyword: "dfs_keyword(q)", body.location_code: "dfs_location(country)", body.language_code: language}
     in_read: {q: "dfs_keyword_text(body.keyword)", country: "dfs_country(body.location_code, body.location_name)"}
@@ -4063,7 +4082,7 @@ adapters:
     accepts: [[url]]
     in: {url: body.url}
     out: {pages: "list(results)", count: "len(list(results))"}
-    miss: "choose(wall_page(results.content), true, coalesce(results.content, '') == '')"
+    miss: "choose(wall_page(results.content), true, choose(error_page(results.content), true, coalesce(results.content, '') == ''))"
   you.web.contents:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -4132,7 +4151,7 @@ adapters:
     in: {url: body.url}
     const: {body.includeMarkdown: true}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "choose(coalesce(text, '') == '', true, wall_page(.))"
+    miss: "choose(coalesce(text, '') == '', true, choose(wall_page(.), true, error_page(.)))"
   anyapi.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -4143,7 +4162,6 @@ adapters:
     accepts: [[url, schema, instruction], [url, schema], [url, instruction]]
     in: {url: body.url, schema: body.schema, instruction: body.instruction}
     out: {data: rows}
-    miss: "rows == null"
   linkup.web.fetch.structured:
     accepts: [[url, schema, instruction], [url, schema]]
     in: {url: body.url, schema: body.schema}
@@ -4171,6 +4189,7 @@ adapters:
     const: {body.formats: [markdown], body.parsers: []}
     out: {pages: "list(data)", count: "len(list(data))"}
     miss: "choose(wall_page(data.markdown), true, pages_miss(list(data), 'markdown', 'html', 'links'))"
+    billed_miss: "http_error(data.metadata.statusCode)"
   branddev.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -4541,6 +4560,14 @@ adapters:
     max: {limit: 12}
     out: {reels: rows}
     miss: "coalesce(rows, []) == []"
+  # The recipe takes the post's URL or its short code in one field.
+  crawl4ai.instagram.post.comments:
+    accepts: [[shortcode], [url]]
+    in: {shortcode: body.post, url: body.post}
+    test_identity: {url: "https://www.instagram.com/p/DcOX3hWFiey/"}
+    out: {comments: rows, count: "len(rows)", next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
+    miss: "coalesce(rows, []) == []"
   crawl4ai.tiktok.user.profile:
     accepts: [[username]]
     in: {username: body.username}
@@ -4579,6 +4606,61 @@ adapters:
     in_expr: {queryParams.num: "at_most(limit, 100)"}
     out: {reviews: reviews, count: "len(reviews)", next_cursor: pagination.next_page_token}
     paging: {cursor: queryParams.next_page_token}
+  branddev.g2.product.reviews:
+    accepts: [[product]]
+    in: {product: body.url}
+    in_expr: {body.url: "fmt('https://www.g2.com/products/{}/reviews', product)"}
+    test_identity: {product: slack}
+    const: {body.formats.parse: true, body.parseParams.type: prebuilt, body.parseParams.parser: g2-reviews}
+    # always the latest 25; a bigger request goes to a provider that pages
+    max: {limit: 25}
+    out: {reviews: parsed.data.reviews, count: "len(parsed.data.reviews)"}
+  apify.g2.product.reviews:
+    accepts: [[product]]
+    in: {product: body.products}
+    in_expr: {body.products: "list(fmt('https://www.g2.com/products/{}/reviews', product))",
+              body.maxReviewsPerProduct: limit, body.maxReviews: limit}
+    test_identity: {product: slack}
+    const: {queryParams.maxTotalChargeUsd: "0.05", queryParams.timeout: "90", queryParams.memory: "1024",
+            body.sortBy: DATE_DESC, body.includeNonPublic: false}
+    max: {limit: 200}
+    out: {reviews: ".", count: "len(.)"}
+  apify.g2.product.reviews.alt:
+    # the actor returns at least 50 reviews a run and bills each one
+    accepts: [[product]]
+    in: {product: body.productUrl}
+    in_expr: {body.productUrl: "fmt('https://www.g2.com/products/{}/reviews', product)",
+              body.maxItems: "at_least(limit, 50)"}
+    test_identity: {product: slack}
+    const: {queryParams.maxTotalChargeUsd: "0.25", queryParams.timeout: "90", queryParams.memory: "1024",
+            body.sortOrder: most_recent}
+    max: {limit: 200}
+    out: {reviews: ".", count: "len(.)"}
+  crawl4ai.g2.product.reviews:
+    accepts: [[product]]
+    in: {product: body.product}
+    in_expr: {body.limit: limit}
+    const: {body.order: most_recent}
+    max: {limit: 50}
+    out: {reviews: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  crawl4ai.capterra.product.reviews:
+    accepts: [[url]]
+    in: {url: body.product}
+    in_expr: {body.limit: limit}
+    const: {body.order: most_recent}
+    max: {limit: 100}
+    out: {reviews: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  apify.capterra.product.reviews:
+    # the actor returns at least 10 reviews a run and bills each one
+    accepts: [[url]]
+    in: {url: body.profileUrls}
+    in_expr: {body.profileUrls: "list(url)", body.maxReviewsPerProfile: "at_least(limit, 10)"}
+    const: {queryParams.maxTotalChargeUsd: "0.25", queryParams.timeout: "90", queryParams.memory: "1024",
+            body.sortOrder: MOST_RECENT}
+    max: {limit: 200}
+    out: {reviews: ".", count: "len(.)"}
   crawl4ai.meta-ads.library.advertiser:
     accepts: [[page_id], [company_name], [company_domain], [facebook_url]]
     in: {}
@@ -4614,7 +4696,7 @@ adapters:
     in: {keyword: body.keyword}
     out: {ads: ads, count: "len(ads)", next_cursor: continuation_token}
     miss: "coalesce(ads, []) == []"
-  scrapecreators.x.v1-facebook-adlibrary-company-ads:
+  scrapecreators.v1-facebook-adlibrary-company-ads:
     accepts: [[page_id], [company_name]]
     in: {page_id: queryParams.pageId, company_name: queryParams.companyName}
     out: {ads: results, page_id: "results[0].page_id", page_name: "results[0].page_name", count: "len(results)",
@@ -4624,6 +4706,13 @@ adapters:
     accepts: [[url]]
     in: {url: body.page}
     out: {posts: rows}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the profile's URL, its numeric id or the name after facebook.com/ in one field.
+  crawl4ai.facebook.user.profile:
+    accepts: [[url], [profile_id]]
+    in: {url: body.profile, profile_id: body.profile}
+    test_identity: {profile_id: nasa}
+    out: {name: "rows[0].name", id: "rows[0].profile_id", url: "rows[0].url"}
     miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.channel.profile:
     accepts: [[channel_id]]
@@ -4665,6 +4754,14 @@ adapters:
     in_expr: {body.country: "lower(country)"}
     out: {product: "rows[0]"}
     miss: "coalesce(rows, []) == []"
+  # The recipe takes the ASIN or the product URL in one field.
+  crawl4ai.amazon.product.reviews:
+    accepts: [[asin], [url]]
+    in: {asin: body.product, url: body.product, limit: body.limit}
+    out: {reviews: rows}
+    miss: "coalesce(rows, []) == []"
+    row: {title: title, text: text, rating: rating, date: date, author: author, country: country,
+          verified: verified, vine: vine, helpful_votes: helpful_votes, variant: variant}
   crawl4ai.amazon.search.products:
     accepts: [[q]]
     in: {q: body.keywords}
@@ -4685,6 +4782,14 @@ adapters:
     max: {limit: 500}
     test_identity: {video_id: "7654036719242726670"}
     out: {comments: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  # Above 20 videos the row's second source can take minutes.
+  crawl4ai.tiktok.search.videos:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.limit: limit}
+    max: {limit: 20}
+    out: {videos: rows}
     miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.search.videos:
     accepts: [[q]]
@@ -4856,7 +4961,7 @@ adapters:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.linkedin_url}
     out: {phone: data.best.phone, line_type: "null_if(data.best.type, 'unknown')"}
-    miss: "data.best.phone == null"
+    miss: "choose(data.best.phone == null, true, off_plan(data.best.phone))"
   leadocean.people.enrich:
     accepts: [[linkedin_url], [email]]
     in: {linkedin_url: body.linkedin_url, email: body.email}
@@ -4949,30 +5054,51 @@ adapters:
     out: {p50: salary.p50, p25: salary.p25, p75: salary.p75, p90: salary.p90, currency: salary.currency,
           count: salary.count}
 
-  # ---- linkedin.search.people (call events only) ----
+  # ---- linkedin.search.people ----
   crawl4ai.linkedin.search.people:
-    route: false
     accepts: [[first_name, last_name]]
     in: {first_name: body.first_name, last_name: body.last_name}
     out: {people: rows}
     miss: "rows == []"
+    row: {name: name, headline: headline, location: location, profile_url: profile_url}
   harvestapi.linkedin.profile.search:
-    route: false
     # `search` is documented as a name search; firstName/lastName are its split form.
     accepts: [[full_name], [first_name, last_name]]
     in: {full_name: queryParams.search, first_name: queryParams.firstName,
-         last_name: queryParams.lastName, title: queryParams.title}
+         last_name: queryParams.lastName, title: queryParams.title,
+         company: queryParams.keywordsCompany, location: queryParams.location}
     out: {people: elements}
     position: {page: queryParams.page}
     miss: "elements == []"
+    row: {name: name, headline: position, location: location.linkedinText, profile_url: linkedinUrl}
 
-  # ---- linkedin.search.posts (call events only) ----
+  # ---- linkedin.search.posts ----
   harvestapi.linkedin.post.search:
-    route: false
     accepts: [[q]]
-    in: {q: queryParams.search, date_posted: queryParams.postedLimit, sort: queryParams.sortBy}
+    in: {q: queryParams.search, sort: queryParams.sortBy}
+    # LinkedIn's own filter (postedLimit) has no hour or year; HarvestAPI's post-filter does.
+    in_expr:
+      queryParams.postedLimit: "choose(date_posted == 'last-hour', '24h', choose(date_posted == 'last-day', '24h', choose(date_posted == 'last-week', 'week', choose(date_posted == 'last-month', 'month', null))))"
+      queryParams.scrapePostedLimit: "choose(date_posted == 'last-hour', '1h', choose(date_posted == 'last-year', 'year', null))"
+    in_read: {date_posted: "choose(queryParams.scrapePostedLimit == '1h', 'last-hour', choose(queryParams.scrapePostedLimit == 'year', 'last-year', choose(queryParams.postedLimit == '24h', 'last-day', choose(queryParams.postedLimit == 'week', 'last-week', choose(queryParams.postedLimit == 'month', 'last-month', null)))))"}
     out: {posts: elements}
     miss: "elements == []"
+    row: {url: linkedinUrl, text: content, author_name: author.name, author_url: author.linkedinUrl,
+          posted_at: postedAt.date, reactions: engagement.likes, comments: engagement.comments, shares: engagement.shares}
+  anyapi.linkedin.search.posts:
+    accepts: [[q]]
+    in: {q: body.query, date_posted: body.datePosted}
+    out: {posts: output.data.posts, next_cursor: output.data.nextCursor}
+    paging: {cursor: body.cursor}
+    row: {url: url, text: text, author_name: authorName, author_url: authorUrl,
+          posted_at: "iso_time(createdUtc)", reactions: reactionCount, comments: commentCount}
+  scrapecreators.v1-linkedin-search-posts:
+    accepts: [[q]]
+    in: {q: queryParams.query, date_posted: queryParams.date_posted}
+    out: {posts: posts, next_cursor: cursor}
+    paging: {cursor: queryParams.cursor}
+    row: {url: url, text: description, author_name: author.name, author_url: author.url,
+          posted_at: datePublished, reactions: likeCount, comments: commentCount}
 
   # ---- linkedin.search.jobs (call events only) ----
   apify.linkedin.search.jobs:
@@ -5001,16 +5127,14 @@ adapters:
     in: {job_id: queryParams.jobId, url: queryParams.url}
     out: {job: element}
     miss: "element == null"
-  # ---- meta-ads.library.search (call events only) ----
+  # ---- meta-ads.library.search ----
   adyntel.meta-ads.library.search:
-    route: false
     accepts: [[q]]
     in: {q: body.keyword, country: body.country_code}
     out: {ads: results}
     miss: "coalesce(results, []) == []"
     position: {cursor: body.continuation_token}
   crawl4ai.meta-ads.library.search:
-    route: false
     accepts: [[q]]
     in: {q: body.query, country: body.country}
     out: {ads: rows}
@@ -5030,7 +5154,7 @@ adapters:
     const: {queryParams.deep: "0"}
     out: {answer: data.answer.text}
     miss: "coalesce(data.answer.text, null) == null"
-  serpapi.x.google-ai-mode:
+  serpapi.google-ai-mode:
     route: false
     accepts: [[q]]
     in: {q: queryParams.q}
@@ -5130,21 +5254,19 @@ adapters:
     # One decision maker per answer: the body is the row.
     out: {people: "list(.)"}
 
-  # ---- reddit.search.posts (call events only) ----
+  # ---- reddit.search.posts ----
   crawl4ai.reddit.search.posts:
-    route: false
     accepts: [[q]]
     in: {q: body.query, sort: body.sort}
     out: {posts: rows}
     miss: "coalesce(rows, []) == []"
   scrapecreators.reddit.search.posts:
-    route: false
     accepts: [[q]]
     in: {q: queryParams.query, sort: queryParams.sort}
     out: {posts: posts}
 
   # ---- reddit.post.comments (call events only) ----
-  brightdata.x.reddit-comments:
+  brightdata.reddit-comments:
     route: false
     accepts: [[url]]
     in: {url: body.url}
@@ -5160,7 +5282,7 @@ adapters:
     in_read: {post_id: "reddit_post_id(body.url)"}
     out: {comments: rows}
     miss: "coalesce(rows, []) == []"
-  tikhub.x.reddit-app-fetch-post-comments:
+  tikhub.reddit-app-fetch-post-comments:
     route: false
     accepts: [[post_id]]
     in: {post_id: queryParams.post_id}

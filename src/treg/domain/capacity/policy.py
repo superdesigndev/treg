@@ -45,7 +45,6 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "lusha": ("credits", "auto_recharge", "api"),
     "scrapecreators": ("credits", "manual", "api"),
     "contactout": ("credits", "unknown", "api"),  # independent pools; overages unconfirmed
-    "contactout_hashed": ("credits", "manual", "api"),
     "leadmagic": ("credits", "manual", "api"),
     "findymail": ("credits", "manual", "api"),
     "anymailfinder": ("credits", "manual", "api"),
@@ -312,7 +311,7 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
 _ENDPOINT_RATE_FAMILIES: dict[str, dict] = {
     # Hunter counts its three enrichment routes as one API: 15 requests a second and 500 a minute.
     "hunter.enrichment": {"limit": 450, "window_s": 60, "source": "docs", "endpoints": (
-        "hunter.people.enrich", "hunter.x.combined-find", "hunter.companies.enrich")},
+        "hunter.people.enrich", "hunter.combined-find", "hunter.companies.enrich")},
 }
 
 # Calls in progress a provider allows on treg's own key (domain/capacity/fair_share.py shares them

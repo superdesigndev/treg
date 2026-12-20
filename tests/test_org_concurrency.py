@@ -550,7 +550,7 @@ async def test_root_without_effective_published_limit_performs_no_slot_io(
 
 @pytest.mark.parametrize("path,policy", [
     ("/call/", "concurrency"), ("/call/", "mixed"), ("/call/", "rate"),
-    ("/catalog/call/", "concurrency"), ("/table/", "concurrency"),
+    ("/table/", "concurrency"),
 ])
 async def test_rejection_before_money_provider_or_body_with_existing_audit(
     clients, platform_on, gate, monkeypatch, path, policy,
@@ -575,13 +575,12 @@ async def test_rejection_before_money_provider_or_body_with_existing_audit(
     assert store.count == 0
 
 
-@pytest.mark.parametrize("path", ["/call/", "/catalog/call/", "/table/"])
+@pytest.mark.parametrize("path", ["/call/", "/table/"])
 async def test_unauthenticated_root_does_not_read_or_charge_published_rate(
     clients, gate, monkeypatch, path,
 ):
     _, store = await _configure_org(clients, gate, limit=None, rate={"rps": 1, "burst": 2})
     monkeypatch.setattr(get_settings(), "table_enabled", True)
-    monkeypatch.setattr(get_settings(), "claude_connector_enabled", True)
     response = await clients.post(path + "example.operation", headers={"X-Treg-Token": "invalid"})
     assert response.status_code == 401
     assert store.reads == store.charges == 0 and not store.admissions
@@ -839,11 +838,11 @@ async def test_funded_cancellation_keeps_cleanup_inside_slot(
 @pytest.mark.parametrize("path,tool,args,policy", [
     ("/mcp/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}, "concurrency"),
     ("/mcp/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}, "rate"),
-    ("/mcp/v2/", "catalog_call_read", {"endpoint_id": "tikhub.tiktok.video.comments"}, "concurrency"),
-    ("/mcp/v2/", "catalog_call_write", {"endpoint_id": "dataforseo.web.page.audit"}, "concurrency"),
+    ("/mcp/v2/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}, "concurrency"),
+    ("/mcp/v2/", "call", {"endpoint_id": "dataforseo.web.page.audit"}, "concurrency"),
     ("/mcp/", "call_media", {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {"text": "test"}}, "concurrency"),
 ])
-async def test_mcp_surfaces_preserve_retry_information(
+async def test_mcp_paths_preserve_retry_information(
     clients, platform_on, gate, monkeypatch, path, tool, args, policy,
 ):
     from test_mcp_directory import paired_mcp_session, _call_tool

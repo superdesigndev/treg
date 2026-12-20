@@ -14,11 +14,6 @@
       "boxes": [
         "crawl"
       ],
-      "remaining_before": {
-        "concurrent": 9,
-        "requests": 29,
-        "search": 120
-      },
       "units": 1
     }
   },

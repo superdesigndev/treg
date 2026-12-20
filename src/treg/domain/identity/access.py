@@ -17,6 +17,12 @@ from ...config import get_settings
 from ...infra.db import get_session
 from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Ephemeral, Membership, Org, User
 from . import api_keys as managed_keys
+from .emails import (
+    PUBLIC_DEMO_DOMAIN,
+    SANDBOX_DOMAIN,
+    is_machine_email,
+    norm_email,
+)
 from . import session as sess
 
 
@@ -54,7 +60,7 @@ class Caller:
         return self.membership.role
 
 
-async def _membership_by_token(token: str, db: AsyncSession) -> Membership | None:
+async def membership_by_token(token: str, db: AsyncSession) -> Membership | None:
     if not token:
         return None
     token_hash = crypto.hash_token(token)
@@ -84,7 +90,7 @@ async def _membership_and_key_by_token(
     if not token:
         return None, None
     token_hash = crypto.hash_token(token)
-    membership = await _membership_by_token(token, db)
+    membership = await membership_by_token(token, db)
     if membership is None:
         return None, None
     key = (await db.execute(select(ApiKey).where(ApiKey.key_hash == token_hash))).scalar_one_or_none()
@@ -107,7 +113,7 @@ def _require_active_key(key: ApiKey | None) -> None:
     raise HTTPException(status_code=401, detail="revoked key")
 
 
-async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
+async def user_from_session(cookie: str, db: AsyncSession) -> User | None:
     claims = sess.read_session_claims(cookie)
     if claims is None:
         return None
@@ -126,9 +132,9 @@ async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
     return user
 
 
-async def _resolve_org(ref: str, db: AsyncSession, seen: dict[str, Org | None] | None = None) -> Org | None:
+async def resolve_org(ref: str, db: AsyncSession, seen: dict[str, Org | None] | None = None) -> Org | None:
     """Resolve an X-Treg-Org header (a slug, or a numeric id) to an Org. Slug wins first: an
-    all-digit slug is producible (`_slugify("2024") == "2024"`), so an id-first lookup would
+    all-digit slug is producible (`slugify("2024") == "2024"`), so an id-first lookup would
     reinterpret a member's own slug as a primary key and lock them out of their org.
 
     `seen` remembers what this request already resolved, so a ref named twice (the header and
@@ -189,8 +195,8 @@ async def identify(
     the 401 or 403 `require_identity` answers."""
     if x_treg_token:
         m, key = await _membership_and_key_by_token(x_treg_token, db)
-        user = await db.get(User, m.user_id) if m else await _user_from_identity_token(x_treg_token, db)
-        if user is not None and _is_machine_email(user.email):
+        user = await db.get(User, m.user_id) if m else await user_from_identity_token(x_treg_token, db)
+        if user is not None and is_machine_email(user.email):
             raise HTTPException(status_code=403, detail=(
                 "this token belongs to a machine identity — it can call this team's tools, "
                 "but cannot act as a user"))
@@ -215,7 +221,7 @@ async def identify(
                     if claims.get("scope") == sess.TEAM_SCOPE
                     else x_treg_org or claims.get("org", "")
                 )
-                org = await _resolve_org(auth_org_ref, db)
+                org = await resolve_org(auth_org_ref, db)
                 if org is not None:
                     m = (await db.execute(select(Membership).where(
                         Membership.user_id == user.id, Membership.org_id == org.id,
@@ -232,7 +238,7 @@ async def identify(
             managed_keys.touch(key)
             return user, sso_org_id
         raise HTTPException(status_code=401, detail="invalid token")
-    user = await _user_from_session(treg_session, db)
+    user = await user_from_session(treg_session, db)
     if user is not None:
         sso_org_id = (sess.read_session_claims(treg_session) or {}).get("sso_org_id")
         if sso_org_id is not None and not scope_allows(sso_org_id):
@@ -271,7 +277,7 @@ def _sso_scope_allows(request: Request, org_id: int) -> bool:
     return scoped_team_path or scoped_entry or scoped_key or account_kill_switch
 
 
-async def _user_from_identity_token(token: str, db: AsyncSession) -> User | None:
+async def user_from_identity_token(token: str, db: AsyncSession) -> User | None:
     """Resolve a signed identity bearer, including safely distinguishable legacy tokens."""
     claims = sess.read_identity_claims(token)
     if claims is None:
@@ -315,7 +321,7 @@ async def require_member(
         org = await db.get(Org, membership.org_id)
     else:
         # identity token (CLI `treg login`) or a browser session — pick the org via X-Treg-Org
-        user = (await _user_from_identity_token(x_treg_token, db)) if x_treg_token else await _user_from_session(treg_session, db)
+        user = (await user_from_identity_token(x_treg_token, db)) if x_treg_token else await user_from_session(treg_session, db)
         if user is None and x_treg_token:
             # Hash-backed membership tokens reached the explicit suspended-user guard below. Keep
             # that 403 contract when a new signed Default token identifies the same suspended user;
@@ -346,8 +352,8 @@ async def require_member(
         # Older unmarked identity tokens retain the header-first behavior during migration.
         if (identity_claims or {}).get("scope") == sess.TEAM_SCOPE:
             if x_treg_org:
-                requested = await _resolve_org(x_treg_org, db, resolved)
-                claimed = await _resolve_org(claimed_org, db, resolved)
+                requested = await resolve_org(x_treg_org, db, resolved)
+                claimed = await resolve_org(claimed_org, db, resolved)
                 if requested is None or claimed is None or requested.id != claimed.id:
                     raise HTTPException(status_code=403, detail=(
                         "this key belongs to another team — use this team's Default key; "
@@ -356,7 +362,7 @@ async def require_member(
             org_ref = claimed_org
         else:
             org_ref = x_treg_org or claimed_org
-        org = await _resolve_org(org_ref, db, resolved)
+        org = await resolve_org(org_ref, db, resolved)
         if org is None:
             # A team-pinned Default token whose team was deleted is no longer a valid credential.
             # Keep the ordinary 400 for callers that simply omitted or mistyped their team header.
@@ -445,79 +451,35 @@ async def require_superadmin(x_treg_token: str = Header(default="")) -> str:
     return "env-admin"
 
 
-def _role_at_least(role: str, minimum: str) -> bool:
+def role_at_least(role: str, minimum: str) -> bool:
     return ROLE_RANK.get(role, -1) >= ROLE_RANK.get(minimum, 99)
 
 
-def _can_manage(caller: Caller, resource) -> bool:
+def can_manage(caller: Caller, resource) -> bool:
     """Admin/owner may manage any resource in the org; a member only what they created."""
-    return _role_at_least(caller.role, "admin") or resource.owner == caller.email
+    return role_at_least(caller.role, "admin") or resource.owner == caller.email
 
 
-def _require_can_register(caller: Caller) -> None:
+def require_can_register(caller: Caller) -> None:
     """Registering (secrets/tools/skills/oauth) needs member+. A viewer may only call + read."""
-    if not _role_at_least(caller.role, "member"):
+    if not role_at_least(caller.role, "member"):
         raise HTTPException(status_code=403, detail="viewers can call and read, but cannot register")
 
 
-def _norm_email(email: str) -> str:
-    """Canonical email identity: trimmed + lowercased. One human = one identity regardless of the
-    case they type. Applied at every identity door + every invite comparison so `Bob@X.com` and
-    `bob@x.com` never fork into two users / two orgs and an invite is always redeemable. A domain's
-    trailing dots are the fully-qualified spelling of the same domain, so `bob@x.com.` is `bob@x.com`
-    too; left in, they slip a listed domain past the blocklist's label walk."""
-    email = email.strip().lower()
-    local, at, domain = email.rpartition("@")
-    return f"{local}@{domain.rstrip('.')}" if at and domain.rstrip(".") else email
-
-
-_ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
-_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
-_PLAIN_ADDRESS = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@{_LABEL}(?:\.{_LABEL})*")
-
-
-def is_plain_address(email: str) -> bool:
-    return _PLAIN_ADDRESS.fullmatch(email) is not None
-
-
-# Machine identities are Users on an UNROUTABLE domain, which is what makes them machines rather
-# than people: no login door can ever resolve one (guarded in `_find_or_create_user`) and none may
-# act as a USER (guarded in `require_identity`). Everything else they inherit from Membership.
-# Public demo tokens are retired, but leftover users and tokens on PUBLIC_DEMO_DOMAIN are refused
-# by every resolver alongside SANDBOX_DOMAIN until those rows are removed.
-PUBLIC_DEMO_DOMAIN = "public-demo.treg.local"
-# NOTE: "agent" here is an IDENTITY — a coding agent / automation that calls treg. It is NOT the
-# skill-directory table in `agents.py` (which answers "where does each coding agent keep its skills").
-# The words collide, the concepts don't; kept apart deliberately.
-AGENT_DOMAIN = "agents.treg.local"  # unroutable — an agent acts only by its token
-# The landing sandbox is gone, but its visitor users and their tokens may remain in a deployment:
-# every resolver refuses them (`_refuse_sandbox_visitor`) until those rows are removed.
-SANDBOX_DOMAIN = "sandbox.treg.local"
-PAYER_DOMAIN = "payers.treg.local"  # unroutable — an agent payer acts only by a verified payment
 SANDBOX_CLOSED = "the demo sandbox is closed — sign in at treg.to to use treg"
 
 
 PUBLIC_DEMO_CLOSED = "public demo tokens are closed - use a team API key"
 
 
-def _is_agent_email(email: str) -> bool:
-    return _norm_email(email).endswith(f"@{AGENT_DOMAIN}")
-
-
 def _refuse_sandbox_visitor(user: User | None) -> None:
     if user is None:
         return
-    email = _norm_email(user.email)
+    email = norm_email(user.email)
     if email.endswith(f"@{SANDBOX_DOMAIN}"):
         raise HTTPException(status_code=403, detail=SANDBOX_CLOSED)
     if email.endswith(f"@{PUBLIC_DEMO_DOMAIN}"):
         raise HTTPException(status_code=403, detail=PUBLIC_DEMO_CLOSED)
-
-
-def _is_machine_email(email: str) -> bool:
-    """An identity minted by an admin for a machine — never a person who can sign in."""
-    return _is_agent_email(email) or _norm_email(email).endswith(
-        (f"@{PUBLIC_DEMO_DOMAIN}", f"@{PAYER_DOMAIN}"))
 
 
 # Entirely configuration: `TREG_BLOCKED_EMAIL_DOMAINS` and nothing else. An unset variable blocks
@@ -536,19 +498,19 @@ def _is_machine_email(email: str) -> bool:
 # not.
 
 
-def _email_domain(email: str) -> str:
+def email_domain(email: str) -> str:
     """The lowercased domain part of an address, "" when there is none. The ONLY part of an address
     the blocklist ever looks at."""
-    return _norm_email(email).rpartition("@")[2]
+    return norm_email(email).rpartition("@")[2]
 
 
-def _is_blocked_email(email: str) -> bool:
+def is_blocked_email(email: str) -> bool:
     """Pure classifier: is this address on a configured domain, or on a subdomain of one? An unset
     `TREG_BLOCKED_EMAIL_DOMAINS` blocks nothing."""
     blocked = get_settings().blocked_email_domain_set
     if not blocked:
         return False
-    domain = _email_domain(email)
+    domain = email_domain(email)
     if not domain:
         return False
     labels = domain.split(".")

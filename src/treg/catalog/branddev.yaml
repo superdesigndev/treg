@@ -417,6 +417,48 @@ endpoints:
     example_response: examples/branddev.web.scrape.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/scrape
 
+  - id: branddev.g2.product.reviews
+    capability: g2.product.reviews
+    platform: g2
+    scope: any_account
+    method: POST
+    path: /web/scrape
+    body_allowlist: true
+    name: G2 reviews of a software product
+    summary: "The 25 reviews G2 most recently added to a software product, newest first: rating, title, date, reviewer name, role, company size and industry, and the answers to G2's like, dislike and problems-solved questions."
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://www.g2.com/products/slack/reviews", note: "any G2 product URL (g2.com/products/<slug>/...); G2's star filter in it is kept (filters[nps_score][]=1..5), other filters, sorts and page are ignored"}
+        formats: {type: object, required: true, enum: [{parse: true}], example: {parse: true}}
+        parseParams: {type: object, required: true, enum: [{type: prebuilt, parser: g2-reviews}], example: {type: prebuilt, parser: g2-reviews}}
+      note: "Always the latest 25 reviews; there is no paging, count or sort. A product G2 renamed returns its new slug in parsed.data.product.slug. Read parsed.success before parsed.data: a failed parse has data null with an error_code."
+    test_request: {body: {url: "https://www.g2.com/products/slack/reviews", formats: {parse: true}, parseParams: {type: prebuilt, parser: g2-reviews}}}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "One parse of the g2-reviews parser consumed one credit live. The call costs the credits Context.dev reports."
+    provenance:
+      source: observed
+      source_url: https://docs.context.dev/scrape/prebuilt-parsers/g2-reviews
+      checked: '2026-12-15'
+      confidence: verified
+    settle: {reported: {path: response.key_metadata.credits_consumed, unit: credit}, worst_case: '1'}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss:
+      when: {any: [{path: response.parsed.success, op: equals, value: false}, {path: response.parsed.data.reviews, op: empty}]}
+      means: "the parse failed or the product has no reviews"
+    not_found:
+      status: [200]
+      when: {path: response.parsed.error_code, op: in, value: [NOT_FOUND]}
+      means: "G2 has no such product, or retired its slug"
+    verified: '2026-12-15'
+    added: '2026-12-15'
+    example_response: examples/branddev.g2.product.reviews.json
+    docs_url: https://docs.context.dev/scrape/prebuilt-parsers/g2-reviews
+
   - id: branddev.web.map
     capability: web.map
     platform: web

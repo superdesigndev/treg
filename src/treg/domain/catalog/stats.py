@@ -66,10 +66,13 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
     target itself does not exist) decides nothing. An error a row declares inside a 2xx mixes the
     caller's mistakes (a field the provider refused) with the provider's own failures, so it is
     treated as a 4xx is, never a success and never held against the provider, except where the
-    status rule already fails it: an error that found nothing (`hit` False) under `empty_fails`. Any other row keeps the status
-    rule: 2xx succeeds unless an `empty_fails` adapter judged it empty, 5xx and 405 fail, and the
+    status rule already fails it: an error that found nothing (`hit` False) under `empty_fails`.
+    `failed` (the provider's declared own-failure answer, or treg's own key refused) fails whatever
+    its status. Any other row keeps the status rule: 2xx succeeds unless an `empty_fails` adapter judged it empty, 5xx and 405 fail, and the
     rest of 4xx is the caller's. `observed` spells the same rule in SQL."""
     if outcome is not None:
+        if outcome == "failed":
+            return (False, True)
         if outcome == "miss":
             return (not empty_fails, empty_fails)
         if outcome == "error":
@@ -284,8 +287,10 @@ def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> Rou
     calls in the window; a team with none has no such cost and is left out), then the median and
     p90 across teams, each team weighted by its successful calls (`_weighted_rank`). It has its own
     window, the first with at least `MIN_HIT_SAMPLES` successful calls from at least
-    `MIN_SPREAD_TEAMS` such teams (`distribution_window_days`, `distribution_successes`); otherwise
-    its fields are None. Only these sums and ranks leave here, never a team.
+    `MIN_SPREAD_TEAMS` such teams (`distribution_window_days`, its first day
+    `distribution_window_start`, `distribution_successes`); otherwise its fields are None.
+    `first_day` is the earliest day of the endpoint's rows: at or before a window's first day, they
+    cover that whole window. Only these sums and ranks leave here, never a team.
 
     The rows are sampled evidence, not accounts: audit sheds rows under load, and only calls whose
     every attempt was metered on treg's key count (`CallRecord.route_cost_hit`)."""
@@ -315,15 +320,17 @@ def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> Rou
             if spread is None and len(per_team) >= MIN_SPREAD_TEAMS:
                 spread = {"cost_per_success_median_micro": _weighted_rank(per_team, 50),
                           "cost_per_success_p90_micro": _weighted_rank(per_team, 90),
-                          "distribution_window_days": window, "distribution_successes": successes}
+                          "distribution_window_days": window, "distribution_window_start": first,
+                          "distribution_successes": successes}
         if average is not None:
             out[ep_id] = {**average, **(spread or dict.fromkeys(_SPREAD_FIELDS)),
+                          "first_day": min(d.day for d in rows),
                           "computed_at": at.isoformat(timespec="seconds") + "Z"}
     return out
 
 
 _SPREAD_FIELDS = ("cost_per_success_median_micro", "cost_per_success_p90_micro",
-                  "distribution_window_days", "distribution_successes")
+                  "distribution_window_days", "distribution_window_start", "distribution_successes")
 
 
 def _weighted_rank(pairs: list[tuple[int, int]], pct: int) -> int:
@@ -408,7 +415,9 @@ async def observed(
 
     **A row's own `outcome` comes before all of that** (`decided`): a v2 row says what its answers
     mean, so a 2xx it declares an error is no success, a 4xx it declares a miss is judged as one,
-    and neither an error nor an answer it declares `not_found` is held against it.
+    and neither an error nor an answer it declares `not_found` is held against it. `failed` is the
+    one outcome a row in either spelling can carry: the provider's declared own-failure answer, or
+    a 401 or a declared 403 that refused treg's own key, counted against the endpoint.
     """
     ids = [e for e in dict.fromkeys(endpoint_ids) if e]
     if not ids:
@@ -424,6 +433,7 @@ async def observed(
                CallRecord.outcome == "hit",
                (CallRecord.outcome == "miss") & not_(in_strict))
     bad = or_(legacy & ((CallRecord.status_code >= 500) | (CallRecord.status_code == 405) | empty),
+              CallRecord.outcome == "failed",
               (CallRecord.outcome == "miss") & in_strict,
               (CallRecord.outcome == "error") & in_strict & CallRecord.hit.is_(False))
 

@@ -1,5 +1,5 @@
-"""Output experiments: which arm of each running experiment a caller is in, for the catalog search
-and get output an agent reads on the CLI and MCP (docs/context/architecture/data-model.md,
+"""Output experiments: which arm of each running experiment a caller is in, for catalog answers
+and the team MCP tool list and call replies (docs/context/architecture/data-model.md,
 "Output experiments").
 
 An experiment is a factor: a fixed set of arms (`FACTORS`, the control first), dealt by
@@ -28,9 +28,16 @@ Arms = Mapping[str, str]
 CONTROL: Arms = MappingProxyType({})   # in no factor: every view's control output
 
 # factor -> its arms, the control first. A view branches only on a factor named here; `aa` changes
-# nothing, so it measures the assignment and the pipeline themselves.
+# nothing, so it measures the assignment and the pipeline themselves. `routed_price` and
+# `price_units` are read by `routers.views.prices`.
 FACTORS: dict[str, tuple[str, ...]] = {
     "aa": ("a", "b"),
+    "routed_price": ("control", "typical_p90"),
+    "price_units": ("control", "per_1k"),
+    "mcp_call_desc": ("control", "lean"),
+    "mcp_schema_titles": ("control", "strip"),
+    "mcp_call_nulls": ("control", "omit"),
+    "mcp_call_text": ("control", "compact"),
 }
 
 
@@ -59,9 +66,8 @@ def unit_of(token: str) -> str | None:
         return None
     if (claims := session.signed_claims(token)) is not None:
         return f"user:{claims['uid']}"
-    for version in ("v1", "v2"):
-        if (claims := mcp_oauth.read_access_token_any(token, version)) is not None:
-            return f"user:{claims['sub']}"
+    if (claims := mcp_oauth.read_access_token_any(token)) is not None:
+        return f"user:{claims['sub']}"
     return f"token:{caller_key(token)}"
 
 
@@ -109,10 +115,13 @@ def running() -> tuple[Factor, ...]:
 def arms(token: str) -> dict[str, str]:
     """The caller's arm in every running factor. A caller without a token is in none and sees the
     control output."""
+    factors = running()
+    if not factors:
+        return {}
     unit = unit_of(token)
     if unit is None:
         return {}
-    return {f.name: f.arm(unit) for f in running()}
+    return {f.name: f.arm(unit) for f in factors}
 
 
 def properties(dealt: Arms) -> dict[str, str]:

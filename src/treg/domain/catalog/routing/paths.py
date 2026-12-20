@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import unquote, unquote_plus
 
@@ -118,6 +118,16 @@ PLATFORM_SITES = {"instagram": ("instagram.com",), "tiktok": ("tiktok.com",), "y
                   "x": ("x.com", "twitter.com"), "twitch": ("twitch.tv",)}
 
 
+# How a page names a platform, for a search that reads the open web for its creators. A bare name,
+# so `phrase` leaves it out when q already says it ("Instagram fitness coaches").
+PLATFORM_WORDS = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube", "x": "Twitter", "twitch": "Twitch"}
+
+
+def platform_words(platform: Any) -> str | None:
+    """`platform_words('x')` → 'Twitter': the platform as a search text says it."""
+    return PLATFORM_WORDS.get(platform.strip().lower()) if isinstance(platform, str) else None
+
+
 def platform_sites(platform: Any) -> list[str] | None:
     """`platform_sites('x')` → ['x.com', 'twitter.com']: where a platform's creator profiles are."""
     sites = PLATFORM_SITES.get(platform.strip().lower()) if isinstance(platform, str) else None
@@ -181,6 +191,14 @@ def account_url(url: Any) -> str | None:
     """The account URL `account_key` reads from a platform page, or None."""
     key = account_key(url)
     return key[2] if key else None
+
+
+def person_page(entities: Any, url: Any) -> bool:
+    """Whether an open-web result is about one person: the provider tagged a person on it, or it is a
+    LinkedIn profile or a platform account. A creator list, an article or a paper is a page that may
+    name many people, not a person."""
+    return has_type(entities, "person") or bool(account_url(url)) or bool(
+        isinstance(url, str) and re.search(r"linkedin\.com/in/[^/?#]+", url, re.I))
 
 
 def platform_profiles(results: Any) -> list | None:
@@ -317,6 +335,17 @@ def year(v: Any) -> int | None:
     else:
         return None
     return y if 1000 <= y <= 9999 else None
+
+
+def iso_time(v: Any) -> str | None:
+    """`iso_time(1789483497)` → '2026-09-15T14:44:57Z': epoch seconds as the ISO date-time other
+    providers answer. Zero, a negative number and anything that is not a number give None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(int(v), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 # LinkedIn's company size buckets, by their lower bound.
@@ -1037,6 +1066,65 @@ def with_country_code(v: Any, country: Any) -> Any:
     return f"+{plan[0]}{digits}"
 
 
+# Calling codes whose national numbers never begin with 0: there a 0 written after the code is the
+# national trunk prefix. Italy (39) and the other plans that keep a leading 0 are left out.
+_TRUNK_ZERO = frozenset({"27", "31", "32", "33", "41", "43", "44", "46", "49", "61", "64", "91", "353"})
+
+
+def drop_trunk_zero(v: Any) -> Any:
+    """`+330612345678` or `+44 (0)20 7946 0000` → `+33612345678`, `+442079460000`: an international
+    number that keeps its national trunk 0 after the country code, rewritten without it. Only for
+    the calling codes in `_TRUNK_ZERO`; anything else comes back unchanged."""
+    code = calling_code(v)
+    if code not in _TRUNK_ZERO:
+        return v
+    rest = e164_digits(v)[len(code):]
+    return f"+{code}{rest[1:]}" if rest.startswith("0") else v
+
+
+_NANP = re.compile(r"[2-9]\d{2}[2-9]\d{6}")
+_NANP_TOLL_FREE = frozenset({"800", "833", "844", "855", "866", "877", "888"})
+_EXTENSION = re.compile(r"\s*(?:ext\.?|x|#)\s*\d+\s*$", re.I)
+
+
+def off_plan(v: Any, country: Any = None) -> bool:
+    """True when a number cannot be a subscriber line under the North American plan: without ten
+    national digits that fit it (`+1 665 054 7370`, `+1 123 456 7890`), or on the unassigned 555
+    exchange (`+1 514 555 5555`). A number is judged when it is written with `+1`, or is bare
+    digits beside a `country` of `US` or `CA`; any other number is not this plan's to judge. An
+    extension (`x123`, `ext. 4`, `#5`) is left out. Not judged: the 555-0100 to 555-0199 block,
+    reserved for examples, and 555 under a toll-free area code."""
+    if not isinstance(v, str):
+        return False
+    v = _EXTENSION.sub("", v)
+    digits = e164_digits(v)
+    if digits is not None:
+        if digits[0] != "1":
+            return False
+        national = digits[1:]
+    elif isinstance(country, str) and country.strip().upper() in _NATIONAL_PLANS:
+        national = re.sub(r"[\s\-.()]", "", v)
+        if not national.isdigit():
+            return False
+    else:
+        return False
+    if not _NANP.fullmatch(national):
+        return True
+    return national[3:6] == "555" and national[6:8] != "01" and national[:3] not in _NANP_TOLL_FREE
+
+
+def first_on_plan(items: Any, path: Any) -> str | None:
+    """`first_on_plan(phones, 'phoneNumber')`: the first item's number at `path` that `off_plan`
+    does not rule out, or None when no item carries one."""
+    if not isinstance(items, list) or not isinstance(path, str):
+        return None
+    for item in items:
+        number = get_path(item, path)
+        if isinstance(number, str) and number.strip() and not off_plan(number):
+            return number
+    return None
+
+
 # An Instagram handle in page text: `instagram.com/<handle>` anywhere, or `@<handle>` on a page that
 # mentions Instagram (elsewhere an @ is as likely an X or TikTok handle). Not after a word or a dot, so
 # an email address is no handle.
@@ -1204,6 +1292,63 @@ def on_site(site: tuple[str, str], link: tuple[str, str]) -> bool:
     return (lh == sh or lh.endswith("." + sh)) and (not sp or lp == sp or lp.startswith(sp + "/"))
 
 
+def comparable_host(value: Any) -> str | None:
+    """A single domain a strict filter can compare, without a port or trailing dot."""
+    if isinstance(value, str) and "@" in value:
+        value = value.rsplit("@", 1)[1]
+    h = host(value) if isinstance(value, str) else None
+    h = (h or "").split(":")[0].rstrip(".")
+    return h if "." in h and "*" not in h and not h.startswith(".") else None
+
+
+def _breadcrumb_on_site(sites: list[tuple[str, str]], breadcrumb: Any, *, strict: bool = False) -> bool | None:
+    """Google display labels can confirm a path but cannot rule one out. Only a complete URL can."""
+    if not isinstance(breadcrumb, str) or not breadcrumb.lower().startswith(("https://", "http://")):
+        return None
+    head, *labels = breadcrumb.split("›")
+    token = head.split(maxsplit=1)[0]
+    try:
+        h, path = host_path(token)
+    except ValueError:
+        return None
+    if not h or "..." in h or "…" in h:
+        return None
+    if strict:
+        h = comparable_host(h)
+        if not h:
+            return None
+    if not any(on_site((sh, ""), (h, path)) for sh, _ in sites):
+        return False
+    if any(on_site(site, (h, path)) for site in sites):
+        return True
+    if "..." in breadcrumb or "…" in breadcrumb or "%" in path or head.strip() != token:
+        return None
+    if labels:
+        display_path = path + "/" + "/".join(label.strip().strip("/").lower() for label in labels)
+        return True if any(on_site(site, (h, display_path)) for site in sites) else None
+    return False if path else None
+
+
+def result_on_site(sites: list[tuple[str, str]], url: Any, breadcrumb: Any = None, *, strict: bool = False) -> bool | None:
+    """Judge the destination, leaving an opaque redirect unchecked. A Google /goto link carries
+    the destination only in the leading URL of the result's breadcrumb."""
+    if not isinstance(url, str) or not url:
+        return None
+    try:
+        h, path = host_path(url)
+    except ValueError:
+        return None
+    if h == "google.com" and (path == "/goto" or path.startswith("/goto/")):
+        return _breadcrumb_on_site(sites, breadcrumb, strict=strict)
+    if "/url?" in url and (strict or path == "/url"):
+        return None
+    if strict:
+        h = comparable_host(h)
+        if not h or "%" in url:
+            return None
+    return any(on_site(site, (h, path)) for site in sites)
+
+
 def no_result_on_site(q: Any, rows: Any) -> bool:
     """True when the question restricts results to sites (`site_restrictions`) and not one row's
     link is on any of them (`on_site`). A question with no `site:`, no rows, or no row with a
@@ -1213,15 +1358,16 @@ def no_result_on_site(q: Any, rows: Any) -> bool:
     sites = site_restrictions(q)
     if not sites:
         return False
-    links = []
+    off_site = False
     for row in rows:
         if isinstance(row, dict):
             link = next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
-            if link:
-                links.append(host_path(link))
-    if not links:
-        return False
-    return not any(on_site(s, ln) for s in sites for ln in links)
+            match = result_on_site(sites, link, row.get("breadcrumb"))
+            if match is True:
+                return False
+            if match is False:
+                off_site = True
+    return off_site
 
 
 _QUOTED = re.compile(r'"([^"]{2,})"|\u201c([^\u201d]{2,})\u201d')
@@ -1422,6 +1568,35 @@ def wall_page(page: Any) -> bool:
     return _wall_page_one(page, [0, 0])
 
 
+# An error document standing in for the page (a CDN's refusal, a browser's own error page) gives
+# these words a line of their own; a page that discusses the error writes them inside a sentence.
+_ERROR_LINE = re.compile(r"(?:error )?(?:the request could not be satisfied|http error [45]\d\d)")
+_ERROR_PAGE_NODES_MAX = 200
+
+
+def error_page(page: Any) -> bool:
+    """True when an extracted page (its text, or a page object) is the target's own error document
+    relayed as content: at most 1,000 characters of text, bare links left out, with a line that is
+    only an error document's words ("The request could not be satisfied", "HTTP ERROR 403"). For a
+    provider that answers 200 and reports no target status; a larger or deeper answer is a page."""
+    lines, size, seen, stack = [], 0, 0, [page]
+    while stack:
+        v = stack.pop()
+        seen += 1
+        if seen > _ERROR_PAGE_NODES_MAX:
+            return False
+        if isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+        elif isinstance(v, str) and not _URL.fullmatch(v.strip()):
+            size += len(v)
+            if size > _WALL_CHARS_MAX:
+                return False
+            lines.extend(v.splitlines())
+    return any(_ERROR_LINE.fullmatch(_fold(line)) for line in lines)
+
+
 def _field_empty(v: Any, budget: list[int]) -> bool:
     if v in (None, "", [], {}):
         return True
@@ -1484,7 +1659,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_profiles": platform_profiles, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_words": platform_words, "platform_profiles": platform_profiles, "person_page": person_page, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "iso_time": iso_time, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
@@ -1494,6 +1669,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
+              "error_page": error_page, "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan, "first_on_plan": first_on_plan,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")

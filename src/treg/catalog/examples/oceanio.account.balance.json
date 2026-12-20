@@ -1,8 +1,8 @@
 {
   "credits": {
-    "oneTime": 30.0,
-    "recurrent": 300.0
+    "oneTime": 100.0,
+    "recurrent": 100.0
   },
-  "dailyLimitRateLeft": 1000,
-  "dailyLimitRateSecondsToReset": 83768
+  "dailyLimitRateLeft": 100,
+  "dailyLimitRateSecondsToReset": 100
 }

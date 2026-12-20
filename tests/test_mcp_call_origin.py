@@ -46,7 +46,7 @@ def seen(monkeypatch):
         state = real_app.state
 
         async def __call__(self, scope, receive, send):
-            if scope["type"] == "http" and scope["path"].startswith(("/call/", "/catalog/call/")):
+            if scope["type"] == "http" and scope["path"].startswith("/call/"):
                 inner.append(scope["path"])
             await real_app(scope, receive, send)
 

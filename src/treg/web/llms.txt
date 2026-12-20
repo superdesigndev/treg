@@ -64,7 +64,9 @@ holds those accounts and bills a fraction of a cent per call.
 
 **Then report a doorway, not an install log.** Open with one line on what the human gained, for
 example: "treg is live: your agent can now call {ENDPOINTS} tools across {PROVIDERS} providers, with
-$1.00 of free credit once per new verified account." Then propose exactly three things you could do
+$1.00 of free credit once per new verified account." Name the credit only when the balance shows
+it: an account can be left without it, and then `treg balance` says so and the first step is a
+top-up. Then propose exactly three things you could do
 for them right now, and offer to run one. Make at least one fit what this human is working on (read
 the repo and the conversation first); take the rest from: today's trending TikTok videos with links;
 real monthly search volume and related keywords for their product; the work email of someone
@@ -97,7 +99,9 @@ skill's "Pay with a wallet" section has the rules.
 
 Over MCP, use a `catalog_search` row's `call_template` with `call` when the price is fixed or
 capped via `max_cost_usd`. Use `catalog_get` when the row has no template or you need pricing
-details, optional parameters or the full provider ranking. Over HTTP a catalog tool is
+details, optional parameters or the full provider ranking. When present, a row's `price` (a
+sentence, as `treg catalog` prints it) is the cost to plan with; `usd_per_call` stays the list
+quote. Over HTTP a catalog tool is
 `GET {BASE}/call/<id>?key=value` with the header `X-Treg-Token: <token>`, and one of your own
 tools is `{BASE}/call/<tool-name>/<path>`, or its upstream URL behind the prefix:
 `{BASE}/call/https://api.stripe.com/v1/charges`. A team token (an agent token or a dashboard API
@@ -129,7 +133,7 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 **Rules.**
 
 - Before your first real call, read `{BASE}/skill.md`: the operating guide (choosing providers,
-  money, every error and what to do about it). The installer puts the same file in your skills
+  money, what to do when a call fails). The installer puts the same file in your skills
   folder, and later sessions load it on their own.
 - Search by the job you want done. When the catalog has no tool for it (`verdict: none`), file the
   need with `treg catalog request "<what you need>"` (MCP `catalog_request`) instead of rephrasing
@@ -208,8 +212,8 @@ dev@treg.to; that is optional.
 <!--hub-->
 
 **Publishing a tool made of tools** (the hub): `treg hub init <name>`
-writes the files, `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
-catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
+writes the files (Python CLI only), `treg hub publish .` puts it live, and `treg hub list <id>` asks for a place in
+catalog search. Over MCP: `hub_create`. `{BASE}/hub.md` has the whole guide.
 <!--/hub-->
 
 ## Docs

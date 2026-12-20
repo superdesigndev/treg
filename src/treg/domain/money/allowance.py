@@ -418,6 +418,20 @@ async def credit_bound(db: AsyncSession, org_id: int) -> int:
     return max(0, int(bound or 0))
 
 
+async def unspent(db: AsyncSession, org_id: int) -> int:
+    """The team's money no call has spent yet: `credit_bound` plus its open call holds, in one
+    statement. A hold is money set aside, not money spent: its call may settle for less, or for
+    nothing. Not a balance to spend against: the holds are out of every other call's reach."""
+    from_hold, outright = _charge_parts(org_id)
+    queued = func.coalesce(select(func.sum(from_hold + outright)).where(
+        CallCharge.org_id == org_id).scalar_subquery(), 0)
+    held = func.coalesce(select(func.sum(Hold.amount_micro)).where(
+        Hold.org_id == org_id).scalar_subquery(), 0)
+    found = (await db.execute(
+        select(Org.balance_micro + held - queued).where(Org.id == org_id))).scalar()
+    return max(0, int(found or 0))
+
+
 async def committed_today(db: AsyncSession, org_id: int) -> int:
     """The most a team can turn out to have spent today from what is already committed: the
     number a daily cap is checked against. One statement.

@@ -21,6 +21,7 @@ from ..domain.identity.access import Caller, require_member
 from ..infra.db import session_maker
 
 VIEW_HEADER = "X-Treg-View"
+_RENDERED_KEY = "treg.view_rendered"
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,10 @@ def renders(endpoint: Callable) -> Callable[[Renderer], Renderer]:
 
 def wants_view(scope: Scope) -> bool:
     return scope["type"] == "http" and scope["method"] != "HEAD" and Headers(scope=scope).get(VIEW_HEADER) == "1"
+
+
+def is_rendered(scope: Scope) -> bool:
+    return wants_view(scope) or bool(scope.get(_RENDERED_KEY))
 
 
 def wrap(endpoint: Callable, app: ASGIApp) -> ASGIApp:
@@ -133,10 +138,13 @@ async def _send(send: Send, status: int, headers: list[tuple[bytes, bytes]], bod
     await send({"type": "http.response.body", "body": body})
 
 
-async def get(request: Request, path: str, query: str = "") -> tuple[int, bytes]:
+async def get(request: Request, path: str, query: str = "", *, rendered: bool = False) -> tuple[int, bytes]:
     """GET `path` from this app's router as the same caller, without a view: what the Python CLI
     asked for in a second request."""
-    scope = {k: v for k, v in request.scope.items() if k not in ("endpoint", "route", "path_params")}
+    scope = {k: v for k, v in request.scope.items()
+             if k not in ("endpoint", "route", "path_params", _RENDERED_KEY)}
+    if rendered:
+        scope[_RENDERED_KEY] = True
     raw_path = quote(path)
     scope |= {"method": "GET", "path": path, "raw_path": raw_path.encode(), "query_string": query.encode(),
               "headers": [(k, v) for k, v in request.scope["headers"]

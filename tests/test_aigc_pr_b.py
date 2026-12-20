@@ -302,12 +302,12 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     (tmp_path / "replicate.yaml").write_text("provider: replicate\nendpoints: []\n")
     (tmp_path / "openrouter.extended.yaml").write_text(
         "provider: openrouter\nendpoints:\n"
-        "  - id: openrouter.x.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
+        "  - id: openrouter.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/openrouter.json\n")
     (tmp_path / "replicate.extended.yaml").write_text(
         "provider: replicate\nendpoints:\n"
-        "  - id: replicate.x.vendor-video-model\n    method: POST\n"
+        "  - id: replicate.vendor-video-model\n    method: POST\n"
         "    path: /models/vendor/video-model/predictions\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/replicate.json\n")

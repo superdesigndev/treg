@@ -568,7 +568,7 @@
   var store = { get: function (k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
                 set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
-  var EP = { followers: 'tikhub.x.twitter-web-fetch-user-followers', profile: 'treg.x.user.profile',
+  var EP = { followers: 'tikhub.twitter-web-fetch-user-followers', profile: 'treg.x.user.profile',
              posts: 'treg.x.user.posts', jev: 'openrouter.ai-judge.decide' };
   var JEV_MODEL = 'typesafe/jev-1.13', SURE = 0.6;
   /* the groups a follower is sorted into, one "Name: who counts" per line; the visitor can edit them */
