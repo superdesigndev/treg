@@ -330,7 +330,7 @@ adapters:
           following: "coalesce(data.data.user.edge_follow.count, data.data.user.following_count)",
           posts_count: "coalesce(null_if(data.data.user.edge_owner_to_timeline_media.count, 0), null_if(data.data.user.media_count, 0))",
           is_verified: data.data.user.is_verified, is_private: data.data.user.is_private, biography: data.data.user.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-username-v2:
+  tikhub.instagram-v1-fetch-user-info-by-username-v2:
     accepts: [[username]]
     in:  {username: queryParams.username}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -338,7 +338,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-username-v3:
+  tikhub.instagram-v1-fetch-user-info-by-username-v3:
     accepts: [[username]]
     in:  {username: queryParams.username}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -346,7 +346,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-id:
+  tikhub.instagram-v1-fetch-user-info-by-id:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -354,7 +354,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v1-fetch-user-info-by-id-v2:
+  tikhub.instagram-v1-fetch-user-info-by-id-v2:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -362,7 +362,7 @@ adapters:
           following: "coalesce(data.edge_follow.count, data.following_count)",
           posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
-  tikhub.x.instagram-v3-get-user-profile:
+  tikhub.instagram-v3-get-user-profile:
     accepts: [[username]]
     in:  {username: queryParams.username}
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
@@ -402,9 +402,9 @@ adapters:
           posts_count: posts_count, is_verified: is_verified, biography: biography}
 
   # ---- instagram.hashtag.posts --------------------------------------------------------------
-  # tikhub.x.instagram-v1-fetch-hashtag-posts: no adapter — its captured example truncates the
+  # tikhub.instagram-v1-fetch-hashtag-posts: no adapter — its captured example truncates the
   # `edge_hashtag_to_media` edges, so `out` cannot be fixture-verified; still callable via /call/.
-  tikhub.x.instagram-v2-fetch-hashtag-posts:
+  tikhub.instagram-v2-fetch-hashtag-posts:
     accepts: [[hashtag]]
     in:  {hashtag: queryParams.keyword}
     out: {posts: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
@@ -465,7 +465,7 @@ adapters:
     out: {username: user.uniqueId, user_id: user.id, sec_uid: user.secUid, nickname: user.nickname,
           followers: stats.followerCount, following: stats.followingCount, likes: stats.heartCount,
           videos_count: stats.videoCount, is_verified: user.verified, biography: user.signature}
-  tikhub.x.tiktok-analytics-fetch-creator-info-and-milestones:
+  tikhub.tiktok-analytics-fetch-creator-info-and-milestones:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {username: data.creator_info.unique_id, user_id: data.user_id, sec_uid: data.creator_info.sec_user_id,
@@ -1049,19 +1049,19 @@ adapters:
     paging: {cursor: queryParams.paginationToken}
 
   # ---- instagram.post.detail ----------------------------------------------------------------
-  tikhub.x.instagram-v1-fetch-post-by-id:
+  tikhub.instagram-v1-fetch-post-by-id:
     accepts: [[post_id]]
     in:  {post_id: queryParams.post_id}
     out: {id: data.id, shortcode: data.shortcode, caption: "data.edge_media_to_caption.edges[0].node.text",
           likes: data.edge_media_preview_like.count, comments: data.edge_media_preview_comment.count,
           owner_username: data.owner.username}
-  tikhub.x.instagram-v1-fetch-post-by-url:
+  tikhub.instagram-v1-fetch-post-by-url:
     accepts: [[url]]
     in:  {url: queryParams.post_url}
     out: {id: data.id, shortcode: data.shortcode, caption: "data.edge_media_to_caption.edges[0].node.text",
           likes: data.edge_media_preview_like.count, comments: data.edge_media_preview_comment.count,
           owner_username: data.owner.username}
-  tikhub.x.instagram-v1-fetch-post-by-url-v2:
+  tikhub.instagram-v1-fetch-post-by-url-v2:
     accepts: [[url]]
     in:  {url: queryParams.post_url}
     out: {id: data.id, shortcode: data.shortcode, caption: "data.edge_media_to_caption.edges[0].node.text",
@@ -1128,7 +1128,7 @@ adapters:
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language, body.depth: limit}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  dataforseo.x.serp-google-organic-live-advanced:
+  dataforseo.serp-google-organic-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language, body.depth: limit,
@@ -2121,7 +2121,7 @@ adapters:
   # predictleads.companies.discover takes no identity.
 
   # ---- google.serp.maps (batch 5) --------------------------------------------------------------
-  dataforseo.x.serp-google-maps-live-advanced:
+  dataforseo.serp-google-maps-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
@@ -2150,13 +2150,13 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.tiktok-app-v3-fetch-user-post-videos:
+  tikhub.tiktok-app-v3-fetch-user-post-videos:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.max_cursor}
-  tikhub.x.tiktok-app-v3-fetch-user-post-videos-v2:
+  tikhub.tiktok-app-v3-fetch-user-post-videos-v2:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
@@ -2169,7 +2169,7 @@ adapters:
     in:  {sec_uid: queryParams.secUid}
     in_expr: {queryParams.count: limit}
     out: {videos: data.itemList, next_cursor: data.cursor, has_more: data.hasMore}
-  # tikhub.x.tiktok-app-v3-fetch-user-post-videos-v3: its example carries no aweme_list — v1/v2 cover the same lookup.
+  # tikhub.tiktok-app-v3-fetch-user-post-videos-v3: its example carries no aweme_list — v1/v2 cover the same lookup.
 
   # ---- linkedin.user.profile (batch 5) ---------------------------------------------------------
   brightdata.linkedin.user.profile:
@@ -2202,7 +2202,7 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {full_name: name, location: location, followers: followers, connections: connections, about: about}
-  # tikhub.x.linkedin-web-get-user-profile is retired (web → web_v2); web_v2's captured example has data: null,
+  # tikhub.linkedin-web-get-user-profile is retired (web → web_v2); web_v2's captured example has data: null,
   # so its out cannot be verified.
 
   # ---- google.keywords.volume / trends / serp.news (batch 5) ------------------------------------
@@ -2221,7 +2221,7 @@ adapters:
     out: {rows: "."}
     # A miss when the body is a list and no row has is_data_found: true.
     miss: "choose(. == list(.), flagged(., 'is_data_found') == null, false)"
-  dataforseo.x.keywords-data-dataforseo-trends-explore-live:
+  dataforseo.keywords-data-dataforseo-trends-explore-live:
     accepts: [[keywords]]
     in:  {keywords: body.keywords}
     in_expr: {body.location_code: "dfs_location(country)"}
@@ -2234,7 +2234,7 @@ adapters:
     const: {queryParams.engine: google_trends, queryParams.data_type: TIMESERIES}
     test_identity: {keywords: [coffee]}
     out: {series: interest_over_time.timeline_data}
-  dataforseo.x.serp-google-news-live-advanced:
+  dataforseo.serp-google-news-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language, body.depth: limit}
@@ -2272,7 +2272,7 @@ adapters:
     in:  {q: queryParams.keyword}
     out: {reels: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.paginationToken}
-  tikhub.x.instagram-v2-search-reels:
+  tikhub.instagram-v2-search-reels:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     out: {reels: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
@@ -2290,7 +2290,7 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {comments: data.comments, count: data.total, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.tiktok-app-v3-fetch-video-comments:
+  tikhub.tiktok-app-v3-fetch-video-comments:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     in_expr: {queryParams.count: limit}
@@ -2316,23 +2316,23 @@ adapters:
     accepts: [[video_id]]
     in:  {video_id: queryParams.itemId}
     out: {video: data.itemInfo.itemStruct}
-  tikhub.x.tiktok-web-fetch-post-detail-v2:
+  tikhub.tiktok-web-fetch-post-detail-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.itemId}
     out: {video: data.itemInfo.itemStruct}
-  tikhub.x.tiktok-app-v3-fetch-one-video:
+  tikhub.tiktok-app-v3-fetch-one-video:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.tiktok-app-v3-fetch-one-video-v2:
+  tikhub.tiktok-app-v3-fetch-one-video-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.tiktok-app-v3-fetch-one-video-v3:
+  tikhub.tiktok-app-v3-fetch-one-video-v3:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.tiktok-app-v3-fetch-one-video-by-share-url:
+  tikhub.tiktok-app-v3-fetch-one-video-by-share-url:
     accepts: [[url]]
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
@@ -2346,12 +2346,12 @@ adapters:
     accepts: [[channel_id]]
     in:  {channel_id: queryParams.channelId}
     out: {name: name, channel_id: channelId, handle: handle, description: description, subscribers: subscriberCount}
-  tikhub.x.youtube-web-get-channel-info:
+  tikhub.youtube-web-get-channel-info:
     accepts: [[channel_id]]
     in:  {channel_id: queryParams.channel_id}
     out: {name: data.title, channel_id: data.channel_id, description: data.description, subscribers: data.subscriber_count,
           videos_count: data.video_count, country: data.country}
-  tikhub.x.youtube-web-v2-get-channel-description:
+  tikhub.youtube-web-v2-get-channel-description:
     accepts: [[channel_id]]
     in:  {channel_id: queryParams.channel_id}
     out: {name: data.title, channel_id: data.channel_id, handle: data.handle, description: data.description,
@@ -2367,7 +2367,7 @@ adapters:
     const: {queryParams.type: video}
     out: {videos: data.videos, next_cursor: data.continuation_token}
     paging: {cursor: queryParams.continuation_token}
-  tikhub.x.youtube-web-search-video:
+  tikhub.youtube-web-search-video:
     accepts: [[q]]
     in:  {q: queryParams.search_query}
     out: {videos: data.videos, next_cursor: data.continuation_token}
@@ -2379,11 +2379,11 @@ adapters:
     out: {videos: video_results}
 
   # ---- threads.search.posts (batch 5) ----------------------------------------------------------
-  tikhub.x.threads-web-search-top:
+  tikhub.threads-web-search-top:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {posts: data.searchResults.edges}
-  tikhub.x.threads-web-search-recent:
+  tikhub.threads-web-search-recent:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {posts: data.searchResults.edges}
@@ -2405,7 +2405,7 @@ adapters:
     out: {users: profiles, next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
     row: {id: id, username: username, full_name: full_name, url: url, follower_count: follower_count, following_count: following_count, media_count: media_count, biography: biography, category_name: category_name, external_url: external_url, is_verified: is_verified, is_private: is_private, is_business_account: is_business_account, is_professional_account: is_professional_account, matched_from: matched_from, google_title: google_title, google_description: google_description}
-  tikhub.x.instagram-v2-search-users:
+  tikhub.instagram-v2-search-users:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     out: {users: data.data.items, count: data.data.count}
@@ -2413,7 +2413,7 @@ adapters:
     # recognises one account across providers by its url.
     row: {id: id, username: username, full_name: full_name, url: "fmt('https://www.instagram.com/{}/', username)",
           is_verified: is_verified, is_private: is_private}
-  tikhub.x.instagram-v3-search-users:
+  tikhub.instagram-v3-search-users:
     accepts: [[q]]
     in:  {q: queryParams.query}
     out: {users: data.users, count: data.count}
@@ -2422,7 +2422,7 @@ adapters:
     row: {id: id, username: username, full_name: full_name, url: "fmt('https://www.instagram.com/{}/', username)",
           is_verified: is_verified, is_private: is_private}
 
-  dataforseo.x.serp-google-local-finder-live-advanced:
+  dataforseo.serp-google-local-finder-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
@@ -2580,7 +2580,7 @@ adapters:
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
   # Out of routing: TikHub answers its generic 400 "Request failed" to every keyword on this row.
-  tikhub.x.tiktok-web-fetch-search-user:
+  tikhub.tiktok-web-fetch-search-user:
     route: false
     accepts: [[q]]
     in:  {q: queryParams.keyword}
@@ -2614,7 +2614,7 @@ adapters:
     in:  {url: queryParams.url}
     out: {comments: comments, next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.instagram-v2-fetch-post-comments:
+  tikhub.instagram-v2-fetch-post-comments:
     accepts: [[shortcode]]
     in:  {shortcode: queryParams.code_or_url}
     out: {comments: data.data.items, count: data.data.count, next_cursor: data.pagination_token}
@@ -2641,17 +2641,17 @@ adapters:
     accepts: [[subreddit]]
     in:  {subreddit: queryParams.subreddit}
     out: {posts: posts}
-  tikhub.x.reddit-app-fetch-subreddit-feed:
+  tikhub.reddit-app-fetch-subreddit-feed:
     accepts: [[subreddit]]
     in:  {subreddit: queryParams.subreddit_name}
     out: {posts: data.subredditV3.elements.edges, next_cursor: data.subredditV3.elements.pageInfo.endCursor}
     paging: {cursor: queryParams.after}
 
-  tikhub.x.youtube-web-v2-get-video-info:
+  tikhub.youtube-web-v2-get-video-info:
     accepts: [[video_id]]
     in:  {video_id: queryParams.video_id}
     out: {video_id: data.video_id, title: data.title, channel: data.author, channel_id: data.channel_id, description: data.description}
-  tikhub.x.youtube-web-v2-get-video-info-v2:
+  tikhub.youtube-web-v2-get-video-info-v2:
     accepts: [[video_id], [url]]
     in:  {video_id: queryParams.video_id, url: queryParams.video_url}
     out: {video_id: data.video_id, title: data.title, channel: data.author, channel_id: data.channel_id, description: data.description,
@@ -2708,7 +2708,7 @@ adapters:
     in:  {linkedin_url: queryParams.url}
     out: {name: name, description: description, website: website, followers: followers, employees: employeeCount,
           location: "join(location.city, location.country)", linkedin_url: url}
-  tikhub.x.linkedin-web-v2-get-company-profile:
+  tikhub.linkedin-web-v2-get-company-profile:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
     out: {name: data.name, description: data.about, followers: data.followers, employees: data.company_size,
@@ -2720,19 +2720,19 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {comments: data.timeline, next_cursor: data.next_cursor}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.twitter-web-fetch-latest-post-comments:
+  tikhub.twitter-web-fetch-latest-post-comments:
     accepts: [[tweet_id]]
     in:  {tweet_id: queryParams.tweet_id}
     out: {comments: data.timeline, next_cursor: data.next_cursor}
     paging: {cursor: queryParams.cursor}
 
-  dataforseo.x.serp-bing-organic-live-advanced:
+  dataforseo.serp-bing-organic-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  dataforseo.x.serp-bing-organic-live-regular:
+  dataforseo.serp-bing-organic-live-regular:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
@@ -2759,18 +2759,18 @@ adapters:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {reels: items, has_more: paging_info.more_available}
-  tikhub.x.instagram-v1-fetch-user-reels:
+  tikhub.instagram-v1-fetch-user-reels:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     in_expr: {queryParams.count: limit}
     out: {reels: data.items, next_cursor: data.paging_info.max_id, has_more: data.paging_info.more_available}
     paging: {cursor: queryParams.max_id}
-  tikhub.x.instagram-v2-fetch-user-reels:
+  tikhub.instagram-v2-fetch-user-reels:
     accepts: [[username], [user_id]]
     in:  {username: queryParams.username, user_id: queryParams.user_id}
     out: {reels: data.data.items, next_cursor: data.pagination_token}
     paging: {cursor: queryParams.pagination_token}
-  tikhub.x.instagram-v3-get-user-reels:
+  tikhub.instagram-v3-get-user-reels:
     accepts: [[username]]
     in:  {username: queryParams.username}
     in_expr: {queryParams.page_size: limit}
@@ -2836,7 +2836,7 @@ adapters:
     const: {queryParams.searchType: Top, queryParams.cursor: "0"}
     out: {posts: data.timeline, next_cursor: data.next_cursor}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.twitter-web-fetch-search-timeline:
+  tikhub.twitter-web-fetch-search-timeline:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.search_type: Top}
@@ -2911,13 +2911,13 @@ adapters:
     in:  {q: queryParams.keyword}
     const: {queryParams.contentType: ALL, queryParams.videoType: ALL, queryParams.sortType: COMPREHENSIVE, queryParams.page: "1"}
     out: {videos: data.content_list, has_more: data.pagination.has_more}
-  tikhub.x.douyin-douplus-search-video:
+  tikhub.douyin-douplus-search-video:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.count: limit, body.cursor: "0"}
     out: {videos: data.data.itemList, next_cursor: data.data.cursor, has_more: data.data.hasMore}
     paging: {cursor: body.cursor}
-  tikhub.x.douyin-search-fetch-video-search-v1:
+  tikhub.douyin-search-fetch-video-search-v1:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.cursor: "0"}
@@ -2925,24 +2925,24 @@ adapters:
     out: {videos: data.data, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: body.cursor}
 
-  tikhub.x.douyin-creator-fetch-user-search:
+  tikhub.douyin-creator-fetch-user-search:
     accepts: [[q]]
     in:  {q: queryParams.user_name}
     out: {users: data.user_infos}
-  tikhub.x.douyin-douplus-search-user:
+  tikhub.douyin-douplus-search-user:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.count: limit, body.cursor: "0"}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: body.cursor}
-  tikhub.x.douyin-douplus-search-user-v2:
+  tikhub.douyin-douplus-search-user-v2:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.count: limit, body.cursor: "0"}
     const: {body.scope: 1}
     out: {users: data.data.userList, next_cursor: data.data.cursor, has_more: data.data.hasMore}
     paging: {cursor: body.cursor}
-  tikhub.x.douyin-search-fetch-user-search:
+  tikhub.douyin-search-fetch-user-search:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.cursor: "0"}
@@ -2959,7 +2959,7 @@ adapters:
     in:  {q: queryParams.keyword}
     const: {queryParams.page: "1"}
     out: {users: data.users}
-  tikhub.x.xiaohongshu-app-v2-search-users:
+  tikhub.xiaohongshu-app-v2-search-users:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     const: {queryParams.page: 1, queryParams.source: explore_feed}
@@ -2969,11 +2969,11 @@ adapters:
     accepts: [[user_id]]
     in:  {user_id: queryParams.userId}
     out: {user: data}
-  tikhub.x.xiaohongshu-app-v2-get-user-info:
+  tikhub.xiaohongshu-app-v2-get-user-info:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {user: data.data}
-  tikhub.x.xiaohongshu-web-v3-fetch-user-info:
+  tikhub.xiaohongshu-web-v3-fetch-user-info:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {user: data.data}
@@ -2984,7 +2984,7 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {replies: data.comments, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.tiktok-app-v3-fetch-video-comment-replies:
+  tikhub.tiktok-app-v3-fetch-video-comment-replies:
     accepts: [[video_id, comment_id]]
     in:  {video_id: queryParams.item_id, comment_id: queryParams.comment_id}
     in_expr: {queryParams.count: limit}
@@ -3032,7 +3032,7 @@ adapters:
     accepts: [[post_id]]
     in:  {post_id: queryParams.postId}
     out: {post: "data.postsInfoByIds[0]"}
-  tikhub.x.reddit-app-fetch-post-details:
+  tikhub.reddit-app-fetch-post-details:
     accepts: [[post_id]]
     in:  {post_id: queryParams.post_id}
     out: {post: "data.postsInfoByIds[0]"}
@@ -3041,7 +3041,7 @@ adapters:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {post: ".", title: name, text: description, likes: likeCount, comments: commentCount}
-  tikhub.x.linkedin-web-v2-get-post-detail:
+  tikhub.linkedin-web-v2-get-post-detail:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {post: data, title: data.title, text: data.post_text}
@@ -3050,7 +3050,7 @@ adapters:
     accepts: [[post_id]]
     in:  {post_id: queryParams.id}
     out: {post: data}
-  tikhub.x.weibo-app-fetch-status-detail:
+  tikhub.weibo-app-fetch-status-detail:
     accepts: [[post_id]]
     in:  {post_id: queryParams.status_id}
     out: {post: data.detailInfo.status}
@@ -3080,31 +3080,31 @@ adapters:
     accepts: [[video_id]]
     in:  {video_id: queryParams.videoId}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video:
+  tikhub.douyin-app-v3-fetch-one-video:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video-v2:
+  tikhub.douyin-app-v3-fetch-one-video-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video-v3:
+  tikhub.douyin-app-v3-fetch-one-video-v3:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-web-fetch-one-video:
+  tikhub.douyin-web-fetch-one-video:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-web-fetch-one-video-v2:
+  tikhub.douyin-web-fetch-one-video-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-app-v3-fetch-one-video-by-share-url:
+  tikhub.douyin-app-v3-fetch-one-video-by-share-url:
     accepts: [[url]]
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
-  tikhub.x.douyin-web-fetch-one-video-by-share-url:
+  tikhub.douyin-web-fetch-one-video-by-share-url:
     accepts: [[url]]
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
@@ -3114,13 +3114,13 @@ adapters:
     in:  {video_id: queryParams.awemeId}
     const: {queryParams.page: "1"}
     out: {comments: data.comments, count: data.total, has_more: data.has_more}
-  tikhub.x.douyin-app-v3-fetch-video-comments:
+  tikhub.douyin-app-v3-fetch-video-comments:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     in_expr: {queryParams.count: limit}
     out: {comments: data.comments, count: data.total, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  tikhub.x.douyin-web-fetch-video-comments:
+  tikhub.douyin-web-fetch-video-comments:
     accepts: [[video_id]]
     in:  {video_id: queryParams.aweme_id}
     in_expr: {queryParams.count: limit}
@@ -3133,19 +3133,19 @@ adapters:
     const: {queryParams.maxCursor: "0", queryParams.sortType: LATEST}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.maxCursor}
-  tikhub.x.douyin-app-v3-fetch-user-post-videos:
+  tikhub.douyin-app-v3-fetch-user-post-videos:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.max_cursor}
-  tikhub.x.douyin-web-fetch-user-post-videos:
+  tikhub.douyin-web-fetch-user-post-videos:
     accepts: [[sec_uid]]
     in:  {sec_uid: queryParams.sec_user_id}
     in_expr: {queryParams.count: limit}
     out: {videos: data.aweme_list, next_cursor: data.max_cursor, has_more: data.has_more}
     paging: {cursor: queryParams.max_cursor}
-  tikhub.x.douyin-douplus-fetch-user-posts:
+  tikhub.douyin-douplus-fetch-user-posts:
     accepts: [[sec_uid]]
     in:  {sec_uid: body.sec_uid}
     in_expr: {body.count: limit, body.cursor: "0"}
@@ -3157,7 +3157,7 @@ adapters:
     in:  {note_id: queryParams.noteId}
     const: {queryParams.sort: latest}
     out: {comments: data.comments, count: data.comment_count}
-  tikhub.x.xiaohongshu-app-v2-get-note-comments:
+  tikhub.xiaohongshu-app-v2-get-note-comments:
     accepts: [[note_id]]
     in:  {note_id: queryParams.note_id}
     const: {queryParams.index: 0, queryParams.pageArea: UNFOLDED}
@@ -3167,7 +3167,7 @@ adapters:
     accepts: [[user_id]]
     in:  {user_id: queryParams.userId}
     out: {notes: data.notes, has_more: data.has_more}
-  tikhub.x.xiaohongshu-app-v2-get-user-posted-notes:
+  tikhub.xiaohongshu-app-v2-get-user-posted-notes:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
     out: {notes: data.data.notes, has_more: data.data.has_more}
@@ -3242,13 +3242,13 @@ adapters:
     out: {bars: values}
     miss: "values == []"
 
-  dataforseo.x.serp-yahoo-organic-live-advanced:
+  dataforseo.serp-yahoo-organic-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
-  dataforseo.x.serp-yahoo-organic-live-regular:
+  dataforseo.serp-yahoo-organic-live-regular:
     accepts: [[q]]
     in:  {q: body.keyword}
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language}
@@ -3289,7 +3289,7 @@ adapters:
     in:  {aid: queryParams.aid}
     const: {queryParams.cursor: "0"}
     out: {comments: data.data.replies}
-  tikhub.x.bilibili-app-fetch-video-comments:
+  tikhub.bilibili-app-fetch-video-comments:
     accepts: [[aid, bvid]]
     in:  {aid: queryParams.av_id, bvid: queryParams.bv_id}
     out: {comments: data.data.replies}
@@ -3300,7 +3300,7 @@ adapters:
     const: {queryParams.page: "1", queryParams.order: general}
     out: {videos: data.data.result, count: data.data.numResults}
     position: {page: queryParams.page}   # a page number declared as a string
-  tikhub.x.bilibili-app-fetch-search-by-type:
+  tikhub.bilibili-app-fetch-search-by-type:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
     in_expr: {queryParams.page_size: limit}
@@ -3907,7 +3907,7 @@ adapters:
     out: {results: search_results, count: "len(search_results)"}
     miss: "coalesce(search_results, []) == []"
   # ---- ai-search.perplexity.answer: the source is said in `source_kind` ------------------------
-  dataforseo.x.ai-optimization-perplexity-llm-responses-live:
+  dataforseo.ai-optimization-perplexity-llm-responses-live:
     accepts: [[prompt]]
     in: {prompt: body.user_prompt}
     in_expr: {body.web_search_country_iso_code: country}
@@ -3924,7 +3924,7 @@ adapters:
     const: {body.include.markdown: true}
     out: {answer: "coalesce(result.text, result.markdown)", markdown: result.markdown, sources: result.sources}
     miss: "coalesce(result.text, result.markdown, null) == null"
-  dataforseo.x.ai-optimization-chat-gpt-llm-scraper-live-advanced:
+  dataforseo.ai-optimization-chat-gpt-llm-scraper-live-advanced:
     accepts: [[q]]
     in_expr: {body.keyword: "dfs_keyword(q)", body.location_code: "dfs_location(country)", body.language_code: language}
     in_read: {q: "dfs_keyword_text(body.keyword)", country: "dfs_country(body.location_code, body.location_name)"}
@@ -3940,7 +3940,7 @@ adapters:
     const: {body.include.markdown: true}
     out: {answer: "coalesce(result.text, result.markdown)", markdown: result.markdown, sources: result.sources}
     miss: "coalesce(result.text, result.markdown, null) == null"
-  dataforseo.x.ai-optimization-gemini-llm-scraper-live-advanced:
+  dataforseo.ai-optimization-gemini-llm-scraper-live-advanced:
     accepts: [[q]]
     in_expr: {body.keyword: "dfs_keyword(q)", body.location_code: "dfs_location(country)", body.language_code: language}
     in_read: {q: "dfs_keyword_text(body.keyword)", country: "dfs_country(body.location_code, body.location_name)"}
@@ -5259,7 +5259,7 @@ adapters:
     in_read: {post_id: "reddit_post_id(body.url)"}
     out: {comments: rows}
     miss: "coalesce(rows, []) == []"
-  tikhub.x.reddit-app-fetch-post-comments:
+  tikhub.reddit-app-fetch-post-comments:
     route: false
     accepts: [[post_id]]
     in: {post_id: queryParams.post_id}

@@ -189,7 +189,7 @@ async def test_a_failed_refresh_still_answers_200_with_the_stale_value(
 
 async def test_last_ok_means_the_last_SUCCESS_not_the_last_attempt(clients: AsyncClient):
     """An endpoint whose metadata is wrong fails every call, and `max(created_at)` over ALL rows
-    then dated it as freshly working. `tikhub.x.tiktok-ads-search-ads` read `WORKS — (7)` next to
+    then dated it as freshly working. `tikhub.tiktok-ads-search-ads` read `WORKS — (7)` next to
     `LAST OK: today` while every one of those seven calls had been refused 405 by the provider —
     which reads as "fine, just new" and is the opposite of the truth."""
     await _record(EP, 200, days_ago=9)                # the last time it really answered
@@ -254,7 +254,7 @@ async def test_a_relayed_405_is_the_CATALOGS_failure_not_the_callers(clients: As
     a mismatch with a 400 before anything is relayed. So a 405 coming back from the provider means
     the method THIS CATALOG RECORDED was rejected upstream — a stale contract, which is the single
     thing these numbers exist to surface. Counting it as "the caller sent bad parameters" is what
-    let `tikhub.x.tiktok-ads-search-ads` show `WORKS — (7)` while being uncallable by anyone."""
+    let `tikhub.tiktok-ads-search-ads` show `WORKS — (7)` while being uncallable by anyone."""
     from treg.routers.views import catalog as catalog_views
     for _ in range(7):
         await _record(EP, 405)
@@ -279,7 +279,7 @@ async def test_HTTP_search_orders_equal_matches_on_observed_evidence(clients: As
     first again.
     """
     stale = "apify.tiktok-ads.library.search"
-    poor = "tikhub.x.tiktok-ads-search-ads"
+    poor = "tikhub.tiktok-ads-search-ads"
     for _ in range(endpoint_stats.MIN_SAMPLES):
         await _record(stale, 405)
     for status in (200, 200, 200, 200, 503):

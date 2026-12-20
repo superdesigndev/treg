@@ -263,9 +263,10 @@ iterates each row once, so search and browse show ids only.
 - The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
   so a renamed tool's earlier calls leave its window.
 
-The `.x.` marker generated tools used to carry is being dropped provider by provider. The CI checks
-that compare with the base branch (`added:` dates, spelling, the shrink-only list) follow a rename
-through this file.
+Generated tools used to carry an `.x.` tier marker; every such id is now an alias here, and
+`catalog_validate.py` refuses the marker on a tool's id (a second segment `x` names the platform X).
+The CI checks that compare with the base branch (`added:` dates, spelling, the shrink-only list)
+follow a rename through this file.
 
 ### Domain sections - grouping endpoints for browse
 
@@ -310,8 +311,7 @@ must read as a natural title.
 ### `<service>.extended.yaml`
 
 Generated; re-run `uv run python scripts/catalog_ingest.py <service>` instead of editing. Ids are
-`<service>.<path-slug>`; `tier` says a row is generated, the id does not. Rows ingested while ids
-carried an `.x.` tier marker keep it (`extended_id`) until they are renamed. Required:
+`<service>.<path-slug>`; `tier` says a row is generated, the id does not. Required:
 `id`, `platform` (must exist in `capabilities.yaml`), `method`, `path`, `summary`. `capability`,
 `cost`, `input` and `test_request` are optional; a reviewed `capability` in an extended file is held
 to the full core rules, and AIGC generation coverage forbids inferred mappings entirely.

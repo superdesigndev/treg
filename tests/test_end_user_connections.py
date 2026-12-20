@@ -1551,7 +1551,7 @@ async def test_an_end_user_polls_only_their_own_lookup(clients: AsyncClient, tre
     assert statuses == [200, 404, 200]
 
 
-CAPTIONS = "tikhub.x.youtube-web-v2-get-video-captions"
+CAPTIONS = "tikhub.youtube-web-v2-get-video-captions"
 
 
 async def _captions(clients: AsyncClient, monkeypatch, answer: bytes, **kw):

@@ -110,7 +110,7 @@ async def test_a_refused_token_leaves_only_the_label_that_names_its_owner(client
 async def test_retired_catalog_call_is_actionable_audited_and_does_not_shadow_an_own_tool(
     clients: AsyncClient, monkeypatch: pytest.MonkeyPatch,
 ):
-    endpoint = "tikhub.x.linkedin-web-search-people"
+    endpoint = "tikhub.linkedin-web-search-people"
     await clients.post("/secrets", json={"name": "tikhub", "value": "provider-key"})
 
     relayed = False
@@ -137,8 +137,8 @@ async def test_retired_catalog_call_is_actionable_audited_and_does_not_shadow_an
     assert record.tool_name == endpoint
     assert record.refused_by == "retired"
 
-    moved = "tikhub.x.linkedin-web-search-jobs"
-    replacement = "tikhub.x.linkedin-web-v2-search-jobs"
+    moved = "tikhub.linkedin-web-search-jobs"
+    replacement = "tikhub.linkedin-web-v2-search-jobs"
     moved_response = await clients.get(f"/call/{moved}")
     assert moved_response.status_code == 410
     assert replacement in moved_response.json()["detail"]

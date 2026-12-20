@@ -34,7 +34,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from functools import cache
 from pathlib import Path
 
 import yaml
@@ -153,27 +152,7 @@ def short_name(candidate: str, summary: str) -> str:
 
 
 def slug_id(provider: str, path: str) -> str:
-    return extended_id(provider, re.sub(r"[^a-z0-9]+", "-", path.lower().lstrip("/")).strip("-"))
-
-
-def extended_id(provider: str, slug: str) -> str:
-    """`<provider>.<slug>`, except for a tool the catalog already lists as `<provider>.x.<slug>`:
-    callers hold that id, so a re-ingest keeps it."""
-    marked = f"{provider}.x.{slug}"
-    return marked if marked in _listed_ids(provider) else f"{provider}.{slug}"
-
-
-def _listed_ids(provider: str) -> set[str]:
-    ids: set[str] = set()
-    for path in (CATALOG / f"{provider}.yaml", CATALOG / f"{provider}.extended.yaml"):
-        if path.is_file():
-            ids |= _ids_in(path, path.stat().st_mtime_ns)
-    return ids
-
-
-@cache
-def _ids_in(path: Path, _mtime_ns: int) -> set[str]:
-    return {str(ep.get("id")) for ep in (yaml.safe_load(path.read_text()) or {}).get("endpoints") or []}
+    return f"{provider}.{re.sub(r'[^a-z0-9]+', '-', path.lower().lstrip('/')).strip('-')}"
 
 
 def core_routes(provider: str) -> set[tuple[str, str]]:
@@ -1049,7 +1028,7 @@ def ingest_dataforseo(refresh: bool) -> tuple[Path, dict]:
             if "{id}" in entry["path"]:
                 entry.setdefault("input", {"pathParams": {"id": {
                     "type": "string", "required": True,
-                    "note": "tasks[].id from dataforseo.x.on-page-task-post"}}})
+                    "note": "tasks[].id from dataforseo.on-page-task-post"}}})
             entry["resource_ownership"] = {"requires": {
                 "kind": DFS_ON_PAGE_TASK, "param": "id",
                 **({"in": "body"} if entry["method"] == "POST" else {})}}
@@ -2075,7 +2054,7 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
         if _route_key(method, path) in skip:
             continue
         endpoints.append({
-            "id": extended_id(provider, f"v4-{slug}"), "tier": "extended", "platform": "google-business",
+            "id": f"{provider}.v4-{slug}", "tier": "extended", "platform": "google-business",
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "host": "mybusiness.googleapis.com", "cost": FREE_QUOTA,
             "docs_url": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews",
@@ -2251,7 +2230,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
         if _route_key("POST", path) in skip:
             break
         endpoints.append({
-            "id": extended_id(provider, f"gaql-{resource.replace('_', '-')}"),
+            "id": f"{provider}.gaql-{resource.replace('_', '-')}",
             "tier": "extended",
             "platform": "google-ads",
             "method": "POST",
@@ -2753,7 +2732,7 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         if (method.upper(), path) in skip:
             continue
         entry: dict = {
-            "id": extended_id(service, slug), "tier": "extended", "platform": platform,
+            "id": f"{service}.{slug}", "tier": "extended", "platform": platform,
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "cost": {"type": "free", "value": 0.0, "currency": "USD",
                      "unit": "call",

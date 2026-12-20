@@ -5054,10 +5054,10 @@ WORKFLOWS["keyword-demand-to-ad-budget"] = {
          "One flat request covers up to 1,000 keywords. Never loop this route."),
         ("Read the trend", "google.keywords.trends",
          "interest over time for up to five keywords",
-         "dataforseo.x.keywords-data-dataforseo-trends-explore-live",
+         "dataforseo.keywords-data-dataforseo-trends-explore-live",
          "The run asked treg's routed trends endpoint, which picks the cheapest provider with your own keys first; this is the child that served."),
     ],
-    "once": ("dataforseo.google.keywords.ideas", "dataforseo.google.keywords.volume", "dataforseo.x.keywords-data-dataforseo-trends-explore-live"),
+    "once": ("dataforseo.google.keywords.ideas", "dataforseo.google.keywords.volume", "dataforseo.keywords-data-dataforseo-trends-explore-live"),
     "run": {
         "date": "2026-09-14",
         "rows_in": 50,

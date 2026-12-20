@@ -487,8 +487,8 @@ def test_instagram_catalog_paths_do_not_embed_query_strings():
 
 async def test_retired_rows_leave_discovery_but_keep_an_actionable_direct_lookup(clients: AsyncClient):
     """A cached endpoint id needs its migration story, while a new agent must never discover it."""
-    retired = "tikhub.x.linkedin-web-search-jobs"
-    successor = "tikhub.x.linkedin-web-v2-search-jobs"
+    retired = "tikhub.linkedin-web-search-jobs"
+    successor = "tikhub.linkedin-web-v2-search-jobs"
     cat = cs.load()
     assert retired in cat.by_id
     assert retired not in {ep["id"] for ep in cat.endpoints}

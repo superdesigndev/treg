@@ -39,13 +39,13 @@ FIXED_PAGE_SEARCH = {"branddev.web.search", "tinyfish.web.search", "tinyfish.web
                      "crawl4ai.web.search"}
 NEWS_ENDPOINTS = {"tinyfish.web.search.news", "search1api.web.news", "exa.web.search.news",
                   "anyapi.google.serp.news", "serper.google.serp.news", "cloro.google.serp.news",
-                  "serpapi.google-news", "dataforseo.x.serp-google-news-live-advanced",
+                  "serpapi.google-news", "dataforseo.serp-google-news-live-advanced",
                   "litescrape.google.serp.news", "tavily.web.search.news"}
 PAPER_ENDPOINTS = {"exa.web.search.publications", "tinyfish.web.search.publications",
                    "serper.google.serp.scholar"}
 YOUTUBE_ENDPOINTS = {"justoneapi.youtube-search-v1", "serpapi.youtube.search.videos",
                      "tikhub.youtube.search.videos"}
-MAPS_ENDPOINTS = {"apify.google.serp.maps", "dataforseo.x.serp-google-maps-live-advanced",
+MAPS_ENDPOINTS = {"apify.google.serp.maps", "dataforseo.serp-google-maps-live-advanced",
                   "serpapi.google-maps"}
 UNBOUNDED_SITEMAP = {"search1api.web.sitemap"}
 ARENA_EXCLUDED = {"bravesearch.web.search", "bravesearch.web.search.news"}
