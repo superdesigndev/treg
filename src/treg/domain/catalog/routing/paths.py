@@ -1083,27 +1083,46 @@ def drop_trunk_zero(v: Any) -> Any:
 
 
 _NANP = re.compile(r"[2-9]\d{2}[2-9]\d{6}")
+_NANP_TOLL_FREE = frozenset({"800", "833", "844", "855", "866", "877", "888"})
+_EXTENSION = re.compile(r"\s*(?:ext\.?|x|#)\s*\d+\s*$", re.I)
 
 
-def off_plan(v: Any) -> bool:
-    """True when a number cannot be a subscriber line under the North American plan: written as
-    `+1` without ten national digits that fit it (`+1 665 054 737`, `+1 123 456 7890`), or, with
-    `+1` or as ten bare digits that fit it, on the unassigned 555 exchange (`514 555 5555`). The
-    555-0100 to 555-0199 block, reserved for examples, is not judged, nor is any other plan."""
+def off_plan(v: Any, country: Any = None) -> bool:
+    """True when a number cannot be a subscriber line under the North American plan: without ten
+    national digits that fit it (`+1 665 054 7370`, `+1 123 456 7890`), or on the unassigned 555
+    exchange (`+1 514 555 5555`). A number is judged when it is written with `+1`, or is bare
+    digits beside a `country` of `US` or `CA`; any other number is not this plan's to judge. An
+    extension (`x123`, `ext. 4`, `#5`) is left out. Not judged: the 555-0100 to 555-0199 block,
+    reserved for examples, and 555 under a toll-free area code."""
     if not isinstance(v, str):
         return False
+    v = _EXTENSION.sub("", v)
     digits = e164_digits(v)
-    if digits is None:
-        national = re.sub(r"[\s\-.()]", "", v)
-        if not _NANP.fullmatch(national):
+    if digits is not None:
+        if digits[0] != "1":
             return False
-    elif digits[0] != "1":
-        return False
-    else:
         national = digits[1:]
-        if not _NANP.fullmatch(national):
-            return True
-    return national[3:6] == "555" and national[6:8] != "01"
+    elif isinstance(country, str) and country.strip().upper() in _NATIONAL_PLANS:
+        national = re.sub(r"[\s\-.()]", "", v)
+        if not national.isdigit():
+            return False
+    else:
+        return False
+    if not _NANP.fullmatch(national):
+        return True
+    return national[3:6] == "555" and national[6:8] != "01" and national[:3] not in _NANP_TOLL_FREE
+
+
+def first_on_plan(items: Any, path: Any) -> str | None:
+    """`first_on_plan(phones, 'phoneNumber')`: the first item's number at `path` that `off_plan`
+    does not rule out, or None when no item carries one."""
+    if not isinstance(items, list) or not isinstance(path, str):
+        return None
+    for item in items:
+        number = get_path(item, path)
+        if isinstance(number, str) and number.strip() and not off_plan(number):
+            return number
+    return None
 
 
 # An Instagram handle in page text: `instagram.com/<handle>` anywhere, or `@<handle>` on a page that
@@ -1619,7 +1638,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan,
+              "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan, "first_on_plan": first_on_plan,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "where": where, "strings": strings, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
