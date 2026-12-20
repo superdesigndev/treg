@@ -86,6 +86,7 @@ export default {
                   <span class="rd-try-panel">
                     <span class="try-cat"><span style="display:inline-flex;align-items:center;gap:7px"><img class="try-ico" :src="exampleIcons[ex.k] || '/media/redesign/try-'+({trend:'tiktok',enr:'people',serp:'google',soc:'linkedin',posts:'linkedin'}[ex.k] || 'people')+'.svg'" alt=""/>{{ex.cat}}</span><span class="try-copy" :class="{done:startCopied==='try-'+ex.k}">{{startCopied==='try-'+ex.k ? '✓ copied' : '⧉ copy'}}</span></span>
                     <span class="try-txt">{{ex.show || ex.prompt}}</span>
+                    <span v-if="ex.note" class="try-note">{{ex.note}}</span>
                   </span>
                 </button>
               </div>
