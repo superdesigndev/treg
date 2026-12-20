@@ -2099,7 +2099,6 @@ adapters:
     test_identity: {name: people data labs}
     out: {companies: data, count: total, next_cursor: scroll_token}
     paging: {cursor: queryParams.scroll_token}
-    miss: "data == []"
   tomba.companies.search.reveal:
     # Each filter is {include: [...]}; its labels mix current and older LinkedIn spellings, so both go.
     accepts: [[industry], [keywords], [country]]
