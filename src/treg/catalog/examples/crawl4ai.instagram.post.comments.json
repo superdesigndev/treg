@@ -8,7 +8,7 @@
       "pages_fetched": 1,
       "partial": false,
       "warnings": [
-        "module: instagram-comments: DcOX3hWFiey · 20 comments · 1 fetch(es) · logged_out"
+        "module: instagram-comments: Cexample0001 · 20 comments · 1 fetch(es) · logged_out"
       ]
     },
     "recipe": "instagram-comments",
@@ -34,21 +34,15 @@
           "cache": "api",
           "call": "scrape",
           "engine": "api",
-          "proxy": "residential",
           "units": 1,
           "url": "https://www.instagram.com/…"
         }
       ],
-      "remaining_before": {
-        "concurrent": 1499,
-        "requests": 1999,
-        "search": 3000
-      },
       "units": 2
     },
     "version": 3
   },
-  "next_cursor": "c1.sin.ATg5qPlwSXu1Ev7-9dzE9434awUun7PD5EexkNnZQ82JUv6Y33ccNkPKUnhpXIgkKmnlYwWmb4TMxlo5bMkUfiDUc7Lnl9DEfriSjOoK2PlzlI7kcz8jKisbfPxfjPBSyxyoFIbZXB59kdYZw1YCTR9DjnsIawTKaA1tfTvE685psh6hHTK7VINTdN5VjYceShDJoSbBvdNmWS-xKraDCeDlXduk1pUU7bmz8CbyrZfFxopRdyYBs7YFCyynVc3Ivni2TEPBB6jAruTz_0ci7rQIt26HOFkd0iUFb…",
+  "next_cursor": "c1.example-next-page-token",
   "request_id": "req_…",
   "took_ms": 3604,
   "tool": "instagram-comments",
@@ -59,22 +53,22 @@
     {
       "author": "[redacted]",
       "author_verified": false,
-      "created_at": "2026-12-08T11:42:52Z",
-      "id": "18110666357365433",
-      "likes": 0,
+      "created_at": "2026-01-02T10:00:00Z",
+      "id": "10000000000000001",
+      "likes": 3,
       "replies": null,
-      "text": "👍🏻 comment share ➡️............ 🤍",
-      "url": "https://www.instagram.com/p/DcOX3hWFiey/"
+      "text": "An example comment.",
+      "url": "https://www.instagram.com/p/Cexample0001/"
     },
     {
       "author": "[redacted]",
       "author_verified": false,
-      "created_at": "2026-11-05T09:30:42Z",
-      "id": "17967512556232588",
+      "created_at": "2026-01-01T09:00:00Z",
+      "id": "10000000000000002",
       "likes": 0,
       "replies": null,
-      "text": "Ai",
-      "url": "https://www.instagram.com/p/DcOX3hWFiey/"
+      "text": "Another example comment.",
+      "url": "https://www.instagram.com/p/Cexample0001/"
     }
   ]
 }

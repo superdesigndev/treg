@@ -480,7 +480,8 @@ TEXT: dict[str, dict] = {
         "summary": "List the top-level comments of one Instagram post or reel with author, text, likes, reply "
                    "count and time.",
         "note": "Comments come newest first whatever `sort` says, about 20 a page, and each `replies` count is null.",
-        "input": {"post": "the post URL, the reel URL or the short code", "limit": "at most 100",
+        "input": {"cursor": "the next page: the previous answer's next_cursor",
+                  "post": "the post URL, the reel URL or the short code", "limit": "at most 100",
                   "sort": "popular (Instagram's order) or recent"},
     },
     "instagram-hashtag": {

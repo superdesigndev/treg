@@ -2627,6 +2627,10 @@ endpoints:
     input:
       bodyType: json
       body:
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor'
         limit:
           type: integer
           required: false

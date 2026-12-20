@@ -4565,7 +4565,8 @@ adapters:
     accepts: [[shortcode], [url]]
     in: {shortcode: body.post, url: body.post}
     test_identity: {url: "https://www.instagram.com/p/DcOX3hWFiey/"}
-    out: {comments: rows, count: "len(rows)"}
+    out: {comments: rows, count: "len(rows)", next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
     miss: "coalesce(rows, []) == []"
   crawl4ai.tiktok.user.profile:
     accepts: [[username]]
