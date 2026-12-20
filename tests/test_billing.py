@@ -1786,6 +1786,68 @@ async def test_auto_topup_refuses_without_charging(c: AsyncClient, monkeypatch, 
     assert (await _attempt(org_id))["reason"] == reason
 
 
+async def _funded_under_hold(org_id: int) -> tuple[int, str]:
+    """A team whose money is above its threshold while one call's hold is open and its balance
+    column, the hold taken out, is below it. Returns what it has and the hold's call id."""
+    async with session_maker() as db:
+        await ledger.topup(db, org_id, 6_000_000, "pi_funding")
+        await db.commit()
+        has = await ledger.balance_of(db, org_id)
+        call_id = await ledger.reserve(db, org_id, "prov.endpoint", 1_000_000)
+        column = await ledger.balance_of(db, org_id)
+        assert column <= has - 1_000_000
+    await _armed(org_id, balance_micro=column, autotopup_threshold_micro=has - 500_000)
+    return has, call_id
+
+
+async def test_a_hold_alone_never_charges_the_card(c: AsyncClient, monkeypatch):
+    """A hold is money set aside for a call in flight, not money spent: it comes back when the
+    call settles for less. It must not take the team under its threshold by itself."""
+    org_id, owner = await _org(c)
+    has, call_id = await _funded_under_hold(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    result = await _attempt(org_id)
+    assert result["reason"] == "above_threshold" and result["balance_micro"] == has, result
+    async with session_maker() as db:
+        assert (await db.get(Org, org_id)).autotopup_last_attempt_at is None
+        # The hold closes once: settled for less, the rest returns, and a second close moves nothing.
+        settled = await ledger.settle(db, call_id, 2_000)
+        assert 0 < settled < 1_000_000
+        assert await ledger.release(db, call_id) == 0
+        assert await ledger.balance_of(db, org_id) == has - settled
+        assert await ledger.open_holds_of(db, org_id) == []
+    assert (await _attempt(org_id))["reason"] == "above_threshold"
+
+
+async def test_a_call_refused_for_balance_still_refills_under_open_holds(c: AsyncClient, monkeypatch):
+    """Open holds that leave a call no room are why it was refused: that ask counts them."""
+    org_id, owner = await _org(c)
+    has, call_id = await _funded_under_hold(org_id)
+    sdk = _invoice_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    async with session_maker() as db:
+        result = await billing.attempt_auto_topup(db, org_id, refused=True)
+    assert result["ok"] is True, result
+    assert sdk.state["charge_count"] == 1
+
+
+async def test_a_burst_under_the_threshold_charges_once_with_holds_open(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    has, call_id = await _funded_under_hold(org_id)
+    await _set_org(org_id, autotopup_threshold_micro=has + 1_000_000)
+    sdk = _invoice_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    results = await asyncio.gather(*(_attempt(org_id) for _ in range(8)))
+    assert [r["ok"] for r in results].count(True) == 1, results
+    assert {r["reason"] for r in results if not r["ok"]} == {"cooldown"}
+    assert sdk.state["invoice_count"] == 1 and sdk.state["charge_count"] == 1
+    async with session_maker() as db:
+        assert await ledger.release(db, call_id) > 0
+        assert await ledger.release(db, call_id) == 0
+        assert await ledger.balance_of(db, org_id) == has + 10_000_000
+        assert await ledger.open_holds_of(db, org_id) == []
+
+
 async def test_auto_topup_stops_at_the_monthly_cap(c: AsyncClient, monkeypatch):
     org_id, _ = await _org(c)
     await _armed(org_id, autotopup_monthly_cap_micro=15_000_000)
@@ -2056,7 +2118,7 @@ async def test_the_scheduler_hook_fires_for_an_armed_low_org(c: AsyncClient, mon
     await _armed(org_id)
     fired: list[int] = []
 
-    async def fake_run(oid):
+    async def fake_run(oid, **_):
         fired.append(oid)
         billing._scheduled.discard(oid)
 
@@ -2076,7 +2138,7 @@ async def test_reading_the_balance_never_waits_on_stripe(c: AsyncClient, monkeyp
     await _armed(org_id)
     monkeypatch.setattr(billing, "_sdk", lambda *a, **k: pytest.fail("Stripe was called inline"))
     scheduled: list[int] = []
-    monkeypatch.setattr(billing, "_run_autotopup", lambda oid: scheduled.append(oid) or _noop())
+    monkeypatch.setattr(billing, "_run_autotopup", lambda oid, **_: scheduled.append(oid) or _noop())
     r = await c.get(f"/orgs/{org_id}/balance", headers=_h(owner))
     assert r.status_code == 200
     assert scheduled == [org_id]
@@ -2639,7 +2701,7 @@ async def test_charges_per_hour_sets_the_wait_after_a_success(c: AsyncClient, mo
                  autotopup_last_attempt_at=billing._now() - timedelta(minutes=minutes_ago))
     monkeypatch.setattr(billing, "configured", lambda: True)
 
-    async def fake_run(oid):
+    async def fake_run(oid, **_):
         billing._scheduled.discard(oid)
     monkeypatch.setattr(billing, "_run_autotopup", fake_run)
     async with session_maker() as db:

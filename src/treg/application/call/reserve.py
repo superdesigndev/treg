@@ -909,7 +909,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
             await _schedule_autotopup_after(caller.org_id)
     except ledger.PurchasedCreditShort as exc:
         if refused_org is not None:
-            billing.maybe_schedule_autotopup(refused_org)
+            billing.maybe_schedule_autotopup(refused_org, refused=True)
         raise ReservationFailed("free_credit_excludes_video", status_code=402, detail={
             "error": "free_credit_excludes_video",
             "message": (f"Free credit does not cover video generation. {mk.endpoint_id} would cost "
@@ -944,7 +944,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         raise
     except ledger.InsufficientBalance as exc:
         if refused_org is not None:
-            billing.maybe_schedule_autotopup(refused_org)
+            billing.maybe_schedule_autotopup(refused_org, refused=True)
         # The team's counter may hold what the balance is short of, or another request may just
         # have given it back: `onto_balance` puts it on the balance, or says it is not there.
         onto = (await allowance_runtime.onto_balance_or_short(caller.org_id, exc.required_micro)

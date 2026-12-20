@@ -26,7 +26,8 @@ Auto-top-up is the part that can go wrong expensively, so it is guarded in depth
 `attempt_auto_topup`): recorded consent (the PSD2/SCA mandate — a compliance requirement, not a
 checkbox), a monthly cap, a cooldown stamped in the DB *before* the charge so a second web worker
 sees it, a consecutive-failure limit, and an idempotency key derived from the threshold crossing so a
-burst of concurrent calls that all notice the low balance produces exactly ONE charge.
+burst of concurrent calls that all notice the low balance produces exactly ONE charge. The
+threshold is compared with the money no call has spent yet (`_refill_balance`): a hold is not spend.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from ..infra import db as _db
 from .. import email as email_mod
 from .. import ratestore
 from ..domain import money as ledger
+from ..domain.money import allowance as ledger_allowance
 from ..domain import referrals
 from ..config import get_settings
 from ..infra import stripe as stripe_adapter
@@ -1288,7 +1290,16 @@ async def _record_unconfirmed(db: AsyncSession, org_id: int, invoice_id: str,
     return await _record_failure(db, org_id, "stripe_unconfirmed")
 
 
-async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
+async def _refill_balance(db: AsyncSession, org_id: int, *, refused: bool) -> int:
+    """The balance auto top-up compares with the team's threshold: its money no call has spent yet
+    (`allowance.unspent`), so the hold of a call in flight and the allowance hold do not count as
+    spend. After a call was refused for balance the open call holds do count
+    (`allowance.credit_bound`): they are what left that call no room."""
+    read = ledger_allowance.credit_bound if refused else ledger_allowance.unspent
+    return await read(db, org_id)
+
+
+async def attempt_auto_topup(db: AsyncSession, org_id: int, *, refused: bool = False) -> dict:
     """Charge the saved card off-session to refill a low balance. Returns
     `{"ok": bool, "reason": str, ...}` and never raises at the caller — a failed refill must degrade
     to "the agent gets a 402", never to a 500 on someone else's request.
@@ -1303,7 +1314,8 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
       cap       — the month's automatic spend, from the ledger, plus this charge, against the cap.
       attempts  — consecutive failures; hitting the limit disables rather than retrying forever.
       threshold — re-read under the lock, because the balance may have been topped up by the time we
-                  got here (a manual top-up, or the winner of a race).
+                  got here (a manual top-up, or the winner of a race). Read with the money set
+                  aside added back (`_refill_balance`), so a hold alone never charges the card.
     """
     if not configured():
         return {"ok": False, "reason": "not_configured"}
@@ -1327,7 +1339,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
         if last is not None and (_now() - last).total_seconds() < autotopup_wait_s(org):
             return {"ok": False, "reason": "cooldown"}
 
-        balance = await ledger.balance_of(db, org_id)
+        balance = await _refill_balance(db, org_id, refused=refused)
         if balance >= prefs["threshold_micro"]:
             return {"ok": False, "reason": "above_threshold", "balance_micro": balance}
 
@@ -1597,7 +1609,7 @@ async def _record_failure(db: AsyncSession, org_id: int, reason: str, *, attempt
 _scheduled: set[int] = set()
 
 
-def maybe_schedule_autotopup(org: Org) -> bool:
+def maybe_schedule_autotopup(org: Org, *, refused: bool = False) -> bool:
     """FIRE AND FORGET a refill check for this org. Returns whether a task was actually started.
 
     Deliberately synchronous and non-awaitable: the caller is on a request path (phase 3 calls it
@@ -1624,17 +1636,17 @@ def maybe_schedule_autotopup(org: Org) -> bool:
     except RuntimeError:
         return False  # no event loop (a sync CLI/test context) — nothing to schedule onto
     _scheduled.add(org_id)
-    loop.create_task(_run_autotopup(org_id))
+    loop.create_task(_run_autotopup(org_id, refused=refused))
     return True
 
 
-async def _run_autotopup(org_id: int) -> None:
+async def _run_autotopup(org_id: int, *, refused: bool = False) -> None:
     """The scheduled task's body: its OWN session, because the request that scheduled it will have
     closed its session (and committed or rolled back) long before this runs."""
     from ..infra.db import session_maker
     try:
         async with session_maker() as db:
-            result = await attempt_auto_topup(db, org_id)
+            result = await attempt_auto_topup(db, org_id, refused=refused)
         if not result.get("ok") and result.get("reason") not in (
                 "above_threshold", "cooldown", "disabled", "no_consent", "no_card", "not_configured",
                 "stripe_busy"):  # stripe_busy already logged its warning

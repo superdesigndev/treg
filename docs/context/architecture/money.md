@@ -581,8 +581,9 @@ past the bound do not make every new team scan them.
   fails proves nothing about whether it landed, so then the money stays in the hold for the
   idle sweep. The call then tries once more; the counter is frozen by the drop, so the next call on
   the allowance refills it from the balance, the queue folded first (the refill's own drain,
-  `_drain`, keeps its order). Auto top-up reads the balance too, so for a team with sized refills it
-  fires while the hold still carries up to that share of the team's money. A counter lost with
+  `_drain`, keeps its order). Auto top-up adds the hold back before it compares
+  (`allowance.unspent`), so the share of the team's money a refill moved into the hold does not
+  fire it. A counter lost with
   the store leaves its money in the hold while the team keeps calling, out of every call's
   reach (the growth limits count it, so refills stay at the chunk while it is past them), and
   the idle sweep returns it once the team stops: with the default settings about five to six
@@ -1692,6 +1693,13 @@ with auto top-up on, the committed path reloads the Org on its own session once 
 released and hands it to `maybe_schedule_autotopup`; a team without it pays no read, and a failed
 read is logged without failing the call.
 
+- The threshold is compared with the team's money no call has spent yet (`billing._refill_balance`,
+  `allowance.unspent`): the balance with the allowance hold and every open call hold added back,
+  less the queued charges. A hold is money set aside, and what its call does not cost comes back,
+  so a hold alone never charges the card. A call refused for balance asks with `refused`, and then
+  the open call holds count (`allowance.credit_bound`): they are what left that call no room, so a
+  team whose calls in flight hold all its money is still refilled. `maybe_schedule_autotopup` keeps
+  its in-memory test on the balance column, which only decides whether a task starts.
 - One declined payment counts once toward the failure limit. The charge path and Stripe's
   `payment_intent.payment_failed` event both report it, and Stripe delivers an event at least
   once; `_record_failure` claims the invoice's attempt key (or the PaymentIntent id, for a payment
