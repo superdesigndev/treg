@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from contextlib import asynccontextmanager
 
 import pytest
@@ -258,7 +259,8 @@ async def test_a_routed_tool_reads_the_same_on_the_team_mcp_and_the_cli(clients)
                 assert {k: v for k, v in out["endpoint"].items() if k not in own} == {
                     k: v for k, v in (page | rows).items() if k not in own}, endpoint_id
                 assert json.loads(out["call_template"])["endpoint_id"].startswith(endpoint_id)
-                assert any("limit=" in hint for hint in out["hints"]) == any("--limit" in h for h in page["help"])
+                said = [re.findall(r"\d+", h.split("--limit ")[1]) for h in page["help"] if "--limit" in h]
+                assert [re.findall(r"\d+", h.split(", limit=")[1]) for h in out["hints"] if ", limit=" in h] == said
 
 
 async def test_routed_catalog_get_explains_the_ceiling_on_both_paths(clients):

@@ -3357,14 +3357,13 @@ def _routed_page(out: dict[str, Any], *, limit: int | None,
     if offer := out["endpoint"].get("daily_free"):
         endpoint["daily_free"] = offer
     routing, hints = out["routing"], list(out.get("hints") or [])
-    total = len(routing["plan"]) + len(routing.get("also") or [])
-    truncated = total > len(endpoint["routes"]) + len(endpoint.get("not_routed") or [])
-    if truncated:
-        hints.append(f"catalog_get(endpoint_id={endpoint['id']!r}, limit={total}) lists all {total} providers.")
+    if more := catalog_views.more_providers(routing, limit):
+        hints.append(f"catalog_get(endpoint_id={endpoint['id']!r}, limit={more.limit}) "
+                     f"{'also ' if more.also else ''}lists {more.what}.")
     hints.append(f"Routing headers, such as choosing providers: {get_settings().public_url.rstrip('/')}/routing.md")
     payload: TeamCatalogGetOut = {"endpoint": endpoint, "call_template": out["call_template"], "hints": hints,
                                   **({"daily_free": out["daily_free"]} if out.get("daily_free") else {})}
-    return payload, truncated
+    return payload, more is not None
 
 
 

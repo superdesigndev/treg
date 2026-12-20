@@ -188,7 +188,9 @@ async def test_a_routed_page_says_what_to_send_what_comes_back_and_the_price_not
         assert page["not_found_when"].startswith("output.") and "== null" not in page["not_found_when"], e["id"]
         assert page["price_note"] and page["requires"] and "verified" not in page, e["id"]
         assert len(page["routes"]) == min(3, len(e["routed_children"])), e["id"]
-        assert ("routes_note" in page) == (len(e["routed_children"]) > 3 or "~$" in text), e["id"]
+        assert page["routes_note"].startswith(
+            f"first 3 of the {len(e['routed_children'])} it routes to, in base order" if len(e["routed_children"]) > 3
+            else f"the {len(e['routed_children'])} it routes to, in base order"), e["id"]
         sent = e["input"]["body"]
         told = {row["name"] for row in page.get("params", [])}
         assert told == set(sent) or (not told and not contract.filters
@@ -253,9 +255,30 @@ async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: Async
     total = len(plan) + len(also)
     assert f"--limit {total} " in short["text"]
     full = decode((await _view(clients, f"{path}?limit={total}"))["text"])
-    assert [row["id"] for row in full["routes"]] == plan and "routes_note" not in full
+    assert [row["id"] for row in full["routes"]] == plan
+    assert full["routes_note"].startswith(f"the {len(plan)} it routes to, in base order")
     assert [row["id"] for row in full["not_routed"]] == also
     assert not any("--limit" in line for line in full["help"])
+
+
+async def test_the_limit_line_counts_the_providers_routed_to_apart_from_the_rest(clients: AsyncClient):
+    """One total read as the number of providers a call tries. Every routed id with a provider left
+    off the page, in each of the three shapes: more routed to than shown, with and without providers
+    it does not route to, and every routed one shown with some it does not route to."""
+    seen = set()
+    for e in _routed():
+        env = await _view(clients, f"/catalog/endpoints/{e['id']}")
+        routing = env["data"]["routing"]
+        plan, also = len(routing["plan"]), len(routing.get("also") or [])
+        lines = [h for h in decode(env["text"])["help"] if "--limit" in h]
+        if plan <= 3 and not also:
+            assert not lines, e["id"]
+            continue
+        said = (f"# all {plan} it routes to, and {also} it does not" if plan > 3 and also
+                else f"# all {plan} it routes to" if plan > 3 else f"# also the {also} it does not route to")
+        assert lines == [f"treg catalog get {e['id']} --limit {plan + also}   {said}"], e["id"]
+        seen.add((plan > 3, bool(also)))
+    assert seen == {(True, True), (True, False), (False, True)}
 
 
 @pytest.mark.parametrize("has_filters", [False, True])

@@ -7,6 +7,7 @@ import re
 import shlex
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
+from typing import NamedTuple
 
 from . import prices as price_arms
 from . import toon
@@ -373,9 +374,9 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     routed = e["id"] if routed_id else next((x["id"] for x in rows if x["id"].startswith("treg.")), None)
     if routed_id:
         routing = body.get("routing") or {}
-        total = len(routing.get("plan") or []) + len(routing.get("also") or [])
-        if total > len(view.get("routes") or []) + len(view.get("not_routed") or []):
-            help_lines.append(f"treg catalog get {e['id']} --limit {total}   # all {total} providers")
+        if more := more_providers(routing, limit):
+            help_lines.append(f"treg catalog get {e['id']} --limit {more.limit}   "
+                              f"# {'also ' if more.also else ''}{more.what}")
         if routing.get("headers"):
             help_lines.append(f"treg --json catalog get {e['id']} | jq .routing.headers   "
                               "# options such as a cost cap or choosing providers")
@@ -691,15 +692,32 @@ def _routed_rows(plan: list, also: list, limit: int | None) -> tuple[list, list]
     return plan[:limit or ROUTES_SHOWN], also[:max(0, (limit or 0) - len(plan))]
 
 
+class MoreProviders(NamedTuple):
+    limit: int
+    also: bool
+    what: str
+
+
+def more_providers(routing: Mapping | None, limit: int | None) -> MoreProviders | None:
+    """The `limit` that lists every provider of a routed id, and which ones it adds; `also` when the
+    page already lists every provider it routes to. None when the page lists them all."""
+    routing = routing or {}
+    plan, also = routing.get("plan") or [], routing.get("also") or []
+    routes, not_routed = _routed_rows(plan, also, limit)
+    total = len(plan) + len(also)
+    if not plan or total == len(routes) + len(not_routed):
+        return None
+    if len(routes) == len(plan):
+        return MoreProviders(total, True, f"the {len(also)} it does not route to")
+    return MoreProviders(total, False, f"all {len(plan)} it routes to" + (f", and {len(also)} it does not" if also else ""))
+
+
 def routed_providers_truncated(routing: Mapping | None, limit: int | None) -> bool | None:
     """Whether the routed view offers to list more providers with `--limit`."""
-    routing = routing or {}
-    plan = routing.get("plan")
+    plan = (routing or {}).get("plan")
     if not isinstance(plan, list) or not plan:
         return None
-    also = routing.get("also") or []
-    routes, not_routed = _routed_rows(plan, also, limit)
-    return len(plan) + len(also) > len(routes) + len(not_routed)
+    return more_providers(routing, limit) is not None
 
 
 def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str | None], str | None],
@@ -718,10 +736,12 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
                 for a in routing.get("also") or []]
         shown_rows, not_routed = _routed_rows(plan, also, limit)
-        notes = [f"first {len(shown_rows)} of {len(plan)}, in base order; a route rule may reorder a call by its input"] if len(shown_rows) < len(plan) else []
+        lead = (f"first {len(shown_rows)} of the {len(plan)} it routes to" if len(shown_rows) < len(plan)
+                else f"the {len(plan)} it routes to")
+        notes = [f"{lead}, in base order; a route rule may reorder a call by its input"]
         if any("~$" in (row["price"] or "") for row in shown_rows):
             notes.append("~$/call is one call at the default size")
-        return {"routes_note": "; ".join(notes) or None,
+        return {"routes_note": "; ".join(notes),
                 "routes": toon.table(shown_rows, ROUTE_FIELDS),
                 "not_routed": toon.table(not_routed, ("id", "price")) or None}
     if not body.get("siblings"):
