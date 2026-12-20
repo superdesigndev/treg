@@ -12998,7 +12998,7 @@ endpoints:
     per: 20
     round: up
     unit: review
-    display: {unit: review, grouped: true, round_up: true}
+    display: {unit: reviews, grouped: true}
     note: '$0.00075 per 20 reviews asked for in `depth`, each task rounded up to a whole 20, and twice that at `priority` 2. The charge is taken when the task is posted: the response `cost` is the exact charge and settles the call.'
   provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-trustpilot-reviews-pricing', checked: '2026-12-20', confidence: documented}
   reserve: {plugin: dataforseo.reviews_held, max: '1.5'}
