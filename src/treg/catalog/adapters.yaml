@@ -503,7 +503,7 @@ adapters:
   aiark.people.phone.find:
     accepts: [[linkedin_url], [full_name, domain], [first_name, last_name, domain]]
     in: {linkedin_url: body.linkedin, full_name: body.name, domain: body.domain}
-    out: {phone: "get(data.data[0], '[0]')"}
+    out: {phone: "drop_trunk_zero(get(data.data[0], '[0]'))"}
     miss: "get(data.data[0], '[0]') == null"
   tomba.people.phone.find:
     accepts: [[email], [linkedin_url]]
@@ -535,8 +535,8 @@ adapters:
   aviato.people.phone.find:
     accepts: [[linkedin_url], [email]]
     in:  {linkedin_url: queryParams.linkedinURL, email: queryParams.email}
-    out: {phone: "phones[0].phoneNumber"}
-    miss: "phones == []"
+    out: {phone: "first_on_plan(phones, 'phoneNumber')"}
+    miss: "first_on_plan(phones, 'phoneNumber') == null"
   airscale.people.phone.find:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_profile_url}
@@ -4083,7 +4083,7 @@ adapters:
     accepts: [[url]]
     in: {url: body.url}
     out: {pages: "list(results)", count: "len(list(results))"}
-    miss: "choose(wall_page(results.content), true, coalesce(results.content, '') == '')"
+    miss: "choose(wall_page(results.content), true, choose(error_page(results.content), true, coalesce(results.content, '') == ''))"
   you.web.contents:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -4152,7 +4152,7 @@ adapters:
     in: {url: body.url}
     const: {body.includeMarkdown: true}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "choose(coalesce(text, '') == '', true, wall_page(.))"
+    miss: "choose(coalesce(text, '') == '', true, choose(wall_page(.), true, error_page(.)))"
   anyapi.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -4938,7 +4938,7 @@ adapters:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.linkedin_url}
     out: {phone: data.best.phone, line_type: "null_if(data.best.type, 'unknown')"}
-    miss: "data.best.phone == null"
+    miss: "choose(data.best.phone == null, true, off_plan(data.best.phone))"
   leadocean.people.enrich:
     accepts: [[linkedin_url], [email]]
     in: {linkedin_url: body.linkedin_url, email: body.email}
