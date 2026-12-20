@@ -629,6 +629,28 @@ def _ad_hashes(output: dict | None, field_name: str, outcome: str) -> dict:
     return {"hashed": True, **found}
 
 
+def _same_url(a: str, b: str) -> bool:
+    from urllib.parse import urlsplit
+    pa, pb = urlsplit(a.strip()), urlsplit(b.strip())
+    if (pa.scheme.lower(), pa.netloc.lower(), pa.query, pa.fragment) != (
+            pb.scheme.lower(), pb.netloc.lower(), pb.query, pb.fragment):
+        return False
+    return (pa.path or "/") == (pb.path or "/")
+
+
+def _extract_final_url(identity: dict, output: dict | None) -> str | None:
+    """The final URL the winning extract page reported, when it differs from the requested URL.
+    Returns None when the provider did not report a final URL or when no redirect occurred."""
+    asked = identity.get("url")
+    pages = (output or {}).get("pages")
+    if not isinstance(asked, str) or not asked or not isinstance(pages, list) or not pages:
+        return None
+    fin = P.page_final_url(pages[0])
+    if not fin or _same_url(asked, fin):
+        return None
+    return fin
+
+
 def _email_domain_match(identity: dict, output: dict | None) -> bool | None:
     """True/False when the caller named a domain and the hit carries an email; else None.
 
@@ -2865,6 +2887,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     # (under `X-Treg-Route-Domain-Match: strict`, returned only when nothing on-domain turned up).
     domain_match = (_email_domain_match(plan.identity, output)
                     if winner_outcome in ("hit", "weak") else None)
+    final_url = (_extract_final_url(plan.identity, output)
+                 if plan.contract.capability == "web.extract" and winner_outcome in ("hit", "weak") else None)
     if (domain_match is False and plan.contract.advice_domain_mismatch and not advice_locked):
         advice = plan.contract.advice_domain_mismatch
     ad_hashes_note = (_ad_hashes(output, plan.contract.ad_hashes, winner_outcome)
@@ -2916,6 +2940,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"paging": paging_note} if paging_note else {}),
                           **({"advice": advice} if advice else {}),
                           **({"domain_match": domain_match} if domain_match is not None else {}),
+                          **({"final_url": final_url} if final_url is not None else {}),
                           "outcome": winner_outcome, "tried": [t.view() for t in tried], "charged_micro": spent,
                           **({"incomplete": True} if incomplete else {}),
                           **({"verification": verification} if verification is not None else {}),
