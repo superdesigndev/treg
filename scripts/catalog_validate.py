@@ -2241,6 +2241,13 @@ def main(argv: list[str]) -> int:
                 errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
+            # Settlement reads `billed_miss` in the per-success miss rule only, and ranking and the
+            # routed row's disclosure read the charge from `cost.bills_miss`.
+            if (adapter_rows.get(eid) or {}).get("billed_miss") and (
+                    not legacy or (ep.get("cost") or {}).get("type") != "per_success"
+                    or (ep.get("cost") or {}).get("bills_miss") is not True):
+                fail(errors, where, "an adapter's billed_miss needs a row in today's spelling whose "
+                                    "per_success cost declares bills_miss: true")
             if not legacy:
                 check_v2_row(ep, service, tier, adapter_rows, where, errors)
                 check_v2_cost(row, ep, service, where, errors, async_default=data.get("async"))

@@ -34,17 +34,18 @@ endpoints:
         parsers: {type: array, items: {type: string}, required: true, minItems: 0, maxItems: 0, example: []}
       note: "Pass parsers: [] to keep PDF URLs at the flat one-credit rate; PDF content is then returned as base64. JSON, question, highlights, threat scans and other charged options are excluded. A target 403/404 document is billable; an upstream request with no document is free."
     test_request: {body: {url: "https://example.com", formats: [markdown], maxAge: 0, parsers: []}}
-    cost: &one_page
+    cost:
       type: per_success
       value: 1
       currency: credit
       per: 1
       unit: page
+      bills_miss: true
       source: observed
       source_url: https://docs.firecrawl.dev/billing
       checked: '2026-09-28'
       confidence: verified
-      note: "One basic page costs one credit with parsers: []; a PDF is returned as base64. Firecrawl bills a returned target 403/404 document, but no-document failures are free."
+      note: "One basic page costs one credit with parsers: []; a PDF is returned as base64. A page the target answered with status 400 or above is charged and counts as no result; an answer with no document is free."
     verified: '2026-09-28'
     added: '2026-09-28'
     docs_url: https://docs.firecrawl.dev/api-reference/endpoint/scrape
@@ -110,8 +111,15 @@ endpoints:
       note: "Firecrawl's billing guide says one credit per Map call, while its pricing page labels Map per page. Live one-link, three-link and five-link calls each cost one credit."
     test_request: {body: {url: "https://example.com", limit: 5}}
     cost:
-      <<: *one_page
+      type: per_success
+      value: 1
+      currency: credit
+      per: 1
       unit: call
+      source: observed
+      source_url: https://docs.firecrawl.dev/billing
+      checked: '2026-09-28'
+      confidence: verified
       note: "Live one-link, three-link and five-link maps each reduced the balance by one credit; Firecrawl's billing guide states one credit per call."
     verified: '2026-09-28'
     added: '2026-09-28'

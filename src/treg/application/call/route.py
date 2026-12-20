@@ -1488,6 +1488,14 @@ def _errored(errored: list, call_ref: str, attempt: Attempt) -> Attempt:
     return attempt
 
 
+def _billed_miss(adapter, doc) -> bool:
+    """The adapter's `billed_miss` holds on this answer; a rule that cannot read it holds nothing."""
+    try:
+        return doc is not None and adapter.is_billed_miss(doc)
+    except Exception:  # noqa: BLE001 - an unreadable answer is a plain miss
+        return False
+
+
 def _unbill(pending: list, call_ref: str) -> bool:
     """The caller pays nothing for this child: its deferred hold, if it left one, is released with
     the others rather than settled (`close_deferred` closes each exactly once), its overflow
@@ -2435,6 +2443,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # 410). Every other provider can only find the same nothing, or answer an empty page that
             # reads as a success, so the call ends here with that answer, charging nothing.
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "not_found", response.status, charged))
+            if strict_emptied:
+                break   # an answer kept so far is paid for: the call ends with it, a miss, not free
             status = response.status if 400 <= response.status < 500 else 404
             raise ResolutionFailed("route_not_found", status_code=status, detail={
                 "error": "route_not_found", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],
@@ -2543,6 +2553,23 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 best = (0, (cand, doc, core, raw))
             wall_seen = True
             weak_hits += 1
+            if weak_hits > MAX_WEAK_FALLBACKS:
+                break
+            continue
+        if outcome.kind == "miss" and _billed_miss(cand.adapter, doc):
+            # The provider charged for an answer that is no result (the target's own error
+            # document): kept like an answer the row filters emptied, so a caller who paid for it
+            # gets its body when nothing better turns up, and bounded like a wall, since every
+            # other provider may return, and bill, the same document.
+            tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
+                                 outcome.detail or "the provider charged for an answer that is no result",
+                                 ignored=ignored, answered=outcome.answered))
+            strict_emptied.append((cand, doc, _empty_output(plan.contract), raw))
+            if not options.waterfall:
+                winner = strict_emptied[0]
+                break
+            weak_hits += 1
+            wall_seen = True
             if weak_hits > MAX_WEAK_FALLBACKS:
                 break
             continue
