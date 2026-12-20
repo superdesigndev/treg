@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import MutableHeaders
 
 from . import client_notice
+from .application import cli_releases
 from .config import LEGACY_PUBLIC_HOSTS, get_settings
 from .domain.identity import session as sess
 
@@ -156,8 +157,8 @@ class _SecurityHeadersMiddleware:
 
 
 class _ClientNoticeMiddleware:
-    """Answers a CLI that sends `X-Treg-Client-Version` with `X-Treg-Client-Notice` when the
-    operator's `cli_latest_version` or `cli_min_version` says it is behind (client_notice.py)."""
+    """Answers a CLI that sends `X-Treg-Client-Version` with `X-Treg-Client-Notice` when the stable
+    channel's named release or the operator's `cli_min_version` says it is behind (client_notice.py)."""
 
     def __init__(self, app):
         self.app = app
@@ -166,12 +167,12 @@ class _ClientNoticeMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         settings = get_settings()
-        if not (settings.cli_latest_version or settings.cli_min_version):
+        latest = settings.cli_stable_version if cli_releases.is_binary_release(settings.cli_stable_version) else ""
+        if not (latest or settings.cli_min_version):
             return await self.app(scope, receive, send)
         version = next((v.decode("latin-1") for k, v in scope.get("headers", [])
                         if k == b"x-treg-client-version"), "")
-        text = client_notice.notice(version, latest=settings.cli_latest_version,
-                                    minimum=settings.cli_min_version)
+        text = client_notice.notice(version, latest=latest, minimum=settings.cli_min_version)
         if not text:
             return await self.app(scope, receive, send)
 

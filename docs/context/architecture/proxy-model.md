@@ -24,6 +24,7 @@ sources:
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
   - src/treg/application/call/suppression.py
+  - src/treg/application/call/suppression_answer.py
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py
@@ -130,15 +131,17 @@ Inside `relay()`:
    browser (a `Sec-Fetch-Site`/`Sec-Fetch-Mode` header, or a `treg_` cookie in it): that jar is
    treg's own site's (the session, analytics and support-chat ids, which carry the user's email),
    never the upstream's. A Cookie an agent writes itself is relayed as sent.
-3. **`Accept-Encoding`** becomes `identity` when the caller sent none (the body is relayed raw with
-   `aiter_raw`, and httpx would otherwise add its own `gzip`). With `force_identity` it is
-   overridden to `identity` wherever the application will parse the body: metered settlement, an
-   owned free poll and an archivable own-key answer. An own-key call to a catalog row marked
-   `echoes_credential` that the archive does not record ([below](#answers-that-quote-a-credential))
-   keeps the caller's codings save the ones the search cannot decode
-   (`relay.readable_encodings_only` with `evidence.READABLE_ENCODINGS`: gzip and deflate;
-   `identity` when nothing is left), so a clean answer keeps its compression. Every other request
-   carries the caller's value as sent.
+3. **`Accept-Encoding`** defaults to `identity` when absent because the relay uses `aiter_raw`
+   and httpx would otherwise request compression. The application sets `force_identity` for
+   metered settlement, an owned free poll and an archivable own-key answer. When identity is not
+   forced, every call carrying an injected credential (a catalog own-key call or a team's own
+   tool; `_safe_secret_renderings` is not empty) and every call subject to the
+   [people answer check](suppression.md) keeps only the caller's decodable encodings
+   (`relay.readable_encodings_only` with `evidence.READABLE_ENCODINGS`), falling back to
+   `identity` when none remain. The provider compresses its error with what the caller offered,
+   and [an error the scan cannot read](#error-bodies-and-evidence) is replaced whole, so a caller
+   offering br would otherwise lose the provider's error. Every other request, a keyless own
+   tool's included, carries the caller's value as sent.
 4. **Query pairs consumed into catalog path placeholders** (`drop_params`) are not also sent as
    query.
 5. **The injected credential(s).** Each binding overwrites only its target header, query parameter
@@ -172,19 +175,51 @@ Before `relay()`, on the platform tier only (`service`):
    primary's name on another account. The provider attributes that account's traffic to the
    deployment. The name is configuration, not catalog data, so a deployment without it sends
    nothing. No name or no declaration: nothing changes.
-10. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
-   `relay()` forwards it like any other pair.
+10. A catalog `ceiling_param` (see non-negotiable 4) tells the provider the most the call may cost.
+   - **Value.** The caller's remaining ceiling (`X-Treg-Route-Max-Cost`, net of margin), when one
+     was sent. A row that says `value: hold` sends, on treg's key, what the call holds
+     (`MarketplaceCall.held_micro`: the estimate, never below the declared worst case), lowered
+     to the caller's ceiling when that is smaller. `unit: usd` writes dollars; `unit: credit`
+     writes the provider's credits at the rate frozen for the call
+     (`reported_charge_unit_micro`), rounded down, on treg's key only. With neither a caller
+     ceiling nor a hold, nothing is sent.
+   - **`in: query`.** The pair is appended to `UpstreamRequest.query_items`; `relay()` forwards it
+     like any other pair. A caller who sent the parameter keeps their value.
+   - **`in: body`.** The member is added at the end of the top-level JSON object
+     (`service.ceiling_body`): every other byte stays as the caller sent it, and
+     `Content-Length` is restated. Nothing is added when the caller's body already has the member
+     (any value, `null` included), is not a JSON object, was not read whole before the reserve,
+     or carries a `Content-Encoding`. Never declare it for an upstream that signs or hashes the
+     raw body.
+   - Either way only the upstream copy changes: the inbound request, and so `params_hash`, the
+     archive key and the `Idempotency-Key` claim, never contain it.
 
 A team's own key relays `Idempotency-Key`, `User-Agent` and the client header verbatim.
 
 On the response, `relay()` drops hop-by-hop headers (keeping `Content-Length` on HEAD/204/304) and
 any `Set-Cookie` for treg's own cookie names (fixation), and adds `X-Content-Type-Options: nosniff`
 and `Content-Security-Policy: sandbox` so a browser navigating to `/call/...` never runs upstream
-HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed.
+HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed
+as the upstream's bytes, non-ASCII values included (RFC 9110 §5.5 obs-text).
 
 A request that names a listed person on a people endpoint is refused 451 before the relay, and
 before any hold, token refresh or archive serve; the relay itself is unchanged
 ([suppression](suppression.md)).
+
+The one change to an answer that is about its content, not its credentials: on a `people_data` row
+and only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce` (off by default), a 2xx answer that names
+someone on the people opt-out list is changed or withheld before the caller, an idempotent replay or
+the archive sees it. Rows of a list of people that hold a listed value are removed, every other byte
+as the provider sent it, and `X-Treg-Opted-Out-Rows` says how many; any other such answer is
+withheld whole (451 `opted_out_answer`; 502 `suppression_answer_unreadable` when treg cannot read
+it; 503 `suppression_answer_timeout` when the check runs past its limit) and the hold is released.
+On the same row and mode, a job's direct result link the row declares (`result_links`) is replaced
+by a note naming the tool that reads the result through treg, unless a known non-people row started
+the job.
+The relay is still faithful in the sense that matters: no total, count or paging key is rewritten
+and the rule reads no vendor-specific path. On that row and mode, an own-key or own-tool answer is
+read whole up to 8 MiB and does not stream. Which roads are checked, and which are not yet, is in
+[suppression](suppression.md#enforce-mode).
 
 ### Mechanics a refactor must keep
 
@@ -231,10 +266,10 @@ reaches `relay()`; see [ads-conversions](ads-conversions.md).
 ### Error bodies and evidence
 
 Before a 4xx/5xx body reaches the caller, an idempotent replay or the evidence row,
-`evidence.redact_error_response` decodes it (gzip/deflate, bounded; own-key calls mirror the
-caller's `Accept-Encoding`) and replaces every spelling of every injected credential
-(`_secret_renderings`, every account's value of a platform setting) with `***`. Masking is exact
-only: the admin-log pattern nets would rewrite ordinary fields like `"key": "uniqueId"`. A
+`evidence.redact_error_response` decodes it (gzip/deflate, bounded) and replaces every spelling
+of every injected credential (`_secret_renderings`, every account's value of a platform setting)
+with `***`. Masking uses exact matches because the admin-log patterns would rewrite ordinary
+fields like `"key": "uniqueId"`. A
 normalized re-check that still finds a credential, a credential that cannot be rendered, or a body
 that cannot be decoded replaces the whole body with a `response_redacted` error. An unchanged body
 keeps its bytes and encoding; a masked one is re-sent identity-encoded with a fresh
@@ -271,10 +306,10 @@ idempotent replay, a task record or the archive sees it:
   for identity. Where the archive does not (recording off, a licence or row kind it may not store,
   a team's opt-out), the answer is held whatever its type, up to the larger of
   `archive_max_body_bytes` and `_TASK_ANSWER_MAX` when it names a task: a Graph page is JSON its
-  client reads whole anyway, so holding it costs only the time to the last byte. The request keeps
-  the caller's gzip or deflate there (relay rule 3 above), and a clean held answer goes out as it
-  came, compressed bytes and `Content-Encoding` alike. The archive's own recording is gated
-  exactly as before and stores an own-key answer as received, which is safe because an answer
+  client reads whole anyway, so holding it costs only the time to the last byte. The request
+  keeps the caller's gzip or deflate there (relay rule 3 above), and a clean held answer goes
+  out as it came, compressed bytes and `Content-Encoding` alike. Recording is gated exactly as
+  before and stores an own-key answer as received, which is safe because an answer
   quoting the team's own credential is never recorded (`_echoes_own_credential`);
 - an archive hit, masked where it is materialized with the call's spellings and treg's own for
   the provider (`answer_mask(..., provider=)`): a hit can be a public answer treg's key fetched,
@@ -346,8 +381,12 @@ classification header. Both direct exits replace or remove upstream copies of th
 `routers.call._relay_answer` removes upstream `X-Treg-Routed-Tool`. With routed discovery enabled,
 `application.call.run.routed_alternative` names it for a direct catalog child on success, a miss,
 429, or 5xx, and `run_call` on typed provider and upstream pool availability failures in
-`_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
+`_ROUTED_FALLBACK_FAILURE_KINDS`. A route whose children are all paused is never named
+(`store.routed_live`), and on `provider_paused` the header is the body's `replacement`, or absent. Caller, team and billing refusals follow their own remedies.
 The header suggests a separate call with that route's inputs.
+
+`answer_headers` also removes every upstream copy of `X-Treg-Sponsored-Outcome`. Only the
+[sponsored service](policy-extensions.md) sets it for the main service, which consumes it before relay.
 
 ### The provider's reported charge
 
@@ -392,7 +431,7 @@ the call starts and with no session open; the database work around it is short s
 ## Tool resolution (`application.call.resolve`)
 
 `* /call/{rest:path}` -> `routers.call.call_tool()` -> `routers.call.run_call_surface()` (shared
-with `/catalog/call/` and `/table/`, which differ only in `finish`: see [table](table.md)) ->
+with [`/table/`](table.md), which supplies a different `finish`) ->
 `application.call.run.run_call()` -> `service.execute_call()` -> `resolve_call_target(...)` -> `ResolvedTarget(tool, upstream)`. Each
 resolution use case owns and closes its read session.
 
@@ -409,9 +448,9 @@ hosts, and only same-org secrets load. Two shapes:
 - **Named:** `rest = "<tool>/<path>"`, looked up by `Tool.name`; upstream = `base_url + path`. No path
   relays the base URL itself without a trailing slash (Stripe `404`s `/v1/charges/`).
 
-Passthrough candidates are filtered by the caller's ACL (`_tool_usable`) **before** the tiebreak, so
+Passthrough candidates are filtered by the caller's ACL (`tool_usable`) **before** the tiebreak, so
 a tool the caller cannot see can neither cause a `409` nor win; this only narrows, and whatever
-resolves still passes `_require_tool_use`. When ACL alone removed every match the answer is `403`
+resolves still passes `require_tool_use`. When ACL alone removed every match the answer is `403`
 naming only the host the caller supplied, never the hidden tool.
 
 A named miss falls through, in order: an exact catalog endpoint, then a **vendor path**, then, only
@@ -431,7 +470,7 @@ consumes, so pricing, holds, capacity and the archive key are the id call's; a q
 repeating one is `400`. A path on a row's other method is `400`; no match is `404` naming the base
 URL (with "drop the leading `/v3`" when the path repeats it) and relays nothing. Rows on another
 host than the base URL, with `authorization_paths`, or with a fixed query in `path` are id-only.
-`/catalog/call/` and keyless agent payments take ids only. Hub runs take a per-team `hub_limits.slot()` and refuse with
+Keyless agent payments take ids only. Hub runs take a per-team `hub_limits.slot()` and refuse with
 `429 hub_busy` past `MAX_RUNS_PER_TEAM` rather than queue ([hub](hub.md)).
 
 Named-miss diagnostics, all on the error path:
@@ -441,14 +480,13 @@ Named-miss diagnostics, all on the error path:
 - A dotted name sharing its first segment with a caller-usable own tool gets `hint` and
   `did_you_mean` pointing at `/call/<tool>/<path>`; for a real catalog id this is attached only if
   the credential ladder also dead-ends. Provider-local catalog near-id matching takes precedence.
-- A credential-ladder 404, or a 410 tombstone without `superseded_by`, includes
-  `_capability_alternatives(ep)`: same-capability endpoints, cheapest first, marked callable on
+- A 410 tombstone without `superseded_by` names the routed job of its capability
+  (`resolve.routed_replacement`) when treg's key can serve one of that job's unpaused children. It also, like a
+  credential-ladder 404, includes `_capability_alternatives(ep)`: same-capability endpoints, cheapest first, marked callable on
   treg's key or own-credential-only. Synchronous, no DB reads; it suggests, never substitutes.
 
-`* /catalog/call/{rest:path}` (catalog-only MCP surfaces, gated on `claude_connector_enabled`) sets
-`catalog_only` and accepts only an exact catalog endpoint id, never calling `resolve_call_target`,
-so a private team tool or passthrough path cannot shadow the catalog entry. Everything after
-resolution is shared.
+Internal calls such as catalog task polls and own-key fallback can set `CallInput.catalog_only`
+to resolve the exact catalog id even when a team tool shares its name.
 
 ### Catalog targets
 
@@ -505,12 +543,15 @@ child's adapter-built request through these checks (`_query_refusal`, `_body_ref
 Rules that refused before the parameter check refuse in either mode. `strict_query` GET and query-only POST rows
 (`_enforce_catalog_query`) reject bodies, undeclared or duplicate query parameters, missing required
 inputs and values outside a declared enum; declared path placeholders pass and are consumed.
+Their 400 detail carries the first failed parameter and rule in `constraint`, with the declared
+choices, missing names or undeclared and accepted names where applicable.
 `strict_body` and `body_allowlist` rows (`_enforce_strict_body`) require one JSON object body and
 hold its arrays to their item enum and count; `body_allowlist` rows also reject undeclared top-level
 fields and missing required ones, hold each declared scalar to its type, enum and numeric bounds, and
-may require all or any named item fields of an array of objects. Scalar refusals name the declared
-type, allowed values or bound without echoing the submitted value. A refusal of an undeclared or
-missing field names the keys, lists the fields the row takes with their notes (`accepted`), and, for
+may require all or any named item fields of an array of objects. Scalar and array refusals name the
+declared type, allowed values, bound or required item fields without echoing the submitted value.
+A refusal of an undeclared or missing field names the keys, lists the fields the row takes with
+their notes (`accepted`), and, for
 a refused key a nested property names in its `formerly`, where to send it (`move`), so a caller still
 on a provider's older flat body learns the nested shape from the 400. A missing object field's
 required properties are named too (`requires`). A property of the same name
@@ -539,7 +580,7 @@ anchored at a segment boundary and compares `access.canonical_path`: every perce
 (twice-encoded included), `\` read as `/`, runs of `/` collapsed, so `/v1/%63harges`,
 `/v1/charges%2f` and `//v1/charges` meet a `/v1/charges` rule. The request is still relayed as sent. Rules apply to every role including owner (a guardrail, not a
 permission tier). A rule with `project_id` fires only on that project's tools; host/path/method,
-member and project are ANDed, each NULL-means-any. `_deny_match` is pure and mirrors
+member and project are ANDed, each NULL-means-any. `deny_match` is pure and mirrors
 `localrun.check_deny` (argv instead of URL).
 
 A method rule matches the method the request was sent with **and** every method the request asks
@@ -632,6 +673,10 @@ Exceptional exits are recorded once, guarded by the audit marker:
 | Pool timeout after identity | `tool_called`, `outcome=gateway_failed`, `failure_kind=db_pool` |
 | Unexpected exception while awaiting `execute_call` | `tool_called`, `failure_kind=unexpected_exception`; Starlette still returns the bare 500 |
 
+For sponsored calls, `_Exit._record` emits `tool_called` for failures before the normal audit,
+including refusals before catalog resolution. A parameter or sponsor refusal already recorded
+by the service keeps that single event. None of these sponsored exits writes a call record.
+
 Exceptions outside `execute_call` and body-stream failures after the handler returns are outside
 this contract. Never relabel a stream failure as a new 500 after headers were sent.
 
@@ -653,7 +698,8 @@ identity and filter field the caller sent to its contract spec (the parameter ch
 a 400 `catalog_parameter_invalid` naming the field before any child is planned or held, or a
 `catalog_parameter_would_refuse` line), then runs each child endpoint through this same use
 case as a child `CallContext` (`call_ref` `{parent}:r{n}`), so ladder, reserve, relay, capacity, overflow, audit and cancellation apply per
-child. Settlement does not: a child that would charge appends a `DeferredSettle` to the parent's
+child. Settlement does not: a child that would charge, an overflow child at the aggregator's
+price included, appends a `DeferredSettle` to the parent's
 `deferred_settles` and leaves its hold open (or, on the allowance, its take: [money](money.md)
 § Allowance, "Routed children"); a child that is not billable or settles at a
 provider-reported zero releases at once so it never blocks the next child's reserve. The parent
@@ -913,7 +959,10 @@ runs a child cycle after the primary's settle released its hold:
 5. The vendor's body is the answer, with `X-Treg-Served-Via: overflow:<name>`, the child's
    `X-Treg-Cost-Micro` and the parent's `X-Treg-Call-Id`; the child's audit row has
    `credential_tier="platform-overflow"`. MCP carries the same disclosure as `served_via` (an MCP
-   client never sees headers). Money: [money](money.md) § Overflow money.
+   client never sees headers). Money: [money](money.md) § Overflow money. In the people opt-out's
+   enforce mode the vendor's body is first checked as a direct answer is, before the child settles:
+   rows of listed people go (`X-Treg-Opted-Out-Rows`), or the answer is withheld and the child
+   released ([suppression](suppression.md#enforce-mode)).
 
 When the resolver already knows the account is out and a route is on, the ladder skips the direct
 attempt (`MarketplaceCall.skip_direct`): no parent hold, straight to the child. Cancellation checks
@@ -994,7 +1043,9 @@ archived under the submission's call id.
 zero estimate, a required fetch ownership rule and no submission, owned poll or produced-resource
 evidence, never on a row marked `echoes_credential`. Their successful GETs bypass `_buffer_response` (ownership is still checked before relay)
 and stream in full with headers (including Range) through the router's close-once lifecycle. Audit
-size is unknown, not zero; nothing is archived or kept for replay, and the claim is released.
+size is unknown, not zero; nothing is archived or kept for replay, and the claim is released. In
+the people opt-out's enforce mode a people row's is read whole and checked instead
+([suppression](suppression.md#enforce-mode)).
 A free `kind: utility` row with no ownership rule or managed resource (a provider's reference
 list, such as DataForSEO's per-country location codes) qualifies the same way: it has nothing to
 settle or learn, and a large country's list outgrows the buffer.

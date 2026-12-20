@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from test_asynctasks import replicate_platform as replicate_platform
 from treg.application.call import run as call_run
 from treg.application.call.types import Origin
 from treg.config import get_settings
@@ -45,7 +46,7 @@ def seen(monkeypatch):
         state = real_app.state
 
         async def __call__(self, scope, receive, send):
-            if scope["type"] == "http" and scope["path"].startswith(("/call/", "/catalog/call/")):
+            if scope["type"] == "http" and scope["path"].startswith("/call/"):
                 inner.append(scope["path"])
             await real_app(scope, receive, send)
 
@@ -81,5 +82,43 @@ async def test_a_call_tools_headers_cannot_speak_for_the_caller(clients, edge, s
     assert (client.name, client.version, client.session, client.agent) == ("mcp", "", "", "")
     assert client.mcp_caller != "forged" and client.mcp_client != "forged"
     assert client.mcp_user_agent == "host-agent/1" and client.user_agent == "forged-agent"
-    assert client.hints == ("" if tool == "call_media" else "review,mark,feedback")
+    assert client.hints == ("" if tool == "call_media" else "review,mark,feedback,custom")
     assert call.options.route_option("x-treg-route-prefer") == "kept"
+
+
+async def test_task_status_keeps_mcp_origin_client_and_typed_options(clients, monkeypatch, replicate_platform,
+                                                                    edge, seen):
+    from test_marketplace_call import _fake_relay
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    from test_tag_billing import _org_id
+    from test_tasks import EP, SUBMISSION
+    from treg.application.call import service as call_service
+    from treg.infra.db import session_maker
+    from treg.models import EndUser, Org
+
+    org_id = await _org_id(clients)
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.end_users_enabled = True
+        db.add(EndUser(org_id=org_id, external_id="owner"))
+        await db.commit()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(201, b'{"id":"typed-task"}'))
+    submitted = await clients.post(f"/call/{EP}", headers={"X-Treg-End-User": "owner"}, json=SUBMISSION)
+    assert submitted.status_code == 201, submitted.text
+    calls, inner = seen
+    calls.clear()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"status":"processing"}'))
+    outer = {"CF-Connecting-IP": "203.0.113.9", "X-Treg-Asn": "64500", "User-Agent": "host-agent/1",
+             "X-Treg-End-User": "owner", "X-Treg-Meta": "project=demo"}
+    args = {"call_id": submitted.headers["X-Treg-Call-Id"]}
+    async with paired_mcp_session() as session:
+        out = await _call_tool(session, "task_status", args, clients.headers["X-Treg-Token"], outer, path="/mcp/")
+    assert out["state"] == "pending", out
+    assert inner == []
+    [call] = calls
+    assert call.origin == Origin(ip="203.0.113.9", asn="64500")
+    assert (call.client.name, call.client.mcp_user_agent, call.client.hints) == ("mcp", "host-agent/1", "")
+    assert call.client.mcp_caller
+    assert call.options.end_user == "owner" and call.options.meta == "project=demo"
+    assert call.catalog_only is True
+    assert not any(key.lower().startswith(b"x-treg-") for key, _ in call.raw_headers)

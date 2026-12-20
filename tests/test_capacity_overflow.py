@@ -1157,6 +1157,47 @@ async def test_verify_run_visits_pricey_renewals_within_budget_and_skips_pricey_
     assert seen == [eps[1]["id"]]
 
 
+async def test_a_route_stored_before_a_rename_is_still_verified(clients, overflow_on, monkeypatch):
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from treg import oauth_providers, worker
+    from treg.domain.capacity import verify as V
+    from treg.domain.catalog import store as catalog_store
+    ep = next(e for e in catalog_store.load().endpoints if e.get("test_request"))
+    monkeypatch.setitem(catalog_store.load().id_aliases, "former.verify-me", ep["id"])
+    stamped = utcnow_naive() - timedelta(days=6)
+    async with session_maker() as db:
+        db.add(OverflowRoute(endpoint_id="former.verify-me", aggregator="orthogonal", provider=ep["provider"],
+                             method=ep["method"], path=ep["path"], agg_slug=ep["provider"], agg_path=ep["path"],
+                             agg_price_micro=10_000, agg_unit="call", ratio=1.0, enabled=True,
+                             last_verified_at=stamped))
+        await db.commit()
+    monkeypatch.setattr(oauth_providers, "get", lambda *_: None)
+
+    async def verify(client, route, **kwargs):
+        return V.Verification(route.endpoint_id, route.aggregator, None, 200, True,
+                              route.agg_price_micro, utcnow_naive())
+    monkeypatch.setattr(V, "verify_route", verify)
+    args = SimpleNamespace(all=True, only=None, max_usd=0.02, renew_max_usd=1.0, budget_usd=15.0)
+    assert await worker._overflow_verify(args) == 0
+    async with session_maker() as db:
+        assert (await db.get(OverflowRoute, ("former.verify-me", "orthogonal"))).last_verified_at > stamped
+
+
+async def test_a_route_stored_before_a_rename_still_serves(clients: AsyncClient, overflow_on, monkeypatch):
+    from treg.domain.catalog import results, store as catalog_store
+
+    monkeypatch.setattr(results, "classify", lambda *_: results.Result("empty", "test_miss"))
+    monkeypatch.setitem(catalog_store.load().id_aliases, "tikhub.former", EP)
+    await _route(endpoint_id="tikhub.former")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
+    envelope = {"success": True, "data": VENDOR_BODY, "priceCents": 0.3, "requestId": "run_1",
+                "billing": {"chargedPriceCents": 0.3}}
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, envelope)], []))
+    r = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
+    assert r.status_code == 200 and r.headers["X-Treg-Served-Via"] == "overflow:orthogonal", r.text
+
+
 # ---- ContactOut ----
 
 CONTACTOUT_EP = 'contactout.people.contact.work'

@@ -152,8 +152,7 @@ def short_name(candidate: str, summary: str) -> str:
 
 
 def slug_id(provider: str, path: str) -> str:
-    body = re.sub(r"[^a-z0-9]+", "-", path.lower().lstrip("/")).strip("-")
-    return f"{provider}.x.{body}"
+    return f"{provider}.{re.sub(r'[^a-z0-9]+', '-', path.lower().lstrip('/')).strip('-')}"
 
 
 def core_routes(provider: str) -> set[tuple[str, str]]:
@@ -810,7 +809,7 @@ def tikhub_methods(paths: list[str], *, refresh: bool) -> dict[str, str]:
 
     Starlette answers a non-matching method with 405 before the handler runs, so the probe is free
     — critical here, because a bare GET against a route whose params are all optional would execute
-    and bill (the Moz quota trap in catalog.md, at 1400x).
+    and bill (catalog.md, "Process - adding / curating a provider", step 6).
 
     A probe that comes back without an `allow:` header (transient 5xx, connection reset — TikHub
     does both under load) is a MISS, not an answer: it is retried in-process and never written to
@@ -1029,7 +1028,7 @@ def ingest_dataforseo(refresh: bool) -> tuple[Path, dict]:
             if "{id}" in entry["path"]:
                 entry.setdefault("input", {"pathParams": {"id": {
                     "type": "string", "required": True,
-                    "note": "tasks[].id from dataforseo.x.on-page-task-post"}}})
+                    "note": "tasks[].id from dataforseo.on-page-task-post"}}})
             entry["resource_ownership"] = {"requires": {
                 "kind": DFS_ON_PAGE_TASK, "param": "id",
                 **({"in": "body"} if entry["method"] == "POST" else {})}}
@@ -1702,9 +1701,9 @@ INGESTERS = {
 #   - **Some methods live on a SIBLING HOST.** Google splits one product across several
 #     `*.googleapis.com` services (GA4 reporting vs GA4 admin; four separate My Business services)
 #     while `OAuthProvider.base_url` names exactly one. Those entries carry `host:` and their
-#     `path` is relative to THAT host, not to base_url. This is the same class of bug as the
-#     DataForSEO `/v3` note in docs/context/architecture/catalog.md — recorded explicitly instead
-#     of silently producing paths that 404 against the provisioned tool.
+#     `path` is relative to THAT host, not to base_url (the `host:` rule in
+#     docs/context/architecture/catalog.md), recorded explicitly instead of silently producing
+#     paths that 404 against the provisioned tool.
 #   - **No test_request, no verification.** These call a real business's own account; a generated
 #     test request would need a property id, a customer id or a Page id that no spec can supply.
 #     A later wave replays them through `--via-treg` with a live connection.
@@ -1808,7 +1807,7 @@ def google_entry(
     desc = clean(m.get("description") or "")
     tail = ".".join(mid.split(".")[-2:])
     entry: dict = {
-        "id": f"{provider}.x." + re.sub(r"[^a-z0-9]+", "-", mid.lower()).strip("-"),
+        "id": slug_id(provider, mid),
         "tier": "extended",
         "platform": platform,
         "method": str(m["httpMethod"]).upper(),
@@ -2048,14 +2047,14 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
             if _route_key(e["method"], e["path"]) in skip:
                 continue
             # discovery ids collide across the six services (accounts.list exists in three of them)
-            e["id"] = f"{provider}.x.{service.removeprefix('mybusiness')}-" + e["id"].split(".x.", 1)[1]
+            e["id"] = slug_id(provider, f"{service.removeprefix('mybusiness')}-{m['id']}")
             off_host += bool(host)
             endpoints.append(e)
     for slug, method, path, summary in GBP_V4:
         if _route_key(method, path) in skip:
             continue
         endpoints.append({
-            "id": f"{provider}.x.v4-{slug}", "tier": "extended", "platform": "google-business",
+            "id": f"{provider}.v4-{slug}", "tier": "extended", "platform": "google-business",
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "host": "mybusiness.googleapis.com", "cost": FREE_QUOTA,
             "docs_url": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews",
@@ -2231,7 +2230,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
         if _route_key("POST", path) in skip:
             break
         endpoints.append({
-            "id": f"{provider}.x.gaql-{resource.replace('_', '-')}",
+            "id": f"{provider}.gaql-{resource.replace('_', '-')}",
             "tier": "extended",
             "platform": "google-ads",
             "method": "POST",
@@ -2449,7 +2448,7 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
             summary = clean(op.get("summary") or "") or clean(op.get("description") or "") or opid
             scope = "own_account" if (method != "GET" or X_OWN.search(path)) else "any_account"
             entry: dict = {
-                "id": f"{provider}.x.{re.sub(r'[^a-z0-9]+', '-', slug).strip('-')}",
+                "id": slug_id(provider, slug),
                 "tier": "extended",
                 "platform": "x",
                 "method": method,
@@ -2733,7 +2732,7 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         if (method.upper(), path) in skip:
             continue
         entry: dict = {
-            "id": f"{service}.x.{slug}", "tier": "extended", "platform": platform,
+            "id": f"{service}.{slug}", "tier": "extended", "platform": platform,
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "cost": {"type": "free", "value": 0.0, "currency": "USD",
                      "unit": "call",

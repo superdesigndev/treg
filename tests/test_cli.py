@@ -913,6 +913,17 @@ def _stub_catalog_client(monkeypatch, routes: dict):
     monkeypatch.setattr(cli, "_client", lambda cfg, auth=True: _C())
 
 
+def test_catalog_get_shows_one_items_native_price_beside_a_batch_price():
+    from treg.domain.catalog import store
+    from treg.routers.views import catalog as views
+    cost = store.Catalog(credit_rates={"demo": 0.001}).cost_view(
+        {"type": "per_success", "value": 9.5, "currency": "credit", "display": {"unit": "URL", "value": 0.38}}, "demo")
+    view, _ = views.endpoint({"endpoint": {"id": "demo.web.batch", "provider": "demo", "cost": cost},
+                              "call_template": "treg call demo.web.batch"},
+                             access=None, pinned=lambda _: None, limit=None, base_url="http://x")
+    assert (view["price"], view["native_price"]) == ("$0.00038/URL", "0.38 credits")
+
+
 def test_catalog_get_renders_params_siblings_and_the_command(monkeypatch, capsys):
     body = {
         "endpoint": {
@@ -1099,7 +1110,7 @@ def test_a_routed_detail_says_what_it_needs_and_prices_each_route_per_unit():
     routing = {"contract": {"identity": [["q"], ["company_domain", "title"]]},
                "plan": [{"endpoint_id": "a.x", "usd": 0.004, "accepts": [["q"]],
                          "cost": {"type": "per_success", "usd": 0.004}}], "also": []}
-    assert catalog_views.requires(routing) == "one of q | company_domain + title"
+    assert catalog_views.requires(routing) == "at least one of q | company_domain + title"
     assert catalog_views.requires({"contract": {"identity": [["email"]]}}) == "email"
     view = catalog_views.compare_view({}, {"routing": routing}, 10, lambda capability: None)
     assert view["routes"][0]["price"] == "$0.004/success", "a per-success child bills no miss; the unit says so"
