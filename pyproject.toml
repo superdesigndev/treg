@@ -55,6 +55,7 @@ server = [
     "pillow>=11",  # re-draws uploaded pictures before they are stored (src/treg/infra/imaging.py)
     "pympp[cdp,tempo]>=0.28,<0.29",  # agent payments: MPP and x402, the Coinbase facilitator's key (src/treg/infra/agent_payments/) — server-side only
     "phonenumbers>=9.0.44",  # keys a phone staff add to the people opt-out list (application/suppression.py)
+    "publicsuffixlist>=1.1.2.20261218",  # public-suffix boundaries for registrable-domain matching (routing/paths.py)
 ]
 # The LOCAL PROXY (`treg shell` catching the agent's own outgoing calls). It needs to generate a
 # certificate authority on the machine, and `cryptography` is a compiled package — putting it in the
@@ -150,6 +151,7 @@ source_modules = [
 forbidden_modules = [
     "obstore",
     "phonenumbers",
+    "publicsuffixlist",
     "PIL",
     "aiosqlite",
     "alembic",

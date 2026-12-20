@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 
+import functools
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -1369,42 +1370,39 @@ def lost_path(requested: Any, final: Any) -> bool:
     return len(asked) > len(ended)
 
 
-_TWO_LABEL_TLDS = frozenset({
-    "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
-    "com.au", "net.au", "org.au", "edu.au", "gov.au",
-    "co.nz", "org.nz", "net.nz", "govt.nz",
-    "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp",
-    "co.kr", "or.kr", "go.kr", "ac.kr",
-    "co.in", "net.in", "org.in", "gen.in", "firm.in", "ind.in", "gov.in", "ac.in",
-    "co.za", "org.za", "net.za", "gov.za", "ac.za",
-    "com.br", "org.br", "net.br", "gov.br", "edu.br",
-    "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn",
-    "com.hk", "org.hk", "edu.hk", "gov.hk",
-    "com.sg", "org.sg", "edu.sg", "gov.sg",
-    "com.tw", "org.tw", "edu.tw", "gov.tw",
-    "com.mx", "org.mx", "gob.mx", "com.ar", "org.ar", "gob.ar",
-    "com.tr", "org.tr", "gov.tr", "com.pl", "net.pl", "org.pl",
-    "com.ua", "org.ua", "com.vn", "com.my", "com.ph", "com.pk",
-    "com.ng", "com.eg", "com.sa", "co.il", "org.il", "co.id", "or.id", "go.id",
-    "co.th", "or.th", "ac.th", "go.th", "com.co", "com.pe", "com.ve", "com.ec",
-})
+@functools.lru_cache(maxsize=1)
+def _psl() -> Any:
+    from publicsuffixlist import PublicSuffixList
+    return PublicSuffixList()
+
+
+def _idna_host(h: str) -> str:
+    if h.isascii():
+        return h
+    try:
+        import idna
+        return idna.encode(h, uts46=True).decode("ascii").lower()
+    except (ImportError, UnicodeError):
+        try:
+            return h.encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            return h
 
 
 def _registrable_domain(value: Any) -> str | None:
-    """The site's registrable domain (https://docs.bbc.co.uk/a -> bbc.co.uk,
-    https://docs.example.com/a -> example.com). IP addresses and single-label hosts pass through."""
+    """The site's registrable domain using the Mozilla Public Suffix List and IDNA normalization
+    (https://docs.bbc.co.uk/a -> bbc.co.uk, https://bücher.de/a -> xn--bcher-kva.de). IP addresses,
+    single-label hosts, and bare public suffixes pass through."""
     h = host(value) if isinstance(value, str) else None
     if not h:
         return None
     h = h.rstrip(".")
     if not h or h.startswith("[") or re.fullmatch(r"\d+(?:\.\d+){3}", h):
         return h or None
-    parts = h.split(".")
-    if len(parts) >= 3 and ".".join(parts[-2:]) in _TWO_LABEL_TLDS:
-        return ".".join(parts[-3:])
-    if len(parts) >= 2:
-        return ".".join(parts[-2:])
-    return h
+    h = _idna_host(h).rstrip(".")
+    if not h:
+        return None
+    return _psl().privatesuffix(h) or h
 
 
 def _http_url(v: Any) -> str | None:
