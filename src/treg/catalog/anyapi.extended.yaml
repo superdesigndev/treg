@@ -6259,6 +6259,7 @@ endpoints:
   added: '2026-09-19'
   example_response: examples/anyapi.youtube.channel_contact.json
   observed_time: 19.29
+  cache: forbidden
 - id: anyapi.youtube.channel_lives
   people_data: false
   platform: youtube

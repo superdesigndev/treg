@@ -231,6 +231,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "note",
             # Whether the row handles a person's data: a reviewed decision, true or false.
             "people_data",
+            # A reviewed cache decision: no ingest writes one on a row.
+            "cache",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
             "authorization_method", "authorization_methods", "authorization_paths",
