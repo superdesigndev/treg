@@ -2443,6 +2443,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # 410). Every other provider can only find the same nothing, or answer an empty page that
             # reads as a success, so the call ends here with that answer, charging nothing.
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "not_found", response.status, charged))
+            if strict_emptied:
+                break   # an answer kept so far is paid for: the call ends with it, a miss, not free
             status = response.status if 400 <= response.status < 500 else 404
             raise ResolutionFailed("route_not_found", status_code=status, detail={
                 "error": "route_not_found", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],

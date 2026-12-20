@@ -1228,7 +1228,8 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   routed row's `miss_billed_by`. Ranking prices the row's miss as before: only some of its misses
   are billed. In the walk a billed miss is kept like an answer the row filters emptied and bounded
   like a wall: at most `MAX_WEAK_FALLBACKS` more providers are asked, and when none answers the
-  call returns that body as a miss the caller paid for, never a `route_failed` without one.
+  call returns that body as a miss the caller paid for, never a `route_failed` without one. A later
+  child's `not_found` ends the walk with that kept answer too, instead of ending the call free.
 - **Strict place filters** remove a row only when it names another state or country, never another
   city: plain text cannot tell a city from a borough, a metro area or its name in another language.
   An ambiguous code is read both ways and removes a row only when both readings do.

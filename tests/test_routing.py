@@ -4715,6 +4715,35 @@ async def test_a_billed_miss_bounds_the_walk_like_a_wall(clients, monkeypatch):
     get_settings.cache_clear()
 
 
+async def test_a_billed_miss_stays_charged_when_a_later_provider_reports_the_target_gone(clients, monkeypatch):
+    """A `not_found` ends a call free. After a billed miss the caller already owes that charge, so
+    the call ends with the kept answer as a miss instead of releasing its hold."""
+    _extract_on(monkeypatch, "firecrawl", "tinyfish", "linkup")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "firecrawl": [(200, _ERROR_DOCUMENT)],
+        "tinyfish": [(200, {"results": [], "errors": [{"url": "https://shop.example/p/9", "error": "page_not_found"}]})],
+        "linkup": [(200, {"markdown": _ARTICLE})]}, seen))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.web.extract", json={"url": "https://shop.example/p/9"},
+                           headers={"X-Treg-Route-Prefer": "firecrawl,tinyfish,linkup"})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert [s[0] for s in seen] == ["firecrawl", "tinyfish"], "the target is gone: nobody else is asked"
+    assert [t["outcome"] for t in meta["tried"]] == ["miss", "not_found"]
+    assert meta["outcome"] == "miss" and meta["served_by"] == "firecrawl.web.scrape"
+    assert r.json()["raw"] == _ERROR_DOCUMENT
+    cat = catalog_store.load()
+    row_price = ledger.with_margin(cost_at(cat.cost_view(cat.by_id["firecrawl.web.scrape"]["cost"], "firecrawl"), {}))
+    assert meta["charged_micro"] == row_price == before - await _balance(clients)
+    call_id = r.headers["X-Treg-Call-Id"]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+        entries = (await db.execute(select(LedgerEntry))).scalars().all()
+    assert [e.call_id for e in entries if e.kind == "settle" and e.amount_micro] == [call_id + ":r0"]
+    get_settings.cache_clear()
+
+
 @pytest.mark.parametrize("later", [(200, {"markdown": ""}), (500, {"error": "down"})])
 async def test_a_billed_miss_is_the_answer_when_nothing_better_turns_up(clients, monkeypatch, later):
     """The caller paid for the error document: when every later provider misses or fails, the
