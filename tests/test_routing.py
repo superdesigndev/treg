@@ -4941,27 +4941,59 @@ async def test_google_search_bounds_repeated_off_target_answers(clients, monkeyp
         assert meta["strict_filtered"]["by"] == {"q": 1}
 
 
-async def test_a_site_search_still_walks_on_to_the_provider_that_has_the_site(clients, monkeypatch):
-    """The bound is the contract's choice: web.search does not take it, so three off-site answers
-    do not stop the walk and the fourth provider's on-site row is the hit."""
-    for name in ("CRAWL4AI", "EXA", "KEENABLE", "PARALLEL"):
-        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name}", f"PLATFORM-{name}")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai,exa,keenable,parallel")
+@pytest.fixture
+def web_search_on(monkeypatch):
+    providers = "crawl4ai,exa,keenable,parallel,serper"
+    for name in providers.split(","):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name.upper()}", f"PLATFORM-{name}")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", providers)
     get_settings.cache_clear()
-    assert catalog_store.load().contracts["web.search"].question_miss_bound is False
+    yield providers
+    get_settings.cache_clear()
+
+
+async def test_a_site_search_walks_on_to_a_provider_that_has_the_site_within_the_bound(clients, monkeypatch, web_search_on):
+    """Off-site answers do not end the walk: a provider asked within the bound that has the site is the hit."""
+    assert catalog_store.load().contracts["web.search"].question_miss_bound is True
     off = {"results": [{"url": "https://www.reddit.com/r/vps", "title": "VPS prices"}]}
     on = {"results": [{"url": "https://www.ovhcloud.com/en/vps/", "title": "VPS"}]}
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"rows": off["results"]})], "exa": [(200, off)], "keenable": [(200, off)], "parallel": [(200, on)]}, seen))
+        {"crawl4ai": [(200, {"rows": off["results"]})], "exa": [(200, off)], "keenable": [(200, on)]}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "site:ovhcloud.com vps price"},
-                           headers={"X-Treg-Route-Prefer": "crawl4ai,exa,keenable,parallel"})
+                           headers={"X-Treg-Route-Prefer": web_search_on})
     assert r.status_code == 200, r.text
     meta = r.json()["_treg"]
-    assert [s[0] for s in seen] == ["crawl4ai", "exa", "keenable", "parallel"]
-    assert [t["outcome"] for t in meta["tried"]] == ["miss", "miss", "miss", "hit"]
-    assert meta["outcome"] == "hit" and meta["served_by"] == "parallel.web.search"
-    get_settings.cache_clear()
+    assert [s[0] for s in seen] == ["crawl4ai", "exa", "keenable"]
+    assert [t["outcome"] for t in meta["tried"]] == ["weak", "weak", "hit"]
+    assert meta["outcome"] == "hit" and meta["served_by"] == "keenable.web.search"
+
+
+async def test_web_search_bounds_a_compound_quoted_query_no_provider_answers_in_full(clients, monkeypatch, web_search_on):
+    """Two quoted phrases no row carries together: every provider can repeat the same partial rows,
+    and many bill them, so the walk asks the first provider and at most MAX_WEAK_FALLBACKS more, then
+    returns the first answer, marked. The charge is those attempts only."""
+    rows = [{"url": "https://a.example/jetty", "title": "Jetty docs"}, {"url": "https://b.example/otter", "title": "jellyotter"}]
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"crawl4ai": [(200, {"rows": rows})] * 2,
+         **{p: [(200, {"results": rows, "organic": rows})] for p in ("exa", "keenable", "parallel", "serper")}}, seen))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.web.search", json={"q": '"Jetty" "jellyotter"'},
+                           headers={"X-Treg-Route-Prefer": web_search_on})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert len(seen) == len(meta["tried"]) == 1 + call_route.MAX_WEAK_FALLBACKS < len(web_search_on.split(","))
+    assert all(t["outcome"] == "weak" and t["detail"].startswith("question_miss") for t in meta["tried"])
+    assert meta["outcome"] == "weak" and meta["served_by"] == "crawl4ai.web.search"
+    assert r.json()["raw"]["rows"] == rows, "the first answer, already paid for, unaltered"
+    assert meta["charged_micro"] == sum(t["charged_micro"] for t in meta["tried"])
+    assert before - await _balance(clients) == meta["charged_micro"]
+    # the same rows answer either phrase: an explicit OR stays a hit on the first provider
+    seen.clear()
+    r = await clients.post("/call/treg.web.search", json={"q": '"Jetty" OR "jellyotter"'},
+                           headers={"X-Treg-Route-Prefer": web_search_on})
+    assert [s[0] for s in seen] == ["crawl4ai"] and r.json()["_treg"]["outcome"] == "hit"
 
 
 async def test_a_declared_not_found_ends_the_job_and_an_empty_page_is_a_miss(clients, monkeypatch):
