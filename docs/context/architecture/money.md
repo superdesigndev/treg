@@ -1702,8 +1702,9 @@ read is logged without failing the call.
   so a hold alone never charges the card. A call refused for balance asks with `refused`, and then
   the figure is what that call could reach (`allowance.unheld_free`): every hold is out of its
   reach, the allowance hold included, whatever it still carries, so a team whose money sits in
-  holds is still refilled. A refused ask that arrives while the team's check is running is kept
-  (`_refused_pending`) and the task runs once more for it. `maybe_schedule_autotopup` keeps its
+  holds is still refilled. The reserve asks only once the counter's money could not be put back
+  on the balance (`onto_balance_or_short`): a call the give-back then serves charges nothing. A
+  refused ask that arrives while the team's check is running is kept (`_refused_pending`) and the task runs once more for it. `maybe_schedule_autotopup` keeps its
   in-memory test on the balance column, which only decides whether a task starts; a team found
   above its threshold starts no other check for `_ABOVE_THRESHOLD_WAIT_S` (`_above_until`, per
   process), except for a refused call.

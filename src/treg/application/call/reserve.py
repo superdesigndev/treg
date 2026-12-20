@@ -943,8 +943,6 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
                 skip_reason=note, skip_as_direct=as_direct)
         raise
     except ledger.InsufficientBalance as exc:
-        if refused_org is not None:
-            billing.maybe_schedule_autotopup(refused_org, refused=True)
         # The team's counter may hold what the balance is short of, or another request may just
         # have given it back: `onto_balance` puts it on the balance, or says it is not there.
         onto = (await allowance_runtime.onto_balance_or_short(caller.org_id, exc.required_micro)
@@ -956,6 +954,9 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
                 mk, caller, meta, call_ref, allow_holdless=allow_holdless,
                 mark_in_flight=mark_in_flight, retry_short=False,
                 skip_reason=note, skip_as_direct=as_direct)
+        # Asked only now: a refusal the counter's money prevents must not charge the card.
+        if refused_org is not None:
+            billing.maybe_schedule_autotopup(refused_org, refused=True)
         empty_balance.suspect(caller.org_id)
         shown = exc.balance_micro if onto.shown_micro is None else onto.shown_micro
         # A store that did not answer this call's read is not asked to write: one wait, not two.
