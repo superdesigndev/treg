@@ -1614,7 +1614,7 @@ _refused_pending: set[int] = set()
 # Until when (monotonic) a team found above its threshold starts no other check. Such a team's
 # balance column stays under the threshold while its holds are open, so without this every call
 # would open a session to learn the same answer. A refused call is not held by it.
-_ABOVE_THRESHOLD_WAIT_S = 60.0
+_ABOVE_THRESHOLD_WAIT_S = 15.0
 _above_until: dict[int, float] = {}
 
 
