@@ -3093,6 +3093,30 @@ def test_an_error_document_relayed_as_page_content_is_a_miss_the_extract_route_m
                                         tier="platform", identity=ident).kind == "hit", endpoint_id
 
 
+def test_firecrawl_reads_the_target_status_it_reports():
+    """Firecrawl answers 200 and names the target's own status in `data.metadata.statusCode`: a 404
+    or 410 ends the route (the page does not exist), any other 4xx or 5xx is a miss the walk moves
+    on from, and a 200 page stays a hit."""
+    cat = catalog_store.load()
+    contract = cat.contracts["web.extract"]
+    ep, adapter = cat.by_id["firecrawl.web.scrape"], cat.adapters["firecrawl.web.scrape"]
+    ident = {"url": "https://httpbin.org/status/404"}
+
+    def read(status_code, markdown):
+        doc = {"success": True, "data": {"markdown": markdown, "metadata": {
+            "title": "Page", "sourceURL": ident["url"], "statusCode": status_code, "contentType": "text/html"}}}
+        return adapter.is_miss(doc), call_route.child_outcome(ep, contract, adapter, 200, json.dumps(doc).encode(),
+                                                             tier="platform", identity=ident).kind
+
+    not_found_page = "# Page not found\n\nWe looked everywhere for this page. " + "Browse our products and guides instead. " * 8
+    assert read(404, not_found_page) == (True, "not_found")
+    assert read(410, not_found_page) == (True, "not_found")
+    assert read(403, not_found_page) == (True, "miss")
+    assert read(500, not_found_page) == (True, "miss")
+    assert read(200, _ARTICLE) == (False, "hit")
+    assert read(None, _ARTICLE) == (False, "hit")
+
+
 def test_wall_page_does_not_read_a_long_page():
     """The rule runs on the event loop, up to three times per child: a page past the read limit is
     judged at once, never scanned, even when it opens like a wall."""
