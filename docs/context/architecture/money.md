@@ -138,8 +138,9 @@ authorize or verify a payment, then asks the ledger to stage the credit and owns
 ## Units: integer micro-USD, everywhere
 
 1 micro = 1e-6 USD. A catalog call can cost a fraction of a cent, so **cents cannot represent one
-call** and floats drift when summed. The only float is the margin *rate*, turned into an integer
-immediately (`with_margin`). Stripe speaks integer cents (1 cent = 10,000 micro); every crossing goes
+call** and floats drift when summed. The only float is the margin *rate*: `margin_ratio` reads it
+as the decimal it is configured as (0.1 is one tenth) and returns `1 + rate` as an integer fraction,
+so `with_margin` multiplies and rounds up in integers and no amount passes through a float. Stripe speaks integer cents (1 cent = 10,000 micro); every crossing goes
 through `micro_to_cents` / `cents_to_micro` in `application/billing.py`. Every `*_micro` value has a
 display-only `*_usd` twin: **never compute against the USD field.**
 

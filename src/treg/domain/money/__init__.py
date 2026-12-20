@@ -45,6 +45,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
+from fractions import Fraction
+from functools import lru_cache
 from typing import NamedTuple
 
 from sqlalchemy import case, delete, func, literal_column, or_, update
@@ -120,15 +122,24 @@ def _id() -> str:
     return new_id()
 
 
+@lru_cache(maxsize=16)
+def margin_ratio(margin: float) -> tuple[int, int]:
+    """The multiplier `1 + margin` as an exact integer fraction `(numerator, denominator)`.
+
+    The rate is read as the decimal it is configured as (0.1 is one tenth), not as the binary
+    float nearest to it, so every amount is computed in integers."""
+    rate = Fraction(str(margin))
+    return rate.numerator + rate.denominator, rate.denominator
+
+
 def with_margin(cost_micro: int) -> int:
-    """Provider cost → what the org is charged, in micro-USD. Rounds UP (int + 1 on any remainder):
+    """Provider cost → what the org is charged, in micro-USD. Rounds UP on any remainder:
     never charge less than the call cost us, and a sub-micro remainder is not representable."""
     margin = get_settings().platform_margin
     if margin <= 0:
         return int(cost_micro)
-    scaled = int(cost_micro) * (1.0 + margin)
-    whole = int(scaled)
-    return whole + 1 if scaled > whole else whole
+    numerator, denominator = margin_ratio(margin)
+    return -(-int(cost_micro) * numerator // denominator)
 
 
 def usd(amount_micro: int) -> float:
