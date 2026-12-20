@@ -74,6 +74,16 @@ async def _probe(tool: Tool, smap: dict[int, Secret], client: httpx.AsyncClient)
     path_values: dict[str, str] = {}
     try:
         for b in tool.bindings:
+            # A platform binding (Google Ads' developer token) has no secret_id: the call path
+            # reads it from settings. Skipping that lookup here raised KeyError and marked a
+            # working connection invalid before the probe was sent.
+            setting = b.get("platform_setting")
+            if setting:
+                raw = get_settings().platform_credential(setting, b.get("account"))
+                if not raw:
+                    return "invalid", f"injection failed: this server has no {setting} configured"
+                injectors.inject(headers, params, b, raw, path_values=path_values)
+                continue
             s = smap.get(b["secret_id"])  # a dangling binding (secret deleted) → skip, don't KeyError
             if s is None:
                 continue
