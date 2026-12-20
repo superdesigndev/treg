@@ -16,6 +16,7 @@ from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import mcp, policy
 from treg.application import daily_free
+from treg.application.call import sponsored as sponsored_call
 from treg.config import get_settings
 from treg.domain.catalog import sponsored as sponsored_scope
 from treg.domain.catalog import store
@@ -25,7 +26,7 @@ VIEW = {"X-Treg-View": "1"}
 ANONYMOUS = {"X-Treg-Token": ""}
 SERP = "serpapi.google.serp.organic"            # $0.015 per success
 FETCHIN = "fetchinio.linkedin.user.profile"     # $0.0015 per call
-TEMPLATED = "akta.x.website-traffic"            # the team MCP attaches a call_template to its rows
+TEMPLATED = "akta.website-traffic"            # the team MCP attaches a call_template to its rows
 SEARCH = "serpapi google organic"               # SERP leads: the query names its provider
 QUERY = "google search results"                 # SERP sits under its routed job here
 JOB = "treg.google.serp.organic"                  # that routed job
@@ -35,11 +36,13 @@ INIT = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"nam
 
 
 def _deep() -> str:
-    """An endpoint in the sponsored scope that `QUERY` ranks past the 30th row."""
+    """An endpoint a sponsored call can reach that `QUERY` ranks past the 30 rows of a page, however
+    the page groups them."""
     cat = store.load()
     rows, _ = store.search(QUERY, cat, 200)
-    return next(ep["id"] for ep, _ in rows[30:]
-                if sponsored_scope.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools)
+    return next(ep["id"] for ep, _ in rows[100:]
+                if sponsored_scope.in_scope(ep) and sponsored_call.unservable(ep) is None
+                and ep["provider"] not in cat.trial_pools)
 
 
 DEEP = _deep()
@@ -267,6 +270,8 @@ async def test_get_of_a_routed_row_calls_it_with_free(clients, sponsor):
     offer = data["endpoint"]["daily_free"]
     assert (offer["left"], offer["limit"]) == (221, 300)
     assert offer["call_template"].startswith(f"treg call {JOB}:free ")
+    asked = (await clients.get(f"/catalog/endpoints/{JOB}:free")).json()
+    assert asked["call_template"].startswith(f"treg call {JOB}:free ")
 
 
 def test_a_row_over_two_pools_counts_both_and_names_no_one_sponsor():
@@ -494,6 +499,17 @@ async def test_mcp_search_marks_rows_and_calls_them_with_free(clients, sponsor, 
     assert not second["properties"]["free_only"] and second["properties"]["daily_free_shown"] == 0
 
 
+async def test_mcp_daily_free_miss_keeps_the_filter_and_explains_how_to_retry(clients, sponsor):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_search", {"query": "tiktok", "free": True}, token, path="/mcp/")
+    assert out["daily_free_only"] is True and out["results"] == []
+    assert out["count"] == out["total_matches"] == 0 and "next" not in out
+    assert out["hint"] == ("no tool marked daily free matches 'tiktok'. "
+                           'Call catalog_search(query="", free=true) '
+                           "to list all daily-free tools, or omit free to search paid and team-key tools.")
+
+
 async def test_mcp_daily_free_search_preserves_an_own_key(clients, sponsor, posthog_events):
     from test_mcp_search_byok import _add_connected_tool
     from treg import oauth_providers
@@ -512,25 +528,19 @@ async def test_mcp_daily_free_search_preserves_an_own_key(clients, sponsor, post
         "call_template" in r and not r.get("own_key") for r in page["results"])
 
 
-async def test_mcp_get_says_the_numbers_and_v2_is_unchanged(clients, sponsor, monkeypatch):
-    async def unexpected_lookup(*args, **kwargs):
-        pytest.fail("directory catalog_get must skip the sponsored lookup")
-
+async def test_mcp_get_reports_daily_free_on_both_paths(clients, sponsor):
     token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
         team = await _call_tool(client, "catalog_get", {"endpoint_id": FETCHIN}, token, path="/mcp/")
-        monkeypatch.setattr("treg.routers.catalog._offers", unexpected_lookup)
         v2 = await _call_tool(client, "catalog_get", {"endpoint_id": FETCHIN}, token, path="/mcp/v2/")
-        rejected = await _call_tool(client, "catalog_get", {"endpoint_id": f"{FETCHIN}:free"}, token)
-    assert "unknown endpoint" in rejected["error"] and "call_template" not in rejected
-    assert len(sponsor["asked"]) == 1
+    assert len(sponsor["asked"]) == 2
     assert team["daily_free"] == ("99/100 daily free left (sponsored by Acme), then $0.0015/call: "
                                   "once used up, call it without :free")
     assert team["endpoint"]["daily_free"] == {"left": 99, "limit": 100, "sponsored_by": "Acme"}
     assert json.loads(team["call_template"])["endpoint_id"] == f"{FETCHIN}:free"
     assert any(f'"{FETCHIN}:free"' in hint for hint in team["hints"])
-    assert "daily_free" not in v2 and "daily_free" not in v2["endpoint"]
-    assert json.loads(v2["call_template"])["endpoint_id"] == FETCHIN
+    assert v2["daily_free"] == team["daily_free"]
+    assert v2["call_template"] == team["call_template"]
 
 
 @pytest.mark.parametrize("mode, left", [("answer", 99), ("used_up", 0), ("partial", None)])
@@ -748,7 +758,11 @@ async def test_mcp_offers_nothing_to_a_caller_that_can_never_make_a_sponsored_ca
         get = await _call_tool(client, "catalog_get", {"endpoint_id": TEMPLATED}, token, headers, path="/mcp/")
     assert search["results"] and all("daily_free" not in row for row in search["results"])
     assert "daily_free_note" not in search
-    assert free["results"] == [] and free["total_matches"] == 0 and words in free["hint"]
+    assert free["daily_free_only"] is True and free["results"] == []
+    assert free["count"] == free["total_matches"] == 0
+    assert free["hint"].startswith("no daily free for this connection: ") and words in free["hint"]
+    assert free["hint"].endswith(". Omit free (or set free=false) to search the full catalog.")
+    assert ".." not in free["hint"]
     assert "daily_free_note" not in free and "next" not in free
     normal, filtered = await posthog_events("catalog_search_called")
     assert normal["properties"]["daily_free_unsupported"] and filtered["properties"]["daily_free_unsupported"]

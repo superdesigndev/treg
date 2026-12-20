@@ -99,7 +99,9 @@ In the people opt-out's enforce mode the poll's answer is checked like any peopl
 view shows the cut bytes; a withheld one is the poll's 451, reported as `poll_failed` with
 `retryable: false`, and releases the task when it was still pending. The worker checks each poll
 the same way before it classifies it, reads the list once per run before its first poll, and
-leaves a task pending (backing off) while the list is not trusted.
+leaves a task pending (backing off) while the list is not trusted. A direct result link the poll
+row declares (`result_links`) is a note there unless a known non-people row started the job, so
+`result_url` is `null` and `result` holds the note.
 
 Error kinds: `submission_not_json`, `submission_rejected` (no task id, a poll URL off the
 allow-list, or an id beside an answer that fails the row's `expect`, for which treg recorded no

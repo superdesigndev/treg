@@ -64,7 +64,7 @@ COLUMNS = (
     "answer_values", "answer_flags",
 )
 
-_STEP = re.compile(r"^(?P<parent>.+):(?P<step>r(?P<n>\d+)|v\d*|u|p\d+|s\d+(?:\.\d+)?)$")
+_STEP = re.compile(r"^(?P<parent>.+):(?P<step>r(?P<n>\d+)|v\d*|n|u|p\d+|s\d+(?:\.\d+)?)$")
 _DOMAIN_KEYS = ("domain", "company_domain", "website")
 _ROLE_LOCALS = frozenset({
     "admin", "billing", "careers", "contact", "enquiries", "hello", "help", "hr", "info",
@@ -138,7 +138,8 @@ def _stringify(value: Any) -> str | None:
 
 
 def ref_parts(call_ref: str | None) -> tuple[str | None, str | None, int | None]:
-    """`X:r2` -> (`X`, `r2`, 2); `X:v` -> (`X`, `v`, None) (a later check is `v2`); `X:s1.4` (a `for_each` item) ->
+    """`X:r2` -> (`X`, `r2`, 2); `X:v` -> (`X`, `v`, None) (a later check is `v2`); `X:n` (a name lookup) ->
+    (`X`, `n`, None); `X:s1.4` (a `for_each` item) ->
     (`X`, `s1.4`, None); a root ref -> (None, None, None)."""
     m = _STEP.match(call_ref or "")
     if m is None:

@@ -100,7 +100,8 @@ def _idem_display(key: str) -> str:
     return key.rsplit(_IDEM_SCOPE_SEP, 1)[-1]
 
 
-def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -> str:
+def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
+                         variant: str | None = None) -> str:
     """What the label was used FOR, so reusing it on a different request can be caught.
 
     A client that reuses one label for two different requests has a bug. Quietly returning the first
@@ -114,16 +115,21 @@ def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -
 
     The surface a label was taken on (`/call/` or `/table/`) is checked beside it, from
     `IdempotentCall.surface`, not hashed into it (`_replay_idempotent`).
+
+    The route variant (`:pro`, `:flash`, or `X-Treg-Route`, normalized) is hashed in: the suffix is
+    gone from `rest` by now, and a `:pro` call must not be answered from a default call's answer. A call
+    without one hashes as it always did, so labels taken before variants still replay.
     """
-    return _fingerprint(method, rest, _canonical_json(body), query)
+    return _fingerprint(method, rest, _canonical_json(body), query, variant)
 
 
-def _raw_request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -> str:
+def _raw_request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
+                             variant: str | None = None) -> str:
     """The fingerprint of the body's exact bytes, as labels taken before `_canonical_json` stored it."""
-    return _fingerprint(method, rest, body, query)
+    return _fingerprint(method, rest, body, query, variant)
 
 
-def _fingerprint(method: str, rest: str, body: bytes, query: str) -> str:
+def _fingerprint(method: str, rest: str, body: bytes, query: str, variant: str | None = None) -> str:
     h = hashlib.sha256()
     h.update(method.upper().encode())
     h.update(b"\0")
@@ -132,6 +138,9 @@ def _fingerprint(method: str, rest: str, body: bytes, query: str) -> str:
     h.update((query or "").encode())
     h.update(b"\0")
     h.update(body or b"")
+    if variant:
+        h.update(b"\0variant=")
+        h.update(variant.encode())
     return h.hexdigest()
 
 
@@ -268,6 +277,7 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
         # The ORIGINAL call's id: a retry must resolve to the row that actually holds the
         # money, not to a fresh reference for work that never happened.
         call_ref=row.call_ref or "",
+        route_variant=row.route_variant,
     )
 
 
@@ -495,7 +505,8 @@ async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> Idempot
         body = None
     if body is not None:
         return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
-                                charged_micro=replay.charged_micro, call_ref=replay.call_ref)
+                                charged_micro=replay.charged_micro, call_ref=replay.call_ref,
+                                route_variant=replay.route_variant)
     detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
               "charged_micro": replay.charged_micro,
               "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
@@ -593,7 +604,7 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                             media_type: str, charged_micro: int, metered: bool,
                             call_ref: str, terminal: bool = False,
                             response_retention_forbidden: bool = False,
-                            free_failure: bool = False) -> None:
+                            free_failure: bool = False, route_variant: str | None = None) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
 
     Metered calls keep their answer. A team calling on its OWN key is billed by the provider, not
@@ -629,7 +640,7 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                 await db.execute(update(IdempotentCall).where(*owned).values(
                     status="done", response_status=status_code, response_body=body,
                     response_media_type=media_type or "application/json",
-                    charged_micro=charged_micro))
+                    charged_micro=charged_micro, route_variant=route_variant))
             await db.commit()
 
     try:

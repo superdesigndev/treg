@@ -35,17 +35,11 @@
           "cache": "api",
           "call": "scrape",
           "engine": "api",
-          "proxy": "isp",
           "units": 1,
           "url": "https://www.instagram.com/…"
         },
         "… 1 more item(s) truncated"
       ],
-      "remaining_before": {
-        "concurrent": 1499,
-        "requests": 1999,
-        "search": 3000
-      },
       "units": 3
     },
     "version": 7

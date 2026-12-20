@@ -32,7 +32,8 @@ class Check:
     The check wins over the finder's own `verified`: a completed verdict other than `valid` on a
     `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said.
     `reject` lists the verdict words that make a hit a miss under `X-Treg-Route-Verify: strict`;
-    empty = the strict form is refused.
+    empty = the strict form is refused. `accept` lists the only words a hit passes on when a route
+    variant's rule asks for strict: any other completed verdict is a miss there too.
     `name_from` is the routed endpoint that finds the person's `full_name` when the check compares
     the hit with it and the caller sent none; empty = the check needs no name."""
     endpoint: str
@@ -43,6 +44,7 @@ class Check:
     skip_advice: str = ""
     disagree_advice: str = ""
     reject: tuple[str, ...] = ()
+    accept: tuple[str, ...] = ()
     name_from: str = ""
 
 
@@ -63,8 +65,8 @@ class Contract:
     # an answer is off target (a `site:` search whose rows are all on other sites).
     question_miss: str = ""
     # True = an answer `question_miss` rules out is kept like a weak hit and the walk asks at most
-    # MAX_WEAK_FALLBACKS more providers (every provider returns the same wall page). False = the
-    # walk goes on to the end, as a `site:` search needs (the next provider may hold the site).
+    # MAX_WEAK_FALLBACKS more providers. False = the walk goes on to the end, as for a search
+    # across different engines where the next one may hold the site.
     question_miss_bound: bool = False
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
@@ -84,6 +86,9 @@ class Contract:
     # `treg.<capability>` row is ever generated from it, however many children verify. Used where
     # the "children" are one provider's price tiers, which are not a choice treg should make.
     routed: bool = True
+    # True = one verified provider is enough for a routed row (two otherwise): callers get a stable
+    # id and row shape now, and a second provider joins later without a change on their side.
+    single_provider: bool = False
     # Identity keys that SCOPE the answer rather than describe it: an adapter with no place for one
     # the caller sent answers about someone else entirely (a title-only search asked for the CEO of
     # one company returns CEOs of any company), so the router drops it instead of ranking it down.
@@ -236,6 +241,7 @@ class Adapter:
     in_map: dict[str, str]                     # contract field → `queryParams.x` | `body.x` | `pathParams.x`
     out_map: dict[str, str]                    # core field → expression over the provider body
     miss: str
+    billed_miss: str = ""                     # a miss the provider charges for: routing moves on, the caller pays the row's price
     const: dict[str, Any] = field(default_factory=dict)   # fixed provider params (`body.type: work`)
     in_expr: dict[str, str] = field(default_factory=dict) # provider param ← expression over the request (filters)
     # identity field ← expression over the provider request ({queryParams, body, pathParams}): how
@@ -374,9 +380,15 @@ class Adapter:
             out.append(row if any(row.get(k) for k in self._row_needs) else item)
         return out
 
+    def is_billed_miss(self, provider_body: Any) -> bool:
+        """`billed_miss` holds: an answer the caller cannot use that the provider charged for."""
+        return bool(self.billed_miss) and bool(P.evaluate(self.billed_miss, provider_body))
+
     def is_miss(self, provider_body: Any, endpoint: dict | None = None) -> bool:
-        """The adapter's `miss` expression, or, for a v2 row (whose adapter only maps fields), the
-        row's own 2xx miss rule."""
+        """The adapter's `miss` or `billed_miss` expression, or, for a v2 row (whose adapter only
+        maps fields), the row's own 2xx miss rule."""
+        if self.is_billed_miss(provider_body):
+            return True
         if self.miss:
             return bool(P.evaluate(self.miss, provider_body))
         if endpoint is None:
@@ -427,7 +439,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
-    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
+    "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
@@ -445,8 +457,8 @@ def retired_contract_keys(doc: dict) -> list[str]:
 
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
-    "additional_capabilities", "route", "const", "out", "miss", "verdict", "verdicts", "row", "paging",
-    "position", "soft", "work_email", "single"})
+    "additional_capabilities", "route", "const", "out", "miss", "billed_miss", "verdict", "verdicts", "row",
+    "paging", "position", "soft", "work_email", "single"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -551,7 +563,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
-            routed=bool(c.get("routed", True)),
+            routed=bool(c.get("routed", True)), single_provider=bool(c.get("single_provider", False)),
             scoping=tuple(str(k) for k in scoping),
             carried_by=_parse_carried_by(cap, c.get("carried_by"), types, scoping),
             prefer=tuple(str(p).lower() for p in c.get("prefer") or ()),
@@ -723,11 +735,17 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
     reject = raw.get("reject") or []
     if not isinstance(reject, list) or not all(isinstance(w, str) and w for w in reject):
         raise ValueError(f"contract {cap}: check `reject` is a list of verdict words")
+    accept = raw.get("accept") or []
+    if not isinstance(accept, list) or not all(isinstance(w, str) and w for w in accept):
+        raise ValueError(f"contract {cap}: check `accept` is a list of verdict words")
+    if set(accept) & set(reject):
+        raise ValueError(f"contract {cap}: check `accept` and `reject` share a word")
     return Check(endpoint=str(raw["endpoint"]), field=str(raw["field"]),
                  prefer=tuple(str(p).lower() for p in raw.get("prefer") or ()),
                  when=str(raw.get("when") or ""), skip_reason=str(raw.get("skip_reason") or ""),
                  skip_advice=str(raw.get("skip_advice") or ""),
                  disagree_advice=str(raw.get("disagree_advice") or ""), reject=tuple(reject),
+                 accept=tuple(accept),
                  name_from=str(raw.get("name_from") or ""))
 
 
@@ -811,7 +829,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
         _known_keys(f"adapter {eid}", a, ADAPTER_KEYS)
         _expressions(f"adapter {eid}", *(a.get("in_expr") or {}).values(), *(a.get("in_read") or {}).values(),
                      *(a.get("out") or {}).values(), *_position(eid, a.get("position")).values(),
-                     *(a.get("row") or {}).values(), *(a[k] for k in ("miss", "verdict") if a.get(k)))
+                     *(a.get("row") or {}).values(), *(a[k] for k in ("miss", "billed_miss", "verdict") if a.get(k)))
         out[eid] = Adapter(
             endpoint_id=eid, accepts=_variants(a.get("accepts")), in_map=dict(a.get("in") or {}),
             in_expr=dict(a.get("in_expr") or {}), in_read=dict(a.get("in_read") or {}),
@@ -827,6 +845,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             paging=_paging(eid, a.get("paging"), a.get("out") or {}),
             position=_position(eid, a.get("position")),
             const=dict(a.get("const") or {}), out_map=dict(a.get("out") or {}), miss=str(a.get("miss") or ""),
+            billed_miss=str(a.get("billed_miss") or ""),
             row_map={str(k): str(v) for k, v in (a.get("row") or {}).items()},
             verdict=str(a.get("verdict") or ""),
             verdicts={_verdict_key(k) or str(k): str(v) for k, v in (a.get("verdicts") or {}).items()})
@@ -968,10 +987,10 @@ def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str
     bad = []
     flags = [(k, "bool") for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "boolean"]
     days = [(k, "YYYY-MM-DD date") for k, spec in (contract.filters or {}).items() if (spec or {}).get("format") == "date"]
-    # A strict filter's value outside its declared values asks nothing the providers can answer:
-    # without this the parameter check's `log` mode let `platform: twitter` search professional profiles.
+    # A closed (or strict) filter's value outside its declared values asks nothing the providers can
+    # answer: without this the parameter check's `log` mode let `platform: twitter` pass unread.
     picks = [(k, "one of " + ", ".join(map(str, spec["enum"]))) for k, spec in (contract.filters or {}).items()
-             if (spec or {}).get("strict") and isinstance((spec or {}).get("enum"), list)]
+             if ((spec or {}).get("strict") or (spec or {}).get("closed")) and isinstance((spec or {}).get("enum"), list)]
     for k, kind in [*((k, None) for k in contract.identity_specs), *flags, *days, *picks]:
         v = given.get(k)
         spec = contract.identity_specs.get(k) or {}

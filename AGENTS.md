@@ -52,7 +52,7 @@ Everything else in this file is guidance; these are the contract, and they win o
      `appsecret_proof` or a credential path segment); the transport headers listed in
      `src/treg/infra/upstream/relay.py`; on treg's shared key only, the re-scoped
      `Idempotency-Key`, treg's own `User-Agent` and the `client_header` and `partner_header` values
-     the provider file names; the `ceiling_param` query pair, never over a caller's own value; and
+     the provider file names; the `ceiling_param` query/body pair, never over a caller's value; and
      a keyless agent payment's credential, consumed and removed (a request carrying any treg
      credential is never read for a payment). A credential binding with `location: "json"`
      reserializes the body: never use it with an upstream that signs or hashes the raw body.
@@ -66,23 +66,23 @@ Everything else in this file is guidance; these are the contract, and they win o
      `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
      is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.
-   - On a `people_data` row and only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce` (off by
-     default): an answer that names someone on the people opt-out list is changed or withheld
-     before the caller, a replay or the archive sees it. A listed row in a list of people is
-     removed, every other byte stays as sent, and `X-Treg-Opted-Out-Rows` gives the count. Any
-     other case is withheld whole (451 `opted_out_answer`, or a typed 502/503 when unreadable or
-     past the time limit) and the hold is released. A changed answer costs the normal price; no
-     total or paging key is rewritten. An own-key answer there is read whole up to 8 MiB. Overflow
-     answers, hub script output and async results are checked; a withheld child ends a routed
-     call, free; an uncharged job is released
+   - On a `people_data` row, only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce`: an answer
+     naming someone on the people opt-out list is changed or withheld before a caller, replay or
+     archive sees it. A listed row in a list of people is removed, every other byte as sent, and
+     `X-Treg-Opted-Out-Rows` counts them. Any other case is withheld whole (451 `opted_out_answer`,
+     or a typed 502/503) and the hold is released. A job's direct result link (`result_links`)
+     becomes a note unless a known non-people row started it. A changed answer costs the normal
+     price; no total or paging key is rewritten. An own-key answer there is read whole up to 8 MiB.
+     Overflow answers, hub script output and async results are checked; a withheld child ends a
+     routed call, free; an uncharged job is released
      ([suppression](docs/context/architecture/suppression.md)).
    - An answer treg must read for settlement or ownership evidence is read whole up to a bound; one
      past it fails uncharged, never a successful prefix.
    - Routed endpoints and overflow wrap a child's answer and say so; they never alter it. They are
      the only two cases where treg chooses a provider. Routing headers live in
      [catalog](docs/context/architecture/catalog.md).
-   - `/table/` and `/tasks/{call_id}` never change what `/call/` returns; the people opt-out check
-     changes it only in enforce mode, as above.
+   - `/table/` and `/tasks/{call_id}` never change what `/call/` returns; only enforce mode's
+     people opt-out check does, as above.
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
@@ -118,23 +118,23 @@ detail go in the fragment, never here (`tests/test_agents_md.py` caps its size).
 
 ### Four layers
 
-`routers/` -> `application/` -> `domain/` -> `infra/`. Imports point inward only.
+`routers/` (and `mcp*.py`) -> `application/` -> `domain/` -> `infra/`.
+Imports point inward only; import-linter enforces this above `infra/` in CI.
 
 | Layer | Owns | Never |
 |---|---|---|
-| `routers/` | HTTP and MCP translation in, response shape out | business rules, query orchestration, money |
+| `routers/` | HTTP and MCP translation in, response shape out | business rules, queries, money |
 | `application/` | use-case sequencing, transaction boundaries, compensation, cross-domain composition | empty wrappers around one-domain CRUD |
-| `domain/` | rules explainable and testable alone, by subsystem under `src/treg/domain/` | routers, application, concrete SDKs |
+| `domain/` | one subsystem's rules and its tables' reads and writes | routers, application, web frameworks |
 | `infra/` | DB engine and sessions, crypto, upstream relay and SSRF, ratestore, the shared key-value store, email, Stripe | decisions |
 
 - Domains do not import each other, with four sanctioned edges: `governance -> identity`,
-  `tools -> connections`, `capacity -> catalog` (read-only), `catalog -> plugins` (the functions its
-  rows name). `identity` and `money` are leaves.
-  import-linter enforces the layering (`[tool.importlinter]` in `pyproject.toml`, run by CI);
-  `docs/context/architecture/import-boundaries.md` explains each contract.
-- `bootstrap.py` alone knows concrete implementations. `api.py` is the legacy `all`-role
-  entrypoint, not where logic goes. `audit.py` is best-effort and drops rows under load, so nothing
-  that must persist goes through it; `analytics` is read-only.
+  `tools -> connections`, `capacity -> catalog` (read-only), `catalog -> plugins`.
+- `docs/context/architecture/import-boundaries.md` explains each contract and lists where older
+  code still breaks these rules: fix one when you touch it, add none.
+- Inner code gets an outer implementation through a `configure_*` hook `bootstrap*` sets.
+  `api.py` is the legacy `all`-role entrypoint, not where logic goes. `audit.py` is best-effort and
+  drops rows under load, so nothing that must persist goes through it; `analytics` is read-only.
 
 ### Writes
 
@@ -262,9 +262,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   `/catalog/*`, `/calls/*`) updates both `packages/sdk-ts` and `packages/sdk-python`, with tests and
   readmes, in the same PR, or the PR says why not. Published versions keep working. See
   `docs/context/architecture/sdks.md`.
-- `/mcp/v2/` is deprecated and in maintenance-only compatibility mode during migration. New MCP
-  features, copy, and schema changes go to `/mcp/` only and do not require `/mcp/v2/` parity.
-  Changes to shared call, search, or auth code must preserve existing `/mcp/v2/` behavior until retirement.
+- Keep `/mcp/v2` and `/mcp/v2/` as redirect-free aliases of `/mcp/` with the same discovery
+  metadata. Legacy grants require reconnection. Retired tool names return migration errors.
+  See [MCP OAuth](docs/context/architecture/mcp-oauth.md).
 - **Every tool row carries `added:`**, the UTC day it reached main (`scripts/catalog_added.py`
   writes today's where it is missing). Never change an existing one without the
   `added-date-change` label; CI compares every tool id with the base branch.
@@ -273,9 +273,9 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   reason and nothing more. The evidence (traffic, byte sizes, change observations, bodies read)
   goes in the PR body, never into a fragment or a comment. No dated per-provider sections in
   `docs/context/architecture/catalog.md`: a provider's quirk lives on its row, in the most
-  specific note. A tool that takes or returns a person's data says
-  `people_data` (on the row, or on its capability). Write and review every summary and note against
-  `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
+  specific note. A tool that takes or returns a person's data says `people_data` (row or
+  capability, one exception) per `docs/context/architecture/catalog-schema.md`; write and review
+  every summary and note by its "Summary and note". No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test
   that restates a list of declarations is deleted, not extended. Code a data change needs ships in
   the same PR as its first rows.

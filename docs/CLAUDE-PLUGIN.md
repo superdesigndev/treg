@@ -30,9 +30,13 @@ See [MCP authentication and capabilities](context/architecture/mcp-oauth.md#skil
 In Claude.ai, add `https://treg.to/mcp/` as a custom connector and sign in to Treg with OAuth.
 See the [Claude.ai setup guide](https://treg.to/connectors/claude).
 
-The legacy bundle in `plugins/treg-claude/` still points to the deprecated `/mcp/v2/` endpoint
-and ships its six-tool connector skill (`CLAUDE_DIRECTORY_SKILL`). That endpoint is in
-maintenance-only compatibility mode for existing connections migrating to `/mcp/`.
+The Claude plugin directory bundle in `plugins/treg-claude/` also connects to `/mcp/`. Its
+connector-only skill comes from `CLAUDE_DIRECTORY_SKILL` in `scripts/build_plugin.py` and focuses
+on data APIs.
+
+The old `/mcp/v2/` URL is an alias. Reconnect at `/mcp/` to replace the old OAuth grant, verify
+the selected team with `balance` and use `call` with the arguments previously passed to
+`catalog_call_read` or `catalog_call_write`.
 
 ## Listing runbook
 

@@ -23,7 +23,7 @@ from treg.config import get_settings
 from treg.domain import money
 from treg.infra import db as infra_db
 from treg.infra.db import reset_db, session_maker
-from treg.models import ApiKeySpendDay, CallRecord, LifecycleEmail, Membership, Org, User
+from treg.models import ApiKeySpendDay, CallRecord, Hold, LifecycleEmail, Membership, Org, User
 
 DAY = timedelta(days=1)
 
@@ -122,6 +122,18 @@ async def test_the_owner_hears_once_what_the_free_credit_bought(c, resend):
     assert (row.org_id, row.step, row.message_id) == (org_id, 1, "em_1")
 
 
+async def test_a_team_a_promo_link_funded_hears_when_its_credit_is_used_up(c, resend):
+    from treg.domain.identity import promotions
+    async with session_maker() as db:
+        await promotions.create_campaign(db, code="creator", amount_micro=1_000_000, cap=5)
+        await db.commit()
+    r = await verified_signup(c, json={"email": "viewer@acme.dev"}, headers={"Cookie": "treg_promo=creator"})
+    assert r.status_code == 200, r.text
+    org_id = r.json()["org_id"]
+    await _spend_and_refuse(org_id, "viewer@acme.dev")
+    assert (await lc.run())["step1"]["sent"] == 1
+
+
 async def _user(*, owner: str) -> User:
     async with session_maker() as db:
         return (await db.execute(select(User).where(User.email == owner))).scalar_one()
@@ -164,6 +176,28 @@ async def test_only_a_team_that_never_paid_suspended_or_left_credit_is_emailed(c
     await _out_of_free_credit(c, "due@x.dev")
     assert (await lc.run())["step1"]["sent"] == 1
     assert [s["to"] for s in resend["sent"]] == [["due@x.dev"]]
+
+
+async def test_a_team_whose_credit_is_in_its_allowance_hold_is_not_told_it_is_used_up(c, resend):
+    """An active team's credit moves from the balance column into its allowance hold. Refused
+    once for a call priced above what is left, it still has credit: no email, at the scan or at
+    the send-time check, until the hold is spent too."""
+    org_id = await _signup(c, "active@x.dev")
+    async with session_maker() as db:
+        db.add(Hold(id=f"allowance:{org_id}", org_id=org_id, amount_micro=800_000, allowance=True))
+        await db.execute(update(Org).where(Org.id == org_id).values(balance_micro=0))
+        db.add(CallRecord(org_id=org_id, user_email="active@x.dev", tool_name="x", method="POST",
+                          path="/call/x", status_code=402, refused_by="balance",
+                          created_at=_now() - timedelta(hours=2)))
+        await db.commit()
+        owner = lc.Owner(org_id, "t", (await db.execute(
+            select(Membership.user_id).where(Membership.org_id == org_id))).scalar_one(), "active@x.dev")
+        assert not await lc._still_eligible(db, owner)
+    assert (await lc.run())["step1"]["sent"] == 0 and resend["sent"] == []
+    async with session_maker() as db:
+        await db.execute(update(Hold).where(Hold.org_id == org_id).values(amount_micro=40_000))
+        await db.commit()
+    assert (await lc.run())["step1"]["sent"] == 1
 
 
 async def test_one_person_hears_once_whichever_team_brought_them_in(c, resend):

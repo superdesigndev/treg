@@ -126,6 +126,7 @@ endpoints:
       checked: '2026-09-16'
       confidence: verified
       note: Two API credits when company data is found. A miss or invalid request is free. The response reports credits.api_credits.total.
+    miss: {status: 404, means: 'No company matched; a miss is free.'}
     docs_url: https://docs.wiza.co/api-reference/company-enrichment/company-enrichment
     verified: '2026-09-16'
     added: '2026-09-16'

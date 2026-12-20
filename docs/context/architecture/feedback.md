@@ -87,8 +87,8 @@ or adjusts charges.
 `GET /admin/feedback` is superadmin-only on the admin pool. There is no external notification, issue
 sync or public feed. `Feedback` is in `ORG_SCOPED_MODELS`.
 
-The team `/mcp/` exposes `feedback` (relays to the same HTTP intake). `/mcp/v2/` does not: its tools
-match the Claude directory submission. `skill.md` links `{BASE}/feedback.md`, the one document with
+The team `/mcp/` exposes `feedback` (relays to the same HTTP intake).
+`skill.md` links `{BASE}/feedback.md`, the one document with
 syntax and privacy guidance; CLI help and MCP share `FEEDBACK_DESCRIPTION`. Self-hosted submissions
 stay on the configured registry.
 
@@ -120,7 +120,7 @@ its latest successful attempt's endpoint/provider (`<call>:r<n>`; an async attem
 asked; read within the parent's run, as `/calls/{id}/result` reads its children, see
 [archive](archive.md)), keeping the parent as `routed_via`. `invited` is recomputed
 at submission from a 2xx, non-cached, `platform`-tier record and the current sampling rate, so it
-means "sampled, hence eligible"; the true count of invitations sent is the `hint_attached` event.
+means "sampled, hence eligible"; the invitations sent are the `sample_weight` sum of `hint_attached`.
 Volunteered reviews are accepted with `invited=false` and count through the team vote below. Retries
 return the original id with `already_reviewed`; a unique index arbitrates races, and the savepoint
 stays open until the application commit (SQLite deferred BEGIN). The sole writer is
@@ -151,7 +151,7 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
   rejects a mark. `basis` is the caller's account of how it knows.
 - **Surfaces.** The binary CLI's `treg mark` (the frozen Python CLI has none; its users POST
   `/marks`), the team `/mcp/` tool `mark` (relaying to the same intake; hidden from OpenAI's clients
-  with `review`, and absent from `/mcp/v2/`), `skill.md` and `{BASE}/feedback.md` ("Mark").
+  with `review`), `skill.md` and `{BASE}/feedback.md` ("Mark").
 - **Rows on a review.** `POST /reviews` takes optional `rows` (mark items) and `basis` (default
   `impression`). A new review with rows writes one mark in the same transaction with `review_id`
   set, the review's attribution and no `replaces`; the response carries `mark_id`. Rows spend the
@@ -193,7 +193,7 @@ undeclared kind before spending its budget. Unknown tokens are ignored. `custom`
 `LEGACY_KINDS`: a client receives it only by declaring it.
 
 The team MCP `call` declares only the invitation kinds the caller's scopes permit (`review`, `mark`,
-and `feedback` need `treg:catalog`; team and identity tokens declare all three). `/mcp/v2/`, OpenAI clients and `call_media` send an empty `X-Treg-Hints` and
+and `feedback` need `treg:catalog`; team and identity tokens declare all three). OpenAI clients and `call_media` send an empty `X-Treg-Hints` and
 spend no invitation budget. When the router attaches `X-Treg-Hint`, it emits `hint_attached`
 (`kind`, `call_id`, `client`, `endpoint_id`, which is `treg.<capability>` for a routed parent;
 a review adds `budget`, `main` or `extra`, and `credited_endpoint`, the endpoint its review would
@@ -240,7 +240,8 @@ no-match guidance ahead of the rendered invitation text.
   budget's. Such a call tries both budgets in one store operation (`kv.take_first`, one Lua
   script under the one 200 ms optional deadline), so a slow store delays its response once. `invited`
   on a review recomputes with the snapshot of its moment, so near an endpoint's target it can
-  disagree with the invitation sent; `hint_attached` is the exact record.
+  disagree with the invitation sent. `hint_attached` records what was sent: `mark` and `custom` in
+  full, `review` and `feedback` at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`.
 - **Mark**: a successful, non-replayed, non-cached catalog call on any credential tier, a routed
   parent (`treg.<capability>`, which has no marketplace target) included, never an own tool, whose endpoint id equals or ends in `.<capability>` for one of `mark_hint_capabilities`
   (empty: every catalog call), sampled at `mark_hint_rate` and capped by
@@ -293,6 +294,8 @@ writes; a fault can only lose the header. Sampling rates default to 0.
   observed. The local store reports leases unavailable rather than claim cross-process exclusion.
   Lease failure diagnostics are bounded in-memory counts drained by the money diagnostic runner; they
   never retain exception messages, keys, owner tokens or store URLs.
+- Call event sampling (`count_call_events`, `restart_call_events`): best-effort counts; a fault
+  samples the calls ([data model](data-model.md), "Call sampling").
 - Org admission and quotas: [org-flow-control](org-flow-control.md),
   [org-endpoint-quota](org-endpoint-quota.md).
 - Routed child health (`note_route_health`, `read_route_health`, and a `take` for the probe turn):
@@ -323,7 +326,7 @@ closed an idle one.
 
 The HTTP routes still require a team member. `GET /comparisons/next` accepts `compact` and
 returns 204. `POST /comparisons` accepts the existing verdict body and returns 404, which
-older CLIs treat as a missing comparison. The frozen `/mcp/v2/` call output schema retains
+older CLIs treat as a missing comparison. The `call` output schema retains
 the optional, nullable `compare` property; call results never populate it (leaving it `null` in
 structured output).
 

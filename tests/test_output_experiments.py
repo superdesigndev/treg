@@ -109,10 +109,9 @@ def test_every_signed_token_of_one_person_is_one_unit(monkeypatch):
     tokens = [
         session.make_identity(uid),
         session.make_identity(uid, org="acme", key_generation=1, scope=session.TEAM_SCOPE),
-        mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url("v1")),
-        mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url("v1"),
+        mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url()),
+        mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url(),
                                     scope="treg:catalog"),
-        mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url("v2")),
     ]
     assert {ox.unit_of(t) for t in tokens} == {f"user:{uid}"}
     managed = f"{api_keys.MANAGED_PREFIX}not-a-signed-token"   # a hash-backed key's shape
@@ -121,7 +120,7 @@ def test_every_signed_token_of_one_person_is_one_unit(monkeypatch):
 
     # a population, so a coincidence of arms cannot pass for one unit
     for uid in range(200):
-        access_token = mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url("v1"))
+        access_token = mcp_oauth.make_access_token(user_id=uid, org_id=org_id, audience=mcp_oauth.mcp_resource_url())
         assert ox.arms(session.make_identity(uid)) == ox.arms(access_token)
 
 
@@ -135,7 +134,7 @@ async def test_one_person_has_the_same_arms_on_the_cli_and_mcp(account, clients,
     assert (await clients.get("/catalog/search", params={"q": QUERY, "engine": "agent"}, headers=cli)).is_success
     assert (await clients.get(f"/catalog/endpoints/{CHILD_ID}", headers=cli)).is_success
     access_token = mcp_oauth.make_access_token(user_id=account["id"], org_id=account["org_id"],
-                                        audience=mcp_oauth.mcp_resource_url("v1"), scope="treg:catalog")
+                                        audience=mcp_oauth.mcp_resource_url(), scope="treg:catalog")
     async with paired_mcp_session() as client:
         await _tool(client, "/mcp/", access_token, "catalog_search", {"query": QUERY}, modern=True)
         await _get(client, access_token, CHILD_ID, modern=True)

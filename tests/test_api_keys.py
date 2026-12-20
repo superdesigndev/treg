@@ -14,7 +14,7 @@ from treg import audit, cli, crypto
 from treg.api import app
 from treg.domain.identity import api_keys as managed_keys
 from treg.infra.db import reset_db, session_maker
-from treg.models import ApiKey, ApiKeyEvent, Membership, User
+from treg.models import ApiKey, ApiKeyEvent, Membership, Org, User
 from conftest import accept_with_code
 
 
@@ -600,3 +600,18 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
         )).json()
         assert issued["default_key_id"] == default["id"]
         assert issued["default_key_state"] == managed_keys.DISABLED
+
+
+@pytest.mark.parametrize("email", ["agent-1@agents.treg.local.", "0xabc.base@payers.treg.local."])
+async def test_machine_user_gets_no_default_key_whatever_its_stored_spelling(email):
+    await reset_db()
+    async with session_maker() as db:
+        org = Org(name="Machines", slug="machines")
+        user = User(email=email)
+        db.add_all([org, user])
+        await db.flush()
+        membership = Membership(user_id=user.id, org_id=org.id, role="member", token_hash="")
+        db.add(membership)
+        await db.flush()
+
+        assert await managed_keys.ensure_default_key(db, membership, user) is None

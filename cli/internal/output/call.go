@@ -338,6 +338,11 @@ func (p *Printer) failureDiagnostics(r *api.Response) {
 	if r.Status == 401 && !relayed && os.Getenv("TREG_TOKEN") != "" {
 		fmt.Fprintln(p.Err, "treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key")
 	}
+	// A request treg could not read as a call: the agent may lack the skill or hold an old copy. Any
+	// other refusal says what to do in its own body.
+	if r.IsCall() && !relayed && (r.Status == 400 || r.Status == 404 || r.Status == 422) {
+		fmt.Fprintln(p.Err, "treg: `treg --skill` prints the current guide to finding and calling tools")
+	}
 	p.callGuidance(r)
 }
 

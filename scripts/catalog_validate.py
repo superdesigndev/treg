@@ -17,7 +17,7 @@ Checks (the success criteria from docs/context/architecture/catalog.md):
   - a `cost` block is BILLABLE, not decorative: a null `value` and `confidence: unknown` appear
     together or not at all; a verified/documented price names its `source_url`; every priced entry
     carries `checked` (WARN past 90 days); free is spelled exactly one way
-  - `cost.table` rows reference safe input fields, linear `times` fields have a maximum, and the
+  - `cost.table` and `price.table` reference declared inputs, `times` fields have a maximum, and the
     explicit fallback covers every row's maximum computable price
   - merged provider/endpoint `async` descriptors have exactly one poll mode and result mode,
     same-provider endpoint references, a dynamic-URL host allow-list, and per-success or per-call
@@ -66,9 +66,9 @@ import yaml
 from pydantic import ValidationError
 
 try:  # Running as a script puts `scripts/` on sys.path; importing in tests puts the repo root there.
-    from catalog_added import base_texts  # type: ignore[import-not-found]
+    from catalog_added import base_texts, id_today  # type: ignore[import-not-found]
 except ModuleNotFoundError:
-    from scripts.catalog_added import base_texts
+    from scripts.catalog_added import base_texts, id_today
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
@@ -81,12 +81,14 @@ from treg.domain.catalog.store import CONFIDENCES as _CONFIDENCES  # noqa: E402
 from treg.domain.catalog.store import EXAMPLE_MAX_BYTES  # noqa: E402
 from treg.domain.catalog.store import _effective_cost, effective_async_descriptor  # noqa: E402
 from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
+from treg.application.call.settle import _CREDIT_HEADERS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
+from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
 from treg.domain.catalog import params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
-from treg.domain.catalog.schema.paths import leaves, parse_path  # noqa: E402
+from treg.domain.catalog.schema.paths import Leaf, leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import _legacy_location  # noqa: E402
 
 COST_TYPES = {"per_call", "per_result", "per_success", "free"}
@@ -310,7 +312,8 @@ def _catalog_rows(texts) -> dict[str, tuple[dict, str]]:
 def compare_with_base(base: str) -> tuple[set[str], list[str]]:
     """The ids of the rows added or changed against `base`, wherever in the catalog they moved, and
     one line per row whose spelling (today's `cost` or v2) differs from its spelling on `base`."""
-    before = _catalog_rows(base_texts(base, CATALOG).values())
+    today = id_today(CATALOG)
+    before = {today(eid): row for eid, row in _catalog_rows(base_texts(base, CATALOG).values()).items()}
     after = _catalog_rows(p.read_text() for p in sorted(CATALOG.glob("*.yaml")))
     changed = {eid for eid, (ep, _) in after.items() if eid not in before or before[eid][0] != ep}
     respelt = [f"{eid}: written in the {before[eid][1]} spelling on {base}, now {spelt}"
@@ -747,11 +750,70 @@ def check_public_provider_row(ep: dict, provider, where: str, errors: list[str])
         fail(errors, where, "a public provider's every row must be platform_auth: anonymous")
 
 
+def _check_table_when(when: dict, fields: dict, prior_conditions: list[dict], where: str,
+                      errors: list[str], *, needs_default: bool) -> None:
+    """Check equality maps for shadowed rows and impossible comparisons."""
+    for previous in prior_conditions:
+        if all(field in when and when[field] == value for field, value in previous.items()):
+            fail(errors, where, "when is shadowed by an earlier subset row")
+            break
+    prior_conditions.append(when)
+    for field, expected in when.items():
+        spec = fields.get(str(field))
+        if spec is None:
+            fail(errors, where, f"when field '{field}' is not declared in input")
+        elif needs_default and spec.get("required") is not True and "default" not in spec:
+            fail(errors, where, f"when field '{field}' must be required or declare a default")
+        elif isinstance(expected, (dict, list)) or expected is None:
+            fail(errors, where, f"when field '{field}' must compare a scalar value")
+        elif isinstance(expected, float) and not math.isfinite(expected):
+            fail(errors, where, f"when field '{field}' must compare a finite number")
+        else:
+            if isinstance(spec.get("enum"), list) and expected not in spec["enum"]:
+                fail(errors, where, f"when value {expected!r} is not in input enum for '{field}'")
+            if _finite_number(expected):
+                lower = spec.get("min")
+                upper = spec.get("max")
+                if _finite_number(lower) and float(expected) < float(lower):
+                    fail(errors, where, f"when value {expected!r} is below input min for '{field}'")
+                if _finite_number(upper) and float(expected) > float(upper):
+                    fail(errors, where, f"when value {expected!r} is above input max for '{field}'")
+
+
+def _table_upper(row: dict, fields: dict, where: str, errors: list[str]) -> int | float | None:
+    """The largest multiplier a table row admits, or one for a flat price."""
+    if "times" not in row:
+        if "times_min" in row:
+            fail(errors, where, "times_min is only valid on a row with times")
+        return 1
+    times = row["times"]
+    if not isinstance(times, str) or not times.strip():
+        fail(errors, where, "times must name an input field")
+        return None
+    spec = fields.get(times)
+    if spec is None:
+        fail(errors, where, f"times field '{times}' is not declared in input")
+        return None
+    listed = spec.get("type") == "array"
+    upper = spec.get("maxItems" if listed else "max")
+    if (listed and not _finite_number(upper)) or spec.get("type") not in ("array", "integer", "number"):
+        fail(errors, where, f"times field '{times}' must be numeric or a list with maxItems")
+        return None
+    if not _finite_number(upper) or upper <= 0:
+        fail(errors, where, f"times field '{times}' must declare a positive input max")
+        return None
+    if "times_min" in row:
+        low = row["times_min"]
+        field_min = spec.get("minItems" if listed else "min")
+        if (not _finite_number(low) or low <= 0 or low > upper
+                or (_finite_number(field_min) and low < field_min)):
+            fail(errors, where, "times_min must be a number within the times field's declared range")
+    return upper
+
+
 def check_cost_table(cost: dict, input_schema: object, where: str, errors: list[str],
-                     provider: str | None = None, *, needs_default: bool = True) -> None:
-    """Validate a first-match AIGC price table and its explicit reserve upper bound. A v2 table
-    (`needs_default=False`) may compare an optional field without a default: an equality on an
-    absent field does not hold, so a later row or the fallback prices that request."""
+                     provider: str | None = None) -> None:
+    """Validate a legacy cost table and its explicit reserve upper bound."""
     table = cost.get("table")
     if not isinstance(table, list) or not table:
         fail(errors, where, "cost.table must be a non-empty list")
@@ -771,70 +833,14 @@ def check_cost_table(cost: dict, input_schema: object, where: str, errors: list[
         if not isinstance(when, dict):
             fail(errors, rwhere, "when must be a mapping (empty matches every request)")
         else:
-            for previous in prior_conditions:
-                if all(field in when and when[field] == value for field, value in previous.items()):
-                    fail(errors, rwhere, "when is shadowed by an earlier subset row")
-                    break
-            prior_conditions.append(when)
-            for field, expected in when.items():
-                spec = fields.get(str(field))
-                if spec is None:
-                    fail(errors, rwhere, f"when field '{field}' is not declared in input")
-                elif needs_default and spec.get("required") is not True and "default" not in spec:
-                    fail(errors, rwhere, f"when field '{field}' must be required or declare a default")
-                elif isinstance(expected, (dict, list)) or expected is None:
-                    fail(errors, rwhere, f"when field '{field}' must compare a scalar value")
-                elif isinstance(expected, float) and not math.isfinite(expected):
-                    fail(errors, rwhere, f"when field '{field}' must compare a finite number")
-                else:
-                    if isinstance(spec.get("enum"), list) and expected not in spec["enum"]:
-                        fail(errors, rwhere, f"when value {expected!r} is not in input enum for '{field}'")
-                    if _finite_number(expected):
-                        lower = spec.get("min")
-                        upper = spec.get("max")
-                        if _finite_number(lower) and float(expected) < float(lower):
-                            fail(errors, rwhere, f"when value {expected!r} is below input min for '{field}'")
-                        if _finite_number(upper) and float(expected) > float(upper):
-                            fail(errors, rwhere, f"when value {expected!r} is above input max for '{field}'")
+            _check_table_when(when, fields, prior_conditions, rwhere, errors, needs_default=True)
         value = row.get("value")
         if not _finite_number(value) or float(value) < 0:
             fail(errors, rwhere, "value must be a finite non-negative number")
             continue
-        maximum = float(value)
-        if "times" in row:
-            times = row.get("times")
-            if not isinstance(times, str) or not times.strip():
-                fail(errors, rwhere, "times must name an input field")
-                continue
-            spec = fields.get(times)
-            if spec is None:
-                fail(errors, rwhere, f"times field '{times}' is not declared in input")
-                continue
-            listed = spec.get("type") == "array"
-            if not listed and spec.get("type") not in ("integer", "number"):
-                fail(errors, rwhere, f"times field '{times}' must be numeric or a list with maxItems")
-                continue
-            upper = spec.get("maxItems" if listed else "max")
-            if listed and not _finite_number(upper):
-                fail(errors, rwhere, f"times field '{times}' must be numeric or a list with maxItems")
-                continue
-            if not _finite_number(upper) or float(upper) <= 0:
-                fail(errors, rwhere, f"times field '{times}' must declare a positive input max")
-                continue
-            maximum *= float(upper)
-            # `times_min`: this row's own lower bound on the `times` field, when the model it names
-            # accepts less than the field-wide minimum. Display only (the price floor); it must sit
-            # inside the field's declared range.
-            if "times_min" in row:
-                low = row.get("times_min")
-                field_min = spec.get("minItems" if listed else "min")
-                if not _finite_number(low) or float(low) <= 0 \
-                        or (_finite_number(field_min) and float(low) < float(field_min)) \
-                        or float(low) > float(upper):
-                    fail(errors, rwhere, "times_min must be a number within the times field's declared range")
-        elif "times_min" in row:
-            fail(errors, rwhere, "times_min is only valid on a row with times")
-        maximums.append(maximum)
+        upper = _table_upper(row, fields, rwhere, errors)
+        if upper is not None:
+            maximums.append(float(value) * upper)
 
     if not check_cost_fallback(cost, "cost.table", where, errors):
         return
@@ -1141,6 +1147,45 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                      f", and may have {' or '.join(optional)}")
 
 
+def check_result_links(rule: object, where: str, example: object, errors: list[str]) -> None:
+    """`result_links: {paths, read_with}` - the answer paths of a job's direct download links to its
+    result on the provider's own server, and the row that reads the same result through treg. Each
+    path must hold a string in the row's example answer, read the way the call path reads it."""
+    if (not isinstance(rule, dict) or set(rule) - {"read_with"} != {"paths"}
+            or not isinstance(rule.get("paths"), list) or not rule["paths"]
+            or not all(isinstance(path, str) and JSON_PATH.fullmatch(path) for path in rule["paths"])
+            or len(set(rule["paths"])) != len(rule["paths"])
+            or not isinstance(rule.get("read_with", ""), str)):
+        fail(errors, where, "result_links needs paths, a non-empty list of distinct dotted JSON paths, "
+                            "and may have read_with, a catalog id")
+        return
+    if not isinstance(example, str) or not (CATALOG / example).is_file():
+        fail(errors, where, "result_links needs an example_response that shows its links")
+        return
+    text = (CATALOG / example).read_text()
+    for path in rule["paths"]:
+        if not result_links.replace(text, [path], "")[1]:
+            fail(errors, where, f"result_links path '{path}' holds no text in the example answer")
+
+
+def result_link_errors(cat) -> list[str]:
+    """A row declaring `result_links` is a people_data row, and its `read_with` names a people_data
+    row of the same provider."""
+    errors = []
+    for row in cat.by_id.values():
+        rule = row.get("result_links")
+        if not isinstance(rule, dict):
+            continue
+        if not row.get("people_data"):
+            errors.append(f"{row['id']}: result_links is read only on a people_data row")
+        target = rule.get("read_with")
+        reader = cat.by_id.get(target) if target else None
+        if target and (reader is None or reader["provider"] != row["provider"] or not reader.get("people_data")):
+            errors.append(f"{row['id']}: result_links.read_with must name a people_data row of "
+                          f"{row['provider']}, not {target}")
+    return sorted(errors)
+
+
 def check_managed_resource(rule: object, where: str, input_schema: object,
                            errors: list[str]) -> None:
     """Validate long-lived shared-account resource lifecycle declarations."""
@@ -1218,16 +1263,32 @@ def _unit_rate(provider: str | None, unit: object) -> object:
 _CEILING_PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
-def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str) -> None:
-    """A caller ceiling forwarded upstream: query name, USD, and nothing else.
+def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str,
+                        cost: dict | None = None, input_schema: object = None) -> None:
+    """A call's ceiling forwarded upstream. A file header declares the caller's ceiling as a USD
+    query pair and nothing else. A row (`cost`) may also place it in the JSON body, state it in the
+    provider's credits and fill it with the call's hold (`value: hold`).
 
     `in: header` is refused so a declaration the relay cannot honour is not silently ignored.
     """
-    if (not isinstance(rule, dict) or set(rule) != {"in", "name", "unit"}
-            or rule.get("in") != "query" or rule.get("unit") != "usd"
+    row = cost is not None
+    shape = "{in: query | body, name: <identifier>, unit: usd | credit, value: hold?}" if row \
+        else "{in: query, name: <identifier>, unit: usd}"
+    if (not isinstance(rule, dict) or not {"in", "name", "unit"} <= set(rule) <= {"in", "name", "unit", "value"}
+            or rule.get("in") not in (("query", "body") if row else ("query",))
+            or rule.get("unit") not in (("usd", "credit") if row else ("usd",))
+            or ("value" in rule and (not row or rule["value"] != "hold"))
             or not isinstance(rule.get("name"), str)
             or not _CEILING_PARAM_NAME.fullmatch(rule["name"])):
-        fail(errors, where, f"{prefix} must be {{in: query, name: <identifier>, unit: usd}}")
+        fail(errors, where, f"{prefix} must be {shape}")
+        return
+    if rule["unit"] == "credit" and cost.get("currency") != "credit":
+        fail(errors, where, f"{prefix} unit credit needs a cost priced in credits")
+    if rule["in"] == "body":
+        spec = input_schema if isinstance(input_schema, dict) else {}
+        body = spec.get("body") if isinstance(spec.get("body"), dict) else {}
+        if spec.get("bodyType") != "json" or rule["name"] not in body:
+            fail(errors, where, f"{prefix} in: body needs a JSON body that declares {rule['name']}")
 
 
 _CLIENT_HEADER_NAME = re.compile(r"x-[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -1310,7 +1371,8 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
     if "reserve" in cost:
         check_cost_reserve(cost, input_schema, where, errors)
     if "ceiling_param" in cost:
-        check_ceiling_param(cost.get("ceiling_param"), where, errors, prefix="cost.ceiling_param")
+        check_ceiling_param(cost.get("ceiling_param"), where, errors, prefix="cost.ceiling_param",
+                            cost=cost, input_schema=input_schema)
     if "call_fee" in cost:
         fee = cost["call_fee"]
         if (provider != "apify" or cost.get("type") != "per_result"
@@ -1384,7 +1446,7 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
             # the reserve, the reply's `usage.path` the charge (sync body or async terminal document).
             check_cost_fallback(cost, "cost.settle 'usage'", where, errors)
         check_usage_block(cost, settle, where, errors, provider)
-    check_cost_worst_case(cost, where, errors, warnings)
+    check_cost_worst_case(cost, where, errors, warnings, charge_header=provider in _CREDIT_HEADERS)
     modifiers = cost.get("modifiers")
     if modifiers is not None:
         if not isinstance(modifiers, dict) or not modifiers:
@@ -1460,18 +1522,21 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
         check_fresh(day, "cost.checked", where, warnings)
 
 
-def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str]) -> None:
+def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str],
+                          *, charge_header: bool = False) -> None:
     """`cost.worst_case` raises the hold of a row whose provider-reported figure settles the call
-    (`settle: usage`, `reported_charge`) to the most one call can cost; without it the hold is the
-    estimate, and calls in flight together may settle above what the team holds."""
+    (`settle: usage`, `reported_charge`, or a provider whose charge rides a response header:
+    `charge_header`) to the most one call can cost; without it the hold is the estimate, and calls
+    in flight together may settle above what the team holds."""
     settle, worst = cost.get("settle"), cost.get("worst_case")
     if worst is None:
         if settle == "usage" and cost.get("type") != "free":
             warnings.append(f"{where}: settle: usage without cost.worst_case holds only the estimate; "
                             "declare the most one call can cost")
         return
-    if settle != "usage" and "reported_charge" not in cost:
-        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge")
+    if settle != "usage" and "reported_charge" not in cost and not charge_header:
+        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge, "
+                            "or on a provider whose charge rides a response header")
         return
     if not _finite_number(worst) or worst <= 0:
         fail(errors, where, "cost.worst_case must be a positive number in the cost's currency")
@@ -1587,6 +1652,27 @@ def check_aliases(errors: list[str], warnings: list[str]) -> None:
                 warnings.append(f"{where}: alias {v!r} occurs nowhere in the catalog — dead weight")
 
 
+def check_ids(rows: dict[str, dict], aliases: dict[str, str], errors: list[str]) -> None:
+    """An alias is its own name for one tool of the same provider, and no tool's id carries the old
+    `.x.` tier marker: the second segment `x` is the platform X."""
+    for alias, endpoint_id in aliases.items():
+        where = f"id_aliases.yaml {alias}"
+        if alias in rows:
+            fail(errors, where, "is already a tool's id")
+        if endpoint_id not in rows:
+            fail(errors, where, f"names no tool: {endpoint_id}")
+        if alias.partition(".")[0] != endpoint_id.partition(".")[0]:
+            fail(errors, where, f"names another provider's tool: {endpoint_id}")
+        if ":" in alias:
+            fail(errors, where, "must not contain ':', which starts a call variant")
+    for eid, row in rows.items():
+        capability = str(row.get("capability") or "")
+        names_x = capability.startswith("x.") and eid.partition(".")[2].startswith(capability)
+        if eid.split(".")[1:2] == ["x"] and not names_x:
+            fail(errors, eid, "ids carry no `.x.` tier marker; write "
+                              f"'{eid.replace('.x.', '.', 1)}'")
+
+
 def _description_key(description: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(description or "").lower()).split())
 
@@ -1638,7 +1724,8 @@ PERSON_LIST_KEYS = frozenset({"people", "persons", "contacts", "employees", "lea
 # Rows whose example answer shows a person but that are not labelled people_data, each reviewed.
 ANSWER_PEOPLE_EXCEPTIONS = {
     "hunter.account.usage": "the caller's own account holder, not a third party",
-    "scrapecreators.x.v1-google-search": "a web search: a result may link a LinkedIn profile, the tool looks up no person",
+    "scrapecreators.v1-google-search": "a web search: a result may link a LinkedIn profile, the tool looks up no person",
+    "apify.capterra.product.reviews": "software reviews: the reviewer object's verifiedLinkedIn is a yes/no badge, not a contact",
 }
 
 
@@ -1848,8 +1935,9 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
     if tier == "core" and ep.get("price") is None:
         fail(errors, where, "a core row needs a price")
     if ep.get("ceiling_param") is not None:
-        fail(errors, where, "ceiling_param is read from the file header until the row key replaces "
-                            "it there (non-negotiable 4); declare it in the header")
+        rule = {k: v for k, v in ep["ceiling_param"].items() if v is not None}
+        check_ceiling_param(rule, where, errors, prefix="ceiling_param",
+                            cost=ep.get("price") or {}, input_schema=ep.get("input"))
     if (adapters.get(ep.get("id")) or {}).get("miss"):
         fail(errors, where, "a v2 row's miss is its own `miss` rule: remove the adapter's miss "
                             "from adapters.yaml")
@@ -1890,7 +1978,8 @@ def _v2_field(path: str, input_schema: object) -> str:
     return _legacy_location(path, input_schema if isinstance(input_schema, dict) else {})
 
 
-def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors: list[str]) -> None:
+def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors: list[str],
+                  *, async_default: object = None) -> None:
     """What the strict model cannot see alone: every money unit resolves to a rate, and every
     request path a price or a hold reads names a declared input field of the right kind."""
     inp = ep.get("input") or {}
@@ -1900,11 +1989,17 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
         fail(errors, where, f"price.currency {price.currency}"
                             f"{f' (unit {price.unit})' if price.currency == 'unit' else ''} has no "
                             f"fx.yaml rate for '{provider}'")
+    if price is not None and price.rates is not None and (price.display is None or price.display.value is None):
+        fail(errors, where, "price.rates needs display: {unit, value}, the most one item costs; "
+                            "without it the hold (reserve.max) shows as the unit price")
     for name, rule in (("settle.reported", settle and settle.reported), ("settle.usage", settle and settle.usage)):
         if rule is not None and not _v2_rated(provider, rule.unit if rule.unit in ("usd", "credit") else "unit",
                                               rule.unit):
             fail(errors, where, f"{name}.unit '{rule.unit}' is not usd, credit or an fx.yaml "
                                 f"unit_rates_usd meter of '{provider}'")
+    asynchronous = row.async_ is not None or ("async" not in ep and async_default is not None)
+    if asynchronous and settle and settle.reported and settle.reported.header:
+        fail(errors, where, "async submission billing cannot read settle.reported.header")
     if settle is not None and settle.reported is not None and _v2_price_is_free(ep.get("price")):
         fail(errors, where, "a free price never settles from a reported charge: opt out of the "
                             "provider's settle with `settle: null`")
@@ -1932,15 +2027,30 @@ def check_v2_cost(row: schema.V2Row, ep: dict, provider: str, where: str, errors
             fail(errors, where, "reserve.money needs a price beside it")
     if price is None or price.table is None:
         return
-    view = schema.served(row, inp)["cost"]
-    if "table" in view:
-        check_cost_table({"table": view["table"], "fallback": view["fallback"]}, inp, where, errors, provider,
-                         needs_default=False)
-        return
+    assert price.fallback is not None
+    if not price.fallback.note.strip():
+        fail(errors, where, "price.fallback.note must explain the explicit upper bound")
+    equalities = all(isinstance(c, Leaf) and c.op == "equals" for entry in price.table for c in entry.when)
+    prior_conditions: list[dict] = []
     for index, entry in enumerate(price.table):
-        for path in [leaf.path for leaf in leaves(entry.when)] + [entry.times] * bool(entry.times):
-            if fields.get(_v2_field(path, inp)) is None:
-                fail(errors, f"{where}:price.table[{index}]", f"'{path}' is not a declared input field")
+        rwhere = f"{where}:price.table[{index}]"
+        if equalities:
+            when = {_v2_field(leaf.path, inp): leaf.value for leaf in leaves(entry.when)}
+            _check_table_when(when, fields, prior_conditions, rwhere, errors, needs_default=False)
+        else:
+            for leaf in leaves(entry.when):
+                if _v2_field(leaf.path, inp) not in fields:
+                    fail(errors, rwhere, f"'{leaf.path}' is not a declared input field")
+        multiplier = entry.model_dump(include={"times", "times_min"}, exclude_none=True)
+        if entry.times is not None:
+            multiplier["times"] = _v2_field(entry.times, inp)
+        upper = _table_upper(multiplier, fields, rwhere, errors)
+        if upper is None:
+            continue
+        maximum = entry.value if entry.times is None else entry.value * Decimal(str(upper))
+        if price.fallback.value < maximum:
+            fail(errors, rwhere, "price.fallback.value must be at least every table row's maximum "
+                                f"computable price ({price.fallback.value} < {maximum})")
 
 
 def check_routing(errors: list[str], endpoints: dict[str, dict] | None = None,
@@ -2028,7 +2138,8 @@ def main(argv: list[str]) -> int:
 
     only = set(args.services)
     all_files = sorted(p for p in CATALOG.glob("*.yaml")
-                       if p.name not in ("capabilities.yaml", "fx.yaml", "aliases.yaml", "contracts.yaml", "adapters.yaml"))
+                       if p.name not in ("capabilities.yaml", "fx.yaml", "aliases.yaml", "contracts.yaml", "adapters.yaml",
+                                         "id_aliases.yaml"))
     # Successors can appear later in the same file or in another provider. Build the reference map
     # before validating any row; a one-pass lookup would make validity depend on filename order.
     # Every file and row goes through the strict models the loader uses (catalog schema v2); the
@@ -2057,6 +2168,9 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
+    id_aliases = CATALOG / "id_aliases.yaml"
+    check_ids(endpoint_index, (schema.read_yaml(id_aliases) or {}).get("aliases") or {}
+              if id_aliases.is_file() else {}, errors)
     try:
         loaded = store.load(directory=CATALOG)
     except (ValueError, schema.CatalogSchemaError) as exc:
@@ -2127,9 +2241,16 @@ def main(argv: list[str]) -> int:
                 errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
+            # Settlement reads `billed_miss` in the per-success miss rule only, and ranking and the
+            # routed row's disclosure read the charge from `cost.bills_miss`.
+            if (adapter_rows.get(eid) or {}).get("billed_miss") and (
+                    not legacy or (ep.get("cost") or {}).get("type") != "per_success"
+                    or (ep.get("cost") or {}).get("bills_miss") is not True):
+                fail(errors, where, "an adapter's billed_miss needs a row in today's spelling whose "
+                                    "per_success cost declares bills_miss: true")
             if not legacy:
                 check_v2_row(ep, service, tier, adapter_rows, where, errors)
-                check_v2_cost(row, ep, service, where, errors)
+                check_v2_cost(row, ep, service, where, errors, async_default=data.get("async"))
                 if row.settle is not None and row.settle.usage is not None and row.settle.worst_case is None:
                     warnings.append(f"{where}: settle.usage without settle.worst_case holds only the "
                                     "estimate; declare the most one call can cost")
@@ -2271,6 +2392,8 @@ def main(argv: list[str]) -> int:
                 check_resource_ownership(ep["resource_ownership"], where, inp, errors)
             if ep.get("managed_resource") is not None:
                 check_managed_resource(ep["managed_resource"], where, inp, errors)
+            if ep.get("result_links") is not None:
+                check_result_links(ep["result_links"], where, ep.get("example_response"), errors)
             if "spooled_response" in ep:
                 check_spooled_response(ep, effective_async, where, errors, v2=not legacy)
             if ep.get("example_response"):
@@ -2334,6 +2457,7 @@ def main(argv: list[str]) -> int:
         if loaded is not None:
             errors += routed_people_data_errors(loaded)
             errors += people_job_errors(loaded)
+            errors += result_link_errors(loaded)
             errors += stale_answer_exceptions(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)

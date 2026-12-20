@@ -40,7 +40,7 @@ durable cap or a billing quota. Exact one-time org/endpoint call allowances are 
 
 `application.call.run.run_call`, which every root call entry runs, calls `org_flow_control.check` and then
 `org_concurrency.acquire` after trusted `Caller` and context resolution, before money admission,
-body consumption or upstream work. It covers `/call/`, `/catalog/call/`, `/table/`, a `/tasks/`
+body consumption or upstream work. It covers `/call/`, `/table/`, a `/tasks/`
 poll and the MCP adapters that use them,
 on every credential tier (own-key calls included, billing unchanged).
 

@@ -11,6 +11,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from asyncpg.exceptions import SerializationError
 from fastapi import Depends, FastAPI
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
@@ -28,6 +29,7 @@ REPORT_ROUTES = {"/orgs/{org_id}/usage", "/orgs/{org_id}/usage/by-tag",
                  "/orgs/{org_id}/agents/observed", "/calls"}
 ADMIN_REPORT_ROUTES = {"/admin/archive", "/admin/reconcile/drift", "/admin/reconcile/spend",
                        "/admin/reconcile/repeats", "/admin/reconcile/asynctasks"}
+REPORT_SESSIONS = (get_report_session, get_admin_read_session, get_admin_report_session)
 
 
 def _h(token: str) -> dict:
@@ -104,6 +106,47 @@ async def test_the_whole_report_is_bounded_not_just_each_statement(monkeypatch):
     assert resp.status_code == 429
     assert resp.json()["report_busy"] == "timeout"
     assert infra_db._report_slots()._value == infra_db._REPORT_SLOTS
+
+
+@pytest.mark.parametrize("dependency", REPORT_SESSIONS)
+async def test_a_replica_recovery_conflict_returns_a_typed_429(dependency):
+    probe = FastAPI()
+    probe.add_exception_handler(ReportBusy, _report_busy)
+
+    @probe.get("/report")
+    async def report(db=Depends(dependency)):
+        raise DBAPIError("SELECT 1", {}, SerializationError("canceling statement due to conflict with recovery"))
+
+    async with AsyncClient(transport=ASGITransport(app=probe), base_url="http://probe") as c:
+        resp = await c.get("/report")
+    assert resp.status_code == 429
+    assert resp.headers["Retry-After"] == "2"
+    assert resp.json()["report_busy"] == "conflict"
+    assert infra_db._report_slots()._value == infra_db._REPORT_SLOTS
+    assert infra_db._admin_report_slots()._value == infra_db._ADMIN_REPORT_SLOTS
+
+
+@pytest.mark.parametrize("dependency", REPORT_SESSIONS)
+async def test_a_recovery_conflict_in_the_driver_detail_becomes_report_busy(dependency):
+    error = SerializationError("canceling statement")
+    error.detail = "Conflict with Recovery"
+    gen = dependency()
+    await gen.__anext__()
+    with pytest.raises(ReportBusy) as caught:
+        await gen.athrow(DBAPIError("SELECT 1", {}, error))
+    assert caught.value.reason == "conflict"
+
+
+@pytest.mark.parametrize("dependency", REPORT_SESSIONS)
+@pytest.mark.parametrize("error", [SerializationError("could not serialize access due to concurrent update"),
+                                   Exception("conflict with recovery")])
+async def test_only_a_serialization_failure_with_a_recovery_message_is_busy(dependency, error):
+    gen = dependency()
+    await gen.__anext__()
+    other = DBAPIError("SELECT :value", {"value": "conflict with recovery"}, error)
+    with pytest.raises(DBAPIError) as caught:
+        await gen.athrow(other)
+    assert caught.value is other
 
 
 class _Canceled(Exception):

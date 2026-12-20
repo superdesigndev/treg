@@ -952,7 +952,7 @@ async def _admission_request(clients, surface):
     if surface.startswith("/mcp"):
         async with paired_mcp_session() as client:
             return await _call_tool(
-                client, "call" if surface == "/mcp/" else "catalog_call_read",
+                client, "call",
                 {"endpoint_id": EP, "params": {"aweme_id": "admission"},
                  "idempotency_key": "admission-retry"},
                 clients.headers["X-Treg-Token"], path=surface)
@@ -966,7 +966,7 @@ async def _admission_request(clients, surface):
 
 
 @pytest.mark.parametrize("surface,release_pool_timeout", [
-    ("/call/", False), ("/catalog/call/", False), ("/mcp/", False), ("/mcp/v2/", False),
+    ("/call/", False), ("/mcp/", False), ("/mcp/v2/", False),
     ("/call/", True),
 ])
 async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays(
@@ -1486,7 +1486,7 @@ async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
     await _allow_holdless(clients, monkeypatch)
     from treg.domain.governance import budgets as budget_policy
 
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def spent(_db, _org_id):
         return 101
@@ -1530,7 +1530,7 @@ async def test_free_call_past_both_limits_is_refused_for_the_member_first(
     from treg.domain.governance import budgets as budget_policy
 
     monkeypatch.setattr(budget_policy, "member_daily_spend_cap", lambda _member, _org: 500)
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def member_spent(_db, _membership_id, _since):
         return 1_000

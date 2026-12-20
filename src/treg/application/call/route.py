@@ -27,7 +27,9 @@ descriptor (`task_id` + poll endpoint) so the caller can resume; `cost_micro` is
 `X-Treg-Route-Verify: strict` checks every hit before it counts: one whose completed check says a
 word in the contract's `check.reject` is a miss and the waterfall goes on, at most two more such
 hits and at most three values checked in all, each find and each check at its own price. When none passes the call is a miss. A check that
-could not run, is still pending or is unsure never rejects a hit.
+could not run, is still pending or is unsure never rejects a hit. A route variant's rule with
+`verify: strict` is stricter: a completed verdict outside the contract's `check.accept` (an email
+that is not `valid`: catch-all, risky, unknown) is a miss too, within the same bounds.
 `X-Treg-Route-Verify: name` is strict with another check, the contract's `check_name` (a phone
 find: TrestleIQ has the person's name on the number, its owner or someone else on the same plan). That check needs a name: the one the
 caller sent, or one looked up once as the child `:n`, whose cost is part of the first check's.
@@ -48,9 +50,10 @@ and `_treg.limit_exceeded` / `X-Treg-Limit-Exceeded` say so — paid rows are ne
 `X-Treg-Route-Strict-Filters` also judges a list answer's rows by the contract's `row_filters`: a row
 whose own field breaks a filter the caller sent leaves `output`, counted in `_treg.strict_filtered`
 (`X-Treg-Strict-Filtered`), while `raw` keeps the child's body whole. The child settles at its own
-price either way. An answer left with no row is a miss and the walk goes on: at most two more
+price either way. A hit left with no row becomes a miss and the walk goes on: at most two more
 providers, counted with the weak answers (one bound), each billed as usual. When nothing better
-turns up, the first such answer comes back as the miss, its rows still in `raw`.
+turns up, the first such answer comes back as the miss, its rows still in `raw`. An answer kept
+as `weak` by `question_miss_bound` keeps that outcome even when the filters remove all its rows.
 A row filter marked `always` (a date lower bound a provider cannot apply itself) works the same way
 without the header.
 
@@ -101,6 +104,7 @@ import math
 import re
 import logging
 import string
+import time
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
@@ -112,7 +116,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from ... import audit, jsontext
+from ... import audit, call_variant, jsontext
 from .. import call_events
 from ...config import get_settings
 from ...infra.db import session_maker
@@ -135,7 +139,7 @@ from ...domain.catalog.routing import row_filters
 from ...domain.catalog.routing import x_operators
 from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
-from ...domain.catalog.schema.v2 import is_v2
+from ...domain.catalog.schema import is_v2
 from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found,
                                                  flags_off, invalid_identity, miss_status)
@@ -238,13 +242,15 @@ def _read_cursor(ep: dict, token, given: dict) -> tuple[str, object]:
     try:
         packed = token[len(_CURSOR_PREFIX):]
         data = json.loads(base64.urlsafe_b64decode(packed + "=" * (-len(packed) % 4)))
-        eid, value, key = data["e"], data["v"], data["q"]
+        cat = catalog_store.load()
+        eid, value, key = cat.id_of(data["e"]), data["v"], data["q"]
     except (ValueError, KeyError, TypeError) as exc:
         raise refuse("The cursor is damaged.") from exc
-    cat = catalog_store.load()
     adapter = cat.adapters.get(eid)
-    if (key != _question_key(given) or (cat.by_id.get(eid) or {}).get("capability") != ep["capability"]
-            or adapter is None or not adapter.paging):
+    # The serving row answers this routed tool as its own capability or as one it is verified for.
+    serves = (adapter is not None and ep["capability"] in
+              ((cat.by_id.get(eid) or {}).get("capability"), *adapter.verified_capabilities))
+    if key != _question_key(given) or not serves or not adapter.paging:
         raise refuse("The cursor belongs to another question: the body changed since the page it came from.")
     return eid, value
 
@@ -272,6 +278,7 @@ UPGRADE_HEADER = "x-treg-route-upgrade"
 COMPLETE_HEADER = "x-treg-route-complete"
 DOMAIN_MATCH_HEADER = "x-treg-route-domain-match"
 AD_HASHES_HEADER = "x-treg-route-ad-hashes"
+ROUTE_HEADER = call_variant.ROUTE_HEADER   # `X-Treg-Route: pro`, or `<endpoint_id>:pro` (or `flash`)
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding", b"idempotency-key",
                               b"host",
                               # the child's answer is parsed here: the relay then asks for identity
@@ -323,11 +330,11 @@ def _over_ceiling(held: int | None, remaining: int) -> str:
 
 def _free_on_failure(cand: Candidate) -> bool:
     """A candidate worth asking after another provider's 4xx: it bills nothing for a rejected request
-    (per_success pricing, a free endpoint, the org's own key) or so little (≤ 1¢ per call) that a
+    (per_success or per_result pricing, a free endpoint, the org's own key) or so little (≤ 1¢ per call) that a
     repeated mistake costs less than failing the caller — scrapers answer 400 for their own outages."""
     if cand.tier == "credential" or not cand.price_micro:
         return True
-    if (cand.endpoint.get("cost") or {}).get("type") == "per_success":
+    if (cand.endpoint.get("cost") or {}).get("type") in ("per_success", "per_result"):
         return True
     return cand.price_micro <= CHEAP_RETRY_MICRO
 
@@ -666,7 +673,8 @@ class ChildOutcome:
 
     `kind` is `declared_miss`, `not_found`, `rejected` (a 4xx the caller caused), `error`,
     `adapter_error` (the adapter threw on the body), `miss` or `hit`. A `miss` names its reasons
-    in `why`; a `hit` carries the parsed body, the contract's core output and its row count."""
+    in `why`; a `hit` carries the parsed body, the contract's core output and its row count.
+    `answered` is False on a `miss` whose body shows the search never ran."""
 
     kind: str
     why: tuple[str, ...] = ()
@@ -674,6 +682,7 @@ class ChildOutcome:
     doc: object = None
     core: dict = field(default_factory=dict)
     rows: int = 0
+    answered: bool = True
 
 
 def _tenant_answer(contract, adapter, identity: dict | None, core: dict) -> bool:
@@ -717,11 +726,12 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
         return ChildOutcome("account_exhausted", detail=capacity_signal.kind)
     temporary_capacity = capacity_signal is not None and capacity_signal.kind in ("burst", "unknown")
     platform_auth_failure = tier == "platform" and status in (401, 403)
+    own_failure = health_rules.failure_body(endpoint["provider"], status, raw)
     # 405 and 410 Gone say the PROVIDER cannot serve this route (a discontinued endpoint answers
     # 410 to every request), whatever the caller sent: fall over as after a 5xx, paid providers too.
     # 424 Failed Dependency says what the provider itself depends on failed, not the request.
     if (400 <= status < 500 and status not in (402, 405, 408, 410, 424, 429)
-            and not platform_auth_failure and not temporary_capacity):
+            and not platform_auth_failure and not temporary_capacity and not own_failure):
         return ChildOutcome("rejected")
     if not 200 <= status < 300:
         return ChildOutcome("error")
@@ -765,13 +775,21 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
             ("question_miss", off_question), ("tenant_page", tenant)) if on)
         return ChildOutcome(
             "miss", why=why, doc=doc, core=core if off_question else {},
-            detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "")
+            detail=f"provider reported failure: {upstream_failed}" if upstream_failed else "",
+            # `provider_error` is not in this list: SerpApi and Hunter use an error rule's shape for
+            # an honest empty answer too.
+            answered=not upstream_failed and (doc is not None or status == 204))
     return ChildOutcome("hit", doc=doc, core=core, rows=_rows(contract, core))
 
 
 CURSOR_MAX = 512  # chars of a provider cursor `output.next_cursor` carries; longer stays in `raw`
 NAME_MAX_COST_MICRO = 50_000   # the most a name check spends to learn the person's name
 DEFAULT_MAX_COST_MICRO = 1_000_000  # $1.00 per routed call unless the caller says otherwise — a runaway guard, not a budget
+
+
+def free_only(get) -> bool:
+    """Whether the call's options, read by `get`, ask that nothing be charged (`X-Treg-Route: free`)."""
+    return (get(ROUTE_HEADER) or "").strip().lower() == call_variant.SPONSORED
 
 
 @dataclass
@@ -786,6 +804,7 @@ class RouteOptions:
     verify: bool = False     # after a hit, run the contract's check (`X-Treg-Route-Verify`)
     verify_strict: bool = False  # a hit the check rejects is a miss (`X-Treg-Route-Verify: strict`)
     verify_name: bool = False  # strict, with the contract's `check_name` (`X-Treg-Route-Verify: name`)
+    verify_accept: bool = False  # a variant rule's strict: a completed verdict outside the check's `accept` is a miss
     confirm: bool = False    # a hit needs a second provider's same answer (`X-Treg-Route-Confirm`)
     decisive: bool = False   # a hit needs a deciding verdict word (`X-Treg-Route-Decisive`)
     quality: bool = False    # ask providers in order of measured answer quality (`X-Treg-Route-Quality`)
@@ -793,6 +812,10 @@ class RouteOptions:
     complete: bool = False   # only a full answer about the subject asked counts (`X-Treg-Route-Complete`, see `_complete_check`)
     domain_strict: bool = False  # an off-domain email hit is weak (`X-Treg-Route-Domain-Match: strict`)
     ad_hashes: bool = False  # add the hit's email as ad-platform hashes (`X-Treg-Route-Ad-Hashes`)
+    free_only: bool = False  # only children priced at $0, and nothing charged (`X-Treg-Route: free`, `:free`)
+    route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:pro`, `:flash`)
+    route_default: bool = False  # `route` is `call_variant.DEFAULT_ROUTE` because the call named none
+    verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
 
     @classmethod
     def from_headers(cls, get, default_max_cost_micro: int | None = None) -> "RouteOptions":
@@ -804,13 +827,13 @@ class RouteOptions:
                 default_max_cost_micro if default_max_cost_micro is not None else DEFAULT_MAX_COST_MICRO)
         except (ValueError, OverflowError) as exc:
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
-                                   detail=f"{MAX_COST_HEADER} must be a USD number, got {mc!r}") from exc
+                                   detail=f"{MAX_COST_HEADER} must be a USD number") from exc
         wf = str(get(WATERFALL_HEADER) or "").strip().lower()
         try:
             mr = max(1, int(get(MIN_RESULTS_HEADER) or 1))
         except ValueError as exc:
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
-                                   detail=f"{MIN_RESULTS_HEADER} must be a whole number, got {get(MIN_RESULTS_HEADER)!r}") from exc
+                                   detail=f"{MIN_RESULTS_HEADER} must be a whole number") from exc
         mg = str(get(MERGE_HEADER) or "").strip().lower()
         sf = str(get(STRICT_FILTERS_HEADER) or "").strip().lower()
         vf = str(get(VERIFY_HEADER) or "").strip().lower()
@@ -821,10 +844,16 @@ class RouteOptions:
         cp = str(get(COMPLETE_HEADER) or "").strip().lower()
         dm = str(get(DOMAIN_MATCH_HEADER) or "").strip().lower()
         ah = str(get(AD_HASHES_HEADER) or "").strip().lower()
+        rv = str(get(ROUTE_HEADER) or "").strip().lower()
+        if rv not in ("", *call_variant.ROUTE_VALUES):
+            raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
+                                   detail=f"X-Treg-Route must be one of {', '.join(call_variant.ROUTE_VALUES)}")
+        free = free_only(get)
+        if free:
+            max_cost, rv = 0, ""
         if dm not in ("", "off", "false", "0", "no", "strict", "true", "1", "yes", "on"):
             raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="type",
-                                   detail=f"{DOMAIN_MATCH_HEADER} must be strict (or true, 1, yes, on) or off (or false, 0, no), "
-                                          f"got {get(DOMAIN_MATCH_HEADER)!r}")
+                                   detail=f"{DOMAIN_MATCH_HEADER} must be strict (or true, 1, yes, on) or off (or false, 0, no)")
         return cls(waterfall=wf not in ("0", "false", "no", "off"),
                    max_cost_micro=max_cost, prefer=_list(get(PREFER_HEADER)), exclude=_list(get(EXCLUDE_HEADER)),
                    min_results=mr, merge=mg in ("1", "true", "yes", "on"), strict_filters=sf in ("1", "true", "yes", "on"),
@@ -833,7 +862,8 @@ class RouteOptions:
                    confirm=cf in ("1", "true", "yes", "on"),
                    decisive=dc in ("1", "true", "yes", "on"), quality=ql in ("1", "true", "yes", "on"),
                    upgrade=up or None, complete=cp in ("1", "true", "yes", "on"), domain_strict=dm in ("strict", "true", "1", "yes", "on"),
-                   ad_hashes=ah in ("1", "true", "yes", "on"))
+                   ad_hashes=ah in ("1", "true", "yes", "on"), route=rv or None, verify_sent=bool(vf),
+                   free_only=free)
 
 
 class _Bytes:
@@ -857,6 +887,7 @@ class Attempt:
     detail: str = ""
     ignored: tuple[str, ...] = ()  # filters the caller sent that this provider's adapter has no place for
     verification: dict | None = None  # the check that rejected this hit (`X-Treg-Route-Verify: strict`)
+    answered: bool = True  # False on a `miss` that is a failure inside a 2xx (`ChildOutcome.answered`)
 
     def view(self) -> dict:
         return {"endpoint_id": self.endpoint_id, "provider": self.provider, "outcome": self.outcome,
@@ -1128,7 +1159,8 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
 
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
                      probe: bool = False, credentials: CatalogCredentials | None = None,
-                     sponsored: tuple[str, ...] | None = None) -> Plan:
+                     sponsored: tuple[str, ...] | None = None,
+                     rule_decision: "RuleDecision | None" = None) -> Plan:
     """Candidates for this org: adapters that accept the identity, own keys first, exhausted
     providers dropped, ranked by expected cost per hit. Reads only; nothing reserved. `probe`: this
     plan will be run, so it may take a failing child's probe turn (`route_health.probe`); a
@@ -1149,6 +1181,10 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     raw, dropped = candidates_for(contract, cat.for_capability(ep["capability"]), cat.adapters, identity)
     if sponsored is not None:
         raw = [(e, ad, v) for e, ad, v in raw if e["id"] in sponsored]
+    elif options.free_only:
+        zero = set(catalog_store.zero_price_children(ep))
+        raw = [(e, ad, v) for e, ad, v in raw if e["id"] in zero]
+        dropped = [d for d in dropped if d["endpoint_id"] in zero]
     # A provider that caps a filter (`max: {limit: 8}`) or the values of a list (`max: {title: 10}`)
     # is skipped for a request above the cap rather than answering less than was asked; the drop says so.
     capped = []
@@ -1215,7 +1251,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     would_drop: list[dict] = []
     for e, ad, v in raw:
         st = stats.get(e["id"]) or {}
-        anonymous = sponsored is None and _anonymous_offer(e, caller.org) is not None
+        anonymous = _anonymous_offer(e, caller.org) is not None
         tier = (
             # a row on an approved second host (Lever EU) is the team's tool only on that host, as
             # resolve calls it there; any other row is called on the provider's main host
@@ -1290,8 +1326,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             else:
                 kept.append(c)
         cands = kept
-    # A filter the contract marks `strict` (people.search `platform`) is the question itself: a
-    # candidate that cannot express it answers another one, so it is dropped whatever the header says.
+    # A contract's `strict` filter applies even when the caller omits the strict-filters header.
     if contract and (must := {k for k, s in (contract.filters or {}).items()
                               if (s or {}).get("strict") and identity_given.get(k) not in (None, "")}):
         kept = []
@@ -1306,12 +1341,17 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                    for eid, found in would.items()]
     health = await _apply_health(cands, dropped, probe=probe, exclude=options.exclude,
                                  max_cost_micro=options.max_cost_micro)
-    decision = None
-    if route_rules_app.enabled():
-        input_type, meta, _ = call_events.segment(contract, identity_given)
-        decision = route_rules_app.decide(contract.capability, {**meta, "input_type": input_type})
+    # One decision per call: the run resolves it before planning (`rule_decision`), so its check,
+    # its order, its header and its event all come from the same snapshot of the rule set.
+    decision, fallback, meta = rule_decision or resolve_rules(contract, identity_given, options)
     rule = decision.rule if decision else None
     route_rule: dict[str, str] = {}
+    if options.route:
+        route_rule["route_variant"] = options.route
+        if options.route_default:
+            route_rule["route_variant_default"] = "true"
+        if fallback or decision is None or options.prefer:
+            route_rule["route_variant_fallback"] = "header" if options.prefer else "default"
     if decision is not None:
         route_rule["route_rules_version"] = str(decision.version)
         # The company fields the decision saw, so the parent event records those rather than a
@@ -1320,10 +1360,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     if rule is not None:
         route_rule["route_rule"] = rule.id
 
+    leading_filters = {k for k in given if (contract.filters.get(k) or {}).get("leads")}
+
     def ordered(prefer):
         out = rank(cands, prefer=prefer, exclude=options.exclude,
                    given=given, derive=contract.derive, one_subject=contract.one_subject,
-                   caller_prefer=bool(options.prefer), last=contract.ask_last)
+                   caller_prefer=bool(options.prefer), last=contract.ask_last, leading_filters=leading_filters)
         return _complete_order(contract, out) if options.complete else out
 
     orders: dict[str, list[str]] = {}
@@ -1447,6 +1489,14 @@ def _errored(errored: list, call_ref: str, attempt: Attempt) -> Attempt:
     return attempt
 
 
+def _billed_miss(adapter, doc) -> bool:
+    """The adapter's `billed_miss` holds on this answer; a rule that cannot read it holds nothing."""
+    try:
+        return doc is not None and adapter.is_billed_miss(doc)
+    except Exception:  # noqa: BLE001 - an unreadable answer is a plain miss
+        return False
+
+
 def _unbill(pending: list, call_ref: str) -> bool:
     """The caller pays nothing for this child: its deferred hold, if it left one, is released with
     the others rather than settled (`close_deferred` closes each exactly once), its overflow
@@ -1466,15 +1516,34 @@ async def _close_quietly(response: UpstreamResponse) -> None:
         log.debug("closing a timed-out child response failed", exc_info=True)
 
 
-def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: bool) -> None:
+def _note_health(cand: Candidate, child: CallContext, *, failed: bool, slow: bool,
+                 team: int | None = None) -> None:
     """Count a treg-paid child's answer toward its short-window health (`route_health`). A local
-    refusal or an archived answer says nothing about the provider now, so neither counts."""
+    refusal or an archived answer says nothing about the provider now, so neither counts. `team`:
+    a failure one team's own request can cause, counted only once other teams share it."""
     if cand.tier not in _GUARDED_TIERS or not child.reached_provider or child.cached:
         return
     try:
-        route_health.note(cand.endpoint["id"], failed=failed, slow=slow)
+        route_health.note(cand.endpoint["id"], failed=failed, slow=slow, team=team)
     except Exception:
         log.warning("route health note failed", exc_info=True)
+
+
+def _provider_failed(cand: Candidate, child: CallContext, response: UpstreamResponse,
+                     raw: bytes) -> tuple[bool, int | None]:
+    """Whether a child's answer counts against its provider's health, and the team to keep the
+    failure under when its own request can cause it. A down status counts, and treg's own key
+    refused (a 401, or a 403 the provider's declared rule names, that the capacity system does not
+    read). The provider's declared own-failure body counts under the caller's team. A team's own
+    key is never judged."""
+    provider, status = cand.endpoint["provider"], response.status
+    if health_rules.failed_status(status):
+        return True, None
+    if health_rules.failure_body(provider, status, raw):
+        return True, child.input.caller.org_id
+    return (cand.tier == "platform" and child.credential_tier == "platform"
+            and health_rules.key_refused(provider, status, raw)
+            and classify_capacity(provider, status, response.raw_headers, body=raw) is None), None
 
 
 def _endpoints(cands) -> list[str]:
@@ -1505,8 +1574,9 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
     return CallInput(method=ep["method"], raw_rest=ep["id"], raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=parent.input.caller,
                      origin=parent.input.origin, client=parent.input.client, options=options,
-                     catalog_only=parent.input.catalog_only,
-                     routed_child=True, sponsored=parent.input.sponsored)
+                     catalog_only=parent.input.catalog_only, routed_child=True,
+                     sponsored=(replace(parent.input.sponsored, route=parent.endpoint_id)
+                                if parent.input.sponsored is not None else None))
 
 
 # A routed call parses each child's answer, so it holds the whole of it, as settlement does: an
@@ -1629,7 +1699,7 @@ def _header(response: UpstreamResponse, name: str) -> str | None:
 
 
 async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
-                     execute_child, *, elapsed_ms: Callable[[], int], audit_client: str = "",
+                     execute_child, *, elapsed_ms: Callable[[], int] | None = None, audit_client: str = "",
                      keyed: bool = False) -> tuple[UpstreamResponse, int]:
     """Execute a routed call under `parent`. Returns (the assembled response, total charged).
 
@@ -1643,6 +1713,10 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
     A child may take from the team's allowance instead of holding (`_allow_children`); its take is
     closed with the holds, the same way. Every charge keeps the keyed root's mark, a nested routed
     call's too; only the root releases its own hold on the mark."""
+    if parent.routed_root is None and parent.input.options.routed_async_wait_budget_s is not None:
+        elapsed = max(0, elapsed_ms()) if elapsed_ms is not None else 0
+        parent.routed_async_wait_started = time.monotonic() - elapsed / 1000.0
+    tried: list[Attempt] = []
     pending: list = []
     mark = await _allow_children(parent, keyed)
     charge_mark = (parent.routed_root or parent).allowance_mark
@@ -1656,13 +1730,17 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
 
     try:
         response, spent = await _run_routed(parent, ep, body_bytes, get_header, upstream_client,
-                                            counted_child, pending)
+                                            counted_child, pending, tried=tried)
         if removed:
             response.raw_headers += ((suppression_answer.HEADER.lower().encode("latin-1"), str(removed).encode()),)
         # A 202 counts as a success, but its ticket says nothing about time to a completed answer.
-        _audit_parent(parent, ep, response.status, spent, audit_client,
-                      duration_ms=None if response.status == 202 else elapsed_ms())
+        duration_ms = None if response.status == 202 or elapsed_ms is None else elapsed_ms()
+        _summarize(parent, duration_ms=duration_ms)
+        _audit_parent(parent, ep, response.status, spent, audit_client, duration_ms=duration_ms)
     except CallFailure as exc:
+        if parent.route_variant_ran:
+            # The plan was made, so the caller learns which order it ran even on a failure.
+            exc.headers["X-Treg-Route-Variant"] = parent.route_variant_ran
         released = sum(int(a.get("charged_micro") or 0) for a in (exc.detail.get("tried") or [])
                        if isinstance(a, dict)) if isinstance(exc.detail, dict) else 0
         await _close(parent, pending, charge=False, why=f"routed_{exc.kind}", mark=charge_mark,
@@ -1679,6 +1757,8 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
         await _close(parent, pending, charge=False, why="routed_aborted", mark=charge_mark,
                      release=mark is not None)
         raise
+    finally:
+        parent.routed_attempts = sum(t.outcome != "skipped" for t in tried)
     if parent.deferred_settles is not None:
         parent.deferred_settles.extend(pending)
         return response, spent
@@ -1759,6 +1839,13 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
                         for d in plan.dropped)
     strict_drop = [d for d in plan.dropped if d.get("strict")]
     scope_drop = [d for d in plan.dropped if str(d.get("why", "")).startswith("cannot scope by ")]
+    if options.free_only:
+        return ResolutionFailed("route_no_candidate", status_code=503 if capacity_drop else 422, detail={
+            "error": "no_route_candidate", "endpoint_id": ep["id"], "identity_variant": list(plan.variant),
+            "dropped": plan.dropped,
+            "message": (f"none of {ep['id']}'s tools priced at $0 can serve this request"
+                        f"{' right now' if capacity_drop else ''}, and :free asks no other. Call it without :free "
+                        "to ask the paid ones too. Nothing was charged.")})
     return ResolutionFailed("route_no_candidate", status_code=503 if capacity_drop else 422, detail={
         "error": "no_route_candidate", "endpoint_id": ep["id"], "identity_variant": list(plan.variant),
         "dropped": plan.dropped,
@@ -1773,8 +1860,61 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
                     + ". Send an identity a filter-aware provider accepts, or drop the header to accept a looser answer")})
 
 
+def _variant_header(plan) -> dict[str, str]:
+    """`X-Treg-Route-Variant`: the variant whose rule ordered the call, or the base rules' name
+    (`call_variant.BASE_ROUTE`) when no variant ran (a free call), none of its rules matched, or
+    `X-Treg-Route-Prefer` replaced it."""
+    rule = plan.route_rule or {}
+    asked = rule.get("route_variant")
+    ran = asked if asked and not rule.get("route_variant_fallback") else call_variant.BASE_ROUTE
+    return {"X-Treg-Route-Variant": ran}
+
+
+RuleDecision = tuple  # (route_rules Decision | None, fell back to the default rules, segment meta)
+
+
+def _default_route(options: RouteOptions, *, sponsored: bool, child: bool = False) -> None:
+    """A paid call that names no route variant runs `call_variant.DEFAULT_ROUTE`. A free call (`:free`
+    on the sponsored service, `X-Treg-Route: free`) keeps the base rules: its rules' check could not
+    run there (`route_sponsored_unsupported`), and nobody pays for more providers. So does a routed
+    call's own follow-up (`child`: `X-Treg-Route-Upgrade`, a check, a name lookup): the call it
+    serves decides what is checked, and a rule's check here would bill the same value twice. A
+    default that is the base rules sets nothing, as before there was one."""
+    if (options.route is None and not options.free_only and not sponsored and not child
+            and call_variant.DEFAULT_ROUTE != call_variant.BASE_ROUTE):
+        options.route, options.route_default = call_variant.DEFAULT_ROUTE, True
+
+
+def resolve_rules(contract, identity_given: dict, options: RouteOptions) -> RuleDecision:
+    """The published rule set's say on this call, read once: the asked variant's rule for its
+    segment, else (`fallback`) the default rules' rule. `(None, False, {})` with rules off."""
+    if not route_rules_app.enabled():
+        return None, False, {}
+    input_type, meta, _ = call_events.segment(contract, identity_given)
+    segment = {**meta, "input_type": input_type}
+    decision = route_rules_app.decide(contract.capability, segment, options.route)
+    if options.route and decision is not None and decision.rule is None:
+        # No rule of the asked variant for this segment: the default rules order it.
+        return route_rules_app.decide(contract.capability, segment), True, meta
+    return decision, False, meta
+
+
+def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
+    """The check the route variant's rule for this call asks for, as `X-Treg-Route-Verify` would set
+    it. Only a variant's own rule adds one, never the default rules it fell back to. A call that
+    named no variant and chose its providers (`X-Treg-Route-Prefer`) runs no variant order, so it
+    gets no check either: it would bill one the caller never asked for."""
+    if options.route_default and options.prefer:
+        return
+    rule = decision[0].rule if decision[0] and not decision[1] else None
+    verify = rule.verify if rule else None
+    if verify:
+        options.verify, options.verify_strict, options.verify_name = True, verify in ("strict", "name"), verify == "name"
+        options.verify_accept = verify == "strict"
+
+
 async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
-                      execute_child, pending: list) -> tuple[UpstreamResponse, int]:
+                      execute_child, pending: list, *, tried: list[Attempt]) -> tuple[UpstreamResponse, int]:
     try:
         given = json.loads(body_bytes or b"{}")
     except ValueError as exc:
@@ -1809,6 +1949,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
+    _default_route(options, sponsored=parent.input.sponsored is not None, child=parent.input.routed_child)
+    rule_decision = resolve_rules(contract, given, options) if contract else None
+    if options.route and rule_decision and not options.verify_sent and options.waterfall:
+        _variant_verify(rule_decision, options)
     sponsored = parent.input.sponsored
     if sponsored is not None:
         if options.verify or options.upgrade:
@@ -1892,7 +2036,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if contract:
         _require_ranges(ep, contract.filters, given)
     for name, spec in ({**contract.identity_specs, **contract.filters}.items() if contract else ()):
-        if name in given and (found := params.check(spec, given[name])):
+        if name in given and (found := params.check(spec, given[name], enum_examples=True)):
             if param_check_refuses():
                 raise _parameter_refused(ep, f"body.{name}", *found)
             would_refuse(ep["id"], f"body.{name}", found[0], "routed", "routed")
@@ -1901,7 +2045,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if get_settings().overflow_mode != "off":
         await overflow_routes_view.load()
     plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
-                            sponsored=sponsored_call.routed_children(ep, sponsored.pins) if sponsored else None)
+                            sponsored=(sponsored_call.routed_children(ep, sponsored.pins, source=sponsored.source)
+                                       if sponsored else None),
+                            rule_decision=rule_decision)
     for drop in plan.would_drop:
         would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan")
     if resume:
@@ -1912,6 +2058,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "message": f"{resume[0]}, which served the earlier pages, cannot serve this one right now. Retry "
                            "later, or start again without `cursor`. Nothing was charged."})
     _summarize(parent, route_rule=plan.route_rule, **({"health": plan.health} if plan.health else {}))
+    parent.route_variant_ran = _variant_header(plan)["X-Treg-Route-Variant"]
     if not plan.candidates:
         raise _no_candidate_refusal(ep, plan, options)
     # On a search, rank() puts specificity ahead of price, so candidates[0] can cost more than a
@@ -1923,7 +2070,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             "error": "route_max_cost", "endpoint_id": ep["id"], "max_cost_micro": options.max_cost_micro,
             "cheapest_micro": cheapest.price_micro, "plan": plan.view()["plan"],
             "message": f"the cheapest candidate ({cheapest.endpoint['id']}) costs more than {MAX_COST_HEADER}"})
-    tried: list[Attempt] = []
     spent = 0
     checks_held = 0    # still-running checks' holds: not charged yet, but no longer this call's to spend
     errors = 0
@@ -2173,7 +2319,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
                 break
             continue
-        _note_health(cand, child, failed=health_rules.failed_status(response.status),
+        failed, failed_team = _provider_failed(cand, child, response, raw)
+        _note_health(cand, child, failed=failed, team=failed_team,
                      slow=bound_s is not None and loop.time() - started >= bound_s / 2)
         charged = int(_header(response, "X-Treg-Cost-Micro") or 0)
         descriptor = cand.endpoint.get("async")
@@ -2184,10 +2331,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             reserved = charged
             poll_rule = descriptor.get("poll") or {}
             poll_ep = catalog_store.load().by_id.get(poll_rule.get("endpoint"))
+            root = parent.routed_root or parent
 
             # The bridge awaits every poll in this iteration; the defaults pin this iteration's values.
             async def poll_task(task_id: str, poll_number: int, *, poll_ep=poll_ep, poll_rule=poll_rule,
-                                remaining=remaining, child=child):
+                                remaining=remaining, child=child, root=root):
+                root.routed_async_polls += 1
                 if poll_ep is None:
                     raise RuntimeError(f"async poll endpoint {poll_rule.get('endpoint')!r} is not catalogued")
                 query, document = asynctasks_rules.poll_inputs(poll_rule.get("param") or {"name": "id"}, task_id)
@@ -2201,8 +2350,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 poll_response = await execute_child(poll_child, upstream_client)
                 return poll_response, await _read(poll_response)
 
+            wait_timeout_s = ROUTED_ASYNC_WAIT_SECONDS
+            budget_s = root.input.options.routed_async_wait_budget_s
+            if budget_s is not None and root.routed_async_wait_started is not None:
+                remaining_s = max(0.0, budget_s - (time.monotonic() - root.routed_async_wait_started))
+                wait_timeout_s = min(ROUTED_ASYNC_WAIT_SECONDS, remaining_s)
             waited = await async_bridge.await_terminal(
-                descriptor, kickoff_raw, poll_task, timeout_s=ROUTED_ASYNC_WAIT_SECONDS)
+                descriptor, kickoff_raw, poll_task, timeout_s=wait_timeout_s)
+            if budget_s is not None and wait_timeout_s < ROUTED_ASYNC_WAIT_SECONDS and waited.outcome == "pending":
+                root.routed_budget_exhausted = True
             # Once submission produced a task id, only a declared terminal provider status can
             # permit waterfall fallback.  A bridge error with an id is still an uncertain live
             # task, so keep the hold/worker ownership and surface it as pending.
@@ -2240,6 +2396,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     "X-Treg-Reserved-Micro": str(reserved),
                     "X-Treg-Async": json.dumps(async_view, separators=(",", ":")),
                     "X-Treg-Child-Call-Id": child.call_ref,
+                    **_variant_header(plan),
                 }), spent
             if waited.response is not None:
                 response = waited.response
@@ -2287,6 +2444,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # 410). Every other provider can only find the same nothing, or answer an empty page that
             # reads as a success, so the call ends here with that answer, charging nothing.
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "not_found", response.status, charged))
+            if strict_emptied:
+                break   # an answer kept so far is paid for: the call ends with it, a miss, not free
             status = response.status if 400 <= response.status < 500 else 404
             raise ResolutionFailed("route_not_found", status_code=status, detail={
                 "error": "route_not_found", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],
@@ -2295,9 +2454,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "provider_response": raw[:600].decode("utf-8", "replace")})
         if outcome.kind == "rejected":
             # The vendor rejected the REQUEST. Usually the caller's mistake and the same answer
-            # everywhere - but a scraper's "Request failed. Please retry" is also a 400 (tikhub), so
-            # the waterfall goes on to providers that are FREE ON FAILURE (per_success / free / <= 1c
-            # per call, another provider, the usual error bound). A dearer paid-per-call provider is
+            # everywhere - but scrapers answer 400 for their own outages too, so the waterfall goes
+            # on to providers that are FREE ON FAILURE (per_success / per_result / free / <= 1c per
+            # call, another provider, the usual error bound). A dearer paid-per-call provider is
             # never asked to bill the same mistake twice.
             # Another provider already ANSWERED this same question (a hit, a weak hit or a miss), so
             # the question is valid and this rejection is this provider's own: note it and go on,
@@ -2348,12 +2507,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             continue
         doc, core = outcome.doc, outcome.core
-        if outcome.kind == "hit" and plan.contract.row_filters:
+        bounded_miss = (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
+                        and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"})
+        if (outcome.kind == "hit" or bounded_miss) and plan.contract.row_filters:
             core, note = _strict_rows(plan.contract, plan.identity, given, core, options.strict_filters)
             if note is not None:
                 strict_notes[id(cand)] = note
                 outcome = replace(outcome, rows=note["kept"])
-                if not note["kept"]:
+                if not note["kept"] and not bounded_miss:
                     # The provider answered and its call settles at its own price; none of its rows
                     # meets the filters, so the walk goes on as after a miss. `raw` keeps the body.
                     tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
@@ -2381,8 +2542,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 winner = strict_emptied[0]
                 break
             continue
-        if (outcome.kind == "miss" and options.waterfall and plan.contract.question_miss_bound
-                and "question_miss" in outcome.why and set(outcome.why) <= {"question_miss", "adapter_miss"}):
+        if bounded_miss:
             # An answer only the question rules out (a wall page) is kept like a weak hit and
             # bounded like one: every provider often returns the same answer, and some bill it, so
             # the walk asks at most MAX_WEAK_FALLBACKS more and then returns the first such answer,
@@ -2397,15 +2557,34 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if weak_hits > MAX_WEAK_FALLBACKS:
                 break
             continue
+        if outcome.kind == "miss" and _billed_miss(cand.adapter, doc):
+            # The provider charged for an answer that is no result (the target's own error
+            # document): kept like an answer the row filters emptied, so a caller who paid for it
+            # gets its body when nothing better turns up, and bounded like a wall, since every
+            # other provider may return, and bill, the same document.
+            tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
+                                 outcome.detail or "the provider charged for an answer that is no result",
+                                 ignored=ignored, answered=outcome.answered))
+            strict_emptied.append((cand, doc, _empty_output(plan.contract), raw))
+            if not options.waterfall:
+                winner = strict_emptied[0]
+                break
+            weak_hits += 1
+            wall_seen = True
+            if weak_hits > MAX_WEAK_FALLBACKS:
+                break
+            continue
         if outcome.kind == "miss":
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
-                                 outcome.detail, ignored=ignored))
+                                 outcome.detail, ignored=ignored, answered=outcome.answered))
             if options.waterfall:
                 if wall_seen:
                     weak_hits += 1
                     if weak_hits > MAX_WEAK_FALLBACKS:
                         break
                 continue
+            if resume and not outcome.answered:
+                break   # a page nobody fetched is not the last page: no winner, so `route_failed`
             if doc is None:
                 answered_by.pop(id(cand), None)   # not JSON: the caller gets the router's `{}`
             winner = (cand, doc if doc is not None else {}, {}, raw)
@@ -2425,7 +2604,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 if checks[value].get("pending"):
                     checks_held += checks[value]["cost_micro"]
             verdict = checks[value]
-            if _rejected(check, verdict):
+            if _rejected(check, verdict, options.verify_accept):
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
                                      f"the check says {verdict['verdict']}", ignored=ignored,
                                      verification=None if repeat else verdict))
@@ -2598,8 +2777,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # One provider's failure does not turn the others' honest "nobody" into treg's 502: when at
         # least one provider answered a miss, the call is a miss, marked `incomplete` when a
         # provider on the way failed (its attempt says which), so a caller can ask again later.
-        # Only a call where no provider answered at all is `route_failed`.
-        outcome = "miss" if any(t.outcome == "miss" for t in tried) else "error"
+        # Only a call where no provider answered at all is `route_failed`; a failure inside a 2xx is
+        # no answer, though its attempt reads `miss`.
+        outcome = "miss" if any(t.outcome == "miss" and t.answered for t in tried) else "error"
         incomplete = outcome == "miss" and any(t.outcome == "error" for t in tried)
         if incomplete:
             spent = _refund_errors(errored, pending, spent)
@@ -2617,7 +2797,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             _summarize(parent, hit=False, tried_count=len(tried), output=body_out["output"])
             headers = {"X-Treg-Providers-Tried": ",".join(t.provider for t in tried), "X-Treg-Route-Outcome": "miss",
                        **({"X-Treg-Route-Incomplete": "true"} if incomplete else {}),
-                       **({"X-Treg-Route-Capped": "true"} if cost_capped else {})}
+                       **({"X-Treg-Route-Capped": "true"} if cost_capped else {}), **_variant_header(plan)}
             return _json(body_out, 200, headers), spent
         _summarize(parent, tried_count=len(tried))
         raise GatewayFailed("route_failed", status_code=502, detail={
@@ -2634,7 +2814,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     winner_attempt = next(t for t in reversed(tried)
                           if t.endpoint_id == served and t.outcome in ("hit", "weak", "miss"))
     winner_outcome = winner_attempt.outcome
-    # A wall page returned because nothing better turned up is answered, but it is no hit.
+    # An answer the question ruled out is no hit, even when nothing better turned up.
     ruled_out = winner_attempt.detail.startswith("question_miss")
     incomplete = False
     if winner_outcome == "miss" and any(t.outcome == "error" for t in tried):
@@ -2661,7 +2841,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                                        execute_child, upstream_client, len(checks) + 1, person,
                                                        own_key=cand.tier == "credential")
             spent += check_cost
-        if better is not None and options.verify_strict and _rejected(check, checks[key]):
+        if better is not None and options.verify_strict and _rejected(check, checks[key], options.verify_accept):
             # The first answer passed its check and stands.
             better, upgrade = None, {**upgrade, "upgraded": False, "reason": "check_rejected", "verification": checks[key]}
         if better is not None:
@@ -2828,6 +3008,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                  **({"X-Treg-Route-Confirmed": str(confirmation["confirmed"]).lower()} if confirmation else {}),
                                  **({"X-Treg-Route-Decided": str(decision["decided"]).lower()} if decision else {}),
                                  **({"X-Treg-Route-Upgraded": str(upgrade["upgraded"]).lower()} if upgrade else {}),
+                                 **_variant_header(plan),
                                  "X-Treg-Route-Outcome": winner_outcome}), spent
 
 
@@ -2858,11 +3039,19 @@ def _unchecked(reason: str) -> dict:
 def _check_key(check, output: dict) -> str:
     """One spelling per checked value, so two ways of writing a number are one check."""
     value = output.get(check.field)
+    if check.name_from and check.field == "phone":
+        value = P.with_country_code(value, "US")
     return call_events.normalize(check.field, value) or str(value or "").strip().lower()
 
 
-def _rejected(check, verdict: dict) -> bool:
-    return verdict["checked"] and verdict["verdict"] in check.reject
+def _rejected(check, verdict: dict, accept_only: bool) -> bool:
+    """Whether a completed check makes the hit a miss. A check that could not run or is still
+    pending never does. Under a variant rule's strict (`accept_only`) only an `accept` word passes."""
+    if not verdict["checked"] or verdict.get("pending"):
+        return False
+    if accept_only and check.accept:
+        return verdict["verdict"] not in check.accept
+    return verdict["verdict"] in check.reject
 
 
 async def _run_check(parent: CallContext, check, output: dict, remaining: int | None, pending: list,

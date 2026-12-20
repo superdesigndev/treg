@@ -109,8 +109,8 @@ def main() -> int:
     print("\n\033[1m2. a real provider failure keeps its message\033[0m")
     attempts = [
         ("spyfu.google.domain.ranked_keywords", "?domain=", "spyfu, empty required param"),
-        ("serpapi.x.bing-search", "?q=", "serpapi, empty query"),
-        ("tikhub.x.twitter-web-fetch-search-timeline", "?keyword=", "tikhub, empty keyword"),
+        ("serpapi.bing-search", "?q=", "serpapi, empty query"),
+        ("tikhub.twitter-web-fetch-search-timeline", "?keyword=", "tikhub, empty keyword"),
     ]
     captured = None
     for ep, qs, label in attempts:

@@ -76,6 +76,7 @@ jobs:
           tests/test_cli_account_flows.py
           tests/test_maintenance.py
           tests/test_alembic_baseline.py
+          tests/test_sqlite_wal.py
 
   test-postgres:
     # The whole suite on Postgres, production's database, split across machines. The background

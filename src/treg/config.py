@@ -285,6 +285,9 @@ class Settings(BaseSettings):
     # The share of team-MCP credentials whose `call` tool shows `prior` (a review of the caller's
     # previous call, sent along with the next one). 0 = nobody, the tool as before.
     mcp_prior_review_rate: float = Field(default=0, ge=0, le=1)
+    mcp_call_projection_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_s: float = Field(default=55.0, ge=1.0, le=60.0)
     # The mark invitation: after a call on one of these capabilities (an endpoint id equal to one,
     # or ending in `.<capability>`; empty = every catalog call), sampled at `mark_hint_rate` and
     # capped per team per hour. Each text is one A/B variant, `{call_id}` filled in, chosen per
@@ -489,14 +492,16 @@ class Settings(BaseSettings):
     # Optional SQLite / PostgreSQL datasource for explicitly opted-in, lag-tolerant reads.
     # Empty keeps read_session_maker on the existing primary pool.
     read_database_url: str = ""
-    # The background pool's own route to `database_url`'s database: a transaction-pooling PgBouncer.
-    # Empty keeps it on `database_url`. SQLite has no pools and ignores it.
+    # The API and background pools' own routes to `database_url`'s database: a transaction-pooling
+    # PgBouncer. Empty keeps the pool on `database_url`. SQLite has no pools and ignores them.
+    api_database_url: str = ""
     background_database_url: str = ""
-    # Sent as `application_name` on every PostgreSQL connection, so `pg_stat_activity` and the
-    # server log can tell this process's queries from another service's. Empty = none sent.
+    # Sent as `application_name` on every PostgreSQL connection, followed by the pool or connection's
+    # name on a direct one, so `pg_stat_activity` and the server log can tell this process's queries
+    # from another service's. Empty = "treg".
     database_application_name: str = ""
 
-    @field_validator("database_url", "read_database_url", "background_database_url")
+    @field_validator("database_url", "read_database_url", "api_database_url", "background_database_url")
     @classmethod
     def _async_pg_driver(cls, v: str) -> str:
         # Some hosts inject a bare `postgres://`/`postgresql://` URL, but
@@ -528,10 +533,11 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _background_database(self):
-        if (self.background_database_url and not self.database_url.startswith("sqlite")
-                and not self.background_database_url.startswith("postgresql+asyncpg://")):
-            raise ValueError("background_database_url must be a PostgreSQL URL")
+    def _pooler_databases(self):
+        for setting in ("api_database_url", "background_database_url"):
+            url = getattr(self, setting)
+            if url and not self.database_url.startswith("sqlite") and not url.startswith("postgresql+asyncpg://"):
+                raise ValueError(f"{setting} must be a PostgreSQL URL")
         return self
 
     # Pool sizing overrides, e.g. "admin.pool_size=4,background.pool_size=12". Empty = the defaults
@@ -699,7 +705,6 @@ class Settings(BaseSettings):
     platform_key_seranking: str = ""
     platform_key_trykitt: str = ""  # x-api-key; credits.jobCredits reports USD
     platform_key_contactout: str = ""  # raw API token; injected into the token header
-    platform_key_contactout_hashed: str = ""  # raw API token; ContactOut's hashed emails, its own account
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
     platform_key_airscale: str = ""  # Bearer; monthly plan credits, charged per found contact, free POST /credits
@@ -766,6 +771,7 @@ class Settings(BaseSettings):
     platform_key_branddev: str = ""       # Bearer key
     platform_key_icypeas: str = ""        # raw key (Authorization, no Bearer)
     platform_key_leadsforge: str = ""     # Bearer key
+    platform_key_firmable: str = ""       # Bearer key
     platform_key_fiber_ai: str = ""       # Fiber AI key (x-api-key header, sk_live_…)
     platform_key_tomba: str = ""          # the API key (ta_…); X-Tomba-Key header
     platform_key_tomba_secret: str = ""   # the API secret (ts_…); X-Tomba-Secret — BOTH must be set
@@ -1069,6 +1075,8 @@ class Settings(BaseSettings):
     archive_mode: str = "off"
     archive_body_write: Literal["db", "both", "r2"] = "db"
     archive_change_observation_enabled: bool = True
+    archive_change_observation_percent: float = Field(default=10.0, ge=0, le=100)
+    archive_body_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     archive_body_read_lookup: Literal["db", "r2-first"] = "db"
     archive_body_read_result: Literal["db", "r2-first"] = "db"
     archive_body_read_terminal: Literal["db", "r2-first"] = "db"
@@ -1352,9 +1360,6 @@ class Settings(BaseSettings):
             problems.append("one network kind: Tempo and Base both mainnet or both testnet")
         return problems
 
-    # Additive Claude directory MCP. Default OFF so deploying code cannot publish a new connector
-    # surface before its production Inspector and custom-connector gates have passed.
-    claude_connector_enabled: bool = False
     mcp_skills_enabled: bool = False
 
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
@@ -1468,6 +1473,18 @@ class Settings(BaseSettings):
     cli_binary_install_percent: int = Field(default=0, ge=0, le=100)
     # The share of Python CLIs `/install.sh` moves to the binary when it runs over one (`treg update`).
     cli_binary_migrate_percent: int = Field(default=0, ge=0, le=100)
+    # The share of successful `call` commands `/cli/events` relays (docs/context/interface/cli-binary.md).
+    cli_call_event_sample_percent: float = Field(default=10.0, ge=0, le=100)
+    # `tool_called` events sent to PostHog in full per user and UTC day, and per session after each
+    # search; the rest are sent at this percent (docs/context/architecture/data-model.md, "Call sampling").
+    tool_called_full_limit: int = Field(default=100, ge=0)
+    tool_called_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of routine review and feedback `hint_attached` and rendered `mcp_hint_rendered` events sent.
+    hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of `mcp_tools_list_served` events sent.
+    mcp_tools_list_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
+    mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both

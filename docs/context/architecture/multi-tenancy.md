@@ -21,6 +21,7 @@ sources:
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/access.py
+  - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
@@ -93,7 +94,7 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
   credential legitimately backs tools in several projects.
 - **Machine identities** are users on an unroutable domain: agents (`AGENT_DOMAIN`) and verified
   agent payers (`PAYER_DOMAIN`), plus retired `@public-demo.treg.local` and `@sandbox.treg.local`
-  rows refused at authentication time. Machine identities act only by token; `_is_machine_email`
+  rows refused at authentication time. Machine identities act only by token; `is_machine_email`
   keeps them out of every login door and `require_identity`. An agent is just a membership, which is
   what makes cap, ACL and audit per-agent. (`agents.py` is the unrelated skill-directory table.)
 - [Enrich Arena](../interface/enrich-arena.md) runs require both the creating user and the active
@@ -123,7 +124,7 @@ dependency commits; it never extends the auth transaction.
 
 - **Roles.** Admin and owner manage any resource in the org; a member only what it created
   (`resource.owner == caller.email`). Another org's resource is 404, a failed role gate 403. A viewer
-  may call and list only (`_require_can_register`). A tool name containing a dot is the shape of a
+  may call and list only (`require_can_register`). A tool name containing a dot is the shape of a
   catalog or hub id, and an own tool of that name answers every call to the id in the team, so
   choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
@@ -132,7 +133,7 @@ dependency commits; it never extends the auth transaction.
   (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
-- **Two ACL axes, ANDed** (`_tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
+- **Two ACL axes, ANDed** (`tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
   NULL-means-everything, and the owner is exempt from both. An all-selected list collapses back to
   NULL so the member keeps getting new tools; a customized list is an explicit allow-list that does
   not. `project_access` stores ids, not slugs, so the hot path is a set test and a rename cannot strand
@@ -227,7 +228,7 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   count). `require_owned_team_slot` locks the user (`lock_user`) through the write and commit; creation,
   demo creation and owner promotion share it. It caps current ownership, not creation rate. A new
   team's slug is chosen before that lock, so the lock covers only the count, the inserts and the commit.
-- **New team slugs:** `_unique_slug` reads the name's slug and `-2` through `-9` (current and retired)
+- **New team slugs:** `unique_slug` reads the name's slug and `-2` through `-9` (current and retired)
   in two queries and takes the first free one, else adds a random six-character suffix. A popular
   name ("My team") never costs one query per team that already took it. A slug taken between the
   check and the insert fails on the unique index and `create_org` retries.
@@ -253,7 +254,7 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
   409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
   neither view nor accept.
-- **Email** is case-insensitive (`_norm_email`) at every door and invite comparison.
+- **Email** is case-insensitive (`norm_email`) at every door and invite comparison.
 - **Slug resolution:** `X-Treg-Org` resolves by slug first (an all-digit slug must not be read as an
   id), then `previous_slug`, then id. A rename moves the old slug to `previous_slug` instead of
   revoking every copied key; it still resolves and no other team may take it. One alias only. `sbx-`
@@ -266,8 +267,8 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 ## Agent payer teams
 
 `governance.teams.make_payer_team` creates the team of one agent-payments wallet address on one
-network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.access.PAYER_DOMAIN`, counted by
-`_is_machine_email` and `api_keys.is_machine_email`, so no sign-in door and no signup credit), one
+network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.emails.PAYER_DOMAIN`, a machine email per
+`identity.emails.is_machine_email`, so no sign-in door and no signup credit), one
 `member` membership with an empty `token_hash`, and the `AgentPayer` row. No token or session can
 reach it; `routers.call._paid_call` acts for it only after a verified payment or proof from that
 address on that network

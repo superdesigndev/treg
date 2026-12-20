@@ -55,14 +55,14 @@ func updateCmd(env *Env) *cobra.Command {
 			if _, none := errors.AsType[*update.NoRelease](err); none {
 				outf("The %s channel has no release yet, so this stays treg %s; it updates to the channel's "+
 					"first release newer than this one.\n", env.channel(), buildinfo.Version)
-				return nil
+				return env.bootstrapSkills(syncOptions{trigger: triggerUpdate})
 			}
 			if err != nil {
 				return output.Fail("treg: could not check for an update: %v", err)
 			}
 			if m.Version == buildinfo.Version || (!switched && !update.Newer(m.Version, buildinfo.Version)) {
 				outf("treg %s is the newest release on the %s channel.\n", buildinfo.Version, env.channel())
-				return nil
+				return env.bootstrapSkills(syncOptions{trigger: triggerUpdate})
 			}
 			errln(fmt.Sprintf("Downloading treg %s...", m.Version))
 			d, err := update.Install(context.Background(), m, exe)
@@ -73,8 +73,7 @@ func updateCmd(env *Env) *cobra.Command {
 				errln(fmt.Sprintf("(the first download failed: %s; used the mirror)", d.Detail))
 			}
 			outf("Updated treg %s -> %s (%s channel).\n", buildinfo.Version, m.Version, env.channel())
-			refreshSkills(exe, false)
-			return nil
+			return refreshSkills(exe, triggerUpdate)
 		},
 	}
 	cmd.Flags().StringVar(&channel, "channel", "", "switch to this release channel: stable or beta")
@@ -103,6 +102,7 @@ func backgroundUpdateCmd(env *Env) *cobra.Command {
 			m, err := update.Latest(context.Background(), env.Registry(), env.channel())
 			if _, none := errors.AsType[*update.NoRelease](err); none {
 				report("no_release", "no release on the "+env.channel()+" channel yet")
+				env.syncSkills(syncOptions{trigger: triggerDaily})
 				return nil
 			}
 			if err != nil {
@@ -113,6 +113,7 @@ func backgroundUpdateCmd(env *Env) *cobra.Command {
 			event["to_version"] = m.Version
 			if !update.Newer(m.Version, buildinfo.Version) {
 				report("up_to_date", "up to date at "+buildinfo.Version)
+				env.syncSkills(syncOptions{trigger: triggerDaily})
 				return nil
 			}
 			d, err := update.Install(context.Background(), m, exe)
@@ -129,7 +130,7 @@ func backgroundUpdateCmd(env *Env) *cobra.Command {
 				return &output.Exit{Code: 1}
 			}
 			report("updated", "updated "+buildinfo.Version+" -> "+m.Version)
-			refreshSkills(exe, true)
+			_ = refreshSkills(exe, triggerDaily)
 			return nil
 		},
 	}
@@ -143,12 +144,16 @@ func checkFailure(err error) string {
 	return api.FailureKind(err)
 }
 
-// refreshSkills re-runs the skill bootstrap with the new binary, as re-running the installer did,
-// so the SKILL.md copies agents read describe the CLI they now call.
-func refreshSkills(exe string, quiet bool) {
+// refreshSkills runs the skill bootstrap of the binary just installed. The trigger travels in the
+// environment because a channel switch can install an older binary, which would refuse a new flag.
+func refreshSkills(exe, trigger string) error {
 	cmd := exec.Command(exe, "skill", "bootstrap")
-	if !quiet {
+	cmd.Env = append(os.Environ(), triggerEnv+"="+trigger)
+	if trigger == triggerUpdate {
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	}
-	_ = cmd.Run()
+	if cmd.Run() != nil {
+		return &output.Exit{Code: 1}
+	}
+	return nil
 }

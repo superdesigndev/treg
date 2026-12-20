@@ -39,7 +39,7 @@ Method:
 
 Top results, People also ask, related searches and the AI Overview's cited domains:
 
-    treg call dataforseo.x.serp-google-organic-live-advanced --method POST \
+    treg call dataforseo.serp-google-organic-live-advanced --method POST \
       --data '[{"keyword":"clay alternative","language_code":"en","location_code":2840,"depth":10}]'
 
 Read `items[]` by `type`: `organic` (rank, domain, title), `people_also_ask`, `related_searches`,

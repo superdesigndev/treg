@@ -97,6 +97,7 @@ endpoints:
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  miss: {status: 404, means: 'No company page at that URL, or it is deleted or private.'}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.profile.json

@@ -1,0 +1,187 @@
+provider: firmable
+source:
+  docs: https://docs.firmable.com
+  openapi: https://docs.firmable.com/api-reference/openapi.json
+  curated: 2026-12-16
+# Partner route: /partner/treg/... is the partner ID Firmable set up for Treg. Prices are Firmable's partner price sheet, flat per call in dollars. Billed to Treg, invoiced monthly.
+limits: "15 requests a second per key on /company, /people, /tech-intel, /decisions and /ai-adoption; 50 a second per key on every other endpoint. Each endpoint and each key counts on its own. Over the limit answers 429 with a retry-after header."
+pricing_url: https://developer.firmable.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://developer.firmable.ai/pricing', checked: '2026-12-16', confidence: documented}
+
+proposed_capabilities:
+  companies.decision.detail: "Answer a yes/no question about one company or person, with a confidence"
+  companies.ai_adoption.detail: "See how far a company has adopted AI: overall level, momentum and five areas"
+
+endpoints:
+  - id: firmable.companies.enrich
+    added: '2026-12-16'
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /partner/treg/companies/enrich
+    name: "Company profile"
+    summary: "Get a company's profile from its domain, website, LinkedIn page, ABN or Firmable ID: description, size, revenue, industries, locations, social links and registers"
+    note: "Send one identifier. A company with no profile answers 404."
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "company domain, no protocol or www", example: "canva.com"}
+        website: {type: string, required: false, note: "company website URL", example: "https://www.canva.com"}
+        ln_slug: {type: string, required: false, note: "LinkedIn company slug", example: "canva"}
+        ln_url: {type: string, required: false, note: "LinkedIn company URL", example: "https://www.linkedin.com/company/canva/"}
+        abn: {type: string, required: false, note: "Australian Business Number; one ABN can belong to several companies", example: "80158929784"}
+        id: {type: string, required: false, note: "Firmable company ID", example: "f000000687155"}
+        country: {type: string, required: false, note: "market for region-specific data: AU, NZ, SG, MY, ID, PH, HK, JP, VN, KR, TH, US or CA; default AU", example: "AU"}
+        required: {type: string, required: true, enum: [mobile, email, either, both], note: "contact data the company must have; when it does not, nothing is returned or charged", example: "either"}
+    test_request:
+      queryParams: {domain: "canva.com", country: "AU", required: "either"}
+    price: {value: '0.25', currency: USD, unit: call, note: "charged once per new company profile; a miss is free"}
+    provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
+    miss: {status: [404], means: "no company profile for this identifier"}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/company-get.md
+
+  - id: firmable.people.enrich
+    added: '2026-12-16'
+    domain: contacts
+    capability: people.enrich
+    platform: people
+    scope: any_account
+    method: GET
+    path: /partner/treg/people/enrich
+    name: "Person profile"
+    summary: "Get a person's profile from their LinkedIn page, Firmable ID or work email: name, headline, seniority, work history, work email and phones"
+    note: "Send one identifier. A person with no profile answers 404."
+    input:
+      queryParams:
+        id: {type: string, required: false, note: "Firmable person ID", example: "fp000002158223"}
+        ln_slug: {type: string, required: false, linkedin: true, note: "LinkedIn profile slug", example: "cliff-obrecht-79ba9920"}
+        ln_url: {type: string, required: false, note: "full LinkedIn profile URL", example: "https://www.linkedin.com/in/cliff-obrecht-79ba9920/"}
+        work_email: {type: string, required: false, note: "work email address", example: "support@firmable.ai"}
+        required: {type: string, required: true, enum: [mobile, email, either, both], note: "contact data the person must have; when it does not, nothing is returned or charged", example: "either"}
+    test_request:
+      queryParams: {ln_slug: "cliff-obrecht-79ba9920", required: "either"}
+    price: {value: '0.25', currency: USD, unit: call, note: "charged once per new person profile; a miss is free"}
+    provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
+    miss: {status: [404], means: "no person profile for this identifier"}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/people-get.md
+
+  - id: firmable.companies.tech_stack
+    added: '2026-12-16'
+    domain: companies
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /partner/treg/companies/tech-intel
+    name: "Company tech stack"
+    summary: "List the technologies a company uses, each with vendor, category, confidence and last-seen date"
+    note: "Pages of 100 technologies; pass next_cursor as cursor for the next page, later pages are not charged again. A company with no profile answers 404."
+    input:
+      queryParams:
+        domain: {type: string, required: false, note: "company domain, no protocol or www", example: "canva.com"}
+        website: {type: string, required: false, note: "company website URL", example: "https://www.canva.com"}
+        ln_slug: {type: string, required: false, note: "LinkedIn company slug", example: "canva"}
+        ln_url: {type: string, required: false, note: "LinkedIn company URL", example: "https://www.linkedin.com/company/canva/"}
+        abn: {type: string, required: false, note: "Australian Business Number", example: "80158929784"}
+        id: {type: string, required: false, note: "Firmable company ID", example: "f000000687155"}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page; leave out for the first page"}
+    test_request:
+      queryParams: {domain: "canva.com"}
+    price:
+      table:
+        - {when: [{path: query.cursor, op: present}], value: '0'}
+      fallback: {value: '2.00', note: "the first page"}
+      currency: USD
+      unit: call
+      note: "full stack, charged once per company on the first page; a page fetched with cursor is free"
+    provenance: {source: observed, source_url: 'https://platform.firmable.com (Usage)', checked: '2026-12-16', confidence: verified}
+    miss: {status: [404], means: "no company profile for this identifier"}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/tech-intel-get.md
+
+  - id: firmable.companies.decision.detail
+    added: '2026-12-16'
+    domain: companies
+    capability: companies.decision.detail
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /partner/treg/decisions
+    name: "Ask a yes/no question"
+    summary: "Answer a yes, no or unknown question about one company or person with a named decision tool, with a confidence"
+    note: "Unknown means Firmable does not hold the fact, not no, and is free. Answers about people are advisory."
+    input:
+      queryParams:
+        withReasoning: {type: boolean, required: false, note: "true adds the reason, source and date to the answer at twice the price", example: false}
+      body:
+        tool: {type: string, required: true, note: "decision tool name, from the list endpoint", example: "is_publicly_listed"}
+        question: {type: object, required: true, note: "the subject (domain or company_id; person_id, linkedin_url or work_email) plus any inputs the tool needs", example: {domain: "canva.com"}}
+    test_request:
+      body: {tool: "is_publicly_listed", question: {domain: "canva.com"}}
+    price: {value: '0.0625', currency: USD, unit: call, note: "per yes or no answer; unknown is free"}
+    miss: {when: {path: response.decision, op: equals, value: unknown}}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/decisions-make.md
+
+  - id: firmable.companies.decision.reasoning
+    added: '2026-12-16'
+    domain: companies
+    capability: companies.decision.detail
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /partner/treg/decisions?withReasoning=true
+    name: "Ask a yes/no question, with reasoning"
+    summary: "Same as the yes/no question, and each answer adds the reason, source and date"
+    note: "Same route with withReasoning=true."
+    input:
+      body:
+        tool: {type: string, required: true, note: "decision tool name, from the list endpoint", example: "is_publicly_listed"}
+        question: {type: object, required: true, note: "the subject (domain or company_id; person_id, linkedin_url or work_email) plus any inputs the tool needs", example: {domain: "canva.com"}}
+    test_request:
+      body: {tool: "is_publicly_listed", question: {domain: "canva.com"}}
+    price: {value: '0.125', currency: USD, unit: call, note: "per yes or no answer with reasoning; unknown is free"}
+    miss: {when: {path: response.decision, op: equals, value: unknown}}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/decisions-make.md
+
+  - id: firmable.companies.ai_adoption.detail
+    added: '2026-12-16'
+    domain: companies
+    capability: companies.ai_adoption.detail
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /partner/treg/ai-adoption
+    name: "Company AI adoption"
+    summary: "See how far a company has adopted AI: overall level, momentum and five areas (architecture, footprint, hiring, initiatives, workforce)"
+    note: "A company with no AI adoption data answers 200 with company null and an error code not_found, and is free."
+    input:
+      body:
+        domain: {type: string, required: false, note: "company domain; send this or company_id", example: "canva.com"}
+        id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
+    test_request:
+      body: {domain: "canva.com"}
+    price: {value: '0.25', currency: USD, unit: call, note: "per company found; companies with no data are free"}
+    miss: {when: {path: response.company, op: empty}}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/ai-adoption-get.md
+
+  - id: firmable.companies.ai_adoption_evidence
+    added: '2026-12-16'
+    domain: companies
+    capability: companies.ai_adoption.detail
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /partner/treg/ai-adoption?withEvidence=true
+    name: "Company AI adoption, with evidence"
+    summary: "Same as AI adoption, and each answer adds an evidence object"
+    note: "Same route with withEvidence=true. Companies with no data are free."
+    input:
+      body:
+        domain: {type: string, required: false, note: "company domain; send this or company_id", example: "canva.com"}
+        id: {type: string, required: false, note: "Firmable company ID; send this or domain", example: "f000000687155"}
+    test_request:
+      body: {domain: "canva.com"}
+    price: {value: '3.00', currency: USD, unit: call, note: "per company with evidence; companies with no data are free"}
+    miss: {when: {path: response.company, op: empty}}
+    docs_url: https://docs.firmable.com/api-reference/endpoint/ai-adoption-get.md

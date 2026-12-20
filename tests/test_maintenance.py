@@ -31,7 +31,6 @@ def _env(tmp_path: Path, *, single_user: bool = False) -> tuple[dict[str, str], 
         "TREG_PUBLIC_URL": "http://localhost:18790",
         "TREG_SINGLE_USER": "true" if single_user else "false",
         "TREG_SINGLE_USER_TOKEN_FILE": str(token_file),
-        "TREG_CLAUDE_CONNECTOR_ENABLED": "false",
     })
     return env, database, token_file
 

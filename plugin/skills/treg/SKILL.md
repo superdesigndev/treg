@@ -16,7 +16,7 @@ settings and wait for sign-in.
 | `catalog_search` | Find tools by task, such as "work email" or "backlinks for a domain". |
 | `catalog_get` | Read a tool's inputs, pricing, call template, and alternatives with measured reliability and speed. |
 | `call` | Run a catalog tool by endpoint ID or one of the team's own tools by `<tool-name>/<path>`. |
-| `call_media` | Get native MCP audio from an audio-producing tool, such as text-to-speech. |
+| `call_media` | Send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
 | `task_status` | Poll an async task once by its submission's call ID. |
 | `call_result` | List recent calls or read a stored response by call ID. |
 | `resources_list` | List durable provider resources the team created on treg's credentials, such as voices. |

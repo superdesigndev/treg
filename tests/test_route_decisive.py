@@ -171,6 +171,14 @@ async def test_quality_cache_serves_stale_and_survives_failures():
     assert calls == ["c", "c"] and await cache.get("c") is first, "a failed refresh keeps the last value"
 
 
+async def test_a_tool_keeps_the_quality_it_was_scored_with_before_a_rename():
+    async def fetch(cap):
+        return b'{"slices": {"all": {"diffbot.x.web-search": {"decisive_rate": 1, "agreement": 1, "comparable": 300}}}}'
+
+    snapshot = await RouteQualityCache(fetch, ttl_s=10).get("c")
+    assert quality.rated(snapshot, "diffbot.web-search", "all").comparable == 300
+
+
 def test_a_file_may_lower_the_bar_but_not_below_the_floor():
     row = {"decisive_rate": 0.5, "agreement": 0.9, "comparable": 40}
     assert quality.rated(quality.parse({"slices": {"all": {"a": row}}}), "a", "all") is None, "default bar is 200"

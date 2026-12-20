@@ -1,6 +1,10 @@
 export default {
+// The account got no signup credit and the team in view has nothing to spend. Read from the balance
+// the page already loads, so a top-up or a funded team ends it; unknown (no balance read) is false.
+signupCreditHeld(){ return this.signupCredit==='withheld' && !!this.billing && this.billing.org_id===this.activeOrgId && !(this.billing.balance_micro>0); },
 topupUsd(){ if(!this.billing) return 0; if(this.topupPick==='other'){ const v=Number(this.topupOther); return Number.isInteger(v)&&v>0?v:0; } return this.topupPick; },
 topupValid(){ if(!this.billing||!this.topupUsd) return false; const t=this.billing.topup; return this.topupUsd>=t.min_usd&&this.topupUsd<=t.max_usd; },
 topupBonusMicro(){ return this.tierBonus(this.topupUsd)+this.refPresetBonus(this.topupUsd); },
+autoAmountErr(){ const min=this.billing&&this.billing.topup.min_usd; return min&&!(this.autoAmount>=min)?'The smallest refill is $'+min+'.':''; },
 maxBonusPct(){ const t=this.billing&&this.billing.topup.bonus_tiers; return t?Math.max(0,...Object.values(t)):0; }
 }

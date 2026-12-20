@@ -17,7 +17,7 @@ MAX_ERROR_FALLBACKS = 2
 UNMEASURED_HIT_PRIOR = 0.5
 
 
-def _used_keys(adapter: Adapter) -> set[str]:
+def used_keys(adapter: Adapter) -> set[str]:
     return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
 
 
@@ -44,7 +44,7 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
     leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
     # An `always` row filter is applied to the answer's rows, whatever the provider takes.
-    used = _used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
+    used = used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
@@ -349,7 +349,8 @@ def sampled_provider_allowed(provider: str, percentages: dict[str, int], *, org_
 def rank(candidates: list[Candidate], *, prefer: list[str] | None = None, exclude: list[str] | None = None,
          given: set[str] | frozenset[str] | None = None, derive: dict[str, str] | None = None,
          one_subject: bool = False, caller_prefer: bool = False,
-         last: tuple[str, ...] | list[str] = ()) -> list[Candidate]:
+         last: tuple[str, ...] | list[str] = (),
+         leading_filters: set[str] | frozenset[str] = frozenset()) -> list[Candidate]:
     """`given` = the identity keys the CALLER actually sent; `derive` = the contract's derive rules.
     `one_subject` (the contract's flag): every variant names the same person, so expected cost per
     hit leads and specificity only breaks ties. Specificity first sent `{linkedin_url, full_name,
@@ -405,7 +406,8 @@ def rank(candidates: list[Candidate], *, prefer: list[str] | None = None, exclud
             pref = len(prefer)
         if tier == 2 and c.endpoint["provider"].lower() in last:
             pref = len(prefer) + 1
-        order = (pref, unwell) if caller_prefer else (unwell, pref)
+        ignores_leading = not leading_filters.isdisjoint(c.ignored)
+        order = (pref, unwell) if caller_prefer else (unwell, ignores_leading, pref)
         return (tier, *order, *lead,
                 c.p50_ms if c.p50_ms is not None else 10**9,
                 c.last_ok_days if c.last_ok_days is not None else 10**6, c.endpoint["id"])
