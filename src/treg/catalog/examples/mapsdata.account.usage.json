@@ -1,9 +1,9 @@
 {
-  "plan_tier": "custom",
+  "plan_tier": "TIER",
   "scraping_credits": null,
-  "leads_used": 1234,
+  "leads_used": 100,
   "lead_limit": null,
   "leads_remaining": null,
-  "max_leads_per_scrape": 100000,
+  "max_leads_per_scrape": 100,
   "can_submit": true
 }

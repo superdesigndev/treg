@@ -10,157 +10,150 @@
       "password": "REDACTED",
       "groups": [
         {
-          "name": "BUYPROXIES94952",
-          "description": "Proxies from USA 2",
-          "availableCount": 27
+          "name": "GROUP",
+          "description": "REDACTED",
+          "availableCount": 100
         },
         {
-          "name": "GOOGLE_SERP",
-          "description": "Enables downloading of Google Search result pages",
-          "availableCount": 0
+          "name": "GROUP",
+          "description": "REDACTED",
+          "availableCount": 100
         },
         "… 2 more item(s) truncated"
       ]
     },
     "plan": {
-      "id": "STARTER",
-      "planVersion": 10,
-      "description": "Cost-effective plan for freelancers and developers.",
+      "id": "PLAN",
+      "planVersion": 100,
+      "description": "PLAN",
       "isEnabled": true,
-      "tier": "BRONZE",
-      "monthlyBasePriceUsd": 29,
-      "monthlyUsageCreditsUsd": 29,
+      "tier": "TIER",
+      "monthlyBasePriceUsd": 100,
+      "monthlyUsageCreditsUsd": 100,
       "enabledPlatformFeatures": [
-        "ACTORS",
-        "STORAGE",
-        "… 8 more item(s) truncated"
+        "FEATURE"
       ],
-      "maxActorMemoryGbytes": 64,
-      "apiRateLimitBoosts": 0,
+      "maxActorMemoryGbytes": 100,
+      "apiRateLimitBoosts": 100,
       "maxMonthlyUsageUsd": 100,
-      "maxMonthlyActorComputeUnits": 1999999,
-      "maxMonthlyResidentialProxyGbytes": 49999,
-      "maxMonthlyProxySerps": 9999999,
-      "maxMonthlyExternalDataTransferGbytes": 999999,
-      "maxActorCount": 500,
-      "maxActorTaskCount": 5000,
+      "maxMonthlyActorComputeUnits": 100,
+      "maxMonthlyResidentialProxyGbytes": 100,
+      "maxMonthlyProxySerps": 100,
+      "maxMonthlyExternalDataTransferGbytes": 100,
+      "maxActorCount": 100,
+      "maxActorTaskCount": 100,
       "maxScheduleCount": 100,
-      "maxConcurrentActorRuns": 32,
-      "dataRetentionDays": 31,
-      "availableProxyGroups": {
-        "BUYPROXIES94952": 27,
-        "qfCaFFuCodXxAS59E": 3
-      },
-      "teamAccountSeatCount": 999,
-      "supportLevel": "CHAT",
+      "maxConcurrentActorRuns": 100,
+      "dataRetentionDays": 100,
+      "availableProxyGroups": {},
+      "teamAccountSeatCount": 100,
+      "supportLevel": "TIER",
       "availableAddOns": [
-        "SHARED_DATACENTER_PROXIES",
-        "MAX_ACTOR_MEMORY_GBYTES",
-        "… 3 more item(s) truncated"
+        "ADD_ON"
       ],
       "planPricing": {
         "chargeableServiceUnitPricesUsd": {
-          "ACTOR_COMPUTE_UNITS": 0.2,
-          "PROXY_RESIDENTIAL_TRANSFER_GBYTES": 8,
-          "PROXY_SERPS": 0.0025,
-          "PROXY_UNBLOCKER_UNITS": 0.00015,
-          "DATA_TRANSFER_INTERNAL_GBYTES": 0.05,
-          "DATA_TRANSFER_EXTERNAL_GBYTES": 0.2,
-          "DATASET_TIMED_STORAGE_GBYTE_HOURS": 0.001,
-          "DATASET_READS": 4e-07,
-          "DATASET_WRITES": 5e-06,
-          "KEY_VALUE_STORE_TIMED_STORAGE_GBYTE_HOURS": 0.001,
-          "KEY_VALUE_STORE_READS": 5e-06,
-          "KEY_VALUE_STORE_WRITES": 5e-05,
-          "KEY_VALUE_STORE_LISTS": 5e-05,
-          "REQUEST_QUEUE_TIMED_STORAGE_GBYTE_HOURS": 0.004,
-          "REQUEST_QUEUE_READS": 4e-06,
-          "REQUEST_QUEUE_WRITES": 1e-05,
-          "PAID_ACTORS_FLAT_PRICE_PER_MONTH": 1,
-          "PAID_ACTORS_PER_DATASET_ITEM": 1,
-          "PAID_ACTORS_PER_EVENT": 1
+          "ACTOR_COMPUTE_UNITS": 100.0,
+          "PROXY_RESIDENTIAL_TRANSFER_GBYTES": 100,
+          "PROXY_SERPS": 100.0,
+          "PROXY_UNBLOCKER_UNITS": 100.0,
+          "DATA_TRANSFER_INTERNAL_GBYTES": 100.0,
+          "DATA_TRANSFER_EXTERNAL_GBYTES": 100.0,
+          "DATASET_TIMED_STORAGE_GBYTE_HOURS": 100.0,
+          "DATASET_READS": 100.0,
+          "DATASET_WRITES": 100.0,
+          "KEY_VALUE_STORE_TIMED_STORAGE_GBYTE_HOURS": 100.0,
+          "KEY_VALUE_STORE_READS": 100.0,
+          "KEY_VALUE_STORE_WRITES": 100.0,
+          "KEY_VALUE_STORE_LISTS": 100.0,
+          "REQUEST_QUEUE_TIMED_STORAGE_GBYTE_HOURS": 100.0,
+          "REQUEST_QUEUE_READS": 100.0,
+          "REQUEST_QUEUE_WRITES": 100.0,
+          "PAID_ACTORS_FLAT_PRICE_PER_MONTH": 100,
+          "PAID_ACTORS_PER_DATASET_ITEM": 100,
+          "PAID_ACTORS_PER_EVENT": 100
         },
         "addOnMonthlyUnitPricesUsd": {
-          "SHARED_DATACENTER_PROXIES": 1,
-          "MAX_ACTOR_MEMORY_GBYTES": 1,
-          "TEAM_ACCOUNT_SEATS": 49,
+          "SHARED_DATACENTER_PROXIES": 100,
+          "MAX_ACTOR_MEMORY_GBYTES": 100,
+          "TEAM_ACCOUNT_SEATS": 100,
           "PRIORITY_SUPPORT": 100,
           "ACCOUNT_MANAGER_SUPPORT": 100,
-          "API_RATE_LIMIT_BOOSTS": 300,
-          "PERSONALIZED_SUPPORT_HOURS": 150,
-          "MAX_CONCURRENT_ACTOR_RUNS": 5
+          "API_RATE_LIMIT_BOOSTS": 100,
+          "PERSONALIZED_SUPPORT_HOURS": 100,
+          "MAX_CONCURRENT_ACTOR_RUNS": 100
         },
         "chargeableServicesVolumeDiscountTiers": {}
       },
-      "overageThresholdUsd": 50,
-      "maxMonthlyUnblockerUnits": 99999990
+      "overageThresholdUsd": 100,
+      "maxMonthlyUnblockerUnits": 100
     },
     "effectivePlatformFeatures": {
       "ACTORS": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "STORAGE": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "SCHEDULER": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "PROXY": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "PROXY_EXTERNAL_ACCESS": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "PROXY_RESIDENTIAL": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "PROXY_SERPS": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "PROXY_UNBLOCKER": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "WEBHOOKS": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
         "trialExpirationAt": null
       },
       "ACTORS_PUBLIC_ALL": {
-        "isEnabled": true,
+        "isEnabled": false,
         "disabledReason": null,
         "disabledReasonType": null,
         "isTrial": false,
@@ -174,8 +167,8 @@
         "trialExpirationAt": null
       }
     },
-    "createdAt": "2023-09-23T07:45:11.296Z",
-    "isPaying": true
+    "createdAt": "2026-01-01T00:00:00Z",
+    "isPaying": false
   },
   "_scrubbed": true
 }

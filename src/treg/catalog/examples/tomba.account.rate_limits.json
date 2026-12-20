@@ -2,46 +2,46 @@
   "data": {
     "author-finder": {
       "limits": {
-        "rps": 1,
-        "rpm": 2,
-        "daily": 5
+        "rps": 100,
+        "rpm": 100,
+        "daily": 100
       },
       "usage": {
-        "rpm_used": 0,
-        "daily_used": 4
+        "rpm_used": 100,
+        "daily_used": 100
       }
     },
     "domain-search": {
       "limits": {
-        "rps": 1,
-        "rpm": 2,
-        "daily": 5
+        "rps": 100,
+        "rpm": 100,
+        "daily": 100
       },
       "usage": {
-        "rpm_used": 0,
-        "daily_used": 3
+        "rpm_used": 100,
+        "daily_used": 100
       }
     },
     "domain-suggestions": {
       "limits": {
-        "rps": 1,
-        "rpm": 5,
-        "daily": 20
+        "rps": 100,
+        "rpm": 100,
+        "daily": 100
       },
       "usage": {
-        "rpm_used": 0,
-        "daily_used": 3
+        "rpm_used": 100,
+        "daily_used": 100
       }
     },
     "email-count": {
       "limits": {
-        "rps": 1,
-        "rpm": 5,
-        "daily": 20
+        "rps": 100,
+        "rpm": 100,
+        "daily": 100
       },
       "usage": {
-        "rpm_used": 0,
-        "daily_used": 2
+        "rpm_used": 100,
+        "daily_used": 100
       }
     }
   },
