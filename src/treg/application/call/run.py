@@ -43,7 +43,7 @@ E = TypeVar("E", bound="CallEnded")
 
 FlowRejected = (org_concurrency.AdmissionRejected, org_flow_control.PauseRejected)
 _ROUTED_FALLBACK_FAILURE_KINDS = frozenset({
-    "share_busy", "provider_rate_limited", "provider_capacity", "provider_paused", "upstream_busy",
+    "share_busy", "provider_rate_limited", "provider_capacity", "upstream_busy",
     "connect_failed", "read_timeout", "platform_account_retired", "platform_account_split",
     "platform_account_unavailable",
 })
@@ -147,8 +147,11 @@ async def run_call(call: CallInput, upstream_client: httpx.AsyncClient, *, exit_
     except FlowRejected as exc:
         raise await exit.refused(exc) from exc
     except CallFailure as exc:
-        routed = (routed_alternative(context, exc.status_code, availability_failure=True)
-                  if exc.kind in _ROUTED_FALLBACK_FAILURE_KINDS and not sponsored else None)
+        routed = None
+        if exc.kind == "provider_paused" and not sponsored:
+            routed = exc.detail.get("replacement") if isinstance(exc.detail, dict) else None
+        elif exc.kind in _ROUTED_FALLBACK_FAILURE_KINDS and not sponsored:
+            routed = routed_alternative(context, exc.status_code, availability_failure=True)
         raise await exit.refused(exc, routed_tool=routed) from exc
     except Exception as exc:
         if answers_db_busy(exc):

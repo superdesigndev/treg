@@ -261,6 +261,7 @@ async def test_a_routed_job_treg_cannot_serve_is_not_named_as_the_replacement(
         r = await clients.get(f"/call/{PAUSED_ROW}")
         detail = r.json()["detail"]
         assert r.status_code == 503 and "replacement" not in detail and ROUTE not in detail["message"]
+        assert "X-Treg-Routed-Tool" not in r.headers, "the header follows the body"
         assert not any(line.startswith(ROUTE) for line in detail.get("alternatives", []))
     finally:
         get_settings.cache_clear()

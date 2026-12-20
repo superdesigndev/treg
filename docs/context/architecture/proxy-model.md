@@ -382,7 +382,7 @@ classification header. Both direct exits replace or remove upstream copies of th
 `application.call.run.routed_alternative` names it for a direct catalog child on success, a miss,
 429, or 5xx, and `run_call` on typed provider and upstream pool availability failures in
 `_ROUTED_FALLBACK_FAILURE_KINDS`. A route whose children are all paused is never named
-(`store.routed_live`). Caller, team and billing refusals follow their own remedies.
+(`store.routed_live`), and on `provider_paused` the header is the body's `replacement`, or absent. Caller, team and billing refusals follow their own remedies.
 The header suggests a separate call with that route's inputs.
 
 `answer_headers` also removes every upstream copy of `X-Treg-Sponsored-Outcome`. Only the
