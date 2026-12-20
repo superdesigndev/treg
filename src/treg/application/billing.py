@@ -52,6 +52,7 @@ from .. import adsconv
 from .. import analytics
 from ..infra import db as _db
 from .. import email as email_mod
+from .. import ratestore
 from ..domain import money as ledger
 from ..domain import referrals
 from ..config import get_settings
@@ -1421,7 +1422,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
                         previous_status = previous_payment.get("status")
                         if previous_status in ("requires_payment_method", "canceled"):
                             await _stop_failed_invoice(invoice_id, key)
-                            return await _record_failure(db, org_id, "card_declined")
+                            return await _record_failure(db, org_id, "card_declined", attempt=key)
                         if previous_status != "requires_confirmation":
                             # Finalizing creates an unconfirmed PaymentIntent before any pay call.
                             # Once it has moved beyond that state, a prior payment may still settle.
@@ -1431,7 +1432,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
                                       off_session=True, payment_method=payment_method,
                                       idempotency_key=f"{key}:pay")
                 elif invoice.get("status") == "void":
-                    return await _record_failure(db, org_id, "invoice_void")
+                    return await _record_failure(db, org_id, "invoice_void", attempt=key)
                 else:
                     paid = invoice
             elif status == "paid":
@@ -1454,7 +1455,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
             if code in AUTH_REQUIRED_CODES:
                 return await _pause_for_auth(db, org_id, invoice_id, pi_id)
             await _stop_failed_invoice(invoice_id, key)
-            return await _record_failure(db, org_id, code or "card_declined")
+            return await _record_failure(db, org_id, code or "card_declined", attempt=key)
         except Exception as e:  # noqa: BLE001 — a Stripe outage must not surface as a 500 elsewhere
             if (isinstance(e, stripe_adapter.InvalidRequestError)
                     and e.param in ("payment_method", "default_payment_method")):
@@ -1487,7 +1488,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
                 return await _record_unconfirmed(
                     db, org_id, invoice_id, f"payment_{pi.get('status')}")
             await _stop_failed_invoice(invoice_id, key)
-            return await _record_failure(db, org_id, f"status_{pi.get('status')}")
+            return await _record_failure(db, org_id, f"status_{pi.get('status')}", attempt=key)
 
         # Credit here rather than waiting for the webhook: unlike a browser redirect, this succeeded
         # status came back on OUR request to Stripe, so it is server-authoritative. The webhook's
@@ -1558,15 +1559,28 @@ async def _card_gone(db: AsyncSession, org_id: int, payment_method: str) -> dict
     return {"ok": False, "reason": "no_card"}
 
 
-async def _record_failure(db: AsyncSession, org_id: int, reason: str) -> dict:
+_DECLINE_NS = "autotopup_decline"
+# Stripe redelivers an undelivered event for up to three days.
+_DECLINE_KEEP_S = 7 * 86400
+
+
+async def _record_failure(db: AsyncSession, org_id: int, reason: str, *, attempt: str = "") -> dict:
     """Count a failed or unconfirmed attempt and disable auto-top-up at the limit.
 
     Consecutive, not cumulative: one confirmed success clears the count. An uncertain result keeps
     its invoice key even while this counter rises, so the next lookup cannot start a fresh charge.
+
+    `attempt` names one declined payment (the invoice's attempt key, or its PaymentIntent). The
+    charge path and Stripe's `payment_intent.payment_failed` event both report the same decline,
+    and Stripe delivers an event at least once: the first report counts, committed with its claim.
     """
     org = await db.get(Org, org_id)
     if org is None:
         return {"ok": False, "reason": reason}
+    if attempt and not await ratestore.kv_claim(db, _DECLINE_NS, f"{org_id}:{attempt}", _DECLINE_KEEP_S):
+        failures = int(org.autotopup_failures or 0)
+        await db.rollback()
+        return {"ok": False, "reason": reason, "failures": failures, "counted": False}
     org.autotopup_failures = int(org.autotopup_failures or 0) + 1
     db.add(org)
     await db.commit()
@@ -2148,7 +2162,8 @@ async def _on_payment_failed(db: AsyncSession, pi: dict) -> dict:
             return {"handled": True, "disabled": result["reason"]}
         await _disable_autotopup(db, org, "authentication_required", recovery_pi=pi.get("id") or "")
         return {"handled": True, "disabled": "authentication_required"}
-    return {"handled": True, **await _record_failure(db, org_id, code)}
+    attempt = meta.get("treg_attempt") or (f"pi:{pi['id']}" if pi.get("id") else "")
+    return {"handled": True, **await _record_failure(db, org_id, code, attempt=attempt)}
 
 
 async def _on_setup_succeeded(db: AsyncSession, si: dict, created: int | None = None) -> dict:

@@ -1938,6 +1938,41 @@ async def test_repeated_declines_disable_autotopup_after_max_attempts(c: AsyncCl
     assert sdk.state["status"] == "void"
 
 
+async def test_one_decline_reported_twice_counts_once(c: AsyncClient, monkeypatch):
+    """The charge path sees the decline as Stripe's answer, and Stripe then sends the same decline
+    as `payment_intent.payment_failed`, at least once."""
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    err = stripe.CardError("card declined", param=None, code="card_declined")
+    err.error = stripe.ErrorObject.construct_from({"code": "card_declined"}, "sk_test")
+    sdk = _invoice_sdk("pi_declined", pay_error=err)
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    assert (await _attempt(org_id))["failures"] == 1
+    event = _pi_event(org_id, pi="pi_declined", kind="payment_intent.payment_failed",
+                      metadata={}, customer="cus_armed",
+                      last_payment_error={"code": "card_declined"})
+    for _ in range(2):
+        answer = (await _deliver(c, event)).json()
+        assert answer["handled"] is True and answer.get("counted") is False, answer
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["failures"] == 1 and state["enabled"] is True
+
+    # The next decline is another payment, on another invoice: it counts.
+    await _set_org(org_id, autotopup_last_attempt_at=None)
+    assert (await _attempt(org_id))["failures"] == 2
+
+
+async def test_a_redelivered_failure_event_counts_once(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    event = _pi_event(org_id, pi="pi_auto_fail", kind="payment_intent.payment_failed", auto="1")
+    event["data"]["object"]["last_payment_error"] = {"code": "card_declined"}
+    for _ in range(3):
+        await _deliver(c, event)
+    assert (await c.get("/billing", headers=_h(owner))).json()["autotopup"]["failures"] == 1
+
+
 async def test_a_failed_payment_webhook_counts_only_against_automatic_charges(c: AsyncClient, monkeypatch):
     """A human who saw a decline on the hosted page can just try again; an unattended charge that
     keeps failing has to stop by itself."""

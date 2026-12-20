@@ -1692,6 +1692,12 @@ with auto top-up on, the committed path reloads the Org on its own session once 
 released and hands it to `maybe_schedule_autotopup`; a team without it pays no read, and a failed
 read is logged without failing the call.
 
+- One declined payment counts once toward the failure limit. The charge path and Stripe's
+  `payment_intent.payment_failed` event both report it, and Stripe delivers an event at least
+  once; `_record_failure` claims the invoice's attempt key (or the PaymentIntent id, for a payment
+  with no invoice) in `ratestore` (`autotopup_decline`), in the transaction that adds to the
+  count, and a second report of the same payment adds nothing. An unconfirmed result carries no
+  claim: each lookup that stays incomplete counts.
 - The stamp is a compare-and-set on `autotopup_last_attempt_at`: `_lock` is per process, so only the
   first process to match the value it read proceeds and the rest return `cooldown` before any Stripe
   call. Without it, losers got 409s that counted as failures and switched auto top-up off while the
