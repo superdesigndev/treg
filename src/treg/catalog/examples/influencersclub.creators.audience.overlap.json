@@ -1,6 +1,5 @@
 {
   "credits_cost": 1.0,
-  "credits_left": 4.21,
   "status": true,
   "success": true,
   "basics": {
@@ -60,6 +59,5 @@
       "unique_percentage": 0.537298,
       "overlapping_percentage": 0.462702
     }
-  ],
-  "trial_searches_left": 12
+  ]
 }

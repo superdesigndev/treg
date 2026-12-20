@@ -38,11 +38,6 @@
           "url": "https://www.g2.com/…"
         }
       ],
-      "remaining_before": {
-        "concurrent": 1499,
-        "requests": 1998,
-        "search": 0
-      },
       "units": 3
     },
     "version": 4

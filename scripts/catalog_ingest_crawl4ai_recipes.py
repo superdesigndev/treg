@@ -34,6 +34,11 @@ from pathlib import Path
 import httpx
 import yaml
 
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
+
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "src" / "treg" / "catalog"
 OUT = CATALOG / "crawl4ai.yaml"
@@ -1026,7 +1031,7 @@ def main(argv: list[str]) -> int:
             captured = capture(r, draft.get("test_request"), os.environ["TREG_CATALOG_CRED"],
                                people=cap.rsplit(".", 1)[-1] in _PEOPLE_JOBS)
             if captured.get("ok"):
-                (EXAMPLES / f"{draft['id']}.json").write_text(json.dumps(captured["doc"], indent=2, ensure_ascii=False) + "\n")
+                (EXAMPLES / f"{draft['id']}.json").write_text(json.dumps(scrub(draft["id"], captured["doc"]), indent=2, ensure_ascii=False) + "\n")
             print(f"{r['name']:28} {'ok ' + str(captured.get('cost')) if captured.get('ok') else captured.get('why')}")
         endpoints.append(endpoint(r, prose, cap, today, captured))
     text = OUT.read_text()

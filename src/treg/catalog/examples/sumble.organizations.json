@@ -1,7 +1,6 @@
 {
   "id": "example-request-id",
   "credits_used": 3,
-  "credits_remaining": 9000,
   "organizations": [
     {
       "input": {
