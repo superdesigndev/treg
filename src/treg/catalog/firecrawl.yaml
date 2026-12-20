@@ -16,7 +16,6 @@ endpoints:
   - id: firecrawl.web.scrape
     async: false
     capability: web.extract
-    not_found: {status: 200, when: "choose(data.metadata.statusCode == 404, true, data.metadata.statusCode == 410)", means: "the site itself answered 404 or 410: the page does not exist"}
     platform: web
     domain: extract
     scope: any_account
@@ -33,7 +32,7 @@ endpoints:
         onlyMainContent: {type: boolean, required: false, default: true}
         maxAge: {type: integer, required: false, min: 0, max: 172800000, example: 0}
         parsers: {type: array, items: {type: string}, required: true, minItems: 0, maxItems: 0, example: []}
-      note: "Pass parsers: [] to keep PDF URLs at the flat one-credit rate; PDF content is then returned as base64. JSON, question, highlights, threat scans and other charged options are excluded. A page whose site answered an HTTP error (data.metadata.statusCode 400 or above) is a miss."
+      note: "Pass parsers: [] to keep PDF URLs at the flat one-credit rate; PDF content is then returned as base64. JSON, question, highlights, threat scans and other charged options are excluded. A target 403/404 document is billable; an upstream request with no document is free."
     test_request: {body: {url: "https://example.com", formats: [markdown], maxAge: 0, parsers: []}}
     cost: &one_page
       type: per_success
@@ -45,7 +44,7 @@ endpoints:
       source_url: https://docs.firecrawl.dev/billing
       checked: '2026-09-28'
       confidence: verified
-      note: "One basic page costs one credit with parsers: []; a PDF is returned as base64. Firecrawl bills a returned target 403/404 document; treg charges nothing for that miss. No-document failures are free."
+      note: "One basic page costs one credit with parsers: []; a PDF is returned as base64. Firecrawl bills a returned target 403/404 document, but no-document failures are free."
     verified: '2026-09-28'
     added: '2026-09-28'
     docs_url: https://docs.firecrawl.dev/api-reference/endpoint/scrape
