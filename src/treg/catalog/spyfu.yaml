@@ -62,10 +62,11 @@ endpoints:
         treg's registry probes; prefer this endpoint with an explicit `pastNMonths` for real work.
     cost:
       type: per_result
-      value: 1.0
+      value: 0.001
       currency: USD
-      per: 1000
+      per: 1
       unit: row
+      reserve: {rows: {param: queryParams.pastNMonths, default: {value: 1, source: observed}, max: 1000}}
       source: docs
       source_url: https://www.spyfu.com/api
       checked: '2026-08-13'
@@ -100,10 +101,11 @@ endpoints:
       note: "rows carry keyword, searchVolume, liveSearchVolume, rankingDifficulty, totalMonthlyClicks, broad/phrase/exactCostPerClick, broad/phrase/exactMonthlyCost, paidCompetitors, distinctCompetitors and serpFeaturesCsv. Note the path segment is `keyword_api`, unlike the other PPC endpoints which live under `serp_api`."
     cost:
       type: per_result
-      value: 2.0
+      value: 0.002
       currency: USD
-      per: 1000
+      per: 1
       unit: row
+      reserve: {rows: {param: queryParams.pageSize, default: {value: 5, source: docs}, max: 10000}}
       source: docs
       source_url: https://www.spyfu.com/api
       checked: '2026-07-28'
@@ -136,10 +138,11 @@ endpoints:
         `/apis/serp_api/v2/ppc/getPaidSerps` (`query` required), which is on the $2.00 PPC CPM.
     cost:
       type: per_result
-      value: 3.0
+      value: 0.003
       currency: USD
-      per: 1000
+      per: 1
       unit: row
+      reserve: {rows: {param: queryParams.pageSize, default: {value: 5, source: docs}, max: 10000}}
       source: docs
       source_url: https://www.spyfu.com/api
       checked: '2026-07-28'
@@ -181,10 +184,11 @@ endpoints:
         REQUIRED `searchType` (MostValuable, GainedClicks, LostRanks, NewlyRanked …).
     cost:
       type: per_result
-      value: 5.0
+      value: 0.005
       currency: USD
-      per: 1000
+      per: 1
       unit: row
+      reserve: {rows: {param: queryParams.pageSize, default: {value: 5, source: docs}, max: 10000}}
       source: docs
       source_url: https://www.spyfu.com/api
       checked: '2026-08-13'
@@ -213,10 +217,11 @@ endpoints:
       note: "note the tighter pageSize ceiling of 550 on the competitors family. `CommonTerms` is the keyword-overlap count that makes the ranking meaningful."
     cost:
       type: per_result
-      value: 0.2
+      value: 0.0002
       currency: USD
-      per: 1000
+      per: 1
       unit: row
+      reserve: {rows: {param: queryParams.pageSize, default: {value: 5, source: docs}, max: 550}}
       source: docs
       source_url: https://www.spyfu.com/api
       checked: '2026-07-28'
@@ -244,10 +249,11 @@ endpoints:
       note: "identical parameter shape to spyfu.google.domain.competitors — the only difference is `/ppc/` instead of `/seo/` in the path, which switches the overlap from organic keywords to paid ones. SpyFu's core competence is the paid side, so this is usually the more interesting of the two."
     cost:
       type: per_result
-      value: 0.2
+      value: 0.0002
       currency: USD
-      per: 1000
+      per: 1
       unit: row
+      reserve: {rows: {param: queryParams.pageSize, default: {value: 5, source: docs}, max: 550}}
       source: docs
       source_url: https://www.spyfu.com/api
       checked: '2026-07-28'

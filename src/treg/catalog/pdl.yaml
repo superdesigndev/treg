@@ -111,6 +111,8 @@ endpoints:
       currency: USD
       per: 1
       unit: record
+      reserve: {rows: {param: queryParams.size, default: {value: 1, source: docs}, max: 100}}
+      settle: {count: {path: data}}
       source: docs
       source_url: https://support.peopledatalabs.com/hc/en-us/articles/25794271805211-Pricing-credits
       checked: '2026-10-21'
@@ -190,7 +192,8 @@ endpoints:
       currency: USD
       per: 1
       unit: record
-      bills_miss: true
+      reserve: {rows: {param: queryParams.size, default: {value: 1, source: docs}, max: 100}}
+      settle: {count: {path: data}}
       source: docs
       source_url: https://support.peopledatalabs.com/hc/en-us/articles/25794271805211-Pricing-credits
       checked: '2026-10-21'
