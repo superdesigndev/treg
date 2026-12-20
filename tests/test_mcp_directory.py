@@ -803,6 +803,17 @@ async def test_alias_write_call_and_insufficient_balance_errors_use_shared_behav
         assert team["hint"].startswith("Do not retry paid catalog calls")
         assert "another paid catalog provider will also fail" in team["hint"]
         assert "Team → Billing" in team["hint"]
+        assert '"action": "topup"' in json.dumps(team)
+        async with session_maker() as db:
+            org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+            org.stripe_customer_id, org.stripe_default_pm = "cus_1", "pm_1"
+            db.add(org)
+            await db.commit()
+        async with paired_mcp_session() as client:
+            team = await _call_tool(client, "call", args, token, path="/mcp/")
+        said = json.dumps(team)
+        assert '"action": "enable_autotopup"' in said and "this team has a saved card" in said
+        assert "topup_url" not in said and "https://" not in said
     finally:
         get_settings.cache_clear()
 

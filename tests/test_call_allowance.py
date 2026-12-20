@@ -26,7 +26,7 @@ from treg.application.call import reserve as call_reserve
 from treg.application.call import settle as call_settle
 from treg.application.call.intake import CallMeta, prepare_call_intake
 from treg.application.call.resolve import MarketplaceCall
-from treg.application.call.types import ReservationFailed
+from treg.application.call.types import ReservationFailed, ResolutionFailed
 from treg.config import get_settings
 from treg.timeutil import utcnow_naive
 from treg.domain import money as ledger
@@ -1816,6 +1816,30 @@ async def test_a_skipped_call_the_balance_refuses_counts_as_a_call_that_held_not
     assert refused.value.status_code == 402 and await _per_call_holds(org_id) == []
     total = call_reserve._skip_totals["not_allowed"]
     assert (total["calls"], total["held_micro"], total["orgs"]) == (1, 0, {org_id: [1, 0]})
+
+
+async def test_a_refusal_reports_the_balance_the_team_is_shown_when_its_money_is_in_the_allowance(
+        org_id, store, monkeypatch):
+    """All of the team's credit sits in its allowance hold. A call that keeps its own hold and
+    costs more than that is refused, with the balance the dashboard shows, and the mark keeps
+    that figure for the refusals it answers."""
+    monkeypatch.setattr(get_settings(), "money_empty_mark_ttl_s", 5)
+    monkeypatch.setattr(empty_balance, "_suspects", {})
+    caller = await _caller(org_id)
+    assert await runtime.take(org_id, 600)
+    await _occupy_the_rest_of_the_balance(org_id)
+    async with session_maker() as db:
+        shown = await runtime.spendable(db, org_id)
+    assert await _state(org_id) == (0, CHUNK) and shown == CHUNK - 600
+    for ref in ("c-1", "c-2"):
+        empty_balance.suspect(org_id)
+        with pytest.raises(ReservationFailed) as refused:
+            await call_reserve._platform_reserve(_call(org_id, estimate=CHUNK + 1), caller,
+                                                 call_ref=ref, allow_allowance=False)
+        assert refused.value.kind == "insufficient_balance"
+        assert refused.value.detail["balance_micro"] == shown
+        assert f"balance is ${shown / 1_000_000:g}." in refused.value.detail["message"]
+    assert await _state(org_id) == (0, CHUNK), "nothing was given back for a call it cannot pay"
 
 
 @pytest.mark.parametrize(("call_ref", "reason"), [
@@ -4361,9 +4385,11 @@ async def test_a_refusal_is_a_confirmed_shortfall_only_when_the_money_is_nowhere
     monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 0.01)
     assert await runtime.onto_balance_or_short(org_id, GRANT + 1) == runtime.Onto(False, short=True)
     assert await runtime.take(org_id, 1_000)
-    assert await runtime.onto_balance_or_short(org_id, GRANT + 1) == runtime.Onto(False, short=True)
+    assert await runtime.onto_balance_or_short(org_id, GRANT + 1) == runtime.Onto(
+        False, short=True, shown_micro=GRANT - 1_000)
     store.leases[runtime.fold_claim_key(org_id)] = "the fold"
-    assert await runtime.onto_balance_or_short(org_id, 50_000) == runtime.Onto(False)
+    assert await runtime.onto_balance_or_short(org_id, 50_000) == runtime.Onto(
+        False, shown_micro=GRANT - 1_000)
 
 
 @pytest.fixture
@@ -5791,6 +5817,48 @@ async def test_a_hub_price_hold_takes_the_counter_back_when_the_balance_is_short
     assert await hub_runner._reserve_price(parent, tool, "run-1", 80_000) == 80_000
     assert await _per_call_holds(org_id) == ["run-1:price"]
     assert await _given_back(org_id) == [GRANT - 4_000]
+
+
+async def test_a_refusal_behind_a_busy_lease_still_reports_the_shown_balance(
+        org_id, store, monkeypatch):
+    """The team has the money in its counter, but another request keeps its money lease: the
+    call is refused, with the balance the team is shown and not the empty balance column."""
+    monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", GRANT)
+    monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 0.01)
+    caller = await _caller(org_id)
+    assert await runtime.take(org_id, 1_000)
+
+    async def held(*args, **kwargs):
+        return "held"
+
+    monkeypatch.setattr(store, "acquire_lease", held)
+    assert await runtime.onto_balance_or_short(org_id, 50_000) == runtime.Onto(
+        False, shown_micro=GRANT - 1_000)
+    with pytest.raises(ReservationFailed) as refused:
+        await call_reserve._platform_reserve(_call(org_id, estimate=50_000), caller,
+                                             call_ref="c-1", allow_allowance=False)
+    assert refused.value.detail["balance_micro"] == GRANT - 1_000
+    with pytest.raises(ReservationFailed) as again:
+        await call_reserve._platform_reserve(_call(org_id, estimate=50_000), caller,
+                                             call_ref="c-2", allow_allowance=False,
+                                             retry_short=False)
+    assert again.value.detail["balance_micro"] == GRANT - 1_000, "the second attempt too"
+    assert await _given_back(org_id) == []
+
+
+async def test_a_hub_price_refusal_reports_the_shown_balance_and_the_way_to_recover(
+        org_id, store, monkeypatch):
+    caller = await _caller(org_id)
+    assert await runtime.take(org_id, 600)
+    await _occupy_the_rest_of_the_balance(org_id)
+    parent = SimpleNamespace(input=SimpleNamespace(caller=caller), meta=None)
+    tool = SimpleNamespace(org_id=org_id + 1, tool_id="maker/tool", version=1)
+    with pytest.raises(ResolutionFailed) as refused:
+        await hub_runner._reserve_price(parent, tool, "run-1", CHUNK + 1)
+    detail = refused.value.detail
+    assert detail["error"] == "insufficient_balance" and detail["balance_micro"] == CHUNK - 600
+    assert detail["recovery"] == call_reserve.balance_recovery(caller.org)
+    assert f"{(CHUNK - 600) / 1e6:.4f}" in detail["message"]
 
 
 def _moved_by_another(store, org_id: int, move) -> asyncio.Task:

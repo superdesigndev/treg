@@ -1133,6 +1133,29 @@ is the mark's lifetime in seconds, 0 = off, 10 at most.
   The call record is written as before (`refused_by: balance`), so Activity and the refusal
   counts do not change; only the money work is skipped. A refusal from the mark does not ask
   for an auto top-up; the one refusal per lifetime that reaches the database does.
+- **The balance it reports.** `balance_micro` is the balance the team is shown everywhere else
+  (`allowance.spendable`). The reserve reads the balance column, which is that figure unless
+  part of the team's money is in its allowance hold: a call that keeps its own hold (a routed
+  child, an asynchronous or tagged call) leaves the hold where it is when the team cannot
+  pay, or when the money could not be moved (the team's lease is busy, the counter holds
+  less than the difference, the give-back failed). Every refusal of `onto_balance_or_short`
+  then carries the shown figure (`Onto.shown_micro`, from `shown_when_short`): one read of
+  the counter with no session held, then `spendable` on a session of its own only when the
+  counter offers something. On the confirmed-short road nothing is read unless `credit_bound`
+  is above the free balance, so a team with nothing in its hold costs no read more than
+  before. The second attempt (`retry_short` false) asks `shown_when_short` the same way. The
+  hub price refusal (`hub/runner.py` `_reserve_price`) reports the same figure.
+- **The way to recover.** `recovery` in the body (`balance_recovery`) names the next step. For
+  a team with a saved card whose auto top-up is off by its own choice (no
+  `autotopup_disabled_reason`): `action` `enable_autotopup`, `needs` `team_admin`,
+  `topup_url` and `how` (`AUTOTOPUP_HOW`), with no command. Turning it on takes an admin
+  (`POST /billing/autotopup`) and the cardholder's consent, which the CLI asks for at a
+  terminal only, so an agent cannot do it alone and is not handed a step that would fail.
+  Every other team: `action` `topup` with `treg topup`. The `auto top-up:` line of `message`
+  says the same and holds no link, so the MCP surface keeps it. Both are read from the
+  caller's snapshot (`OrgSnapshot.card_on_file`, `autotopup_disabled_reason`, copied from the
+  team row the request's sign-in already loaded), so a refusal, from the mark or the
+  database, reads nothing for it. The hub price refusal carries the same `recovery`.
 - **`Retry-After`.** The 402 `insufficient_balance` of a metered call (`_platform_reserve`:
   direct calls, routed children, overflow rungs, hub steps) carries `Retry-After` on both
   roads, mark on or off: the mark's lifetime, never less than
