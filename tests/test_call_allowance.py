@@ -1818,6 +1818,30 @@ async def test_a_skipped_call_the_balance_refuses_counts_as_a_call_that_held_not
     assert (total["calls"], total["held_micro"], total["orgs"]) == (1, 0, {org_id: [1, 0]})
 
 
+async def test_a_refusal_reports_the_balance_the_team_is_shown_when_its_money_is_in_the_allowance(
+        org_id, store, monkeypatch):
+    """All of the team's credit sits in its allowance hold. A call that keeps its own hold and
+    costs more than that is refused, with the balance the dashboard shows, and the mark keeps
+    that figure for the refusals it answers."""
+    monkeypatch.setattr(get_settings(), "money_empty_mark_ttl_s", 5)
+    monkeypatch.setattr(empty_balance, "_suspects", {})
+    caller = await _caller(org_id)
+    assert await runtime.take(org_id, 600)
+    await _occupy_the_rest_of_the_balance(org_id)
+    async with session_maker() as db:
+        shown = await runtime.spendable(db, org_id)
+    assert await _state(org_id) == (0, CHUNK) and shown == CHUNK - 600
+    for ref in ("c-1", "c-2"):
+        empty_balance.suspect(org_id)
+        with pytest.raises(ReservationFailed) as refused:
+            await call_reserve._platform_reserve(_call(org_id, estimate=CHUNK + 1), caller,
+                                                 call_ref=ref, allow_allowance=False)
+        assert refused.value.kind == "insufficient_balance"
+        assert refused.value.detail["balance_micro"] == shown
+        assert f"balance is ${shown / 1_000_000:g}." in refused.value.detail["message"]
+    assert await _state(org_id) == (0, CHUNK), "nothing was given back for a call it cannot pay"
+
+
 @pytest.mark.parametrize(("call_ref", "reason"), [
     (None, "no_call_ref"), ("c-1:r1", "child_call:routed"), ("c-1:overflow", "child_call:overflow"),
     ("run:s3", "child_call:hub_step"), ("c-1:r1:p2", "child_call:other"),
@@ -4361,7 +4385,8 @@ async def test_a_refusal_is_a_confirmed_shortfall_only_when_the_money_is_nowhere
     monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 0.01)
     assert await runtime.onto_balance_or_short(org_id, GRANT + 1) == runtime.Onto(False, short=True)
     assert await runtime.take(org_id, 1_000)
-    assert await runtime.onto_balance_or_short(org_id, GRANT + 1) == runtime.Onto(False, short=True)
+    assert await runtime.onto_balance_or_short(org_id, GRANT + 1) == runtime.Onto(
+        False, short=True, shown_micro=GRANT - 1_000)
     store.leases[runtime.fold_claim_key(org_id)] = "the fold"
     assert await runtime.onto_balance_or_short(org_id, 50_000) == runtime.Onto(False)
 

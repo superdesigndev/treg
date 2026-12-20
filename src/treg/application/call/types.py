@@ -296,6 +296,8 @@ class OrgSnapshot:
     end_user_daily_cap_micro: int | None = None
     end_user_calls_per_day: int | None = None
     stripe_customer_id: str | None = None
+    card_on_file: bool = False
+    autotopup_disabled_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -366,6 +368,8 @@ class CallerSnapshot:
                 end_user_daily_cap_micro=getattr(org, "end_user_daily_cap_micro", None),
                 end_user_calls_per_day=getattr(org, "end_user_calls_per_day", None),
                 stripe_customer_id=org.stripe_customer_id,
+                card_on_file=bool(getattr(org, "stripe_default_pm", None)),
+                autotopup_disabled_reason=getattr(org, "autotopup_disabled_reason", None),
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,

@@ -1132,6 +1132,21 @@ is the mark's lifetime in seconds, 0 = off, 10 at most.
   The call record is written as before (`refused_by: balance`), so Activity and the refusal
   counts do not change; only the money work is skipped. A refusal from the mark does not ask
   for an auto top-up; the one refusal per lifetime that reaches the database does.
+- **The balance it reports.** `balance_micro` is the balance the team is shown everywhere else
+  (`allowance.spendable`). The reserve reads the balance column, which is that figure unless
+  part of the team's money is in its allowance hold: a call that keeps its own hold (a routed
+  child, an asynchronous or tagged call) and costs more than the team has leaves the hold where
+  it is. `onto_balance_or_short` then returns the shown figure with `short`
+  (`Onto.shown_micro`, from `_shown_when_short`): one read of the counter with no session
+  held, then `spendable`, and only when `credit_bound` is above the free balance. A team with
+  nothing in its hold costs no read more than before.
+- **The way to recover.** `recovery` in the body names the next step: `action`
+  `enable_autotopup` with `command` (`AUTOTOPUP_ON_COMMAND`) for a team with a saved card whose
+  auto top-up is off by its own choice (no `autotopup_disabled_reason`), else `topup` with
+  `treg topup`; the `auto top-up:` line of `message` says the same and holds no link, so the
+  MCP surface keeps it. Both are read from the caller's snapshot (`OrgSnapshot.card_on_file`,
+  `autotopup_disabled_reason`, copied from the team row the request's sign-in already
+  loaded), so a refusal, from the mark or the database, reads nothing for it.
 - **`Retry-After`.** The 402 `insufficient_balance` of a metered call (`_platform_reserve`:
   direct calls, routed children, overflow rungs, hub steps) carries `Retry-After` on both
   roads, mark on or off: the mark's lifetime, never less than
