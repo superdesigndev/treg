@@ -329,11 +329,11 @@ def _over_ceiling(held: int | None, remaining: int) -> str:
 
 def _free_on_failure(cand: Candidate) -> bool:
     """A candidate worth asking after another provider's 4xx: it bills nothing for a rejected request
-    (per_success pricing, a free endpoint, the org's own key) or so little (≤ 1¢ per call) that a
+    (per_success or per_result pricing, a free endpoint, the org's own key) or so little (≤ 1¢ per call) that a
     repeated mistake costs less than failing the caller — scrapers answer 400 for their own outages."""
     if cand.tier == "credential" or not cand.price_micro:
         return True
-    if (cand.endpoint.get("cost") or {}).get("type") == "per_success":
+    if (cand.endpoint.get("cost") or {}).get("type") in ("per_success", "per_result"):
         return True
     return cand.price_micro <= CHEAP_RETRY_MICRO
 
@@ -2422,9 +2422,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "provider_response": raw[:600].decode("utf-8", "replace")})
         if outcome.kind == "rejected":
             # The vendor rejected the REQUEST. Usually the caller's mistake and the same answer
-            # everywhere - but a scraper's "Request failed. Please retry" is also a 400 (tikhub), so
-            # the waterfall goes on to providers that are FREE ON FAILURE (per_success / free / <= 1c
-            # per call, another provider, the usual error bound). A dearer paid-per-call provider is
+            # everywhere - but scrapers answer 400 for their own outages too, so the waterfall goes
+            # on to providers that are FREE ON FAILURE (per_success / per_result / free / <= 1c per
+            # call, another provider, the usual error bound). A dearer paid-per-call provider is
             # never asked to bill the same mistake twice.
             # Another provider already ANSWERED this same question (a hit, a weak hit or a miss), so
             # the question is valid and this rejection is this provider's own: note it and go on,

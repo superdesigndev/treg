@@ -1100,7 +1100,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   deferred hold exactly once at the end, settled when the routed call answers, released when it
   fails or is cancelled. A failed routed call charges nothing.
 - **Vendor 4xx** is usually the caller's fault, but scrapers answer 400 for their own outages, so
-  the walk continues only to candidates that bill nothing, or at most `CHEAP_RETRY_MICRO`, for a
+  the walk continues only to candidates that bill nothing (per-success or per-result pricing, a
+  free tool, the team's own key), or at most `CHEAP_RETRY_MICRO`, for a
   rejection, never the same provider. Once another provider has answered the question, a 4xx is that
   provider's own and the walk goes on.
   405, 410 and 424 are the provider's own and fall over like a 5xx. treg's own transient team-level
