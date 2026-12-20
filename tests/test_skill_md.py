@@ -20,6 +20,19 @@ async def test_skill_md_served_and_templated(clients):
     # A marketplace build swaps the parts marked `<!--store:NAME-->`; the served page keeps them.
     assert "<!--store:" not in body and "<!--/store:" not in body
     assert "Call at the listed price without asking" in body
+    assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in body
+
+
+async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
+    result = await clients.get("/skill.md")
+    body = " ".join(result.text.split())
+    for phrase in ("`call_template` directly with `call`", "`usd_per_call` is fixed",
+                   "cap spend with `max_cost_usd`", "`catalog_get` when the row has no template",
+                   "`price_varies` is true", "optional parameters or the full provider ranking",
+                   "`usd_range` shows a price span", "before any call over $0.01 or a batch loop",
+                   "Choose tools independently of `daily_free`"):
+        assert phrase.lower() in body.lower()
+    assert "agree on the expected total" in body
 
 
 async def test_well_known_skills_index_advertises_the_skill(clients):
@@ -99,7 +112,7 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
     """Served by URL with their placeholders filled (a page's prompt points agents at them), but kept
     out of the index so install.sh never installs them unasked: several spend real money per run."""
     indexed = [s["name"] for s in (await clients.get("/.well-known/skills/index.json")).json()["skills"]]
-    for name in ("rea-growth", "rea-marketing", "ai-ugc-video", "jev-memory"):
+    for name in ("rea-growth", "rea-marketing", "rea-seo", "ai-ugc-video", "jev-memory"):
         r = await clients.get(f"/skills/{name}/SKILL.md")
         assert r.status_code == 200, name
         assert yaml.safe_load(r.text.split("---\n", 2)[1])["name"] == name
@@ -125,11 +138,13 @@ def test_served_skills_name_only_endpoints_that_exist():
     retired row would send it to a 404 mid-run, after money is spent on earlier steps; this fails first."""
     from treg.domain.catalog import store as catalog_store
 
-    ids = {e["id"] for e in catalog_store.load().endpoints}
+    endpoints = catalog_store.load().endpoints
+    ids, providers = {e["id"] for e in endpoints}, {e["provider"] for e in endpoints}
     skills = sorted((Path(__file__).resolve().parent.parent / "src/treg/web/skills").glob("*/SKILL.md"))
-    named = {p.parent.name: set(re.findall(r"`([a-z0-9]+(?:\.[a-z0-9_-]+){2,})`", p.read_text(encoding="utf-8")))
+    named = {p.parent.name: {token for token in re.findall(r"`([a-z0-9-]+(?:\.[a-z0-9_-]+)+)`", p.read_text(encoding="utf-8"))
+                             if token.split(".")[0] in providers}
              for p in skills}
-    assert len(named["rea-growth"]) > 20 and len(named["rea-marketing"]) > 20 and len(named["ai-ugc-video"]) >= 8
+    assert len(named["rea-growth"]) > 20 and len(named["rea-marketing"]) > 20 and len(named["rea-seo"]) > 20 and len(named["ai-ugc-video"]) >= 8
     assert {name: sorted(n - ids) for name, n in named.items() if n - ids} == {}
 
 
@@ -139,6 +154,27 @@ async def test_recruit_landing_page_installs_the_skill(clients):
     assert r.status_code == 200 and "{BASE}" not in r.text
     assert "npx skills add superdesigndev/treg --skill recruit" in r.text
     assert "/skills/recruit/SKILL.md" in r.text
+
+
+async def test_review_analysis_skill_carries_a_working_helper_script(clients, tmp_path):
+    """Every install channel ships SKILL.md alone, so review_analysis.py travels inside it and runs."""
+    import subprocess
+    import sys
+    r = await clients.get("/skills/review-analysis/SKILL.md")
+    assert r.status_code == 200
+    script = tmp_path / "review_analysis.py"
+    script.write_text(r.text.split("```python\n", 1)[1].split("\n```", 1)[0])
+    run = subprocess.run([sys.executable, "-I", str(script), "--selftest"], capture_output=True, text=True)
+    assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr
+
+
+async def test_reviews_landing_page_installs_the_skill(clients):
+    """The /reviews launch page is served with its placeholders filled and points at review-analysis."""
+    r = await clients.get("/reviews")
+    assert r.status_code == 200 and "{BASE}" not in r.text
+    assert "npx skills add superdesigndev/treg --skill review-analysis" in r.text
+    assert "/app?ref=reviews" in r.text
+    assert 'rel="canonical" href="https://treg.to/reviews"' in r.text
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -155,3 +191,12 @@ def test_published_skill_frontmatter_is_valid_yaml(path):
     """skills.sh and Claude Code parse the frontmatter as YAML and silently skip a skill that fails."""
     fm = yaml.safe_load(path.read_text().split("---\n", 2)[1])
     assert isinstance(fm, dict) and isinstance(fm.get("name"), str) and isinstance(fm.get("description"), str)
+
+
+def test_skill_md_carries_every_branch_and_points_to_the_rest():
+    size = len((Path(__file__).resolve().parent.parent / "src/treg/web/skill.md").read_text(encoding="utf-8"))
+    assert size <= 25_000, (
+        f"skill.md is {size} chars, over its 25,000 budget; every agent reads it whole on each use. "
+        "Move what only some readers need (one feature's options, a builder's setup) into a served "
+        "document and leave a pointer that says when to read it."
+    )

@@ -159,6 +159,19 @@ async def test_a_refused_team_is_refused_again_with_no_lease_and_no_session(mone
     assert fast.retry_after_s == slow.retry_after_s == TTL_S
 
 
+async def test_the_way_to_recover_is_read_from_the_caller_with_no_session(money_db, store):
+    """The offer to turn auto top-up on reads only the team row the caller already holds: a
+    refusal from the mark still opens no session and asks for no lease, and says the same."""
+    org_id, caller = await _payer("mark-card")
+    caller.org.stripe_customer_id, caller.org.stripe_default_pm = "cus_1", "pm_1"
+    slow = await _refused(org_id, caller, ref="slow")
+    with Work(store) as work:
+        fast = await _refused(org_id, caller, ref="fast")
+    assert (work.checkouts, work.leases) == (0, 0)
+    assert fast.detail == slow.detail
+    assert fast.detail["recovery"]["action"] == "enable_autotopup"
+
+
 async def test_the_refusals_it_answers_never_renew_the_mark(money_db, store):
     """Steady traffic: the mark is written once, by the refusal the database decided, so it ends
     at its own lifetime however many calls it answers, and the next call asks the database."""

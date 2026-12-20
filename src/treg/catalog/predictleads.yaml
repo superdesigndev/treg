@@ -46,6 +46,8 @@ proposed_capabilities:
   companies.products.detail: "Get one company product by ID"
   companies.products.feed: "Browse the latest products across all companies"
   companies.launch_posts: "Latest startup-platform launch and hiring posts"
+proposed_people_data:
+  companies.funding: false
 
 endpoints:
   - id: predictleads.companies.enrich
@@ -187,6 +189,7 @@ endpoints:
     docs_url: https://docs.predictleads.com/v3/api_endpoints/job_openings_dataset/retrieve_a_single_job_opening_by_id
 
   - id: predictleads.jobs.discover
+    people_data: true
     domain: companies
     capability: companies.jobs.search
     platform: companies

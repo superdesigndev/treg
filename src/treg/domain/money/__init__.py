@@ -43,9 +43,10 @@ to strand in the first place.
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
+from fractions import Fraction
+from functools import lru_cache
 from typing import NamedTuple
 
 from sqlalchemy import case, delete, func, literal_column, or_, update
@@ -54,6 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
+from ...ids import new_id
 from ...infra import empty_balance
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
@@ -64,6 +66,7 @@ from ...models import (
     LedgerEntry,
     MemberSpend,
     Org,
+    PromoCampaign,
     TagSpend,
     TagSpendDay,
 )
@@ -82,7 +85,7 @@ from . import tag_rollup
 # marketing spend keyed to a payment, never refundable, so it burns first too.
 # `earned`: a hub seller's credit - spent after the free kinds and
 # before purchased money, so a maker's own dollars are used last.
-_KIND_ORDER = {"promotional": 0, "referral": 0, "bonus": 0, "earned": 1, "purchased": 2}
+_KIND_ORDER = {"promotional": 0, "referral": 0, "bonus": 0, "campaign": 1, "earned": 2, "purchased": 3}
 
 
 class InsufficientBalance(Exception):
@@ -116,18 +119,27 @@ def _now() -> datetime:
 
 
 def _id() -> str:
-    return uuid.uuid4().hex
+    return new_id()
+
+
+@lru_cache(maxsize=16)
+def margin_ratio(margin: float) -> tuple[int, int]:
+    """The multiplier `1 + margin` as an exact integer fraction `(numerator, denominator)`.
+
+    The rate is read as the decimal it is configured as (0.1 is one tenth), not as the binary
+    float nearest to it, so every amount is computed in integers."""
+    rate = Fraction(str(margin))
+    return rate.numerator + rate.denominator, rate.denominator
 
 
 def with_margin(cost_micro: int) -> int:
-    """Provider cost → what the org is charged, in micro-USD. Rounds UP (int + 1 on any remainder):
+    """Provider cost → what the org is charged, in micro-USD. Rounds UP on any remainder:
     never charge less than the call cost us, and a sub-micro remainder is not representable."""
     margin = get_settings().platform_margin
     if margin <= 0:
         return int(cost_micro)
-    scaled = int(cost_micro) * (1.0 + margin)
-    whole = int(scaled)
-    return whole + 1 if scaled > whole else whole
+    numerator, denominator = margin_ratio(margin)
+    return -(-int(cost_micro) * numerator // denominator)
 
 
 def usd(amount_micro: int) -> float:
@@ -194,6 +206,7 @@ async def _add_balance(db: AsyncSession, org_id: int, delta_micro: int, *,
 async def grant(
     db: AsyncSession, org_id: int, *, amount_micro: int | None = None,
     kind: str = "promotional", meta: dict | None = None, once: bool = True,
+    campaign_id: int | None = None,
 ) -> CreditBlock | None:
     """Credit an org with a non-purchased block (the signup promo). Stages in the caller-owned
     transaction - the caller commits.
@@ -216,7 +229,8 @@ async def grant(
             )).first()
         if existing is not None:
             return None
-    block = CreditBlock(id=_id(), org_id=org_id, kind=kind, amount_micro=amount, remaining_micro=amount)
+    block = CreditBlock(id=_id(), org_id=org_id, kind=kind, amount_micro=amount, remaining_micro=amount,
+                        campaign_id=campaign_id)
     db.add(block)
     await _add_balance(db, org_id, amount)
     await _entry(db, org_id=org_id, kind="grant", amount_micro=amount, block_id=block.id,
@@ -508,13 +522,21 @@ def _queued_unbacked(org_id: int):
     return select(queued.c.outright + beyond_hold).scalar_subquery()
 
 
+def _pays_purchased_only():
+    """The blocks a purchased-only charge may draw: purchased credit, and campaign credit whose
+    campaign allows it right now (`PromoCampaign.video_allowed`, read live so switching it off also
+    stops credit already granted)."""
+    return or_(CreditBlock.kind == "purchased", (CreditBlock.kind == "campaign") & CreditBlock.campaign_id.in_(
+        select(PromoCampaign.id).where(PromoCampaign.video_allowed.is_(True))))
+
+
 async def _purchased_gate(db: AsyncSession, org_id: int, charged: int) -> None:
     # Locking the purchased blocks serializes purchased-only reserves of one org, in the same
     # primary-key order `_lock_blocks` uses, before the Org row (settle's order too).
     with money_stage(db, "purchased_gate"):
         purchased = sum((await db.execute(
             select(CreditBlock.remaining_micro).where(
-                CreditBlock.org_id == org_id, CreditBlock.kind == "purchased",
+                CreditBlock.org_id == org_id, _pays_purchased_only(),
                 CreditBlock.remaining_micro > 0)
             .order_by(CreditBlock.id).with_for_update())).scalars().all())
         held = (await db.execute(select(func.coalesce(func.sum(Hold.amount_micro), 0)).where(
@@ -849,9 +871,15 @@ async def _consume_blocks(
     if blocks is None:
         blocks = await _lock_blocks(db, {org_id})
     blocks.sort(key=lambda b: (_KIND_ORDER.get(b.kind, 99), b.created_at or _now(), b.id))
+    allowed: set[int] = set()
+    if purchased_only and any(b.kind == "campaign" for b in blocks):
+        allowed = set((await db.execute(select(PromoCampaign.id).where(
+            PromoCampaign.video_allowed.is_(True),
+            PromoCampaign.id.in_({b.campaign_id for b in blocks if b.campaign_id is not None})))).scalars())
     left, consumed = amount_micro, 0
     for block in blocks:
-        if purchased_only and block.kind != "purchased":
+        if purchased_only and not (block.kind == "purchased"
+                                   or (block.kind == "campaign" and block.campaign_id in allowed)):
             continue
         if left <= 0:
             break
@@ -949,6 +977,16 @@ async def members_spent_since(db: AsyncSession, org_id: int, since: datetime) ->
     return {int(member): int(total) for member, total in rows}
 
 
+def record_free_tag_calls_in_transaction(db: AsyncSession, org_id: int, call_id: str,
+                                         tags: dict[str, str]) -> None:
+    """A free call served without a hold: its tag rows, $0 and settled, so the per-tag call
+    counts still see it. No balance moves and no row is locked; the caller commits."""
+    now = _now()
+    for dim, val in tags.items():
+        db.add(TagSpend(org_id=org_id, dim=dim, val=val, hold_id=call_id, amount_micro=0,
+                        settled=True, created_at=now))
+
+
 async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:
     """How many billable calls one tag has made since `since`.
 
@@ -1034,11 +1072,16 @@ async def tag_spent_since(db: AsyncSession, org_id: int, dim: str, val: str, sin
         parts = [select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
             *key, TagSpend.created_at >= since).scalar_subquery()]
     else:
-        # Per open hold, correlated on `hold_id`: as a join or `IN`, a generic plan (bound
-        # parameters) scans the rolled days' range of the tag's index instead.
-        held = select(func.sum(TagSpend.amount_micro)).where(
-            TagSpend.hold_id == Hold.id, *key, TagSpend.settled.is_(False),
-            TagSpend.created_at >= lo, TagSpend.created_at < hi).correlate(Hold).scalar_subquery()
+        # Per open hold, correlated on `hold_id`, with every other condition in the FILTER rather
+        # than the WHERE: PostgreSQL then has no index to combine with `ix_tagspend_hold_id`, so
+        # each hold is one lookup of its own few rows. With `org_id` in the WHERE, or as a join or
+        # `IN`, the planner can scan the rolled days' range of the tag's index once per hold; with
+        # the date range, it can AND the hold's bitmap with every team's rows of those days. A
+        # hold's id is its call's, unique, and the hold is the team's, so its tag rows are too.
+        held = select(func.sum(TagSpend.amount_micro).filter(
+            TagSpend.dim == dim, TagSpend.val == val, TagSpend.settled.is_(False),
+            TagSpend.created_at >= lo, TagSpend.created_at < hi,
+        )).where(TagSpend.hold_id == Hold.id).correlate(Hold).scalar_subquery()
         parts = [
             select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
                 *key, TagSpend.created_at >= since, TagSpend.created_at < lo).scalar_subquery(),

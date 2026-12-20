@@ -119,6 +119,16 @@ async def test_a_provider_with_no_dollar_rate_is_not_labelled_free(clients: Asyn
         assert "own account, free" not in text
 
 
+async def test_a_row_priced_in_bigger_units_shows_its_price_per_result(clients: AsyncClient):
+    """Openmart bills whole credits for 0.3 credit a record, so its rows price one credit and name
+    the record price in `display`; the comparison shows and ranks that record price."""
+    cat = catalog_store.load()
+    view = cat.cost_view(cat.by_id["openmart.companies.enrich"]["cost"], "openmart")
+    assert view["usd"] > view["display_usd"]
+    text = (await clients.get("/use-cases/enrich-a-company.md")).text
+    assert f"| Openmart | ${view['display_usd']:g} per result |" in text
+
+
 # ------------------------------------------------------------------ workflow pages (/workflows)
 
 WORKFLOW = "/workflows/find-and-verify-a-lead-list"
@@ -441,16 +451,26 @@ async def test_jev_page_embeds_the_walkthrough_and_links_the_lead_list(clients: 
     assert visible and [q["name"] for q in faq["mainEntity"]] == visible  # same questions, same order
 
 
-async def test_no_served_page_mentions_monid(clients: AsyncClient):
-    """Monid is named on its own comparison page (`/compare/treg-vs-monid`) and the comparison hub,
-    and nowhere else: not in a bench table or copy. The overflow code that routes through it is
-    backend and never rendered."""
+async def test_monid_only_appears_in_public_comparisons(clients: AsyncClient):
+    """Only the comparison pages and Smart Router's offline chart name Monid.
+    It is a comparison point, never a selectable provider or an exposed overflow route.
+    """
+    import json
     import re
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
     for f in web.rglob("*"):
         if f.suffix in {".html", ".md", ".txt", ".js", ".css", ".json"}:
-            assert "monid" not in f.read_text(encoding="utf-8", errors="ignore").lower(), str(f)
+            text = f.read_text(encoding="utf-8", errors="ignore")
+            if f == web / "media/treg-router/benchmarks.json":
+                snapshot = json.loads(text)
+                for case in snapshot["comparison"]:
+                    case["competitors"].pop("Monid", None)
+                text = json.dumps(snapshot)
+            elif f == web / "media/treg-router/price-quality.js":
+                # Only the vendor list in priceQualityPoints may name this competitor.
+                text = re.sub(r'(for \(const name of \[[^\]]*)"Monid"', r'\1', text, count=1)
+            assert "monid" not in text.lower(), str(f)
     # Every page the sitemap lists, plus the .md twins of the pages that have one. Catalog and
     # provider pages are generated from the catalog, which has no such provider.
     sitemap = (await clients.get("/sitemap.xml")).text

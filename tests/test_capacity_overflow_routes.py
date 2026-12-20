@@ -176,11 +176,30 @@ async def test_sync_reproduces_the_verified_set_and_never_enables_a_bad_ratio(mo
         assert r3.enabled == 0
 
 
+async def test_a_sync_after_a_rename_keeps_the_route_and_its_verification(monkeypatch):
+    await reset_db()
+    seed = next(x for x in R.load_seed()
+                if (x["endpoint_id"], x["aggregator"]) == ("findymail.search.business-profile", "orthogonal"))
+    now = R._dt("2026-08-27T00:00:00")
+    cat = catalog_store.load()
+    monkeypatch.setitem(cat.id_aliases, "findymail.former", seed["endpoint_id"])
+    async with session_maker() as db:
+        await ensure_policies(db, has_key=lambda p: True)
+        await R.apply_sync(db, [{**seed, "endpoint_id": "findymail.former"}], catalog=cat, now=now)
+        await db.commit()
+    async with session_maker() as db:
+        await R.apply_sync(db, [{**seed, "verified_at": None}], catalog=cat, now=now)
+        await db.commit()
+        rows = (await db.execute(select(OverflowRoute))).scalars().all()
+    assert [(r.endpoint_id, r.enabled) for r in rows] == [("findymail.former", True)], rows
+
+
 def test_route_for_orders_orthogonal_first():
     rs = [_route(aggregator="monid", enabled=True), _route(aggregator="orthogonal", enabled=True),
           _route(aggregator="orthogonal", endpoint_id="x", enabled=True), _route(aggregator="monid", enabled=False, endpoint_id="y")]
-    assert [r.aggregator for r in R.route_for(rs, "findymail.search.business-profile")] == ["orthogonal", "monid"]
-    assert R.route_for(rs, "y") == []
+    assert [r.aggregator for r in R.route_for(rs, "findymail.search.business-profile", id_of=str)] == [
+        "orthogonal", "monid"]
+    assert R.route_for(rs, "y", id_of=str) == []
 
 
 # ---- signatures / 429 classifier --------------------------------------------------------------
@@ -462,14 +481,16 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # Platform providers whose out-of-credit answer nobody has recorded in `_TABLE` yet. An acknowledged
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
+    "typesafe",  # prepaid USD remains; its out-of-funds answer is undocumented and unobserved
+    "getxapi",  # plan credits remain; its out-of-credit answer is undocumented and unobserved
     "descovo",  # funded plan credits remain; its 402 error code is undocumented and unobserved
-    "upcell",  # what it answers with no credits left is undocumented and unobserved
     "surfe",  # mobile credits not emptied; its documented 402 was not forced (the bare 402 rule covers it)
     "adyntel",  # no balance endpoint; documented 402 does not uniquely prove wallet exhaustion
     "branddev", "brightdata", "coresignal", "crustdata",
     "diffbot", "exa", "fiber-ai", "finnhub", "justoneapi",
     "sumble",  # exhaustion not forced; no overflow route claimed
     "harvestapi",  # wallet exhaustion unobserved; no overflow route
+    "upspring",  # overage billed at month end; no out-of-credit answer documented or observed
     "quickenrich",  # subscription exhaustion not observed; do not spend the trial to force it
     "dropleads",  # free trial was not exhausted; no provider-specific 402 body recorded
     "limadata",  # Starter credits remain; no provider-specific empty-balance body was forced
@@ -480,6 +501,7 @@ _UNRECORDED_SIGNATURE = {
     "search1api",  # funded credits remain; documented generic 402 was not deliberately forced
     "bravesearch",  # prepaid credits remain; no empty-credit response was deliberately forced
     "localfalcon",  # invoiced per request, no prepaid balance to exhaust; no empty-credit response exists to record
+    "firmable",  # partner account invoiced monthly, calls never refused for credit; no empty-credit response exists
     "linkup",  # 429 means either exhausted credit or excess concurrency; balance was not exhausted
     "scrapegraphai",  # trial credits remain; no provider-specific empty-balance body was forced
     "millionverifier",  # funded-account exhaustion not observed; trial still has credits
@@ -833,7 +855,7 @@ def test_pdl_operation_allowance_does_not_lock_other_pdl_products():
     body = b'{"status":402,"error":{"message":"You have hit your account maximum for person_identify (all matches used)"}}'
     signal = S.classify('pdl', 402, None, body)
     assert signal.kind == 'quota'
-    assert lock_key('pdl', 'pdl.x.person-identify', signal.kind) == 'pdl.x.person-identify'
+    assert lock_key('pdl', 'pdl.person-identify', signal.kind) == 'pdl.person-identify'
     assert S.classify('pdl', 402, None, b'{"error":"Insufficient credits"}').kind == 'balance'
     assert S.classify('pdl', 400, None, b'{"error":"email is required"}') is None
 

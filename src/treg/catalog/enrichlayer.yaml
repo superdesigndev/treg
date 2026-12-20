@@ -97,6 +97,7 @@ endpoints:
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  miss: {status: 404, means: 'No company page at that URL, or it is deleted or private.'}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.profile.json
@@ -634,6 +635,7 @@ endpoints:
     queryParams:
       profile_url:
         type: string
+        linkedin: true
         required: true
       callback_url:
         type: string
@@ -1121,6 +1123,7 @@ endpoints:
     queryParams:
       profile_url:
         type: string
+        linkedin: true
         required: false
       twitter_profile_url:
         type: string
@@ -1167,6 +1170,7 @@ endpoints:
     queryParams:
       profile_url:
         type: string
+        linkedin: true
         required: false
       twitter_profile_url:
         type: string
@@ -1224,3 +1228,15 @@ proposed_capabilities:
   linkedin.jobs.search: Search job postings using company and role filters.
   people.email.disposable: Check whether an email domain is disposable.
   people.phone.find.personal: Find personal phone numbers for a social profile.
+proposed_people_data:
+  companies.employees.list: true
+  linkedin.profile.picture: true
+  linkedin.company.picture: false
+  people.profile.lookup: true
+  people.role.lookup: true
+  companies.employees.search: true
+  people.email.disposable: true
+  people.phone.find.personal: true
+  linkedin.school.profile: false
+  linkedin.job.profile: false
+  linkedin.jobs.search: false

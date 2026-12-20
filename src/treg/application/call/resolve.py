@@ -9,22 +9,27 @@ import math
 import re
 from email import policy
 from email.parser import BytesParser
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
+from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
 
-from sqlalchemy import or_
+from sqlalchemy import and_, case, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import oauth, oauth_providers
+from ... import policy as extension_policy
 from ...config import get_settings
 from ...domain.capacity import marks as capacity_marks
+from ...domain.catalog import params as catalog_params
 from ...domain.capacity.routes_view import view as overflow_routes_view
 from ...domain.capacity.view import view as capacity_view
 from ...domain.catalog import params, schema, store as catalog_store
 from ...domain.connections import authorization as connection_authorization
+from ...domain.connections import end_users as end_user_rules
 from ...domain.connections.refresh import expiry_state
+from ...domain.connections.team_secrets import get_team_secret, select_team_secrets
 from ...domain.governance import access as access_policy
 from ...domain.identity.access import Caller
 from ...domain.money import settlement as settlement_basis
@@ -33,16 +38,19 @@ from ...infra.db import session_maker
 from ...infra.upstream import pathsegment
 from ...domain.governance.access import pinned_tag_predicates
 from ...timeutil import utcnow_naive
-from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, Org, Secret, Tool
+from ...models import AsyncResourceRecord, AsyncTaskRecord, CallTask, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
-from .types import ResolutionFailed, ResolvedTarget, TrialPlace
+from .types import AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
 
 
 AUTHORIZATION_METHOD_HEADER = "X-Treg-Authorization-Method"
+# Public contract: the team's own id for one of its end users. A call naming one uses only that end
+# user's connection for an account provider, never the team's own.
+END_USER_HEADER = "X-Treg-End-User"
 
 
 @dataclass(frozen=True)
@@ -64,7 +72,30 @@ def _normalize_scheme(rest: str) -> str:
     return rest
 
 
-async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> ResolvedTarget:
+@dataclass
+class CatalogCredentials:
+    """A team's tool, secret, and capability pin rows, read once for a batch access preview."""
+
+    tools: list[Tool]
+    secrets: dict[int, Secret]
+    pins: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    async def load(cls, db: AsyncSession, org_id: int) -> CatalogCredentials:
+        tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
+        secrets = (await db.execute(select_team_secrets().where(Secret.org_id == org_id)
+                                    .order_by(Secret.id.desc()))).scalars().all()
+        pin_rows = (await db.execute(select(CapabilityPin).where(CapabilityPin.org_id == org_id)
+                                     .order_by(CapabilityPin.id))).scalars().all()
+        pins: dict[str, str] = {}
+        for pin in pin_rows:
+            pins.setdefault(pin.capability, pin.provider)
+        return cls(list(tools), {secret.id: secret for secret in secrets}, pins)
+
+
+async def _resolve_call(
+    rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
+) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
 
     - URL-passthrough (agent-facing): rest is the real upstream URL. Resolve the tool by host
@@ -88,10 +119,13 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
         except ValueError as exc:  # malformed passthrough URL (e.g. unbalanced IPv6 brackets) → 400, not 500
             raise ResolutionFailed(
                 "invalid_target", status_code=400, detail="malformed upstream URL") from exc
-        on_host = (await db.execute(
-            select(Tool).where(Tool.host == host, Tool.org_id == org_id)
-        )).scalars().all()
-        candidates = [t for t in on_host if access_policy._tool_usable(caller, t)]  # can't use it → can't 409 on it
+        if credentials is not None:
+            on_host = [t for t in credentials.tools if t.host == host]
+        else:
+            on_host = (await db.execute(
+                select(Tool).where(Tool.host == host, Tool.org_id == org_id)
+            )).scalars().all()
+        candidates = [t for t in on_host if access_policy.tool_usable(caller, t)]  # can't use it → can't 409 on it
         # Match on a path-segment boundary, not a raw string prefix: base `.../v2` must NOT match
         # request `.../v20/...` (that would inject v2's credential onto an unregistered sibling path).
         def _prefix_match(base: str) -> bool:
@@ -127,7 +161,7 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
             for t in top:
                 sids = {b.get("secret_id") for b in (t.bindings or []) if b.get("secret_id") is not None}
                 for sid in sids:
-                    s = await db.get(Secret, sid)
+                    s = credentials.secrets.get(sid) if credentials is not None else await get_team_secret(db, sid)
                     if s is not None and s.org_id == org_id and s.provider:
                         provider_owned.append(t)
                         break
@@ -162,7 +196,7 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
                              + (f"; parameters: {', '.join(slots)}" if slots else "")),
                     "parameters": slots})
         # A DOTTED name that reached here was meant to be a catalog endpoint id and missed — a
-        # near-miss id, most often one segment off. Answering "no tool 'lusha.companies-signals' in
+        # near-miss id, most often one segment off. Answering "no tool 'lusha.company-signals' in
         # this org" describes the wrong half of treg and leaves the caller nothing to try; naming
         # the real id turns the dead end back into the next call.
         if (name not in cat.by_id and "." in name and not path
@@ -185,7 +219,7 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
-            if access_policy._tool_usable(caller, t) and (
+            if access_policy.tool_usable(caller, t) and (
                 name.startswith(t.name + ".")
                 or t.name == first_segment
                 or t.name.startswith(first_segment + "-")
@@ -199,13 +233,14 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
                     "hint": (f"your org has tool {suggested!r} — call "
                              f"/call/{suggested}/<path>"),
                     "did_you_mean": own_near,
-                })
+                }, own_tool_names=frozenset(t.name for t in own_tools))
         # A bare provider name (`treg call tikhub /path`) stays a miss, but points at the
         # marketplace form instead of dead-ending — its endpoints are callable without a tool.
         if oauth_providers.get(name) is not None or name in cat.provider_meta:
             detail += (f" — but {name!r} is a marketplace provider; call its endpoints directly: "
                        f"treg catalog search <what you need> → treg call <endpoint-id>")
-        raise ResolutionFailed("target_not_found", status_code=404, detail=detail)
+        raise ResolutionFailed("target_not_found", status_code=404, detail=detail,
+                               own_tool_names=frozenset(t.name for t in own_tools))
     base = tool.base_url.rstrip("/")
     # No path → the base URL itself, WITHOUT a trailing slash: a base pinned to a full resource
     # (e.g. .../v1/charges) must relay as-is — Stripe 404s `/v1/charges/`.
@@ -296,7 +331,7 @@ def vendor_path_endpoint(
     if clash := [name for name, _ in params if query.get(name) is not None]:
         raise ResolutionFailed(
             "catalog_parameter_invalid", status_code=400, parameter=f"pathParams.{clash[0]}",
-            rule="repeat", detail=f"{clash[0]} is already given by the path {target}")
+            rule="repeat", detail=f"{clash[0]} is already given by the path")
     return ep, params
 
 
@@ -315,12 +350,15 @@ def _enforce_catalog_status(ep: dict) -> None:
         detail += f": {note}"
     if successor := str(ep.get("superseded_by") or "").strip():
         detail += f" Use {successor} instead."
-    elif alternatives := _capability_alternatives(ep):
+    else:
+        if routed := routed_replacement(ep):
+            detail += f" Use {routed} instead: it does the same job and picks the provider."
         # Most retirements have no same-provider successor, so `superseded_by` has nothing to say
         # for them. A cross-provider sibling is the only help left.
-        detail += " " + " ".join(alternatives)
-    else:
-        detail += " No replacement is currently catalogued."
+        if alternatives := _capability_alternatives(ep):
+            detail += " " + " ".join(alternatives)
+        elif not routed:
+            detail += " No replacement is currently catalogued."
     raise ResolutionFailed("catalog_retired", status_code=410, detail=detail)
 
 
@@ -334,15 +372,18 @@ def _authorization_method(secret: Secret) -> str:
 
 
 async def _marketplace_secret(
-    service: str, org_id: int, db: AsyncSession, methods: tuple[str, ...] = (),
+    service: str, org_id: int, db: AsyncSession | None, methods: tuple[str, ...] = (),
+    *, credentials: CatalogCredentials | None = None,
 ) -> Secret | None:
     """Tier 2's credential: an org secret tagged with this provider (registry connects), else one
     NAMED exactly for it (`treg secret add tikhub …`). Newest wins — a reconnect supersedes."""
     if methods:
-        tagged_rows = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
-            .order_by(Secret.id.desc())
-        )).scalars().all()
+        if credentials is not None:
+            tagged_rows = [s for s in credentials.secrets.values() if s.provider == service]
+        else:
+            tagged_rows = (await db.execute(
+                select_team_secrets().where(Secret.org_id == org_id, Secret.provider == service)
+                .order_by(Secret.id.desc()))).scalars().all()
         # Rows are newest first. Preserve the first row for each method; assigning every row into
         # a comprehension would let the oldest reconnect overwrite the newest one.
         by_method: dict[str, Secret] = {}
@@ -352,16 +393,95 @@ async def _marketplace_secret(
             if method in by_method:
                 return by_method[method]
         return None
-    tagged = (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
-        .order_by(Secret.id.desc())
-    )).scalars().first()
-    if tagged is not None:
-        return tagged
+    if credentials is not None:
+        rows = list(credentials.secrets.values())
+        return (next((s for s in rows if s.provider == service), None)
+                or next((s for s in rows if s.name == service), None))
     return (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.name == service)
-        .order_by(Secret.id.desc())
+        select_team_secrets()
+        .where(Secret.org_id == org_id, or_(Secret.provider == service, Secret.name == service))
+        .order_by(case((Secret.provider == service, 0), else_=1), Secret.id.desc()).limit(1)
     )).scalars().first()
+
+
+async def _own_key_providers(
+    services: set[str], org_id: int, db: AsyncSession | None,
+    *, credentials: CatalogCredentials | None = None,
+) -> set[str]:
+    """Which of `services` the team holds its own credential for: those `_marketplace_secret` would
+    find one for, read with one query."""
+    if not services:
+        return set()
+    if credentials is not None:
+        rows = [(s.provider, s.name) for s in credentials.secrets.values()]
+    else:
+        names = sorted(services)
+        rows = (await db.execute(select_team_secrets(Secret.provider, Secret.name).where(
+            Secret.org_id == org_id, or_(Secret.provider.in_(names), Secret.name.in_(names)),
+        ))).all()
+    return {value for row in rows for value in row} & services
+
+
+class EndUserRef(NamedTuple):
+    id: int
+    external_id: str
+    daily_cap_micro: int | None = None  # effective limits; None = no limit
+    calls_per_day: int | None = None
+
+
+async def resolve_end_user(external_id: str, caller: Caller) -> EndUserRef:
+    """The team's end user a call names. A blank id is refused: it must never run the call on the
+    team's own account."""
+    org_id = caller.org_id
+    if not caller.org.end_users_enabled:
+        raise AuthorizationFailed("end_users_disabled", status_code=403, detail={
+            "error": "end_users_disabled", "message": end_user_rules.DISABLED})
+    try:
+        access_policy.require_end_user(caller)
+    except access_policy.AccessPolicyError as exc:
+        raise AuthorizationFailed("tool_access_denied", status_code=403, detail=exc.detail) from None
+    try:
+        end_user_rules.valid_external_id(external_id)
+    except end_user_rules.EndUserRuleError as exc:
+        raise ResolutionFailed("end_user_invalid", status_code=422, detail=str(exc)) from None
+    async with session_maker() as db:
+        found = (await db.execute(select(EndUser.id, EndUser.daily_cap_micro, EndUser.calls_per_day).where(
+            EndUser.org_id == org_id, EndUser.external_id == external_id))).first()
+    if found is None:
+        raise ResolutionFailed("end_user_not_connected", status_code=404, detail={
+            "error": "end_user_not_connected", "end_user": external_id,
+            "message": (f"end user {external_id!r} has no connections in this team: send them a "
+                        "connect link (POST /end-users/{id}/connect)"),
+        })
+    return EndUserRef(
+        found.id, external_id,
+        end_user_rules.effective_limit(found.daily_cap_micro, caller.org.end_user_daily_cap_micro),
+        end_user_rules.effective_limit(found.calls_per_day, caller.org.end_user_calls_per_day))
+
+
+def end_user_not_connected(external_id: str, display_name: str) -> ResolutionFailed:
+    return ResolutionFailed("end_user_not_connected", status_code=404, detail={
+        "error": "end_user_not_connected", "end_user": external_id,
+        "message": (f"end user {external_id!r} has not connected {display_name}: send them a "
+                    "connect link (POST /end-users/{id}/connect)"),
+    })
+
+
+async def end_user_secret(
+    service: str, org_id: int, end_user_id: int, db: AsyncSession, methods: tuple[str, ...] = (),
+) -> Secret | None:
+    """The end user's connection for this provider: the newest, in the first grant method that has one."""
+    rows = (await db.execute(
+        select(Secret).where(Secret.org_id == org_id, Secret.end_user_id == end_user_id,
+                             Secret.provider == service)
+        .order_by(Secret.id.desc())
+    )).scalars().all()
+    if not methods:
+        return rows[0] if rows else None
+    by_method: dict[str, Secret] = {}
+    for row in rows:
+        by_method.setdefault(_authorization_method(row), row)
+    return next((by_method[m] for m in methods if m in by_method), None)
 
 
 @dataclass
@@ -410,8 +530,16 @@ class MarketplaceCall:
     # A platform-key utility poll was authorized against this org-owned submission. The buffered
     # response may teach the same row its provider result/file id before the background worker runs.
     async_owner_call_id: str | None = None
-    # Reserved with no hold (`holdless_eligible` and an untagged caller): settle has nothing to close.
+    # The call that started the job this call reads by id (a poll, a result read or download), when
+    # its ownership record names it: the people opt-out tells the caller what became of that job.
+    job_call_id: str | None = None
+    # The row that started that job, read only on a row declaring `result_links`: the people
+    # opt-out keeps a job's direct result links only when this is known and not a people row.
+    job_endpoint_id: str | None = None
+    # Reserved with no hold (`holdless_eligible`, no tag that needs one): settle has nothing to close.
     holdless: bool = False
+    # (call_ref, caller tags) of a tagged holdless call: a billable settle writes its $0 tag rows.
+    holdless_tags: tuple[str, dict[str, str]] | None = None
     # (org_id, provider, UTC day) of the trial place this call took (`trial.take_place`), until
     # `trial.finish_place` keeps or returns it.
     trial_place: TrialPlace | None = None
@@ -425,6 +553,9 @@ class MarketplaceCall:
     # Its allowance charge was handed to the charge writer, which writes it whatever then happens
     # to the request: a cancel from here on keeps the call's idempotency claim.
     allowance_charged: bool = False
+    # The settle decided the provider was paid nothing for this call: no reported cost and no
+    # billable amount, whatever the team's balance then covered.
+    settled_free: bool = False
     # An overflow child reserve started for this parent: its `{call_ref}:overflow` hold may exist.
     overflow_hold_possible: bool = False
     # Admitted through an active capacity lock as its probe (domain.capacity.marks): a 2xx clears
@@ -439,6 +570,19 @@ class MarketplaceCall:
     routed_allowance: bool = False
     # A v2 row's frozen cost terms (`call.cost`): the settle follows the v2 settlement order.
     cost_terms: dict | None = None
+    capability_pinned: bool = False
+    # A sponsored call (`CallInput.sponsored`): reserved with no hold whatever its price, and its
+    # settle keeps what the team would have been charged here (`sponsored_charge_micro`) plus the
+    # raw provider cost (`sponsored_cost_micro`, in `estimate_micro` units) instead of charging it.
+    sponsored: bool = False
+    sponsored_charge_micro: int | None = None
+    sponsored_cost_micro: int | None = None
+
+    @property
+    def held_micro(self) -> int:
+        """What a paid call of this request holds, RAW: its estimate, never below the row's
+        declared worst case."""
+        return max(self.estimate_micro, self.worst_case_micro)
 
     @property
     def free_owned_poll(self) -> bool:
@@ -697,17 +841,27 @@ def _enforce_request_quantity(ep: dict, cost: dict, body: bytes, query) -> None:
         )
 
 
+def _asked_rows(raw: str, top: int) -> int | None:
+    """The row count one request value asks for, from 1 to `top`. `100.0` and `1e2` count as the whole
+    number they equal, since a provider may read them so; None when it names no count."""
+    raw = raw.strip()
+    if raw.isdigit():
+        return top if len(raw) > len(str(top)) else max(1, min(int(raw), top))
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return math.ceil(min(value, top)) if value > 0 else None
+
+
 def _reserved_rows(cost: dict, body: bytes, query) -> int:
-    """Rows a `cost.reserve.rows` price holds: the caller's value, else the declared default, at
-    most the declared max, rounded up to whole `per` blocks."""
+    """Rows a `cost.reserve.rows` price holds: the caller's value (the largest of a repeated one),
+    else the declared default, at most the declared max, rounded up to whole `per` blocks."""
     rule = cost["reserve"]["rows"]
     top = int(rule["max"])
     values = _request_value(rule["param"], body, None, query if hasattr(query, "multi_items") else None)
-    raw = str(values[0]).strip() if len(values) == 1 else ""
-    if raw.isdigit():
-        n = top if len(raw) > len(str(top)) else max(1, min(int(raw), top))
-    else:
-        n = int(rule["default"]["value"])
+    asked = [n for value in values if (n := _asked_rows(value, top)) is not None]
+    n = max(asked, default=int(rule["default"]["value"]))
     per = int(cost.get("per") or 1)
     return -(-n // per) * per
 
@@ -781,47 +935,9 @@ def _truthy(value) -> bool:
     return value is True or (isinstance(value, str) and value.strip().lower() in ("1", "true", "yes"))
 
 
-_OPENMART_METERED_ENDPOINTS = frozenset({
-    "openmart.businesses.search",
-    "openmart.businesses.lookup.openmart",
-    "openmart.businesses.lookup.google-place",
-    "openmart.companies.enrich",
-    "openmart.companies.search",
-})
-_OPENMART_LOOKUP_ENDPOINTS = frozenset({
-    "openmart.businesses.lookup.openmart",
-    "openmart.businesses.lookup.google-place",
-})
-_OPENMART_PLATFORM_MAX_RECORDS = 25
-
 _OCTEN_ENDPOINTS = frozenset({
     "octen.web.search", "octen.web.search.broad", "octen.web.search.news", "octen.web.extract",
 })
-
-
-def _openmart_credits(records: int) -> int:
-    """Openmart bills 3 credits per 10 returned records, rounded up per operation."""
-    return 0 if records <= 0 else (3 * records + 9) // 10
-
-
-def _openmart_requested_records(endpoint_id: str, body: bytes) -> int | None:
-    """Read the requested Openmart result ceiling without changing a BYOK request."""
-    if not body:
-        return None
-    try:
-        document = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        return None
-    if endpoint_id in _OPENMART_LOOKUP_ENDPOINTS:
-        return len(document) if isinstance(document, list) else None
-    if not isinstance(document, dict):
-        return None
-    if endpoint_id == "openmart.companies.search":
-        pagination = document.get("pagination")
-        value = pagination.get("limit") if isinstance(pagination, dict) else None
-    else:
-        value = document.get("limit")
-    return value if type(value) is int else None
 
 
 def _json_object(body: bytes) -> dict:
@@ -919,14 +1035,6 @@ def _marketplace_pricing(
         return enrichlayer.estimate_micro(endpoint_id, cost, query_values, credit)
     if not cost:
         return 0, 0
-    if provider == "openmart" and endpoint_id in _OPENMART_METERED_ENDPOINTS:
-        rate = catalog_store.load().credit_rates.get("openmart")
-        if rate:
-            requested = _openmart_requested_records(endpoint_id, body)
-            bounded = max(1, min(requested or _OPENMART_PLATFORM_MAX_RECORDS,
-                                 _OPENMART_PLATFORM_MAX_RECORDS))
-            credit_micro = _usd_to_micro(rate)
-            return _openmart_credits(bounded) * credit_micro, credit_micro
     if provider == "contactout" and cost.get("contactout"):
         from . import contactout
         request = _json_object(body) if body else dict(query.multi_items())
@@ -1141,24 +1249,42 @@ def _params_hash(endpoint_id: str, query_items: list[tuple[str, str]], body: byt
     return h.hexdigest()
 
 
-def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
-    """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no.
+def platform_refusal(ep: dict, provider) -> str | None:
+    """Why the catalog keeps tier 4 from ever serving `ep`, or None when a platform key would.
 
-    Every clause is a refusal we WANT to be boring: an unpriced/unknown-confidence price
-    (`platform_eligible`), a provider nobody enabled (`platform_key_for` — key AND allow-list), an
-    OAuth provider (a platform key is meaningless for one: the credential is a user's own account),
-    or the public demo org (it must never be able to spend real money: anyone with the URL can
-    reach it)."""
-    if ep.get("platform_auth") == "anonymous" or not provider.uses_pasted_secret:
+    Every clause is a refusal we WANT to be boring: an OAuth provider (a platform key is
+    meaningless for one: the credential is a user's own account), or an unpriced/unknown-confidence
+    price or the team's own account (`platform_eligible`)."""
+    if ep.get("platform_auth") == "anonymous":
+        return "keyless"
+    if not provider.uses_pasted_secret:
+        return "served on the caller's own account"
+    if not catalog_store.load().platform_eligible(ep):
+        return "not served on treg's key"
+    return None
+
+
+def _platform_offer(ep: dict, provider, org: Org) -> dict | None:
+    """May tier 4 serve `ep` for this org, and at what price? The cost view when yes, None when no:
+    the catalog refuses it (`platform_refusal`), or nobody enabled the provider here
+    (`platform_key_for` - key AND allow-list)."""
+    if platform_refusal(ep, provider) is not None or not get_settings().platform_key_for(ep["provider"]):
         return None
-    cat = catalog_store.load()
-    if not cat.platform_eligible(ep):
-        return None
-    if not get_settings().platform_key_for(ep["provider"]):
-        return None
-    if org.public_demo:
-        return None
-    return cat.cost_view(ep.get("cost"), ep["provider"]) or None
+    return catalog_store.load().cost_view(ep.get("cost"), ep["provider"]) or None
+
+
+def sponsored_refusal(ep: dict) -> str | None:
+    """Why `resolve_marketplace` can never serve `ep` as a sponsored call on this deployment, or
+    None: a sponsored call runs on treg's key or not at all, so a row a team's own authorization
+    serves, or one the catalog keeps from tier 4 (`platform_refusal`), is refused. From the catalog
+    alone, so the startup check asks the same; a provider with no platform key here is closed at
+    startup instead (`bootstrap.check_sponsored_endpoints`)."""
+    provider = oauth_providers.get(ep["provider"])
+    if provider is None or not provider.base_url:
+        return "no provider"
+    if connection_authorization.endpoint_methods(ep):
+        return "served on the caller's own authorization"
+    return platform_refusal(ep, provider)
 
 
 def anonymous_served(ep: dict) -> dict | None:
@@ -1199,10 +1325,7 @@ def _anonymous_offer(ep: dict, org: Org) -> dict | None:
     own-key precedence remains intact. The deployment provider allow-list is still the kill switch.
     Catalog validation confines this mode to verified, free, read-only endpoints.
     """
-    cost = anonymous_served(ep)
-    if cost is None or org.public_demo:
-        return None
-    return cost
+    return anonymous_served(ep)
 
 
 def _anonymous_refusal(ep: dict | None, org: Org | None) -> str:
@@ -1210,8 +1333,6 @@ def _anonymous_refusal(ep: dict | None, org: Org | None) -> str:
     as `_anonymous_offer`: only an un-allow-listed provider is "not enabled"."""
     if ep is None or not get_settings().platform_provider_enabled(ep["provider"]):
         return "is a keyless public API that this server has not enabled"
-    if org is not None and org.public_demo:
-        return "is a keyless public API, but the public demo team does not call it: use a signed-up team"
     return ("is a keyless public API, but this tool is not served keyless here: only a verified, "
             "free, read-only catalog tool is")
 
@@ -1251,7 +1372,13 @@ def _capability_alternatives(ep: dict, *, limit: int = 3, org: Org | None = None
         alt_provider = oauth_providers.get(alt["provider"])
         if not keyless and getattr(alt_provider, "auth_kind", "") == "public":
             continue  # a public API this server does not serve: no key or connection would help
-        servable = keyless or bool(cat.platform_eligible(alt) and settings.platform_key_for(alt["provider"]))
+        # a routed row has no key of its own: it is callable when one of its providers is, and
+        # otherwise says nothing the providers' own lines do not
+        routed = bool(alt.get("routed_children"))
+        servable = keyless or (_routed_servable(alt, cat) if routed else bool(
+            cat.platform_eligible(alt) and settings.platform_key_for(alt["provider"])))
+        if routed and not servable:
+            continue
         ranked.append((not servable, usd if usd is not None else float("inf"), alt["id"], usd, servable, keyless))
     if not ranked:
         return []
@@ -1265,6 +1392,15 @@ def _capability_alternatives(ep: dict, *, limit: int = 3, org: Org | None = None
     return lines
 
 
+def _routed_servable(route: dict, cat) -> bool:
+    """Whether treg's own key can serve one child of a routed row that is not paused."""
+    settings = get_settings()
+    return any(
+        (child := cat.by_id.get(cid)) is not None and not catalog_store.paused(child)
+        and cat.platform_eligible(child) and settings.platform_key_for(child["provider"])
+        for cid in route.get("routed_children") or ())
+
+
 def _marketplace_no_credential(
     service: str, ep_id: str, provider, ep: dict | None = None, org: Org | None = None,
 ) -> ResolutionFailed:
@@ -1276,11 +1412,11 @@ def _marketplace_no_credential(
         lines.extend(_capability_alternatives(ep, org=org) if ep is not None else [])
         # attributed in `_anonymous_refusal`'s order, so the log names the reason the caller reads
         ours = ep is not None and _platform_key_missing(ep, provider)  # not allow-listed: treg's side
-        demo = not ours and org is not None and org.public_demo
         return ResolutionFailed("credential_missing", status_code=404, detail="\n".join(lines),
-                                log_kind="platform_key_missing" if ours
-                                else "admission_denied" if demo else None)  # treg's demo policy
+                                log_kind="platform_key_missing" if ours else None)
     lines = [f"no {service} credential in this org — {ep_id} is a marketplace endpoint"]
+    if ep is not None and ep.get("platform_blocked"):
+        lines.append(f"  treg's own key cannot serve it: {ep['platform_blocked']}")
     lines.append(f"  connect one:  treg connections connect --provider {service}")
     if provider.uses_pasted_secret:
         lines.append(f"  or add a key: treg secret add {service} --env-var {service.upper().replace('-', '_')}_API_KEY")
@@ -1341,7 +1477,7 @@ def _marketplace_upstream(
         if pathsegment.is_dot_segment(value):
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400, parameter=f"pathParams.{name}",
-                rule="type", detail=f"{ep['id']} does not accept {name}={value!r} (a path segment)")
+                rule="type", detail=f"{ep['id']} requires a non-dot path segment for {name}")
         rendered = pathsegment.encode(value)
         path = path.replace("{%s}" % name, rendered)
         consumed.add(name)
@@ -1357,6 +1493,11 @@ def _marketplace_upstream(
                 f"{ep['id']} requires --query "
                 + " --query ".join(f"{k}=<value>" for k in required)))
     return provider.base_url.rstrip("/") + "/" + path.lstrip("/"), consumed
+
+
+def _refused_key(name: str) -> str:
+    """An undeclared or repeated key may itself contain pasted data."""
+    return name if re.fullmatch(r"[\w][\w.\[\]-]{0,31}", name) else "<unknown>"
 
 
 class _DuplicateJsonKey(ValueError):
@@ -1391,7 +1532,7 @@ def _strict_json(body: bytes, ep_id: str) -> object:
         result = {}
         for name, value in pairs:
             if name in result:
-                raise _DuplicateJsonKey(str(name))
+                raise _DuplicateJsonKey(_refused_key(name))
             result[name] = value
         return result
 
@@ -1457,22 +1598,41 @@ def _enforce_catalog_query(ep: dict, query: QueryValues, has_body: bool) -> None
         spec = fields.get(name)
         where = "pathParams" if name in (inputs.get("pathParams") or {}) else "queryParams"
         if not isinstance(spec, dict):
-            invalid = invalid or (f"queryParams.{name}", "undeclared")
+            invalid = invalid or (f"queryParams.{_refused_key(name)}", "undeclared")
         elif name in values:
             invalid = invalid or (f"{where}.{name}", "repeat")
         elif spec.get("enum") is not None and value not in [params.wire(e) for e in spec["enum"]]:
             invalid = invalid or (f"{where}.{name}", "enum")
         values[name] = value
-    for name, spec in fields.items():
-        if spec.get("required") and not values.get(name):
-            where = "pathParams" if name in (inputs.get("pathParams") or {}) else "queryParams"
-            invalid = invalid or (f"{where}.{name}", "required")
+    missing = [name for name, spec in fields.items() if spec.get("required") and not values.get(name)]
+    if missing and not invalid:
+        where = "pathParams" if missing[0] in (inputs.get("pathParams") or {}) else "queryParams"
+        invalid = (f"{where}.{missing[0]}", "required")
     if invalid:
+        parameter, rule = invalid
+        constraint: dict = {"parameter": parameter, "rule": rule}
+        if parameter == "body":
+            message = "This endpoint takes only URL parameters. Omit the request body."
+        elif rule == "undeclared":
+            unknown = sorted({_refused_key(key) for key in values.keys() - fields.keys()})
+            accepted = sorted(fields)
+            constraint.update(undeclared=unknown, accepted=accepted)
+            if missing:
+                constraint["missing"] = missing
+            message = f"Undeclared query parameters: {', '.join(unknown)}. Accepted: {', '.join(accepted)}."
+        elif rule == "required":
+            constraint["missing"] = missing
+            message = f"Missing required URL parameters: {', '.join(missing)}."
+        elif rule == "enum":
+            allowed = fields[parameter.partition(".")[2]]["enum"]
+            constraint["allowed"] = allowed
+            message = f"{parameter} {params.enum_reason(allowed)}."
+        else:
+            message = f"{parameter} must be sent once."
         raise ResolutionFailed(
-            "catalog_parameter_invalid", status_code=400, parameter=invalid[0], rule=invalid[1],
+            "catalog_parameter_invalid", status_code=400, parameter=parameter, rule=rule,
             detail={"error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "message": "Use only the declared query parameters and allowed values, once each; "
-                               "include required parameters and omit the request body."},
+                    "message": message, "constraint": constraint},
         )
 
 
@@ -1481,7 +1641,7 @@ def _parameter_refused(ep: dict, parameter: str, rule: str, reason: str) -> Reso
     return ResolutionFailed(
         "catalog_parameter_invalid", status_code=400, rule=rule, detail={
             "error": "catalog_parameter_invalid", "endpoint_id": ep["id"], "parameter": parameter,
-            "message": f"{ep['id']}: {parameter} {reason}. Nothing was charged.",
+            "rule": rule, "message": f"{ep['id']}: {parameter} {reason}. Nothing was charged.",
         },
     )
 
@@ -1499,7 +1659,7 @@ def _query_refusal(ep: dict, query: QueryValues) -> tuple[str, str, str] | None:
     for name, values in sent.items():
         location, spec = declared.get(name, (None, None))
         if isinstance(spec, dict) and (
-                found := params.check(spec, values[0] if len(values) == 1 else values, text=True)):
+                found := params.check(spec, values[0] if len(values) == 1 else values, text=True, enum_examples=True)):
             return f"{location}.{name}", *found
     return None
 
@@ -1525,18 +1685,6 @@ def _enforce_declared_query(ep: dict, query: QueryValues) -> tuple[str, str] | N
             raise _parameter_refused(ep, *refused)
         return refused[0], refused[1]
     return None
-
-
-def _body_fields(declared: object) -> tuple[dict, dict | None]:
-    """(field specs, the whole-body spec): a body declared field by field, as an object with
-    `properties`, or as one spec for the whole document."""
-    if not isinstance(declared, dict) or not declared:
-        return {}, None
-    if isinstance(declared.get("properties"), dict):
-        return declared["properties"], None
-    if all(isinstance(spec, dict) for spec in declared.values()):
-        return declared, None
-    return {}, declared
 
 
 class _Repeated(list):
@@ -1577,7 +1725,7 @@ def _body_refusal(ep: dict, body: bytes) -> tuple[str, str, str] | None:
     field is checked; a body that does not parse is relayed for the provider to judge. A multipart
     body is not read."""
     inputs = ep.get("input") or {}
-    fields, whole = _body_fields(inputs.get("body"))
+    fields, whole = catalog_params.body_fields(inputs.get("body"))
     text = inputs.get("bodyType") == "form"
     if not body or (not fields and whole is None) or inputs.get("bodyType") == "multipart":
         return None
@@ -1596,7 +1744,7 @@ def _body_refusal(ep: dict, body: bytes) -> tuple[str, str, str] | None:
         except (ValueError, UnicodeDecodeError, RecursionError):
             return None
         if whole is not None:
-            found = params.check(whole, parsed)
+            found = params.check(whole, parsed, enum_examples=True)
             return ("body", *found) if found else None
     tasks = isinstance(parsed, list)
     for index, document in enumerate(parsed if tasks else [parsed]):
@@ -1608,7 +1756,7 @@ def _body_refusal(ep: dict, body: bytes) -> tuple[str, str, str] | None:
             if not isinstance(spec, dict) or not values:
                 continue
             for value in values:
-                if found := params.check(spec, value, text=text):
+                if found := params.check(spec, value, text=text, enum_examples=True):
                     return prefix + name, *found
     return None
 
@@ -1634,6 +1782,70 @@ def _enforce_catalog_body(ep: dict, body: bytes) -> tuple[str, str] | None:
     return None
 
 
+def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: list[str],
+                           missing: list[str]) -> dict:
+    """The refusal names each refused key, the body fields the row takes (with their notes), and,
+    for a refused key a declared property lists in its `formerly` (the same meaning under an
+    earlier body), where it goes. A property of the same name is not enough: an upstream may
+    keep a name and change what it matches."""
+    declared = sorted(fields.items())
+    accepted = {name: (spec.get("note") or "") if isinstance(spec, dict) else "" for name, spec in declared}
+    nested: dict[str, list[str]] = {}
+    paths: dict[str, str] = {}
+    for name, spec in declared:
+        properties = spec.get("properties") if isinstance(spec, dict) else None
+        if isinstance(properties, dict):
+            nested[name] = sorted(properties)
+            for prop in nested[name]:
+                prop_spec = properties[prop]
+                for key in (prop_spec.get("formerly") or []) if isinstance(prop_spec, dict) else []:
+                    paths.setdefault(key, f"{name}.{prop}")
+    # an empty value is not moved: the new field may need at least one, and it filtered nothing
+    moves = {key: paths[key] for key in unknown
+             if key in paths and document.get(key) not in (None, "", [], {})}
+    children = {
+        name: [prop for prop, prop_spec in sorted(fields[name]["properties"].items())
+               if isinstance(prop_spec, dict) and prop_spec.get("required") is True]
+        for name in missing
+        if isinstance(fields.get(name), dict) and isinstance(fields[name].get("properties"), dict)
+    }
+    children = {name: props for name, props in children.items() if props}
+    unknown = [_refused_key(key) for key in unknown]
+    parts = []
+    if unknown:
+        parts.append(f"{ep_id} does not take body field{'s' if len(unknown) > 1 else ''} "
+                     f"{', '.join(unknown)}.")
+    if missing:
+        parts.append(f"It requires body field{'s' if len(missing) > 1 else ''} {', '.join(missing)}.")
+    parts.extend(f"body.{name} requires: {', '.join(props)}." for name, props in children.items())
+    parts.append(f"Its body takes only: {', '.join(accepted)}.")
+    parts.extend(f"Send {key} as body.{path}." for key, path in moves.items())
+    if unknown:
+        parts.extend(f"body.{name} takes: {', '.join(props)}." for name, props in nested.items())
+        parts.extend(
+            f"body.{name}: {spec['note']}." for name, spec in declared
+            if isinstance(spec, dict) and "object" in params.types_of(spec) and spec.get("note")
+            and name not in nested
+        )
+    return {
+        "error": "catalog_parameter_invalid",
+        "endpoint_id": ep_id,
+        "message": " ".join(parts),
+        **({"undeclared": unknown} if unknown else {}),
+        **({"missing": missing} if missing else {}),
+        "accepted": accepted,
+        **({"move": moves} if moves else {}),
+        **({"requires": {name: [f"{name}.{prop}" for prop in props] for name, props in children.items()}}
+           if children else {}),
+    }
+
+
+def _next_page_only(ep: dict, document: dict) -> bool:
+    """Whether the request is a Sixtyfour next page. Sixtyfour refuses a cursor sent with any other
+    field and carries the first page's bounds over, so those fields bind the first page only."""
+    return ep["id"] == "sixtyfour.people.search" and set(document) == {"cursor"} and bool(document["cursor"])
+
+
 def _enforce_strict_body(ep: dict, body: bytes) -> None:
     document = _strict_json_object(body, ep["id"])
     fields = (ep.get("input") or {}).get("body") or {}
@@ -1641,20 +1853,15 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
         unknown = sorted(set(document) - set(fields))
         missing = sorted(
             name for name, spec in fields.items()
-            if isinstance(spec, dict) and spec.get("required")
+            if isinstance(spec, dict) and spec.get("required") and not _next_page_only(ep, document)
             and (name not in document or document.get(name) in (None, ""))
         )
         if unknown or missing:
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400,
                 parameter=f"body.{(unknown or missing)[0]}",
-                rule="undeclared" if unknown else "required", detail={
-                    "error": "catalog_parameter_invalid",
-                    "endpoint_id": ep["id"],
-                    "message": "Use only the declared body fields and include every required field.",
-                    **({"undeclared": unknown} if unknown else {}),
-                    **({"missing": missing} if missing else {}),
-                },
+                rule="undeclared" if unknown else "required",
+                detail=_body_allowlist_detail(ep["id"], fields, document, unknown, missing),
             )
         scalar_types = {
             "string": lambda value: isinstance(value, str),
@@ -1679,14 +1886,11 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                         or (isinstance(maximum, (int, float)) and value > maximum)):
                     invalid = "range"
             if invalid:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule=invalid, detail={
-                        "error": "catalog_parameter_invalid",
-                        "endpoint_id": ep["id"],
-                        "parameter": f"body.{name}",
-                        "message": f"{ep['id']} received an invalid value for body.{name}",
-                    },
-                )
+                # Strict JSON types also reject numeric strings and explicit nulls.
+                violation = params.check({**spec, "required": True}, None if invalid == "type" else value,
+                                         enum_examples=True)
+                reason = violation[1] if violation else f"must meet the declared {invalid} constraint"
+                raise _parameter_refused(ep, f"body.{name}", invalid, reason)
     for name, spec in fields.items():
         if not isinstance(spec, dict) or spec.get("type") != "array":
             continue
@@ -1702,21 +1906,24 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                            or (isinstance(maximum, int) and len(value) > maximum)):
             broken = "range"
         if broken:
-            bounded = isinstance(minimum, int), isinstance(maximum, int)
-            expected = (
-                (f"between {minimum} and {maximum}" if minimum != maximum else f"exactly {minimum}")
-                if bounded == (True, True)
-                else f"at least {minimum}" if bounded[0]
-                else f"at most {maximum}" if bounded[1]
-                else None
-            )
+            if broken == "enum":
+                message = f"Each item in body.{name} {params.enum_reason(allowed)}"
+            elif broken == "range":
+                if isinstance(minimum, int) and isinstance(maximum, int):
+                    expected = f"between {minimum} and {maximum}" if minimum != maximum else f"exactly {minimum}"
+                else:
+                    expected = f"at least {minimum}" if isinstance(minimum, int) else f"at most {maximum}"
+                message = f"{ep['id']} requires {expected} item in body.{name}"
+            else:
+                message = f"{ep['id']} requires an array in body.{name}"
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400, rule=broken, detail={
                     "error": "catalog_parameter_invalid",
                     "endpoint_id": ep["id"],
                     "parameter": f"body.{name}",
-                    "message": (f"{ep['id']} requires {expected} item in body.{name}" if expected
-                                else f"{ep['id']} requires an array in body.{name}"),
+                    "rule": broken,
+                    "message": message,
+                    **({"allowed": allowed} if broken == "enum" else {}),
                 },
             )
         if ep.get("body_allowlist") and isinstance(value, list):
@@ -1727,12 +1934,19 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                     break
                 present = ({field for field, field_value in item.items()
                             if field_value not in (None, "", [])} if isinstance(item, dict) else set())
-                if not set(required_all) <= present or (required_any and not set(required_any) & present):
+                missing = [field for field in required_all if field not in present]
+                needs_any = required_any and not set(required_any) & present
+                if missing or needs_any:
+                    needs = []
+                    if missing:
+                        needs.append(", ".join(missing))
+                    if needs_any:
+                        needs.append("at least one of " + ", ".join(required_any))
                     raise ResolutionFailed(
                         "catalog_parameter_invalid", status_code=400, rule="required", detail={
                             "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
                             "parameter": f"body.{name}.{index}",
-                            "message": f"{ep['id']} requires the declared contact fields in body.{name}.{index}",
+                            "message": f"body.{name}.{index} requires " + " and ".join(needs),
                         },
                     )
 
@@ -1818,12 +2032,15 @@ def _query_value(raw: str, expected: object) -> object:
 
 def _enforce_platform_check(ep: dict, body: bytes, query) -> None:
     """On treg's key, a row's `platform_check` plugin reads the request (a body as a strict JSON
-    object) before any hold; a reason it returns refuses the call. A plugin that raises refuses it
-    too: a check that cannot run never serves the request."""
+    object, or as the strict JSON array a row whose input declares its whole body an array takes)
+    before any hold; a reason it returns refuses the call. A plugin that raises refuses it too: a
+    check that cannot run never serves the request."""
     rule = ep.get("platform_check")
     if not rule:
         return
-    document = _strict_json_object(body, ep["id"]) if body else {}
+    _fields, whole = catalog_params.body_fields((ep.get("input") or {}).get("body"))
+    strict = _strict_json if params.takes_list(whole) else _strict_json_object
+    document = strict(body, ep["id"]) if body else {}
     items = query.multi_items() if query is not None else []
     request = plugins.Request(method=ep.get("method") or "GET",
                               query=settlement_basis.request_evidence(items, b"")["queryParams"],
@@ -1850,13 +2067,14 @@ def _enforce_platform_query(ep: dict, query) -> None:
     inputs = ep.get("input") or {}
     declared = set(inputs.get("queryParams") or {}) | set(inputs.get("pathParams") or {})
     names = [name for name, _ in query.multi_items()] if query is not None else []
-    if any(name not in declared for name in names):
+    if unknown := sorted({_refused_key(name) for name in names if name not in declared}):
         expected = "only " + ", ".join(sorted(declared)) if declared else "no query options"
         raise ResolutionFailed(
             "catalog_parameter_invalid", status_code=400, rule="platform", detail={
                 "error": "catalog_parameter_invalid",
                 "endpoint_id": ep["id"],
                 "parameter": "queryParams",
+                "undeclared": unknown, "accepted": sorted(declared),
                 "expected": expected,
                 "message": f"Platform calls to {ep['id']} take {expected}. "
                            "Connect your own key for other options",
@@ -1896,33 +2114,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                                "connect your own key for larger searches",
                 },
             )
-
-    if ep.get("provider") == "theirstack":
-        endpoint_id = ep["id"]
-        if endpoint_id in {"theirstack.jobs.search", "theirstack.companies.search"}:
-            document = _request_body_document(ep, body, headers)
-            limit = document.get("limit")
-            if type(limit) is not int or not 1 <= limit <= _PLATFORM_PAGE_MAX \
-                    or document.get("blur_company_data") is True:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": endpoint_id,
-                        "parameter": "body.limit",
-                        "message": "TheirStack shared-key search requires an explicit limit from 1 to 100 and ordinary, unblurred results.",
-                    },
-                )
-        elif endpoint_id in {"theirstack.companies.technologies", "theirstack.companies.buying_intents"}:
-            document = _request_body_document(ep, body, headers)
-            identifiers = ("company_name", "company_domain", "company_linkedin_url")
-            if (sum(bool(document.get(name)) for name in identifiers) != 1
-                    or document.get("company_name_or") or document.get("company_id")):
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": endpoint_id,
-                        "parameter": "body",
-                        "message": "TheirStack shared-key lookup requires exactly one singular company identifier.",
-                    },
-                )
 
     if ep.get("id") in {"apollo.people.enrich", "apollo.people.bulk_enrich"} and query is not None:
         # These answer later at the caller's webhook, outside the response settlement reads, and
@@ -1964,26 +2155,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                     "parameter": invalid,
                     "message": "Enrichlayer shared-key calls require a bounded, priced request; "
                                "connect your own key for other options.",
-                },
-            )
-
-    if ep.get("provider") == "openmart" and ep.get("id") in _OPENMART_METERED_ENDPOINTS:
-        requested = _openmart_requested_records(ep["id"], body)
-        parameter = (
-            "body" if ep["id"] in _OPENMART_LOOKUP_ENDPOINTS
-            else "body.pagination.limit" if ep["id"] == "openmart.companies.search"
-            else "body.limit"
-        )
-        if requested is None or not 1 <= requested <= _OPENMART_PLATFORM_MAX_RECORDS:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid",
-                    "endpoint_id": ep["id"],
-                    "parameter": parameter,
-                    "message": (
-                        "Openmart platform calls require an explicit result count from 1 to 25; "
-                        "connect your own key for the upstream limit"
-                    ),
                 },
             )
 
@@ -2093,11 +2264,14 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
     if not selectors:
         return
     document = _request_body_document(ep, body, headers)
+    if isinstance(document, dict) and _next_page_only(ep, document):
+        return
     for path, expected in sorted(selectors.items()):
         if path in defaulted and not _document_has(document, path):
             continue
         actual = _document_value(document, path)
         if actual != expected or (isinstance(expected, bool) and type(actual) is not bool):
+            literal = json.dumps(expected, separators=(",", ":"), ensure_ascii=False)
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400, rule="platform", detail={
                     "error": "catalog_parameter_invalid",
@@ -2105,7 +2279,7 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                     "parameter": f"body.{path}",
                     "expected": expected,
                     "message": (
-                        f"{ep['id']} fixes body.{path} to {expected!r}; "
+                        f"{ep['id']} fixes body.{path} to {literal}; "
                         "use the required value for a platform call"
                     ),
                 },
@@ -2212,10 +2386,11 @@ def _one_resource_value(ep: dict, query: QueryValues, refs: list[tuple[str, dict
             supplied.extend(value for key, value in query.items if key == name)
     values = set(supplied)
     if len(values) != 1:
+        fields = dict.fromkeys(f"{param.get('in') or 'queryParams'}.{param['name']}" for _, param in refs)
         raise ResolutionFailed(
             "catalog_parameter_invalid", status_code=400,
             rule="repeat" if values else "required",
-            detail=f"{ep['id']} requires exactly one unambiguous async resource id",
+            detail=f"{ep['id']} requires exactly one unambiguous async resource id in " + " or ".join(fields),
         )
     return values.pop()
 
@@ -2228,34 +2403,51 @@ def _descriptor_ref(descriptor: dict, kind: str) -> tuple[str, dict]:
     return str(rule.get("fetch") or ""), rule.get("fetch_param") or {}
 
 
+def _required_resource(ep: dict, query: QueryValues, body: bytes) -> dict:
+    """The row's `resource_ownership.requires`; an `optional` one binds only a request that sends its
+    parameter (the cursor of a next page, which a first page has none of)."""
+    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    if not required.get("optional"):
+        return required
+    name = required["param"]
+    if required.get("in") == "body":
+        sent = bool(body) and any(name in document for document in _strict_json_task_objects(body, ep["id"]))
+    else:
+        sent = any(key == name for key, _ in query.items)
+    return required if sent else {}
+
+
 async def _enforce_platform_async_ownership(
     ep: dict, query: QueryValues, body: bytes, caller: Caller, db: AsyncSession,
-) -> tuple[str | None, tuple[str | None, ...]]:
+) -> tuple[str | None, tuple[str | None, ...], str | None]:
     """Authorize shared-key task/result utilities through the caller org's durable submission.
     Returns (the owning submission when this is its poll, the key slot of the row that authorized
-    the call; empty when nothing had to)."""
-    ownership = ep.get("resource_ownership") or {}
-    required = ownership.get("requires") or {}
+    the call; empty when nothing had to, the call that started the job this reads, when known)."""
+    cat = catalog_store.load()
+    required = _required_resource(ep, query, body)
     resource_slot: tuple[str | None, ...] = ()  # (the owning row's key slot,) when it exists
+    source = None
     if required:
         value = _one_resource_value(
             ep, query,
             [("resource", {"name": required.get("param"), "in": required.get("in")})],
             body,
         )
-        resource_slot = tuple((await db.execute(select(AsyncResourceRecord.key_slot).where(
+        found = (await db.execute(select(AsyncResourceRecord.key_slot, AsyncResourceRecord.source_call_id).where(
             AsyncResourceRecord.org_id == caller.org_id,
             *pinned_tag_predicates(AsyncResourceRecord.tags, caller.membership.pinned_tags),
             AsyncResourceRecord.provider == ep["provider"],
-            AsyncResourceRecord.resource_kind == required.get("kind"),
+            AsyncResourceRecord.resource_kind.in_(cat.kinds_recorded_as(str(required.get("kind") or ""))),
             AsyncResourceRecord.resource_id == value,
-        ))).first() or ())
+        ))).first()
+        if found is not None:
+            resource_slot, source = (found[0],), found[1]
 
     refs = _async_resource_refs(ep)
     if not refs:
         if required and not resource_slot:
             raise _async_resource_denied(caller)
-        return None, resource_slot
+        return None, resource_slot, source
     value = _one_resource_value(ep, query, refs, body)
     candidates = (await db.execute(select(AsyncTaskRecord).where(
         AsyncTaskRecord.org_id == caller.org_id,
@@ -2266,10 +2458,10 @@ async def _enforce_platform_async_ownership(
     for row in candidates:
         for kind, current_param in refs:
             endpoint_id, frozen_param = _descriptor_ref(row.descriptor or {}, kind)
-            if endpoint_id != ep["id"] or frozen_param != current_param:
+            if cat.id_of(endpoint_id) != ep["id"] or frozen_param != current_param:
                 continue
             if kind == "poll" and row.task_id == value:
-                return row.call_id, (row.key_slot, *resource_slot)
+                return row.call_id, (row.key_slot, *resource_slot), row.call_id
             if kind == "fetch":
                 result = (row.descriptor or {}).get("result") or {}
                 same_as_task = (
@@ -2278,10 +2470,48 @@ async def _enforce_platform_async_ownership(
                     == (row.descriptor or {}).get("id_from")
                 )
                 if row.result_id == value or same_as_task:
-                    return None, (row.key_slot, *resource_slot)
+                    return None, (row.key_slot, *resource_slot), row.call_id
     if resource_slot:
-        return None, resource_slot
+        return None, resource_slot, source
     raise _async_resource_denied(caller)
+
+
+async def _job_endpoint(call_id: str, db: AsyncSession) -> str | None:
+    """The catalog row of the call that started a job, from treg's own records of that call."""
+    for column, key in ((AsyncTaskRecord.endpoint_id, AsyncTaskRecord.call_id),
+                        (CallTask.endpoint_id, CallTask.call_id)):
+        found = (await db.execute(select(column).where(key == call_id))).scalar_one_or_none()
+        if found:
+            return found
+    return None
+
+
+async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_id: int,
+                                end_user_id: int, db: AsyncSession) -> None:
+    """An end user reads only a job, task or result that an earlier answer gave to them, whichever
+    key the call runs on."""
+    required = _required_resource(ep, query, body)
+    refs = _async_resource_refs(ep)
+    if not required and not refs:
+        return
+    named = [("resource", {"name": required["param"], "in": required.get("in")})] if required else []
+    value = _one_resource_value(ep, query, refs + named, body)
+    current = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
+    kinds = {recorded for kind in current for recorded in catalog_store.load().kinds_recorded_as(kind)}
+    found = (await db.execute(select(EndUserJob.id).where(
+        EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
+        EndUserJob.provider == ep["provider"],
+        or_(and_(EndUserJob.kind.in_(kinds), EndUserJob.resource_id == value),
+            # The worker may finish a task no one polled: its result belongs to whoever started it.
+            and_(EndUserJob.kind.startswith("poll:"), EndUserJob.resource_id.in_(
+                select(AsyncTaskRecord.task_id).where(
+                    AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.provider == ep["provider"],
+                    AsyncTaskRecord.result_id == value)))),
+    ).limit(1))).first()
+    if found is None:
+        raise ResolutionFailed("async_resource_not_owned", status_code=404, detail={
+            "error": "async_resource_not_owned",
+            "message": "this end user did not start the job or result with this id"})
 
 
 def _async_resource_denied(caller: Caller) -> ResolutionFailed:
@@ -2294,7 +2524,28 @@ def _async_resource_denied(caller: Caller) -> ResolutionFailed:
     )
 
 
-async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) -> None:
+async def capability_pins(org_id: int | None, db: AsyncSession) -> tuple[tuple[str, str], ...]:
+    """The team's pins as (capability, provider), the oldest pin of a capability first."""
+    if org_id is None:
+        return ()
+    rows = (await db.execute(select(CapabilityPin.capability, CapabilityPin.provider).where(
+        CapabilityPin.org_id == org_id).order_by(CapabilityPin.id))).all()
+    return tuple((capability, provider) for capability, provider in rows)
+
+
+def pin_for(capability: str | None, pins: Iterable[tuple[str, str]]) -> str | None:
+    """The provider the team's `pins` name for `capability`, the oldest pin first; None when none does."""
+    return next((provider for pinned, provider in pins if pinned == capability), None)
+
+
+def pinned_away(ep: dict, pins: Iterable[tuple[str, str]]) -> bool:
+    """Whether the team's `pins` refuse a call to `ep`: they name another provider for its capability."""
+    pinned = pin_for(ep.get("capability"), pins) if ep.get("capability") else None
+    return pinned is not None and pinned != ep["provider"]
+
+
+async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
+                                  pins: tuple[tuple[str, str], ...] | None = None, source: str = "") -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
 
     A pin is a decision the team already made ("for finding work emails we use Hunter"), so the
@@ -2302,46 +2553,59 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) ->
     this instead" will simply try the next provider and be refused again.
 
     Enforced here rather than in the client so it does not depend on the caller's goodwill, and
-    before anything is reserved, so a refusal never has to un-hold money."""
+    before anything is reserved, so a refusal never has to un-hold money. `pins` already read (a
+    sponsored call's, `SponsoredCall.pins`) are used instead of a lookup, and the refusal then says
+    when the pinned endpoint can itself be called with `:free` by a team whose source is `source`."""
     cap = ep.get("capability")
     if not cap or caller.org_id is None:
-        return
-    pin = (await db.execute(select(CapabilityPin).where(
-        CapabilityPin.org_id == caller.org_id,
-        CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
-    if pin is None or pin.provider == ep["provider"]:
-        return
+        return False
+    if pins is None:
+        pin = (await db.execute(select(CapabilityPin).where(
+            CapabilityPin.org_id == caller.org_id,
+            CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
+        pinned = pin.provider if pin is not None else None
+    else:
+        pinned = pin_for(cap, pins)
+    if pinned is None or pinned == ep["provider"]:
+        return pinned is not None
     cat = catalog_store.load()
     # Suggest the OBVIOUS endpoint, not merely the first one in file order: `core` is the curated
     # route for a job, `extended` is the bulk-ingested long tail. Suggesting
-    # `tikhub.x.tiktok-analytics-fetch-creator-info-and-milestones` when `tikhub.tiktok.user.profile`
+    # `tikhub.tiktok-analytics-fetch-creator-info-and-milestones` when `tikhub.tiktok.user.profile`
     # exists reads as a broken suggestion and sends the caller somewhere they did not ask to go.
-    mine = [e for e in cat.for_capability(cap) if e["provider"] == pin.provider]
+    mine = [e for e in cat.for_capability(cap) if e["provider"] == pinned]
     mine.sort(key=lambda e: ((e.get("tier") or "") != "core", not cat.platform_eligible(e), e["id"]))
     alt = mine[0]["id"] if mine else None
+    if alt and pins is not None and extension_policy.registry.sponsor_pool_for(alt, source=source) is not None:
+        advice = f": call {alt}:free instead, or {alt} at its price"
+    else:
+        advice = f" — call {alt} instead" if alt else ""
     raise ResolutionFailed(
         "capability_pinned", status_code=403, detail={
             "error": "capability_pinned",
-            "message": (f"this team uses {pin.provider!r} for {cap!r}"
-                        + (f" — call {alt} instead" if alt else "")
+            "message": (f"this team uses {pinned!r} for {cap!r}" + advice
                         + f". An admin can change it: treg org unpin {cap}"),
-            "capability": cap, "pinned_provider": pin.provider, "use_endpoint": alt,
+            "capability": cap, "pinned_provider": pinned, "use_endpoint": alt,
         })
 
 
 async def _provider_tool_grant(
     service: str, methods: tuple[str, ...], caller: Caller, db: AsyncSession,
-    endpoint: dict | None = None,
+    endpoint: dict | None = None, *, credentials: CatalogCredentials | None = None,
 ) -> tuple[Tool, Secret, str] | None:
     """Resolve a named catalog endpoint by provider and grant identity, not only by host.
 
     This is the generic fix for providers that share one upstream host. It stays in catalog-call
     resolution; the faithful relay still receives one resolved tool and knows no provider rules.
     """
-    tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
-    secrets = (await db.execute(select(Secret).where(
-        Secret.org_id == caller.org_id, Secret.provider == service,
-    ))).scalars().all()
+    if credentials is not None:
+        tools = credentials.tools
+        secrets = [secret for secret in credentials.secrets.values() if secret.provider == service]
+    else:
+        tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
+        secrets = (await db.execute(select_team_secrets().where(
+            Secret.org_id == caller.org_id, Secret.provider == service,
+        ))).scalars().all()
     secrets_by_id = {secret.id: secret for secret in secrets}
     provider = oauth_providers.get(service)
     connection_names = {
@@ -2360,7 +2624,7 @@ async def _provider_tool_grant(
             method = _authorization_method(secret)
             if method not in methods:
                 continue
-            if not access_policy._tool_usable(caller, tool):
+            if not access_policy.tool_usable(caller, tool):
                 denied = True
                 continue
             priority = methods.index(method)
@@ -2418,8 +2682,7 @@ def _authorization_error(
 
 def _preflight_authorization(ep: dict, secret: Secret, method: str, authorization=None) -> None:
     required = connection_authorization.required_scopes(ep, authorization)
-    state = expiry_state(secret.expires_at, oauth.secret_is_refreshable(secret))
-    if state == "expired":
+    if _credential_expired(secret):
         raise _authorization_error(
             ep, method, code="authorization_expired",
             explanation=f"The {method} authorization has expired. A human must authorize it again.",
@@ -2442,6 +2705,24 @@ def _preflight_authorization(ep: dict, secret: Secret, method: str, authorizatio
             ),
             scopes=required, authorization=authorization,
         )
+
+
+def _credential_expired(secret: Secret) -> bool:
+    return expiry_state(secret.expires_at, False) == "expired" and not oauth.secret_is_refreshable(secret)
+
+
+def _catalog_provider_profile(ep: dict, provider):
+    endpoint_host = str(ep.get("host") or "").strip().lower()
+    if endpoint_host and provider.catalog_targets:
+        try:
+            return provider.profile_for_catalog_host(endpoint_host)
+        except ValueError as exc:
+            service = ep["provider"]
+            raise ResolutionFailed(
+                "injection_failed", status_code=502,
+                detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
+            ) from exc
+    return provider
 
 
 @dataclass(frozen=True)
@@ -2526,7 +2807,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
         estimate_micro=info_est, unit_micro=info_unit,
         reported_charge_unit_micro=reported_charge_unit_micro,
         settlement_basis=basis, request_data=request_data,
-        worst_case_micro=settlement_basis._micro(float(worst), unit_micro)
+        worst_case_micro=settlement_basis.ceil_micro(float(worst), unit_micro)
         if worst is not None and unit_micro > 0 else 0,
     )
 
@@ -2556,16 +2837,32 @@ async def _resolve_catalog_tier(
     request_headers=None,
     authorization_method: str = "",
     skip_own_key: bool = False,
+    end_user: tuple[int, str] | None = None,
+    sponsored: bool = False,
+    capability_pin: bool = True,
+    capability_pins: tuple[tuple[str, str], ...] | None = None,
+    sponsor_source: str = "",
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
+    `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
+    connections: a sponsored call never runs on the team's own credential. `capability_pin` is
+    whether the team's pins apply (`controls.TABLE`); `capability_pins`, when given, are those pins
+    already read, and `sponsor_source` the source of the sponsored call's team.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
     ambiguous same-host tools without teaching the faithful relay about Instagram or Meta.
     """
+    want = (ep.get("method") or "GET").upper()
+    if method.upper() != want:
+        how = ": send the fields as query parameters, with no body" if want in ("GET", "HEAD", "DELETE") else ""
+        raise ResolutionFailed(
+            "method_mismatch", status_code=400,
+            detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    await _enforce_capability_pin(ep, caller, db)
+    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins, sponsor_source)
+                         if capability_pin else False)
     _enforce_catalog_status(ep)
     service = ep["provider"]
     provider = oauth_providers.get(service)
@@ -2573,10 +2870,6 @@ async def _resolve_catalog_tier(
         raise ResolutionFailed(
             "injection_failed", status_code=502,
             detail=f"{ep['id']} is cataloged but {service!r} isn't proxy-callable yet")
-    if method.upper() != (ep.get("method") or "GET").upper():
-        raise ResolutionFailed(
-            "method_mismatch", status_code=400,
-            detail=f"{ep['id']} is {ep['method']} — add --method {ep['method']}")
     # A form-only upstream answers a JSON body with an opaque 415; refuse it here with the fix
     # instead. Nothing is rewritten, and a row whose upstream also takes JSON declares `json`.
     if (has_body and (ep.get("input") or {}).get("bodyType") == "form"
@@ -2595,14 +2888,37 @@ async def _resolve_catalog_tier(
             "catalog_parameter_invalid", status_code=400, rule="authorization_method",
             detail=str(exc),
         ) from None
+    if sponsored and anonymous_served(ep) is None and sponsored_refusal(ep) is not None:
+        raise _sponsored_unserved(ep, capability_pinned=capability_pinned)
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
-    if methods and skip_own_key:
-        # Only the team's own grant can serve an annotated endpoint; treg's key has nothing to add.
+    # An end user's call to an account provider runs on that end user's connection or not at all:
+    # never the team's tool, the team's connection, or a key of treg's.
+    as_end_user = end_user is not None and provider.auth_kind == "oauth"
+    if end_user is not None and end_user_rules.reads_team_account(ep, provider.auth_kind):
+        raise AuthorizationFailed("end_user_own_account", status_code=403, detail={
+            "error": "end_user_own_account", "endpoint_id": ep["id"],
+            "message": (f"{ep['id']} works on the team's own {provider.display_name} account, so it cannot "
+                        "run for an end user; call it without X-Treg-End-User to use the team's account")})
+    if (methods or as_end_user) and skip_own_key:
+        # Only the team's own grant (or its end user's) can serve this call; treg's key has nothing to add.
         raise ResolutionFailed("authorization_required", status_code=403,
                                detail=f"{ep['id']} is served only on the team's own authorization")
-    if methods:
+    if as_end_user:
+        if off := end_user_rules.provider_off(
+                service, caller.org.end_user_providers, get_settings().end_user_paused_set,
+                caller.org.end_user_providers_off):
+            raise AuthorizationFailed("end_user_provider_off", status_code=403, detail={
+                "error": "end_user_provider_off", "provider": service, "message": off})
+        chosen_secret = await end_user_secret(service, caller.org_id, end_user[0], db, methods)
+        if chosen_secret is None:
+            raise end_user_not_connected(end_user[1], provider.display_name)
+        chosen_method = _authorization_method(chosen_secret)
+        authorization = connection_authorization.method_spec(provider, chosen_method)
+        _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
+        provider = provider.profile_for_authorization(chosen_method)
+    elif methods:
         authorization = None
         grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep)
         if grant is not None:
@@ -2627,15 +2943,7 @@ async def _resolve_catalog_tier(
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
         provider = provider.profile_for_authorization(chosen_method)
 
-    endpoint_host = str(ep.get("host") or "").strip().lower()
-    if endpoint_host and provider.catalog_targets:
-        try:
-            provider = provider.profile_for_catalog_host(endpoint_host)
-        except ValueError as exc:
-            raise ResolutionFailed(
-                "injection_failed", status_code=502,
-                detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
-            ) from exc
+    provider = _catalog_provider_profile(ep, provider)
 
     written, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
     upstream = pathsegment.without_dot_segments(written)
@@ -2644,6 +2952,8 @@ async def _resolve_catalog_tier(
     body = await read_body() if has_body else b""
     if (refused := _enforce_catalog_body(ep, body)) and not would:
         would.append(refused)
+    if end_user is not None and not as_end_user:
+        await _enforce_end_user_job(ep, query, body, caller.org_id, end_user[0], db)
     phash = _params_hash(ep["id"], query.multi_items(), body)
     # The catalog's estimate travels on EVERY tier - informational on tiers 1/2 (the provider bills
     # the org's own account; Activity shows "estimated") and the reserve amount on tier 4 only
@@ -2651,6 +2961,7 @@ async def _resolve_catalog_tier(
     pricing = price_call(ep, query, body, consumed)
     common = dict(
         upstream=upstream, consumed=consumed, endpoint_id=ep["id"], provider=service,
+        capability_pinned=capability_pinned,
         params_hash=phash, cost_type=str((ep.get("cost") or {}).get("type") or ""),
         estimate_micro=pricing.estimate_micro, worst_case_micro=pricing.worst_case_micro,
         # The per-ROW price, carried on every tier (settle only reads it on metered calls):
@@ -2667,7 +2978,7 @@ async def _resolve_catalog_tier(
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
-    if not methods and not skip_own_key:
+    if not methods and not skip_own_key and not as_end_user and not sponsored:
         for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
@@ -2679,7 +2990,7 @@ async def _resolve_catalog_tier(
 
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
-    secret = None if provider.auth_kind == "public" or skip_own_key else (
+    secret = None if provider.auth_kind == "public" or skip_own_key or sponsored else (
         chosen_secret or await _marketplace_secret(service, caller.org_id, db))
     if secret is not None:
         virtual = Tool(
@@ -2710,7 +3021,7 @@ async def _resolve_catalog_tier(
     # an org that brought its own credential is billed by the provider, not by us. Only a failed
     # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
     cost = _platform_offer(ep, provider, caller.org)
-    async_owner_call_id = None
+    async_owner_call_id = job_call_id = job_endpoint_id = None
     async_owners: tuple[str | None, ...] = ()
     resource_owners: tuple[str | None, ...] = ()
     if cost is not None:
@@ -2748,8 +3059,10 @@ async def _resolve_catalog_tier(
                         "parameter": name, "expected": expected,
                         "message": f"{ep['id']} requires {name}={expected!r}; use the matching catalog tool.",
                     })
-        async_owner_call_id, async_owners = await _enforce_platform_async_ownership(
+        async_owner_call_id, async_owners, job_call_id = await _enforce_platform_async_ownership(
             ep, query, body, caller, db)
+        if job_call_id and ep.get("result_links"):
+            job_endpoint_id = await _job_endpoint(job_call_id, db)
         public_resource_ids, resource_owners = await _enforce_platform_managed_ownership(
             ep, query, body, request_headers, caller, db)
     skip_direct = False
@@ -2757,7 +3070,7 @@ async def _resolve_catalog_tier(
     key_slot = None
     if cost is not None:
         # None: any of treg's accounts may serve it; the call path picks one before the relay.
-        key_slot = keyslots.pinned(service, owners=async_owners + resource_owners)
+        key_slot = keyslots.pinned(service, owners=async_owners + resource_owners, endpoint_id=ep["id"])
     metered = cost is not None and capacity_marks.spends_balance(str(cost.get("type") or "per_call"))
     if cost is not None and (keyslots.exhausted(service, ep["id"], key_slot, metered=metered)
                              if key_slot is not None
@@ -2766,8 +3079,8 @@ async def _resolve_catalog_tier(
         # Either admits one probe a minute so a recovered account is noticed. Otherwise never
         # relay a call we know will 402: with an enabled overflow route the ladder skips straight
         # to the child cycle; else refuse BEFORE reserve with a typed 503 naming when and what
-        # else. With every account out, the probe goes to the primary.
-        key_slot = key_slot or keyslots.PRIMARY_SLOT
+        # else. With every account out, the probe goes to the first account serving the endpoint.
+        key_slot = key_slot or keyslots.probe_slot(service, ep["id"])
         cap_slot = keyslots.capacity_slot(key_slot)
         lock = capacity_view.active_lock(service, ep["id"], cap_slot, metered=metered)
         state = capacity_view.get(service, cap_slot) if lock is None and metered else None
@@ -2777,12 +3090,12 @@ async def _resolve_catalog_tier(
                 keyslots.capacity_key(service, key_slot), state.observed_at):
             probe_lock_id = capacity_marks.sweep_probe_id(state.observed_at)
         elif (get_settings().overflow_mode == "on" and not caller.org.platform_overflow_disabled
-                and overflow_routes_view.for_endpoint(ep["id"])):
+                and not sponsored and overflow_routes_view.for_endpoint(ep["id"])):
             skip_direct = True
         else:
             raise _provider_capacity_unavailable(
                 ep, service, capacity_view.exhausted_until(service, ep["id"], cap_slot, metered=metered),
-                probing=True)
+                probing=True, capability_pinned=capability_pinned)
     if cost is not None:
         virtual = Tool(
             org_id=caller.org_id, name=ep["id"], owner=caller.email,
@@ -2790,19 +3103,31 @@ async def _resolve_catalog_tier(
             bindings=oauth_providers.platform_bindings(provider, key_slot),
         )
         return MarketplaceCall(tool=virtual, tier="platform", skip_direct=skip_direct,
-                               async_owner_call_id=async_owner_call_id,
+                               async_owner_call_id=async_owner_call_id, job_call_id=job_call_id,
+                               job_endpoint_id=job_endpoint_id,
                                public_resource_ids=public_resource_ids,
                                probe_lock_id=probe_lock_id,
-                               key_slot=key_slot, **{
+                               key_slot=key_slot, sponsored=sponsored, holdless=sponsored, **{
             **common, "cost_type": str(cost.get("type") or "per_call")})
+    if sponsored:
+        raise _sponsored_unserved(ep, capability_pinned=capability_pinned)
     raise _marketplace_no_credential(service, ep["id"], provider, ep, caller.org)
+
+
+def _sponsored_unserved(ep: dict, *, capability_pinned: bool) -> ResolutionFailed:
+    """A sponsored endpoint treg's own key cannot serve on this deployment: no key for its provider,
+    or a row only a team's own authorization serves."""
+    return ResolutionFailed("sponsored_unavailable", status_code=503, capability_pinned=capability_pinned, detail={
+        "error": "sponsored_unavailable", "endpoint_id": ep["id"],
+        "message": (f"{ep['id']} cannot be served as a sponsored call on this deployment right now. "
+                    "Call it without :free to pay its normal price.")})
 
 
 CAPACITY_RETRY_AFTER_S = 60
 
 
 def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
-                                   probing: bool = False) -> ResolutionFailed:
+                                   probing: bool = False, capability_pinned: bool = False) -> ResolutionFailed:
     """The typed floor (plan §4.5): no charge, `resets_at` when known, and the same-capability
     alternatives — treg names them and leaves the choice to the caller."""
     # Say what treg is doing about it before what the caller could do: an agent quotes the first
@@ -2820,7 +3145,8 @@ def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
     # Many HTTP clients retry a 503 at once; Retry-After (RFC 9110) asks them to wait.
     retry_after_s = (max(1, math.ceil((resets - utcnow_naive()).total_seconds())) if resets
                      else CAPACITY_RETRY_AFTER_S)
-    return ResolutionFailed("provider_capacity", status_code=503, retry_after_s=retry_after_s, detail={
+    return ResolutionFailed("provider_capacity", status_code=503, retry_after_s=retry_after_s,
+                            capability_pinned=capability_pinned, detail={
         "error": "provider_capacity_unavailable", "provider": service, "endpoint_id": ep["id"],
         "resets_at": resets.isoformat() + "Z" if resets else None,
         "alternatives": [ln.strip() for ln in _capability_alternatives(ep)[1:]],
@@ -2831,14 +3157,34 @@ def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
 def provider_paused(service: str, endpoint_id: str | None = None) -> ResolutionFailed:
     """This deployment paused `service` (TREG_PAUSED_PROVIDERS): refused before any hold, charge
     or upstream request, on the catalog road and on a connection's own tool alike."""
-    return ResolutionFailed("provider_paused", status_code=503,
-                            detail=oauth_providers.paused_detail(service, endpoint_id))
+    detail = oauth_providers.paused_detail(service, endpoint_id)
+    ep = catalog_store.load().by_id.get(endpoint_id) if endpoint_id else None
+    if ep is not None and ep.get("provider") == service:
+        if routed := routed_replacement(ep):
+            detail["replacement"] = routed
+            detail["message"] += (f" {routed} does the same job on other providers: check "
+                                  f"`treg catalog get {routed}` for its inputs, then call it.")
+        if alternatives := _capability_alternatives(ep):
+            detail["alternatives"] = [line.strip() for line in alternatives[1:]]
+    return ResolutionFailed("provider_paused", status_code=503, detail=detail)
+
+
+def routed_replacement(ep: dict) -> str | None:
+    """The routed job (`treg.<capability>`) that can stand in for a direct row treg refuses, or None
+    when discovery is off or treg's key can serve none of the job's unpaused children. Read from
+    the loaded catalog."""
+    if ep.get("kind") == "routed" or not catalog_store.routed_discovery_on():
+        return None
+    cat = catalog_store.load()
+    parent = catalog_store.routed_parent(cat, ep.get("capability"))
+    return parent["id"] if parent is not None and _routed_servable(parent, cat) else None
 
 
 def async_utility(ep: dict) -> bool:
     """A free poll or result fetch that treg authorizes through the caller team's own submission
     (`_enforce_platform_async_ownership`)."""
-    return bool((ep.get("resource_ownership") or {}).get("requires") or _async_resource_refs(ep))
+    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    return bool(required and not required.get("optional") or _async_resource_refs(ep))
 
 
 def wallet_refusal(ep: dict, *, allow_free: bool = False) -> str:
@@ -2899,6 +3245,11 @@ async def resolve_marketplace_target(
     authorization_method: str = "",
     log_would_refuse: bool = True,
     skip_own_key: bool = False,
+    end_user: tuple[int, str] | None = None,
+    sponsored: bool = False,
+    capability_pin: bool = True,
+    capability_pins: tuple[tuple[str, str], ...] | None = None,
+    sponsor_source: str = "",
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -2906,7 +3257,7 @@ async def resolve_marketplace_target(
     # connection is held at a time, and before any hold exists. Cached 60 s; a stale or empty view
     # never refuses: blocking fires on confirmed signals only.
     await capacity_view.load()
-    if get_settings().overflow_mode != "off":
+    if get_settings().overflow_mode != "off" and not sponsored:
         await overflow_routes_view.load()  # same discipline: before the session, cached 60 s
     async with session_maker() as db:
         return await _resolve_marketplace_call(
@@ -2922,6 +3273,11 @@ async def resolve_marketplace_target(
             authorization_method=authorization_method,
             log_would_refuse=log_would_refuse,
             skip_own_key=skip_own_key,
+            end_user=end_user,
+            sponsored=sponsored,
+            capability_pin=capability_pin,
+            capability_pins=capability_pins,
+            sponsor_source=sponsor_source,
         )
 
 

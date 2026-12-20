@@ -43,7 +43,7 @@ money(micro){ const m=Math.round(Number(micro)||0), s=m<0?'-':'', a=Math.abs(m);
     moneyGlance(micro){ const m=Math.round(Number(micro)||0);
       return m>0 && m<10000 ? '<$0.01' : this.money(Math.trunc(m/10000)*10000); },
 async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null; return; }
-      this.autoOpen=false; this.autoConsent=false;
+      this.autoOpen=false; this.autoConsent=false; this.autoErr='';
       const live=this.ticket('billing'), org=this.activeOrgId;
       const billing=await this.api('/billing').catch(()=>null);
       if(!live()) return;
@@ -224,14 +224,16 @@ async payTopup(){ const usd=this.topupUsd; if(!this.topupValid) return;
 // The toggle itself never arms auto top-up - it can only DISARM (off is safe) or open the
     // settings panel; arming still goes through the consent checkbox + confirm button below.
     autoToggled(){ if(this.billing.autotopup.enabled){ this.autoOpen=false; this.setAuto(false); return; }
-      this.autoOpen=!this.autoOpen; if(!this.autoOpen) this.autoConsent=false; },
-async setAuto(on){ this.billingBusy=true; this.err='';
+      this.autoOpen=!this.autoOpen; this.autoErr=''; if(!this.autoOpen) this.autoConsent=false; },
+async setAuto(on){ if(on&&this.autoAmountErr) return;
+      this.billingBusy=true; this.err=''; this.autoErr='';
       try{ const out=await this.api('/billing/autotopup',{method:'POST',headers:{'content-type':'application/json'},
              body:JSON.stringify({enabled:on, consent:on, amount_usd:on?this.autoAmount:null, threshold_usd:on?this.autoThreshold:null, per_hour:on?this.autoPerHour:null, monthly_cap_usd:on?this._autoCapChange():null})});
         // No card yet: consent is stored, and Stripe's hosted card page finishes the job. Auto top-up
         // arms itself from the setup_intent.succeeded webhook, so there's nothing more to click here.
         if(out.setup_url){ window.location.href=out.setup_url; return; }
         this.billing=out; this.autoConsent=false; this.autoOpen=false; }
-      catch(e){ this.err='Auto top-up change failed: '+(e.detail||e.status); }
+      catch(e){ const said='Auto top-up change failed: '+(e.detail||e.status);
+        if(on) this.autoErr=said; else this.err=said; }
       this.billingBusy=false; }
 }

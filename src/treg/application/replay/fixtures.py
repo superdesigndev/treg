@@ -25,7 +25,7 @@ ERROR_500 = {"error": "internal error"}
 
 _STRING = re.compile(r"'[^']*'|\"[^\"]*\"")
 _PATH = re.compile(
-    r"(?<![\w.\]])(\.|[A-Za-z_]\w*(?:\[\d+\])?(?:\.[A-Za-z_]\w*(?:\[\d+\])?)*)(?!\s*\()")
+    r"(?<![\w.\]])(\.|(?:\[\d+\]|[A-Za-z_]\w*(?:\[\d+\])?)(?:\.[A-Za-z_]\w*(?:\[\d+\])?)*)(?!\s*\()")
 _KEYWORDS = {"null", "true", "false", "and", "or", "not", "in", "None", "True", "False"}
 _INDEXED = re.compile(r"(\w+)?\[(\d+)\]")
 _DELETE = object()

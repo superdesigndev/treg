@@ -14,9 +14,6 @@ source:
 limits: "Builder plan: 10 requests a second and 100 results a call (Free: 2 a second, 25 a call; 500 a call from 300,000 credits a month). A larger limit is cut to the plan's page size, not refused. HTTP 402 when the credits run out"
 pricing_url: https://jobspipe.dev/pricing
 
-proposed_capabilities:
-  companies.jobs.new: "New job postings for a saved search since the last check"
-
 defaults:
   provenance: {source: observed, source_url: 'https://jobspipe.dev/pricing', checked: '2026-11-14', confidence: verified}
   docs_url: https://jobspipe.dev/docs

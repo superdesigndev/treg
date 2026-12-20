@@ -58,10 +58,18 @@ def test_json_call_carries_text_and_binary_bodies(monkeypatch, capsys):
 
 
 def test_async_submission_reports_a_reservation_not_a_charge(monkeypatch, capsys):
-    _serve(monkeypatch, _charged(202, json={"id": "t1"}, headers={"X-Treg-Async": "{}"}))
+    _serve(monkeypatch, _charged(202, json={"id": "t1"}, headers={
+        "X-Treg-Async": "{}", "X-Treg-Reserved-Micro": "98000"}))
     cli.main(["--json", "call", "x.submit"])
     meta = json.loads(capsys.readouterr().out)["_treg"]
     assert meta["reserved_micro"] == 98000 and meta["async"] is True and "charged_micro" not in meta
+
+
+def test_async_answer_already_settled_reports_a_charge(monkeypatch, capsys):
+    _serve(monkeypatch, _charged(200, json={"id": "t1"}, headers={"X-Treg-Async": "{}"}))
+    cli.main(["--json", "call", "x.submit"])
+    meta = json.loads(capsys.readouterr().out)["_treg"]
+    assert meta["charged_micro"] == 98000 and "reserved_micro" not in meta
 
 
 def test_json_and_org_flags_last_one_invocation(monkeypatch, capsys):

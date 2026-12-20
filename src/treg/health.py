@@ -20,6 +20,7 @@ from .infra import credential_cipher
 from .config import get_settings
 from .infra.upstream import injectors, pathsegment
 from .infra.upstream.ssrf import AddressLookupTimedOut as AddressLookupTimedOut, host_is_public as host_is_public, host_is_public_async as host_is_public_async, pinned_transport as pinned_transport, safe_webhook_url, url_host_is_public
+from .domain.connections.team_secrets import select_team_secrets
 from .models import Invite, Membership, PendingOAuth, Secret, Tool, User
 from .timeutil import utcnow_naive
 
@@ -134,7 +135,7 @@ async def gc_stale_pending_oauth(db: AsyncSession, org_id: int) -> int:
 
 async def run_all(db: AsyncSession, client: httpx.AsyncClient, org_id: int | None = None) -> dict:
     now = utcnow_naive()
-    secret_q, tool_q = select(Secret), select(Tool)
+    secret_q, tool_q = select_team_secrets(), select(Tool)
     if org_id is not None:  # scope the run to one org (the caller's) — no cross-tenant leakage
         secret_q = secret_q.where(Secret.org_id == org_id)
         tool_q = tool_q.where(Tool.org_id == org_id)

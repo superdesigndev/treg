@@ -49,6 +49,7 @@ source:
 # documented essentials rather than an exhaustive schema. Treat `note` as the contract.
 
 pricing_url: https://www.lusha.com/pricing/  # A no-match is free; a search that returns rows is not.
+partner_header: x-partner-name
 # Every priced answer reports its own bill in `billing.creditsCharged` (0 on a no-match), so that
 # figure is the bill, uncapped; a 2xx without a readable one settles at the hold.
 defaults:
@@ -180,7 +181,7 @@ endpoints:
       note: "pass a domain rather than a name when you have one: a name alone is ambiguous"
     test_request:
       body: {companies: [{domain: "lusha.com"}]}
-    price: {value: '2', currency: credit, unit: result, note: "one company costs 2 credits: 1 per company returned plus 1 per started block of 25 companies, and 1 more per premium `reveal` field per company. A company Lusha cannot match costs 0. With ids from lusha.companies.search, lusha.x.companies-enrich-by-id skips the block charge"}
+    price: {value: '2', currency: credit, unit: result, note: "one company costs 2 credits: 1 per company returned plus 1 per started block of 25 companies, and 1 more per premium `reveal` field per company. A company Lusha cannot match costs 0. With ids from lusha.companies.search, lusha.companies-enrich-by-id skips the block charge"}
     provenance: {source: observed, source_url: 'https://www.lusha.com/pricing/', checked: '2026-11-12', confidence: verified}
     reserve: {plugin: lusha.company_enrich_units, max: '1304'}
     miss: {when: {path: response.results.0.name, op: absent}}
@@ -202,8 +203,8 @@ endpoints:
       bodyType: json
       body:
         pagination: {type: object, required: true, note: "{page: <0-based>, size: 10-100}; rows are billed in blocks of 25, so a size of 25 costs the same as 10", properties: {page: {type: integer, min: 0}, size: {type: integer, min: 10, max: 100}}, example: {"page": 0, "size": 10}}
-        filters: {type: object, required: true, note: "filters.companies.include takes domains, names, ids, sizes, revenues, mainIndustriesIds, technologies, locations, sicCodes, naicsCodes and signals; lusha.x.companies-prospecting-filters lists the accepted values. A `signals` filter is billed per matched signal, so treg's key refuses it; use your own Lusha key for it", properties: {companies: {type: object, properties: {include: {type: object, properties: {signals: {type: object}}}, exclude: {type: object, properties: {signals: {type: object}}}}}}, example: {"companies": {"include": {"domains": ["lusha.com"]}}}}
-      note: "returns company ids and previews; pass the ids you want to lusha.x.companies-enrich-by-id for full records"
+        filters: {type: object, required: true, note: "filters.companies.include takes domains, names, ids, sizes, revenues, mainIndustriesIds, technologies, locations, sicCodes, naicsCodes and signals; lusha.companies-prospecting-filters lists the accepted values. A `signals` filter is billed per matched signal, so treg's key refuses it; use your own Lusha key for it", properties: {companies: {type: object, properties: {include: {type: object, properties: {signals: {type: object}}}, exclude: {type: object, properties: {signals: {type: object}}}}}}, example: {"companies": {"include": {"domains": ["lusha.com"]}}}}
+      note: "returns company ids and previews; pass the ids you want to lusha.companies-enrich-by-id for full records"
     test_request:
       body: {pagination: {page: 0, size: 10}, filters: {companies: {include: {domains: ["lusha.com"]}}}}
     price: {value: '1', currency: credit, per: 25, round: up, unit: result, note: "1 credit per started block of 25 rows returned; Lusha's docs call this step free, but it is billed. An empty answer costs 0"}

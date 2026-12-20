@@ -180,6 +180,16 @@ async def test_spend_backs_the_margin_out_of_the_charge(c: AsyncClient, monkeypa
     get_settings.cache_clear()
 
 
+async def test_spend_backs_a_tenth_margin_out_to_the_micro(c: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0.1")
+    get_settings.cache_clear()
+    await _settles([{"amount": 1100}])
+    async with session_maker() as db:
+        out = await reconcile.provider_spend(db, _since())
+    assert out["providers"][0]["provider_cost_est_micro"] == 1000
+    get_settings.cache_clear()
+
+
 # ---- repeat rate -------------------------------------------------------------------------------
 async def test_repeat_rate_counts_distinct_params(c: AsyncClient):
     await _calls([

@@ -8,20 +8,26 @@ paste an API key into Claude.
 
 ## What it contains
 
-- One skill, `skills/treg/SKILL.md`: how Claude searches, compares, calls, and asks you before it
-  spends money or changes data.
-- One remote MCP server, `https://treg.to/mcp/v2`, with six tools: `catalog_search`, `catalog_get`,
-  `catalog_call_read`, `catalog_call_write`, `balance` and `catalog_request`.
+The skill in `skills/treg/SKILL.md` guides Claude through the tools on one remote MCP server,
+`https://treg.to/mcp/`. The plugin runs no local code, installs nothing, and has no hooks or scripts.
 
-The plugin runs no local code, installs nothing, and has no hooks or scripts.
+- Find and compare data APIs with `catalog_search` and `catalog_get`. Request a missing
+  capability with `catalog_request`.
+- Use `call` for catalog APIs and your own tools. Claude asks for your approval before each
+  write. Use `call_media` only for raw `audio/*` responses.
+- Check a pending task with `task_status` or recover a stored answer with `call_result`.
+- Check your team's `balance`, list your own tools with `my_tools` and find saved provider
+  resources with `resources_list`.
+- Claude uses `feedback`, `review`, `mark` or the optional `prior` review on `call` only when
+  you explicitly ask.
 
 ## What it sends and where
 
-- Tool calls go to `https://treg.to/mcp/v2`. You sign in to treg with OAuth the first time.
+- Tool calls go to `https://treg.to/mcp/`. You sign in to treg with OAuth the first time.
 - For a catalog call, treg sends your request to the provider that serves that endpoint, with the
   provider credential added on treg's server, and returns the provider's answer unchanged.
-- Paid calls use your team's prepaid treg balance, at the price `catalog_get` shows. The skill tells
-  Claude to agree a budget with you before the first paid call in a task.
+- Metered calls use your team's prepaid treg balance. Before the first paid call, Claude shows
+  you the price or spending cap and asks you to agree on a budget for the task.
 
 Privacy policy: https://treg.to/privacy. Terms: https://treg.to/terms.
 

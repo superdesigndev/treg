@@ -23,6 +23,7 @@ export default defineComponent({
     <button v-for="ex in examples" :key="ex.k" type="button" class="try-card" @click="$emit('example',ex)">
       <span class="try-cat"><span style="display:inline-flex;align-items:center;gap:7px"><img class="try-ico" :src="'/logos/platforms/'+ex.logo+'.svg'" alt=""/><img v-if="ex.avatar" class="try-ico avatar" :src="ex.avatar" alt=""/>{{ex.cat}}</span><span class="try-copy" :class="{done:copied===ex.k}">{{copied===ex.k ? '✓ copied' : '⧉ copy'}}</span></span>
       <span class="try-txt">{{ex.show||ex.prompt}}</span>
+      <span v-if="ex.note" class="try-note">{{ex.note}}</span>
     </button>
   </div>
   <div class="oauth-div"><span>also connect OAuth to unlock new agent capabilities</span></div>

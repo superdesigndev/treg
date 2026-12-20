@@ -9,16 +9,21 @@ credited to the confirmer."""
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlmodel import select
 
 from treg import archive, audit
+from treg.api import app
+from treg.application import catalog_stats
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.config import get_settings
+from treg.domain.catalog import stats
 from treg.infra.db import session_maker
-from treg.models import CallRecord, CallReview
+from treg.models import CallRecord, CallReview, EndpointDayStat
+from treg.timeutil import utcnow_naive
 
 from test_marketplace_call import platform_on  # noqa: F401
 from test_route_confirm import ON as CONFIRM, _hunter
@@ -98,11 +103,44 @@ async def test_a_miss_everywhere_links_no_child(clients, verifiers_on, monkeypat
 
 
 async def test_a_route_failure_links_no_child(clients, verifiers_on, monkeypatch):
-    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [(503, {})], "hunter": [(503, {})]}, []))
+    seen = []
+    monkeypatch.setattr(call_service, "_now_ms", lambda: 1000 + 17 * len(seen))
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [(503, {})], "hunter": [(503, {})]}, seen))
     r = await clients.post(f"/call/{FIND}", json=ASK)
     assert r.status_code == 502, r.text
     parent = await _row(r.headers["X-Treg-Call-Id"])
     assert parent.status_code == 502 and parent.served_call_ref is None
+    assert parent.duration_ms == 34
+
+
+async def test_parent_latency_covers_the_whole_waterfall_and_reaches_the_catalog(clients, verifiers_on, monkeypatch):
+    seen = []
+    misses = stats.MIN_SAMPLES - 1
+    monkeypatch.setattr(call_service, "_now_ms", lambda: 1000 + 17 * len(seen))
+    monkeypatch.setattr(call_service, "relay", _relay({
+        "tomba": [TOMBA_MISS] * misses + [TOMBA_HIT], "hunter": [_hunter(None)] * misses,
+    }, seen))
+    for outcome, elapsed in [("miss", 34)] * misses + [("hit", 17)]:
+        r = await clients.post(f"/call/{FIND}", json=ASK)
+        assert r.status_code == 200 and r.json()["_treg"]["outcome"] == outcome, r.text
+        parent = await _row(r.headers["X-Treg-Call-Id"])
+        assert parent.duration_ms == elapsed
+
+    assert (await catalog_stats.refresh(session_maker, now=utcnow_naive() + timedelta(minutes=2)))["caught_up"]
+    async with session_maker() as db:
+        buckets = (await db.execute(select(EndpointDayStat).where(EndpointDayStat.endpoint_id == FIND))).scalars()
+        assert sorted(ms for bucket in buckets for ms in bucket.latency_sample) == [17] + [34] * misses
+
+    reader = app.state.endpoint_observation_reader
+    await reader.reset()
+    await clients.get(f"/catalog/endpoints/{FIND}")
+    await reader.wait_for_idle()
+    detail = (await clients.get(f"/catalog/endpoints/{FIND}")).json()
+    assert detail["endpoint"]["observed"]["p50_ms"] == 34
+    assert detail["endpoint"]["observed"]["p95_ms"] == 34
+    plan = {row["endpoint_id"]: row for row in detail["routing"]["plan"]}
+    assert plan["tomba.people.email.find"]["p50_ms"] == 17
+    assert "p50_ms" not in plan["hunter.people.email.find"]
 
 
 async def test_an_upgrade_links_the_upgraded_vendors_answer(clients, enrich_on, monkeypatch):
@@ -332,6 +370,9 @@ async def test_a_pending_call_links_no_child_even_after_its_task_finishes(client
     assert done.status_code == 200 and "data" in done.json(), done.text
     parent = await _row(r.headers["X-Treg-Call-Id"])
     assert parent.status_code == 202 and parent.served_call_ref is None
+    assert parent.duration_ms is None
+    submission = await _row(r.json()["_treg"]["call_ref"])
+    assert submission.duration_ms is not None
 
 
 def _dropcontact_found(email: str) -> dict:

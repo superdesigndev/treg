@@ -32,12 +32,17 @@ API, ADMIN, BACKGROUND = "session_maker", "admin_session_maker", "background_ses
 EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request path.
     "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
+    # An MCP call tool's caller read: `require_member`, closed before the call road starts.
+    "mcp_calls.py": {API},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
     "routers/catalog.py": {API},
     "application/agent_payments.py": {API},
     # A view's reads of its caller: a short session opened after the route's own answer is complete.
     "routers/view.py": {API},
+    # The sponsored service's caller read on a cache miss: `require_member`, closed before the team facts.
+    "routers/sponsored.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
+    "application/end_users.py": {API},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
     # short API-pool transactions on the request path.
     "application/enterprise_sso.py": {API},
@@ -64,27 +69,28 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
 
     # Synchronous intake, and the catalog's five-minute verdict fold; admin reads use get_admin_session.
     "application/feedback.py": {API},
-    # Comparisons: request-path reads and one verdict write; `treg-worker compare collect` runs only in
-    # the worker process (same reasoning as `worker.py`), and holds no session across a vendor call.
-    "application/compare.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
+    "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
     "application/media.py": {API},  # `treg host`: one short write, one short read, no upstream wait
     "application/catalog_find.py": {API},  # one rate-limit write, committed before the judge call
     "application/catalog_search.py": {API},  # the hub read and the per-caller judge cap, each closed before the judge
 
     # Referral page journeys use API; authenticated affiliate administration stays in ADMIN.
     "application/referrals.py": {API, ADMIN}, "application/signup.py": {API},
+    # Staff create, change and list promo campaigns; the landing page reads one on the caller's session.
+    "application/promo_campaigns.py": {ADMIN},
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},
-    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API},
-    "application/call/intake.py": {API}, "application/call/overflow.py": {API},
+    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
+    "application/call/intake.py": {API}, "application/call/overflow_budget.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
     "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
+    "application/call/sponsored.py": {API},  # a sponsored caller's team facts and deny rules, one read
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},
@@ -106,7 +112,6 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},
-    "application/compare_judge.py": {API},
     # Runs only inside `treg-worker reviews body-pilot`; same reasoning as `worker.py`. Reads only,
     # and no session is held across an archive read or a Jev request.
     "application/review_body_pilot.py": {API},
@@ -116,11 +121,12 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
-    "application/key_spend_rollup.py": {API},
+    "application/key_spend_rollup.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
     "application/call_usage_rollup.py": {API},
     # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
     "application/tag_spend_rollup.py": {API},
+    "application/db_watch.py": {API},  # scheduled worker only
     # `refresh` runs only inside `treg-worker rankings refresh`; the page reads one saved row.
     "application/rankings.py": {API},
     # Short reads and single writes per request, each closed before any picture storage I/O; the
@@ -140,6 +146,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request-shaped: the owner delete route and `treg-worker admin erase-archive`, in short
     # transactions with the connection released around object I/O (archive.md, "Opting out").
     "application/archive_erasure.py": {API},
+    # Runs only inside `treg-worker admin erase-call-data`; same reasoning as `worker.py`.
+    "application/call_data_erasure.py": {API},
     "application/archive_retention.py": {API},
     "bootstrap.py": {BACKGROUND},
     # `lookup` is on the API pool inside a caller's /call/; every write here is background.
@@ -244,7 +252,6 @@ BACKGROUND_SITES = {
     "archive.py:flush_stats": "archive._store/_touch",
     "archive_bodies.py:_db_fallback": "archive._store/_touch",
     "archive.py:prune_once": "archive.prune_worker",
-    "archive.py:refresh_once": "archive.refresh_worker",
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
 }

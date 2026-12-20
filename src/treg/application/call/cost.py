@@ -47,7 +47,7 @@ def request_document(ep: dict, request_data: dict, *, defaults: bool) -> dict:
     """The caller's request as v2 request paths read it: `body`, and `query` holding the path
     parameters too. With `defaults`, declared input defaults are applied and values are coerced by
     their declared type, as price tables compare them; a body that is not a JSON object is as sent."""
-    values = settlement_basis._with_defaults(request_data, ep.get("input") or {}) if defaults else request_data
+    values = settlement_basis.with_defaults(request_data, ep.get("input") or {}) if defaults else request_data
     body = request_data.get("body")
     return {"body": values.get("body") if isinstance(body, dict) or not body else body,
             "query": {**(values.get("queryParams") or {}), **(values.get("pathParams") or {})}}
@@ -56,7 +56,7 @@ def request_document(ep: dict, request_data: dict, *, defaults: bool) -> dict:
 def _input_spec(input_schema: dict, path: str) -> dict:
     location, _, rest = path.partition(".")
     for block in (("body",) if location == "body" else ("queryParams", "pathParams")):
-        spec = settlement_basis._spec_for(input_schema, f"{block}.{rest}")
+        spec = settlement_basis.spec_for(input_schema, f"{block}.{rest}")
         if spec:
             return spec
     return {}
@@ -72,7 +72,7 @@ def _block(price: dict, request: dict, input_schema: dict, rate: Decimal) -> Dec
         if not row.get("times"):
             return Decimal(row["value"]) * rate
         found = select(row["times"], request)
-        times = settlement_basis._bounded_multiplier(found[0] if found else None,
+        times = settlement_basis.bounded_multiplier(found[0] if found else None,
                                                      _input_spec(input_schema, row["times"]))
         if times is None:
             break
@@ -393,7 +393,7 @@ def price(ep: dict, cat, request_data: dict) -> tuple[int, int, int, dict]:
               else (price_.get("fallback") or {}).get("value"))
     unit = _micro_up(Decimal(scalar) * rate) if scalar is not None else 0
     credit = cat.credit_rates.get(provider)
-    credit_unit = (settlement_basis._micro(credit, 1_000_000)
+    credit_unit = (settlement_basis.ceil_micro(credit, 1_000_000)
                    if credit and "credit" in (price_.get("currency"), (reported or {}).get("unit")) else 0)
     return hold, unit, credit_unit, terms
 
@@ -427,12 +427,12 @@ def basis(cat, ep: dict, hold: int, *, terminal: bool) -> dict:
         if "terms" in usage else {"path": relative(usage["path"])})}
     meter = _rate(cat, ep["provider"], *_meter(usage["unit"]))
     if meter:
-        amount_["unit_micro"] = settlement_basis._micro(meter, 1_000_000)
+        amount_["unit_micro"] = settlement_basis.ceil_micro(meter, 1_000_000)
     price_ = ep.get("price") or {}
     fallback = (price_.get("fallback") or {}).get("value")
     rate = _rate(cat, ep["provider"], price_.get("currency", "USD"), price_.get("unit"))
-    fallback_micro = hold if fallback is None or rate is None else settlement_basis._micro(
-        float(fallback), settlement_basis._micro(rate, 1_000_000))
+    fallback_micro = hold if fallback is None or rate is None else settlement_basis.ceil_micro(
+        float(fallback), settlement_basis.ceil_micro(rate, 1_000_000))
     return {"when": when, "amount": amount_, "fallback_micro": fallback_micro, "reserve_micro": hold}
 
 
@@ -548,7 +548,7 @@ def _usage(basis_: dict, doc: object) -> int | None:
     per_unit = (basis_.get("amount") or {}).get("unit_micro")
     if value is None or not isinstance(per_unit, int) or per_unit <= 0:
         return None
-    return settlement_basis._micro(value, per_unit)
+    return settlement_basis.ceil_micro(value, per_unit)
 
 
 def _settled(terms: dict, basis_: dict, hold: int, doc: object, raw: bytes, evidence: int | None) -> int:

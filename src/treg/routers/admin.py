@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import re
@@ -15,8 +15,10 @@ from sqlalchemy.orm import defer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import reconcile
+from .. import oauth_providers, reconcile
 from ..application import enterprise_sso, evidence_retention, referrals as referral_app
+from ..application import promo_campaigns as promo_campaign_app
+from ..domain.identity import promotions
 from ..config import get_settings
 from ..infra import kv
 from ..infra.db import get_admin_read_session, get_admin_report_session, get_admin_session
@@ -168,6 +170,7 @@ async def admin_org_detail(
     ).scalars().all()
     return {
         "id": org.id, "slug": org.slug, "name": org.name, "suspended": org.suspended,
+        "end_users_enabled": org.end_users_enabled, "end_user_providers": org.end_user_providers or [],
         "members": members,
         "tools": [{"id": t.id, "name": t.name, "host": t.host, "owner": t.owner,
                    "injectors": [b.get("injector") for b in t.bindings]} for t in tools],
@@ -611,8 +614,6 @@ async def admin_archive(
               "serve_max_age_s": get_settings().archive_serve_max_age_s,
               # Cumulative counters include observations from older comparison policies.
               "change_statistics_scope": "lifetime_mixed_comparison_modes",
-            "worker_on": archive_mod.worker_enabled(),
-            "refresh_daily_cap": get_settings().archive_refresh_daily_cap,
             "keys": int(totals[0]), "snapshots": int(totals[1]),
             "bodies_kept": int(totals[2]), "kept_bytes": int(totals[3]),
             "hits_today": int(hits_today), "refreshes_today": int(refreshes_today),
@@ -795,6 +796,12 @@ class BoolIn(BaseModel):
     value: bool = True
 
 
+class EndUsersIn(BaseModel):
+    value: bool = True
+    # The providers the team's end users may connect; omit to keep the current list.
+    providers: list[str] | None = None
+
+
 app = APIRouter()
 mutations_router = app
 
@@ -907,6 +914,29 @@ async def admin_suspend_org(
     return {"org_id": org_id, "suspended": org.suspended}
 
 
+@app.post("/admin/orgs/{org_id}/end-users")
+async def admin_set_end_users(
+    org_id: int, body: EndUsersIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+) -> dict:
+    """Turn Managed Auth on or off for a team, and choose the providers its end users may
+    connect. Off refuses new connect links and calls as them and keeps every connection, so turning it on
+    again needs no new consent."""
+    providers = sorted(set(body.providers or []))
+    for service in providers:
+        provider = oauth_providers.get(service)
+        if provider is None or provider.auth_kind != "oauth":
+            raise HTTPException(status_code=422, detail=f"{service!r} is not a provider end users can connect")
+    org = await db.get(Org, org_id)
+    if org is None:
+        raise HTTPException(status_code=404, detail="org not found")
+    org.end_users_enabled = body.value
+    if body.providers is not None:
+        org.end_user_providers = providers
+    await db.commit()
+    return {"org_id": org_id, "end_users_enabled": org.end_users_enabled,
+            "end_user_providers": org.end_user_providers or []}
+
+
 @app.delete("/admin/orgs/{org_id}")
 async def admin_delete_org(
     org_id: int, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
@@ -1012,3 +1042,96 @@ async def admin_credit_org(
         "block_id": block.id,
         "ref": ref,
     }
+
+
+class PromoCampaignTier(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    spots: int = Field(gt=0, le=10_000_000)
+    amount_usd: str | int | float
+
+
+class PromoCampaignIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=40)
+    amount_usd: str | int | float
+    tiers: list[PromoCampaignTier] | None = None
+    cap: int = Field(ge=0, le=10_000_000)
+    ends_at: datetime | None = None
+    video_allowed: StrictBool = False
+    note: str = Field(default="", max_length=500)
+
+
+class PromoCampaignChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount_usd: str | int | float | None = None
+    tiers: list[PromoCampaignTier] | None = None
+    clear_tiers: StrictBool = False
+    cap: int | None = Field(default=None, ge=0, le=10_000_000)
+    ends_at: datetime | None = None
+    clear_ends_at: StrictBool = False
+    video_allowed: StrictBool | None = None
+    active: StrictBool | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _tiers_micro(tiers: list[PromoCampaignTier] | None) -> list[dict] | None:
+    return None if tiers is None else [
+        {"spots": tier.spots, "amount_micro": _usd_to_micro(tier.amount_usd)} for tier in tiers]
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+@app.post("/admin/promo-campaigns")
+async def admin_create_promo_campaign(body: PromoCampaignIn, _: str = Depends(require_superadmin)) -> dict:
+    """Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets
+    `amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`
+    price the first spots in order (`[{"spots": 500, "amount_usd": 40}]`); `amount_usd` pays the rest."""
+    try:
+        return await promo_campaign_app.create(
+            code=body.code, amount_micro=_usd_to_micro(body.amount_usd),
+            tiers=_tiers_micro(body.tiers), cap=body.cap,
+            ends_at=_naive_utc(body.ends_at), video_allowed=body.video_allowed, note=body.note)
+    except promotions.CampaignError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.patch("/admin/promo-campaigns/{code}")
+async def admin_change_promo_campaign(
+    code: str, body: PromoCampaignChange, _: str = Depends(require_superadmin),
+) -> dict:
+    """Change a campaign's settings. `video_allowed` and `active` act at once, also on credit
+    already granted (video) or on the next signup (active)."""
+    changes: dict = {key: value for key, value in (
+        ("cap", body.cap), ("video_allowed", body.video_allowed), ("active", body.active),
+        ("note", body.note)) if value is not None}
+    if body.amount_usd is not None:
+        changes["amount_micro"] = _usd_to_micro(body.amount_usd)
+    if body.clear_tiers:
+        changes["tiers"] = None
+    elif body.tiers is not None:
+        changes["tiers"] = _tiers_micro(body.tiers)
+    if body.clear_ends_at:
+        changes["ends_at"] = None
+    elif body.ends_at is not None:
+        changes["ends_at"] = _naive_utc(body.ends_at)
+    if not changes:
+        raise HTTPException(400, "nothing to change")
+    try:
+        return await promo_campaign_app.change(code, changes)
+    except promotions.CampaignNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except promotions.CampaignError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/admin/promo-campaigns")
+async def admin_promo_campaigns(_: str = Depends(require_superadmin)) -> dict:
+    """Every campaign with its settings, spots taken and left, and the teams still holding its credit."""
+    return {"campaigns": await promo_campaign_app.listing()}

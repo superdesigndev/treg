@@ -46,7 +46,16 @@ test('a slow answer for the team you left never replaces the team you switched t
 })
 
 test('a member with no daily cap reads as no limit, a cap can be set and cleared, spend waits for the rollup, and tabs live in the address', async ({ page }) => {
+  const historyFrom = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
   await signIn(page, 'team-cap')
+  // The team's settings answer redraws the page. Hold it until a cap is typed, so the redraw lands
+  // while the box still has focus, as a slow answer can: what was typed must survive it.
+  let holding = true
+  const held: (() => void)[] = []
+  await page.route(url => /^\/orgs\/\d+\/settings$/.test(url.pathname), async route => {
+    if (holding && route.request().method() === 'GET') await new Promise<void>(release => held.push(release))
+    await route.fallback()
+  })
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   const cap = page.getByRole('spinbutton', { name: /^Calls per day for / })
   await expect(cap).toHaveValue('')
@@ -54,7 +63,13 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
   await page.getByRole('button', { name: '＋ Add agent' }).click()
   await expect(page.getByRole('spinbutton', { name: 'Daily call cap' })).toHaveValue('')
   for (const value of ['25', '']) {
+    await expect.poll(() => held.length).toBeGreaterThan(0)
     await cap.fill(value)
+    const redrawn = page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/budgets'))
+    held.splice(0).forEach(release => release())
+    await redrawn
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await expect(cap).toHaveValue(value)
     const saved = page.waitForResponse(response => /\/members\/\d+\/cap$/.test(new URL(response.url()).pathname)
       && response.request().method() === 'PATCH')
     await cap.press('Tab')
@@ -62,6 +77,8 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
     await page.reload()
     await expect(cap).toHaveValue(value)
   }
+  holding = false
+  held.splice(0).forEach(release => release())
 
   // The team's daily spend default lives behind the Spend / day header, in a dialog.
   const setAll = page.getByRole('button', { name: 'Set for all' })
@@ -109,9 +126,9 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
     asked.push(new URL(route.request().url()).search)
     // A month answer takes a moment, as a real one can: long enough to point at the old bars.
     if (new URL(route.request().url()).searchParams.get('group') === 'month') await new Promise(r => setTimeout(r, 700))
-    if (!ready) return route.fulfill(json({ ready: false, history_from: '2026-09-11' }))
+    if (!ready) return route.fulfill(json({ ready: false, history_from: historyFrom }))
     return route.fulfill(json({
-      ready: true, history_from: '2026-09-11', from: '2026-09-12', to: '2026-10-11', stack: 'key',
+      ready: true, history_from: historyFrom, from: '2026-09-12', to: '2026-10-11', stack: 'key',
       group: new URL(route.request().url()).searchParams.get('group') || 'day',
       spent_micro: 1_504_321, charges: 4,
       series: [{ id: '7', name: 'Laptop · dev', spent_micro: 1_000_000, slot: 0 }, { id: 'none', name: 'No API key', spent_micro: 500_000, slot: 3 }],

@@ -22,6 +22,7 @@ Flags:
   --limit N       search: how many results (default: 25, max 100); get: how many providers to compare (default: 10)
   --new [DAYS]    search: only tools added in the last DAYS days (default 30, max 365); words are optional
   --sort SORT     search: best match (best, the default) or newest first (newest)
+  --free          search: only tools marked daily free (a few calls a day at no cost); words are optional
   --all           include management endpoints (account/utility CRUD) hidden from the browse by default
 
 Examples:
@@ -31,6 +32,7 @@ Examples:
   treg catalog search --new                      # tools added in the last 30 days, newest first
   treg catalog search phone --new 60             # phone tools added in the last 60 days
   treg catalog search linkedin --sort newest     # linkedin tools, newest first
+  treg catalog search --free                     # every tool marked daily free
   treg catalog get tikhub.tiktok.video.comments  # params, cost, example response, how to call it
   treg catalog request "Ahrefs backlinks"        # missing? file it - requests steer what gets added
 `
@@ -42,6 +44,7 @@ type catalogArgs struct {
 	days  *int
 	sort  string
 	all   bool
+	free  bool
 }
 
 func catalogCmd(env *Env) *cobra.Command {
@@ -52,18 +55,35 @@ func catalogCmd(env *Env) *cobra.Command {
 		// keeps working and a query needs no quoting; `--new` takes an optional number.
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, argv []string) error {
-			a, help, err := parseCatalogArgs(argv)
-			if err != nil {
-				return err
-			}
-			if help {
-				outf("%s", catalogUsage)
-				return nil
-			}
-			return env.catalog(a)
+			return env.runCatalog(argv)
 		},
 	}
 	return cmd
+}
+
+func searchCmd(env *Env) *cobra.Command {
+	return &cobra.Command{
+		Use:                "search",
+		Short:              "Same as `treg catalog search`.",
+		Hidden:             true,
+		DisableFlagParsing: true,
+		RunE: func(_ *cobra.Command, argv []string) error {
+			env.Note("alias", "search")
+			return env.runCatalog(append([]string{"search"}, argv...))
+		},
+	}
+}
+
+func (e *Env) runCatalog(argv []string) error {
+	a, help, err := parseCatalogArgs(argv)
+	if err != nil {
+		return err
+	}
+	if help {
+		outf("%s", catalogUsage)
+		return nil
+	}
+	return e.catalog(a)
 }
 
 // parseCatalogArgs reads the arguments as argparse did: `--new` consumes the next word only when
@@ -122,6 +142,8 @@ func parseCatalogArgs(argv []string) (catalogArgs, bool, error) {
 			a.sort = v
 		case arg == "--all":
 			a.all = true
+		case arg == "--free":
+			a.free = true
 		case isOption(arg):
 			return a, false, fmt.Errorf("unrecognized arguments: %s", arg)
 		default:
@@ -179,7 +201,7 @@ func (e *Env) catalog(a catalogArgs) error {
 
 func (e *Env) catalogSearch(query string, a catalogArgs) error {
 	added := a.days != nil || a.sort == "newest"
-	if strings.TrimSpace(query) == "" && !added {
+	if strings.TrimSpace(query) == "" && !added && !a.free {
 		return output.Fail("search for what? e.g. treg catalog search tiktok comments\n" +
 			"or list new tools: treg catalog search --new")
 	}
@@ -194,7 +216,9 @@ func (e *Env) catalogSearch(query string, a catalogArgs) error {
 	if a.sort != "best" {
 		q = append(q, [2]string{"sort", a.sort})
 	}
-	if !added {
+	if a.free {
+		q = append(q, [2]string{"free", "1"})
+	} else if !added {
 		q = append(q, [2]string{"engine", "agent"})
 	}
 	return e.catalogPage(e.Client(), api.Request{Path: "/catalog/search", Query: q}, "")

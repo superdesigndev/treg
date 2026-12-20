@@ -17,7 +17,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # Holds MINISIGN_SECRET_KEY (an unencrypted `minisign -G -W` key) behind required reviewers.
+    # Holds MINISIGN_SECRET_KEY (an unencrypted Ed25519 key: `minisign -G -W`, plus `-E` on minisign 2)
+    # behind required reviewers.
     environment: cli-release
     steps:
       - uses: actions/checkout@v4

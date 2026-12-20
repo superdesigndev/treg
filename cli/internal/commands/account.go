@@ -149,12 +149,14 @@ func (e *Env) kv(k, v string) {
 }
 
 func loginCmd(env *Env) *cobra.Command {
-	var token, email, ref string
+	var token, email, ref, source string
+	var github bool
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in. Opens the browser sign-in page; --email for a terminal-only code; --token for agents/CI.",
 		Example: "  treg login                                     # browser (reuses a dashboard session, or GitHub/Google/email)\n" +
 			"  treg login --email you@company.com             # emailed 6-digit code\n" +
+			"  treg login --github                            # GitHub sign-in from the terminal, no treg page\n" +
 			"  treg login --token <per-org-token>             # non-interactive (agents/CI)\n" +
 			"  treg login --ref jane                          # an affiliate partner's code for your new team",
 		Args: cobra.NoArgs,
@@ -171,6 +173,9 @@ func loginCmd(env *Env) *cobra.Command {
 			if token != "" {
 				return env.loginWithToken(token)
 			}
+			if github {
+				return env.loginWithGitHub(source)
+			}
 			if email != "" {
 				done, err := env.loginWithEmail(email)
 				if done || err != nil {
@@ -182,6 +187,8 @@ func loginCmd(env *Env) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&token, "token", "", "a per-org token (agents/CI) instead of the browser/email flow")
 	cmd.Flags().StringVar(&email, "email", "", "sign in with a one-time code emailed to this address")
+	cmd.Flags().BoolVar(&github, "github", false, "sign in with GitHub: type a code at github.com/login/device")
+	cmd.Flags().StringVar(&source, "source", "", "the tool that started this sign-in (e.g. last30days); creates a first team if you have none")
 	cmd.Flags().StringVar(&ref, "ref", "", "an affiliate partner's code for the team you create next; "+
 		"also read from TREG_REF")
 	return cmd
@@ -268,6 +275,77 @@ func (e *Env) loginWithEmail(email string) (bool, error) {
 	return true, nil
 }
 
+// loginWithGitHub runs GitHub's device flow: the person types a short code on github.com and the
+// terminal is signed in, with no treg page in between.
+func (e *Env) loginWithGitHub(source string) error {
+	c := e.AnonymousClient()
+	start, err := e.do(c, api.Request{Method: "POST", Path: "/auth/github/device/start",
+		Body: ojson.Compact(map[string]string{"source": source}), Header: jsonHeader})
+	if err != nil {
+		return err
+	}
+	if start.Status >= 400 {
+		return e.Out.Show(start)
+	}
+	var d map[string]any
+	_ = json.Unmarshal(start.Body, &d)
+	lid, uri := str(d["login_id"]), str(d["verification_uri"])
+	interval, _ := d["interval"].(float64)
+	expires, _ := d["expires_in"].(float64)
+	p := e.Colors()
+	outf("Open %s and enter this code:  %s%s%s%s\n\n", uri, p.Bold, p.Teal, str(d["user_code"]), p.Reset)
+	outln("Waiting for GitHub…")
+	browser.Stdout, browser.Stderr = nil, nil
+	_ = openURL(uri)
+	wait := max(time.Duration(interval)*time.Second, githubMinPoll)
+	for deadline := time.Now().Add(time.Duration(max(expires, 60)) * time.Second); time.Now().Before(deadline); {
+		time.Sleep(wait)
+		poll, err := c.Do(api.Request{Method: "POST", Path: "/auth/github/device/poll",
+			Body: ojson.Compact(map[string]string{"login_id": lid}), Header: jsonHeader})
+		if err != nil || poll.Status >= 500 {
+			continue
+		}
+		if poll.Status >= 400 {
+			return e.Out.Show(poll)
+		}
+		var r map[string]any
+		_ = json.Unmarshal(poll.Body, &r)
+		if next, ok := r["interval"].(float64); ok && next > 0 {
+			wait = time.Duration(next) * time.Second
+		}
+		if str(r["token"]) == "" {
+			continue
+		}
+		cfg := e.Cfg
+		cfg.Token, cfg.Email, cfg.Identity = str(r["token"]), str(r["email"]), true
+		// The login is single-use: persist before anything else can fail.
+		if err := e.Save(); err != nil {
+			return err
+		}
+		teamless := e.pickActiveOrg(false)
+		e.pinTokenToActiveOrg(poll.Cookies)
+		if teamless && source != "" {
+			_, _ = e.createTeam(teamNameFor(cfg.Email), "")
+		}
+		settleRef(cfg)
+		outln(loggedIn(cfg.Email, cfg.ActiveOrg))
+		return nil
+	}
+	return output.Fail("Login timed out - run `treg login --github` again.")
+}
+
+var openURL = browser.OpenURL
+
+// githubMinPoll is the shortest wait between device-flow polls; GitHub asks for at least 5s.
+var githubMinPoll = 5 * time.Second
+
+// teamNameFor names the first team of a person a tool signed up, after their email.
+func teamNameFor(email string) string {
+	local, _, _ := strings.Cut(email, "@")
+	local, _, _ = strings.Cut(local, "+")
+	return cmp.Or(local, "My team")
+}
+
 // loggedIn is the line a sign-in ends with; without a team it says how to get one, as a token
 // sign-in does.
 func loggedIn(email, org string) string {
@@ -321,7 +399,7 @@ func (e *Env) loginInBrowser() error {
 	}
 	outln("Waiting for authorization…")
 	browser.Stdout, browser.Stderr = nil, nil
-	_ = browser.OpenURL(loginURL)
+	_ = openURL(loginURL)
 	cfg := e.Cfg
 	for range 180 {
 		time.Sleep(time.Second)
@@ -370,13 +448,16 @@ func pendingAdLink() string {
 
 // pickActiveOrg sets the active team from /orgs, best effort: the token is already saved, so a
 // transient failure must never lose it. With pin, the stored identity token is then exchanged for
-// that team's Default key, so the token also works outside the CLI.
-func (e *Env) pickActiveOrg(pin bool) {
+// that team's Default key, so the token also works outside the CLI. It reports teamless only when
+// the registry answered with no teams, never on a failed lookup.
+func (e *Env) pickActiveOrg(pin bool) (teamless bool) {
 	cfg := e.Cfg
 	c := api.New(e.Registry(), api.Token(cfg), e.EffectiveOrg(), e.JSON)
 	if r, err := c.Do(api.Request{Path: "/orgs"}); err == nil && r.Status == 200 {
 		var orgs []map[string]any
-		if json.Unmarshal(r.Body, &orgs) == nil && len(orgs) > 0 {
+		ok := json.Unmarshal(r.Body, &orgs) == nil
+		teamless = ok && len(orgs) == 0
+		if ok && len(orgs) > 0 {
 			claimed := tokenClaim(cfg.Token, "org")
 			chosen := orgs[0]
 			for _, o := range orgs {
@@ -398,6 +479,7 @@ func (e *Env) pickActiveOrg(pin bool) {
 	if pin {
 		e.pinTokenToActiveOrg(nil)
 	}
+	return teamless
 }
 
 // pinTokenToActiveOrg replaces a stored identity credential with the active team's Default key.

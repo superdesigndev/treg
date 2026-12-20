@@ -32,13 +32,20 @@ Faithfulness contract — it alters ONLY these, everything else is relayed verba
      (`tag_shared_client`): HMAC-SHA256 of the secret over (provider, team), so the provider can
      split usage, errors and cost per customer on treg's one account without learning who the
      customer is, and two providers' codes for one team do not match. Any value the caller sent
-     under that name is replaced. A team's own key relays the caller's headers verbatim.
-  7. `Accept-Encoding`, a transport header: `identity` when the caller sent none or the application
-     parses the answer (`force_identity`); and, on a team's own credential to a catalog row marked
-     `echoes_credential` that the archive does not record, only the codings the application can
-     decode (`readable_encodings_only`), since it reads that answer whole to mask the credential
-     the provider writes into it: a caller offering br gets gzip there, or no compression from a
-     provider that offers only br. Every other request carries the caller's value as sent.
+     under that name is replaced. A team's own key relays the caller's headers verbatim, save
+     rule 7.
+  7. `Accept-Encoding` defaults to `identity` when absent. The application forces `identity`
+     for bodies it needs to parse or archive. Any other call carrying an injected credential, a
+     team's own tool included, and any call checked for people opt-outs keeps only the encodings
+     the application can decode (`readable_encodings_only`): the provider compresses its error
+     with what the caller offered, and an error the credential scan cannot read is replaced
+     whole. Every other request carries the caller's value as sent.
+  8. on treg's SHARED key only, when the provider's catalog file names a `partner_header` and the
+     deployment holds a partner name for the account the call uses (`TREG_PLATFORM_PARTNERS`),
+     that header carries the name (`tag_partner`): the provider attributes the account's traffic to
+     the deployment. The name is the deployment's, never the catalog's, so another deployment of
+     this code sends none. Any value the caller sent under that name is replaced. A team's own key
+     relays the caller's headers verbatim.
 
 Except for that explicit JSON-binding contract, it never buffers the body (rule 5: stream, don't
 duplicate) and uses the shared long-lived httpx client (rule 1: keepalive). Secrets are passed
@@ -57,7 +64,7 @@ from contextvars import ContextVar
 
 import httpx
 
-from ... import jsontext, oauth_providers
+from ... import client_ip, jsontext, oauth_providers
 from .. import credential_cipher
 from ...application.call.types import GatewayFailed, UpstreamRequest, UpstreamResponse
 from ...config import TREG_USER_AGENT, get_settings
@@ -88,10 +95,10 @@ _TREG_PREFIX = "x-treg-"
 _DROP_REQUEST = _HOP_BY_HOP | _CONTROL
 
 
-def _is_dropped_request_header(name: str, extra: frozenset[str]) -> bool:
-    """Whether a caller header is ours/hop-by-hop and must not reach the upstream."""
-    return (name in _DROP_REQUEST or name in extra or name.startswith(_TREG_PREFIX)
-            or name == get_settings().client_ip_header.strip().lower())
+def _is_dropped_request_header(name: str, extra: frozenset[str], edge: frozenset[str]) -> bool:
+    """Whether a caller header is ours/hop-by-hop, or one of the `edge` headers this deployment
+    reads the caller's address and ASN from, and must not reach the upstream."""
+    return name in _DROP_REQUEST or name in extra or name.startswith(_TREG_PREFIX) or name in edge
 
 
 _IDEMPOTENCY_HEADER = b"idempotency-key"
@@ -150,6 +157,23 @@ def tag_shared_client(
     name = header.lower().encode()
     kept = tuple((k, v) for k, v in raw_headers if k.lower() != name)
     return kept + ((name, shared_client_code(secret, provider, org_id).encode()),)
+
+
+def tag_partner(
+    raw_headers: tuple[tuple[bytes, bytes], ...], header: str | None, provider: str, tool: Tool,
+) -> tuple[tuple[bytes, bytes], ...]:
+    """Rewrite 8 of the faithfulness contract: on treg's shared key, the provider's declared partner
+    header carries the deployment's partner name for the account `tool` injects. Nothing changes
+    when the provider declares no header or that account holds no name."""
+    if not header:
+        return raw_headers
+    account = next((b.get("account") for b in tool.bindings if b.get("platform_setting")), None)
+    value = get_settings().platform_partner(provider, account)
+    if not value:
+        return raw_headers
+    name = header.lower().encode()
+    kept = tuple((k, v) for k, v in raw_headers if k.lower() != name)
+    return kept + ((name, value.encode()),)
 
 
 def scope_shared_idempotency_key(
@@ -228,9 +252,10 @@ async def relay(
     # injection (headers[name]=v) overwrites only its target and leaves the rest untouched.
     # RFC 7230 §6.1: also drop any header NAMED in the caller's own Connection header.
     req_drop = _connection_named(_header_value(request.raw_headers, "connection"))
+    edge = client_ip.edge_headers()
     headers = httpx.Headers(
         [(k, v) for k, v in request.raw_headers
-         if not _is_dropped_request_header(k.decode("latin-1").lower(), req_drop)]
+         if not _is_dropped_request_header(k.decode("latin-1").lower(), req_drop, edge)]
     )
     _drop_browser_cookies(headers)
     # The body is relayed RAW (aiter_raw), and httpx adds its own `Accept-Encoding: gzip,...` when
@@ -369,9 +394,10 @@ async def relay(
     # Set-Cookie for one of treg's own cookies — a registered upstream must not be able to
     # overwrite the operator's treg_session / treg_oauth_state under treg's origin (fixation).
     raw_headers = [
-        (k.encode("latin-1"), v.encode("latin-1"))
-        for k, v in upstream_resp.headers.multi_items()
-        if k.lower() not in drop_resp and not _is_treg_setcookie(k, v)
+        (k.lower(), v)
+        for k, v in upstream_resp.headers.raw
+        if k.decode("latin-1").lower() not in drop_resp
+        and not _is_treg_setcookie(k.decode("latin-1"), v.decode("latin-1"))
     ]
     # A browser navigating to /call/... must not render upstream HTML as an active document under
     # treg's origin (reflected XSS with the session cookie). Agents ignore both headers.
