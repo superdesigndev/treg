@@ -776,6 +776,9 @@ def _reset_call_path_caches():
     the tables, not process memory — so a test that relays a vendor 402 would otherwise leave the
     NEXT test's tier-4 call refused with a 503 it never asked for (CI, xdist worker gw3, 2026-08-28)."""
     def _clear() -> None:
+        from treg.application import billing
+        billing._above_until.clear()
+        billing._refused_pending.clear()
         from treg.domain.capacity.view import view as capacity_view
         capacity_view.invalidate()
         capacity_view._states = {}

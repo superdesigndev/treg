@@ -5495,6 +5495,71 @@ async def test_an_exact_path_call_the_balance_alone_cannot_pay_for_gets_the_coun
     assert total["orgs"] == {org_id: [2, mk.reserved_micro]}
 
 
+async def test_a_refusal_the_counter_prevents_never_charges_the_card(
+        org_id, store, paced, monkeypatch):
+    """The exact path is short while the counter still offers money: the counter is given back
+    and the call is served, so nothing asks the card. With nothing to give back, the refused
+    call asks once."""
+    from treg.application import billing
+
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_enabled, org.autotopup_consented_at = True, billing._now()
+        org.stripe_customer_id, org.stripe_default_pm = "cus_x", "pm_x"
+        org.autotopup_threshold_micro, org.autotopup_amount_micro = 3_500_000, 10_000_000
+        await db.commit()
+    monkeypatch.setattr(billing, "configured", lambda: True)
+    monkeypatch.setattr(billing, "_scheduled", set())
+    monkeypatch.setattr(billing, "_locks", {})
+    stripe_calls, attempts = [], []
+
+    async def sdk(fn, /, **kw):
+        stripe_calls.append(fn)
+        raise RuntimeError("no Stripe in this test")
+
+    attempt = billing.attempt_auto_topup
+
+    async def noted(db, oid, **kw):
+        result = await attempt(db, oid, **kw)
+        attempts.append((kw.get("refused", False), result["reason"]))
+        return result
+
+    async def settled():
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if not billing._scheduled:
+                return
+
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    monkeypatch.setattr(billing, "attempt_auto_topup", noted)
+    caller = await _caller(org_id)
+    assert await runtime.take(org_id, 600_000)
+    store.age_pace(org_id, 2)
+    monkeypatch.setattr(runtime, "_ahead", lambda: {"ahead_ms": 3_600_000, "low_micro": 0})
+    assert await runtime.take(org_id, 100_000)
+    await runtime._refreshing[org_id]
+    await settled()
+    assert await _state(org_id) == (3_000_000, 2_000_000), "1_300_000 of it on the counter"
+    attempts.clear()
+
+    mk = _call(org_id, estimate=3_500_000)
+    await call_reserve._platform_reserve(mk, caller, call_ref="exact-1")
+    await settled()
+    assert mk.call_id == "exact-1", "served once the counter was back on the balance"
+    assert not stripe_calls and all(reason == "above_threshold" for _, reason in attempts), attempts
+    assert not any(refused for refused, _ in attempts), attempts
+
+    with pytest.raises(ReservationFailed) as refused:
+        await call_reserve._platform_reserve(
+            _call(org_id, estimate=1_500_000), caller, call_ref="exact-2")
+    await settled()
+    assert refused.value.status_code == 402
+    assert [a for a in attempts if a[0]] == [(True, "stripe_unavailable")], attempts
+    assert stripe_calls, "the one refused ask went on to the card"
+    async with session_maker() as db:
+        assert (await db.get(Org, org_id)).autotopup_last_attempt_at is not None
+
+
 async def _counter_of(org_id: int, store, paced_spend: int = 0) -> dict:
     """A counter of 1_000_000 built by a refill, less `paced_spend`; what it holds now."""
     assert await runtime._refill(org_id, 0, 0)

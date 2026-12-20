@@ -3892,17 +3892,17 @@ async def test_a_balance_refusal_asks_for_an_auto_top_up(clients: AsyncClient, p
         db.add(org)
         await db.commit()
     monkeypatch.setattr(billing, "configured", lambda: True)
-    asked: list[int] = []
+    asked: list[tuple[int, bool]] = []
 
-    async def fake_run(oid):
-        asked.append(oid)
+    async def fake_run(oid, *, refused=False):
+        asked.append((oid, refused))
         billing._scheduled.discard(oid)
     monkeypatch.setattr(billing, "_run_autotopup", fake_run)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
     import asyncio
     await asyncio.sleep(0)
-    assert asked == [org_id]
+    assert asked == [(org_id, True)]
     assert "5 times per hour" in r.json()["detail"]["message"]
 
 

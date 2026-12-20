@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import billing, { TOPUP_POLLS } from '../src/state/billing.js'
+import billingComputed from '../src/state/billingComputed.js'
 
 const glance = (micro: number) => billing.moneyGlance.call({ money: billing.money }, micro)
 
@@ -89,4 +90,44 @@ test('the withheld-credit line shows only while the active team has nothing to s
   expect(held({ billing: { org_id: 2, balance_micro: 0 } })).toBe(false)
   expect(held({ billing: null })).toBe(false)
   expect(held({ signupCredit: 'granted', billing: { org_id: 1, balance_micro: 0 } })).toBe(false)
+})
+
+const amountErr = (autoAmount: unknown, min_usd = 10) =>
+  billingComputed.autoAmountErr.call({ billing: { topup: { min_usd } }, autoAmount })
+
+test('the refill field takes its minimum from the server', () => {
+  expect(amountErr(9)).toBe('The smallest refill is $10.')
+  expect(amountErr('')).toBe('The smallest refill is $10.')
+  expect(amountErr(10)).toBe('')
+  expect(amountErr(20, 25)).toBe('The smallest refill is $25.')
+})
+
+function autoForm(over: object, api: () => Promise<unknown>) {
+  let asked = 0
+  const ctx: any = {
+    ...billing, billing: { topup: { min_usd: 10 }, autotopup: {} }, err: '', autoErr: '', autoAmountErr: '',
+    autoAmount: 20, autoThreshold: 5, autoPerHour: 5, autoMonthlyCap: '', billingBusy: false,
+    api: async () => { asked++; return api() }, ...over,
+  }
+  return { ctx, asked: () => asked }
+}
+
+test('a refused auto top-up setting is said in the form, not at the top of the page', async () => {
+  const refused = async () => { throw { detail: 'the minimum top-up is $10 (card fees eat a smaller one)' } }
+  const { ctx } = autoForm({}, refused)
+  await ctx.setAuto(true)
+  expect(ctx.autoErr).toBe('Auto top-up change failed: the minimum top-up is $10 (card fees eat a smaller one)')
+  expect(ctx.err).toBe('')
+  expect(ctx.billingBusy).toBe(false)
+
+  const off = autoForm({}, refused)
+  await off.ctx.setAuto(false)
+  expect(off.ctx.err).toContain('Auto top-up change failed')
+  expect(off.ctx.autoErr).toBe('')
+})
+
+test('an amount under the minimum is not sent', async () => {
+  const { ctx, asked } = autoForm({ autoAmount: 5, autoAmountErr: 'The smallest refill is $10.' }, async () => ({}))
+  await ctx.setAuto(true)
+  expect(asked()).toBe(0)
 })

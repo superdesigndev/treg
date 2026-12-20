@@ -581,8 +581,9 @@ past the bound do not make every new team scan them.
   fails proves nothing about whether it landed, so then the money stays in the hold for the
   idle sweep. The call then tries once more; the counter is frozen by the drop, so the next call on
   the allowance refills it from the balance, the queue folded first (the refill's own drain,
-  `_drain`, keeps its order). Auto top-up reads the balance too, so for a team with sized refills it
-  fires while the hold still carries up to that share of the team's money. A counter lost with
+  `_drain`, keeps its order). Auto top-up adds the hold back before it compares
+  (`allowance.unspent`), so the share of the team's money a refill moved into the hold does not
+  fire it. A counter lost with
   the store leaves its money in the hold while the team keeps calling, out of every call's
   reach (the growth limits count it, so refills stay at the chunk while it is past them), and
   the idle sweep returns it once the team stops: with the default settings about five to six
@@ -1674,6 +1675,9 @@ failure to that Slack incoming webhook (`infra/slack.py`).
 top-up, capped at `topup_default_cap_usd`; auto refills are skipped so the ladder cannot ratchet on
 its own. `POST /billing/topup` with no amount uses it. The auto-top-up threshold is validated
 separately (`validate_threshold_usd`): it is not a charge, so the top-up minimum must not apply to it.
+The refill amount is a charge and is held to it (`validate_topup_usd`): the dashboard's auto top-up
+form reads the minimum from `GET /billing` (`topup.min_usd`, `autoAmountErr`) and shows a refusal
+beside its fields (`autoErr`).
 
 **A saved card arms a consented policy from either webhook.** Consent is recorded first
 (`set_autotopup` to `no_card`) and the top-up Checkout saves the card; `_set_default_pm` (from
@@ -1692,6 +1696,26 @@ with auto top-up on, the committed path reloads the Org on its own session once 
 released and hands it to `maybe_schedule_autotopup`; a team without it pays no read, and a failed
 read is logged without failing the call.
 
+- The threshold is compared with the team's money no call has spent yet (`billing._refill_balance`,
+  `allowance.unspent`): the balance with the allowance hold and every open call hold added back,
+  less the queued charges. A hold is money set aside, and what its call does not cost comes back,
+  so a hold alone never charges the card. A call refused for balance asks with `refused`, and then
+  the figure is what that call could reach (`allowance.unheld_free`): every hold is out of its
+  reach, the allowance hold included, whatever it still carries, so a team whose money sits in
+  holds is still refilled. The reserve asks only once the counter's money could not be put back
+  on the balance (`onto_balance_or_short`): a call the give-back then serves charges nothing. A
+  refused ask that arrives while the team's check is running is kept (`_refused_pending`) and the task runs once more for it. `maybe_schedule_autotopup` keeps its
+  in-memory test on the balance column, which only decides whether a task starts; a team found
+  above its threshold starts no other check for `_ABOVE_THRESHOLD_WAIT_S` (`_above_until`, per
+  process), except for a refused call.
+- One declined payment counts once toward the failure limit. The charge path and Stripe's
+  `payment_intent.payment_failed` event both report it, and Stripe delivers an event at least
+  once; `_record_failure` claims the invoice's attempt key (or the PaymentIntent id, for a payment
+  with no invoice) in `ratestore` (`autotopup_decline`), in the transaction that adds to the
+  count, and a second report of the same payment adds nothing. An unconfirmed result carries no
+  claim: each lookup that stays incomplete counts. Nor does a failed invoice found still open
+  by a later attempt: an earlier attempt could not void it, and each such sighting counts, so the
+  limit is still reached while Stripe refuses the void.
 - The stamp is a compare-and-set on `autotopup_last_attempt_at`: `_lock` is per process, so only the
   first process to match the value it read proceeds and the rest return `cooldown` before any Stripe
   call. Without it, losers got 409s that counted as failures and switched auto top-up off while the
