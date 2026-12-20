@@ -17,7 +17,8 @@ from sqlmodel import select
 
 from treg import audit, crypto, oauth
 from treg.application.call import service as call_service
-from treg.application.call.types import UpstreamResponse
+from treg.application.call.resolve import _enforce_catalog_status
+from treg.application.call.types import ResolutionFailed, UpstreamResponse
 from treg.config import Settings, get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
@@ -203,8 +204,11 @@ PAUSED_ROW = "fetchinio.linkedin.post.reactions"
 ROUTE = "treg.linkedin.post.reactions"
 
 
-def _pause(monkeypatch, *providers: str) -> None:
+def _pause(monkeypatch, *providers: str, keys: tuple[str, ...] = ()) -> None:
     monkeypatch.setenv("TREG_PAUSED_PROVIDERS", ",".join(providers))
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(keys))
+    for provider in keys:
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{provider.upper().replace('-', '_')}", "TEST-KEY")
     get_settings.cache_clear()
 
 
@@ -215,13 +219,14 @@ def _other_children() -> list[str]:
 
 async def test_a_paused_refusal_names_the_routed_job_that_still_answers(clients: AsyncClient, monkeypatch):
     assert _other_children(), "the fixture needs a routed job with a second provider"
-    _pause(monkeypatch, "fetchinio")
+    _pause(monkeypatch, "fetchinio", keys=tuple(_other_children()))
     try:
         r = await clients.get(f"/call/{PAUSED_ROW}")
         assert r.status_code == 503 and "X-Treg-Cost-Micro" not in r.headers, r.text
         detail = r.json()["detail"]
         assert detail["error"] == "provider_paused" and detail["replacement"] == ROUTE
         assert ROUTE in detail["message"]
+        assert any(line.startswith(ROUTE) for line in detail["alternatives"])
         assert r.headers["X-Treg-Routed-Tool"] == ROUTE
         assert await _rows(Hold) == []
     finally:
@@ -232,7 +237,7 @@ async def test_a_routed_job_with_every_child_paused_is_not_offered(clients: Asyn
     cat = catalog_store.load()
     query = "linkedin post reactions"
     assert ROUTE in {ep["id"] for ep, _ in catalog_store.search(query, cat, 100)[0]}
-    _pause(monkeypatch, "fetchinio", *_other_children())
+    _pause(monkeypatch, "fetchinio", *_other_children(), keys=("fetchinio", *_other_children()))
     try:
         assert catalog_store.routed_parent(cat, "linkedin.post.reactions") is None
         assert ROUTE not in {ep["id"] for ep, _ in catalog_store.search(query, cat, 100)[0]}
@@ -240,21 +245,40 @@ async def test_a_routed_job_with_every_child_paused_is_not_offered(clients: Asyn
         assert r.status_code == 200 and ROUTE not in r.text
         r = await clients.get(f"/call/{PAUSED_ROW}")
         assert r.status_code == 503 and "replacement" not in r.json()["detail"]
+        assert ROUTE not in r.text, "neither the message nor `alternatives` names the dead route"
         assert "X-Treg-Routed-Tool" not in r.headers
+        with pytest.raises(ResolutionFailed) as refused:
+            _enforce_catalog_status(RETIRED_ROW)
+        assert ROUTE not in refused.value.detail
     finally:
         get_settings.cache_clear()
 
 
-def test_a_retired_refusal_names_the_routed_job():
-    from treg.application.call.resolve import _enforce_catalog_status
-    from treg.application.call.types import ResolutionFailed
+async def test_a_routed_job_treg_cannot_serve_is_not_named_as_the_replacement(
+        clients: AsyncClient, monkeypatch):
+    _pause(monkeypatch, "fetchinio")  # the unpaused child has no key on this deployment
+    try:
+        r = await clients.get(f"/call/{PAUSED_ROW}")
+        detail = r.json()["detail"]
+        assert r.status_code == 503 and "replacement" not in detail and ROUTE not in detail["message"]
+        assert not any(line.startswith(ROUTE) for line in detail.get("alternatives", []))
+    finally:
+        get_settings.cache_clear()
 
-    row = {"id": "example.linkedin.post.reactions", "provider": "example", "status": "retired",
-           "capability": "linkedin.post.reactions"}
-    with pytest.raises(ResolutionFailed) as refused:
-        _enforce_catalog_status(row)
-    assert refused.value.status_code == 410
-    assert f"Use {ROUTE} instead" in refused.value.detail
-    with pytest.raises(ResolutionFailed) as refused:
-        _enforce_catalog_status({**row, "superseded_by": "example.v2"})
-    assert "Use example.v2 instead." in refused.value.detail and ROUTE not in refused.value.detail
+
+RETIRED_ROW = {"id": "example.linkedin.post.reactions", "provider": "example", "status": "retired",
+               "capability": "linkedin.post.reactions"}
+
+
+def test_a_retired_refusal_names_the_routed_job(monkeypatch):
+    _pause(monkeypatch, keys=tuple(_other_children()))
+    try:
+        with pytest.raises(ResolutionFailed) as refused:
+            _enforce_catalog_status(RETIRED_ROW)
+        assert refused.value.status_code == 410
+        assert f"Use {ROUTE} instead" in refused.value.detail
+        with pytest.raises(ResolutionFailed) as refused:
+            _enforce_catalog_status({**RETIRED_ROW, "superseded_by": "example.v2"})
+        assert "Use example.v2 instead." in refused.value.detail and ROUTE not in refused.value.detail
+    finally:
+        get_settings.cache_clear()

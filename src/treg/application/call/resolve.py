@@ -1374,9 +1374,10 @@ def _capability_alternatives(ep: dict, *, limit: int = 3, org: Org | None = None
             continue  # a public API this server does not serve: no key or connection would help
         # a routed row has no key of its own: it is callable when one of its providers is, and
         # otherwise says nothing the providers' own lines do not
-        rows = [cat.by_id[c] for c in alt.get("routed_children") or ()] or [alt]
-        servable = keyless or any(cat.platform_eligible(r) and settings.platform_key_for(r["provider"]) for r in rows)
-        if rows[0] is not alt and not servable:
+        routed = bool(alt.get("routed_children"))
+        servable = keyless or (_routed_servable(alt, cat) if routed else bool(
+            cat.platform_eligible(alt) and settings.platform_key_for(alt["provider"])))
+        if routed and not servable:
             continue
         ranked.append((not servable, usd if usd is not None else float("inf"), alt["id"], usd, servable, keyless))
     if not ranked:
@@ -1389,6 +1390,15 @@ def _capability_alternatives(ep: dict, *, limit: int = 3, org: Org | None = None
                "callable now on treg's key" if servable else f"needs your own {alt_id.split('.')[0]} credential")
         lines.append(f"  {alt_id}  {price}  ({how})")
     return lines
+
+
+def _routed_servable(route: dict, cat) -> bool:
+    """Whether treg's own key can serve one child of a routed row that is not paused."""
+    settings = get_settings()
+    return any(
+        (child := cat.by_id.get(cid)) is not None and not catalog_store.paused(child)
+        and cat.platform_eligible(child) and settings.platform_key_for(child["provider"])
+        for cid in route.get("routed_children") or ())
 
 
 def _marketplace_no_credential(
@@ -3161,11 +3171,13 @@ def provider_paused(service: str, endpoint_id: str | None = None) -> ResolutionF
 
 def routed_replacement(ep: dict) -> str | None:
     """The routed job (`treg.<capability>`) that can stand in for a direct row treg refuses, or None
-    when discovery is off or the job has no child left to ask. Read from the loaded catalog."""
+    when discovery is off or treg's key can serve none of the job's unpaused children. Read from
+    the loaded catalog."""
     if ep.get("kind") == "routed" or not catalog_store.routed_discovery_on():
         return None
-    parent = catalog_store.routed_parent(catalog_store.load(), ep.get("capability"))
-    return parent["id"] if parent is not None else None
+    cat = catalog_store.load()
+    parent = catalog_store.routed_parent(cat, ep.get("capability"))
+    return parent["id"] if parent is not None and _routed_servable(parent, cat) else None
 
 
 def async_utility(ep: dict) -> bool:

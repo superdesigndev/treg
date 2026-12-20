@@ -862,7 +862,8 @@ A routed row stays in the catalog while its children are paused. `store.routed_l
 one of them can still be asked: `routed_parent` answers None for a row with none, and `_match`
 leaves that row out, so search, the search template and the refusals below stop offering it. A
 paused catalog call names what to use instead, from the loaded catalog alone: `replacement`, the
-routed job of the same capability (`resolve.routed_replacement`), and `alternatives`, the lines of
+routed job of the same capability when treg's key can serve one of its unpaused children
+(`resolve.routed_replacement`, the test `_capability_alternatives` applies to a routed row), and `alternatives`, the lines of
 `_capability_alternatives`.
 
 `near_ids` stays within the requested provider. It ignores separators in an unknown provider

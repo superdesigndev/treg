@@ -481,7 +481,7 @@ Named-miss diagnostics, all on the error path:
   `did_you_mean` pointing at `/call/<tool>/<path>`; for a real catalog id this is attached only if
   the credential ladder also dead-ends. Provider-local catalog near-id matching takes precedence.
 - A 410 tombstone without `superseded_by` names the routed job of its capability
-  (`resolve.routed_replacement`) when that job has a child left to ask. It also, like a
+  (`resolve.routed_replacement`) when treg's key can serve one of that job's unpaused children. It also, like a
   credential-ladder 404, includes `_capability_alternatives(ep)`: same-capability endpoints, cheapest first, marked callable on
   treg's key or own-credential-only. Synchronous, no DB reads; it suggests, never substitutes.
 
