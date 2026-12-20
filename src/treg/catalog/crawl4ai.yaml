@@ -4881,51 +4881,7 @@ endpoints:
     name: Replies to an X (Twitter) post
     summary: List the replies to one X (Twitter) post, most relevant first, with author, text, time, likes, reposts
       and views.
-    note: 'Needs the caller''s own X login, which treg does not send: every call answers 400 bad_input, free.'
-    body_allowlist: true
-    input:
-      bodyType: json
-      body:
-        limit:
-          type: integer
-          required: false
-          note: at most 100; X gives about 9 to 12 replies a page and a run reads at most 8 pages; default 20
-          example: 20
-        tweet:
-          type: string
-          required: true
-          note: the post's URL or its id
-          example: https://x.com/NASA/status/2095890075447964086
-    cost:
-      type: per_success
-      value: 0.45
-      currency: credit
-      per: 1
-      unit: call
-      source: observed
-      source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
-      confidence: verified
-      note: 'treg''s account price: 0.45 credits a call whatever pages the run fetched, second-source records included;
-        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
-    docs_url: https://crawl4ai.com/llms.txt
-    test_request:
-      body:
-        tweet: https://x.com/NASA/status/2095890075447964086
-    unverified: not run yet
-    added: '2026-10-11'
-  - id: crawl4ai.x.search.posts
-    async: false
-    capability: x.search.posts
-    platform: x
-    scope: any_account
-    method: POST
-    path: /tools/x-search
-    name: Search posts on X (Twitter)
-    summary: 'Read one X (Twitter) account''s timeline through a from: search, newest first, with text, time, counts,
-      views, language and media.'
-    note: 'Only a from:<account> query with `mode` latest is answered (since: and until: allowed); any other query
-      answers 400 bad_input, free.'
+    note: Returns only the top replies X shows a visitor, at most 3, with `partial` true when the post has more.
     body_allowlist: true
     input:
       bodyType: json
@@ -4935,6 +4891,51 @@ endpoints:
           required: false
           note: at most 100; default 20
           example: 20
+        tweet:
+          type: string
+          required: true
+          note: the post's URL or its id
+          example: '2095890075447964086'
+    cost:
+      type: per_success
+      value: 0.45
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 0.45 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        tweet: '2095890075447964086'
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.x.post.comments.json
+    added: '2026-10-11'
+  - id: crawl4ai.x.search.posts
+    async: false
+    capability: x.search.posts
+    platform: x
+    scope: any_account
+    method: POST
+    path: /tools/x-search
+    name: Search posts on X (Twitter)
+    summary: Search X (Twitter) posts by keyword, hashtag or from:<account>, newest first, with text, time, counts,
+      views, language and media.
+    note: 'A keyword search reads X''s Latest results and can skip posts between pages: `partial` is then true. `mode`
+      top answers 400 bad_input, free.'
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        limit:
+          type: integer
+          required: false
+          note: at most 100; a keyword search returns at most 32; default 20
+          example: 20
         mode:
           type: string
           required: false
@@ -4943,7 +4944,7 @@ endpoints:
         query:
           type: string
           required: true
-          note: X search text, like from:nasa since:YYYY-MM-DD
+          note: 'X search text, like rust lang, #ai lang:en or from:nasa'
           example: rust lang
     cost:
       type: per_success
@@ -4953,7 +4954,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 0.65 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -4961,7 +4962,8 @@ endpoints:
     test_request:
       body:
         query: rust lang
-    unverified: not run yet
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.x.search.posts.json
     added: '2026-10-11'
   - id: crawl4ai.x.user.posts
     async: false

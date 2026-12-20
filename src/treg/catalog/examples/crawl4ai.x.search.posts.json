@@ -1,0 +1,90 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 11620,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": true,
+      "warnings": [
+        "module: x-search: 'rust lang' · 2 posts from X's Latest search (no session), 1 pages"
+      ]
+    },
+    "recipe": "x-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "bypass",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://x.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 8
+  },
+  "partial": true,
+  "request_id": "req_…",
+  "took_ms": 11622,
+  "tool": "x-search",
+  "usage": {
+    "credits": 0.65
+  },
+  "rows": [
+    {
+      "author": "example_user",
+      "author_name": "Example User",
+      "created": "2026-01-02T10:00:00Z",
+      "id": "1900000000000000001",
+      "is_quote": false,
+      "is_reply": true,
+      "is_repost": false,
+      "language": "en",
+      "likes": 3,
+      "media": [],
+      "quotes": 0,
+      "replies": 0,
+      "reposts": 0,
+      "text": "An example post about the Rust language.",
+      "url": "https://x.com/example_user/status/1900000000000000001",
+      "views": 120
+    },
+    {
+      "author": "example_user",
+      "author_name": "Example User",
+      "created": "2026-01-01T10:00:00Z",
+      "id": "1900000000000000002",
+      "is_quote": false,
+      "is_reply": true,
+      "is_repost": false,
+      "language": "en",
+      "likes": 2,
+      "media": [],
+      "quotes": 0,
+      "replies": 0,
+      "reposts": 0,
+      "text": "Another example post.",
+      "url": "https://x.com/example_user/status/1900000000000000002",
+      "views": 100
+    }
+  ]
+}
