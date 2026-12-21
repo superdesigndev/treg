@@ -225,6 +225,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/gtag.js', ('GET',), 'gtag_js'),
     ('/resources', ('GET',), 'resources_page'),
     ('/blog', ('GET',), 'blog_index'),
+    ('/blog/claude-code-vs-clay', ('GET',), 'blog_claude_code_vs_clay'),
     ('/blog/jobspipe-and-treg', ('GET',), 'blog_jobspipe_and_treg'),
     ('/blog/job-hunt-agent', ('GET',), 'blog_job_hunt_agent'),
     ('/blog/people-search-bench', ('GET',), 'blog_people_search_bench'),

@@ -3671,6 +3671,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/resources", "resources.html", "0.8"),
     ("/blog", "", "0.7"),
     ("/blog/work-email-finding-bench", "", "0.6"),
+    ("/blog/claude-code-vs-clay", "", "0.6"),
     ("/blog/jobspipe-and-treg", "", "0.6"),
     ("/blog/job-hunt-agent", "", "0.6"),
     ("/blog/people-search-bench", "", "0.6"),
@@ -4847,6 +4848,8 @@ _BLOG_HOWTOS: list[tuple[str, str, str, str]] = [
 # have their own top-level routes), but they sit prominently on the /blog index above launches.
 _BLOG_POSTS: list[tuple[str, str, str, str]] = [
     # (slug under /blog/, title, date, one-line blurb)
+    ("claude-code-vs-clay", "Claude Code vs Clay for GTM engineering: when to use each", "2026-12-21",
+     "Clay is a shared table with enrichment built in. Claude Code is an agent that runs your playbook from prompts. What each is for, and what the same email lookup cost both ways."),
     ("jobspipe-and-treg", "JobsPipe and treg: hiring signals, people search and job data in one agent",
      "2026-11-20",
      "Hiring signals from JobsPipe, people and work emails from treg. Prompts and costs for sales, recruiting and job search."),
@@ -5033,6 +5036,142 @@ async def blog_jobspipe_and_treg():
                  "Hiring signals from JobsPipe and people search, emails and company data from treg. "
                  "Prompts for sales, recruiting and job search, with what each run costs.",
                  f"/blog/{slug}", body, ld)
+
+
+# The questions the comparison answers, shown on the page and in its FAQPage schema from one list.
+_CLAUDE_CODE_VS_CLAY_FAQ: list[tuple[str, str]] = [
+    ("Should I use Clay or Claude Code for GTM engineering?",
+     "Use both if you can, each for its own job. Clay is a visual table a whole team can open, with "
+     "enrichment built in and billed in credits. Claude Code is an agent you direct in plain language: "
+     "the playbook lives in prompts and files you own, and each lookup goes through a data layer that "
+     "bills per call. Keep Clay when teammates need to see and edit a shared table. Work in Claude Code "
+     "when you want every step written down, repeatable and priced before it runs. Since December 2026 "
+     "Clay can also be driven from Claude Code through its CLI, API and MCP server, so it is not either-or."),
+    ("Can Claude Code replace Clay?",
+     "For one person building lists, enriching them and researching accounts, it can do the same work, "
+     "provided it has a data layer to call. It does not give a sales team a shared table to work in, "
+     "which is what many teams use Clay for. Most teams that try both keep both."),
+    ("Does Claude Code have its own contact data?",
+     "No. Claude Code is an agent with no data of its own. It needs a data layer for company, people, "
+     "email and phone lookups: your own provider keys, or a catalog such as treg.to that puts many "
+     "providers behind one key at each provider's own rate."),
+    ("Which is cheaper?",
+     "It depends on volume and on what you already pay for. On one measured job, finding a work email "
+     "for the same 292 people on 16 Sep 2026, the cost per correct address was $0.0056 from an agent "
+     "through treg.to and $0.0395 in Clay at its list credit price that day, at about the same match "
+     "rate. That is one job on one list. Clay's seat also covers the table and its workflows; the agent "
+     "route also needs a Claude Code plan."),
+]
+
+
+@app.get("/blog/claude-code-vs-clay", include_in_schema=False)
+async def blog_claude_code_vs_clay():
+    """Comparison post: what Clay and Claude Code are each for in GTM engineering, with the one job
+    measured both ways (the 292-person work-email bench). Every figure on it is already published on
+    /blog/work-email-finding-bench; this page adds no measurement of its own."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    base = get_settings().public_url.rstrip("/")
+    slug = "claude-code-vs-clay"
+    path = f"/blog/{slug}"
+    title = next(p[1] for p in _BLOG_POSTS if p[0] == slug)
+    th = 'style="text-align:left;padding:8px 10px 8px 0;vertical-align:top"'
+    td = 'style="padding:8px 10px 8px 0;vertical-align:top;border-top:1px solid var(--line)"'
+    rows = [
+        ("What it is", "A visual table with enrichment and workflows built in",
+         "An agent you direct in plain language, in a terminal or desktop app"),
+        ("Where the playbook lives", "In the table: columns, formulas and steps",
+         "In prompts, skills and files you keep and version"),
+        ("Where the data comes from", "Providers built into the product, paid in credits",
+         "A data layer the agent calls: your own keys or a per-call catalog"),
+        ("Who works in it", "A team, in one shared workspace", "One person at a time; the output is a file"),
+        ("How you pay", "A plan with credits", "The agent's plan, plus each data call"),
+        ("Running it again", "Re-run the table", "Re-run the prompt or the script the agent wrote"),
+        ("Driven from an agent", "Yes: Clay has a CLI, an API and an MCP server", "It is the agent"),
+    ]
+    table = "".join(f"<tr><td {td}><b>{_esc_html(k)}</b></td><td {td}>{_esc_html(c)}</td>"
+                    f"<td {td}>{_esc_html(a)}</td></tr>" for k, c, a in rows)
+    bench = [("Found an address", "280 of 292", "289 of 292"), ("Exact match to the published address", "262 (89.7%)", "264 (90.4%)"),
+             ("Cost per correct address", "$0.0395", "$0.0056")]
+    bench_rows = "".join(f"<tr><td {td}>{_esc_html(k)}</td><td {td}>{_esc_html(c)}</td>"
+                         f"<td {td}>{_esc_html(a)}</td></tr>" for k, c, a in bench)
+    faq_html = "".join(f"<h3>{_esc_html(q)}</h3><p>{_esc_html(a)}</p>" for q, a in _CLAUDE_CODE_VS_CLAY_FAQ)
+    body = (
+        '<main class="wrap" style="max-width:720px">'
+        '<div class="phead">'
+        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / '
+        f'<a href="{path}">Claude Code vs Clay</a></div>'
+        f'<h1>{_esc_html(title)}</h1>'
+        '<p class="lede">Short answer: they do different jobs, and many teams keep both. Clay is a shared '
+        'table with enrichment built in. Claude Code is an agent that runs your playbook from prompts and '
+        'needs a data layer for every lookup. By Jason Zhou, 21 Dec 2026.</p>'
+        '</div>'
+        '<section class="cat">'
+        '<h2>Clay and Claude Code side by side</h2>'
+        '<table style="width:100%;margin:12px 0 8px;border-collapse:collapse">'
+        f'<thead><tr><th {th}></th><th {th}>Clay</th><th {th}>Claude Code</th></tr></thead>'
+        f'<tbody>{table}</tbody></table>'
+        '<p style="color:var(--muted);font-size:.9em">The two are no longer either-or. Clay&rsquo;s $50 Flex '
+        'plan (8 Dec 2026) includes CLI, API and MCP access, and Clay says you can work &ldquo;from Claude '
+        'Code, Codex and the CLI&rdquo;. Clay&rsquo;s own agent is in beta on paid plans. We have not '
+        'measured either, so this page describes the table product.</p>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>When Clay is the better fit</h2>'
+        '<ul><li>Several people need to see, edit and trust the same list.</li>'
+        '<li>The team is at home in a spreadsheet and does not want to read a script.</li>'
+        '<li>You already pay for a seat and the enrichment inside it covers your market.</li></ul>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>When Claude Code is the better fit</h2>'
+        '<ul><li>You want the whole playbook written down: the ICP, the rules, each step as a prompt.</li>'
+        '<li>You want to test on fifty rows for cents before committing to anything.</li>'
+        '<li>The job chains steps that sit in different tools: build the list, enrich it, check a signal, '
+        'draft the research.</li>'
+        '<li>You want the price of a step before it runs, and a bill per call after.</li></ul>'
+        '<p>The agent has no data of its own. Ours calls <a href="/">treg.to</a>: one key, each provider '
+        'at its own rate with no markup. The <a href="/gtm-engineering">GTM engineering playbook</a> '
+        'walks through sixteen chapters of this, with the prompt and the bill for each data step.</p>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>The same job measured both ways</h2>'
+        '<p>On 16 Sep 2026 we looked up a work email for the same 292 people, given a name and a company '
+        'domain, and compared each answer with the address the person&rsquo;s organisation publishes.</p>'
+        '<table style="width:100%;margin:12px 0 8px;border-collapse:collapse">'
+        f'<thead><tr><th {th}></th><th {th}>Clay</th><th {th}>Agent + treg.to</th></tr></thead>'
+        f'<tbody>{bench_rows}</tbody></table>'
+        '<p style="color:var(--muted);font-size:.9em">Match rates are a tie; the difference is cost. Clay '
+        'dollars are at its Launch data-credit list price that day, $0.05 a credit. Every person on the '
+        'list had a published address, so find rates are higher than on a cold list. One job on one list: '
+        'test on your own. Clay&rsquo;s pricing page still lists data credits from $0.05 each on 21 Dec 2026; '
+        'since September it also counts actions and has added optional caching of results you already paid '
+        'for, so a run today may cost differently. Method, the other tools measured and the disclosures are in '
+        '<a href="/blog/work-email-finding-bench">the full bench</a>.</p>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>How teams run both</h2>'
+        '<p>Build and enrich the list from the agent, where each call is priced. Clay can be one of the '
+        'things the agent calls, through its CLI or MCP server. Push the finished rows '
+        'into the table or the CRM the team already works in. Keep a person approving anything that is '
+        'sent. The playbook&rsquo;s chapters on <a href="/gtm-engineering#ch3">rules</a> and '
+        '<a href="/gtm-engineering#ch16">rollout</a> cover the guardrails. For treg.to itself against '
+        'Clay, feature by feature, see <a href="/compare/treg-vs-clay">treg.to vs Clay</a>.</p>'
+        '</section>'
+        f'<section class="cat"><h2>Questions</h2>{faq_html}</section>'
+        '</main>'
+    )
+    ld = [_blog_posting_ld(slug, base),
+          {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+              {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
+              for q, a in _CLAUDE_CODE_VS_CLAY_FAQ]},
+          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
+        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
+        {"@type": "ListItem", "position": 3, "name": title, "item": base + path}]}]
+    return _page("Claude Code vs Clay for GTM engineering | treg.to",
+                 "Clay is a shared table with enrichment built in; Claude Code is an agent that runs your "
+                 "playbook from prompts. When to use each, and what one email lookup cost both ways.",
+                 path, body, ld)
 
 
 @app.get("/blog/job-hunt-agent", include_in_schema=False)

@@ -294,7 +294,7 @@ Next: Go to step 9.
 
 treg does: Video models priced per clip, quoted before the call.
 
-You decide: The script. No invented testimonial, no health result. Label an AI-made person as AI. TikTok requires it for realistic AI content. Meta requires it only for political ads.
+You decide: The script. No invented testimonial, no health result. Label an AI-made person as AI. TikTok requires it for realistic AI content. Meta says it detects ads made or edited with outside AI tools and adds an “AI info” label itself, so expect one (its page, updated 1 Jun 2026). In the US, the FTC’s 2024 rule bans testimonials that claim to come from someone who does not exist.
 
 ## How do I connect Claude Code to my Meta ad account safely?
 
@@ -322,8 +322,9 @@ Check:
 - In Ads Manager, before you switch it on: the Page, the link, the budget, the country, each ad’s text.
 - New ads sit in their own ad set. Next to an old winner they get no spend.
 - In Meta Business settings, block the actions you do not want and cap the budget the connector can set.
+- Before you switch on, ask for a read-only sweep: does the page load, does tracking fire, is the product in stock, does any promo have an end date, does the ad text match the page. From practitioners, Dec 2026.
 
-Google. Google’s own connector reads your account. It cannot create or change campaigns, ads, budgets or bids, so upload there by hand.
+Google. Google’s own connector reads your account. It cannot create or change campaigns, ads, budgets or bids, so upload there by hand. Since its 14 Dec 2026 release it can add negative keywords.
 
 Is it safe? Meta’s help page says using its connector alone does not put an account at risk. A few advertisers report restrictions after connecting an agent, and none has shown the cause. Start read-only for a week.
 
@@ -346,17 +347,19 @@ Type this:
 ```
 Using the Meta ads connector, read only. For each ad in the test campaign over the
 last 7 days: spend, purchases, cost per purchase, click rate. My target cost per
-purchase is [$X]. Sort into: keep, kill, too early. "Too early" means it has spent
-less than twice my target. If tracking looks broken, stop and tell me. Change nothing.
+purchase is [$X]. Sort into: keep, kill, too early, fading. "Too early" means it has
+spent less than twice my target. "Fading" means its cost per purchase is higher than
+in the 7 days before. If tracking looks broken, stop and tell me. Change nothing.
 ```
 
-You get: Three lists: keep, kill, too early. We have not run this step ourselves.
+You get: Four lists: keep, kill, too early, fading. We have not run this step ourselves.
 
 Check:
 
 - Tracking first. If purchases are zero everywhere, the ads are not the problem.
 - Most of the budget goes to one ad. The rest are too early, not losers.
 - “Twice your target, and not before four days” is what media buyers do. It is not a Meta rule, and they disagree on the number.
+- For a video ad, two numbers say what to fix. Hook rate is 3-second plays divided by impressions. Hold rate is ThruPlays divided by 3-second plays. Low hook rate: change the opening. Good hook, low hold: change the body. Both good and no sales: look at the page. From practitioners, Dec 2026; they disagree on what counts as low.
 
 Next: Pause the kills yourself. Move a keeper to its own ad set. Write one line in results.md: which angle won.
 
@@ -413,11 +416,11 @@ Rule: start free. Pay when you repeat it.
 
 | Repository | Stars | What it does | What you bring |
 |---|---|---|---|
-| coreyhaines31/marketingskills | 62.9k | Ads and ad-creative skills, audits, decision rules | Nothing for the skills; Meta’s connector or your own tokens for live data |
-| AgriciDaniel/claude-ads | 11.4k | Account audit and planning | Exports or screenshots you paste in. It does not write to accounts |
-| googleads/google-ads-mcp | 1.2k | Google’s own connector: reads, and writes assets and labels only | A Google Cloud project with the Google Ads API enabled |
+| coreyhaines31/marketingskills | 67.5k | Ads and ad-creative skills, audits, decision rules | Nothing for the skills; Meta’s connector or your own tokens for live data |
+| AgriciDaniel/claude-ads | 11.9k | Account audit and planning | Exports or screenshots you paste in. It does not write to accounts |
+| googleads/google-ads-mcp | 1.3k | Google’s own connector: reads, and writes assets, labels and negative keywords only | A Google Cloud project with the Google Ads API enabled |
 | pipeboard-co/meta-ads-mcp | 1.4k | Meta read and write tools, self-hosted or hosted | Your own Meta developer app and token, or a paid account |
-| kLOsk/adloop | 304 | Google, Reddit and Microsoft Ads with a preview before every write | Your own Google Cloud project |
+| kLOsk/adloop | 316 | Google, Reddit and Microsoft Ads with a preview before every write | Your own Google Cloud project |
 | sepivip/meta-ads-skill | 15 | A launch playbook for Meta’s own connector | Meta’s connector and an ad account with a payment method |
 
 ## Every run behind this playbook
@@ -459,3 +462,11 @@ In our 27 Nov 2026 run the research steps (1 to 6) cost $0.18 on treg.to, the im
 ### Do AI-made ads perform as well as real ones?
 
 We have not measured it, and no source we read gives a reliable answer. Advertisers who posted their own tests describe AI ads as a cheap way to find an angle, with a filmed remake of the winner lasting longer. Treat the ads from steps 7 and 8 as tests.
+
+### Is there a Claude Code plugin or skill for ads?
+
+Yes, several, and none is required. Google and Meta each publish their own connector for their ad accounts, and public skills cover audits, briefs and launch checklists. The section on skills and connectors on this page lists each one, what it does and what it needs from you. For competitor research you need a data tool that reads the public ad libraries, which is what steps 2 and 3 use treg.to for.
+
+### Can I connect Claude Code to an ad platform that has no connector?
+
+Often, if the platform has an API and you hold a key: Claude Code can call it from the terminal like any other API. Read and reporting calls are the safe place to start. Keep anything that spends money or changes a campaign behind your own approval, as step 9 does for Meta. This playbook was run on Meta, Google, TikTok and LinkedIn only.
