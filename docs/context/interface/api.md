@@ -288,6 +288,10 @@ connection for the same reason.
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
 `source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
 says `byok` or `platform`. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
+`GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
+lapse or spend a prepaid balance (renewal date, balance left, `warn`/`danger` alerts, or a per-row
+`error`). Today these are AgentLine numbers ([team accounts](../architecture/team-accounts.md),
+"Team resources"). A resource no reader covers is absent from the answer.
 
 ## The call surface
 

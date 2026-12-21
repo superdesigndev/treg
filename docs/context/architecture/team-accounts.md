@@ -8,6 +8,8 @@ sources:
   - src/treg/alembic/versions/0161_team_account.py
   - src/treg/application/team_account_events.py
   - src/treg/routers/team_accounts.py
+  - src/treg/routers/provider_resources.py
+  - src/treg/domain/provider_resources.py
   - src/treg/alembic/versions/0162_team_account_event.py
 related:
   - architecture/proxy-model.md
@@ -124,10 +126,24 @@ with no account left fails the poll like any unreachable one.
 Isolation does not need `managed_resource`, but the team's view does: Team resources
 (`/orgs/{id}/provider-resources`) lists only `ProviderResource` rows, and AgentLine's own dashboard
 shows none of a sub-account's objects to the main login. So the rows that create and end durable,
-paid objects declare it anyway: `numbers.buy` creates a `number`, `numbers.release` deletes it,
-and `agents.create` / `agents.delete` do the same for an `agent`. A number the provider releases on its own (not renewed, or the account
-closed) leaves its row until treg reads the provider's `number.released` event. Renewal dates are
-not stored: the number's own read row answers them live.
+paid objects declare it anyway: `numbers.buy` creates a `number`, named by the phone number in its
+answer (`name_from` `in: response`), `numbers.release` deletes it, and `agents.create` /
+`agents.delete` do the same for an `agent`. A number the provider releases on its own (not renewed,
+or the account closed) leaves its row until treg reads the provider's `number.released` event.
+
+Renewal dates and inbound credit are not stored: inbound calls spend the credit with no treg call,
+so a copy would go stale. `GET /orgs/{id}/provider-resources/status`
+(`application/provider_resources.statuses_for_caller`) reads each active number live with the team's
+own key (`key_for`, never opening an account), after its one short session has closed. It is a
+management read, not a call: it is neither billed nor in the call history, and it is not a way into
+a call. Up to 100 resources are read per request, four at a time. Each row reports its own error. A
+reader per (provider, kind) turns the provider's answer into a `Reading` (a date it lapses on, a
+prepaid balance, the thresholds), and `domain/provider_resources.alerts` makes the warnings:
+`danger` once it lapsed or its funded balance is used up, `warn` when it lapses within a week or
+the balance is low. For an AgentLine number those are `renews_at` (released three days after),
+and `inbound_remaining_usd` of `inbound_cap_usd`: under $1 is low, and under one minute of calls is
+used up, which blocks incoming calls. A number never given inbound credit warns of nothing. Another
+provider's resource joins by adding its reader.
 
 ## Provider events
 

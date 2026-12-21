@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -119,4 +123,60 @@ def view(row: ProviderResource) -> dict:
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
         "deleted_at": row.deleted_at.isoformat() if row.deleted_at else None,
+    }
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What a provider says now about one resource that runs out: a date it lapses on, a prepaid
+    balance it spends, or both, with the thresholds that call for the team's attention."""
+
+    name: str = ""
+    expires_at: datetime | None = None
+    expires_label: str = "Expires"
+    expires_warn_days: int = 7
+    expired_text: str = "Expired"
+    balance: Decimal | None = None
+    balance_total: Decimal | None = None
+    currency: str = "USD"
+    balance_label: str = "Balance"
+    balance_low_below: Decimal | None = None
+    balance_empty_below: Decimal = Decimal(0)
+    balance_empty_text: str = "Used up"
+
+
+def alerts(reading: Reading, now: datetime) -> list[dict]:
+    """The warnings a reading calls for: `danger` once it lapsed or its balance is used up, `warn`
+    when it lapses within `expires_warn_days` or its balance is under `balance_low_below`. A balance
+    that was never funded (no total) warns of nothing."""
+    out: list[dict] = []
+    if reading.expires_at is not None:
+        left = reading.expires_at - now
+        if left.total_seconds() <= 0:
+            out.append({"level": "danger", "text": reading.expired_text})
+        elif left.days < reading.expires_warn_days:
+            days = left.days
+            out.append({"level": "warn", "text": f"{reading.expires_label} "
+                        + ("within a day" if days == 0 else f"in {days} day{'s' if days > 1 else ''}")})
+    funded = reading.balance_total is not None and reading.balance_total > 0
+    if reading.balance is not None and funded:
+        if reading.balance < reading.balance_empty_below:
+            out.append({"level": "danger", "text": f"{reading.balance_label}: {reading.balance_empty_text}"})
+        elif reading.balance_low_below is not None and reading.balance < reading.balance_low_below:
+            out.append({"level": "warn", "text": f"{reading.balance_label} low"})
+    return out
+
+
+def status_view(resource_id: int, reading: Reading, now: datetime) -> dict:
+    return {
+        "id": resource_id,
+        "name": reading.name or None,
+        "expires_at": reading.expires_at.isoformat() + "Z" if reading.expires_at else None,
+        "expires_label": reading.expires_label,
+        "balance": str(reading.balance) if reading.balance is not None else None,
+        "balance_total": str(reading.balance_total) if reading.balance_total is not None else None,
+        "currency": reading.currency,
+        "balance_label": reading.balance_label,
+        "alerts": alerts(reading, now),
+        "error": None,
     }
