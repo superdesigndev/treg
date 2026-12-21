@@ -24,6 +24,10 @@ class AccountApiError(RuntimeError):
         self.status = status
 
 
+class AccountClosed(AccountApiError):
+    """The external id belongs to an account already closed for good; it is never reopened."""
+
+
 @dataclass(frozen=True)
 class Opened:
     """`key` is empty when the account already existed: its key cannot be shown again."""
@@ -62,8 +66,9 @@ async def create(client: httpx.AsyncClient, main_key: str, *, external_id: str, 
     response = await _post(client, main_key, "create", "/v1/sub-accounts",
                            {"external_id": external_id, "name": name})
     body = _json(response)
-    if response.status_code == 409 and isinstance(body.get("sub_account_id"), str) \
-            and body.get("status") != "closed":
+    if response.status_code == 409 and body.get("status") == "closed":
+        raise AccountClosed("create", 409, "the account under this external id is closed")
+    if response.status_code == 409 and isinstance(body.get("sub_account_id"), str):
         return Opened(account_ref=body["sub_account_id"], key="")
     if response.status_code not in (200, 201) or not isinstance(body.get("api_key"), str) \
             or not isinstance(body.get("sub_account_id"), str):

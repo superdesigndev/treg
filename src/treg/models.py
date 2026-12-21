@@ -1556,6 +1556,27 @@ class TeamAccount(SQLModel, table=True):
     closed_at: datetime | None = Field(default=None)
 
 
+class TeamAccountEvent(SQLModel, table=True):
+    """One event a provider posted about a team account (docs/context/architecture/team-accounts.md),
+    kept so a repeated delivery is applied once. Written only by `domain/team_accounts.py`.
+    `org_id` is empty when no team account has the event's sub-account id."""
+
+    __table_args__ = (UniqueConstraint("provider", "event_id", name="uq_teamaccountevent_provider_event"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    provider: str
+    event_id: str
+    event_type: str
+    org_id: int | None = Field(default=None)
+    account_ref: str = Field(default="")
+    number_id: str = Field(default="")
+    received_at: datetime = Field(default_factory=_now)
+    # A delivery about to email the team claims it here; taken over once older than the claim's
+    # life, so a process that died mid-send never blocks the provider's next delivery.
+    email_claimed_at: datetime | None = Field(default=None)
+    emailed_at: datetime | None = Field(default=None)
+
+
 class MemberSpend(SQLModel, table=True):
     """What one metered call cost, attributed to the member who made it. Written by `domain/money`
     only, in the transaction that moves the money, and only for a member whose daily spend limit

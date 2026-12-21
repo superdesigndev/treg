@@ -297,6 +297,19 @@ async def _asynctasks_settle(args) -> int:
     return 0
 
 
+async def _team_accounts_close(args) -> int:
+    import httpx
+
+    from .application import team_accounts
+    from .infra.db import verify_db
+
+    await verify_db()
+    async with httpx.AsyncClient() as client:
+        result = await team_accounts.close_gone(client, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
 async def _agentpay_reconcile(args) -> int:
     from .application import agent_payments
     from .bootstrap import configure_agent_payments
@@ -1052,6 +1065,11 @@ def main(argv: list[str] | None = None) -> int:
     settle = tasksub.add_parser("settle", help="poll due tasks and complete their existing holds")
     settle.add_argument("--limit", type=int, default=50)
     settle.set_defaults(fn=_asynctasks_settle)
+    tacc = sub.add_parser("team-accounts", help="treg's per-team accounts at providers")
+    taccsub = tacc.add_subparsers(dest="cmd", required=True)
+    tclose = taccsub.add_parser("close", help="close the provider accounts of deleted teams")
+    tclose.add_argument("--limit", type=_positive_int, default=50)
+    tclose.set_defaults(fn=_team_accounts_close)
     pay = sub.add_parser("agentpay", help="agent payments (MPP, x402)")
     paysub = pay.add_subparsers(dest="cmd", required=True)
     rec = paysub.add_parser("reconcile", help="credit or fail payments whose settlement went unanswered; "

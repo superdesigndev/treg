@@ -1,4 +1,5 @@
-"""treg's sub-account at a provider for one team: the only writer of `TeamAccount`.
+"""treg's sub-account at a provider for one team: the only writer of `TeamAccount` and
+`TeamAccountEvent`.
 
 See docs/context/architecture/team-accounts.md. Functions here never commit; the application use
 case that opened the session does. A row is `opening` until its key is stored, `active` while it
@@ -11,10 +12,10 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import TeamAccount
+from ..models import Org, TeamAccount, TeamAccountEvent
 from ..timeutil import utcnow_naive
 
 OPENING = "opening"
@@ -79,10 +80,11 @@ async def claim(db: AsyncSession, org_id: int, provider: str, *, now: datetime |
 
 
 async def note_account_ref(db: AsyncSession, claim: Claim, account_ref: str) -> bool:
-    """Record the provider's id for the account while still opening it, so a later attempt can
-    find it even if this one never stores the key."""
+    """Record the provider's id for the account while opening or closing it, so a later attempt
+    can find it even if this one never finishes."""
     done = await db.execute(update(TeamAccount).where(
-        TeamAccount.id == claim.row_id, TeamAccount.status == OPENING, TeamAccount.lease == claim.lease,
+        TeamAccount.id == claim.row_id, TeamAccount.status.in_((OPENING, CLOSING)),
+        TeamAccount.lease == claim.lease,
     ).values(account_ref=account_ref, updated_at=utcnow_naive()))
     return done.rowcount == 1
 
@@ -97,7 +99,94 @@ async def activate(db: AsyncSession, claim: Claim, *, account_ref: str, sealed_k
 
 
 async def give_up(db: AsyncSession, claim: Claim) -> None:
-    """Let the next call try at once, after an attempt that failed without crashing."""
+    """Let the next attempt to open or close it start at once, after one that failed without
+    crashing."""
     await db.execute(update(TeamAccount).where(
-        TeamAccount.id == claim.row_id, TeamAccount.status == OPENING, TeamAccount.lease == claim.lease,
+        TeamAccount.id == claim.row_id, TeamAccount.status.in_((OPENING, CLOSING)),
+        TeamAccount.lease == claim.lease,
     ).values(lease="", updated_at=utcnow_naive()))
+
+
+async def of_gone_teams(db: AsyncSession, providers: list[str], *, limit: int) -> list[TeamAccount]:
+    """Accounts at `providers` not yet closed whose team was deleted, the least recently tried
+    first, so an account that keeps failing never holds the others back."""
+    return list((await db.execute(select(TeamAccount).where(
+        TeamAccount.provider.in_(providers), TeamAccount.status != CLOSED,
+        ~exists().where(Org.id == TeamAccount.org_id),
+    ).order_by(TeamAccount.updated_at, TeamAccount.id).limit(limit))).scalars().all())
+
+
+async def claim_close(db: AsyncSession, row_id: int, *, now: datetime | None = None) -> Claim | None:
+    """Take the right to close one account: it becomes `closing` under a new lease. None while
+    another process holds the lease, or once it is closed."""
+    now = now or utcnow_naive()
+    lease = secrets.token_hex(16)
+    taken = await db.execute(update(TeamAccount).where(
+        TeamAccount.id == row_id, TeamAccount.status != CLOSED,
+        (TeamAccount.lease == "") | (TeamAccount.updated_at < now - LEASE),
+    ).values(status=CLOSING, lease=lease, updated_at=now))
+    if taken.rowcount != 1:
+        return None
+    row = (await db.execute(select(TeamAccount).where(TeamAccount.id == row_id))).scalars().one()
+    return Claim(row.id, row.external_id, row.account_ref, lease)
+
+
+async def mark_closed(db: AsyncSession, claim: Claim) -> bool:
+    """The provider closed the account: forget its key. False when the lease was lost."""
+    now = utcnow_naive()
+    done = await db.execute(update(TeamAccount).where(
+        TeamAccount.id == claim.row_id, TeamAccount.status == CLOSING, TeamAccount.lease == claim.lease,
+    ).values(status=CLOSED, sealed_key="", lease="", closed_at=now, updated_at=now))
+    return done.rowcount == 1
+
+
+async def by_account_ref(db: AsyncSession, provider: str, account_ref: str) -> TeamAccount | None:
+    """The account the provider knows as `account_ref`, in any state."""
+    if not account_ref:
+        return None
+    return (await db.execute(select(TeamAccount).where(
+        TeamAccount.provider == provider, TeamAccount.account_ref == account_ref,
+    ).order_by(TeamAccount.id.desc()).limit(1))).scalars().first()
+
+
+async def record_event(db: AsyncSession, *, provider: str, event_id: str, event_type: str,
+                       org_id: int | None, account_ref: str, number_id: str) -> TeamAccountEvent:
+    """Record one provider event. A delivery of an event already recorded fails on the unique
+    constraint at this flush; the caller rolls back and treats it as done."""
+    row = TeamAccountEvent(provider=provider, event_id=event_id, event_type=event_type, org_id=org_id,
+                           account_ref=account_ref, number_id=number_id)
+    db.add(row)
+    await db.flush()
+    return row
+
+
+# How long one delivery may take to send an event's email before another may send it instead.
+EMAIL_CLAIM = timedelta(minutes=5)
+
+
+async def event(db: AsyncSession, provider: str, event_id: str) -> TeamAccountEvent | None:
+    return (await db.execute(select(TeamAccountEvent).where(
+        TeamAccountEvent.provider == provider, TeamAccountEvent.event_id == event_id,
+    ))).scalars().one_or_none()
+
+
+async def claim_email(db: AsyncSession, event_row_id: int, *, now: datetime | None = None) -> bool:
+    """Take the right to send an event's email: not sent yet, and nobody else is sending it."""
+    now = now or utcnow_naive()
+    taken = await db.execute(update(TeamAccountEvent).where(
+        TeamAccountEvent.id == event_row_id, TeamAccountEvent.emailed_at.is_(None),
+        TeamAccountEvent.email_claimed_at.is_(None) | (TeamAccountEvent.email_claimed_at < now - EMAIL_CLAIM),
+    ).values(email_claimed_at=now))
+    return taken.rowcount == 1
+
+
+async def event_emailed(db: AsyncSession, event_row_id: int) -> None:
+    await db.execute(update(TeamAccountEvent).where(TeamAccountEvent.id == event_row_id)
+                     .values(emailed_at=utcnow_naive()))
+
+
+async def release_email(db: AsyncSession, event_row_id: int) -> None:
+    """The email was not sent: the provider's next delivery of the event sends it."""
+    await db.execute(update(TeamAccountEvent).where(
+        TeamAccountEvent.id == event_row_id, TeamAccountEvent.emailed_at.is_(None),
+    ).values(email_claimed_at=None))
