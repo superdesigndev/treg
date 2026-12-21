@@ -25,6 +25,14 @@ print(r.data, r.call_id, r.cost_micro)
 For a call that starts a slow job, `cost_micro` is the amount treg reserved, not the final charge. When the job
 is done, read `charged_micro` from `treg.calls.get(call_id)`.
 
+`treg.catalog.get(f"{endpoint_id}:free")` returns the base endpoint's details. Check
+`endpoint.daily_free` for the offer before calling. The plain ID can incur the listed price.
+
+Use `treg.calls.result(call_id)` to recover an answer without calling the provider again.
+For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`
+holds the raw provider answer and `served_call_ref` names the child in `children` that supplied it.
+When `stored` is false, check `note`. A routed 202 stays a receipt after the task finishes.
+
 ## Managed Auth: your end users' accounts
 
 **1. Once:** ask treg to turn this on for your team. Then a team admin opens

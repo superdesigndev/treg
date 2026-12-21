@@ -30,13 +30,15 @@ func lastEvent(t *testing.T, argv ...string) map[string]any {
 }
 
 // queuedEvent runs one invocation against registry in a fresh config directory, and returns the
-// name and properties of the last usage event it queued.
+// name and properties of the first usage event it queued.
 func queuedEvent(t *testing.T, registry string, wantCode int, argv ...string) (string, map[string]any) {
 	t.Helper()
 	flush := startFlush
 	startFlush = func(string, http.RoundTripper) {}
 	t.Cleanup(func() { startFlush = flush })
 	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	t.Setenv("TREG_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("TREG_URL", registry)
 	t.Setenv("TREG_TELEMETRY", "")
@@ -55,7 +57,7 @@ func queuedEvent(t *testing.T, registry string, wantCode int, argv ...string) (s
 		Event      string         `json:"event"`
 		Properties map[string]any `json:"properties"`
 	}
-	if err := json.Unmarshal(lines[len(lines)-1], &event); err != nil {
+	if err := json.Unmarshal(lines[0], &event); err != nil {
 		t.Fatal(err)
 	}
 	return event.Event, event.Properties
@@ -107,6 +109,21 @@ func TestACallThatGotNoAnswerSaysWhy(t *testing.T) {
 		if p["command"] != "call" || p["error"] != c.want || p["status_class"] != nil {
 			t.Errorf("%v: command %v error %v status_class %v, want error %s",
 				c.argv, p["command"], p["error"], p["status_class"], c.want)
+		}
+	}
+}
+
+func TestTheSearchAliasIsRecordedAsCatalogSearch(t *testing.T) {
+	for _, c := range []struct {
+		argv  []string
+		alias any
+	}{
+		{[]string{"search", "tiktok"}, "search"},
+		{[]string{"catalog", "search", "tiktok"}, nil},
+	} {
+		_, p := queuedEvent(t, "http://127.0.0.1:9", 1, c.argv...)
+		if p["command"] != "catalog_search" || p["alias"] != c.alias {
+			t.Errorf("%v: command %v alias %v, want catalog_search %v", c.argv, p["command"], p["alias"], c.alias)
 		}
 	}
 }

@@ -81,7 +81,7 @@ def _check_path(upstream_url: str) -> None:
 def _check_tool_use(caller: Caller, tool: Tool) -> None:
     """Per-member tool + project ACL (NULL access = all; admins exempt)."""
     try:
-        access_policy._require_tool_use(caller, tool)
+        access_policy.require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise AuthorizationFailed("tool_access_denied", status_code=403, detail=exc.detail) from exc
 

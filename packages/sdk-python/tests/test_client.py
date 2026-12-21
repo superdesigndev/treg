@@ -294,3 +294,21 @@ async def test_search_asks_for_free_tools_only_when_told_and_a_call_variant_stay
     assert [dict(r.url.params) for r in seen[:3]] == [
         {"q": "serp", "limit": "5"}, {"q": "serp", "free": "true"}, {"q": "serp", "free": "true"}]
     assert seen[3].url.raw_path.startswith(b"/call/acme.search:free?")
+    treg.catalog.get("acme.search:free")
+    await _client(handler, cls=AsyncTreg).catalog.get("acme.search:free")
+    assert seen[4].url.raw_path == seen[5].url.raw_path == b"/catalog/endpoints/acme.search%3Afree"
+
+
+async def test_a_routed_result_keeps_the_served_answer_and_its_source_on_one_read():
+    saved = {"stored": True, "note": "raw provider answer", "request": None, "response": {"body_text": '{"hit":true}'},
+             "served_call_ref": "c:r1", "served_endpoint_id": "example.find", "served_provider": "example",
+             "children": [{"call_ref": "c:r0"}, {"call_ref": "c:r1"}]}
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        return httpx.Response(200, json=saved)
+
+    assert _client(handler).calls.result("c") == saved
+    assert await _client(handler, AsyncTreg).calls.result("c") == saved
+    assert paths == ["/calls/c/result", "/calls/c/result"]

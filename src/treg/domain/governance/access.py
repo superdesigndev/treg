@@ -39,7 +39,7 @@ def _tool_allowed(caller: Caller, tool_name: str) -> bool:
     return access is None or tool_name in access
 
 
-def _require_tool_access(caller: Caller, tool_name: str) -> None:
+def require_tool_access(caller: Caller, tool_name: str) -> None:
     """Gate any use of a tool (proxy call + both run tiers) on the member's tool ACL."""
     if not _tool_allowed(caller, tool_name):
         raise AccessPolicyError(
@@ -70,7 +70,7 @@ def _project_allowed(caller: Caller, tool: Tool) -> bool:
 
 def usable_tools(caller: Caller, tools) -> list[Tool]:
     """The team's tools this caller may use: what `/tools` lists and bare `treg` names."""
-    return [t for t in tools if _tool_usable(caller, t)]
+    return [t for t in tools if tool_usable(caller, t)]
 
 
 async def usable_tools_of(db: AsyncSession, caller: Caller) -> list[Tool]:
@@ -79,16 +79,16 @@ async def usable_tools_of(db: AsyncSession, caller: Caller) -> list[Tool]:
     return usable_tools(caller, rows)
 
 
-def _tool_usable(caller: Caller, tool: Tool) -> bool:
+def tool_usable(caller: Caller, tool: Tool) -> bool:
     """The two ACL axes compose as AND: the project scope AND the per-tool list must both allow it.
     `project_access=[X]` with `tool_access=NULL` therefore means "every tool in project X, including
     ones added later" — the composition that makes the coarse dial useful on its own."""
     return _tool_allowed(caller, tool.name) and _project_allowed(caller, tool)
 
 
-def _require_tool_use(caller: Caller, tool: Tool) -> None:
+def require_tool_use(caller: Caller, tool: Tool) -> None:
     """Gate any use of a tool (proxy call + both run tiers) on BOTH ACL axes."""
-    _require_tool_access(caller, tool.name)
+    require_tool_access(caller, tool.name)
     if not _project_allowed(caller, tool):
         raise AccessPolicyError(
             f"the tool {tool.name!r} belongs to a project you're not scoped to — an admin can grant it "
@@ -148,7 +148,7 @@ class DenyRuleView:
     note: str
 
 
-def _deny_match(rules: Iterable[DenyRule | DenyRuleView], host: str, path: str, method: str,
+def deny_match(rules: Iterable[DenyRule | DenyRuleView], host: str, path: str, method: str,
                 overrides: Iterable[str] = ()) -> DenyRule | DenyRuleView | None:
     """The FIRST rule that matches — pure, so it unit-tests without a DB (like `localrun.check_deny`).
 
@@ -175,7 +175,7 @@ def _deny_match(rules: Iterable[DenyRule | DenyRuleView], host: str, path: str, 
     return None
 
 
-async def _org_deny_rules(caller: Caller, db: AsyncSession) -> list[DenyRule]:
+async def org_deny_rules(caller: Caller, db: AsyncSession) -> list[DenyRule]:
     """This caller's applicable rules: the org-wide ones plus the ones aimed at them specifically."""
     return list((await db.execute(select(DenyRule).where(
         DenyRule.org_id == caller.org_id,
@@ -184,10 +184,10 @@ async def _org_deny_rules(caller: Caller, db: AsyncSession) -> list[DenyRule]:
 
 
 async def caller_deny_rules(caller: Caller, db: AsyncSession) -> tuple[DenyRuleView, ...]:
-    """`_org_deny_rules`, detached from the session, for a caller's facts kept between calls."""
+    """`org_deny_rules`, detached from the session, for a caller's facts kept between calls."""
     return tuple(DenyRuleView(user_id=r.user_id, project_id=r.project_id, host=r.host,
                               path_prefix=r.path_prefix, method=r.method, note=r.note)
-                 for r in await _org_deny_rules(caller, db))
+                 for r in await org_deny_rules(caller, db))
 
 
 async def enforce_deny(
@@ -202,7 +202,7 @@ async def enforce_deny(
     `tool_project_id` = the project of the tool this call goes through (every enforcement point has
     resolved a Tool by then). A project-scoped rule (`project_id` set) fires only on that project's
     tools; an org-wide-tool call (`tool_project_id` None) is never caught by one."""
-    check_deny(await _org_deny_rules(caller, db), url, method, tool_project_id, overrides=overrides)
+    check_deny(await org_deny_rules(caller, db), url, method, tool_project_id, overrides=overrides)
 
 
 def check_deny(rules: Iterable[DenyRule | DenyRuleView], url: str, method: str,
@@ -215,7 +215,7 @@ def check_deny(rules: Iterable[DenyRule | DenyRuleView], url: str, method: str,
         parts = urlsplit(url)
     except ValueError:
         return
-    rule = _deny_match(rules, parts.netloc, parts.path, method, overrides)
+    rule = deny_match(rules, parts.netloc, parts.path, method, overrides)
     if rule is None:
         return
     why = f" ({rule.note})" if rule.note else ""

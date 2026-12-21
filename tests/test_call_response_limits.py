@@ -334,7 +334,7 @@ async def test_free_reference_list_over_the_buffer_relays_whole(wire, monkeypatc
     client, state = wire
     state.update(type='application/json', body=JSON_BODY, headers={'X-Treg-Result-State': 'empty'})
     monkeypatch.setattr(results, 'classify', lambda *_: results.Result('empty', 'test_miss'))
-    response = await client.get('/call/dataforseo.x.serp-google-locations-country',
+    response = await client.get('/call/dataforseo.serp-google-locations-country',
                                 params={'country': 'us'})
     assert response.status_code == 200
     assert hashlib.sha256(response.content).digest() == hashlib.sha256(JSON_BODY).digest()

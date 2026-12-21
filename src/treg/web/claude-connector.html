@@ -40,10 +40,11 @@
     <li>Sign in to Treg, select the team Claude may use, review the requested access, and approve.</li>
   </ol>
   <p>Claude signs in using OAuth with PKCE. Leave API key and token fields blank.</p>
-  <p><b>Moving an existing connection?</b> Connections to <code>{BASE}/mcp/v2/</code> keep working
-  during migration. Add <code>{BASE}/mcp/</code> as a new custom connector and use its
-  <code>balance</code> tool to verify the selected team and its balance. Then remove the old
-  connection in Claude.</p>
+  <p><b>Moving an existing connection?</b> The old <code>{BASE}/mcp/v2/</code> URL now opens
+  the same server, but its old OAuth grants no longer work. Reconnect at
+  <code>{BASE}/mcp/</code>, approve access and check the selected team with <code>balance</code>.
+  Then remove the old connection. Replace <code>catalog_call_read</code> and
+  <code>catalog_call_write</code> with <code>call</code> using the same arguments.</p>
 
   <h2 class="sec" id="scope"><span class="n">02</span>What Claude can do</h2>
   <ul>
@@ -51,14 +52,15 @@
     authentication, method, and price.</li>
     <li><code>call</code> invokes a catalog endpoint or one of your team's own tools. Some endpoints
     can change provider data, such as publishing a post or updating an ad budget.</li>
-    <li><code>call_media</code> returns audio from an audio-producing endpoint, and
+    <li><code>call_media</code> returns audio from an audio-producing endpoint.</li>
+    <li><code>task_status</code> checks a pending async task by its submission's call ID.
     <code>call_result</code> lists recent calls or retrieves a stored result.</li>
     <li><code>my_tools</code> lists the team's registered tools, including its own API keys,
     OAuth connections, and imported skills. <code>resources_list</code> lists resources the team
     created with Treg's provider credentials, such as cloned voices.</li>
     <li><code>balance</code> reports the selected team's prepaid balance and funds held for calls.</li>
     <li><code>catalog_request</code>, <code>feedback</code>, and <code>review</code> record a request
-    for a missing capability, a problem report, or a call rating.</li>
+    for a missing capability, a problem report, or a call rating. Use <code>mark</code> to report which rows proved correct or incorrect.</li>
   </ul>
 
   <h2 class="sec" id="pricing"><span class="n">03</span>Pricing and limits</h2>

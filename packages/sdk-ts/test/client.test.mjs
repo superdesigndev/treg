@@ -208,6 +208,8 @@ test("search asks for free tools only when told, and a call variant stays in the
   assert.deepEqual(Object.fromEntries(sent[0].url.searchParams), { q: "serp", limit: "5" });
   assert.deepEqual(Object.fromEntries(sent[1].url.searchParams), { q: "serp", free: "true" });
   assert.equal(sent[2].url.pathname, "/call/acme.search:free");
+  await treg.catalog.get("acme.search:free");
+  assert.equal(sent[3].url.pathname, "/catalog/endpoints/acme.search%3Afree");
 });
 
 test("an id of dots or no id is refused", () => {
@@ -266,4 +268,13 @@ test("an end user reads their own calls", async () => {
   await treg.forEndUser("cust_42").calls.get("c_1");
   await treg.calls.result("c_1");
   assert.deepEqual(sent.map((r) => r.headers.get("X-Treg-End-User")), ["cust_42", null]);
+});
+
+test("a routed result keeps the served answer and its source on one read", async () => {
+  const body = { stored: true, note: "raw provider answer", request: null, response: { body_text: '{"hit":true}' },
+    served_call_ref: "c:r1", served_endpoint_id: "example.find", served_provider: "example",
+    children: [{ call_ref: "c:r0" }, { call_ref: "c:r1" }] };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).calls.result("c"), body);
+  assert.deepEqual(sent.map((r) => r.url.pathname), ["/calls/c/result"]);
 });

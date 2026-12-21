@@ -206,6 +206,10 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/skills/rea-seo/SKILL.md', ('GET',), 'rea_seo_skill_md'),
     ('/skills/ai-ugc-video/SKILL.md', ('GET',), 'ai_ugc_video_skill_md'),
     ('/feedback.md', ('GET',), 'feedback_md'),
+    ('/calling.md', ('GET',), 'calling_md'),
+    ('/routing.md', ('GET',), 'routing_md'),
+    ('/hub.md', ('GET',), 'hub_md'),
+    ('/agent-payments.md', ('GET',), 'agent_payments_md'),
     ('/favicon.ico', ('GET',), 'favicon'),
     ('/favicon.svg', ('GET',), 'favicon'),
     ('/tutorial.js', ('GET',), 'tutorial_js'),
@@ -221,7 +225,9 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/gtag.js', ('GET',), 'gtag_js'),
     ('/resources', ('GET',), 'resources_page'),
     ('/blog', ('GET',), 'blog_index'),
+    ('/blog/claude-code-vs-clay', ('GET',), 'blog_claude_code_vs_clay'),
     ('/blog/jobspipe-and-treg', ('GET',), 'blog_jobspipe_and_treg'),
+    ('/blog/job-hunt-agent', ('GET',), 'blog_job_hunt_agent'),
     ('/blog/people-search-bench', ('GET',), 'blog_people_search_bench'),
     ('/blog/security-incident-2026-10-23', ('GET',), 'blog_security_incident_2026_10_23'),
     ('/blog/work-email-finding-bench', ('GET',), 'blog_work_email_finding_bench'),
@@ -275,11 +281,14 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/media-files/{key:path}', ('GET',), 'public_image'),
     ('/me/avatar', ('PUT',), 'set_my_avatar'),
     ('/orgs/{org_id}/avatar', ('PUT',), 'set_team_avatar'),
+    ('/treg-router', ('GET',), 'legacy_treg_router_page'),
+    ('/smart-router', ('GET',), 'treg_router_page'),
     ('/people-search', ('GET',), 'people_search_page'),
     ('/start', ('GET',), 'start_page'),
     ('/leads-signals', ('GET',), 'leads_signals_page'),
     ('/jobs-api', ('GET',), 'jobs_api_page'),
     ('/local-business', ('GET',), 'local_business_page'),
+    ('/company-api', ('GET',), 'company_api_page'),
     ('/reviews', ('GET',), 'reviews_page'),
     ('/recruit', ('GET',), 'recruit_page'),
     ('/web-access', ('GET',), 'web_access_page'),
@@ -290,6 +299,10 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/ai-ads.md', ('GET',), 'ai_ads_md'),
     ('/ai-seo', ('GET',), 'ai_seo_page'),
     ('/ai-seo.md', ('GET',), 'ai_seo_md'),
+    ('/ai-recruiting', ('GET',), 'ai_recruiting_page'),
+    ('/ai-recruiting.md', ('GET',), 'ai_recruiting_md'),
+    ('/ai-job-search', ('GET',), 'ai_job_search_page'),
+    ('/ai-job-search.md', ('GET',), 'ai_job_search_md'),
     ('/follower-analysis', ('GET',), 'follower_analysis_page'),
     ('/follower-analysis/board.json', ('GET',), 'follower_board_json'),
     ('/follower-analysis/board/{handle}.json', ('GET',), 'follower_board_entry'),
@@ -476,6 +489,9 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
     ('/admin/orgs/{org_id}', ('DELETE',), 'admin_delete_org'),
     ('/admin/orgs/{org_id}/credit', ('POST',), 'admin_credit_org'),
+    ('/admin/promo-campaigns', ('POST',), 'admin_create_promo_campaign'),
+    ('/admin/promo-campaigns/{code}', ('PATCH',), 'admin_change_promo_campaign'),
+    ('/admin/promo-campaigns', ('GET',), 'admin_promo_campaigns'),
     ('/admin/reconcile/drift', ('GET',), 'admin_reconcile_drift'),
     ('/admin/reconcile/spend', ('GET',), 'admin_reconcile_spend'),
     ('/admin/reconcile/repeats', ('GET',), 'admin_reconcile_repeats'),
@@ -494,9 +510,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
 _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ("/call/{rest:path}", ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"), "call_tool"),
     ("/agentpay/credit", ("GET",), "agent_payment_credit"),
-    ("/catalog/call/{rest:path}",
-     ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"),
-     "call_catalog_endpoint"),
     ("/table/{rest:path}", ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"), "table_tool"),
     ("/tasks/{call_id}", ("POST",), "task_submission"),
     ("/tasks/{call_id}", ("GET",), "task_look"),
@@ -504,8 +517,8 @@ _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     # dataplane. Token issuance (consent, /oauth/*) stays on control; the dataplane only validates.
     ('/.well-known/oauth-protected-resource/mcp', ('GET',), 'oauth_protected_resource'),
     ('/.well-known/oauth-protected-resource/mcp/', ('GET',), 'oauth_protected_resource'),
-    ('/.well-known/oauth-protected-resource/mcp/v2', ('GET',), 'oauth_protected_resource_v2'),
-    ('/.well-known/oauth-protected-resource/mcp/v2/', ('GET',), 'oauth_protected_resource_v2'),
+    ('/.well-known/oauth-protected-resource/mcp/v2', ('GET',), 'oauth_protected_resource'),
+    ('/.well-known/oauth-protected-resource/mcp/v2/', ('GET',), 'oauth_protected_resource'),
 })
 
 ROLE_BACKGROUND_TASKS: dict[AppRole, tuple[str, ...]] = {
@@ -792,12 +805,15 @@ def check_sponsored_endpoints() -> None:
     from the files shipped with treg once per process, so the set cannot go stale before a restart.
     One whose provider has no platform key here is a deployment fact, not a wrong list: it is logged
     once at error level and closed in the pools for the life of the process, and treg starts."""
-    if endpoints := {e for pool in policy.registry.sponsor_pools for e in pool.endpoints}:
+    pools = policy.registry.sponsor_pools
+    listed = {e for pool in pools for e in pool.endpoints}
+    routes = {route: children for pool in pools for route, children in pool.routes.items()}
+    if endpoints := listed | {e for children in routes.values() for e in children}:
         from .application.call import sponsored as sponsored_call
         from .domain.catalog import sponsored
         from .domain.catalog import store as catalog_store
         cat = catalog_store.load()
-        sponsored.check_sponsored_endpoints(endpoints, cat, lambda ep: sponsored_call.unservable(ep, cat))
+        sponsored.check_sponsored_endpoints(listed, cat, sponsored_call.unservable, routes)
         if closed := sponsored_call.without_platform_key(endpoints, cat):
             logging.getLogger("treg").error(
                 "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
@@ -909,6 +925,8 @@ def _lifespan(role: AppRole):
             # serving, so a new worker's first calls do not fall back to the YAML order.
             from .application.call import route_rules as route_rules_app
             await route_rules_app.warm()
+            from .application.call import segment_lookup
+            await segment_lookup.warm()
             from .application.call import suppression as suppression_app
             await suppression_app.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
@@ -931,6 +949,8 @@ def _lifespan(role: AppRole):
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
             suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
                                 if suppression_app.enabled() else None)
+            segment_lookup_task = (asyncio.create_task(segment_lookup.keep_fresh())
+                                     if segment_lookup.enabled() else None)
             # Idle allowance holds go back to the balance (money.md "Allowance"). Runs wherever
             # background work runs, listed teams or not: a hold outlives its team's listing.
             from .application import allowance_sweep
@@ -979,9 +999,6 @@ def _lifespan(role: AppRole):
             try:
                 if role == "control" or _mcp is None:
                     yield
-                elif get_settings().claude_connector_enabled:
-                    async with _mcp.all_mcp_lifespans():
-                        yield
                 else:
                     async with _mcp.mcp_lifespan():
                         yield
@@ -989,7 +1006,7 @@ def _lifespan(role: AppRole):
                 try:
                     workers = [task for task in (
                         gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
-                        allowance_task, suppression_task,
+                        allowance_task, suppression_task, segment_lookup_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()
@@ -1089,9 +1106,6 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     if role != "control" and _mcp is not None:
         # Claude removes the final slash and does not follow redirects. Normalize before any mount.
         app.add_middleware(_mcp.NormalizeMCPPath)
-        if get_settings().claude_connector_enabled:
-            # Register the nested mount first so the /mcp parent does not consume it.
-            app.mount("/mcp/v2", _mcp.directory_mcp_app)
         app.mount("/mcp", _mcp.mcp_app)
 
     startup_checks = list(ROLE_STARTUP_CHECKS[role])

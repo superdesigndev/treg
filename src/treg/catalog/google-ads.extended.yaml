@@ -28,7 +28,7 @@ source:
   - https://developers.google.com/google-ads/api/fields/v25/overview
   - https://developers.google.com/google-ads/api/reference/rpc/v25/overview
 endpoints:
-- id: google-ads.x.gaql-campaign
+- id: google-ads.gaql-campaign
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -57,7 +57,7 @@ endpoints:
     note: 'Resource: campaign. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/campaign. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/campaign
   capability: google-ads.campaigns.performance
-- id: google-ads.x.gaql-ad-group
+- id: google-ads.gaql-ad-group
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -86,7 +86,7 @@ endpoints:
     note: 'Resource: ad_group. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/ad_group. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/ad_group
   capability: google-ads.adgroups.performance
-- id: google-ads.x.gaql-ad-group-ad
+- id: google-ads.gaql-ad-group-ad
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -115,7 +115,7 @@ endpoints:
     note: 'Resource: ad_group_ad. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/ad_group_ad. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/ad_group_ad
   capability: google-ads.ads.performance
-- id: google-ads.x.gaql-ad-group-criterion
+- id: google-ads.gaql-ad-group-criterion
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -144,7 +144,7 @@ endpoints:
     note: 'Resource: ad_group_criterion. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/ad_group_criterion. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/ad_group_criterion
   capability: google-ads.adgroup.targeting
-- id: google-ads.x.gaql-keyword-view
+- id: google-ads.gaql-keyword-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -173,7 +173,7 @@ endpoints:
     note: 'Resource: keyword_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/keyword_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/keyword_view
   capability: google-ads.keywords.performance
-- id: google-ads.x.gaql-search-term-view
+- id: google-ads.gaql-search-term-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -202,7 +202,7 @@ endpoints:
     note: 'Resource: search_term_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/search_term_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/search_term_view
   capability: google-ads.search_terms
-- id: google-ads.x.gaql-campaign-budget
+- id: google-ads.gaql-campaign-budget
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -231,7 +231,7 @@ endpoints:
     note: 'Resource: campaign_budget. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/campaign_budget. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/campaign_budget
   capability: google-ads.budgets.list
-- id: google-ads.x.gaql-campaign-criterion
+- id: google-ads.gaql-campaign-criterion
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -260,7 +260,7 @@ endpoints:
     note: 'Resource: campaign_criterion. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/campaign_criterion. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/campaign_criterion
   capability: google-ads.campaign.targeting
-- id: google-ads.x.gaql-customer
+- id: google-ads.gaql-customer
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -289,7 +289,7 @@ endpoints:
     note: 'Resource: customer. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/customer. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/customer
   capability: google-ads.account.details
-- id: google-ads.x.gaql-customer-client
+- id: google-ads.gaql-customer-client
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -318,7 +318,7 @@ endpoints:
     note: 'Resource: customer_client. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/customer_client. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/customer_client
   capability: google-ads.mcc.accounts
-- id: google-ads.x.gaql-conversion-action
+- id: google-ads.gaql-conversion-action
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -347,7 +347,7 @@ endpoints:
     note: 'Resource: conversion_action. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/conversion_action. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/conversion_action
   capability: google-ads.conversions.actions
-- id: google-ads.x.gaql-change-event
+- id: google-ads.gaql-change-event
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -376,7 +376,7 @@ endpoints:
     note: 'Resource: change_event. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/change_event. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/change_event
   capability: google-ads.account.changes
-- id: google-ads.x.gaql-change-status
+- id: google-ads.gaql-change-status
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -405,7 +405,7 @@ endpoints:
     note: 'Resource: change_status. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/change_status. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/change_status
   capability: google-ads.account.changes
-- id: google-ads.x.gaql-bidding-strategy
+- id: google-ads.gaql-bidding-strategy
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -434,7 +434,7 @@ endpoints:
     note: 'Resource: bidding_strategy. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/bidding_strategy. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/bidding_strategy
   capability: google-ads.bidding_strategies
-- id: google-ads.x.gaql-billing-setup
+- id: google-ads.gaql-billing-setup
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -463,7 +463,7 @@ endpoints:
     note: 'Resource: billing_setup. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/billing_setup. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/billing_setup
   capability: google-ads.billing
-- id: google-ads.x.gaql-account-budget
+- id: google-ads.gaql-account-budget
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -492,7 +492,7 @@ endpoints:
     note: 'Resource: account_budget. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/account_budget. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/account_budget
   capability: google-ads.account.budget
-- id: google-ads.x.gaql-asset
+- id: google-ads.gaql-asset
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -521,7 +521,7 @@ endpoints:
     note: 'Resource: asset. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/asset. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/asset
   capability: google-ads.assets
-- id: google-ads.x.gaql-asset-group
+- id: google-ads.gaql-asset-group
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -550,7 +550,7 @@ endpoints:
     note: 'Resource: asset_group. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/asset_group. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/asset_group
   capability: google-ads.performance_max.asset_groups
-- id: google-ads.x.gaql-campaign-asset
+- id: google-ads.gaql-campaign-asset
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -579,7 +579,7 @@ endpoints:
     note: 'Resource: campaign_asset. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/campaign_asset. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/campaign_asset
   capability: google-ads.campaign.assets
-- id: google-ads.x.gaql-customer-asset
+- id: google-ads.gaql-customer-asset
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -608,7 +608,7 @@ endpoints:
     note: 'Resource: customer_asset. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/customer_asset. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/customer_asset
   capability: google-ads.account.assets
-- id: google-ads.x.gaql-ad-group-ad-asset-view
+- id: google-ads.gaql-ad-group-ad-asset-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -637,7 +637,7 @@ endpoints:
     note: 'Resource: ad_group_ad_asset_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/ad_group_ad_asset_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/ad_group_ad_asset_view
   capability: google-ads.assets.performance
-- id: google-ads.x.gaql-audience
+- id: google-ads.gaql-audience
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -666,7 +666,7 @@ endpoints:
     note: 'Resource: audience. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/audience. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/audience
   capability: google-ads.audiences
-- id: google-ads.x.gaql-user-list
+- id: google-ads.gaql-user-list
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -695,7 +695,7 @@ endpoints:
     note: 'Resource: user_list. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/user_list. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/user_list
   capability: google-ads.remarketing_lists
-- id: google-ads.x.gaql-user-interest
+- id: google-ads.gaql-user-interest
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -724,7 +724,7 @@ endpoints:
     note: 'Resource: user_interest. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/user_interest. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/user_interest
   capability: google-ads.interests.taxonomy
-- id: google-ads.x.gaql-campaign-audience-view
+- id: google-ads.gaql-campaign-audience-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -753,7 +753,7 @@ endpoints:
     note: 'Resource: campaign_audience_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/campaign_audience_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/campaign_audience_view
   capability: google-ads.campaign.audience_performance
-- id: google-ads.x.gaql-ad-group-audience-view
+- id: google-ads.gaql-ad-group-audience-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -782,7 +782,7 @@ endpoints:
     note: 'Resource: ad_group_audience_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/ad_group_audience_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/ad_group_audience_view
   capability: google-ads.adgroup.audience_performance
-- id: google-ads.x.gaql-age-range-view
+- id: google-ads.gaql-age-range-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -811,7 +811,7 @@ endpoints:
     note: 'Resource: age_range_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/age_range_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/age_range_view
   capability: google-ads.performance.age
-- id: google-ads.x.gaql-gender-view
+- id: google-ads.gaql-gender-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -840,7 +840,7 @@ endpoints:
     note: 'Resource: gender_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/gender_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/gender_view
   capability: google-ads.performance.gender
-- id: google-ads.x.gaql-parental-status-view
+- id: google-ads.gaql-parental-status-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -869,7 +869,7 @@ endpoints:
     note: 'Resource: parental_status_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/parental_status_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/parental_status_view
   capability: google-ads.performance.parental_status
-- id: google-ads.x.gaql-income-range-view
+- id: google-ads.gaql-income-range-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -898,7 +898,7 @@ endpoints:
     note: 'Resource: income_range_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/income_range_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/income_range_view
   capability: google-ads.performance.income
-- id: google-ads.x.gaql-geographic-view
+- id: google-ads.gaql-geographic-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -927,7 +927,7 @@ endpoints:
     note: 'Resource: geographic_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/geographic_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/geographic_view
   capability: google-ads.performance.geographic
-- id: google-ads.x.gaql-user-location-view
+- id: google-ads.gaql-user-location-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -956,7 +956,7 @@ endpoints:
     note: 'Resource: user_location_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/user_location_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/user_location_view
   capability: google-ads.performance.user_location
-- id: google-ads.x.gaql-location-view
+- id: google-ads.gaql-location-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -985,7 +985,7 @@ endpoints:
     note: 'Resource: location_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/location_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/location_view
   capability: google-ads.performance.location_targeting
-- id: google-ads.x.gaql-ad-schedule-view
+- id: google-ads.gaql-ad-schedule-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1014,7 +1014,7 @@ endpoints:
     note: 'Resource: ad_schedule_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/ad_schedule_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/ad_schedule_view
   capability: google-ads.performance.schedule
-- id: google-ads.x.gaql-detail-placement-view
+- id: google-ads.gaql-detail-placement-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1043,7 +1043,7 @@ endpoints:
     note: 'Resource: detail_placement_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/detail_placement_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/detail_placement_view
   capability: google-ads.placements.detail
-- id: google-ads.x.gaql-managed-placement-view
+- id: google-ads.gaql-managed-placement-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1072,7 +1072,7 @@ endpoints:
     note: 'Resource: managed_placement_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/managed_placement_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/managed_placement_view
   capability: google-ads.placements.managed
-- id: google-ads.x.gaql-topic-view
+- id: google-ads.gaql-topic-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1101,7 +1101,7 @@ endpoints:
     note: 'Resource: topic_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/topic_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/topic_view
   capability: google-ads.performance.topic
-- id: google-ads.x.gaql-landing-page-view
+- id: google-ads.gaql-landing-page-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1130,7 +1130,7 @@ endpoints:
     note: 'Resource: landing_page_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/landing_page_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/landing_page_view
   capability: google-ads.performance.landing_page
-- id: google-ads.x.gaql-shopping-performance-view
+- id: google-ads.gaql-shopping-performance-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1159,7 +1159,7 @@ endpoints:
     note: 'Resource: shopping_performance_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/shopping_performance_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/shopping_performance_view
   capability: google-ads.shopping.performance
-- id: google-ads.x.gaql-recommendation
+- id: google-ads.gaql-recommendation
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1188,7 +1188,7 @@ endpoints:
     note: 'Resource: recommendation. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/recommendation. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/recommendation
   capability: google-ads.recommendations
-- id: google-ads.x.gaql-paid-organic-search-term-view
+- id: google-ads.gaql-paid-organic-search-term-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads
@@ -1217,7 +1217,7 @@ endpoints:
     note: 'Resource: paid_organic_search_term_view. Its selectable fields, segments and metrics are listed at https://developers.google.com/google-ads/api/fields/v25/paid_organic_search_term_view. searchStream returns the whole result set in one streamed response and takes no page size; googleAds:search is the paginated twin (curated in the core file).'
   docs_url: https://developers.google.com/google-ads/api/fields/v25/paid_organic_search_term_view
   capability: google-ads.search_terms.paid_organic
-- id: google-ads.x.gaql-click-view
+- id: google-ads.gaql-click-view
   added: '2026-07-28'
   tier: extended
   platform: google-ads

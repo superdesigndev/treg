@@ -46,7 +46,9 @@ from ..domain.catalog import store as catalog_store
 from ..domain.catalog.params import list_only, types_of
 from ..domain.catalog.routing import paths as P
 from ..domain.catalog.routing.contracts import Adapter, Contract, canonical_identity
+from ..domain.catalog.routing import segment_lookup as lookup_tables
 from ..domain.catalog.routing.segments import SEGMENTERS
+from .call import segment_lookup
 
 SCHEMA_VERSION = 1
 ANALYTICS_MODES = ("key", "value", "skip")
@@ -62,7 +64,7 @@ COLUMNS = (
     "answer_values", "answer_flags",
 )
 
-_STEP = re.compile(r"^(?P<parent>.+):(?P<step>r(?P<n>\d+)|v\d*|u|p\d+|s\d+(?:\.\d+)?)$")
+_STEP = re.compile(r"^(?P<parent>.+):(?P<step>r(?P<n>\d+)|v\d*|n|u|p\d+|s\d+(?:\.\d+)?)$")
 _DOMAIN_KEYS = ("domain", "company_domain", "website")
 _ROLE_LOCALS = frozenset({
     "admin", "billing", "careers", "contact", "enquiries", "hello", "help", "hr", "info",
@@ -136,7 +138,8 @@ def _stringify(value: Any) -> str | None:
 
 
 def ref_parts(call_ref: str | None) -> tuple[str | None, str | None, int | None]:
-    """`X:r2` -> (`X`, `r2`, 2); `X:v` -> (`X`, `v`, None) (a later check is `v2`); `X:s1.4` (a `for_each` item) ->
+    """`X:r2` -> (`X`, `r2`, 2); `X:v` -> (`X`, `v`, None) (a later check is `v2`); `X:n` (a name lookup) ->
+    (`X`, `n`, None); `X:s1.4` (a `for_each` item) ->
     (`X`, `s1.4`, None); a root ref -> (None, None, None)."""
     m = _STEP.match(call_ref or "")
     if m is None:
@@ -416,6 +419,10 @@ def _normalize_field(contract: Contract, field: str, value: Any) -> str | None:
     return "\x1e".join(parts) or None
 
 
+# Every field a segment lookup table can add; a routed parent keeps the ones its router saw.
+LOOKUP_KEYS = frozenset(name for fields in lookup_tables.KINDS.values() for name in fields)
+
+
 def segment(contract: Contract, given: dict) -> tuple[str | None, dict[str, str], dict]:
     """(`input_type`, `input_meta`, the normalized identity): the segment a call is in, with no
     hashing, so published route rules match calls exactly as their events record them."""
@@ -432,6 +439,10 @@ def segment(contract: Contract, given: dict) -> tuple[str | None, dict[str, str]
     if domain and "." in domain:
         meta["domain_class"] = domain_class(domain)
         meta["tld"] = domain.rsplit(".", 1)[1]
+        if meta["domain_class"] == "company" and segment_lookup.loaded("company_domain"):
+            # The company's fields from its segment lookup table (country, industry, size);
+            # `unknown` for a company it lacks. Category words only, never the domain.
+            meta.update(segment_lookup.lookup("company_domain", keyed(domain)) or {})
     if (code := P.calling_code(identity.get("phone"))) is not None:
         meta["calling_code"] = code
     for k, spec in (contract.filters or {}).items():
@@ -495,6 +506,7 @@ def segment_checks(contract: Contract) -> dict:
     if any(k in contract.identity_specs for k in (*_DOMAIN_KEYS, "email")):
         checks["tld"] = _tld
         checks["domain_class"] = _DOMAIN_CLASSES.__contains__
+        checks.update(lookup_tables.checks("company_domain"))
     if "phone" in contract.identity_specs:
         checks["calling_code"] = _calling_code
     for k, spec in (contract.filters or {}).items():
@@ -639,6 +651,10 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
         def build() -> dict:
             out = _derived(endpoint_id, capability, query, request_body, identity,
                            answer_status, answer_body, output, answers_allowed)
+            if route_rule and "route_rules_version" in route_rule and out.get("input_meta"):
+                # The router decided on its own lookup (route_rule carries its lookup fields, or
+                # none on a cold worker): never mix in a newer table's answer.
+                out["input_meta"] = {k: v for k, v in out["input_meta"].items() if k not in LOOKUP_KEYS}
             if route_rule or input_meta:
                 out["input_meta"] = {**(out.get("input_meta") or {}), **(route_rule or {}),
                                      **(input_meta or {})}

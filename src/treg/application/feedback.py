@@ -16,7 +16,7 @@ from ..domain.feedback import marks, reviews, verdicts
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.identity.access import Caller
 from ..feedback_contract import FeedbackCategory, MarkBasis, MarkVerdict, ReviewUsefulness
-from ..ids import SPONSORED_CALL_PREFIX, is_sponsored_call_id
+from ..ids import PG_INT32_MAX, SPONSORED_CALL_PREFIX, is_sponsored_call_id
 from ..infra.db import session_maker
 from ..models import CallCharge, CallMark, CallRecord, LedgerEntry
 from ..timeutil import utcnow_naive
@@ -303,6 +303,8 @@ async def submit_mark(
     not resolved to a routed child here. A replaced mark must be this team's, on the same call."""
     if is_sponsored_call_id(call_id):
         raise SponsoredCallNamed(SPONSORED_NOT_REVIEWABLE)
+    if replaces is not None and replaces > PG_INT32_MAX:
+        raise MarkReplacesUnknown
     payload = {"basis": basis, "items": items, "checked": checked,
                "evidence_call_id": evidence_call_id, "note": note, "replaces": replaces}
     tags = dict(pinned_tags) if pinned_tags else None

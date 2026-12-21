@@ -10,6 +10,7 @@ import logging
 import random
 import time
 from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import NamedTuple
 
 from ... import analytics
@@ -44,6 +45,51 @@ class Answered(NamedTuple):
     body: bytes | None
 
 
+class Held(NamedTuple):
+    """A people tool's 2xx answer that is not media: `body` is None when treg did not hold it whole."""
+
+    endpoint: dict
+    body: bytes | None
+    encoding: str
+    content_length: bytes | None
+
+
+def held(answered: Answered | None, response: UpstreamResponse) -> Held | None:
+    """The answer when it is one a scan may read: a 2xx answer of a people tool that is not media."""
+    if answered is None or not 200 <= response.status < 300:
+        return None
+    endpoint = (catalog_store.load().by_id.get(answered.endpoint_id or "")
+                or suppression.endpoint_for_upstream(answered.url, answered.method, answered.query))
+    if endpoint is None or not rules.applies(endpoint):
+        return None
+    headers = {name.lower(): value for name, value in response.raw_headers}
+    if headers.get(b"content-type", b"").strip().lower().startswith(_MEDIA):
+        return None
+    body = answered.body
+    if body is None and (response.status == 204 or headers.get(b"content-length") == b"0"):
+        body = b""
+    return Held(endpoint, body, headers.get(b"content-encoding", b"").decode("latin-1"),
+                headers.get(b"content-length"))
+
+
+def busy() -> bool:
+    """Whether a scan is running in this process; one runs at a time, rehearsed or observed."""
+    return bool(_scans)
+
+
+def start(scan: Coroutine[None, None, None], name: str) -> None:
+    """Run `scan` in the background with an empty context, so it keeps no reference to the call's
+    opened credentials."""
+    task = asyncio.get_running_loop().create_task(scan, name=name, context=contextvars.Context())
+    _scans.add(task)
+    task.add_done_callback(_scans.discard)
+
+
+def in_thread(fn: Callable[[], dict]) -> Awaitable[dict]:
+    """`fn` on the one scan thread: a scan holds Python's interpreter lock while it parses."""
+    return asyncio.get_running_loop().run_in_executor(_pool, fn)
+
+
 def sample(answered: Answered | None, response: UpstreamResponse) -> None:
     """Start one rehearsal in the background when this answer is picked. Returns at once and never
     raises."""
@@ -53,29 +99,18 @@ def sample(answered: Answered | None, response: UpstreamResponse) -> None:
             or random.random() * 100 >= settings.suppression_rehearse_percent):
         return
     try:
-        endpoint = (catalog_store.load().by_id.get(answered.endpoint_id or "")
-                    or suppression.endpoint_for_upstream(answered.url, answered.method, answered.query))
-        if endpoint is None or not rules.applies(endpoint):
+        answer = held(answered, response)
+        if answer is None:
             return
-        headers = {name.lower(): value for name, value in response.raw_headers}
-        if headers.get(b"content-type", b"").strip().lower().startswith(_MEDIA):
-            return
-        encoding = headers.get(b"content-encoding", b"").decode("latin-1")
-        body = answered.body
-        if body is None and (response.status == 204 or headers.get(b"content-length") == b"0"):
-            body = b""
+        endpoint, body, encoding = answer.endpoint, answer.body, answer.encoding
         if body is None:
-            _count(endpoint, {"result": "not_whole",
-                              "over_limit": _over_limit(headers.get(b"content-length"), encoding)})
+            _count(endpoint, {"result": "not_whole", "over_limit": over_limit(answer.content_length, encoding)})
         elif len(body) > SCAN_MAX:
             _count(endpoint, {"result": "too_large", "answer_bytes": len(body)})
-        elif _scans:
+        elif busy():
             _count(endpoint, {"result": "skipped", "answer_bytes": len(body)})
         else:
-            task = asyncio.get_running_loop().create_task(
-                _rehearse(endpoint, body, encoding), name=TASK, context=contextvars.Context())
-            _scans.add(task)
-            task.add_done_callback(_scans.discard)
+            start(_rehearse(endpoint, body, encoding), TASK)
     except Exception as exc:  # noqa: BLE001 - a rehearsal never reaches a call, and its error may quote the answer
         log.warning("suppression rehearse failed: %s", type(exc).__name__)
 
@@ -83,7 +118,7 @@ def sample(answered: Answered | None, response: UpstreamResponse) -> None:
 async def _rehearse(endpoint: dict, body: bytes, encoding: str) -> None:
     started = time.monotonic()
     try:
-        found = await asyncio.get_running_loop().run_in_executor(_pool, functools.partial(
+        found = await in_thread(functools.partial(
             rehearse, body, encoding, suppression.slug_fields(endpoint),
             phone_tool=".phone" in str(endpoint.get("capability") or ""),
             plain_lists=suppression.looks_up_companies(endpoint), against=suppression.trusted_list(),
@@ -167,7 +202,7 @@ def _pick(found: set[tuple[str, str]]) -> set[tuple[str, str]]:
     return {(kind, key) for key in keys_of_digits(norm) or {norm}}
 
 
-def _over_limit(content_length: bytes | None, encoding: str) -> str:
+def over_limit(content_length: bytes | None, encoding: str) -> str:
     if suppression.compressed(encoding):
         return "unknown"
     try:

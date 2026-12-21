@@ -115,8 +115,8 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   `settle`, `bill`, `expect`, `error`, `miss`, `not_found`, `ceiling_param`): every key present,
   `None` where absent, `bill` with its defaults filled in, money as the quoted decimal strings it
   was written as, predicates as written, and `tier` from the filename. `schema.is_v2(endpoint)`
-  tells them apart. The validator refuses a row's own `ceiling_param` until non-negotiable 4 names
-  that key; the file header's applies to v2 rows as to today's.
+  tells them apart. A row's own `ceiling_param` is held to the rules of a `cost.ceiling_param`
+  in today's spelling and read before the file header's, which applies to v2 rows as to today's.
 - A v2 row also serves `cost` in today's shape, derived from its price, provenance, reserve and
   settle: a `type` label (free; per_result when a reserve, count or plugin decides the bill;
   per_call when a miss is charged; else per_success), a price table as today's equality maps
@@ -126,12 +126,22 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   (the per-call fee routing's ranking adds), `settle.count` and a
   `settle.reported` path (`reported_charge`) with answer-relative paths, and `settle: usage` with its
   meters; `round` is not shown. Every view, eligibility check and price display that reads `cost`
-  reads a v2 row unchanged; billing never reads it
+  reads a v2 row unchanged. Async submission billing also reads `reported_charge`, so the validator
+  rejects `settle.reported.header` on async rows. Only a body path reaches that view
   ([money](money.md#rows-in-the-v2-spelling)). When `price.unit: call` pairs a reserve plugin
   with a reported charge, the plugin estimates the hold and `bill.miss` determines whether the
   catalog shows `per_call` or `per_success`.
+- A v2 row whose provider still charges for some answers treg counts as a miss declares
+  `bills_miss: true` on the row (only `true` is accepted), and its served `cost` carries
+  `bills_miss: true`, which routing reads as it reads `cost.bills_miss` on a row in today's spelling.
+  A row that does not declare it is served without the key, so the loaded catalog of every other
+  row stays as it was.
 
 The byte-identical claim is checked by the catalog dump in [replay](replay.md).
+
+Both spellings accept the optional provider fact `raw_response: audio` on a row whose successful
+response is an audio stream. The loader omits the key when absent. [Team MCP](mcp-oauth.md)
+uses it to choose the call tool.
 
 v2 paths are one syntax (`response.tasks.0.status_code`, `body.limit`, `query.q`, `*`, `[k=v]`)
 and one predicate (`{path, op, value}`, a list for all, `{any: [...]}`), parsed and evaluated by
@@ -201,15 +211,17 @@ declared `usd: null`, which keeps the row off treg's key; a settle may not), a f
 no `settle.reported` (it opts out with `settle: null`, as today's spelling refuses
 `reported_charge` beside `type: free`), usage `terms` are in USD, and the request
 paths of `reserve.rows.param`, `reserve.entities.from`, `reserve.money.param` (a number or
-string field) and `price.table` (`when` and `times`) name declared input fields; an equality-only table also meets today's table checks (enum and range, a
-bounded `times`, a fallback at least every row's maximum), except that it may compare an optional
-field without a default: an equality on an absent field does not hold, so a later row or the
-fallback prices that request. A
-`provenance.checked` older than 90 days warns, as `cost.checked` does.
+string field) and `price.table` (`when` and `times`) name declared input fields. Every table's
+`fallback.value` covers each row at its maximum, including rows whose predicates the cost view
+cannot show. A multiplier needs a positive `max` or `maxItems`, and `times_min` must lie within
+that field's range. Equality-only tables also keep the enum, range and shadowing checks. They
+may compare an optional field without a default because an absent field fails the comparison.
+A `provenance.checked` older than 90 days warns, as `cost.checked` does.
 
 **The worst case a hold covers.** A row whose provider-reported figure settles the call may declare
 the most one call can cost: `cost.worst_case` (a number in the cost's currency, beside `settle:
-usage` or `reported_charge`) or `settle.worst_case` (money in the price's currency, beside
+usage` or `reported_charge`, or on a provider whose charge rides a response header,
+`settle._CREDIT_HEADERS`) or `settle.worst_case` (money in the price's currency, beside
 `settle.usage` or `settle.reported`; the model refuses it elsewhere, since a count or plugin settle is
 already capped). The hold is the higher of the estimate and the worst case
 ([money](money.md)); a missing figure still settles at the estimate. The validator refuses a worst
@@ -231,7 +243,12 @@ write their email, phone or LinkedIn on purpose (profiles, bios, contact and bus
 enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
 read any caller-given URL, contact lists), not where one would only appear by accident (lists or
 details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
-QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
+QR codes, analytics), even when each item repeats the author's bio. One exception, written
+`people_data: false` on the row: a tool that returns only the team's own first-party contacts on
+its own account, namely the submissions to its own lead forms and its own direct messages. Those
+people contacted the team; treg shares nothing about them, so the opt-out checks do not run there.
+Every other direct-message or contact tool is labelled.
+It is not a cost key, so
 both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail
@@ -265,6 +282,20 @@ object and no person is not read so. `tests/test_suppression_catalog_coverage.py
 made-up listed person in each identity input of every labelled row, and in its example answer, and
 fails when the request check or the answer prefilter misses them
 ([suppression](suppression.md)).
+
+The rows that read an async people tool's job read the same person: the `async.poll.endpoint` and
+`async.result.fetch` rows of a row that resolves `people_data: true` must resolve it too, and a
+`people_data` row may not declare `spooled_response`, whose answer goes to disk and cannot be
+checked (`people_job_errors`).
+
+`result_links: {paths: [...], read_with: <id>}` is a provider fact on a `people_data` row (`RowBase`,
+both spellings) whose answer holds a job's direct download links to its result on the provider's
+own server, which a caller opens without treg. `paths` are dotted JSON paths (a list on the way is
+read item by item); `read_with`, optional, names the row that reads the same result through treg.
+In the opt-out's enforce mode each link becomes a note naming `read_with`, unless the job is known
+to come from a row that is not `people_data` ([suppression](suppression.md)). The validator
+requires each path to hold text in the row's example answer (`check_result_links`), and the row to
+be `people_data` with `read_with` a `people_data` row of the same provider (`result_link_errors`).
 
 A catalog that does not load fails the validator with these checks skipped.
 

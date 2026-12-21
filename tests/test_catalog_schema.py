@@ -359,6 +359,9 @@ def test_the_shrink_only_check_refuses_a_new_entry():
     assert grown(base, "rejected: [{at: a.b, path: input, reason: r}, {at: a.c, path: input, reason: r}]\n") \
         == [("rejected", "a.c", "input")]
     assert grown(base, "rejected: []\n") == []
+    renamed = "rejected: [{at: a.new, path: input, reason: r}]\n"
+    assert grown(base, renamed) == [("rejected", "a.new", "input")]
+    assert grown(base, renamed, lambda part: {"a.b": "a.new"}.get(part, part)) == []
 
 
 def test_every_exported_field_carries_a_kind_and_credential_placement_is_gated():

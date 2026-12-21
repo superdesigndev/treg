@@ -730,7 +730,7 @@ prompts. Cost per correct email on the same 292 people: see the waterfall chapte
 
 From practitioners, Nov 2026 (their posts and videos, not our runs).
 
-Several per-call and open-source tools sold as Clay for agents launched in October and November 2026, and Clay opened its own agent in beta on 19 Nov. We have not measured them, so they are not in the table.
+Several per-call and open-source tools sold as Clay for agents launched in October and November 2026, and Clay opened its own agent in beta on 19 Nov. We have not measured them, so they are not in the table. Since then Clay made Workflows generally available (2 Dec), added a $50 Flex plan with CLI, API and MCP access (8 Dec), and added optional caching: a reused value costs no data credits but still uses one action, and it is off by default.
 
 - **Match rate** against a list you know.
 - **Cost per correct result,** not price per credit.
@@ -753,6 +753,14 @@ average did not show the new employer (study above). Confirm live before you wri
 
 Do hiring or news signals predict that a startup is about to raise? Hiring did not in our test, and news ran the other
 way (study above). Act on the announcement, and test timing signals on your own deals.
+
+Should I use Clay or Claude Code for GTM engineering? They do different jobs, and many teams keep both: Clay when teammates need a shared visual table, Claude Code when you want each step written down, repeatable and priced before it runs. The full comparison, with the cost we measured both ways, is in Claude Code vs Clay at https://treg.to/blog/claude-code-vs-clay.
+
+Why are GTM engineers moving their workflows into Claude Code? Because the work fits how an agent runs. The playbook becomes text you can version, review and reuse. Data is bought per call, so a test on fifty rows costs cents and nothing is committed up front. One agent can chain the steps that used to sit in separate tools: build the list, enrich it, check a signal, draft the research. What does not move is judgement: a person still approves what is sent, and chapters 3 and 16 cover the rules and the rollout.
+
+What tools does a GTM engineer use with Claude Code? Four kinds. A data layer for company, people, email, phone and signal lookups; this playbook uses treg.to, one key with each provider at its own rate. Skills, which are saved instructions for one job; the public ones are listed in the skills appendix. The CRM and sending tool the team already has, connected so the agent reads freely and writes only with approval. And plain files the agent reads before every run: the ICP, the rules and the suppression list.
+
+What is GTM as code, or headless GTM? GTM as code means writing the go-to-market playbook as files a machine can run: the ICP as filters, the rules as text, each workflow as a prompt or a skill, kept in version control and reviewed like software. Headless GTM is the same idea seen from the other side: the work runs from an agent or a terminal and not from a screen. This playbook is one way to do it, chapter by chapter.
 
 ## How to become a GTM engineer, and how teams hire one
 

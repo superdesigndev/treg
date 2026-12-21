@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .config import get_settings
+from .domain.money import margin_ratio
 from .models import AsyncTaskRecord, CallRecord, LedgerEntry
 
 # How far the observed cost may sit from the estimate before the endpoint is worth a human's
@@ -206,7 +207,7 @@ async def provider_spend(db: AsyncSession, since: datetime) -> dict:
       * `charged_micro` — what orgs were billed, margin included. Revenue, not cost.
       * `provider_reported_micro` — the provider's own reported charge, summed over the calls where
         it reported one. A true subtotal of the invoice, covering `reported_calls` of `calls`.
-      * `provider_cost_est_micro` — `charged / (1 + margin)`: the whole window's spend backed out of
+      * `provider_cost_est_micro` — `charged / (1 + margin)`, rounded down: the whole window's spend backed out of
         the charge. This is the apples-to-apples invoice comparison, and it is an ESTIMATE for every
         call the provider stayed quiet about.
 
@@ -219,6 +220,7 @@ async def provider_spend(db: AsyncSession, since: datetime) -> dict:
     )).scalars().all()
 
     margin = float(get_settings().platform_margin or 0.0)
+    numerator, denominator = margin_ratio(margin) if margin > 0 else (1, 1)
     per: dict[str, dict] = {}
     for e in entries:
         meta = e.meta or {}
@@ -240,7 +242,7 @@ async def provider_spend(db: AsyncSession, since: datetime) -> dict:
     rows = []
     for p in per.values():
         charged = p["charged_micro"]
-        cost_est = int(charged / (1.0 + margin)) if margin > 0 else charged
+        cost_est = charged * denominator // numerator if margin > 0 else charged
         rows.append({**p, "orgs": len(p["orgs"]),
                      "charged_usd": usd(charged),
                      "provider_reported_usd": usd(p["provider_reported_micro"]),

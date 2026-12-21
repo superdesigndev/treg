@@ -1450,6 +1450,219 @@
         "title": "ProjectIn",
         "type": "object"
       },
+      "PromoCampaignChange": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "cap": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap"
+          },
+          "clear_ends_at": {
+            "default": false,
+            "title": "Clear Ends At",
+            "type": "boolean"
+          },
+          "clear_tiers": {
+            "default": false,
+            "title": "Clear Tiers",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
+          },
+          "video_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Allowed"
+          }
+        },
+        "title": "PromoCampaignChange",
+        "type": "object"
+      },
+      "PromoCampaignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "cap": {
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Cap",
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
+          },
+          "video_allowed": {
+            "default": false,
+            "title": "Video Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "amount_usd",
+          "cap"
+        ],
+        "title": "PromoCampaignIn",
+        "type": "object"
+      },
+      "PromoCampaignTier": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "spots": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Spots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spots",
+          "amount_usd"
+        ],
+        "title": "PromoCampaignTier",
+        "type": "object"
+      },
       "PublishIn": {
         "additionalProperties": false,
         "description": "The four files a maker ships, as fields. Same shape as the folder, one request.",
@@ -3555,6 +3768,162 @@
           }
         },
         "summary": "Admin Suspend Org"
+      }
+    },
+    "/admin/promo-campaigns": {
+      "get": {
+        "description": "Every campaign with its settings, spots taken and left, and the teams still holding its credit.",
+        "operationId": "admin_promo_campaigns_admin_promo_campaigns_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Promo Campaigns Admin Promo Campaigns Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Promo Campaigns"
+      },
+      "post": {
+        "description": "Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets\n`amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`\nprice the first spots in order (`[{\"spots\": 500, \"amount_usd\": 40}]`); `amount_usd` pays the rest.",
+        "operationId": "admin_create_promo_campaign_admin_promo_campaigns_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCampaignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Create Promo Campaign Admin Promo Campaigns Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Create Promo Campaign"
+      }
+    },
+    "/admin/promo-campaigns/{code}": {
+      "patch": {
+        "description": "Change a campaign's settings. `video_allowed` and `active` act at once, also on credit\nalready granted (video) or on the next signup (active).",
+        "operationId": "admin_change_promo_campaign_admin_promo_campaigns__code__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCampaignChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Change Promo Campaign Admin Promo Campaigns  Code  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Change Promo Campaign"
       }
     },
     "/admin/reconcile/asynctasks": {
@@ -6878,7 +7247,7 @@
     },
     "/calls/{call_id}/result": {
       "get": {
-        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nA 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered\nplatform call, or an own-key call whose answer fit the size cap while recording was on. The\naudit row keeps the identities of the stored bytes; an answer is returned with treg's own\ncredentials for its provider masked, and a metered one as its caller received it: where treg\nremoves the provider's reported charge, without it unless this request sends\n`X-Treg-Keep-Reported-Charge: true`. Own-tool calls are\nrelayed without being stored, a failed call never is, and the redacted failure evidence stays admin-only — `stored` is false\nwith a `note` saying which. A routed call's answer is its children's: its row lists them in\n`children`, each readable here by its call ref. The request shape is the vendor-facing one\nBEFORE credential injection, so no secret can appear in it.\n\nA settled async submission can return its terminal JSON from the archive without an audit\npointer. While settlement is pending, the receipt says so.\n\nThe answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the\nanswer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in\n`response`. Pages are cut after masking, so they join back into the whole answer; past the\nfirst page the request is left out.",
+        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nA 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered\nplatform call, or an own-key call whose answer fit the size cap while recording was on. The\naudit row keeps the identities of the stored bytes; an answer is returned with treg's own\ncredentials for its provider masked, and a metered one as its caller received it: where treg\nremoves the provider's reported charge, without it unless this request sends\n`X-Treg-Keep-Reported-Charge: true`. Own-tool calls are\nrelayed without being stored. Failure evidence stays admin-only. When `stored` is false,\n`note` explains why. A routed call lists its `children` and returns the verified raw provider\nanswer when available. `served_call_ref`, `served_endpoint_id` and `served_provider` identify\nthe child that supplied it. A pending 202 stays a receipt even after the task finishes.\nThe request shape is the vendor-facing one\nBEFORE credential injection, so no secret can appear in it.\n\nA settled async submission can return its terminal JSON from the archive without an audit\npointer. While settlement is pending, the receipt says so.\n\nThe answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the\nanswer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in\n`response`. Pages are cut after masking, so they join back into the whole answer; past the\nfirst page the request is left out.",
         "operationId": "get_call_result_calls__call_id__result_get",
         "parameters": [
           {
@@ -7263,7 +7632,7 @@
     },
     "/catalog/search": {
       "get": {
-        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.\n\n`free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or\nwithout words. Whatever the page, a sponsored row carries `daily_free` (`daily_free.offers`), and\n`daily_free_routed` names the routed rows with a sponsored provider under them that the page\ndoes not already list.",
+        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.\n\n`free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or\nwithout words. Whatever the page, a row the caller may call with `:free` carries `daily_free`\n(`daily_free.offers`).",
         "operationId": "catalog_search_catalog_search_get",
         "parameters": [
           {

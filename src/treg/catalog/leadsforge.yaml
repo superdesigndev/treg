@@ -245,6 +245,7 @@ endpoints:
       fallback: {value: 500, note: "500 people at one credit each."}
       currency: credit
       unit: row
+      display: {unit: email, value: 1}
       settle: usage
       usage: {path: consumedCredits, unit: credit, missing: 0}
       source: docs
@@ -289,6 +290,7 @@ endpoints:
       fallback: {value: 5000, note: "500 people at ten credits each."}
       currency: credit
       unit: row
+      display: {unit: phone, value: 10}
       settle: usage
       usage: {path: consumedCredits, unit: credit, missing: 0}
       source: docs
@@ -333,6 +335,7 @@ endpoints:
       fallback: {value: 500, note: "500 people at one credit each."}
       currency: credit
       unit: row
+      display: {unit: profile, value: 1}
       settle: usage
       usage: {path: consumedCredits, unit: credit, missing: 0}
       source: docs
@@ -517,6 +520,9 @@ endpoints:
       currency: credit
       per: 1
       unit: row
+      # The docs require pageSize and state no default, so a request without it holds the maximum.
+      reserve: {rows: {param: body.pageSize, default: {value: 100, source: docs}, max: 100}}
+      settle: {count: {path: companies}}
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlmodel import select
@@ -316,6 +318,51 @@ async def test_foreground_waits_stop_at_max_age():
     waited = await async_bridge.await_terminal(
         descriptor, json.dumps(VERIFYING).encode(), poll, timeout_s=60)
     assert waited.outcome == "pending" and 0 < polls < 10
+
+
+async def test_foreground_wait_polls_once_at_deadline_even_if_sleep_wakes_early(monkeypatch):
+    """A budget shorter than the poll interval still polls once at the deadline, and timer
+    under-sleep does not trigger a second back-to-back poll."""
+    descriptor = dict(catalog_store.load().by_id[VERIFY]["async"], interval=30, max_age=300)
+    clock = SimpleNamespace(now=100.0)
+    clock.monotonic = lambda: clock.now
+    sleeps: list[float] = []
+
+    async def sleep(seconds: float):
+        sleeps.append(seconds)
+        clock.now += max(0.0, seconds - 0.001)
+
+    monkeypatch.setattr(async_bridge, "time", clock)
+    monkeypatch.setattr(async_bridge, "asyncio",
+                        SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError))
+    polls = 0
+
+    async def still_verifying(task_id, attempt):
+        nonlocal polls
+        polls += 1
+        return _upstream(200, VERIFYING), json.dumps(VERIFYING).encode()
+
+    waited = await async_bridge.await_terminal(
+        descriptor, json.dumps(VERIFYING).encode(), still_verifying, timeout_s=20)
+    assert waited.outcome == "pending" and polls == 1 and sleeps == [20]
+
+    polls = 0
+    sleeps.clear()
+
+    async def finishes(task_id, attempt):
+        nonlocal polls
+        polls += 1
+        return _upstream(200, _finished("deliverable")), json.dumps(_finished("deliverable")).encode()
+
+    resolved = await async_bridge.await_terminal(
+        descriptor, json.dumps(VERIFYING).encode(), finishes, timeout_s=20)
+    assert resolved.outcome == "success" and polls == 1 and sleeps == [20]
+
+    polls = 0
+    sleeps.clear()
+    zero = await async_bridge.await_terminal(
+        descriptor, json.dumps(VERIFYING).encode(), finishes, timeout_s=0)
+    assert zero.outcome == "pending" and polls == 0 and sleeps == []
 
 
 def test_cli_await_uses_the_row_interval_and_window():

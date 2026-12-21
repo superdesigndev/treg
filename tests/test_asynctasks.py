@@ -1114,7 +1114,7 @@ async def test_platform_openrouter_model_is_bound_to_the_selected_catalog_row(
         return _response(201, {"id": "video-owned"})
 
     monkeypatch.setattr(call_service, "relay", fake_relay)
-    endpoint = "/call/openrouter.x.google-veo-3-1-lite"
+    endpoint = "/call/openrouter.google-veo-3-1-lite"
     body = {"model": "black-forest-labs/flux-3-video", "prompt": "A paper boat.",
             "duration": 4, "resolution": "720p", "generate_audio": True}
     refused = await clients.post(endpoint, json=body)
@@ -1130,7 +1130,7 @@ async def test_platform_openrouter_model_is_bound_to_the_selected_catalog_row(
     async with session_maker() as db:
         row = (await db.execute(select(AsyncTaskRecord).where(
             AsyncTaskRecord.task_id == "video-owned"))).scalar_one()
-    assert row.endpoint_id == "openrouter.x.google-veo-3-1-lite"
+    assert row.endpoint_id == "openrouter.google-veo-3-1-lite"
     assert row.key_slot == "primary", "the task names the account that accepted it"
 
 
@@ -1144,7 +1144,7 @@ async def test_platform_model_selector_rejects_duplicate_json_keys(
     body = (b'{"model":"google/veo-3.1-lite",'
             b'"model":"black-forest-labs/flux-3-video","prompt":"x"}')
     response = await clients.post(
-        "/call/openrouter.x.google-veo-3-1-lite", content=body,
+        "/call/openrouter.google-veo-3-1-lite", content=body,
         headers={"content-type": "application/json"})
     assert response.status_code == 400
     assert "repeats JSON field" in response.json()["detail"]
@@ -1161,7 +1161,7 @@ async def test_byok_openrouter_remains_a_faithful_relay_for_model_choice(
         return _response(201, {"id": "byok-video"})
 
     monkeypatch.setattr(call_service, "relay", fake_relay)
-    response = await clients.post("/call/openrouter.x.google-veo-3-1-lite", json={
+    response = await clients.post("/call/openrouter.google-veo-3-1-lite", json={
         "model": "black-forest-labs/flux-3-video", "prompt": "A paper boat."})
     assert response.status_code == 201 and relayed == [True]
     async with session_maker() as db:
@@ -1201,6 +1201,27 @@ async def test_platform_task_status_requires_same_org_submission(
         "/call/replicate.predictions.get?id=prediction-owned", headers=stranger)
     assert denied.status_code == 403 and relayed == [True]
     assert denied.json()["detail"] == unknown.json()["detail"]
+
+
+async def test_a_task_submitted_before_its_status_tool_was_renamed_is_still_its_owned_poll(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    call_id = (await _submit(clients, monkeypatch, {"id": "instant-task"})).headers["X-Treg-Call-Id"]
+    monkeypatch.setitem(catalog_store.load().id_aliases, "replicate.former-get", "replicate.predictions.get")
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        row.descriptor = {**row.descriptor, "poll": {**row.descriptor["poll"], "endpoint": "replicate.former-get"}}
+        (await db.execute(select(AsyncResourceRecord))).scalar_one().resource_kind = "poll:replicate.former-get"
+        await db.commit()
+
+    async def fake_poll(*args, **kwargs):
+        return _response(200, {"id": "instant-task", "status": "succeeded", "output": []})
+
+    monkeypatch.setattr(call_service, "relay", fake_poll)
+    polled = await clients.get("/call/replicate.predictions.get?id=instant-task")
+    assert polled.status_code == 200 and polled.headers["X-Treg-Cost-Micro"] == "0"
+    async with session_maker() as db:
+        assert (await db.get(AsyncTaskRecord, call_id)).status == "settled"
 
 
 @pytest.mark.parametrize("platform, secret, url", [
@@ -1926,7 +1947,7 @@ async def test_reconcile_lists_usage_overruns_and_platform_absorbed_shortfalls(c
             completed_at=now, descriptor={}, settlement_basis={}))
         db.add(AsyncTaskRecord(
             call_id="even-1", org_id=1, provider="openrouter",
-            endpoint_id="openrouter.x.google-veo-3-1", task_id="u", reserved_micro=800_000,
+            endpoint_id="openrouter.google-veo-3-1", task_id="u", reserved_micro=800_000,
             settled_micro=800_000, status="settled", created_at=now, next_check_at=now,
             completed_at=now, descriptor={}, settlement_basis={}))
         db.add(LedgerEntry(
@@ -1935,7 +1956,7 @@ async def test_reconcile_lists_usage_overruns_and_platform_absorbed_shortfalls(c
             meta={"settled_micro": 212_500, "consumed_micro": 120_000, "block_shortfall_micro": 92_500}))
         db.add(LedgerEntry(
             id="le-even-1", org_id=1, kind="settle", amount_micro=-800_000, call_id="even-1",
-            endpoint_id="openrouter.x.google-veo-3-1", created_at=now,
+            endpoint_id="openrouter.google-veo-3-1", created_at=now,
             meta={"settled_micro": 800_000, "consumed_micro": 800_000, "block_shortfall_micro": 0}))
         await db.commit()
         report = await reconcile.async_task_settlement(db, now - timedelta(hours=1))

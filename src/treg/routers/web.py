@@ -28,6 +28,7 @@ from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
 from ..config import PUBLIC_HOST_ALIASES, get_settings
 from ..application import agent_payments
+from ..application import promo_campaigns
 from ..application import signup as signup_use_cases
 from ..infra.db import get_session
 from ..models import User
@@ -35,9 +36,10 @@ from ..domain.catalog import stats as endpoint_stats
 from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platform_rows,
                       _provider_display, catalog_platform,
                       _platforms_payload)
-from ..domain.identity.access import _user_from_session
+from ..domain.identity.access import user_from_session
+from ..domain.identity.promotions import campaign_code
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
-from .signup_cookies import _remember_affiliate_click, _remember_referral
+from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral, _take_promo
 
 
 def _dashboard_index() -> Path:
@@ -229,7 +231,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -548,7 +550,7 @@ async def catalog_page(slug: str):
 
 class _ShelfSlug(Convertor):
     """A platform slug that is never one of the catalog's own API segments (`_CATALOG_RESERVED`).
-    `/catalog/call/<id>` and friends share the `/catalog/<a>/<b>` shape with the comparison page, and route
+    `/catalog/endpoints/<id>` and friends share the `/catalog/<a>/<b>` shape with the comparison page, and route
     order across the app roles is not something this page should depend on: the path simply does
     not match them."""
     regex = rf"(?!(?:{'|'.join(sorted(_CATALOG_RESERVED))})(?:/|$))[^/]+"
@@ -1420,6 +1422,12 @@ async def use_case_job_page(request: Request, job: str,
                     md.append(f"| {p['name']} | {price} | {', '.join(p['inputs'])} | {p['verified'] or 'unverified'} |")
                 md.append("")
         md += ["Endpoints:", ""] + [f"- `{e['id']}`: {_uc_call(e)}" for e in eps]
+        if spec.get("tested"):
+            t = spec["tested"]
+            md += ["", f"## {t['heading']}", "", t["intro"], "",
+                   "| " + " | ".join(t["columns"]) + " |", "|" + "---|" * len(t["columns"])]
+            md += ["| " + " | ".join(row) + " |" for row in t["rows"]]
+            md += [""] + [f"- **{lead}** {text}" for lead, text in t["findings"]] + ["", t["method"]]
         if spec.get("voices"):
             md += ["", "## What people actually struggle with", "", spec["voices_intro"], ""]
             for head, quote, who, url, answer in spec["voices"]:
@@ -1606,6 +1614,20 @@ async def use_case_job_page(request: Request, job: str,
                       '<h2>What people actually struggle with</h2>'
                       f'<p>{_esc_html(spec.get("voices_intro", ""))}</p>{voices_html}</div></section>'
                       if spec.get("voices") else "")
+    tested = spec.get("tested")
+    tested_section = ""
+    if tested:
+        head_cells = "".join(f"<th>{_esc_html(h)}</th>" for h in tested["columns"])
+        body_rows = "".join("<tr>" + "".join(f"<td>{_esc_html(c)}</td>" for c in row) + "</tr>"
+                            for row in tested["rows"])
+        findings = "".join(f"<li><b>{_esc_html(lead)}</b> {_esc_html(text)}</li>"
+                           for lead, text in tested["findings"])
+        tested_section = (
+            '<section id="tested"><div class="wrap"><div class="seclab">Tested</div>'
+            f'<h2>{_esc_html(tested["heading"])}</h2><p>{_esc_html(tested["intro"])}</p>'
+            f'<div style="overflow-x:auto"><table><thead><tr>{head_cells}</tr></thead>'
+            f'<tbody>{body_rows}</tbody></table></div><ul>{findings}</ul>'
+            f'<p><small>{_esc_html(tested["method"])}</small></p></div></section>')
     note_blocks = []
     for note in spec["notes"]:
         first, *rest = re.split(r"(?<=\.)\s+", note, maxsplit=1)
@@ -1698,7 +1720,7 @@ async def use_case_job_page(request: Request, job: str,
         '<h2>Why go through treg.to</h2>'
         f'<div class="cards">{treg_cards}</div></div></section>'
 
-        + "".join(sections) + voices_section
+        + "".join(sections) + tested_section + voices_section
 
         + '<section id="notes"><div class="wrap"><div class="seclab">The detail</div>'
           f'<h2>What actually differs</h2>{notes}</div></section>'
@@ -3353,7 +3375,34 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
     return resume
 
 
-_SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+def _usd_label(micro: int) -> str:
+    cents = round(micro / 10_000)
+    return f"${cents // 100}" if cents % 100 == 0 else f"${cents // 100}.{cents % 100:02d}"
+
+
+def _promo_banner(html: str, amount_micro: int) -> str:
+    """A bar pinned to the bottom of the viewport saying what a promo link gives, and the same offer in
+    the sign-in dialog's subtitle. Both landing arms pin their navigation to the top, so the bottom
+    keeps it clear; its z-index sits above the page and below the sign-in dialogs (100 and 120). It
+    overlays the footer's last strip, which holds no links. Both arms define `openSignin`."""
+    label = _usd_label(amount_micro)
+    badge = ('<span style="display:inline-block;margin-top:8px;padding:3px 10px;border:1px solid #a7dcb8;'
+             'border-radius:6px;background:#effaf2;color:#15803d;'
+             f'font:600 12.5px/1.4 system-ui,-apple-system,sans-serif">{label} free from your link</span>')
+    html = html.replace("<p>first sign-in creates your account</p>",
+                        f"<p>first sign-in creates your account<br>{badge}</p>", 1)
+    bar = ('<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
+           'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
+           'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
+           'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
+           f'<span>New treg accounts made through this link get <b>{label} in free credit</b>.</span>'
+           '<button type="button" onclick="openSignin()" style="border:0;border-radius:999px;padding:6px 14px;'
+           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Create account</button>'
+           '</div>')
+    return re.sub(r"(</body>)", lambda m: bar + m.group(1), html, count=1)
+
+
+_SHARE_LINK_PARAMS = frozenset({"ref", "promo", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
 _HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
 _HOME_FLAG = "home-v2"  # the PostHog experiment's flag; its variants are the keys above
 _HOME_COOKIE = "treg_home"
@@ -3399,22 +3448,24 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     controls on the landing page.
     """
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
+    promo = campaign_code(request.query_params.get("promo", ""))
     dub_click = bool(request.query_params.get("dub_id"))
     # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
     # appends utm_* to the ref, and Dub's partner redirect appends `via` (the partner's link key)
     # and `dub_id` (the click), plus any ad-click ids the original link carried.
-    ref_only = all(k in _SHARE_LINK_PARAMS or k.startswith("utm_") for k in request.query_params.keys())
+    ref_only = all(k in _SHARE_LINK_PARAMS or k == "home" or k.startswith("utm_")
+                   for k in request.query_params.keys())
     sso_error = request.query_params.get("sso_error", "")
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
     query = [k for k in request.query_params.keys() if k != "home"]
-    if not query or ((ref or dub_click) and ref_only) or sso_result:
+    if not query or ((ref or promo or dub_click) and ref_only) or sso_result:
         # Before any database read: the session holds no connection while PostHog is asked.
         arm, bootstrap = await _home_arm(request)
         page = _WEB_DIR / _HOME_PAGES[arm]
         if not page.exists():
             return await dashboard(request, treg_session, db)
-        signed_in = bool(treg_session and await _user_from_session(treg_session, db))
+        signed_in = bool(treg_session and await user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
         if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3426,6 +3477,9 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:
             html = re.sub(r"<!--signed-out-->.*?<!--/signed-out-->", "", html, flags=re.S)
+        elif ((shown := promo or _take_promo(request))
+              and (offer := await promo_campaigns.landing_offer(db, shown)) is not None):
+            html = _promo_banner(html, offer)
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
@@ -3440,6 +3494,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
                             secure=_is_https(request))
         if ref:
             _remember_referral(resp, request, ref)
+        if promo:
+            _remember_promo(resp, request, promo)
         _remember_affiliate_click(resp, request)
         return resp
     return await dashboard(request, treg_session, db)
@@ -3478,7 +3534,7 @@ async def dashboard(
     an account. Only reachable when `single_user_ok` holds (local sqlite + loopback URL), so this
     can never hand a session to a stranger on a real deploy.
     """
-    signed_in = await _user_from_session(treg_session, db)
+    signed_in = await user_from_session(treg_session, db)
     # A parked authorization resumes here, but ONLY once the user is actually signed in — otherwise
     # this would bounce them back to /oauth/authorize, which would bounce them here again.
     if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3615,7 +3671,9 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/resources", "resources.html", "0.8"),
     ("/blog", "", "0.7"),
     ("/blog/work-email-finding-bench", "", "0.6"),
+    ("/blog/claude-code-vs-clay", "", "0.6"),
     ("/blog/jobspipe-and-treg", "", "0.6"),
+    ("/blog/job-hunt-agent", "", "0.6"),
     ("/blog/people-search-bench", "", "0.6"),
     ("/blog/security-incident-2026-10-23", "", "0.6"),
     ("/vendor-listing", "vendor-listing.md", "0.5"),
@@ -3623,10 +3681,12 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/connectors/claude", "claude-connector.html", "0.6"),
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
+    ("/smart-router", "treg-router.html", "0.8"),
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
     ("/local-business", "local-business.html", "0.8"),
+    ("/company-api", "company-api.html", "0.8"),
     ("/reviews", "reviews.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
@@ -3637,7 +3697,6 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/ugc", "ugc.html", "0.8"),
     ("/aigc", "aigc.html", "0.8"),
     ("/aeo", "aeo.html", "0.8"),
-    ("/rankings", "rankings.html", "0.8"),
     ("/rea-growth", "rea-growth.html", "0.8"),
     ("/rea-marketing", "rea-marketing.html", "0.8"),
     ("/rea-seo", "rea-seo.html", "0.8"),
@@ -3730,6 +3789,10 @@ async def sitemap_xml():
         add("/ai-ads", _iso_day(ads_hub.stat().st_mtime) if ads_hub.exists() else "", "0.8")
         seo_hub = _WEB_DIR / "ai-seo.html"
         add("/ai-seo", _iso_day(seo_hub.stat().st_mtime) if seo_hub.exists() else "", "0.8")
+        recruiting_hub = _WEB_DIR / "ai-recruiting.html"
+        add("/ai-recruiting", _iso_day(recruiting_hub.stat().st_mtime) if recruiting_hub.exists() else "", "0.8")
+        job_search_hub = _WEB_DIR / "ai-job-search.html"
+        add("/ai-job-search", _iso_day(job_search_hub.stat().st_mtime) if job_search_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -4054,6 +4117,34 @@ async def feedback_md():
     return _serve_md("feedback.md")
 
 
+@app.get("/calling.md", include_in_schema=False)
+async def calling_md():
+    return _serve_md("calling.md")
+
+
+@app.get("/hub.md", include_in_schema=False)
+async def hub_md():
+    """Open to every reader while the hub is on, even when a team list limits it: an agent follows
+    the skill's link without a token, and the page names no team's tools."""
+    if not get_settings().hub_enabled:
+        raise HTTPException(status_code=404, detail="hub.md not served")
+    return _serve_md("hub.md")
+
+
+@app.get("/routing.md", include_in_schema=False)
+async def routing_md():
+    if not routed_discovery_on():
+        raise HTTPException(status_code=404, detail="routing.md not served")
+    return _serve_md("routing.md")
+
+
+@app.get("/agent-payments.md", include_in_schema=False)
+async def agent_payments_md():
+    if not agent_payments.enabled():
+        raise HTTPException(status_code=404, detail="agent-payments.md not served")
+    return _serve_md("agent-payments.md")
+
+
 @app.get("/favicon.svg", include_in_schema=False)
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
@@ -4353,6 +4444,28 @@ async def showcase_page(request: Request):
     return _static_page("showcase.html", request)
 
 
+@app.get("/treg-router", include_in_schema=False)
+async def legacy_treg_router_page(request: Request):
+    query = request.url.query
+    return RedirectResponse("/smart-router" + (f"?{query}" if query else ""), status_code=308)
+
+
+@app.get("/smart-router", include_in_schema=False)
+async def treg_router_page(
+    request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
+):
+    """Public Smart Router benchmarks with the homepage's session-aware navigation."""
+    signed_in = bool(treg_session and await user_from_session(treg_session, db))
+    response = _static_page("treg-router.html", request, {
+        "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
+        "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
+        "{START_LABEL}": "Open dashboard" if signed_in else "Setup",
+    })
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.headers["Vary"] = "Cookie"
+    return response
+
+
 @app.get("/people-search", include_in_schema=False)
 async def people_search_page(request: Request):
     """Landing page for the people-search launch ("Claude for people search") — the destination the
@@ -4395,6 +4508,15 @@ async def local_business_page(request: Request):
     filters, the sources asked about one business, and a lead table whose rows open into a report.
     Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
     return _static_page("local-business.html", request)
+
+
+@app.get("/company-api", include_in_schema=False)
+async def company_api_page(request: Request):
+    """Landing page for the Company API launch, in the launch film's light look: an isometric city
+    over the title, then cards answering one question each about one company (Lovable, a dated
+    public snapshot), each naming the catalog tool and price behind it. Served like
+    /local-business: canonical, in the sitemap."""
+    return _static_page("company-api.html", request)
 
 
 @app.get("/reviews", include_in_schema=False)
@@ -4471,6 +4593,55 @@ async def ai_ads_md():
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
     resp = _serve_md("ai-ads.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/ai-recruiting", include_in_schema=False)
+async def ai_recruiting_page(request: Request):
+    """The AI recruiting playbook: seven steps for a recruiter in Claude Code, from intake notes to a
+    brief, a longlist with a reason for every removal, quoted evidence, a shortlist and first
+    messages, each a prompt with what came back and what to check. Hand-written on the
+    /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that page: its run and
+    credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-recruiting.html", request)
+
+
+@app.get("/ai-recruiting.md", include_in_schema=False)
+async def ai_recruiting_md():
+    """The recruiting playbook as Markdown. Hand-kept beside the HTML;
+    `tests/test_ai_recruiting_page.py` fails if a step heading or prompt on one is missing from the
+    other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-recruiting.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/ai-job-search", include_in_schema=False)
+async def ai_job_search_page(request: Request):
+    """The job search playbook: eleven steps for a job seeker in Claude Code, from a page of facts to
+    a short list of open jobs checked on the company's own page, who each role reports to, a resume
+    traced to the facts file and a note, each a prompt with what came back and what to check. The
+    agent on it never applies, submits, logs in or sends. Hand-written on the /gtm-engineering
+    layout, so it loads sitetrack.js. Hosted only, like that page: its run and credit describe
+    treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-job-search.html", request)
+
+
+@app.get("/ai-job-search.md", include_in_schema=False)
+async def ai_job_search_md():
+    """The job search playbook as Markdown. Hand-kept beside the HTML;
+    `tests/test_ai_job_search_page.py` fails if a step heading or prompt on one is missing from the
+    other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-job-search.md")
     resp.headers["X-Robots-Tag"] = "noindex"
     return resp
 
@@ -4566,7 +4737,7 @@ async def follower_board_save(
 
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-site request")
-    user = await _user_from_session(treg_session, db) if treg_session else None
+    user = await user_from_session(treg_session, db) if treg_session else None
     if user is None:
         raise HTTPException(status_code=401, detail="sign in to save an analysis")
     try:
@@ -4668,6 +4839,10 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
 # chronological (newest first), not alphabetical.
 _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
     # (slug, title, date, one-line blurb)
+    ("/ai-recruiting", "The AI Recruiting Playbook", "2026-12-21",
+     "Seven steps from intake notes to a longlist, quoted evidence, a shortlist and first messages: a prompt in each, run in Claude Code."),
+    ("/ai-job-search", "The Job Search Playbook", "2026-12-21",
+     "Eleven steps from a page of facts to real, open jobs, who each role reports to and a resume traced to your facts: a prompt in each, run in Claude Code."),
     ("/rea-seo", "REA for SEO", "2026-12-02",
      "Name a company; your agent takes its Google and AI search apart and hands you the moves to copy."),
     ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
@@ -4694,6 +4869,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/company-api", "treg Company API", "2026-12-16",
+     "Give your agent a domain and get the whole company: profile, funding, tech stack, social, reviews, people, open roles and competitors."),
     ("/local-business", "Jev × treg Local Business API", "2026-12-02",
      "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/reviews", "Jev × treg Reviews API", "2026-12-02",
@@ -4716,10 +4893,20 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Give your agent 1B+ contacts. The destination the launch film points at."),
 ]
 
+# How-to guides under /blog/, each built on a custom workflow skill in `examples/skills/` (not one of
+# treg's official skills). Not launches, which stay in `_BLOG_LAUNCHES`. Newest first.
+_BLOG_HOWTOS: list[tuple[str, str, str, str]] = [
+    # (slug under /blog/, title, date, one-line blurb)
+    ("job-hunt-agent", "How to Build a 24/7 Job Hunt Agent", "2026-12-14",
+     "One skill, six steps: your agent interviews you, finds and scores jobs with Jev, tailors the CV and preps the interview. You submit."),
+]
+
 # Identity/receipt posts: thin announcements that live under /blog/. These are not launches (which
 # have their own top-level routes), but they sit prominently on the /blog index above launches.
 _BLOG_POSTS: list[tuple[str, str, str, str]] = [
     # (slug under /blog/, title, date, one-line blurb)
+    ("claude-code-vs-clay", "Claude Code vs Clay for GTM engineering: when to use each", "2026-12-21",
+     "Clay is a shared table with enrichment built in. Claude Code is an agent that runs your playbook from prompts. What each is for, and what the same email lookup cost both ways."),
     ("jobspipe-and-treg", "JobsPipe and treg: hiring signals, people search and job data in one agent",
      "2026-11-20",
      "Hiring signals from JobsPipe, people and work emails from treg. Prompts and costs for sales, recruiting and job search."),
@@ -4732,15 +4919,16 @@ _BLOG_POSTS: list[tuple[str, str, str, str]] = [
 ]
 
 
-def _blog_posting_ld(slug: str, base: str) -> dict:
-    """BlogPosting schema for one entry of `_BLOG_POSTS`: a dated, bylined article. The posts are
+def _blog_posting_ld(slug: str, base: str, *, author: tuple[str, str] = (
+        "Jason Zhou", "https://github.com/JayZeeDesign")) -> dict:
+    """BlogPosting schema for one entry of `_BLOG_POSTS` or `_BLOG_HOWTOS`: a dated, bylined article. The posts are
     first-party measurements, and a named author with a visible date is what earns the validation
     click and the AI citation; breadcrumbs alone describe a page, not a piece of writing."""
-    _, title, date, blurb = next(p for p in _BLOG_POSTS if p[0] == slug)
+    _, title, date, blurb = next(p for p in _BLOG_POSTS + _BLOG_HOWTOS if p[0] == slug)
     return {"@context": "https://schema.org", "@type": "BlogPosting", "headline": title,
             "description": blurb, "datePublished": date, "dateModified": date,
             "mainEntityOfPage": f"{base}/blog/{slug}", "url": f"{base}/blog/{slug}",
-            "author": {"@type": "Person", "name": "Jason Zhou", "url": "https://github.com/JayZeeDesign"},
+            "author": {"@type": "Person", "name": author[0], "url": author[1]},
             "publisher": {"@type": "Organization", "name": "treg.to", "url": base + "/"}}
 
 
@@ -4770,6 +4958,14 @@ async def blog_index():
         for slug, title, date, blurb in _BLOG_LAUNCHES
     )
 
+    howto_cards = "".join(
+        f'<a class="pcard" href="/blog/{_esc_html(slug)}">'
+        f'<h3>{_esc_html(title)}</h3>'
+        f'<p>{_esc_html(blurb)}</p>'
+        f'<div class="meta">{_esc_html(date)}</div></a>'
+        for slug, title, date, blurb in _BLOG_HOWTOS
+    )
+
     body = (
         '<main class="wrap"><div class="phead">'
         '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a></div>'
@@ -4779,6 +4975,8 @@ async def blog_index():
         '</div>'
         + (f'<section class="cat"><h2>Posts</h2><div class="grid">{post_cards}</div></section>'
            if _BLOG_POSTS else '')
+        + (f'<section class="cat"><h2>How-to</h2><div class="grid">{howto_cards}</div></section>'
+           if _BLOG_HOWTOS else '')
         + '<section class="cat"><h2>Launches</h2>'
         f'<div class="grid">{launch_cards}</div></section>'
         '</main>'
@@ -4895,6 +5093,164 @@ async def blog_jobspipe_and_treg():
                  "Hiring signals from JobsPipe and people search, emails and company data from treg. "
                  "Prompts for sales, recruiting and job search, with what each run costs.",
                  f"/blog/{slug}", body, ld)
+
+
+# The questions the comparison answers, shown on the page and in its FAQPage schema from one list.
+_CLAUDE_CODE_VS_CLAY_FAQ: list[tuple[str, str]] = [
+    ("Should I use Clay or Claude Code for GTM engineering?",
+     "Use both if you can, each for its own job. Clay is a visual table a whole team can open, with "
+     "enrichment built in and billed in credits. Claude Code is an agent you direct in plain language: "
+     "the playbook lives in prompts and files you own, and each lookup goes through a data layer that "
+     "bills per call. Keep Clay when teammates need to see and edit a shared table. Work in Claude Code "
+     "when you want every step written down, repeatable and priced before it runs. Since December 2026 "
+     "Clay can also be driven from Claude Code through its CLI, API and MCP server, so it is not either-or."),
+    ("Can Claude Code replace Clay?",
+     "For one person building lists, enriching them and researching accounts, it can do the same work, "
+     "provided it has a data layer to call. It does not give a sales team a shared table to work in, "
+     "which is what many teams use Clay for. Most teams that try both keep both."),
+    ("Does Claude Code have its own contact data?",
+     "No. Claude Code is an agent with no data of its own. It needs a data layer for company, people, "
+     "email and phone lookups: your own provider keys, or a catalog such as treg.to that puts many "
+     "providers behind one key at each provider's own rate."),
+    ("Which is cheaper?",
+     "It depends on volume and on what you already pay for. On one measured job, finding a work email "
+     "for the same 292 people on 16 Sep 2026, the cost per correct address was $0.0056 from an agent "
+     "through treg.to and $0.0395 in Clay at its list credit price that day, at about the same match "
+     "rate. That is one job on one list. Clay's seat also covers the table and its workflows; the agent "
+     "route also needs a Claude Code plan."),
+]
+
+
+@app.get("/blog/claude-code-vs-clay", include_in_schema=False)
+async def blog_claude_code_vs_clay():
+    """Comparison post: what Clay and Claude Code are each for in GTM engineering, with the one job
+    measured both ways (the 292-person work-email bench). Every figure on it is already published on
+    /blog/work-email-finding-bench; this page adds no measurement of its own."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    base = get_settings().public_url.rstrip("/")
+    slug = "claude-code-vs-clay"
+    path = f"/blog/{slug}"
+    title = next(p[1] for p in _BLOG_POSTS if p[0] == slug)
+    th = 'style="text-align:left;padding:8px 10px 8px 0;vertical-align:top"'
+    td = 'style="padding:8px 10px 8px 0;vertical-align:top;border-top:1px solid var(--line)"'
+    rows = [
+        ("What it is", "A visual table with enrichment and workflows built in",
+         "An agent you direct in plain language, in a terminal or desktop app"),
+        ("Where the playbook lives", "In the table: columns, formulas and steps",
+         "In prompts, skills and files you keep and version"),
+        ("Where the data comes from", "Providers built into the product, paid in credits",
+         "A data layer the agent calls: your own keys or a per-call catalog"),
+        ("Who works in it", "A team, in one shared workspace", "One person at a time; the output is a file"),
+        ("How you pay", "A plan with credits", "The agent's plan, plus each data call"),
+        ("Running it again", "Re-run the table", "Re-run the prompt or the script the agent wrote"),
+        ("Driven from an agent", "Yes: Clay has a CLI, an API and an MCP server", "It is the agent"),
+    ]
+    table = "".join(f"<tr><td {td}><b>{_esc_html(k)}</b></td><td {td}>{_esc_html(c)}</td>"
+                    f"<td {td}>{_esc_html(a)}</td></tr>" for k, c, a in rows)
+    bench = [("Found an address", "280 of 292", "289 of 292"), ("Exact match to the published address", "262 (89.7%)", "264 (90.4%)"),
+             ("Cost per correct address", "$0.0395", "$0.0056")]
+    bench_rows = "".join(f"<tr><td {td}>{_esc_html(k)}</td><td {td}>{_esc_html(c)}</td>"
+                         f"<td {td}>{_esc_html(a)}</td></tr>" for k, c, a in bench)
+    faq_html = "".join(f"<h3>{_esc_html(q)}</h3><p>{_esc_html(a)}</p>" for q, a in _CLAUDE_CODE_VS_CLAY_FAQ)
+    body = (
+        '<main class="wrap" style="max-width:720px">'
+        '<div class="phead">'
+        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / '
+        f'<a href="{path}">Claude Code vs Clay</a></div>'
+        f'<h1>{_esc_html(title)}</h1>'
+        '<p class="lede">Short answer: they do different jobs, and many teams keep both. Clay is a shared '
+        'table with enrichment built in. Claude Code is an agent that runs your playbook from prompts and '
+        'needs a data layer for every lookup. By Jason Zhou, 21 Dec 2026.</p>'
+        '</div>'
+        '<section class="cat">'
+        '<h2>Clay and Claude Code side by side</h2>'
+        '<table style="width:100%;margin:12px 0 8px;border-collapse:collapse">'
+        f'<thead><tr><th {th}></th><th {th}>Clay</th><th {th}>Claude Code</th></tr></thead>'
+        f'<tbody>{table}</tbody></table>'
+        '<p style="color:var(--muted);font-size:.9em">The two are no longer either-or. Clay&rsquo;s $50 Flex '
+        'plan (8 Dec 2026) includes CLI, API and MCP access, and Clay says you can work &ldquo;from Claude '
+        'Code, Codex and the CLI&rdquo;. Clay&rsquo;s own agent is in beta on paid plans. We have not '
+        'measured either, so this page describes the table product.</p>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>When Clay is the better fit</h2>'
+        '<ul><li>Several people need to see, edit and trust the same list.</li>'
+        '<li>The team is at home in a spreadsheet and does not want to read a script.</li>'
+        '<li>You already pay for a seat and the enrichment inside it covers your market.</li></ul>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>When Claude Code is the better fit</h2>'
+        '<ul><li>You want the whole playbook written down: the ICP, the rules, each step as a prompt.</li>'
+        '<li>You want to test on fifty rows for cents before committing to anything.</li>'
+        '<li>The job chains steps that sit in different tools: build the list, enrich it, check a signal, '
+        'draft the research.</li>'
+        '<li>You want the price of a step before it runs, and a bill per call after.</li></ul>'
+        '<p>The agent has no data of its own. Ours calls <a href="/">treg.to</a>: one key, each provider '
+        'at its own rate with no markup. The <a href="/gtm-engineering">GTM engineering playbook</a> '
+        'walks through sixteen chapters of this, with the prompt and the bill for each data step.</p>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>The same job measured both ways</h2>'
+        '<p>On 16 Sep 2026 we looked up a work email for the same 292 people, given a name and a company '
+        'domain, and compared each answer with the address the person&rsquo;s organisation publishes.</p>'
+        '<table style="width:100%;margin:12px 0 8px;border-collapse:collapse">'
+        f'<thead><tr><th {th}></th><th {th}>Clay</th><th {th}>Agent + treg.to</th></tr></thead>'
+        f'<tbody>{bench_rows}</tbody></table>'
+        '<p style="color:var(--muted);font-size:.9em">Match rates are a tie; the difference is cost. Clay '
+        'dollars are at its Launch data-credit list price that day, $0.05 a credit. Every person on the '
+        'list had a published address, so find rates are higher than on a cold list. One job on one list: '
+        'test on your own. Clay&rsquo;s pricing page still lists data credits from $0.05 each on 21 Dec 2026; '
+        'since September it also counts actions and has added optional caching of results you already paid '
+        'for, so a run today may cost differently. Method, the other tools measured and the disclosures are in '
+        '<a href="/blog/work-email-finding-bench">the full bench</a>.</p>'
+        '</section>'
+        '<section class="cat">'
+        '<h2>How teams run both</h2>'
+        '<p>Build and enrich the list from the agent, where each call is priced. Clay can be one of the '
+        'things the agent calls, through its CLI or MCP server. Push the finished rows '
+        'into the table or the CRM the team already works in. Keep a person approving anything that is '
+        'sent. The playbook&rsquo;s chapters on <a href="/gtm-engineering#ch3">rules</a> and '
+        '<a href="/gtm-engineering#ch16">rollout</a> cover the guardrails. For treg.to itself against '
+        'Clay, feature by feature, see <a href="/compare/treg-vs-clay">treg.to vs Clay</a>.</p>'
+        '</section>'
+        f'<section class="cat"><h2>Questions</h2>{faq_html}</section>'
+        '</main>'
+    )
+    ld = [_blog_posting_ld(slug, base),
+          {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+              {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
+              for q, a in _CLAUDE_CODE_VS_CLAY_FAQ]},
+          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
+        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
+        {"@type": "ListItem", "position": 3, "name": title, "item": base + path}]}]
+    return _page("Claude Code vs Clay for GTM engineering | treg.to",
+                 "Clay is a shared table with enrichment built in; Claude Code is an agent that runs your "
+                 "playbook from prompts. When to use each, and what one email lookup cost both ways.",
+                 path, body, ld)
+
+
+@app.get("/blog/job-hunt-agent", include_in_schema=False)
+async def blog_job_hunt_agent():
+    """How-to: the six-step job hunt loop, with one copy box that sets up treg and the job-hunt
+    skill from `examples/skills/job-hunt`. The body is its own HTML file."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    base = get_settings().public_url.rstrip("/")
+    slug = "job-hunt-agent"
+    path = f"/blog/{slug}"
+    title = next(p[1] for p in _BLOG_HOWTOS if p[0] == slug)
+    body = (_WEB_DIR / f"blog-{slug}.html").read_text(encoding="utf-8")
+    ld = [_blog_posting_ld(slug, base, author=("Chia", "https://x.com/withchiay")),
+          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
+        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
+        {"@type": "ListItem", "position": 3, "name": title, "item": base + path}]}]
+    return _page(f"{title} | treg.to",
+                 "An agent that interviews you, finds new jobs every morning, scores them against your "
+                 "profile, tailors your CV and preps the interview. You approve every application.",
+                 path, body, ld)
 
 
 @app.get("/blog/work-email-finding-bench", include_in_schema=False)

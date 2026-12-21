@@ -312,38 +312,24 @@ def place(sent: Any, value: Any) -> bool | None:
     return True if any(verdicts) else None
 
 
-def _host(value: Any) -> str | None:
-    if isinstance(value, str) and "@" in value:
-        value = value.rsplit("@", 1)[1]
-    h = P.host(value) if isinstance(value, str) else None
-    h = (h or "").split(":")[0].rstrip(".")
-    return h if "." in h and "*" not in h and not h.startswith(".") else None
-
-
 def domain(sent: Any, value: Any) -> bool | None:
     """True when the row's domain is the sent one or a subdomain of it (a port and a trailing
     dot aside)."""
-    want, got = _host(sent), _host(value)
+    want, got = P.comparable_host(sent), P.comparable_host(value)
     if not want or not got:
         return None
     return got == want or got.endswith("." + want)
 
 
-def site(sent: Any, value: Any) -> bool | None:
+def site(sent: Any, value: Any, breadcrumb: Any = None) -> bool | None:
     """True when the row's link is on a site the question's `site:` restricts to. None when the
     question has no such restriction, a restriction is not one readable host (`site:.edu`,
     `site:*.a.com`), or the link cannot be read as the page (a redirect `/url?q=` link, a
     percent-encoded address)."""
     sites = P.site_restrictions(sent)
-    if not sites or any(not _host(h) or "%" in h + p for h, p in sites):
+    if not sites or any(not P.comparable_host(h) or "%" in h + p for h, p in sites):
         return None
-    if not isinstance(value, str) or not value or "%" in value or "/url?" in value:
-        return None
-    link = P.host_path(value)
-    if not _host(link[0]):
-        return None
-    link = (_host(link[0]), link[1])
-    return any(P.on_site(s, link) for s in sites)
+    return P.result_on_site(sites, value, breadcrumb, strict=True)
 
 
 def _day(value: str) -> date | None:
@@ -387,14 +373,15 @@ def _read(row: dict, fields: tuple[str, ...]) -> Any:
     return None
 
 
-def judge(test: str, sent: Any, value: Any, today: date) -> bool | None:
-    if test == "place":
+def judge(rule: RowFilter, sent: Any, row: dict, today: date) -> bool | None:
+    value = _read(row, rule.fields)
+    if rule.test == "place":
         return place(sent, value)
-    if test == "domain":
+    if rule.test == "domain":
         return domain(sent, value)
-    if test == "site":
-        return site(sent, value)
-    if test == "since":
+    if rule.test == "site":
+        return site(sent, value, row.get("breadcrumb"))
+    if rule.test == "since":
         return since(sent, value)
     return within_days(sent, value, today)
 
@@ -408,7 +395,7 @@ def apply(filters: tuple[RowFilter, ...], identity: dict, given: set[str], rows:
         return None
     out = Result(rows=[])
     for row in rows:
-        verdicts = [(f, judge(f.test, identity.get(f.key), _read(row, f.fields), today))
+        verdicts = [(f, judge(f, identity.get(f.key), row, today))
                     if isinstance(row, dict) else (f, None) for f in active]
         failed = next((f for f, ok in verdicts if ok is False), None)
         if failed is not None:
