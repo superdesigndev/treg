@@ -194,7 +194,9 @@ endpoints:
         resolution: {type: string, required: false, default: 480p, enum: [480p, 720p, 1080p]}
         aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "4:3", "1:1", "3:4", "9:16"]}
         generate_audio: {type: boolean, required: false, default: true}
+        previous_job_id: {type: string, required: false, note: "Continues a completed job of the same account; refused on treg's key, where the account is shared."}
       bodyType: json
+    platform_request: {headers.x-api-key: null, body.previous_job_id: null}
     test_request:
       body:
         model: alibaba/wan-3.0
@@ -252,7 +254,9 @@ endpoints:
         resolution: {type: string, required: false, default: 480p, enum: [480p, 720p, 1080p]}
         aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "4:3", "1:1", "3:4", "9:16"]}
         generate_audio: {type: boolean, required: false, default: true}
+        previous_job_id: {type: string, required: false, note: "Continues a completed job of the same account; refused on treg's key, where the account is shared."}
       bodyType: json
+    platform_request: {headers.x-api-key: null, body.previous_job_id: null}
     test_request:
       body:
         model: alibaba/wan-3.0
@@ -309,7 +313,9 @@ endpoints:
           items: {type: object}
           required: false
           note: "OpenRouter image objects with type image_url, an image_url.url, and frame_type first_frame or last_frame."
+        previous_job_id: {type: string, required: false, note: "Continues a completed job of the same account; refused on treg's key, where the account is shared."}
       bodyType: json
+    platform_request: {headers.x-api-key: null, body.previous_job_id: null}
     test_request:
       body:
         model: bytedance/seedance-2.5
