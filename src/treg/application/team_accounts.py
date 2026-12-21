@@ -30,6 +30,8 @@ class _AccountApi(Protocol):
 
     async def rotate(self, client: httpx.AsyncClient, main_key: str, account_ref: str) -> str: ...
 
+    async def close(self, client: httpx.AsyncClient, main_key: str, account_ref: str) -> dict: ...
+
 
 # The providers whose sub-account API treg drives, by service name.
 _APIS: dict[str, _AccountApi] = {"agentline": agentline_accounts}  # type: ignore[dict-item]
@@ -156,3 +158,55 @@ async def _give_up(claim: team_accounts.Claim) -> None:
             await db.commit()
     except Exception:  # noqa: BLE001 - the lease runs out on its own
         log.warning("could not release the team account lease of row %s", claim.row_id)
+
+
+async def close_gone(client: httpx.AsyncClient, *, limit: int = 50) -> dict:
+    """Close the provider accounts of deleted teams (`treg-worker team-accounts close`). Each is
+    claimed in a short session, closed at the provider with no session open, then recorded closed
+    with its key blanked. One opened by an attempt that never recorded the provider's id is found
+    again by its external id first."""
+    keys = {provider: get_settings().platform_credential(platform_setting_name(provider), None)
+            for provider in _APIS}
+    out = {"closed": 0, "failed": 0, "skipped": 0}
+    ready = [provider for provider, key in keys.items() if key]
+    if not ready:
+        return out
+    async with session_maker() as db:
+        rows = [(r.id, r.org_id, r.provider)
+                for r in await team_accounts.of_gone_teams(db, ready, limit=limit)]
+        await db.commit()
+    for row_id, org_id, provider in rows:
+        api, main_key = _APIS[provider], keys[provider]
+        async with session_maker() as db:
+            claim = await team_accounts.claim_close(db, row_id)
+            await db.commit()
+        if claim is None:
+            out["skipped"] += 1
+            continue
+        try:
+            account_ref = claim.account_ref
+            if not account_ref:
+                opened = await api.create(client, main_key, external_id=claim.external_id,
+                                          name=f"treg team {org_id}")
+                account_ref = opened.account_ref
+                async with session_maker() as db:
+                    await team_accounts.note_account_ref(db, claim, account_ref)
+                    await db.commit()
+            await api.close(client, main_key, account_ref)
+        except agentline_accounts.AccountClosed:
+            pass
+        except agentline_accounts.AccountApiError as exc:
+            if exc.status != 404:
+                log.warning("closing the %s account of deleted org %s failed: %s", provider, org_id, exc)
+                await _give_up(claim)
+                out["failed"] += 1
+                continue
+            # The provider no longer has the account: nothing is left to close.
+        except Exception:
+            await _give_up(claim)
+            raise
+        async with session_maker() as db:
+            done = await team_accounts.mark_closed(db, claim)
+            await db.commit()
+        out["closed" if done else "skipped"] += 1
+    return out

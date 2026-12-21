@@ -375,6 +375,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/referrals', ('GET',), 'my_referrals'),
     ('/referrals/code', ('POST',), 'mint_referral_code'),
     ('/billing/stripe/webhook', ('POST',), 'billing_stripe_webhook'),
+    ('/team-accounts/agentline/events', ('POST',), 'agentline_team_account_events'),
     ('/orgs/{org_id}/sso', ('GET',), 'sso_status'),
     ('/orgs/{org_id}/sso/domains', ('GET',), 'sso_domains'),
     ('/orgs/{org_id}/sso/blocked', ('GET',), 'sso_blocked_members'),

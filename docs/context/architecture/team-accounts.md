@@ -6,6 +6,9 @@ sources:
   - src/treg/domain/team_accounts.py
   - src/treg/infra/agentline_accounts.py
   - src/treg/alembic/versions/0161_team_account.py
+  - src/treg/application/team_account_events.py
+  - src/treg/routers/team_accounts.py
+  - src/treg/alembic/versions/0162_team_account_event.py
 related:
   - architecture/proxy-model.md
   - architecture/auth-secrets.md
@@ -81,6 +84,10 @@ relay injects differs:
 | `status` | `opening`, `active`, `closing`, `closed` |
 | `lease` | who is talking to the provider about it now; taken over once `updated_at` is older than `LEASE` |
 
+`TeamAccountEvent` (table `teamaccountevent`), same writer: one row per provider event id, so a
+repeated delivery is applied once, with the team it named (empty when no account has its
+sub-account id) and when its email went.
+
 It is not a `secret` row: team secrets are the team's own keys, listed and tiered as such.
 The table has no foreign key and is not in `ORG_SCOPED_MODELS`: a deleted team's row must outlive
 the team until the provider has closed the account.
@@ -122,6 +129,36 @@ and `agents.create` / `agents.delete` do the same for an `agent`. A number the p
 closed) leaves its row until treg reads the provider's `number.released` event. Renewal dates are
 not stored: the number's own read row answers them live.
 
+## Provider events
+
+AgentLine posts events about the sub-accounts to one webhook set on the main account,
+`POST /team-accounts/agentline/events`: a number's renewal is due (three days ahead), its inbound
+credit is used up, or it was released. `X-Webhook-Signature` is the hex HMAC-SHA256 of the raw body
+under the secret AgentLine returned when the webhook was set (`TREG_AGENTLINE_EVENTS_SECRET`);
+without that setting the route answers 404. `application/team_account_events.receive`:
+
+1. Records the event by its id in one short transaction; a repeated delivery is acknowledged and
+   does nothing. The sub-account id names the team; an event no account has is recorded and
+   acknowledged, so the provider stops retrying it.
+2. `number.released` tombstones the team's `number` in Team resources.
+3. A renewal that is due or inbound credit that is used up is emailed to the team's owner (an
+   admin when no owner), after the commit, with no session open: the team never sees the
+   provider's own mail. When the email is not accepted, the record is dropped and the delivery
+   answers 503, so the provider's retry (several over about a day) sends it again.
+
+## Closing
+
+`treg-worker team-accounts close` (`close_gone`) closes the accounts of deleted teams: team
+deletion removes the `org` row and leaves `teamaccount`, so the run finds them with `NOT EXISTS`.
+Each is claimed `closing` under the same lease as opening, closed at the provider with the main key
+and no session open, then recorded `closed` with its key blanked. Closing releases the account's
+numbers and revokes every key it had, including any it minted itself. An account whose id was
+never recorded is found again by creating its external id, which answers with the existing id;
+one the provider already closed, or no longer has (404), is recorded closed. A refusal releases
+the lease and a later run tries again; each run takes the least recently tried first, so an
+account that keeps failing never holds back the others. Until the run, a deleted team's numbers can still take inbound calls on their
+prepaid credit, which treg already paid.
+
 ## Which endpoints are rows
 
 On a team account every AgentLine endpoint the team could use on its own account is a row, lists
@@ -141,8 +178,6 @@ top-ups.
 
 ## Open questions
 
-- Nothing closes a deleted team's account yet: its row stays `active` with its numbers until
-  they lapse (they never renew on their own). Closing comes with the provider events.
 - Answers on team accounts carry the main account's balance (`balance_remaining`,
   `balance_after_charge`, the 402's text). Relayed as received; the provider is asked to drop them
   for sub-accounts.

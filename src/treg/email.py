@@ -316,6 +316,37 @@ async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: 
                        sender=sender, reply_to=reply_to, api_key=api_key)
 
 
+_NUMBER_NOTICES = {
+    "number.renewal_due": (
+        "Renew your phone number to keep it",
+        "is due for renewal in three days. On treg it does not renew by itself: have your agent call "
+        "agentline.numbers.renew with the number's id ($3 for 30 days, $5 for a UK number). If it is "
+        "not renewed, AgentLine releases it and it stops taking calls and texts."),
+    "number.inbound_cap_exhausted": (
+        "Your phone number has used its credit for incoming calls",
+        "has used its prepaid credit for incoming calls and texts{used}, so AgentLine turns down "
+        "incoming calls and texts to it until more credit is added."),
+}
+
+
+async def send_team_number_notice(email: str, org_name: str, event_type: str, *,
+                                  phone_number: str = "", inbound_used: str = "") -> bool:
+    """AgentLine told treg something about a phone number a team bought through treg's key: its
+    renewal is due, or its inbound credit is used up. The team never sees AgentLine's own mail,
+    so this is the only way it hears."""
+    headline, what = _NUMBER_NOTICES[event_type]
+    what = what.format(used=f" ({inbound_used} so far)" if inbound_used else "")
+    number = phone_number or "a phone number"
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}"><b style="{_B}">{_esc(number)}</b>, bought by '
+        f'<b style="{_B}">{_esc(org_name)}</b> through treg, {_esc(what)}</p>'
+        f'<p style="{_FINE}">Questions? Reply to this email.</p>'
+    )
+    text = f"{headline}.\n\n{number}, bought by {org_name} through treg, {what}"
+    return await _send(email, f"{headline}: {number}", _wrap(body), text)
+
+
 def _about(n: int) -> str:
     """A count said roughly: two significant figures from 100 up."""
     if n >= 100:
