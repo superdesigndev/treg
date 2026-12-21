@@ -15020,6 +15020,81 @@
         "summary": "List Provider Resources"
       }
     },
+    "/orgs/{org_id}/provider-resources/status": {
+      "get": {
+        "description": "What each provider says now about the team's resources that lapse or spend a prepaid balance:\nrenewal date, balance left, and warnings. Resources whose provider reports none are absent.",
+        "operationId": "provider_resource_statuses_orgs__org_id__provider_resources_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Provider Resource Statuses Orgs  Org Id  Provider Resources Status Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Provider Resource Statuses"
+      }
+    },
     "/orgs/{org_id}/settings": {
       "get": {
         "description": "The team's spend ceiling and tag configuration. Readable by any member — a limit nobody can see\nis a limit that turns into a support ticket the first time an agent trips it.",

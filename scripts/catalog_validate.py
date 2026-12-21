@@ -1248,11 +1248,18 @@ def check_managed_resource(rule: object, where: str, input_schema: object,
             fail(errors, where, "managed_resource.public_lookup requires must contain scalar fields")
     name_from = rule.get("name_from")
     if name_from is not None:
-        if (not isinstance(name_from, dict) or set(name_from) != {"in", "path"}
+        if (isinstance(name_from, dict) and set(name_from) == {"in", "path"}
+                and name_from.get("in") == "response"):
+            if operation != "create":
+                fail(errors, where, "only managed_resource create may name a resource from its response")
+            elif not isinstance(name_from.get("path"), str) or not name_from["path"].strip():
+                fail(errors, where, "managed_resource.name_from needs a non-empty response path")
+        elif (not isinstance(name_from, dict) or set(name_from) != {"in", "path"}
                 or name_from.get("in") != "body"
                 or not isinstance(name_from.get("path"), str)
                 or f"body.{name_from.get('path')}" not in _input_fields(input_schema)):
-            fail(errors, where, "managed_resource.name_from must reference a declared body field")
+            fail(errors, where, "managed_resource.name_from must reference a declared body field "
+                                "or, on create, a response path")
 
 
 def _credit_rate(provider: str | None) -> object:

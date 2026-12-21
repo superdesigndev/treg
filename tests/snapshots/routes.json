@@ -2655,6 +2655,15 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "provider_resource_statuses",
+    "path": "/orgs/{org_id}/provider-resources/status"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "POST"
     ],
     "name": "create_project",

@@ -1109,9 +1109,9 @@ async def _apply_managed_resource_result(
         name_rule = rule.get("name_from") or {}
         display_name = ""
         if name_rule:
-            request_document = _request_body_document(
-                endpoint, request_body, request_headers)
-            found = _document_value(request_document, str(name_rule.get("path") or ""))
+            source = (document if name_rule.get("in") == "response"
+                      else _request_body_document(endpoint, request_body, request_headers))
+            found = _document_value(source, str(name_rule.get("path") or ""))
             display_name = found if isinstance(found, str) else ""
         try:
             async with session_maker() as resource_db:

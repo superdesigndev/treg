@@ -41,3 +41,16 @@ async def list_provider_resources(
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     response.headers["X-Treg-Resource-Source"] = result.source
     return result.resources
+
+
+@router.get("/orgs/{org_id}/provider-resources/status")
+async def provider_resource_statuses(
+    org_id: int,
+    request: Request,
+    caller: Caller = Depends(require_member),
+) -> list[dict]:
+    """What each provider says now about the team's resources that lapse or spend a prepaid balance:
+    renewal date, balance left, and warnings. Resources whose provider reports none are absent."""
+    if caller.org_id != org_id:
+        raise HTTPException(status_code=403, detail="use this team's credential")
+    return await provider_resource_app.statuses_for_caller(caller, upstream_client=request.app.state.http)
