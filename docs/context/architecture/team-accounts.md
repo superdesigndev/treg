@@ -182,8 +182,7 @@ relayed as sent:
   the main account's namespace, so a key must start with the number's own id and a colon: one
   team can never be answered with another's stored result.
 
-AgentLine bills treg's main balance for inbound use as it happens, up to the credit; credit a
-team bought and never used stays treg's.
+AgentLine bills treg's main balance for inbound use as it happens, up to the credit.
 
 ## Which endpoints are rows
 
