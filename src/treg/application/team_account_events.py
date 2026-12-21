@@ -14,18 +14,28 @@ import hashlib
 import hmac
 import json
 import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.exc import IntegrityError
+
+import httpx
 
 from .. import email as email_mod
 from ..config import get_settings
 from ..domain import provider_resources, team_accounts
+from ..infra import agentline_accounts
 from ..infra.db import session_maker
 from ..models import Org
+from ..timeutil import utcnow_naive
+from . import provider_resources as provider_resources_app
+from . import team_accounts as team_accounts_app
 from .billing import owner_email
+from .call.types import CallFailure, GatewayFailed
 
 log = logging.getLogger("treg.team_accounts")
 
+TEST = "webhook.test"
 RELEASED = "number.released"
 RENEWAL_DUE = "number.renewal_due"
 INBOUND_USED_UP = "number.inbound_cap_exhausted"
@@ -85,6 +95,14 @@ async def receive(provider: str, body: bytes, signature: str) -> dict:
         raise EventRefused(400, "the body is not JSON") from None
     if not isinstance(event, dict):
         raise EventRefused(400, "the body is not an event")
+    if event.get("event_type") == TEST:
+        # The provider's own check that the webhook answers: signed like any event, about no account.
+        return {"received": True, "test": True}
+    return await _apply(provider, event)
+
+
+async def _apply(provider: str, event: dict, *, late: _Late | None = None) -> dict:
+    """Record and apply one event, from a delivery or, `late`, from the sweep's catch-up."""
     event_id = _field(event, "event_id", required=True)
     event_type = _field(event, "event_type", required=True)
     account_ref = _field(event, "sub_account_id", required=True)
@@ -122,6 +140,9 @@ async def receive(provider: str, body: bytes, signature: str) -> dict:
         log.warning("%s event %s names no team account", provider, event_type)
     if not to:
         return {"received": True}
+    if late is not None and event_type == RENEWAL_DUE \
+            and not await _renewal_still_due(late, provider, org_id, number_id):
+        return {"received": True, "emailed": False}
 
     async with session_maker() as db:
         claimed = await team_accounts.claim_email(db, event_row_id)
@@ -149,3 +170,88 @@ async def _owner(db, org_id: int) -> tuple[str, str]:
     if org is None:
         return "", ""
     return await owner_email(db, org_id), org.name or org.slug
+
+
+# The catch-up of events the provider gave up delivering (`treg-worker team-accounts sweep`): only
+# those of the last two days, well inside how long the recorded events are kept, so one is never
+# applied twice for having been deleted meanwhile.
+CATCH_UP = timedelta(days=2)
+_PAGE = 100
+_MAX_PAGES = 10
+# A renewal notice comes three days before the renewal date; a number renewed since renews thirty
+# days later. A date this far past the notice means it was renewed.
+_RENEWED_AFTER = timedelta(days=10)
+
+
+@dataclass(frozen=True)
+class _Late:
+    client: httpx.AsyncClient
+    created_at: datetime
+
+
+def _time(raw: object) -> datetime | None:
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
+
+
+def _given_up(event: dict) -> bool:
+    """The provider stopped delivering it without an answer treg accepted: not delivered, and no
+    attempt left."""
+    delivery = event.get("delivery")
+    return isinstance(delivery, dict) and not delivery.get("delivered_at") \
+        and not delivery.get("next_attempt_at")
+
+
+async def _renewal_still_due(late: _Late, provider: str, org_id: int, number_id: str) -> bool:
+    """A late renewal notice goes only to a number not renewed or released since. When its state
+    cannot be read, the team is told anyway."""
+    reader = provider_resources_app.status_reader(provider, "number")
+    if reader is None or not number_id:
+        return True
+    try:
+        key = await team_accounts_app.key_for(org_id, provider, None, may_open=False)
+        reading = await reader(late.client, key, number_id)
+    except agentline_accounts.AccountApiError as exc:
+        return exc.status != 404
+    except (CallFailure, GatewayFailed):
+        return True
+    if reading.ended:
+        return False
+    return reading.expires_at is None or reading.expires_at <= late.created_at + _RENEWED_AFTER
+
+
+async def catch_up(provider: str, api, main_key: str, client: httpx.AsyncClient, *,
+                   now: datetime | None = None) -> dict:
+    """Apply the events of the last `CATCH_UP` the provider gave up delivering and treg never
+    recorded, through the same handler as a delivery. Pages are read with no session open."""
+    now = now or utcnow_naive()
+    since = now - CATCH_UP
+    found: dict[str, tuple[dict, datetime]] = {}
+    for page in range(_MAX_PAGES):
+        events = await api.events(client, main_key, limit=_PAGE, offset=page * _PAGE)
+        times = [_time(event.get("created_at")) for event in events]
+        for event, created in zip(events, times):
+            event_id = event.get("event_id")
+            if (created is not None and created >= since and _given_up(event)
+                    and event.get("event_type") != TEST and isinstance(event_id, str) and event_id):
+                found[event_id] = (event, created)
+        if len(events) < _PAGE or any(created is not None and created < since for created in times):
+            break
+    async with session_maker() as db:
+        recorded = await team_accounts.recorded_event_ids(db, provider, list(found))
+    out = {"applied": 0, "failed": 0}
+    for event_id, (event, created) in found.items():
+        if event_id in recorded:
+            continue
+        try:
+            await _apply(provider, event, late=_Late(client, created))
+            out["applied"] += 1
+        except EventRefused as exc:
+            log.warning("%s event %s could not be caught up: %s", provider, event_id, exc)
+            out["failed"] += 1
+    return out

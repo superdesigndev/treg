@@ -12,7 +12,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Org, TeamAccount, TeamAccountEvent
@@ -124,7 +124,8 @@ async def claim_close(db: AsyncSession, row_id: int, *, now: datetime | None = N
     taken = await db.execute(update(TeamAccount).where(
         TeamAccount.id == row_id, TeamAccount.status != CLOSED,
         (TeamAccount.lease == "") | (TeamAccount.updated_at < now - LEASE),
-    ).values(status=CLOSING, lease=lease, updated_at=now))
+    ).values(status=CLOSING, lease=lease, updated_at=now,
+             close_started_at=func.coalesce(TeamAccount.close_started_at, now)))
     if taken.rowcount != 1:
         return None
     row = (await db.execute(select(TeamAccount).where(TeamAccount.id == row_id))).scalars().one()
@@ -138,6 +139,13 @@ async def mark_closed(db: AsyncSession, claim: Claim) -> bool:
         TeamAccount.id == claim.row_id, TeamAccount.status == CLOSING, TeamAccount.lease == claim.lease,
     ).values(status=CLOSED, sealed_key="", lease="", closed_at=now, updated_at=now))
     return done.rowcount == 1
+
+
+async def closes_failing_since(db: AsyncSession, before: datetime) -> int:
+    """Accounts still not closed whose first attempt to close began before `before`."""
+    return int((await db.execute(select(func.count()).select_from(TeamAccount).where(
+        TeamAccount.status != CLOSED, TeamAccount.close_started_at < before,
+    ))).scalar_one())
 
 
 async def by_account_ref(db: AsyncSession, provider: str, account_ref: str) -> TeamAccount | None:
@@ -207,3 +215,25 @@ async def replace_sealed_key(db: AsyncSession, row_id: int, old: str, new: str) 
         TeamAccount.id == row_id, TeamAccount.sealed_key == old,
     ).values(sealed_key=new).execution_options(synchronize_session=False))
     return done.rowcount == 1
+
+
+async def recorded_event_ids(db: AsyncSession, provider: str, event_ids: list[str]) -> set[str]:
+    """The ids among `event_ids` already recorded, by the (provider, event_id) unique index."""
+    if not event_ids:
+        return set()
+    return set((await db.execute(select(TeamAccountEvent.event_id).where(
+        TeamAccountEvent.provider == provider, TeamAccountEvent.event_id.in_(event_ids),
+    ))).scalars().all())
+
+
+async def delete_events_before(db: AsyncSession, before: datetime, *, limit: int) -> int:
+    """Delete up to `limit` events received before `before`, oldest first: one small batch, found
+    by the `received_at` index."""
+    # The ids first, then a delete by them: a delete over an `IN (subquery)` joins the whole table.
+    ids = list((await db.execute(select(TeamAccountEvent.id).where(TeamAccountEvent.received_at < before)
+                                 .order_by(TeamAccountEvent.received_at).limit(limit))).scalars())
+    if not ids:
+        return 0
+    done = await db.execute(delete(TeamAccountEvent).where(TeamAccountEvent.id.in_(ids))
+                            .execution_options(synchronize_session=False))
+    return done.rowcount or 0

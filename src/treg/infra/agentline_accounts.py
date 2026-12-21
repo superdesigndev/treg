@@ -1,7 +1,7 @@
 """AgentLine's sub-account API, called with treg's main key (team-accounts.md).
 
-Transport only: create a team's sub-account, replace its key, close it, and read one of its numbers
-with the team's own key. A key AgentLine returns is shown once and never logged; an error carries
+Transport only: create a team's sub-account, replace its key, close it, list the events about the
+sub-accounts, and read one of a team's numbers with the team's own key. A key AgentLine returns is shown once and never logged; an error carries
 the status and AgentLine's error text, never a key.
 """
 
@@ -94,6 +94,20 @@ async def close(client: httpx.AsyncClient, main_key: str, account_ref: str) -> d
     if response.status_code != 200 or body.get("status") != "closed":
         raise AccountApiError("close", response.status_code, _reason(response))
     return body
+
+
+async def events(client: httpx.AsyncClient, main_key: str, *, limit: int, offset: int) -> list[dict]:
+    """One page of the events about every sub-account, newest first, each with its webhook
+    `delivery` state."""
+    try:
+        response = await client.get(f"{BASE_URL}/v1/sub-accounts/events", params={
+            "limit": limit, "offset": offset}, headers=_headers(main_key), timeout=_TIMEOUT)
+    except httpx.HTTPError as exc:
+        raise AccountApiError("events", 0, type(exc).__name__) from None
+    page = _json(response).get("events")
+    if response.status_code != 200 or not isinstance(page, list):
+        raise AccountApiError("events", response.status_code, _reason(response))
+    return [event for event in page if isinstance(event, dict)]
 
 
 async def number(client: httpx.AsyncClient, team_key: str, number_id: str) -> dict:

@@ -1554,6 +1554,9 @@ class TeamAccount(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
     closed_at: datetime | None = Field(default=None)
+    # When the first attempt to close it began; kept across retries, so a close that keeps failing
+    # can be told from one that just started.
+    close_started_at: datetime | None = Field(default=None)
 
 
 class TeamAccountEvent(SQLModel, table=True):
@@ -1570,7 +1573,7 @@ class TeamAccountEvent(SQLModel, table=True):
     org_id: int | None = Field(default=None)
     account_ref: str = Field(default="")
     number_id: str = Field(default="")
-    received_at: datetime = Field(default_factory=_now)
+    received_at: datetime = Field(default_factory=_now, index=True)
     # A delivery about to email the team claims it here; taken over once older than the claim's
     # life, so a process that died mid-send never blocks the provider's next delivery.
     email_claimed_at: datetime | None = Field(default=None)

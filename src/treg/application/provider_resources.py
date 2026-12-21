@@ -221,6 +221,7 @@ async def _agentline_number(client: httpx.AsyncClient, team_key: str,
     released = body.get("status") == "released" or bool(body.get("released_at"))
     return provider_resources.Reading(
         name=body.get("phone_number") if isinstance(body.get("phone_number"), str) else "",
+        ended=released,
         expires_at=(_parse_time(body.get("released_at")) or utcnow_naive() if released
                     else _parse_time(body.get("renews_at"))),
         expires_label="Renews",
@@ -240,6 +241,11 @@ async def _agentline_number(client: httpx.AsyncClient, team_key: str,
 _STATUS_READERS: dict[tuple[str, str], _StatusReader] = {
     ("agentline", "number"): _agentline_number,
 }
+
+
+def status_reader(provider: str, kind: str) -> _StatusReader | None:
+    """The live reader of one kind of resource at a provider, if it reports a status."""
+    return _STATUS_READERS.get((provider, kind))
 
 
 def _status_failed(resource_id: int, why: str) -> dict:
