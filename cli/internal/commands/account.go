@@ -325,7 +325,7 @@ func (e *Env) loginWithGitHub(source string) error {
 		teamless := e.pickActiveOrg(false)
 		e.pinTokenToActiveOrg(poll.Cookies)
 		if teamless && source != "" {
-			_, _ = e.createTeam(teamNameFor(cfg.Email), "")
+			e.createFirstTeam(teamNameFor(cfg.Email))
 		}
 		settleRef(cfg)
 		outln(loggedIn(cfg.Email, cfg.ActiveOrg))
@@ -339,11 +339,24 @@ var openURL = browser.OpenURL
 // githubMinPoll is the shortest wait between device-flow polls; GitHub asks for at least 5s.
 var githubMinPoll = 5 * time.Second
 
+// firstTeamName is the name a tool-started sign-in falls back to when the registry refuses the
+// one taken from the email, as it does a name that reads as a catalog provider.
+const firstTeamName = "My team"
+
 // teamNameFor names the first team of a person a tool signed up, after their email.
 func teamNameFor(email string) string {
 	local, _, _ := strings.Cut(email, "@")
 	local, _, _ = strings.Cut(local, "+")
-	return cmp.Or(local, "My team")
+	return cmp.Or(local, firstTeamName)
+}
+
+// createFirstTeam creates the first team of a person a tool signed up, best effort: a refused
+// name is retried once as firstTeamName, and any failure leaves the identity token as it was.
+func (e *Env) createFirstTeam(name string) {
+	r, err := e.createTeam(name, "")
+	if err == nil && r.Status >= 400 && r.Status < 500 && name != firstTeamName {
+		_, _ = e.createTeam(firstTeamName, "")
+	}
 }
 
 // loggedIn is the line a sign-in ends with; without a team it says how to get one, as a token

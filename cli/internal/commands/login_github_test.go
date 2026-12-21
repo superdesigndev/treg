@@ -36,8 +36,12 @@ func githubLogin(t *testing.T, source string, teams []map[string]any, orgsStatus
 			var body map[string]string
 			_ = json.UnmarshalRead(r.Body, &body)
 			created = append(created, body["name"])
-			w.WriteHeader(createStatus)
-			if createStatus == 200 {
+			status := createStatus
+			if body["name"] == firstTeamName {
+				status = 200
+			}
+			w.WriteHeader(status)
+			if status == 200 {
 				teams = []map[string]any{{"slug": "dana-ok", "active": true}}
 				io.WriteString(w, `{"org":"dana-ok","token":"team-key"}`)
 			} else {
@@ -82,8 +86,16 @@ func TestAGitHubSignInCreatesNoTeamWithoutASourceOrWithATeam(t *testing.T) {
 	}
 }
 
-func TestARefusedTeamLeavesTheSignInAsItWas(t *testing.T) {
-	cfg, created := githubLogin(t, "last30days", nil, 200, 400)
+func TestARefusedTeamNameFallsBackToMyTeam(t *testing.T) {
+	cfg, created := githubLogin(t, "last30days", nil, 200, 422)
+	if len(created) != 2 || created[1] != firstTeamName || cfg.ActiveOrg != "dana-ok" || cfg.Token != "team-key" {
+		t.Fatalf("created %v, active %q, token %q: a reserved name must not leave the person without a team",
+			created, cfg.ActiveOrg, cfg.Token)
+	}
+}
+
+func TestAFailingRegistryLeavesTheSignInAsItWas(t *testing.T) {
+	cfg, created := githubLogin(t, "last30days", nil, 200, 503)
 	if len(created) != 1 || cfg.ActiveOrg != "" || cfg.Token != "e30.identity" {
 		t.Fatalf("created %v, active %q, token %q", created, cfg.ActiveOrg, cfg.Token)
 	}
