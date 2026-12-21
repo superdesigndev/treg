@@ -1002,30 +1002,24 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         # at a one-row lookup. Own keys rank first at call time (this route is open, so it cannot
         # know the caller's); nothing is reserved here.
         from ..application.call.resolve import anonymous_served
-        from ..application.call.route import const_table_price
+        from ..application.call.route import quote_child
         from ..domain.catalog.routing.contracts import default_prefer
-        from ..domain.catalog.routing.plan import Candidate, cost_at, miss_charge_micro, rank
+        from ..domain.catalog.routing.plan import Candidate, rank
         contract = cat.contracts.get(ep["capability"])
         kids = [cat.by_id[i] for i in ep.get("routed_children") or [] if i in cat.by_id]
         cands = []
         for k in kids:
             st = stats.get(k["id"]) or {}
             ad = cat.adapters.get(k["id"])
-            cv = cat.cost_view(k.get("cost"), k["provider"])
             # Tiered as `route.build_plan` tiers it for a team with no own key: keyless rows first, free.
             anonymous = anonymous_served(k) is not None
             accepted = ad.accepts[0] if ad and ad.accepts else ()
-            # A price table the adapter's `const` always resolves to one row is quoted at that row,
-            # as `route.build_plan` ranks it; the fallback ceiling would misplace it in the order.
-            fixed = (const_table_price(cat, k, ad, dict(getattr(ad, "test_identity", None) or {}), accepted)
-                     if ad is not None and not anonymous else None)
-            price = 0 if anonymous else fixed if fixed is not None else cost_at(cv, {}, ad)
+            price, miss = (0, 0) if anonymous else quote_child(cat, k, ad, accepted)
             cands.append(Candidate(k, ad, accepted,
                                    "anonymous" if anonymous else "platform",
                                    price, st.get("hit_rate"),
                                    st.get("ok_rate"), st.get("p50_ms"), st.get("last_ok_days"),
-                                   miss_micro=0 if anonymous else
-                                   miss_charge_micro(cv, {}, ad, price) if price is not None else None))
+                                   miss_micro=miss))
         # The contract's own order, as a call with no X-Treg-Route-Prefer gets it.
         order = ({"prefer": default_prefer(contract, {}), "one_subject": contract.one_subject,
                   "last": contract.ask_last} if contract else {})

@@ -720,9 +720,10 @@ and puts the provider's token at that path. A cursor for another body is refused
 `_treg.paging`. Page numbers are not supported: a provider whose order changes between calls repeats
 and skips rows. Any other body paging key (`page`, `offset`, ...) the contract does not declare is
 refused 422 `route_paging_unsupported`, never dropped, since a dropped one re-bills page one.
-A candidate whose v1 price table multiplies the field
-its adapter fills from `limit` is priced from that upstream request (`_table_price`), the same
-figure its child hold reserves, so `X-Treg-Route-Max-Cost` judges the size asked for.
+A candidate whose v1 or v2 price table matches the adapted upstream request is priced from that
+request (`quote_child`), the same figure its child hold reserves (for tables without `times`,
+`reserve.money`, or `settle.worst_case`), so `X-Treg-Route-Max-Cost` judges the size and tier asked
+for.
 
 ## Several treg-owned accounts behind one provider
 

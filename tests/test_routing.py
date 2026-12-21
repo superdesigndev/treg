@@ -861,6 +861,65 @@ async def test_a_table_row_the_adapter_fixes_ranks_the_child_at_that_row(clients
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("child, given, price, miss", [
+    ("companyenrich.companies.search", {"technology": "stripe", "limit": 25}, 245_000, 9_800),
+    ("companyenrich.companies.search", {"industry": "software", "limit": 25}, 490_000, 19_600),
+    ("companyenrich.people.search", {"company_domain": "example.com", "limit": 25}, 490_000, 19_600),
+    ("companyenrich.companies.similar", {"domain": "example.com"}, 490_000, 49_000),
+    ("companyenrich.companies.enrich", {"domain": "example.com"}, 9_800, 0),
+    ("jobspipe.jobs.search", {"title": "engineer", "limit": 25}, 49_000, 0),
+    ("moz.web.url.metrics", {"target": "example.com"}, 6_667, 0),
+    ("tavily.web.search", {"q": "example"}, 8_000, 8_000),
+    ("tavily.web.map", {"url": "https://example.com", "limit": 10}, 8_000, 0),
+])
+async def test_plan_prices_the_mapped_request_and_its_miss(monkeypatch, child, given, price, miss):
+    cat = catalog_store.load()
+    ep = cat.by_id[child]
+    parent = cat.by_id["treg." + ep["capability"]]
+    monkeypatch.setattr(Settings, "platform_key_for", lambda self, provider: "test" if provider == ep["provider"] else None)
+    plan = await call_route.build_plan(parent, given, SimpleNamespace(org_id=None, org=None), call_route.RouteOptions())
+    candidate = next(c for c in plan.candidates if c.endpoint["id"] == child)
+    assert (candidate.price_micro, candidate.miss_micro) == (price, miss)
+    assert (child in parent["miss_billed_by"]) == bool(miss)
+
+
+@pytest.mark.parametrize("capability, given", [
+    ("companies.search", {"technology": "stripe"}),
+    ("people.search", {"company_domain": "example.com"}),
+])
+async def test_a_mapped_page_below_the_budget_reaches_the_child(clients, platform_on, monkeypatch, capability, given):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"companyenrich": [(200, {"items": []})]}, seen))
+    response = await clients.post(f"/call/treg.{capability}", json={**given, "limit": 25},
+                                  headers={"X-Treg-Route-Max-Cost": "1.00"})
+    assert response.status_code == 200, response.text
+    assert seen[0][3]["pageSize"] == 25
+    assert response.json()["_treg"]["outcome"] == "miss"
+
+
+def test_a_zero_table_match_is_a_price_and_invalid_or_excluded_tables_use_the_catalog_quote():
+    cat = catalog_store.load()
+    child = "tavily.web.map"
+    ep, ad = deepcopy(cat.by_id[child]), cat.adapters[child]
+    ep["price"]["table"][0]["value"] = "0"
+    given = {"url": "https://example.com", "limit": 10}
+
+    def quote(row, identity=given):
+        return call_route.quote_child(cat, row, ad, ("url",), identity)[0]
+
+    fallback = cost_at(cat.cost_view(ep["cost"], ep["provider"]), given, ad)
+    assert fallback > 0
+    assert quote(ep) == quote(ep, None) == 0
+    assert quote(ep, {**given, "limit": 21}) == fallback
+    assert quote({**ep, "reserve": {"money": {}}}) == fallback
+    assert quote({**ep, "settle": {"worst_case": "1"}}) == fallback
+    ep["price"]["table"][0]["times"] = "body.limit"
+    assert quote(ep) == fallback
+
+
 def test_phrase_leaves_out_what_the_text_already_says():
     from treg.domain.catalog.routing import paths as P
     assert P.evaluate("phrase(q, title)", {"q": "head of tax in phoenix", "title": "Head of Tax"}) == "head of tax in phoenix"
@@ -1165,9 +1224,8 @@ def test_adapter_const_query_values_use_wire_text():
     assert q_verify["timeout"] == "20" and type(q_verify["timeout"]) is str
 
 
-async def test_a_ceiling_is_judged_on_the_adapted_request_not_the_plan_upper_bound(clients, monkeypatch):
-    """The plan prices a v2 row at its upper bound; the child holds the adapted request's own price
-    with margin. A ceiling between the two is enough, so the call runs."""
+async def test_a_ceiling_between_the_mapped_price_with_margin_and_the_table_ceiling_fits(clients, monkeypatch):
+    """The child holds the basic search price with margin, within the caller's ceiling."""
     monkeypatch.setenv("TREG_PLATFORM_KEY_TAVILY", "PLATFORM-TAVILY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tavily")
     get_settings.cache_clear()
@@ -2112,7 +2170,7 @@ async def test_the_routed_quote_prices_and_orders_children_as_the_router_does(cl
     plan = (await clients.get("/catalog/endpoints/treg.people.phone.find")).json()["routing"]["plan"]
     kid = "descovo.people.phone.find"
     ad = cat.adapters[kid]
-    held = call_route.const_table_price(cat, cat.by_id[kid], ad, dict(ad.test_identity), ad.accepts[0])
+    held = call_cost.price(cat.by_id[kid], cat, {"body": ad.to_upstream(ad.test_identity, ad.accepts[0])[1]})[0]
     row = next(c for c in plan if c["endpoint_id"] == kid)
     assert held is not None and row["usd"] == held / 1_000_000, row
     last = set(cat.contracts["people.phone.find"].ask_last)
@@ -5409,6 +5467,45 @@ def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one()
     assert not RP.bills_miss({"type": "per_result"})
 
 
+def test_v2_free_miss_waives_the_base_fee_unless_a_report_can_override_it():
+    cat = catalog_store.load()
+    ep = cat.by_id["crawl4ai.web.crawl"]
+    cv = cat.cost_view(ep["cost"], ep["provider"])
+    assert cv["call_fee"] and not plan_mod.bills_miss(cv, endpoint=ep)
+    assert not plan_mod.miss_charge_micro(cv, endpoint=ep)
+    assert ep["id"] not in cat.by_id["treg.web.crawl"]["miss_billed_by"]
+    candidate = Candidate(ep, None, (), "platform", 1_000, 0.5, None, None, None)
+    assert candidate.expected_cost_per_hit == 1_000
+    assert not plan_mod.bills_miss(cv, endpoint={"bill": {}})
+    assert plan_mod.bills_miss(cv, endpoint={"price": ep["price"]})
+    assert plan_mod.bills_miss(cv, endpoint={**ep, "settle": {"reported": {}}})
+
+
+def test_numeric_miss_uses_the_unit_and_fee_with_a_hold_cap():
+    cv = {"type": "per_result", "usd": 0.002, "call_fee": 0.001}
+    ep = {"bill": {"miss": 2}}
+    assert plan_mod.bills_miss(cv, endpoint=ep)
+    assert plan_mod.miss_charge_micro(cv, endpoint=ep) == 5_000
+    assert plan_mod.miss_charge_micro(cv, price_micro=3_000, endpoint=ep) == 3_000
+    assert plan_mod.miss_charge_micro(cv, price_micro=0, endpoint=ep, units_micro=500) == 0
+    assert plan_mod.miss_charge_micro(cv, endpoint=ep, units_micro=0) == 0
+    for rule in (0, True, False):
+        cost = {"type": "per_result", "usd": 0.002}
+        endpoint = {"bill": {"miss": rule}}
+        assert not plan_mod.bills_miss(cost, endpoint=endpoint)
+        assert plan_mod.miss_charge_micro(cost, endpoint=endpoint) == 0
+
+
+def test_a_charged_count_without_a_base_bills_nothing_for_an_empty_result():
+    cat = catalog_store.load()
+    for kid in ("tavily.web.extract", "tavily.web.map", "theirstack.jobs.search", "theirstack.companies.search"):
+        ep = cat.by_id[kid]
+        cv = cat.cost_view(ep["cost"], ep["provider"])
+        assert ep["bill"]["miss"] == "charged" and "count" in ep["settle"]
+        assert not plan_mod.bills_miss(cv, endpoint=ep)
+        assert plan_mod.miss_charge_micro(cv, endpoint=ep) == 0
+
+
 def _with_page_size(record: dict, n: int) -> dict:
     """A replay record whose request body asks for `n` rows wherever it names a page size."""
     import base64
@@ -5461,8 +5558,9 @@ def test_a_routed_per_result_child_settles_a_miss_at_what_ranking_assumes():
         eid = rec["endpoint_id"]
         cost = cat.by_id[eid].get("cost") or {} if eid in kids else {}
         # a row that settles on the provider's reported charge pays what it reports, 0 for an empty page
+        # the provider's own report, a header or a path, decides the miss; a record carries no headers
         if (not rec["rid"].endswith(":miss") or cost.get("type") != "per_result" or eid in reported_zero
-                or cost.get("reported_charge")):
+                or "reported" in (cat.by_id[eid].get("settle") or {}) or cost.get("reported_charge")):
             continue
         line = engine.replay(rec)
         if (line.get("routing") or {}).get("kind") != "miss":
@@ -5471,7 +5569,7 @@ def test_a_routed_per_result_child_settles_a_miss_at_what_ranking_assumes():
         cv = cat.cost_view(cost, cat.by_id[eid]["provider"])
         if eid in billed_per_row:
             expected = line["reserve"]["hold_micro"]
-        elif not bills_miss(cost):
+        elif not bills_miss(cost, endpoint=cat.by_id[eid]):
             expected = 0
         elif cost.get("bills_miss") is not True:
             continue  # a call_fee alone: the fee, checked where the run body is a dataset list
@@ -5529,6 +5627,7 @@ def test_a_v2_row_declaring_bills_miss_is_counted_by_its_routed_row(tmp_path):
     are free. A per-result child that settles on the provider's reported charge pays a reported
     fraction on such a miss, so ranking keeps that miss free, as for a per-success one."""
     from treg.domain.catalog import store
+    from treg.domain.catalog.routing import contracts as C, synthetic
     from treg.domain.catalog.routing.plan import miss_charge_micro
 
     (tmp_path / "examples").mkdir()
@@ -5563,10 +5662,14 @@ endpoints:
         assert "bills_miss" not in cat.by_id["beta.people.phone.find"]  # served as before the key existed
         cv = cat.cost_view(alpha["cost"], "alpha")
         assert miss_charge_micro(cv, None, None, 1000) == 0
-        routed = [r for r in cat.by_id.values() if r.get("kind") == "routed"]
-        for r in routed:
-            assert r["miss_billed_by"] == ["alpha.people.phone.find"]
-            assert "misses are free" not in r["cost"]["note"]
+        kids = [cat.by_id[f"{p}.people.phone.find"] for p in ("alpha", "beta")]
+        adapters = {k["id"]: C.Adapter(k["id"], (("q",),), {"q": "body.q"}, {"phone": "phone"}, "phone == ''",
+                                       route=True, verified=True) for k in kids}
+        contract = C.Contract(capability="people.phone.find", summary="", identity=(("q",),), derive={}, filters={},
+                              identity_specs={"q": {"type": "string"}}, output={"phone": {"required": True}}, miss="phone == ''")
+        parent = synthetic.routed_endpoint(contract, kids, adapters, cat.cost_view)
+        assert parent["miss_billed_by"] == ["alpha.people.phone.find"]
+        assert "when nothing is found (alpha.people.phone.find)" in parent["cost"]["note"]
     finally:
         store.load(refresh=True)
 
@@ -6701,3 +6804,51 @@ async def test_instagram_post_detail_by_shortcode_reaches_the_url_children(clien
     assert [row[0] for row in seen] != ["justoneapi"]
     assert "DPwhVB-jo9k" in json.dumps(seen[0][2:]) and "/p/DPwhVB-jo9k/" in json.dumps(seen[0][2:])
     assert not any(d["why"] == "needs {url}" for d in treg.get("dropped", [])), treg.get("dropped")
+
+
+def test_an_explicit_bills_miss_wins_over_a_free_bill_miss():
+    free = {"bill": {"miss": "free", "error": "free"}}
+    assert plan_mod.bills_miss({"type": "per_result", "bills_miss": True}, endpoint=free)
+    assert not plan_mod.bills_miss({"type": "per_result", "call_fee": 0.1}, endpoint=free)
+
+
+@pytest.mark.parametrize("child, given, unit", [
+    ("companyenrich.companies.search", {"technology": "stripe", "limit": 25}, 9_800),
+    ("companyenrich.people.search", {"company_domain": "example.com", "limit": 25}, 19_600),
+    ("companyenrich.companies.similar", {"domain": "example.com"}, 49_000),
+])
+def test_an_empty_companyenrich_page_bills_the_reported_credits(child, given, unit):
+    cat = catalog_store.load()
+    ep, ad = cat.by_id[child], cat.adapters[child]
+    variant = next(v for v in ad.accepts if set(v) <= set(given))
+    query, body = ad.to_upstream(given, variant)
+    pricing = call_resolve.price_call(ep, call_resolve.QueryValues(tuple(query.items())), json.dumps(body).encode(), set())
+
+    def billed(headers):
+        return call_cost.charge(pricing.terms, pricing.settlement_basis, pricing.estimate_micro, 200, {"items": []},
+                                raw=b'{"items": []}', headers=headers, request_data=pricing.request_data)[1]
+
+    assert billed({"x-credit-cost": "1"}) == 9_800
+    assert billed({"x-credit-cost": "0"}) == billed({}) == 0
+    assert billed({"x-credit-cost": "n/a"}) == unit == call_route.quote_child(cat, ep, ad, variant, given)[1]
+
+
+@pytest.mark.parametrize("answer, status, charged", [
+    ((200, {"results": [{"title": "T", "url": "https://example.com"}], "usage": {"credits": 1}}), 200, 8_000),
+    ((200, {"results": [], "usage": {"credits": 1}}), 200, 8_000),
+    ((400, {"detail": {"error": "bad"}}), 400, 0),
+])
+async def test_a_basic_tavily_search_is_cheap_enough_to_ask_after_another_providers_4xx(
+        clients, platform_on, monkeypatch, answer, status, charged):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TAVILY", "PLATFORM-TAVILY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_EXA", "PLATFORM-EXA")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tavily,exa")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"exa": [(400, {"error": "bad"})], "tavily": [answer]}, seen))
+    before = await _balance(clients)
+    response = await clients.post("/call/treg.web.search", json={"q": "example"}, headers={"X-Treg-Route-Prefer": "exa,tavily"})
+    get_settings.cache_clear()
+    assert response.status_code == status, response.text
+    assert [row[0] for row in seen] == ["exa", "tavily"]
+    assert before - await _balance(clients) == charged
