@@ -6,7 +6,6 @@ import json
 import re
 import shlex
 from collections.abc import Callable, Mapping
-from types import MappingProxyType
 from typing import NamedTuple
 
 from . import prices as price_arms
@@ -201,17 +200,15 @@ def platform(body: dict, connected: set) -> View:
             [GET_HELP])
 
 
-# The caller's output experiment arms (application.output_experiments); none, the control output, where
-# the server did not deal them (the Python CLI renders on its own side).
-CONTROL: Mapping[str, str] = MappingProxyType({})
+def search_prices(rows: list[dict], arms: Mapping[str, str], costs: Mapping[str, Mapping]) -> price_arms.Prices:
+    page = [(e["id"], cost_usd(e.get("cost"))) for e in rows]
+    return price_arms.prices(arms, page, costs, search=True)
 
 
 def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
-           arms: Mapping[str, str] = CONTROL, routed_costs: Mapping[str, Mapping] | None = None) -> View:
+           shown: price_arms.Prices = price_arms.CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
-    providers the caller holds a credential for, asked only when there are results. `arms` are the
-    caller's output experiment arms; `routed_costs` the page's routed rows' (`stats.routed_costs`),
-    read only when an arm shows them."""
+    providers the caller holds a credential for, asked only when there are results."""
     added = days is not None or sort == "newest"
     only_free = bool(body.get("daily_free_only"))
     rows = body.get("results", [])
@@ -237,7 +234,6 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
                 ["treg catalog search \"<other task words>\"",
                  f"treg catalog request \"{query}\"   # requests steer what gets added next"])
     held = connected()
-    shown = price_arms.prices(arms, [(e["id"], cost_usd(e.get("cost"))) for e in rows], routed_costs)
     own_key = any(e["provider"] in held for e in rows)
     fields = ("id", "job", "price") + (("added",) if added else ()) + (("own_key",) if own_key else ()) + ("name",)
     out_rows, help_lines = [], []

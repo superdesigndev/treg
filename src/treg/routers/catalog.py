@@ -446,6 +446,12 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
             baseline_empty=meta.get("baseline_empty"), found=meta.get("found"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
+        if outcome == "ok" and "routed_price_v2" in asker.arms:
+            mode = request.headers.get("x-treg-catalog-output")
+            props["catalog_output"] = mode if mode in ("json", "text") else "unknown"
+            if mode == "text":
+                request.state.price_search_event = (asker, props)
+                return
         discovery_events.capture(discovery_events.SEARCH_EVENT, who_reads.credential, asker, props)
     except Exception:
         logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
@@ -1229,15 +1235,29 @@ async def _platform_view(answer: view.Answer) -> str:
 async def _search_view(answer: view.Answer) -> str:
     if answer.status != 200:
         return _refusal_text(answer)
-    params, body = answer.request.query_params, answer.object()
-    days = params.get("added_within_days")
-    held = await _held(answer.request) if body.get("results") else set()
-    arms = _arms(answer.request)
-    costs = await _routed_costs(answer.request, arms, [e["id"] for e in body.get("results") or ()
-                                                       if e.get("kind") == "routed"])
-    return toon.printed(*catalog_views.search(body, query=params.get("q", ""), days=None if days is None else int(days),
-                                              sort=params.get("sort") or "best", connected=lambda: held,
-                                              arms=arms, routed_costs=costs))
+    pending = getattr(answer.request.state, "price_search_event", None)
+    rendered = None
+    try:
+        params, body = answer.request.query_params, answer.object()
+        days = params.get("added_within_days")
+        rows = body.get("results") or []
+        held = await _held(answer.request) if rows else set()
+        arms = _arms(answer.request)
+        costs = await _routed_costs(answer.request, arms, [e["id"] for e in rows if e.get("kind") == "routed"])
+        shown = catalog_views.search_prices(rows, arms, costs)
+        rendered = toon.printed(*catalog_views.search(
+            body, query=params.get("q", ""), days=None if days is None else int(days),
+            sort=params.get("sort") or "best", connected=lambda: held, shown=shown))
+        return rendered
+    finally:
+        if pending:
+            asker, props = pending
+            try:
+                if rendered is not None:
+                    props.update(shown.search_properties())
+                discovery_events.capture(discovery_events.SEARCH_EVENT, _reader(answer.request).credential, asker, props)
+            except Exception:
+                logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
 
 
 @view.renders(catalog_endpoint)

@@ -2264,7 +2264,7 @@ async def _search_prices(out: TeamSearchOut, arms: output_experiments.Arms) -> p
     eps = [ep for row in out.get("results") or ()
            if row.get("kind") != "hub" and (ep := cat.by_id.get(row.get("endpoint_id"))) is not None]
     costs = await _routed_costs(arms, [ep["id"] for ep in eps if ep.get("kind") == "routed"])
-    return price_arms.prices(arms, [(ep["id"], _list_price(cat, ep)) for ep in eps], costs)
+    return price_arms.prices(arms, [(ep["id"], _list_price(cat, ep)) for ep in eps], costs, search=True)
 
 
 def _list_price(cat: catalog_store.Catalog, ep: dict) -> str:
@@ -2322,6 +2322,8 @@ def _capture_catalog_search(
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
             judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"),
             found=meta.get("found"))
+        if "routed_price_v2" in arms and results:
+            props.update(meta["search_prices"].search_properties())
         asker = _asker(token, host, access_slug or meta.get("team_slug"), arms)
         discovery_events.capture(discovery_events.SEARCH_EVENT, token, asker, props)
     except Exception:  # noqa: BLE001
@@ -2369,8 +2371,9 @@ async def _run_catalog_search(
             else:
                 sponsored_templates = _mark_daily_free(
                     result, offered, free_page is not None or access_status == "ok", free=free, shown=shown)
-        if listed and not result.get("error"):
+        if result.get("results") and not result.get("error"):
             _show_search_prices(result, shown)
+            meta["search_prices"] = shown
         out = result
         return out
     finally:

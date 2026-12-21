@@ -795,15 +795,22 @@ Alongside the active `exp_*` assignments it records `projection_arm` (`treatment
 schema content.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
-`routed_price=typical_p90` shows a routed row's typical and p90 cost per
-successful call across teams (`stats.routed_costs`, only where its rows cover the whole window it
-names). `price_units=per_1k` decides once per answer, never per price: where the median of the
-per-unit USD prices it shows (a range's top, a routed row's typical cost) is under $0.1, each reads per
-1K of its one-word billing unit, else none does. In either non-control arm every team MCP search row, and `catalog_get`'s `endpoint`, gains one field, `price`: the
-text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`, `usd_range` and
-`cost` stay as in control. A routed id's team `catalog_get` is the CLI's page, so it carries `price`, and a
-price on each of its `routes`, in every arm. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
-top-level field as null in control.
+`routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control
+keeps the list price. On search, `typical` shows the estimated cost per successful call and
+`typical_p90` adds its p90. Both show the p90 on get. Legacy `routed_price=typical_p90` still
+shows both. Estimates require a full observation window (`stats.routed_costs`). In v2 every arm
+reads the same estimates, including control, so eligibility and page units do not depend on treatment.
+`price_units=per_1k` decides once per answer: when the median of per-unit prices (a range's top,
+a routed estimate's typical cost) is under $0.1, prices read per 1K of their one-word billing unit.
+In every v2 arm, or either legacy price treatment, MCP catalog rows and the get endpoint carry
+`price` beside unchanged `usd_per_call`, `usd_range` and `cost`. A routed id's MCP get includes
+the CLI price and route prices even outside experiments.
+
+V2 nonempty search events count routed ids with a usable estimate (`routed_price_eligible`)
+and those actually quoted (`routed_price_shown`, zero in control). `price_per_1k` records the page
+unit choice. Count these on MCP answers and successfully rendered CLI text only. On CLI,
+`catalog_output` records the requested mode, `text`, `json` or `unknown` (older binaries). A
+request for the view alone cannot establish exposure: even JSON clients request that envelope.
 
 Events that identify a call use `call_ref`.
 

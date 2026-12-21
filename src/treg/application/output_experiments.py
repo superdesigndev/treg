@@ -33,6 +33,7 @@ CONTROL: Arms = MappingProxyType({})   # in no factor: every view's control outp
 FACTORS: dict[str, tuple[str, ...]] = {
     "aa": ("a", "b"),
     "routed_price": ("control", "typical_p90"),
+    "routed_price_v2": ("control", "typical", "typical_p90"),
     "price_units": ("control", "per_1k"),
     "mcp_call_desc": ("control", "lean"),
     "mcp_schema_titles": ("control", "strip"),
@@ -99,6 +100,8 @@ def _parse(raw: str) -> tuple[Factor, ...]:
         if not isinstance(data, dict):
             raise ValueError("expected an object of factors")
         factors = [_factor(name, spec) for name, spec in data.items()]
+        if {"routed_price", "routed_price_v2"} <= {f.name for f in factors if f.enabled}:
+            raise ValueError("enable only one routed price experiment")
         if len({f.salt for f in factors}) != len(factors):
             raise ValueError("two factors share a salt, so their arms would not be independent")
     except (TypeError, ValueError) as exc:
