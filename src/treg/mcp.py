@@ -563,7 +563,7 @@ class _SkillsGate:
 
 class _OpenAIClientGate:
     """For OpenAI's clients only: no `review` or `mark` tool and no sentence about them
-    in the instructions."""
+    in the instructions (`_OPENAI_INSTRUCTIONS`)."""
 
     async def __call__(
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
@@ -574,8 +574,8 @@ class _OpenAIClientGate:
             return result
         if ctx.method in ("initialize", "server/discover"):
             if isinstance(result, dict):
-                return {**result, "instructions": _BASE_INSTRUCTIONS}
-            return result.model_copy(update={"instructions": _BASE_INSTRUCTIONS})
+                return {**result, "instructions": _OPENAI_INSTRUCTIONS}
+            return result.model_copy(update={"instructions": _OPENAI_INSTRUCTIONS})
         if isinstance(result, dict) and isinstance(result.get("tools"), list):
             return {**result, "tools": [t for t in result["tools"]
                                         if (t.get("name") if isinstance(t, dict) else getattr(t, "name", None))
@@ -851,6 +851,8 @@ _REVIEW_INSTRUCTION = (
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
     "another source, the user's correction), mark(call_id, basis, items) says which rows."
 )
+_INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION} {user_notice.RULE}"
+_OPENAI_INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {user_notice.RULE}"
 
 mcp = MCPServer(
     name="treg",
@@ -859,7 +861,7 @@ mcp = MCPServer(
         f"External and live data for your agent: {_ENDPOINTS} curated endpoints across "
         f"{_PROVIDERS} providers ({_CATALOG_DOMAINS_SUMMARY}), plus your team's own tools."
     ),
-    instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION} {user_notice.RULE}",
+    instructions=_INSTRUCTIONS,
     extensions=[mcp_skills.extension],
     middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _RetiredDirectoryTools(),
                 _OAuthScopeGate(_V1_TOOL_SCOPES),

@@ -22,9 +22,11 @@ EP = "tikhub.tiktok.video.comments"
 
 
 async def test_team_mcp_states_the_rule_in_its_instructions_and_on_each_tool_an_out_of_credit_answer_comes_from():
+    from treg import mcp as mcp_mod
     from treg.mcp import mcp
 
-    assert mcp.instructions.endswith(user_notice.RULE)
+    # OpenAI's clients lose the review and mark sentence, not this one.
+    assert mcp.instructions.endswith(user_notice.RULE) and mcp_mod._OPENAI_INSTRUCTIONS.endswith(user_notice.RULE)
     tools = {t.name: t for t in await mcp.list_tools()}
     for name in ("call", "call_media", "balance"):
         assert user_notice.RULE in tools[name].description, name
