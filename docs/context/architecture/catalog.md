@@ -1215,7 +1215,10 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
 - **Subject identity** (`complete`, `confirm`): a domain or website is shared by a group's brands and
   a host's tenants, and a first or last name by many people, so neither alone confirms a subject; an
   answer about another subject waits for a second provider before it can win. A tenant page on a
-  hosting domain (a team on notion.so) is a miss for a company asked by its host.
+  hosting domain (a team on notion.so) is a miss for a company asked by its host. A
+  `companies.enrich` hit asked by name alone that names another company is weak; one asked by
+  domain, website, email or LinkedIn page is not judged by name, since its returned name may be a
+  trading or legal name.
 - **Off-target answers** (`question_miss`). `google.serp.organic` and `web.extract` set
   `question_miss_bound` because the same search engine or page can repeat the same answer. If the
   bounded walk finds nothing better, it returns that answer as `weak` and records no hit.
