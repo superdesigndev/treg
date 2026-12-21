@@ -8,7 +8,7 @@ source:
   openapi: https://api.agentline.cloud/openapi.json
   curated: '2026-12-21'
 pricing_url: https://agentline.cloud/pricing
-limits: "One number per agent. On treg's key an outbound call ends after 5 minutes, a number does not renew by itself (agentline.numbers.renew) and incoming calls and texts draw on the number's prepaid inbound credit."
+limits: "One number per agent. On treg's key an outbound call ends after 5 minutes, a number does not renew by itself (agentline.numbers.renew) and incoming calls and texts draw on the number's prepaid inbound credit, which starts at none (agentline.numbers.inbound_credit.add)."
 cache: forbidden
 proposed_capabilities:
   telephony.agents.create: "Create an AI voice agent that answers and places phone calls"
@@ -28,6 +28,7 @@ proposed_capabilities:
   telephony.numbers.release: "Release a phone number you no longer need"
   telephony.numbers.renew: "Renew a phone number for another 30 days"
   telephony.numbers.inbound_cap: "Check how much prepaid credit a number has left for incoming calls and texts"
+  telephony.numbers.inbound_credit.add: "Add prepaid credit for incoming calls and texts to a phone number"
   telephony.calls.create: "Have an AI agent phone someone"
   telephony.calls.get: "Check a phone call's status, duration and transcript"
   telephony.calls.transcript: "Read the transcript of a phone call"
@@ -378,6 +379,34 @@ endpoints:
       pathParams:
         number_id: {type: string, required: true, example: "num_abc123", note: "The num_… id from agentline.numbers.buy."}
     price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs
+
+  - id: agentline.numbers.inbound_credit.add
+    added: '2026-12-21'
+    untestable: "Adds paid inbound credit to a number: a real charge."
+    kind: action
+    capability: telephony.numbers.inbound_credit.add
+    platform_account: primary
+    method: PUT
+    path: /v1/numbers/{number_id}/inbound-cap
+    name: "Add prepaid inbound credit to a phone number"
+    summary: "Add credit for incoming calls and texts to a number you bought: you choose the amount and pay it once, now. Incoming calls take credit at $0.12 a minute and texts $0.02 each; calls are turned down while less than $0.12 is left."
+    people_data: false
+    input:
+      pathParams:
+        number_id: {type: string, required: true, example: "num_abc123", note: "The num_… id from agentline.numbers.buy."}
+      bodyType: json
+      body:
+        increase_by_usd: {type: number, required: true, example: 5, note: "USD to add, above 0 and at most 50. The credit never expires and is not refunded."}
+        idempotency_key: {type: string, required: false, example: "num_abc123:credit-1", note: "The number id, a colon, then your own id for this purchase: a retry with the same key adds nothing and charges nothing."}
+      note: "Only these two fields. The credit is a running total: it only grows, and agentline.numbers.inbound_cap.get shows what is left."
+    managed_resource: {operation: use, kind: number, id: {in: pathParams, name: number_id}}
+    platform_check: {plugin: agentline.inbound_credit}
+    platform_query: declared
+    reserve: {money: {param: body.increase_by_usd, max: '50'}}
+    bill: {free_when: {path: response.applied, op: equals, value: false}}
+    price: {value: '1', currency: USD, unit: credit, note: "One credit is $1 of inbound credit: you pay the credit you add, charged when AgentLine answers applied: true; a retry it recognises by idempotency_key answers applied: false and is free."}
+    example_response: examples/agentline.numbers.inbound_credit.add.json
     docs_url: https://api.agentline.cloud/docs
 
   - id: agentline.numbers.release
