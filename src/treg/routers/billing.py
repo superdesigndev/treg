@@ -51,7 +51,7 @@ async def org_balance(
     answer = await billing.balance_of(db, caller, limit=limit, offset=offset)
     if (request is not None and request.headers.get("user-agent", "").startswith("treg/")
             and (answer.get("balance_micro") or 0) <= 0 and not caller.org.autotopup_enabled
-            and (offer := await referrals.share_offer(caller.user.id)) is not None):
+            and (offer := await referrals.share_offer_or_none(caller.user.id)) is not None):
         text, _ = user_notice.referral(offer, channel="cli", opening="Your team's treg balance is $0.")
         answer = {**answer, "user_notice": text}
         analytics.capture(caller.email, "referral_offer_shown", {"surface": "cli", "tool": "balance"},

@@ -103,3 +103,18 @@ async def test_treg_balance_ends_with_the_line_at_zero(clients, broke):
     assert view["text"].rstrip().splitlines()[-1].strip() == f"user_notice: {view['data']['user_notice']}"
     plain = await clients.get(f"/orgs/{org_id}/balance", headers=headers)
     assert "user_notice" not in plain.json()
+
+
+async def test_a_failing_offer_lookup_leaves_the_refusal_and_the_balance_as_they_were(clients, broke, monkeypatch):
+    from treg.application import referrals
+
+    async def down(user_id):
+        raise RuntimeError("referrals down")
+
+    monkeypatch.setattr(referrals, "share_offer", down)
+    headers, org_id, _ = broke
+    r = await clients.get(f"/call/{EP}?aweme_id=7", headers={**headers, **CLI})
+    assert r.status_code == 402 and r.json()["detail"]["error"] == "insufficient_balance"
+    assert "user_notice" not in r.json()["detail"]
+    r = await clients.get(f"/orgs/{org_id}/balance", headers={**headers, **CLI})
+    assert r.status_code == 200 and r.json()["balance_micro"] == 0 and "user_notice" not in r.json()
