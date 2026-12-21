@@ -707,11 +707,12 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
         await db.execute(delete(model).where(model.org_id == org.id))
     # While it exists, the partitioned table the backfill fills (alembic 0162) holds copies of the
     # team's calls, and nothing else removes them. Here, after the guard, with the call records
-    # they copy; a copy a backfill batch commits later goes on the next backfill run.
-    if db.get_bind().dialect.name == "postgresql" and (await db.execute(
-            text("SELECT to_regclass('callrecord_partitioned')"))).scalar() is not None:
-        await db.execute(text("DELETE FROM callrecord_partitioned WHERE org_id = :org_id"),
-                         {"org_id": org.id})
+    # they copy; a copy a backfill batch commits later goes on the next backfill run. After the
+    # swap (alembic 0163), until an operator drops it, the replaced table holds the team's older calls.
+    if db.get_bind().dialect.name == "postgresql":
+        for table in ("callrecord_partitioned", "callrecord_legacy"):
+            if (await db.execute(text("SELECT to_regclass(:name)"), {"name": table})).scalar() is not None:
+                await db.execute(text(f"DELETE FROM {table} WHERE org_id = :org_id"), {"org_id": org.id})
 
 
 async def drop_member_deny_rules(db: AsyncSession, user_id: int, org_id: int | None = None) -> int:

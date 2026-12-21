@@ -187,7 +187,7 @@ async def test_an_erasure_waits_for_the_copy_batch_in_flight(before_swap):
 async def test_without_partitions_every_step_is_a_no_op():
     """SQLite, and a PostgreSQL database built from the models (as the other tests use)."""
     await db.reset_db()
-    assert await partitions.maintain() == {"created": [], "dropped": []}
+    assert await partitions.maintain() == {"created": [], "dropped": [], "analyzed": []}
     assert await partitions.drop_expired(1) == []
     assert (await partitions.backfill(30))["copied"] == 0
     async with db.session_maker() as session:
