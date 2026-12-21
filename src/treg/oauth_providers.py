@@ -2161,6 +2161,21 @@ NAREV = OAuthProvider(
     docs_url="https://www.narev.ai/docs/pricing-api/index",
 )
 
+NOISE = OAuthProvider(
+    service="noise",
+    display_name="Noise",
+    auth_kind="public",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Research & public data",
+    summary="Search what was said on podcasts, and look up shows, episodes, people, topics and trends.",
+    base_url="https://api.bringnoise.com",
+    docs_url="https://bringnoise.com/docs",
+)
+
 
 TYPESAFE = OAuthProvider(
     service="typesafe",
@@ -4988,7 +5003,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER, NAREV,
+        OPENROUTER, NAREV, NOISE,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,

@@ -1,0 +1,166 @@
+{
+  "success": true,
+  "data": {
+    "version": 1,
+    "users": [],
+    "shows": [
+      {
+        "id": "modern-wisdom",
+        "slug": "modern-wisdom",
+        "link": "https://bringnoise.com/s/modern-wisdom",
+        "name": "Modern Wisdom",
+        "hosts": [
+          {
+            "name": "Chris Williamson",
+            "photo": "https://api.bringnoise.com/v1/img/c3210867cb273cf5c4ede34b/512.webp",
+            "credit": {
+              "id": "ph-mx96uurhjake9",
+              "source": "commons",
+              "author": "CiaPeterson",
+              "licence": "CC BY-SA 4.0",
+              "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+              "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chris_Williamson_2022.jpg",
+              "cropped": true,
+              "text": "Photo: CiaPeterson, CC BY-SA 4.0, cropped."
+            },
+            "photoState": "licensed",
+            "personSlug": "chris-williamson"
+          }
+        ],
+        "tagline": "Life is hard. This podcast will help.",
+        "about": "Life is hard. This podcast will help. Lessons from the greatest thinkers on the planet with Chris Williamson. Including guests like David Goggins, Dr Jordan Peterson, Naval Ravikant, Sam Harris, Jocko Willink, Dr Andrew Huberman, Dr Julie Smith, Steven Bartlett, Ryan Holiday, Robert Greene, Matthew McConaughey, Alain de Botton, Alex Hormozi, Tony Robbins, Chris Bumstead, Mark Manson and more.",
+        "aboutClean": {
+          "about": "Life is hard. This podcast will help. Lessons from the greatest thinkers on the planet with Chris Williamson. Including guests like David Goggins, Dr Jordan Peterson, Naval Ravikant, Sam Harris, Jocko Willink, Dr Andrew Huberman, Dr Julie Smith, Steven Bartlett, Ryan Holiday, Robert Greene, Matthew McConaughey, Alain de Botton, Alex Hormozi, Tony Robbins, Chris Bumstead, Mark Manson and more.",
+          "chapters": [],
+          "sponsors": [],
+          "links": [],
+          "follow": []
+        },
+        "category": "Society & Culture",
+        "topics": [
+          "society",
+          "culture",
+          "… 4 more item(s) truncated"
+        ],
+        "cover": {
+          "bg": "#1c1917",
+          "fg": "#fafaf9",
+          "accent": "#ff5a4e",
+          "pattern": "rings"
+        },
+        "artwork": "https://api.bringnoise.com/v1/img/2cf6ef7654156aee6f886e7c/512.webp",
+        "partner": true,
+        "appleUrl": "https://podcasts.apple.com/podcast/id1347973549",
+        "websiteUrl": "https://chriswillx.com/books/",
+        "youtubeUrl": "https://www.youtube.com/@ChrisWillx",
+        "rssUrl": "https://feeds.megaphone.fm/SIXMSB5088139739",
+        "xUrl": "https://x.com/chriswillx",
+        "instagramUrl": "https://www.instagram.com/chriswillx",
+        "layout": {
+          "order": [
+            "next",
+            "campaigns",
+            "… 4 more item(s) truncated"
+          ],
+          "hidden": []
+        },
+        "featured": [],
+        "tiers": [],
+        "automations": {
+          "welcomeDm": false,
+          "thankTopFans": false,
+          "questionUsed": false,
+          "autoHideOffTopic": false,
+          "weeklyDigest": false,
+          "botShield": false
+        },
+        "agentFindings": [],
+        "baseListeners": 0,
+        "series": [],
+        "claimed": false,
+        "fans": 0,
+        "topFans": []
+      }
+    ],
+    "episodes": [
+      {
+        "id": "modern-wisdom-1188",
+        "showId": "modern-wisdom",
+        "link": "https://bringnoise.com/s/modern-wisdom/e/modern-wisdom-1188",
+        "cite": "Modern Wisdom, Why Ambitious Men Struggle To Find Love - Riley Green (live performance) - #1188",
+        "number": 1188,
+        "title": "Why Ambitious Men Struggle To Find Love - Riley Green (live performance) - #1188",
+        "image": "https://api.bringnoise.com/v1/img/b2589dab6510d5785653ec3f/512.webp",
+        "status": "released",
+        "releasedAt": "2026-12-12T06:00:00.000Z",
+        "guests": [],
+        "summary": "Riley Green is an American country music singer and songwriter. Expect to learn why ambitious men struggle to find love, what Riley’s grandfather taught him about being a man, the hidden costs of fame that people rarely talk about, the story behind Riley’s biggest hit Worst Way, what someone’s attitude towards their exes reveals about them, why Riley hopes to disappear from the spotlight one day and much more...",
+        "notes": "Riley Green is an American country music singer and songwriter.\n\nExpect to learn why ambitious men struggle to find love, what Riley’s grandfather taught him about being a man, the hidden costs of fame that people rarely talk about, the story behind Riley’s biggest hit Worst Way, what someone’s attitude towards their exes reveals about them, why Riley hopes to disappear from the spotlight one day and much more...\n\n**Sponsors:**\n\nGet 35% off your first subscription to the best supplements from Mo… [2906 chars total]",
+        "notesClean": {
+          "about": "Riley Green is an American country music singer and songwriter.\n\nExpect to learn why ambitious men struggle to find love, what Riley’s grandfather taught him about being a man, the hidden costs of fame that people rarely talk about, the story behind Riley’s biggest hit Worst Way, what someone’s attitude towards their exes reveals about them, why Riley hopes to disappear from the spotlight one day and much more...",
+          "chapters": [
+            {
+              "at": 0,
+              "t": "00:00",
+              "title": "Riley’s Favourite Guitar Lick From the New Album"
+            },
+            {
+              "at": 128,
+              "t": "02:08",
+              "title": "Why You Should Grab the Heavy End"
+            },
+            "… 13 more item(s) truncated"
+          ],
+          "sponsors": [
+            "**Sponsors:**",
+            "Get 35% off your first subscription to the best supplements from Momentous at https://livemomentous.com/modernwisdom",
+            "… 5 more item(s) truncated"
+          ],
+          "links": [],
+          "follow": [
+            "**Extra Stuff:**",
+            "Get my free reading list of 100 books to read before you die: [https://chriswillx.com/books](https://chriswillx.com/books)",
+            "… 9 more item(s) truncated"
+          ],
+          "more": "Email: [https://chriswillx.com/contact](https://chriswillx.com/contact)"
+        },
+        "audio": "https://prfx.byspotify.com/e/pscrb.fm/rss/p/claritaspod.com/measure/traffic.megaphone.fm/SIXMSB8592994395.mp3",
+        "duration": 4613,
+        "chapters": [
+          {
+            "at": 0,
+            "title": "Riley’s Favourite Guitar Lick From the New Album"
+          },
+          {
+            "at": 128,
+            "title": "Why You Should Grab the Heavy End"
+          },
+          "… 13 more item(s) truncated"
+        ],
+        "featured": false,
+        "plays": 0,
+        "ratings": {},
+        "ratingCount": 0,
+        "listens": 0,
+        "favoriteIds": [],
+        "shoutoutIds": [],
+        "used": []
+      }
+    ],
+    "items": [],
+    "campaigns": [],
+    "shares": [],
+    "memberships": [],
+    "notifications": [],
+    "seenAt": {},
+    "moments": [],
+    "clips": [],
+    "threads": [],
+    "progress": {},
+    "watched": {},
+    "history": {},
+    "queue": []
+  },
+  "message": null,
+  "error": null
+}

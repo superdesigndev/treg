@@ -1,0 +1,53 @@
+{
+  "success": true,
+  "data": {
+    "q": "startups",
+    "shows": [
+      {
+        "showId": "this-week-in-startups",
+        "hits": 8,
+        "total": 67,
+        "best": 0.504,
+        "mentions": true
+      },
+      {
+        "showId": "my-first-million",
+        "hits": 7,
+        "total": 53,
+        "best": 0.526,
+        "mentions": true
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "episodes": [
+      {
+        "episodeId": "how-i-built-this-with-guy-raz-876",
+        "showId": "how-i-built-this-with-guy-raz",
+        "title": "10 Years of How I Built This:  A Decade of Innovation, Risk and Reinvention",
+        "releasedAt": "2026-10-05T07:10:00.000Z",
+        "duration": 4545,
+        "score": 0.579,
+        "lift": 0.396,
+        "mentions": false
+      },
+      {
+        "episodeId": "the-prof-g-pod-with-scott-galloway-434",
+        "showId": "the-prof-g-pod-with-scott-galloway",
+        "title": "David Senra on What Drives Founders, What It Costs Them & When They Should Sell",
+        "releasedAt": "2026-11-09T09:05:00.000Z",
+        "duration": 2552,
+        "score": 0.57,
+        "lift": 0.386,
+        "mentions": false
+      },
+      "… 10 more item(s) truncated"
+    ],
+    "indexed": 10437,
+    "strong": true,
+    "terms": [
+      "startups"
+    ]
+  },
+  "message": null,
+  "error": null
+}

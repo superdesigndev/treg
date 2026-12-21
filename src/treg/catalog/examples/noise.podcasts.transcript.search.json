@@ -1,0 +1,58 @@
+{
+  "success": true,
+  "data": {
+    "query": "how to build a habit",
+    "terms": [
+      "build",
+      "habit"
+    ],
+    "meaning": true,
+    "hits": [
+      {
+        "showId": "the-peter-attia-drive",
+        "showSlug": "the-peter-attia-drive",
+        "showName": "The Peter Attia Drive",
+        "artwork": "https://api.bringnoise.com/v1/img/6b4f573dcc8d8c74a123f512/512.webp",
+        "episodeId": "the-peter-attia-drive-419",
+        "episodeTitle": "Building & Changing Habits | James Clear (#183 rebroadcast)",
+        "releasedAt": "2025-12-29T05:15:00.000Z",
+        "speaker": "James Clear",
+        "role": "guest",
+        "label": "S2",
+        "at": 4533.2,
+        "text": "of how to build a good habit. So Make it obvious, make it attractive, make it easy, make it satisfying. You don't need all four every single time, but the more that you have those four things working for you, I think the more likely it is that the good behavior will stick or that you'll find a way to start on it. If you want to break a bad habit, then you just invert those four. So rather than making it obvious, you want to make the cue invisible.",
+        "how": "both",
+        "score": 0.7079,
+        "source": "transcript",
+        "end": 4590.4,
+        "lines": [
+          {
+            "i": 191,
+            "s": 4533.2,
+            "e": 4558.1,
+            "spk": "S2",
+            "name": "James Clear",
+            "role": "guest",
+            "text": "of how to build a good habit. So Make it obvious, make it attractive, make it easy, make it satisfying. You don't need all four every single time, but the more that you have those four things working for you, I think the more likely it is that the good behavior will stick or that you'll find a way to start on it. If you want to break a bad habit, then you just invert those four. So rather than making it obvious, you want to make the cue invisible."
+          },
+          {
+            "i": 192,
+            "s": 4558.6,
+            "e": 4590.4,
+            "spk": "S2",
+            "name": "James Clear",
+            "role": "guest",
+            "text": "Unsubscribe from emails. Reduce exposure to the queue. If you're trying to be on a diet, don't follow food bloggers on Instagram. reducing exposure to the thing that starts the process. Rather than making it attractive, make it unattractive. Rather than making it easy, make it difficult, so increase friction, put more steps between you and the behavior. And rather than making it satisfying, make it unsatisfying. Layer on some kind of immediate consequence or a cost to the behavior. Those four ma… [579 chars total]"
+          }
+        ],
+        "rerank": 0.980338,
+        "link": "https://bringnoise.com/s/the-peter-attia-drive/e/the-peter-attia-drive-419#t=4533",
+        "cite": "James Clear on The Peter Attia Drive, Building & Changing Habits | James Clear (#183 rebroadcast), at 1:15:33"
+      }
+    ],
+    "engine": "v2",
+    "reranked": true
+  },
+  "message": null,
+  "error": null
+}

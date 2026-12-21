@@ -1,0 +1,18 @@
+{
+  "success": true,
+  "data": [
+    {
+      "showId": "sean-carrolls-mindscape-science-society",
+      "name": "Sean Carroll's Mindscape: Science, Society, Philosophy, Culture, Arts, and Ideas",
+      "score": 0.825
+    },
+    {
+      "showId": "search-engine",
+      "name": "Search Engine",
+      "score": 0.804
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "message": null,
+  "error": null
+}
