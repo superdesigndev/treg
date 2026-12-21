@@ -7478,8 +7478,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-keywords-for-app-live.json
-  price: {value: '0.0132', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-labs-google-play-api', checked: '2026-12-20', confidence: documented}
+  reserve: {plugin: dataforseo.limit_held, max: '0.132'}
 - id: dataforseo.dataforseo-labs-google-keywords-for-categories-live
   platform: google
   method: POST
@@ -12984,8 +12992,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-trustpilot-reviews-task-post.json
-  price: {value: '0.0015', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 20
+    round: up
+    unit: review
+    display: {unit: reviews, grouped: true}
+    note: '$0.00075 per 20 reviews asked for in `depth`, each task rounded up to a whole 20, and twice that at `priority` 2. The charge is taken when the task is posted: the response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-trustpilot-reviews-pricing', checked: '2026-12-20', confidence: documented}
+  reserve: {plugin: dataforseo.reviews_held, max: '1.5'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: trustpilot.business.reviews
   resource_ownership:
@@ -13359,8 +13375,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.backlinks-bulk-pages-summary-live.json
-  price: {value: '0.024072', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.000036'
+    base: '0.024'
+    currency: USD
+    per: 1
+    unit: target
+    display: {unit: call, value: '0.024036', variable: true}
+    note: '$0.024 a call plus $0.000036 per target: $0.06 for 1000 targets. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-20', confidence: documented}
+  reserve: {entities: {from: body.*.targets, max: 1000}}
 - id: dataforseo.backlinks-bulk-referring-domains-live
   platform: web
   method: POST
