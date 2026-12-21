@@ -1,0 +1,42 @@
+.launch-bar {
+  position: relative;
+  z-index: 46;
+  padding: 0 48px;
+  text-align: center;
+  background: #e4f0fd;
+  box-shadow: inset 0 1px #192e4614, inset 0 -1px #192e4614;
+  color: #192e46;
+  font: 13px/18px var(--sans);
+}
+.launch-bar a {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1px 8px;
+  min-height: 38px;
+  padding: 7px 0;
+  color: inherit;
+}
+.launch-bar strong { font-weight: 600 }
+.launch-bar span { color: #28547e; text-wrap: balance }
+.launch-bar a:hover span { text-decoration: underline; text-underline-offset: 3px }
+.launch-bar svg {
+  vertical-align: middle;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.launch-bar button {
+  position: absolute;
+  inset: 0 8px 0 auto;
+  width: 38px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.launch-bar button:hover { background: #192e460a }
+.launch-bar :focus-visible { outline: 2px solid currentColor; outline-offset: -3px }

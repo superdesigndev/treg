@@ -70,6 +70,16 @@ async def test_analytics_off_serves_control(clients: AsyncClient):
     assert V2 not in r.text and _experiment(r.text) is None
 
 
+async def test_both_homepages_announce_smart_router_below_navigation(clients: AsyncClient):
+    for arm in ("control", "v2"):
+        html = (await clients.get(f"/?home={arm}")).text
+        after_nav = html[html.index("</nav>"):html.index('class="hero"')]
+        bar = after_nav.split('<aside class="launch-bar"', 1)[1].split("</aside>", 1)[0]
+        assert 'href="/smart-router?utm_source=homepage&amp;utm_medium=announcement&amp;utm_campaign=smart_router_launch"' in bar
+        assert "Treg Smart Router" in bar
+        assert '<button type="button" aria-label="Dismiss announcement"' in bar
+
+
 async def test_v2_is_filled_and_every_asset_it_names_is_served(clients: AsyncClient):
     html = (await clients.get("/?home=v2")).text
     assert not re.search(r"\{(BASE|SIGNED_IN|START_LABEL|ENDPOINTS|PROVIDERS)\}", html)

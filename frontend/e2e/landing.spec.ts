@@ -1,5 +1,17 @@
 import { expect, test } from '@playwright/test'
 
+test('dismissing the Smart Router announcement persists across homepage variants', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const announcement = page.getByRole('complementary', { name: 'Announcement' })
+  await expect(announcement.getByRole('link')).toHaveAttribute('href',
+    '/smart-router?utm_source=homepage&utm_medium=announcement&utm_campaign=smart_router_launch')
+  await announcement.getByRole('button', { name: 'Dismiss announcement' }).click()
+  await expect(announcement).toBeHidden()
+  await page.goto('/?home=v2')
+  await expect(announcement).toBeHidden()
+})
+
 test('landing email sign-in reaches the dashboard', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
