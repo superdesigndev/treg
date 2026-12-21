@@ -4944,6 +4944,36 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+DEALPORTRAIT = OAuthProvider(
+    service="dealportrait",
+    display_name="DealPortrait",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="dpmcp_user_... or csmcp_live_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.dealportrait.com/settings",
+    setup_action_label="Get your DealPortrait API key",
+    setup_steps=(
+        "Sign in to DealPortrait and open Settings, then API & MCP Access.",
+        "Create a personal key (dpmcp_user_...) or workspace key (csmcp_live_...) and copy it.",
+    ),
+    setup_note="All endpoints operate on your connected DealPortrait workspace and are included with your DealPortrait plan; /me is a free credential check.",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Other",
+    summary=(
+        "Personalized interactive B2B sales proposals, Seller Playbooks, prospect Brand Kits, "
+        "deterministic ABM Blueprint rendering, and buyer engagement signals."
+    ),
+    base_url="https://mcp.dealportrait.com/v1",
+    docs_url="https://dealportrait.com/docs/rest-api/",
+    probe_path="/me",  # free; an invalid key returns 401
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4975,6 +5005,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        DEALPORTRAIT,
     )
 }
 
