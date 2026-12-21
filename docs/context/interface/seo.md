@@ -148,7 +148,7 @@ Every route is registered in `bootstrap.py`'s route-ownership manifest.
 
 ## The `_page()` shell and tracking scripts
 
-Both homepage variants put the Smart Router announcement directly below the sticky navigation.
+Both homepage variants put the Smart Router announcement directly above the sticky navigation.
 Keep the dismissal key in `launch-bar.js` specific to each launch so a visitor who dismissed
 one announcement still sees the next.
 

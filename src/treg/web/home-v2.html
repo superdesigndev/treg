@@ -125,7 +125,7 @@ h2[data-r]{filter:blur(10px);transition:opacity .9s var(--ease),transform 1s var
 h2[data-r].in{filter:none}
 
 /* nav */
-.nav{position:sticky;top:0;z-index:90;border-bottom:1px solid transparent;transition:background .3s,border-color .3s}
+.nav{position:sticky;top:0;margin-bottom:-65px;z-index:90;border-bottom:1px solid transparent;transition:background .3s,border-color .3s}
 .nav.scrolled{background:rgba(251,251,248,.84);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-color:var(--line)}
 .nav-in{width:min(var(--w),100% - 48px);margin:0 auto;height:64px;padding:0 var(--pad);display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 .brand{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:-.01em;justify-self:start}
@@ -146,7 +146,7 @@ h2[data-r].in{filter:none}
 @media(max-width:560px){.brand .hs,.brand .x{display:none}}
 
 /* hero: the headline and the agent's prompt sit inside the picture. One key from the agent to treg, a wire to every kind of source. */
-.hero{position:relative}
+.hero{position:relative;padding-top:64px}
 .hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(rgba(16,17,15,.15) 1px,transparent 1.4px) 0 0/22px 22px;-webkit-mask:radial-gradient(ellipse 58% 70% at 60% 60%,#000 15%,transparent 76%);mask:radial-gradient(ellipse 58% 70% at 60% 60%,#000 15%,transparent 76%)}
 .hero .wrap{padding:0}
 .stage{position:relative;container-type:inline-size}
@@ -468,6 +468,19 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 <body data-signed-in="{SIGNED_IN}">
 <svg width="0" height="0" style="position:absolute"><symbol id="arr" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
 
+<aside class="launch-bar" aria-label="Announcement">
+  <a href="/smart-router?utm_source=homepage&amp;utm_medium=announcement&amp;utm_campaign=smart_router_launch">
+    <em>New</em>
+    <strong>Treg Smart Router</strong>
+    <span>Every call routed to the best provider at the best price</span>
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M2 8h12m-5-5 5 5-5 5"/></svg>
+  </a>
+  <button type="button" aria-label="Dismiss announcement" hidden>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M3 13 13 3"/></svg>
+  </button>
+</aside>
+<script src="/media/landing/launch-bar.js"></script>
+
 <nav class="nav" id="nav"><div class="nav-in">
   <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
   <div class="links"><a href="https://github.com/superdesigndev/treg" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Repo</a>
@@ -476,17 +489,6 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
       <a href="/catalog">Catalog</a></div>
   <div class="nav-r"><!--signed-out--><a href="/app?ref=landing" onclick="event.preventDefault();openSignin()">Sign in</a><!--/signed-out--><button type="button" class="btn pri" onclick="openSignin()">{START_LABEL}<svg class="ar"><use href="#arr"/></svg></button></div>
 </div></nav>
-
-<aside class="launch-bar" aria-label="Announcement">
-  <a href="/smart-router?utm_source=homepage&amp;utm_medium=announcement&amp;utm_campaign=smart_router_launch">
-    <strong>Treg Smart Router is live.</strong>
-    <span>Compare providers by quality and cost <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M2 8h12m-5-5 5 5-5 5"/></svg></span>
-  </a>
-  <button type="button" aria-label="Dismiss announcement" hidden>
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M3 13 13 3"/></svg>
-  </button>
-</aside>
-<script src="/media/landing/launch-bar.js"></script>
 
 <header class="hero"><div class="wrap"><div class="stage">
   <h1><span class="ln"><span>One API to</span></span><span class="ln"><span class="px" id="word">supercharge</span></span><span class="ln"><span>your agent</span></span></h1>
