@@ -1243,6 +1243,28 @@ async def test_a_notification_and_ping_pass_without_a_token(clients):
         assert r.status_code == 200, r.text
 
 
+@pytest.mark.parametrize("raw_body", [
+    b'[{"jsonrpc":"2.0","id":1,"method":"tools/list"}]',
+    b'[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"balance","arguments":{}}}]',
+    b"null",
+    b"123",
+    b'"hello"',
+    b"[" * 2000 + b"]" * 2000,
+    b"{not json",
+])
+async def test_non_object_or_malformed_json_bodies_return_400_not_500(clients, raw_body):
+    """Auth inspection only reads JSON-RPC objects; arrays, scalars, and deep/malformed JSON
+    pass to the transport and return 400 rather than crashing with AttributeError/RecursionError."""
+    headers = {**MCP_HEADERS, "Content-Type": "application/json"}
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        anon = await c.post("http://localhost/mcp/", content=raw_body, headers=headers)
+        authed = await c.post("http://localhost/mcp/", content=raw_body,
+                              headers={**headers, "Authorization": f"Bearer {token}"})
+    assert anon.status_code == 400, anon.text
+    assert authed.status_code == 400, authed.text
+
+
 async def test_a_non_POST_is_challenged_like_a_POST_then_refused_not_streamed(clients):
     """Issue #1064: a GET probe used to open an SSE stream that never answered."""
     from treg.domain.identity import mcp_oauth
