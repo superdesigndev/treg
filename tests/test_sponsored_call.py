@@ -498,11 +498,25 @@ async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_spons
     detail = r.json()["detail"]
     assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
     assert (detail["estimated_cost_usd"], detail["free_call_max_usd"]) == (0.015, 0.014999)
-    assert "Ask for fewer results" in detail["message"] and f"call {EP} without :free" in detail["message"]
+    assert detail["message"] == ("This request can cost $0.015, more than a free call covers ($0.014999). "
+                                 f"Call {EP} without :free at its listed price."), "a flat price has no fewer rows"
     assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
     [event] = await posthog_events()
     assert event["properties"]["failure_kind"] == "sponsored_over_cap"
     await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize(("cost", "fits"), [
+    ({"type": "per_result", "value": 0.0004}, True),
+    ({"type": "per_result", "value": 0.01}, True),
+    ({"type": "per_result", "value": 0.025}, False),
+    ({"type": "per_result", "value": 0.025, "per": 25}, False),
+    ({"type": "per_call", "value": 0.001}, False),
+    ({"type": "per_success", "value": 0.00176}, False),
+])
+def test_fewer_rows_help_only_a_per_row_price_whose_smallest_request_fits(cost, fits):
+    endpoint = {"provider": "acme", "cost": {**cost, "currency": "USD"}}
+    assert sponsored_call.fewer_rows_fit(endpoint, 10_000) is fits
 
 
 @pytest.mark.parametrize("sponsor", [{"endpoints": [EP], "call_max_micro": EP_MICRO}], indirect=True)
