@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code for Recruiting: The 7-Step AI Playbook | treg.to</title>
+<meta name="description" content="Seven prompts that take a recruiter from a page of intake notes to a brief, a longlist with a reason for every removal, quoted evidence, a shortlist and first messages, with what came back when we ran them in Claude Code.">
+<link rel="canonical" href="{BASE}/ai-recruiting"/>
+<link rel="alternate" type="text/markdown" href="{BASE}/ai-recruiting.md"/>
+<meta property="og:type" content="article"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:url" content="{BASE}/ai-recruiting"/>
+<meta property="og:title" content="The AI recruiting playbook (2026), with Claude Code"/>
+<meta property="og:description" content="Seven prompts that take a recruiter from a page of intake notes to a brief, a longlist with a reason for every removal, quoted evidence, a shortlist and first messages, with what came back when we ran them in Claude Code."/>
+<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="The AI recruiting playbook (2026), with Claude Code"/>
+<meta name="twitter:image" content="{BASE}/media/og.png"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"treg.to","item":"{BASE}/"},{"@type":"ListItem","position":2,"name":"AI Recruiting Playbook","item":"{BASE}/ai-recruiting"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"The AI recruiting playbook (2026), with Claude Code","description":"Seven prompts that take a recruiter from a page of intake notes to a brief, a longlist with a reason for every removal, quoted evidence, a shortlist and first messages, with what came back when we ran them in Claude Code.","datePublished":"2026-12-21","dateModified":"2026-12-21","mainEntityOfPage":"{BASE}/ai-recruiting","author":{"@type":"Person","name":"Jason Zhou","url":"https://github.com/JayZeeDesign"},"publisher":{"@type":"Organization","name":"treg.to","url":"{BASE}/"},"about":["AI recruiting","Claude Code","candidate sourcing","recruiting without LinkedIn Recruiter","candidate outreach"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can Claude Code be used for recruiting?","acceptedAnswer":{"@type":"Answer","text":"Yes, for the desk work. You describe each job in a prompt and Claude Code does it in a folder on your computer: it turns your intake notes into a brief and a list of questions for the hiring manager, writes a scorecard, searches for people through a data tool such as treg.to, records why it removed each person, reads the public profiles and copies out the line behind each must-have, and drafts a first message for the people you pick. It does not log into LinkedIn, send anything, or score, rank or reject anyone. You approve each paid step and you choose who to call. This playbook is the seven prompts, in order, with what came back when we ran them on 21 Dec 2026."}},{"@type":"Question","name":"Do I need LinkedIn Recruiter to do this?","acceptedAnswer":{"@type":"Answer","text":"No. This workflow uses no LinkedIn Recruiter seat, no LinkedIn login and no InMail. The agent searches for people and reads public profile data through treg.to, which you pay for by the call. You need Claude Code or another coding agent, and the output is plain files in a folder. On LinkedIn Recruiter cost: LinkedIn sells Recruiter per seat, by quote, and we print no price because we could not cite one from LinkedIn's own pages."}},{"@type":"Question","name":"What does AI recruiting cost with this workflow?","acceptedAnswer":{"@type":"Answer","text":"In our 21 Dec 2026 run, one role cost $0.72 on treg.to: $0.37 to search 300 people and look up employer sizes, $0.23 to read the profiles of the people kept and check employer sizes again, and $0.12 to find and check contact details for 3 people. Looking up all 12 shortlisted people would have brought it to about $1.10, which is an estimate. Claude Code's own usage is separate. So is your time: the run was about 17 minutes of machine time, before your own reading and approvals."}},{"@type":"Question","name":"Does the AI rank or reject candidates?","acceptedAnswer":{"@type":"Answer","text":"No. In this playbook the agent never scores, ranks or rejects anyone. It takes people off the longlist only for reasons you set (a duplicate, a company you must not approach, another line of work, too senior for the pay, an employer over your size limit) and writes each removal and its reason to a file you can read. It sorts the rest into three groups by how many must-haves a profile shows with a quoted line. You put the x beside the people you want."}},{"@type":"Question","name":"Is it legal to use AI in hiring?","acceptedAnswer":{"@type":"Answer","text":"It depends on where you and the candidate are, and this is not legal advice. New York City's Local Law 144 prohibits employers and employment agencies from using an automated employment decision tool unless it has had a bias audit within one year, information about the audit is public and candidates have been given notice, according to the city's Department of Consumer and Worker Protection. The EU AI Act lists AI systems used for the recruitment or selection of people as high-risk, and the European Commission says those rules apply from 2 December 2027. Under EU data protection law, a person whose data you got from somewhere else must be told at the latest when you first contact them, according to the European Data Protection Board's guide for small business. The rules section of this page links each source."}},{"@type":"Question","name":"Does it work for non-technical roles?","acceptedAnswer":{"@type":"Answer","text":"Our run was a non-technical role, a Supply Chain Manager for a drink brand, so this is what the data could and could not show. Of 516 must-have cells across 129 profiles, 34% were a quoted line, 7% were a job title only and 59% were not shown. 15 of the 129 profiles were titles and nothing else. Most profiles had text to quote from (105 of 129 had 500 characters or more), but few people write every requirement down, so expect many cells that say not shown, and plan to ask. We did not test jobs whose holders are rarely on LinkedIn at all."}},{"@type":"Question","name":"Will it send messages for me?","acceptedAnswer":{"@type":"Answer","text":"No. The agent drafts a first message for each person and saves the drafts to a file. It sends nothing, and it never logs into LinkedIn or your email. You read each draft against the person's profile and send it yourself."}},{"@type":"Question","name":"How do I find employees without posting a job ad?","acceptedAnswer":{"@type":"Answer","text":"Search for people who already do the job. Write down what the person must have done, search by the job titles they hold and by a plain description of the work, take out the ones who do not fit and keep the reason, then read the profiles of the rest. Steps 3 to 5 of this playbook do that from three prompts. In our run, 12 searches found 300 people, and 133 were worth reading."}}]}</script>
+<style>
+  :root {
+    --bg: #FDFCFB; --card: #F5F4F1; --ink: #101010; --ink2: #33312E; --muted: #8A8885; --line: #E9E7E2;
+    --green: #118453; --green-soft: rgba(17,132,83,.12); --red: #C0362F; --amber: #B26A00;
+    --display: "Inter Tight", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --text: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  [id] { scroll-margin-top: 80px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--text); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(17,132,83,.22); }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  code { font-family: var(--mono); font-size: .9em; background: var(--card); padding: 1px 5px; border-radius: 5px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-decoration: none; cursor: pointer; }
+  .pill:hover { background: var(--card); }
+  .pill.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pill.dark:hover { background: #2b2b2a; }
+
+  /* nav */
+  .nav { position: fixed; inset: 0 0 auto 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; background: rgba(253,252,251,.88); backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .3s; }
+  .nav.scrolled { border-color: var(--line); }
+  .wordmark { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 15px; }
+  .wordmark img, .wordmark svg { width: 22px; height: 22px; border-radius: 6px; }
+  .wm-agents { display: inline-flex; gap: 5px; }
+  .nav-links { display: flex; gap: 22px; align-items: center; margin-right: 10px; }
+  .nav-links a { font-size: 14px; font-weight: 500; color: #43413E; text-decoration: none; }
+  .nav-links a:hover { color: var(--ink); }
+  @media (max-width: 1020px) { .nav-links { display: none; } }
+
+  /* hero */
+  .hero { padding: 140px 24px 26px; text-align: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--green); background: var(--green-soft); border: 1px solid rgba(17,132,83,.3); padding: 6px 14px; border-radius: 999px; margin-bottom: 26px; }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .hero h1 { font-family: var(--display); font-weight: 500; letter-spacing: -.03em; font-size: clamp(38px, 6.2vw, 70px); line-height: 1.05; margin: 0 auto 22px; max-width: 17ch; text-wrap: balance; }
+  .hero h1 .hl { color: var(--green); font-weight: 600; }
+  .hero p.sub { max-width: 60ch; margin: 0 auto 28px; color: var(--muted); font-size: 18px; text-wrap: balance; }
+  .hero p.sub strong { color: var(--ink); font-weight: 500; }
+  .stats { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 0 auto 30px; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; min-width: 132px; text-align: left; }
+  .stat b { display: block; font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -.02em; }
+  .stat span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ctas { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .ag { display: inline-flex; align-items: center; gap: .18em; vertical-align: -.08em; transition: opacity .28s ease, transform .3s cubic-bezier(.3,.7,.3,1); }
+  .ag img { width: .82em; height: .82em; border-radius: .18em; }
+  .ag.out { opacity: 0; transform: translateY(-.22em); transition-timing-function: ease, cubic-bezier(.6,0,.8,.4); }
+  .ag.pre { opacity: 0; transform: translateY(.22em); transition: none; }
+  .hw { display: inline-block; opacity: 0; transform: translateY(14px); }
+  .hw.in { opacity: 1; transform: none; transition: opacity .4s ease, transform .45s cubic-bezier(.3,.7,.3,1); }
+
+  /* the self-playing demo */
+  .define { max-width: 720px; margin: 8px auto 34px; padding: 26px 30px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  .define h2 { font-family: var(--display); font-weight: 600; font-size: 20px; letter-spacing: -.015em; margin: 0 0 10px; }
+  .define p { margin: 0; color: var(--ink2); font-size: 16px; }
+  .define .define-more { margin-top: 12px; color: #66635F; font-size: 14.5px; }
+  @media (max-width: 760px) { .define { margin: 4px 16px 28px; padding: 20px 20px; } }
+  .demo-wrap { padding: 20px 24px 0; }
+  .demo { max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 30px 90px -38px rgba(20,18,12,.28); text-align: left; }
+  .strip { background: #1B1B1A; color: #E8E8E8; padding: 15px 20px; display: flex; gap: 12px; align-items: center; font-family: var(--mono); font-size: 15px; min-height: 52px; }
+  .strip img { width: 24px; height: 24px; border-radius: 7px; flex: none; }
+  .strip .pr { color: #6FCDF0; flex: none; }
+  .strip .typed, .strip .reply { white-space: nowrap; overflow: hidden; }
+  .strip .reply { color: #45E39E; }
+  .strip .reply s { color: #9A9A9A; text-decoration: none; }
+  .strip .cur { display: inline-block; width: 9px; height: 19px; background: #6FCDF0; vertical-align: -3px; animation: blink 1s steps(1) infinite; flex: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .strip [hidden] { display: none !important; }
+  .demo-body { display: flex; align-items: stretch; }
+  table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 14px; flex: 1; min-width: 0; }
+  .sheet th { background: #F8F7F5; color: #8A8885; font-weight: 500; font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; text-align: left; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  .sheet th:first-child, .sheet td:first-child { width: 40px; text-align: center; padding-left: 0; padding-right: 0; }
+  .sheet th.fitc, .sheet td.fitc { width: 92px; }
+  .sheet td { border-bottom: 1px solid #F0EFEB; padding: 9px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 44px; }
+  .sheet td.c-mail { text-overflow: clip; }
+  .sheet td.num { font-family: var(--mono); font-size: 11.5px; color: #B4B2AD; background: #FBFAF8; }
+  .sheet .fade { opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+  .sheet .fade.in { opacity: 1; transform: none; }
+  .sheet .co { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .sheet .co img { width: 24px; height: 24px; border-radius: 7px; flex: none; object-fit: contain; background: #FBFAF7; border: 1px solid rgba(0,0,0,.06); }
+  .sheet .who { display: flex; align-items: center; gap: 9px; }
+  .sheet .who img { width: 22px; height: 22px; border-radius: 50%; flex: none; object-fit: cover; }
+  .sheet .em { font-family: var(--mono); font-size: 12.5px; color: var(--green); }
+  .sheet .em.unk { color: var(--amber); }
+  .sheet .fit { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .sheet .fit i { display: block; width: 34px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; position: relative; }
+  .sheet .fit i::after { content: ""; position: absolute; inset: 0; width: var(--w); background: var(--green); border-radius: 3px; }
+  .sheet tr.drop td:not(.num) { background: repeating-linear-gradient(45deg, transparent 0 6px, #F7E9E7 6px 8px); }
+  .sheet tr.drop .co { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(192,54,47,.6); }
+  .sheet tr.drop .fit i::after { background: var(--red); }
+  .board { width: 250px; flex: none; border-left: 1px solid var(--line); background: #FBFAF8; padding: 12px; opacity: 0; transform: translateX(10px); transition: opacity .35s, transform .35s; }
+  .board.in { opacity: 1; transform: none; }
+  .bd-head { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .bd-head svg { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+  .bd-sub { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin: 3px 0 10px; }
+  .bd-row { display: flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; font-size: 11.5px; margin-bottom: 6px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s, box-shadow .3s, border-color .3s; }
+  .bd-row.in { opacity: 1; transform: none; }
+  .bd-row.picked { border-color: rgba(17,132,83,.65); box-shadow: 0 0 0 2px rgba(17,132,83,.28); }
+  .bd-row img { width: 18px; height: 18px; border-radius: 5px; flex: none; object-fit: contain; }
+  .bd-row b { font-weight: 600; white-space: nowrap; }
+  .bd-row .st { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+  .bd-row .st.hit { color: var(--green); font-weight: 600; }
+  .bd-row .st.miss { color: var(--red); }
+  .bd-badge { margin-top: 8px; text-align: center; font-family: var(--mono); font-size: 9.5px; color: var(--green); background: var(--green-soft); border: 1px solid rgba(17,132,83,.3); border-radius: 999px; padding: 3px 8px; opacity: 0; transition: opacity .3s; }
+  .bd-badge.in { opacity: 1; }
+  @media (max-width: 860px) { .board { display: none; } .sheet th.fitc, .sheet td.fitc { width: 70px; } }
+  @media (max-width: 600px) { .sheet .c-mail { display: none; } }
+  .demo-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: #FBFAF8; }
+  .demo-foot .meter { color: var(--green); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .demo-cap { text-align: center; color: var(--muted); font-size: 13px; margin: 16px auto 0; font-family: var(--mono); max-width: 72ch; }
+
+  /* sections */
+  .section { padding: 96px 24px; }
+  .section h2, .cta-final h2 { font-family: var(--display); font-weight: 500; letter-spacing: -.025em; line-height: 1.12; font-size: clamp(30px, 4.6vw, 46px); text-align: center; margin: 0 0 14px; text-wrap: balance; }
+  .section .lede { text-align: center; color: var(--muted); max-width: 62ch; margin: 0 auto 40px; font-size: 17px; text-wrap: balance; }
+  .hl2 { color: var(--green); font-weight: 600; }
+  .fineprint { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 26px; }
+
+  /* diagnostic: the practitioner problems, reframed as symptoms */
+  .diag { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .sym { display: grid; grid-template-columns: 28px 1fr auto; gap: 14px; align-items: start; background: #fff; border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); cursor: pointer; transition: box-shadow .2s, border-color .2s; border: 1px solid transparent; }
+  .sym:hover { box-shadow: 0 2px 4px rgba(20,18,12,.06), 0 14px 30px -10px rgba(20,18,12,.16); }
+  .sym input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--green); cursor: pointer; }
+  .sym .t b { display: block; font-family: var(--display); font-weight: 600; font-size: 17.5px; letter-spacing: -.01em; }
+  .sym .t q { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; quotes: "“" "”"; }
+  .sym .t q cite { font-style: normal; font-family: var(--mono); font-size: 11px; }
+  .sym .go { font-family: var(--mono); font-size: 12px; color: var(--green); white-space: nowrap; padding-top: 3px; }
+  .sym.on { border-color: rgba(17,132,83,.55); }
+  .diag-out { max-width: 860px; margin: 18px auto 0; background: var(--ink); color: #F4F3EF; border-radius: 16px; padding: 18px 22px; font-size: 15.5px; display: none; }
+  .diag-out.on { display: block; }
+  .diag-out b { color: #7FDCAE; font-weight: 600; }
+  .diag-out a { color: #fff; }
+  @media (max-width: 600px) { .sym { grid-template-columns: 24px 1fr; } .sym .go { grid-column: 2; padding-top: 0; } }
+
+  /* the playbook: sticky table of contents + a readable column */
+  .book { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 56px; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .toc { position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 100px); overflow-y: auto; padding: 8px 0 24px; font-size: 13.5px; scrollbar-width: thin; }
+  .toc .tl { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  .toc .tl:first-child { margin-top: 0; }
+  .toc a { display: flex; gap: 9px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px; text-decoration: none; color: var(--ink2); line-height: 1.35; }
+  .toc a span { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; width: 18px; padding-top: 1px; }
+  .toc a:hover { background: var(--card); }
+  .toc a.cur { background: var(--green-soft); color: var(--green); }
+  .toc a.cur span { color: var(--green); }
+  .toc a.hit { box-shadow: inset 2px 0 0 var(--green); }
+  .toc-m { display: none; }
+  @media (max-width: 960px) {
+    .book { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+    .toc { display: none; }
+    .toc-m { display: block; position: sticky; top: 61px; z-index: 50; background: rgba(253,252,251,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    .toc-m summary { list-style: none; cursor: pointer; padding: 11px 18px; font-family: var(--mono); font-size: 12px; display: flex; justify-content: space-between; }
+    .toc-m summary::-webkit-details-marker { display: none; }
+    .toc-m summary::after { content: "▾"; color: var(--muted); }
+    .toc-m nav { max-height: 60vh; overflow-y: auto; padding: 0 18px 12px; font-size: 14px; }
+    .toc-m nav a { display: block; padding: 6px 0; text-decoration: none; border-bottom: 1px solid var(--line); }
+    .toc-m nav a.hit { color: var(--green); font-weight: 600; }
+    .toc-m nav .tl { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 12px; }
+  }
+  .part { padding: 70px 0 10px; }
+  .part .pk { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--green); }
+  .part h2 { font-family: var(--display); font-weight: 500; letter-spacing: -.025em; font-size: clamp(30px, 4vw, 42px); line-height: 1.1; margin: 8px 0 10px; }
+  .part p { color: var(--muted); font-size: 17px; max-width: 60ch; margin: 0; }
+  .chapter { padding: 56px 0 30px; border-top: 1px solid var(--line); margin-top: 40px; max-width: 740px; }
+  .part + .chapter { margin-top: 30px; }
+  .ch-k { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .badge { font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; text-transform: none; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink2); }
+  .badge.run { color: var(--green); background: var(--green-soft); border-color: rgba(17,132,83,.3); }
+  .chapter h3.ct { font-family: var(--display); font-weight: 500; letter-spacing: -.022em; line-height: 1.15; font-size: clamp(26px, 3.6vw, 34px); margin: 0 0 18px; text-wrap: balance; }
+  .chapter p { font-size: 17px; color: var(--ink2); margin: 0 0 14px; }
+  .chapter h4 { font-family: var(--display); font-weight: 600; font-size: 16.5px; margin: 26px 0 10px; letter-spacing: -.01em; }
+  .symptom { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 18px; }
+  .symptom .ic { flex: none; font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--red); padding-top: 3px; width: 64px; }
+  .symptom .bd { font-size: 15.5px; color: var(--ink2); }
+  .symptom q { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; quotes: "“" "”"; }
+  .symptom cite { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  ol.play { margin: 0 0 8px; padding: 0; list-style: none; counter-reset: s; }
+  ol.play li { position: relative; padding: 0 0 12px 36px; font-size: 16.5px; color: var(--ink2); counter-increment: s; }
+  ol.play li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-family: var(--mono); font-size: 12px; display: grid; place-items: center; }
+  ul.ticks { margin: 0 0 8px; padding: 0; list-style: none; }
+  ul.ticks li { position: relative; padding: 0 0 10px 26px; font-size: 16.5px; color: var(--ink2); }
+  ul.ticks li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .rule { margin: 22px 0; background: var(--green-soft); border: 1px solid rgba(17,132,83,.28); border-radius: 14px; padding: 15px 20px; font-size: 16.5px; }
+  .rule b { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--green); margin-bottom: 4px; font-weight: 500; }
+  .fit-line { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+  .fit-line div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; color: var(--ink2); }
+  .fit-line div b { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin-bottom: 4px; }
+  .fit-line div.yes b { color: var(--green); }
+  @media (max-width: 640px) { .fit-line { grid-template-columns: 1fr; } }
+  /* run it: the prompt card */
+  .runit { margin: 20px 0 6px; background: #1B1B1A; border-radius: 14px; overflow: hidden; }
+  .runit .rh { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px solid #2E2E2B; font-family: var(--mono); font-size: 11px; color: #9A9A96; letter-spacing: .04em; }
+  .runit .rh img { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 6px; }
+  .runit pre { margin: 0; padding: 14px 16px; color: #F2F1ED; font-family: var(--mono); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+  .runit button, .ws button { border: 1px solid #3A3A38; background: #262624; color: #D8D8D6; font-family: var(--mono); font-size: 11.5px; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  .runit button:hover { background: #313130; }
+  /* worksheet */
+  .ws { margin: 20px 0 6px; background: #fff; border: 1px dashed #CFCBC2; border-radius: 14px; overflow: hidden; }
+  .ws .rh { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px dashed #DDD9D0; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .ws pre { margin: 0; padding: 14px 16px; font-family: var(--mono); font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; color: var(--ink2); }
+  .ws button { background: var(--card); color: var(--ink2); border-color: var(--line); }
+  .deeper { margin: 22px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 14px; color: var(--muted); }
+  .deeper b { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--green); font-weight: 500; margin-right: 8px; }
+  .deeper a { display: inline-block; color: var(--ink2); text-underline-offset: 3px; margin-right: 14px; white-space: nowrap; }
+  /* chapter visuals */
+  .viz { margin: 20px 0 6px; background: #fff; border-radius: 16px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); }
+  .viz .vh { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; margin-bottom: 12px; text-transform: uppercase; }
+  .viz .vcap { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 12px; line-height: 1.55; }
+  .viz .vcap a { color: var(--muted); }
+  .funnel { display: flex; flex-direction: column; gap: 9px; }
+  .frow { display: grid; grid-template-columns: 190px 1fr 64px; gap: 12px; align-items: center; font-size: 14px; }
+  .frow .bar { height: 12px; border-radius: 6px; background: var(--card); overflow: hidden; }
+  .frow .bar i { display: block; height: 100%; width: var(--w); background: var(--green); border-radius: 6px; transform: scaleX(0); transform-origin: left center; transition: transform .7s cubic-bezier(.3,.7,.3,1); }
+  .frow.red .bar i { background: var(--red); }
+  .frow.grey .bar i { background: #CFCDC7; }
+  .frow .n { font-family: var(--mono); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .seen .frow .bar i { transform: scaleX(1); }
+  .seen .frow:nth-child(2) .bar i { transition-delay: .12s; } .seen .frow:nth-child(3) .bar i { transition-delay: .24s; }
+  .seen .frow:nth-child(4) .bar i { transition-delay: .36s; } .seen .frow:nth-child(5) .bar i { transition-delay: .48s; }
+  .seen .frow:nth-child(6) .bar i { transition-delay: .6s; } .seen .frow:nth-child(7) .bar i { transition-delay: .72s; } .seen .frow:nth-child(8) .bar i { transition-delay: .84s; }
+  @media (max-width: 560px) { .frow { grid-template-columns: 120px 1fr 54px; font-size: 13px; } }
+  .bill2 { display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
+  .bill2 .was { font-family: var(--mono); font-size: 22px; color: var(--muted); position: relative; }
+  .bill2 .was::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 3px; background: var(--red); border-radius: 2px; transform: scaleX(0); transform-origin: left; transition: transform .4s cubic-bezier(.3,.7,.3,1) .8s; }
+  .seen .bill2 .was::after { transform: scaleX(1); }
+  .bill2 .now { font-family: var(--display); font-weight: 600; font-size: 42px; line-height: 1; color: var(--green); letter-spacing: -.03em; }
+  .bill2 small { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .cbars { display: flex; flex-direction: column; gap: 10px; }
+  .cbar { display: grid; grid-template-columns: 110px 1fr 74px; gap: 12px; align-items: center; font-size: 14px; }
+  .cbar .t { height: 22px; border-radius: 6px; background: var(--card); overflow: hidden; }
+  .cbar .t i { display: block; height: 100%; width: var(--w); background: #CFCDC7; border-radius: 6px; transform: scaleX(0); transform-origin: left; transition: transform .8s cubic-bezier(.3,.7,.3,1); }
+  .cbar.win .t i { background: var(--green); }
+  .cbar .v { font-family: var(--mono); font-size: 13px; text-align: right; }
+  .cbar.win .v { color: var(--green); font-weight: 500; }
+  .seen .cbar .t i { transform: scaleX(1); }
+  @media (max-width: 560px) { .cbar { grid-template-columns: 84px 1fr 64px; font-size: 13px; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+  .chip.ok { color: var(--green); background: var(--green-soft); border-color: rgba(17,132,83,.3); }
+  .chip.warn { color: var(--amber); background: rgba(178,106,0,.1); border-color: rgba(178,106,0,.3); }
+  .chip.bad { color: var(--red); background: rgba(192,54,47,.07); border-color: rgba(192,54,47,.3); }
+  .dots { display: grid; grid-template-columns: repeat(19, 1fr); gap: 6px; max-width: 520px; }
+  .dots.d71 { grid-template-columns: repeat(24, 1fr); gap: 5px; }
+  .dots i { aspect-ratio: 1; border-radius: 50%; background: #E3E1DB; transform: scale(.4); opacity: 0; transition: transform .35s cubic-bezier(.3,.7,.3,1), opacity .35s; }
+  .dots i.good { background: var(--green); }
+  .seen .dots i { transform: none; opacity: 1; }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kv div { background: var(--card); border-radius: 12px; padding: 12px 14px; }
+  .kv b { display: block; font-family: var(--display); font-weight: 600; font-size: 26px; letter-spacing: -.02em; }
+  .kv b.g { color: var(--green); } .kv b.r { color: var(--red); }
+  .kv span { font-size: 12.5px; color: var(--muted); line-height: 1.4; display: block; }
+  @media (max-width: 560px) { .kv { grid-template-columns: 1fr 1fr; } }
+  .sigrow { font-family: var(--mono); font-size: 12.5px; background: #1B1B1A; color: #E8E8E8; border-radius: 12px; padding: 14px 16px; overflow-x: auto; white-space: pre; line-height: 1.7; }
+  @media (max-width: 560px) { .sigrow { white-space: pre-wrap; } }
+  .sigrow .k { color: #6FCDF0; } .sigrow .g { color: #45E39E; } .sigrow .m { color: #8A8885; }
+  .stack { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 150px 1fr; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+  .layer b { font-family: var(--display); font-weight: 600; }
+  .layer.tr { border-color: rgba(17,132,83,.5); box-shadow: 0 0 0 2px rgba(17,132,83,.14); }
+  @media (max-width: 560px) { .layer { grid-template-columns: 1fr; gap: 2px; } }
+
+  /* tables */
+  .tw { overflow-x: auto; background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); margin: 18px 0 6px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .data th { background: #F8F7F5; font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; text-align: left; padding: 10px 14px; }
+  .data td { padding: 11px 14px; border-top: 1px solid #F0EFEB; vertical-align: top; }
+  .data td a { color: var(--ink); text-underline-offset: 3px; }
+  .data td.m { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .data tr.win td { background: #F4FAF7; }
+  @media (max-width: 700px) {
+    .data thead { display: none; }
+    .data tr { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
+    .data td { display: block; border: 0; padding: 4px 14px; }
+    .data td[data-label]::before { content: attr(data-label); display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  }
+
+  /* faq */
+  .faq { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .faq details { background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); }
+  .faq summary { cursor: pointer; padding: 15px 20px; font-weight: 600; font-size: 15.5px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+  .faq details[open] summary::after { content: "−"; }
+  .faq .body { padding: 0 20px 16px; color: var(--ink2); font-size: 15px; }
+  .faq .body p { margin: 0; }
+
+  /* final CTA */
+  .cta-final { text-align: center; padding: 110px 24px 40px; }
+  .cmd { max-width: 620px; margin: 0 auto 14px; display: flex; align-items: center; gap: 14px; background: #1B1B1A; border-radius: 12px; padding: 18px 22px; text-align: left; }
+  .cmd .ps { color: #7FDCAE; font-family: var(--mono); font-size: 16px; flex: none; }
+  .cmd .cline { color: #F8F8F7; font-family: var(--mono); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .cmd button { flex: none; border: 1px solid #3A3A38; background: #262624; color: #D8D8D6; font-family: var(--mono); font-size: 12px; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+
+  /* footer */
+  .bigfoot { border-top: 1px solid var(--line); margin-top: 80px; padding: 46px 24px 40px; background: #FBFAF8; text-align: left; }
+  .bigfoot-in { max-width: 1020px; margin: 0 auto; display: flex; gap: 44px; justify-content: space-between; flex-wrap: wrap; }
+  .bf-brand .bfb { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 16px; }
+  .bf-brand svg { width: 20px; height: 20px; border-radius: 6px; }
+  .bf-brand .note { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .bf-cols { display: flex; gap: 56px; flex-wrap: wrap; }
+  .bf-col { display: flex; flex-direction: column; gap: 7px; min-width: 108px; }
+  .bf-col .lab { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .bf-col a { text-decoration: none; font-size: 13.5px; }
+  .bf-col a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .bf-tag { max-width: 1020px; margin: 36px auto 0; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 640px) {
+    .nav { padding: 12px 14px; }
+    .wm-agents, .wm-x { display: none; }
+    .section { padding: 70px 18px; }
+    .chapter, .part { padding-left: 18px; padding-right: 18px; }
+    .hero { padding-top: 110px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .strip .cur { animation: none; }
+    .hw { opacity: 1; transform: none; }
+    .frow .bar i, .cbar .t i { transform: none; transition: none; }
+    .dots i { opacity: 1; transform: none; transition: none; }
+    .bill2 .was::after { transform: scaleX(1); transition: none; }
+  }
+
+  /* additions shared with ai-ads */
+  .files { flex: 1; min-width: 0; padding: 6px 0; }
+  .files .f { display: flex; gap: 12px; align-items: baseline; padding: 9px 20px; border-bottom: 1px solid #F0EFEB; font-size: 14px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+  .files .f.in { opacity: 1; transform: none; }
+  .files .f b { font-family: var(--mono); font-weight: 500; font-size: 13px; min-width: 168px; }
+  .files .f span { color: var(--muted); flex: 1; min-width: 0; }
+  .files .f i { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--green); }
+  @media (max-width: 640px) { .files .f { flex-wrap: wrap; gap: 4px 12px; } .files .f b { min-width: 0; } }
+  .shots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .shots img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  .shots.two { grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; }
+  @media (max-width: 640px) { .shots { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .chapter code { font-family: var(--mono); font-size: .92em; background: #F4F3EF; padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body data-page="ai-recruiting">
+
+<nav class="nav" id="nav">
+  <span class="wordmark"><span class="wm-agents"><img src="/media/people-search/claude-code.png" alt="Claude Code"><img src="/media/people-search/codex.png" alt="Codex"><img src="/media/people-search/openclaw.png" alt="OpenClaw"><img src="/media/people-search/hermes.png" alt="Hermes"></span> <span class="wm-x" style="color:var(--muted);font-weight:400">×</span> <a href="/" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none" aria-label="treg home"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</a> <span style="color:var(--muted);font-weight:400">/</span> <span style="font-weight:500">AI recruiting playbook</span></span>
+  <span style="display:flex;gap:8px;align-items:center">
+    <span class="nav-links"><a href="#diagnostic">Where to start</a><a href="#book">Steps</a><a href="#costs">Costs</a><a href="#rules">Rules</a><a href="#skills">Skills</a></span>
+    <a class="pill dark" href="/app?ref=ai-recruiting" data-ev="recruiting_cta_nav">Set up treg</a>
+  </span>
+</nav>
+
+<header class="hero">
+  <div class="eyebrow"><span class="dot"></span>Seven prompts, run in order in one session · 21 Dec 2026</div>
+  <h1><span class="hw">The AI recruiting playbook</span><br><span class="hw hl">with <span class="ag" id="agWrap"><img id="agLogo" src="/media/people-search/claude-code.png" alt=""><span id="agName">Claude Code</span></span></span></h1>
+  <p class="sub">Seven steps for a recruiter, agency or in-house, or a founder hiring, with no LinkedIn Recruiter seat. You start with a page of notes from the intake call. You end with <strong>a brief, questions for the hiring manager, a longlist with a reason for every removal, the sentence from each profile behind each must-have, a shortlist with a handover page, and a first message per person</strong>. We ran it on 21 Dec 2026, one role, one session: 300 people found, 133 kept, 129 profiles read, in about 17 minutes of machine time, for $0.72. By hand we estimate about 14 hours; <a href="#costs">the basis is below</a>. The agent never logs into LinkedIn, never sends a message and never scores anyone.</p>
+  <div class="stats">
+    <div class="stat"><b>300</b><span>people found, 12 searches</span></div>
+    <div class="stat"><b>133</b><span>kept, each removal with a reason</span></div>
+    <div class="stat"><b>129</b><span>profiles read</span></div>
+    <div class="stat"><b>17 min</b><span>machine time, about</span></div>
+    <div class="stat"><b>$0.72</b><span>metered on treg.to</span></div>
+  </div>
+  <div class="ctas">
+    <a class="pill dark" href="#ch0" data-ev="recruiting_cta_start">Start here</a>
+    <a class="pill" href="#diagnostic" data-ev="recruiting_cta_read">Find your step</a>
+  </div>
+</header>
+
+<section class="define" id="can-claude-code-be-used-for-recruiting">
+  <h2>Can Claude Code be used for recruiting?</h2>
+  <p>Yes, for the desk work. You describe each job in a prompt and Claude Code does it in a folder on your computer: it turns your intake notes into a brief and a list of questions for the hiring manager, writes a scorecard, searches for people through a data tool such as treg.to, records why it removed each person, reads the public profiles and copies out the line behind each must-have, and drafts a first message for the people you pick. It does not log into LinkedIn, send anything, or score, rank or reject anyone. You approve each paid step and you choose who to call. This playbook is the seven prompts, in order, with what came back when we ran them on 21 Dec 2026.</p>
+  <p class="define-more">New to this? <a href="#ch0">Start at step 0</a>. Already sourcing? <a href="#diagnostic">Pick your problem</a> and jump in.</p>
+</section>
+
+<div class="demo-wrap" id="proof">
+  <div class="demo" aria-label="Demo: one prompt per step, each ending in a file">
+    <div class="strip">
+      <img src="/media/people-search/claude-code.png" alt="">
+      <span class="pr">›</span>
+      <span class="typed" id="dTyped"></span><span class="cur" id="dCur"></span>
+    </div>
+    <div class="demo-body"><div class="files" id="dFiles" aria-hidden="true"></div></div>
+    <div class="demo-foot"><span id="dStatus">agent idle</span><span class="meter" id="dMeter">$0.00</span></div>
+  </div>
+  <div class="demo-cap">An abbreviated replay of the 21 Dec 2026 run. The prompts are shortened here; the full ones are in each step. The meter is what treg.to charged, running total.</div>
+</div>
+
+<section class="section" id="diagnostic">
+  <h2>Start here:<br><span class="hl2">which of these sounds like your week?</span></h2>
+  <p class="lede">These are the complaints recruiters repeat in public threads on r/recruiting and r/RecruitmentAgencies, June to December 2026. Tick the ones you recognise and the playbook tells you where to start. If none fits yet, <a href="#ch0">start at step 0</a>.</p>
+  <div class="diag" id="diag">
+    <label class="sym" data-ch="ch1"><input type="checkbox"><span class="t"><b>The brief changes after the hiring manager sees the first candidates.</b></span><span class="go">→ step 1</span></label>
+    <label class="sym" data-ch="ch2"><input type="checkbox"><span class="t"><b>A good fit means one thing to you and another to the hiring manager.</b></span><span class="go">→ step 2</span></label>
+    <label class="sym" data-ch="ch3"><input type="checkbox"><span class="t"><b>You have no LinkedIn Recruiter seat, or cannot justify the renewal.</b></span><span class="go">→ step 3</span></label>
+    <label class="sym" data-ch="ch3,ch4"><input type="checkbox"><span class="t"><b>A sourcing tool returns people who miss a hard requirement, and cannot say why.</b></span><span class="go">→ steps 3, 4</span></label>
+    <label class="sym" data-ch="ch4,ch5"><input type="checkbox"><span class="t"><b>You cannot explain a match score to the hiring manager or to the candidate.</b></span><span class="go">→ steps 4, 5</span></label>
+    <label class="sym" data-ch="ch4,ch5"><input type="checkbox"><span class="t"><b>Profiles are out of date by the time you call.</b></span><span class="go">→ steps 4, 5</span></label>
+    <label class="sym" data-ch="ch6"><input type="checkbox"><span class="t"><b>The shortlist goes over with your opinion and no evidence.</b></span><span class="go">→ step 6</span></label>
+    <label class="sym" data-ch="ch7"><input type="checkbox"><span class="t"><b>You have no InMail, or your messages sound like everyone else's.</b></span><span class="go">→ step 7</span></label>
+  </div>
+  <div class="diag-out" id="diagOut" aria-live="polite"></div>
+</section>
+
+<details class="toc-m" id="tocM"><summary><span>Steps</span><span id="tocMCur">Contents</span></summary><nav aria-label="Steps (mobile)"></nav></details>
+
+<div class="book" id="book">
+  <nav class="toc" id="toc" aria-label="Steps">
+    <div class="tl">Start</div>
+    <a href="#ch0"><span>0</span>Start here</a>
+    <div class="tl">I · Define</div>
+    <a href="#ch1"><span>1</span>Brief and questions</a>
+    <a href="#ch2"><span>2</span>Scorecard</a>
+    <div class="tl">II · Find</div>
+    <a href="#ch3"><span>3</span>Longlist</a>
+    <a href="#ch4"><span>4</span>Evidence on ten</a>
+    <a href="#ch5"><span>5</span>Everyone else</a>
+    <div class="tl">III · Hand over</div>
+    <a href="#ch6"><span>6</span>Shortlist and handover</a>
+    <a href="#ch7"><span>7</span>Contact and first message</a>
+    <div class="tl">Appendix</div>
+    <a href="#costs"><span>A</span>What it costs</a>
+    <a href="#rules"><span>B</span>The rules that apply to you</a>
+    <a href="#disagree"><span>C</span>Where recruiters disagree</a>
+    <a href="#skills"><span>D</span>Skills</a>
+    <a href="#glossary"><span>E</span>Glossary and FAQ</a>
+  </nav>
+
+  <main>
+  <section class="chapter" id="ch0" data-ch="0" style="border-top:0;margin-top:0;padding-top:20px">
+    <div class="ch-k">Step 0 · Start <span class="badge">Setup</span></div>
+    <h3 class="ct">How do I start recruiting with Claude Code?</h3>
+    <p>You need a role to fill, your notes from the intake call (the first call with the hiring manager about the role), Claude Code and ten minutes. No code, and no LinkedIn Recruiter seat. Every step after this one is a prompt you type; it ends in a file, and the next step reads that file.</p>
+    <ol class="play">
+      <li><b>Install Claude Code</b> and open it in an empty folder. Use one folder per role.</li>
+      <li><b>Set up treg.to.</b> Paste the line below into Claude Code and follow it. A new verified account gets $1.00 of credit, once. The run on this page cost $0.72.</li>
+      <li><b>Save your notes</b> as <code>role.md</code>: who you are, the client, the role, the location, the pay, who it reports to, then your notes from the call as you took them. Do not tidy them. Step 1 finds the gaps.</li>
+    </ol>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">paste into Claude Code</span><button data-copy="#p0" data-ev="recruiting_copy_setup" data-q="0">copy</button></div><pre id="p0">set up treg &mdash; https://treg.to/llms.txt</pre></div>
+    <div class="ws"><div class="rh"><span>example · role.md</span><button data-copy="#w0" data-ev="recruiting_copy_worksheet" data-q="role">copy</button></div><pre id="w0">Me: Jordan Lee, recruiter at Harbor Talent (made up for this example)
+Client: Tidewell, a zero-sugar electrolyte drink mix brand, 40 people, Austin, Texas
+Role: Supply Chain Manager
+Location: Austin, Texas. Hybrid, three days in the office. Would relocate the right person from elsewhere in the US.
+Pay: $110,000 to $135,000 base
+Reports to: the COO
+
+Notes from my intake call with the COO:
+- They use two contract manufacturers (co-packers) and one warehouse partner. Nobody owns them full time today.
+- Must have run co-packers for a food, drink or supplement brand. Not a factory manager.
+- Must have done demand planning for products sold in retail and online.
+- Nice to have: launched in Target or Walmart; NetSuite.
+- Not from a company with more than 5,000 people. "They won't cope with our mess."
+- Do not approach anyone at our two co-packers or at our warehouse partner.
+- Wants a shortlist of five in two weeks.</pre></div>
+    <p>Everything in the example is made up: the recruiter (Jordan Lee at Harbor Talent), the client (Tidewell, a zero-sugar electrolyte drink mix brand) and the co-packer and warehouse names that appear after step 1. A co-packer is a contract manufacturer: a factory that makes a brand's product for it. The people our run found are real, so none of them is shown. They appear as Candidate A, B and C, and every profile line, address and phone number in an example on this page is invented.</p>
+    <p>The agent in this playbook never logs into LinkedIn or any other site, never sends a message and never applies a score. It reads public profile data through treg.to, and you approve each paid step.</p>
+    <div class="rule"><b>Next</b>Type the prompt in step 1.</div>
+  </section>
+
+  <section class="chapter" id="ch1" data-ch="1">
+    <div class="ch-k">Step 1 · Brief <span class="badge run">Run 21 Dec · $0</span></div>
+    <h3 class="ct">How do I turn intake notes into a brief and questions for the hiring manager?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">The notes from the call contradict themselves, and you find out after you have sent five people.</span></div>
+    <p><b>You have.</b> <code>role.md</code> from the start page.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p1" data-ev="recruiting_copy_prompt" data-q="1">copy</button></div><pre id="p1">Read role.md. Write brief.md, one page at most: what this person will do in their first six months, who they are today (titles and kinds of company), and where they probably work now. Use only what the notes say; where the notes are silent write "not in the notes". Then write questions.md: everything in my notes that contradicts itself, is missing, or will make the search hard, as questions for the hiring manager. Include whether the pay fits the level. Do not answer the questions for me.</pre></div>
+    <p><b>You get.</b> <code>brief.md</code>, one page: what the person will do, who they are today and where they probably work now. And <code>questions.md</code>: what to ask the hiring manager before you search. Ours was a 333-word brief and 23 questions (5 contradictions, 14 things missing, 4 that make the search hard), in under a minute, with no treg.to charge. Where the notes were silent the brief said &quot;not in the notes&quot;, 8 times.</p>
+    <div class="ws"><div class="rh"><span>what came back · questions.md, four of our 23, shortened</span></div><pre id="x1">Things in the notes that pull against each other
+2. "Launched in Target or Walmart" is a plus, but "not from a company with more than 5,000 people". Does the limit count the current employer only? Is a small brand owned by a large group in or out?
+4. The title is Manager and the pay is $110,000 to $135,000, but this person would be the only owner of two co-packers, a warehouse partner and the demand plan. Does the pay fit that level?
+
+Things that are missing
+6. What are the names of the two co-packers and the warehouse partner? I cannot leave them out of the search without names.
+
+Things that will make the search hard
+20. People rarely write both must-haves on a public profile. If someone shows co-packers but not demand planning, will you still take a call?</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>No question answered for you. The prompt forbids it. Read that the agent kept to it.</li>
+      <li>No guess turned into a fact. Our notes said nothing about the first six months, so that section of the brief is three lines. That is correct. A full plan there would have been invented.</li>
+      <li>No company names from memory. &quot;Where they probably work now&quot; should list kinds of company. Named companies come from the search in step 3.</li>
+    </ol>
+    <h4>Before step 2: take the questions to the hiring manager</h4>
+    <p>Send <code>questions.md</code>, or ask the questions on a call. Add the answers to <code>role.md</code> under their own heading, in the hiring manager's words. The example below is what we added. Ours answered 5 of the 23 questions. The other 18 stayed open, and nothing in the later steps reminds you of them, so keep the file.</p>
+    <div class="ws"><div class="rh"><span>example · add to role.md</span><button data-copy="#w1" data-ev="recruiting_copy_worksheet" data-q="answers">copy</button></div><pre id="w1">Answers from the COO:
+- The two co-packers are Lonestar Blending and Hill Country Co-Pack; the warehouse partner is Capital Freight (all made up for this example).
+- The 5,000-person rule is about the current employer only. A small brand owned by a large group is fine.
+- Pet food and personal care count. Alcohol does not.
+- A senior manager or a manager ready for more scope. Not a director or a VP: the pay will not stretch.
+- If someone shows co-packers but not demand planning, I will still take a call.</pre></div>
+    <div class="rule"><b>Next</b>With the answers saved in <code>role.md</code>, type the prompt in step 2.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing in this step. Claude Code works from your notes.</div><div><b>You decide</b>Which questions to put to the hiring manager, and what to do when an answer changes the role.</div></div>
+  </section>
+
+  <section class="chapter" id="ch2" data-ch="2">
+    <div class="ch-k">Step 2 · Scorecard <span class="badge run">Run 21 Dec · $0</span></div>
+    <h3 class="ct">How do I write a scorecard a public profile can be checked against?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">A good fit means one thing to you, another to the hiring manager and a third to the tool.</span></div>
+    <p><b>You have.</b> <code>role.md</code> with the hiring manager's answers, and <code>brief.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p2" data-ev="recruiting_copy_prompt" data-q="2">copy</button></div><pre id="p2">Read role.md and brief.md. Write scorecard.md: the must-haves, the nice-to-haves and the hard nos, one per line, never two requirements in one line. For each say what I would see on a public profile that shows it, and what would only come out in a conversation. For each hard no say whether it can be checked from data or only by asking. Keep it to what role.md says. Do not add requirements.</pre></div>
+    <p><b>You get.</b> <code>scorecard.md</code>. A scorecard lists what the person must have (must-haves), what would help (nice-to-haves) and what rules them out (hard nos). Ours had 4 must-haves, 3 nice-to-haves and 7 hard nos, each with what a public profile can show and what only a conversation can. 5 of the hard nos could be checked from data and 2 only in part. It was written in the same step as the brief, in under half a minute, with no charge.</p>
+    <div class="ws"><div class="rh"><span>what came back · scorecard.md, two of our entries, shortened</span></div><pre id="x2">M1. Has run co-packers for a food, drink or supplement brand. Pet food and personal care count. Alcohol does not.
+- On a public profile: a line in a job description that says they managed or onboarded co-packers or contract manufacturers, in a job at a brand in those categories.
+- Only in a conversation: how many co-packers, and what they owned (contract, cost, schedule, quality).
+
+H2. Current employer has more than 5,000 people.
+- On a public profile: not there. The number is on the company's page, not the person's.
+- Check: from data, when a company lookup returns a headcount. Where there is no number: only by asking.</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Split requirements. &quot;Never two requirements in one line&quot; turned one sentence in our notes, demand planning for products sold in retail and online, into three must-haves: demand planning, for retail, for online. That one choice decides the size of the groups in step 5. Decide now whether you need all three shown.</li>
+      <li>The hiring manager's answers. Ours became two hard nos: not a director or a VP, and alcohol does not count. Check that yours were carried in. An agent can read &quot;do not add requirements&quot; as a reason to leave them out.</li>
+      <li>Nothing added. Every line should trace back to a line in <code>role.md</code>.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Step 3 searches against this file.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing in this step.</div><div><b>You decide</b>Whether a requirement that was split still counts as one.</div></div>
+  </section>
+
+  <section class="chapter" id="ch3" data-ch="3">
+    <div class="ch-k">Step 3 · Longlist <span class="badge run">Run 21 Dec · $0.37</span></div>
+    <h3 class="ct">How do I find candidates without a LinkedIn Recruiter seat?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">No Recruiter seat, or too few. A sourcing tool hands you a list and cannot say why a name is on it or off it.</span></div>
+    <p><b>You have.</b> <code>role.md</code> and <code>scorecard.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p3" data-ev="recruiting_copy_prompt" data-q="3">copy</button></div><pre id="p3">Using treg, build a longlist for this role. First write search-plan.md: the job titles to search (including the ones a person like this actually holds), the kinds of company to look in, and the companies to leave out. Tell me the price of the searches before you run any, and wait for my yes. Then search. Save longlist.csv with: name, current title, current company, location, profile link, the search that found them, and a note. Save removed.csv with everyone you took out and the reason: duplicate, at a company I must not approach, not in this line of work, too senior for the pay, or current employer too large. Only remove for company size when you have a number for it; if you do not, keep the person and write "size not checked" in the note. Tell me how many each search found and name any search that returned mostly unrelated people.</pre></div>
+    <p><b>You get.</b> <code>search-plan.md</code>, <code>longlist.csv</code> and <code>removed.csv</code>. A longlist is everyone worth a closer look, before anyone is read in detail. Ours ran 12 searches of 25 people each: 300 results, 167 removed with a reason for each, 133 kept. It took 4.3 minutes and $0.37: $0.21 for the searches and $0.15 to look up the size of each employer.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Found, 12 searches</span><span class="bar"><i style="--w:100%"></i></span><span class="n">300</span></div><div class="frow red"><span>Not in this line of work</span><span class="bar"><i style="--w:22%"></i></span><span class="n">67</span></div><div class="frow red"><span>Too senior for the pay</span><span class="bar"><i style="--w:18%"></i></span><span class="n">55</span></div><div class="frow red"><span>Duplicates</span><span class="bar"><i style="--w:8%"></i></span><span class="n">24</span></div><div class="frow red"><span>Current employer too large</span><span class="bar"><i style="--w:7%"></i></span><span class="n">21</span></div><div class="frow red"><span>At a company not to approach</span><span class="bar"><i style="--w:0%"></i></span><span class="n">0</span></div><div class="frow"><span>Kept</span><span class="bar"><i style="--w:44%"></i></span><span class="n">133</span></div></div><div class="vcap">21 Dec 2026, one role. The 21 people removed for size worked at 17 employers, each with a headcount over 5,000. None at the three named companies was expected: those names are made up.</div></div>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>Search</th><th>Kept of 25</th><th>Mostly unrelated</th></tr></thead><tbody><tr><td>Title: Supply Chain Manager</td><td class="m" data-label="Kept of 25">17</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Title: Senior Supply Chain Manager</td><td class="m" data-label="Kept of 25">14</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Title: Operations Manager</td><td class="m" data-label="Kept of 25">0</td><td class="m" data-label="Mostly unrelated">yes, 25 of 25</td></tr><tr><td>Title: demand and supply planning manager</td><td class="m" data-label="Kept of 25">7</td><td class="m" data-label="Mostly unrelated">yes, 14 of 25</td></tr><tr><td>Title: co-manufacturing and contract manufacturing manager</td><td class="m" data-label="Kept of 25">14</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Title: supply chain and operations manager</td><td class="m" data-label="Kept of 25">6</td><td class="m" data-label="Mostly unrelated">yes, 19 of 25</td></tr><tr><td>Described: drink mix brands</td><td class="m" data-label="Kept of 25">10</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Described: supplement brands</td><td class="m" data-label="Kept of 25">8</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Described: Austin</td><td class="m" data-label="Kept of 25">10</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Described: co-manufacturing managers</td><td class="m" data-label="Kept of 25">15</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Described: demand planners at drink and snack brands</td><td class="m" data-label="Kept of 25">22</td><td class="m" data-label="Mostly unrelated">no</td></tr><tr><td>Described: pet food and personal care</td><td class="m" data-label="Kept of 25">10</td><td class="m" data-label="Mostly unrelated">no</td></tr></tbody></table></div><div class="vcap">Kept per search. Three title searches returned mostly unrelated people. One data provider answered four title searches, and 61 of its 100 rows were unrelated. The other answered eight searches, and 6 of its 200 were. Nothing in the answers flagged it.</div></div>
+    <div class="ws"><div class="rh"><span>the shape of the files · invented rows, no real person</span></div><pre id="x3">longlist.csv
+name,current title,current company,location,profile link,the search that found them,note
+Candidate A,Supply Chain Manager,[a pet food brand],Denver area,[link],title: Supply Chain Manager,company size 60
+Candidate B,Senior Demand Planner,[a drink mix brand],Chicago area,[link],described: demand planners,size not checked
+
+removed.csv
+name,current title,current company,location,profile link,the search that found them,reason
+Candidate C,Director of Supply Chain,[a supplement brand],Los Angeles area,[link],described: supplement brands,too senior for the pay (title: Director of Supply Chain)
+Candidate D,Operations Manager,[a car dealership group],Houston area,[link],title: Operations Manager,not in this line of work</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The count per search. Some searches return mostly unrelated people. 3 of our 12 did: 25, 19 and 14 of 25. The prompt makes the agent name them. If it does not, ask.</li>
+      <li>A company size looked up by name can be a different company. Of the 134 employers we looked up by name, 7 answers were for another company with a similar name, and 5 of those carried a headcount that would have been wrong. Accept a number only when the company name that comes back matches the one you sent.</li>
+      <li>&quot;Size not checked&quot; does not mean small. 33 of our 133 carried that note, among them people at some of the largest food groups in the US, which came back with no number. Step 5 checks size again from the company link on each profile.</li>
+      <li><code>removed.csv</code> is the agent's judgement. Our 67 &quot;not in this line of work&quot; were decided from a title and a company name. Skim them. A few people fit none of the reasons (one outside the US, founders, consultants); ours were kept with a note.</li>
+      <li>The same person twice. Two providers wrote the profile link in two forms, and 2 duplicates got through. They were caught in step 5.</li>
+      <li>The size lookup itself. The prompt says to remove for size only with a number. It does not say to go and get one. Our agent looked each employer up. If yours writes &quot;size not checked&quot; on every row, tell it to look up each current employer's size through treg and to quote the price first.</li>
+    </ol>
+    <p><b>The price, before it runs.</b> The prompt makes the agent quote the price and wait. Ours would have quoted about $0.25 for the searches and $0.15 to $0.30 for the size lookups. The charges were $0.21 and $0.15.</p>
+    <div class="rule"><b>Next</b>Step 4 reads ten of these profiles before you pay for the rest.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Searches people by job title or by a plain description, 25 to a search, and looks up a company's headcount. Priced per call.</div><div><b>You decide</b>Which titles and kinds of company to search, and whether each reason for removal is right.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/recruit">The recruit skill</a><a href="/people-search">People search</a><a href="/use-cases/people-search">People search for agents</a><a href="/company-api">Company data</a><a href="/pricing">Pricing</a></p>
+  </section>
+
+  <section class="chapter" id="ch4" data-ch="4">
+    <div class="ch-k">Step 4 · Evidence <span class="badge run">Run 21 Dec · $0.02</span></div>
+    <h3 class="ct">How do I check candidates against the must-haves without a match score?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">The tool gives each person a match score. You cannot explain it to the hiring manager, or to the person.</span></div>
+    <p><b>You have.</b> <code>longlist.csv</code> and <code>scorecard.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p4" data-ev="recruiting_copy_prompt" data-q="4">copy</button></div><pre id="p4">Using treg, take 10 people from longlist.csv spread across the searches and read their profiles against scorecard.md. For each person and each must-have, quote the line from their profile that shows it and say which job and years it comes from. If only a job title suggests it, write "title only". If nothing shows it, write "not shown". Give the date they started their current job, and flag a profile as out of date if it has no current job, several jobs marked current, or no change in over five years with no detail. Check the hard nos that can be checked. Do not score or rank anyone. Show me the ten, and tell me the price of doing the rest.</pre></div>
+    <p><b>You get.</b> A table of ten people. For each must-have it says one of three things. <b>Quoted</b>: the line from the profile, with the job and years it comes from. <b>Title only</b>: a job title suggests it and nothing on the profile says it. <b>Not shown</b>: nothing. It also gives the date the current job started, an out-of-date flag and the hard nos. The prompt names no file, so ask for one; ours was saved as <code>evidence-first10.csv</code>. Ours read 10 of 10 profiles in 2.1 minutes for $0.0155. Of 40 must-have cells (10 people, 4 must-haves), 16 were a quoted line, 4 title only and 20 not shown.</p>
+    <div class="ws"><div class="rh"><span>the shape of one entry · invented, no real profile is quoted on this page</span></div><pre id="x4">Candidate A. Supply Chain Manager at [a pet food brand]. Current job started Feb 2024.
+Ran co-packers: quoted. "Ran two co-packers for a 30-person snack brand, 2021 to 2024." (Operations Lead at [a snack brand], 2021 to 2024)
+Demand planning: quoted. "Owned the monthly forecast for every product we sold." (same job)
+Planning for retail: title only
+Planning for online: not shown
+Hard nos: director or VP title, no. Employer size, 60 people. At a company not to approach, no.
+Out of date: no</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Open two or three of the ten profiles yourself and compare each quote, and its job and years. That is the point of this step. Our agent read profile data from a provider; it did not open the live pages.</li>
+      <li>&quot;Title only&quot; is not evidence. 4 of our 10 were profiles with titles and nothing else, so there was nothing to quote.</li>
+      <li>A quote is what the profile says. It is not proof that it is true.</li>
+      <li>Live profiles can disagree with the search results, on title and on employer. 1 of our 10 had a director title today though the search result said manager. 1 worked for an employer of 5,001 to 10,000 people, found only now through the company link on the profile.</li>
+      <li>Out-of-date flags. 3 of our 10: one with no current job, one with three jobs marked current, one with no change in over five years and no detail.</li>
+      <li>Every must-have quoted does not mean a fit. 2 of our 10 had all four. One was the director. The other took every quote from a VP job that ended in 2025.</li>
+      <li>A line from the About section has no job or years attached. 1 of our 10.</li>
+    </ol>
+    <div class="rule"><b>Next</b>If the ten read true, go to step 5. The agent tells you the price of the rest first. Ours quoted about $0.22; the charge was $0.21.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Returns the jobs, dates and descriptions on a public profile, from a data provider. Your agent does not log into LinkedIn.</div><div><b>You decide</b>Whether a quoted line really shows the must-have.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/get-a-linkedin-profile">Get a LinkedIn profile</a><a href="/catalog/linkedin">LinkedIn endpoints and prices</a></p>
+  </section>
+
+  <section class="chapter" id="ch5" data-ch="5">
+    <div class="ch-k">Step 5 · Everyone else <span class="badge run">Run 21 Dec · $0.21</span></div>
+    <h3 class="ct">How do I screen a whole longlist with AI and not rank anyone?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You read the first 30 profiles with care and skim the other hundred.</span></div>
+    <p><b>You have.</b> The ten from step 4, checked by you.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p5" data-ev="recruiting_copy_prompt" data-q="5">copy</button></div><pre id="p5">Go ahead with the rest of longlist.csv, the same way. Save evidence.csv. Then list three groups: every must-have shown with a quoted line; one must-have not shown or title only; and the rest. Tell me how many profiles you could not read and how many things you could not check.</pre></div>
+    <p><b>You get.</b> <code>evidence.csv</code>: one row per person, with an empty first column for your marks. And three groups, which ours saved as <code>groups.md</code>. Ours covered 133 people in 4.9 minutes for $0.21. 129 profiles were read. 4 could not be read, and were still billed.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>A quoted line</span><span class="bar"><i style="--w:34%"></i></span><span class="n">178</span></div><div class="frow grey"><span>Title only</span><span class="bar"><i style="--w:7%"></i></span><span class="n">35</span></div><div class="frow red"><span>Not shown</span><span class="bar"><i style="--w:59%"></i></span><span class="n">303</span></div></div><div class="vcap">516 must-have cells: 129 people read, 4 must-haves each. 34% a quoted line, 7% title only, 59% not shown. 21 Dec 2026.</div></div>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>Must-have</th><th>Quoted line</th><th>Title only</th><th>Not shown</th></tr></thead><tbody><tr><td>Ran co-packers</td><td class="m" data-label="Quoted line">60</td><td class="m" data-label="Title only">18</td><td class="m" data-label="Not shown">51</td></tr><tr><td>Demand planning</td><td class="m" data-label="Quoted line">70</td><td class="m" data-label="Title only">16</td><td class="m" data-label="Not shown">43</td></tr><tr><td>Planning for retail</td><td class="m" data-label="Quoted line">28</td><td class="m" data-label="Title only">0</td><td class="m" data-label="Not shown">101</td></tr><tr><td>Planning for online</td><td class="m" data-label="Quoted line">20</td><td class="m" data-label="Title only">1</td><td class="m" data-label="Not shown">108</td></tr></tbody></table></div><div class="vcap">Of 129 people read. The three groups, of 133: every must-have quoted, 10. One not shown or title only, 16. The rest, 107, the 4 unreadable among them.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Lopsided groups. Ours came out 10, 16 and 107. The middle group was small because one requirement had been split into three lines in step 2, and few people write &quot;for retail&quot; or &quot;for online&quot; beside their planning line. 20 people with a quoted line for both co-packers and demand planning landed in the rest. If your middle group looks small, ask for the count by requirement: how many people show each must-have with a quoted line. With that requirement read as one line, ours would be 41, 48 and 44.</li>
+      <li>The groups ignore hard nos and flags. Our first group of 10 held 2 people with a director-level title today, 1 with no current job and 1 with two jobs marked current. Read the hard-no columns before you mark anyone.</li>
+      <li>Out-of-date profiles. 23 of our 129 were flagged: 14 with several jobs marked current, 6 with no current job, 3 with no change in over five years and no detail. Another 6 had a different employer from the search result, and 7 had a director-level title though the search result said manager.</li>
+      <li>Employer size, again. Looked up from the company link on the profile, 31 of 31 lookups returned a headcount. They found 10 more people at employers over 5,000.</li>
+      <li>A keyword match is not a reading. Our agent changed the status of 9 people when it read the lines: in one, &quot;online&quot; meant a warehouse coming online. It read the full lines only for the 30 people then in the first two groups. For everyone else the quotes were picked by keyword. Read every quote for anyone you mark.</li>
+      <li>What could not be checked. Employer size for 14 people: 4 with no number, 6 with no current employer, 4 unreadable. And two things no profile shows: which side of the table a job at a contract manufacturer was on, and whether the person would relocate.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Open <code>evidence.csv</code> and put an x beside the people you want. Step 6 reads your marks.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Reads each public profile, at $0.00145 a profile in our run, and looks up employer size from the company link on it.</div><div><b>You decide</b>Who gets an x. The groups are not a ranking, and the agent rejects nobody.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/recruit">The recruit skill</a><a href="/use-cases/get-a-linkedin-profile">Get a LinkedIn profile</a><a href="/company-api">Company data</a></p>
+  </section>
+
+  <section class="chapter" id="ch6" data-ch="6">
+    <div class="ch-k">Step 6 · Shortlist <span class="badge run">Run 21 Dec · $0</span></div>
+    <h3 class="ct">How do I write a shortlist the hiring manager can check?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You send five names and a paragraph of opinion. The hiring manager asks why these five.</span></div>
+    <p><b>You have.</b> <code>evidence.csv</code> with an x beside each person you want.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p6" data-ev="recruiting_copy_prompt" data-q="6">copy</button></div><pre id="p6">I have marked the people I want in evidence.csv. Save shortlist.md: for each one, the quoted evidence for each must-have, the must-have that is not shown (if any) as a question to ask them, and one fact from their profile that is specific to them and relevant to this role, quoted. Then write handover.md for the hiring manager: one short paragraph per person with the evidence and the open questions, and no opinion about who is best.</pre></div>
+    <p><b>You get.</b> <code>shortlist.md</code>: for each person the quoted evidence, the question to ask where a must-have is not shown, and one quoted fact that is specific to them. And <code>handover.md</code>: a page for the hiring manager, one paragraph a person, with no opinion and no order of preference. Ours covered 12 people in under a minute with no charge. 10 had all four must-haves quoted and 2 had one question to ask. The handover paragraphs ran 65 to 144 words.</p>
+    <div class="ws"><div class="rh"><span>the shape of one handover paragraph · invented</span></div><pre id="x6">Candidate A, Supply Chain Manager at [a pet food brand] since Feb 2024. "Ran two co-packers for a 30-person snack brand, 2021 to 2024." (Operations Lead at [a snack brand], 2021 to 2024). "Owned the monthly forecast for every product we sold." (same job). Open: was that planning for products sold online as well as in stores? Nobody has been contacted.</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>You mark, not the agent. Our test marked by rule: the whole first group, then the first two of the second. So 2 of the 12 had a director-level title today and 3 carried an out-of-date flag. Marking by eye, you would skip them. The prompt has no rule for it.</li>
+      <li>The fact that is specific to the person. The message in step 7 is built on it, so check it against the profile. 3 of our 12 came from the About section, with no job or years.</li>
+      <li>No opinion and no contact details in <code>handover.md</code>. Ours had neither.</li>
+      <li>The questions left open in step 1. Nothing carries them forward. Add the ones that still matter to the handover yourself.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Send <code>handover.md</code> to the hiring manager. Step 7 is for the people you both want to reach.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing in this step.</div><div><b>You decide</b>Who is on the shortlist, and who you call first.</div></div>
+  </section>
+
+  <section class="chapter" id="ch7" data-ch="7">
+    <div class="ch-k">Step 7 · Contact <span class="badge run">Run 21 Dec · $0.12</span></div>
+    <h3 class="ct">How do I find a candidate's email and write a first message?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You have no InMail, or you have used it up. Your messages sound like everyone else's.</span></div>
+    <p><b>You have.</b> <code>shortlist.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p7" data-ev="recruiting_copy_prompt" data-q="7">copy</button></div><pre id="p7">Using treg, find a personal email and a mobile number for each person in shortlist.md. Tell me the price first and wait for my yes. Verify each email. Save contacts.csv with the address, what kind it is (work or personal), which data provider gave it, and the check result, plus columns for date contacted, reply, next step and do not contact. Mark anyone you could not find. Do not guess addresses. Then draft a first message to each person, under 80 words: who I am and who I am recruiting for in one line, the one fact about their background that made me write, the pay range from role.md, and one question. No "exciting opportunity". Save outreach.md. Send nothing.</pre></div>
+    <p><b>You get.</b> <code>contacts.csv</code> and <code>outreach.md</code>. Our run looked up 3 of the 12 people, a limit we set for the test, in 2.3 minutes for $0.12. A personal email was found for 3 of 3. The check passed 1, could not confirm 1 and failed 1. A mobile number was found for 2 of 3, and both were checked as live. The cost per person was $0.0232 to $0.0578, $0.0415 on average; at that rate 12 people would cost about $0.50. It wrote 12 drafts of 67 to 77 words. Three people is a small sample.</p>
+    <div class="ws"><div class="rh"><span>the shape of the files · invented, the address and number are examples</span></div><pre id="x7">contacts.csv
+name,email,kind,data provider,check result,mobile,date contacted,reply,next step,do not contact
+Candidate A,candidate.a@example.com,personal,[provider],valid,+1 512 555 0142,,,,
+Candidate B,not found,,,,not found,,,,
+
+outreach.md
+Hi [first name], I'm Jordan Lee, a recruiter at Harbor Talent, hiring a Supply Chain Manager for Tidewell, an electrolyte drink mix brand in Austin. Your profile says you ran two co-packers for a 30-person snack brand. That made me write. The job owns two co-packers, a warehouse partner and the demand plan. Base pay is $110,000 to $135,000. Has your planning covered products sold online?</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The check result, before you use any address. An email that fails its check should not be used. &quot;Catch-all&quot; means the mail server accepts every address, so the check cannot say this one exists. 1 of our 3 was valid, 1 catch-all and 1 invalid. The prompt does not say what to do with the last two; tell the agent not to draft to an address that failed.</li>
+      <li>Whose address it is. We did not verify that an address belongs to the person. The person's name was inside all three. &quot;Personal&quot; was the agent's reading of the domain.</li>
+      <li>Read the profile yourself before you call anyone. Each message stands on one sentence about the person. Check that sentence.</li>
+      <li>The flags, once more. Our drafts were written for the 2 people with a director-level title and the 3 with out-of-date flags, with no warning above them.</li>
+      <li>The client's name. The prompt puts it in the message. An agency often may not name the client at first contact. Change the prompt if so.</li>
+      <li>Where the candidate is. In the EU the first message is also where you tell the person about the data you hold on them. See <a href="#rules">the rules</a>.</li>
+      <li>Nothing is sent. The agent saves drafts. You send from your own account, and you fill in &quot;do not contact&quot; the day someone asks.</li>
+    </ol>
+    <div class="rule"><b>Next</b>You send. Then keep replies and next steps in <code>contacts.csv</code>.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Looks up a personal email and a mobile number for a profile, and checks each. In our run a lookup that found nothing was not charged.</div><div><b>You decide</b>Whether to write to a personal address at all, and what you send.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/recruit">The recruit skill</a><a href="/use-cases/find-phone-numbers">Find phone numbers</a><a href="/use-cases/verify-an-email">Verify an email</a><a href="/pricing">Pricing</a></p>
+  </section>
+
+  <!-- ============================== APPENDICES ============================== -->
+  <section class="chapter" id="costs" data-ch="A">
+    <div class="ch-k">Appendix A</div>
+    <h3 class="ct">What it costs</h3>
+    <p>One run, one role, 21 Dec 2026. Spend is what treg.to charged for each call.</p>
+    <div class="tw"><table class="data"><thead><tr><th>Prompt</th><th>Time (min)</th><th>Spend</th><th>Paid calls</th><th>What was paid for</th></tr></thead><tbody><tr><td>1 Brief and questions</td><td class="m" data-label="Time (min)">0.7</td><td class="m" data-label="Spend">$0</td><td class="m" data-label="Paid calls">0</td><td class="m" data-label="What was paid for">Nothing</td></tr><tr><td>2 Scorecard</td><td class="m" data-label="Time (min)">under 0.5</td><td class="m" data-label="Spend">$0</td><td class="m" data-label="Paid calls">0</td><td class="m" data-label="What was paid for">Nothing</td></tr><tr><td>3 Search plan and longlist</td><td class="m" data-label="Time (min)">4.3</td><td class="m" data-label="Spend">$0.3665</td><td class="m" data-label="Paid calls">174</td><td data-label="What was paid for">12 people searches; 167 company size lookups, 162 paid</td></tr><tr><td>4 Evidence on ten</td><td class="m" data-label="Time (min)">2.1</td><td class="m" data-label="Spend">$0.0155</td><td class="m" data-label="Paid calls">11</td><td class="m" data-label="What was paid for">10 profiles; 1 company size lookup</td></tr><tr><td>5 Everyone else, groups</td><td class="m" data-label="Time (min)">4.9</td><td class="m" data-label="Spend">$0.2125</td><td class="m" data-label="Paid calls">155</td><td class="m" data-label="What was paid for">125 profiles; 30 company size lookups</td></tr><tr><td>6 Shortlist and handover</td><td class="m" data-label="Time (min)">0.7</td><td class="m" data-label="Spend">$0</td><td class="m" data-label="Paid calls">0</td><td class="m" data-label="What was paid for">Nothing</td></tr><tr><td>7 Contact for 3 people, and messages</td><td class="m" data-label="Time (min)">2.3</td><td class="m" data-label="Spend">$0.1246</td><td class="m" data-label="Paid calls">5</td><td data-label="What was paid for">3 personal email lookups; 3 mobile lookups, 2 paid</td></tr><tr><td>Total</td><td class="m" data-label="Time (min)">16.8</td><td class="m" data-label="Spend">$0.7191</td><td class="m" data-label="Paid calls">345</td><td class="m" data-label="What was paid for"></td></tr></tbody></table></div>
+    <p><b>Machine time only.</b> The brief and the scorecard were written in one step, so their times cannot be split. The total of 16.8 minutes includes the gaps between prompts. Your reading and your approvals come on top. In the run, each &quot;tell me the price and wait&quot; was written down and treated as a yes.</p>
+    <p><b>All 12 contacts.</b> With every shortlisted person looked up in step 7, the total would be about $1.10. That is an estimate from the average cost of the 3 we did look up.</p>
+    <p><b>By hand: about 14 hours. An estimate, not a measurement.</b> Its basis: 300 search results skimmed at 20 seconds each (1.7 hours); the size of 134 employers looked up at 1 minute each (2.2 hours); 133 profiles read against four must-haves, with the lines copied out, at 3 minutes each (6.7 hours); 12 shortlist entries and handover paragraphs at 10 minutes each (2 hours); 12 first messages at 5 minutes each (1 hour). Finding contact details by hand is not counted. The time per item is our assumption.</p>
+    <p><b>Listed price and charged price.</b> They differed on some calls. A profile read was listed at $0.0042 and charged $0.00145. A people search showed a headline price of $0.00 and was charged $0.022 or $0.0095 for 25 rows. The 4 profiles that could not be read were still billed, and so was one company lookup that found nothing. The number to trust is the price the agent quotes before each paid step. Compare it with the charge it reports after.</p>
+    <p><b>What the total is.</b> $0.7191 is the sum of each call's own charge, 351 calls of which 345 were paid. We did not check it against the account balance. Claude Code's own usage is not in it.</p>
+    <p><b>What the run did not do.</b> It looked up contact details for 3 people, not 12. It opened no live profile page to compare with the data. It sent nothing and logged into no site. It did not find out why 4 profiles could not be read. And it limited which data providers could answer, so your searches may be answered by others, at other prices.</p>
+    <div class="rule"><b>The rule</b>Ask for the price before every paid step. Read the charge after it.</div>
+  </section>
+
+  <section class="chapter" id="rules" data-ch="B">
+    <div class="ch-k">Appendix B</div>
+    <h3 class="ct">The rules that apply to you</h3>
+    <p>Facts from the regulators' own pages, read on 21 Dec 2026. Nothing here is legal advice. Which rules cover you depends on where you, your client and the candidate are.</p>
+    <h4>New York City: Local Law 144</h4>
+    <p>The city's Department of Consumer and Worker Protection says the law &quot;prohibits employers and employment agencies from using an automated employment decision tool unless&quot; the tool has &quot;been subject to a bias audit within one year of the use of the tool&quot;, &quot;information about the bias audit is publicly available&quot;, and &quot;certain notices have been provided to employees or job candidates&quot;. The same page says the notice must be provided 10 business days before the tool is used, and that enforcement began on July 5, 2023.</p>
+    <p class="deeper" style="margin-top:0;border-top:0;padding-top:0"><b>Source</b><a href="https://www.nyc.gov/site/dca/about/automated-employment-decision-tools.page" rel="noopener">NYC DCWP: Automated Employment Decision Tools</a></p>
+    <h4>European Union: the AI Act</h4>
+    <p>Annex III, point 4(a), lists as high-risk &quot;AI systems intended to be used for the recruitment or selection of natural persons, in particular to place targeted job advertisements, to analyse and filter job applications, and to evaluate candidates&quot;. The European Commission's page, last updated 27 November 2026, says &quot;the rules for high-risk use cases in certain sensitive areas (Annex III) have been extended to 2 December 2027&quot;. Its own example of a high-risk tool is &quot;CV-sorting software for recruitment&quot;.</p>
+    <p class="deeper" style="margin-top:0;border-top:0;padding-top:0"><b>Source</b><a href="https://ai-act-service-desk.ec.europa.eu/en/ai-act/annex-3" rel="noopener">AI Act Service Desk: Annex III</a><a href="https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai" rel="noopener">European Commission: regulatory framework for AI</a></p>
+    <h4>European Union: data protection</h4>
+    <p>The European Data Protection Board's guide for small business covers data you did not collect from the person, which is what a sourced profile is. It says &quot;your organisation must provide the information at the latest within one month after the personal data has been initially obtained&quot;, and where the data is used to contact the person, &quot;at the latest at the time of the first communication to the data subject&quot;. The guide lists the source of the data among the things to tell them. On objecting, it says that where data is processed for marketing &quot;the data subject has a right to object to this processing without providing any reasons&quot; and &quot;the objection must lead to the immediate end of the processing for this purpose&quot;. The guide does not say whether a recruiter's message counts as marketing.</p>
+    <p class="deeper" style="margin-top:0;border-top:0;padding-top:0"><b>Source</b><a href="https://www.edpb.europa.eu/sme-data-protection-guide/respect-individuals-rights_en" rel="noopener">EDPB: respect individuals' rights</a></p>
+    <p>This playbook never has the agent score, rank or reject anyone. A person decides who gets an x, who gets a call and who is turned down. Whether a workflow that only finds and quotes falls under any of these rules is a question for a lawyer, not for this page.</p>
+    <div class="rule"><b>The rule</b>The agent finds and quotes. A person decides.</div>
+  </section>
+
+  <section class="chapter" id="disagree" data-ch="C">
+    <div class="ch-k">Appendix C</div>
+    <h3 class="ct">Where recruiters disagree</h3>
+    <p>From public recruiter threads and talks, June to December 2026. Both sides of each are working recruiters. We do not settle any of them.</p>
+    <ol class="play">
+      <li><b>AI builds the pool, or only prunes it.</b> Some let the agent turn the brief into searches and build the list. Others build the pool themselves and use AI only to review it. This playbook does the first, and shows you who was removed.</li>
+      <li><b>Boolean or plain-language search.</b> A boolean search joins keywords with AND, OR and NOT. Some say their own boolean strings beat every tool. Tool vendors say boolean is on its way out. A third group uses AI to write better boolean.</li>
+      <li><b>Automated sending.</b> Most keep AI to drafts, and a person sends. Some workflows and vendor agents send by themselves. This playbook drafts only.</li>
+      <li><b>Work email or personal email.</b> Some will not write to a work address to recruit a person away from that employer. Others write to any address they find. A common order is phone, text and personal email first, then a LinkedIn message.</li>
+      <li><b>Build or buy.</b> Some build their own workflow in Claude and drop paid tools. Others say a home-built workflow drifts and has to be maintained. One trainer advises recruiters not to build their own agents.</li>
+    </ol>
+  </section>
+
+  <section class="chapter" id="skills" data-ch="D">
+    <div class="ch-k">Appendix D</div>
+    <h3 class="ct">Claude Code skills for recruiting, and what each needs from you</h3>
+    <p>Ours first. The <a href="/recruit">recruit skill</a> is the packaged version of steps 3 to 5: paste a job post, and it searches, removes with a reason and gathers evidence in one run. It also looks up contact details. One difference matters: the skill ranks its shortlist, and this playbook does not. If you want no ranking, use the prompts above.</p>
+    <div class="runit"><div class="rh"><span>terminal</span><button data-copy="#pskill" data-ev="recruiting_copy_skills" data-q="D">copy</button></div><pre id="pskill">npx skills add superdesigndev/treg --skill recruit</pre></div>
+    <p>Other people's public skills for recruiting. We read their READMEs on 21 Dec 2026. We have not installed or run them. Star counts are from the same day. Repositories whose main job is to drive your own LinkedIn session are left out.</p>
+    <div class="tw"><table class="data"><thead><tr><th>Repository</th><th>Stars</th><th>What it does</th><th>What you bring</th></tr></thead><tbody>
+      <tr><td><a href="https://github.com/heuv-technologies/graviola-skills" rel="noopener">heuv-technologies/graviola-skills</a></td><td class="m" data-label="Stars">112</td><td data-label="What it does">A vendor's skills for recruiting and hiring, on its own people-search connector</td><td data-label="What you bring">The vendor's account</td></tr>
+      <tr><td><a href="https://github.com/zubair-trabzada/ai-recruiter-claude" rel="noopener">zubair-trabzada/ai-recruiter-claude</a></td><td class="m" data-label="Stars">47</td><td data-label="What it does">Job description analysis, batch resume screening, interview kits, salary benchmark, offer drafts</td><td data-label="What you bring">Claude Code, and resumes and a job description as files. It has no source of candidates</td></tr>
+      <tr><td><a href="https://github.com/kylezantos/soleio-design-hiring" rel="noopener">kylezantos/soleio-design-hiring</a></td><td class="m" data-label="Stars">35</td><td data-label="What it does">A sourcing adviser for design hires: it asks about your situation and recommends channels</td><td data-label="What you bring">Answers to its questions</td></tr>
+      <tr><td><a href="https://github.com/andrew-shwetzer/recruiter-plugin" rel="noopener">andrew-shwetzer/recruiter-plugin</a></td><td class="m" data-label="Stars">21</td><td data-label="What it does">22 skills: hiring signals, company research, sourcing, resume screening, outreach, a pipeline kept in local files</td><td data-label="What you bring">Claude Code. API keys are optional. It installs with a script piped into the shell, so read the script first</td></tr>
+      <tr><td><a href="https://github.com/michaljuhas/recruiting-skills" rel="noopener">michaljuhas/recruiting-skills</a></td><td class="m" data-label="Stars">17</td><td data-label="What it does">Six skills: requirement analysis, a scoring rubric, a sourcing strategy, a candidate screener with evidence, an outreach writer</td><td data-label="What you bring">Copy one folder. You bring the profiles</td></tr>
+      <tr><td><a href="https://github.com/benmonopoli/open-greenhouse-mcp" rel="noopener">benmonopoli/open-greenhouse-mcp</a></td><td class="m" data-label="Stars">5</td><td data-label="What it does">A connector to the Greenhouse applicant tracking system, with read-only, recruiter and full modes</td><td data-label="What you bring">Greenhouse API credentials. Start read-only</td></tr>
+    </tbody></table></div>
+    <p>Several of these score or rank candidates. Read <a href="#rules">the rules</a> before you use that part.</p>
+  </section>
+
+  <section class="chapter" id="glossary" data-ch="E">
+    <div class="ch-k">Appendix E</div>
+    <h3 class="ct">Glossary and questions</h3>
+    <div class="tw"><table class="data"><tbody>
+      <tr><td><b>Intake call</b></td><td>The first call with the hiring manager about a role. Your notes from it are <code>role.md</code> (step 0).</td></tr>
+      <tr><td><b>Brief</b></td><td>One page that says what the person will do, who they are today and where they probably work (step 1).</td></tr>
+      <tr><td><b>Scorecard</b></td><td>The must-haves, the nice-to-haves and the hard nos, one to a line (step 2).</td></tr>
+      <tr><td><b>Hard no</b></td><td>A fact that rules a person out, such as a current employer the client said not to approach.</td></tr>
+      <tr><td><b>Longlist</b></td><td>Everyone worth a closer look, before anyone is read in detail (step 3).</td></tr>
+      <tr><td><b>Co-packer</b></td><td>A contract manufacturer: a factory that makes a brand's product for it. It is in the example role, not in the method.</td></tr>
+      <tr><td><b>Quoted, title only, not shown</b></td><td>The three things a must-have cell can say: the profile has a line for it, only a job title suggests it, or nothing does (step 4).</td></tr>
+      <tr><td><b>Catch-all</b></td><td>A mail server that accepts every address, so a check cannot say whether one address exists (step 7).</td></tr>
+      <tr><td><b>LinkedIn Recruiter seat</b></td><td>LinkedIn's paid product for recruiters, sold per user. This playbook does not use one.</td></tr>
+      <tr><td><b>InMail</b></td><td>A paid LinkedIn message to someone you are not connected to.</td></tr>
+    </tbody></table></div>
+    <div class="faq" id="faq">
+      <details data-ev="recruiting_faq" data-q="1"><summary>Do I need LinkedIn Recruiter to do this?</summary><div class="body"><p>No. This workflow uses no LinkedIn Recruiter seat, no LinkedIn login and no InMail. The agent searches for people and reads public profile data through treg.to, which you pay for by the call. You need Claude Code or another coding agent, and the output is plain files in a folder. On LinkedIn Recruiter cost: LinkedIn sells Recruiter per seat, by quote, and we print no price because we could not cite one from LinkedIn's own pages.</p></div></details>
+      <details data-ev="recruiting_faq" data-q="2"><summary>What does AI recruiting cost with this workflow?</summary><div class="body"><p>In our 21 Dec 2026 run, one role cost $0.72 on treg.to: $0.37 to search 300 people and look up employer sizes, $0.23 to read the profiles of the people kept and check employer sizes again, and $0.12 to find and check contact details for 3 people. Looking up all 12 shortlisted people would have brought it to about $1.10, which is an estimate. Claude Code's own usage is separate. So is your time: the run was about 17 minutes of machine time, before your own reading and approvals.</p></div></details>
+      <details data-ev="recruiting_faq" data-q="3"><summary>Does the AI rank or reject candidates?</summary><div class="body"><p>No. In this playbook the agent never scores, ranks or rejects anyone. It takes people off the longlist only for reasons you set (a duplicate, a company you must not approach, another line of work, too senior for the pay, an employer over your size limit) and writes each removal and its reason to a file you can read. It sorts the rest into three groups by how many must-haves a profile shows with a quoted line. You put the x beside the people you want.</p></div></details>
+      <details data-ev="recruiting_faq" data-q="4"><summary>Is it legal to use AI in hiring?</summary><div class="body"><p>It depends on where you and the candidate are, and this is not legal advice. New York City's Local Law 144 prohibits employers and employment agencies from using an automated employment decision tool unless it has had a bias audit within one year, information about the audit is public and candidates have been given notice, according to the city's Department of Consumer and Worker Protection. The EU AI Act lists AI systems used for the recruitment or selection of people as high-risk, and the European Commission says those rules apply from 2 December 2027. Under EU data protection law, a person whose data you got from somewhere else must be told at the latest when you first contact them, according to the European Data Protection Board's guide for small business. The rules section of this page links each source.</p></div></details>
+      <details data-ev="recruiting_faq" data-q="5"><summary>Does it work for non-technical roles?</summary><div class="body"><p>Our run was a non-technical role, a Supply Chain Manager for a drink brand, so this is what the data could and could not show. Of 516 must-have cells across 129 profiles, 34% were a quoted line, 7% were a job title only and 59% were not shown. 15 of the 129 profiles were titles and nothing else. Most profiles had text to quote from (105 of 129 had 500 characters or more), but few people write every requirement down, so expect many cells that say not shown, and plan to ask. We did not test jobs whose holders are rarely on LinkedIn at all.</p></div></details>
+      <details data-ev="recruiting_faq" data-q="6"><summary>Will it send messages for me?</summary><div class="body"><p>No. The agent drafts a first message for each person and saves the drafts to a file. It sends nothing, and it never logs into LinkedIn or your email. You read each draft against the person's profile and send it yourself.</p></div></details>
+      <details data-ev="recruiting_faq" data-q="7"><summary>How do I find employees without posting a job ad?</summary><div class="body"><p>Search for people who already do the job. Write down what the person must have done, search by the job titles they hold and by a plain description of the work, take out the ones who do not fit and keep the reason, then read the profiles of the rest. Steps 3 to 5 of this playbook do that from three prompts. In our run, 12 searches found 300 people, and 133 were worth reading.</p></div></details>
+    </div>
+  </section>
+  </main>
+</div>
+
+<section class="cta-final">
+  <h2>Run step 1<br><span class="hl2">in your agent today.</span></h2>
+  <p style="text-align:center;color:var(--muted);max-width:56ch;margin:0 auto 30px;font-size:17px;text-wrap:balance">One key for {ENDPOINTS} tools across {PROVIDERS} providers. $1.00 of free credit once per new verified account. The run on this page cost $0.72.</p>
+  <div class="cmd"><span class="ps">›</span><span class="cline" id="setup">set up treg &mdash; https://treg.to/llms.txt</span><button data-copy="#setup" data-ev="recruiting_copy_setup">copy</button></div>
+  <div class="ctas" style="margin-top:22px"><a class="pill dark" href="/app?ref=ai-recruiting" data-ev="recruiting_cta_primary">Set up treg</a><a class="pill" href="/ai-recruiting.md" data-ev="recruiting_cta_md">Read as Markdown</a></div>
+</section>
+
+<footer class="bigfoot">
+  <div class="bigfoot-in">
+    <div class="bf-brand">
+      <span class="bfb"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</span>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="bf-cols" aria-label="Site">
+      <div class="bf-col"><div class="lab">Explore</div>
+        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/agents/claude-code">Agents</a><a href="/ai-ads">AI ads playbook</a><a href="/blog">Blog</a></div>
+      <div class="bf-col"><div class="lab">Playbooks</div>
+        <!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><!--hosted--><a href="/ai-seo">AI SEO</a><!--/hosted--><a href="/ugc">UGC videos</a><a href="/rea-growth">REA for growth</a><a href="/people-search">People search</a><a href="/leads-signals">Buyer signals</a><a href="/use-cases/lead-enrichment-for-ai-agents">Lead enrichment</a><a href="/use-cases/company-research-for-ai-agents">Company research</a></div>
+      <div class="bf-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="bf-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
+      <!--hosted--><div class="bf-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
+    </nav>
+  </div>
+  <div class="bf-tag">© 2026 treg · OpenRouter for agent tools</div>
+</footer>
+
+
+<script>
+(function () {
+  'use strict';
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- value events: queued until sitetrack.js has initialised PostHog, then flushed ---- */
+  window.tregEvents = window.tregEvents || [];
+  var pending = [];
+  function flush() {
+    if (!(window.posthog && window.posthog.capture)) return false;
+    while (pending.length) { var e = pending.shift(); window.posthog.capture(e[0], e[1]); }
+    return true;
+  }
+  var tries = 0, ftimer = setInterval(function () { if (flush() || ++tries > 30) clearInterval(ftimer); }, 1000);
+  function ev(name, props) {
+    var p = Object.assign({ page: document.body.dataset.page }, props || {});
+    window.tregEvents.push([name, p, Date.now()]); pending.push([name, p]); flush();
+  }
+
+  var nav = document.getElementById('nav');
+  addEventListener('scroll', function () { nav.classList.toggle('scrolled', scrollY > 8); }, { passive: true });
+
+  /* ---- hero: word entrance, then the agent rotates. The served H1 says "Claude Code". ---- */
+  document.querySelectorAll('.hero .hw').forEach(function (w, i) {
+    if (reduced) w.classList.add('in'); else setTimeout(function () { w.classList.add('in'); }, 200 + i * 320);
+  });
+  var AGENTS = [['/media/people-search/claude-code.png', 'Claude Code'], ['/media/people-search/codex.png', 'Codex'],
+                ['/media/people-search/openclaw.png', 'OpenClaw'], ['/media/people-search/hermes.png', 'Hermes']];
+  AGENTS.forEach(function (a) { (new Image()).src = a[0]; });
+  if (!reduced) {
+    var agWrap = document.getElementById('agWrap'), agLogo = document.getElementById('agLogo'), agName = document.getElementById('agName'), ai = 0;
+    setInterval(function () {
+      if (document.hidden || scrollY > innerHeight * .7) return;
+      agWrap.classList.add('out');
+      setTimeout(function () {
+        ai = (ai + 1) % AGENTS.length; agLogo.src = AGENTS[ai][0]; agName.textContent = AGENTS[ai][1];
+        agWrap.classList.remove('out'); agWrap.classList.add('pre'); void agWrap.offsetWidth; agWrap.classList.remove('pre');
+      }, 300);
+    }, 2600);
+  }
+
+  /* ---- the self-playing demo: an abbreviated replay of the 21 Dec run, one prompt per file ---- */
+  var STEPS = [["my notes to a brief, and questions for the hiring manager", "brief.md", "and questions.md: 23 questions", 0.0], ["write the scorecard", "scorecard.md", "4 must-haves, 3 nice-to-haves, 7 hard nos", 0.0], ["search, and tell me who you removed and why", "longlist.csv", "300 found, 167 removed, 133 kept", 0.37], ["read ten profiles first", "evidence-first10.csv", "16 cells quoted, 4 title only, 20 not shown", 0.38], ["now the rest, in three groups", "evidence.csv", "129 profiles read; groups of 10, 16, 107", 0.59], ["my shortlist and the handover", "shortlist.md", "12 people, evidence and open questions", 0.59], ["contact details and a first message", "contacts.csv", "3 looked up, 12 drafts, nothing sent", 0.72]];
+  var host = document.getElementById('dFiles');
+  STEPS.forEach(function (s) {
+    var r = document.createElement('div'); r.className = 'f';
+    var b = document.createElement('b'); b.textContent = s[1]; var sp = document.createElement('span'); sp.textContent = s[2];
+    var i = document.createElement('i'); i.textContent = '$' + s[3].toFixed(2);
+    r.appendChild(b); r.appendChild(sp); r.appendChild(i); host.appendChild(r);
+  });
+  var rows = Array.prototype.slice.call(host.children);
+  var dTyped = document.getElementById('dTyped'), dCur = document.getElementById('dCur'),
+      dStatus = document.getElementById('dStatus'), dMeter = document.getElementById('dMeter');
+  var timers = [];
+  function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
+  function play() {
+    timers.forEach(clearTimeout); timers = [];
+    rows.forEach(function (r) { r.classList.remove('in'); });
+    dTyped.textContent = ''; dStatus.textContent = 'agent idle'; dMeter.textContent = '$0.00';
+    var last = STEPS[STEPS.length - 1];
+    if (reduced) {
+      rows.forEach(function (r) { r.classList.add('in'); }); dCur.hidden = true; dTyped.textContent = last[0];
+      dStatus.textContent = STEPS.length + ' prompts, ' + STEPS.length + ' files'; dMeter.textContent = '$' + last[3].toFixed(2); return;
+    }
+    var t = 400;
+    STEPS.forEach(function (s, k) {
+      for (var i = 0; i <= s[0].length; i++) (function (i, t0) { at(t0 + i * 24, function () { dTyped.textContent = s[0].slice(0, i); }); })(i, t);
+      t += s[0].length * 24 + 500;
+      at(t, function () { rows[k].classList.add('in'); dStatus.textContent = 'saved ' + s[1]; dMeter.textContent = '$' + s[3].toFixed(2); });
+      t += 1100;
+    });
+    at(t + 5000, play);
+  }
+  var started = false;
+  new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting && !started) { started = true; play(); ev('recruiting_scroll_proof'); } });
+  }, { threshold: 0.35 }).observe(document.querySelector('.demo'));
+
+  /* ---- diagnostic: the symptoms point at chapters ---- */
+  var TITLES = {};
+  function tocTitle(a) { var n = a.querySelector('span'); return a.textContent.slice(n ? n.textContent.length : 0).trim(); }
+  document.querySelectorAll('#toc a').forEach(function (a) { TITLES[a.getAttribute('href').slice(1)] = tocTitle(a); });
+  var out = document.getElementById('diagOut');
+  function renderDiag() {
+    var picked = {}, order = [];
+    document.querySelectorAll('.sym').forEach(function (s) {
+      var on = s.querySelector('input').checked; s.classList.toggle('on', on);
+      if (on) s.dataset.ch.split(',').forEach(function (c) { if (!picked[c]) { picked[c] = 1; order.push(c); } });
+    });
+    document.querySelectorAll('#toc a, #tocM nav a').forEach(function (a) { a.classList.toggle('hit', !!picked[a.getAttribute('href').slice(1)]); });
+    out.textContent = '';
+    /* Built from nodes, never an HTML string: the chapter ids come from data-ch and are checked
+       against a fixed shape, and titles are set as text. */
+    order = order.filter(function (c) { return /^ch\d{1,2}$/.test(c); });
+    if (!order.length) { out.classList.remove('on'); return; }
+    order.sort(function (a, b) { return parseInt(a.slice(2), 10) - parseInt(b.slice(2), 10); });
+    var lead = document.createElement('b'); lead.textContent = 'Start with: '; out.appendChild(lead);
+    order.forEach(function (c, i) {
+      if (i) out.appendChild(document.createTextNode(' \u00a0·\u00a0 '));
+      var a = document.createElement('a'); a.href = '#' + c;
+      a.textContent = 'step ' + c.slice(2) + ' · ' + (TITLES[c] || '');
+      out.appendChild(a);
+    });
+    out.appendChild(document.createElement('br'));
+    var note = document.createElement('span'); note.style.color = '#B8B8B4'; note.style.fontSize = '13px';
+    note.textContent = 'They are marked in the chapter list too.'; out.appendChild(note);
+    out.classList.add('on');
+  }
+  document.querySelectorAll('.sym input').forEach(function (i) {
+    i.addEventListener('change', function () { renderDiag(); if (i.checked) ev('recruiting_diag_tick', { chs: i.closest('.sym').dataset.ch }); });
+  });
+
+  /* ---- table of contents: current chapter; mobile copy ---- */
+  var tocM = document.querySelector('#tocM nav');
+  Array.prototype.forEach.call(document.getElementById('toc').children, function (n) { tocM.appendChild(n.cloneNode(true)); });
+  tocM.addEventListener('click', function (e) { if (e.target.closest('a')) document.getElementById('tocM').open = false; });
+  var links = {};
+  document.querySelectorAll('#toc a').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
+  var curEl = document.getElementById('tocMCur');
+  var chIO = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var id = e.target.id;
+      Object.keys(links).forEach(function (k) { links[k].classList.toggle('cur', k === id); });
+      if (links[id]) curEl.textContent = links[id].querySelector('span').textContent + ' · ' + tocTitle(links[id]);
+      if (!e.target.dataset.seenEv) { e.target.dataset.seenEv = '1'; ev('recruiting_chapter_view', { ch: e.target.dataset.ch }); }
+    });
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('.chapter').forEach(function (c) { chIO.observe(c); });
+
+  /* ---- reveal on scroll for chapter visuals ---- */
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } });
+  }, { threshold: 0.3 });
+  document.querySelectorAll('.seen-target').forEach(function (el) { if (reduced) el.classList.add('seen'); else io.observe(el); });
+
+  /* ---- copy buttons: only a write that succeeded says "copied" and counts ---- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]');
+    if (b) {
+      var src = document.querySelector(b.dataset.copy); if (!src) return;
+      var old = b.textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(src.textContent.trim()) : Promise.reject())
+        .then(function () { b.textContent = 'copied'; ev(b.dataset.ev || 'recruiting_copy', { what: b.dataset.copy, ch: b.dataset.q }); },
+              function () { b.textContent = 'select and copy'; ev('recruiting_copy_failed', { what: b.dataset.copy }); })
+        .then(function () { setTimeout(function () { b.textContent = old; }, 1800); });
+      return;
+    }
+    var a = e.target.closest('a[data-ev]');
+    if (a) ev(a.dataset.ev);
+  });
+  document.querySelectorAll('details[data-ev]').forEach(function (d) {
+    var initial = d.open;
+    d.addEventListener('toggle', function () { if (d.open && !initial) ev('recruiting_faq_open', { q: d.dataset.q }); initial = false; });
+  });
+})();
+</script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
+<script src="/gtag.js"></script>
+</body>
+</html>

@@ -679,9 +679,11 @@ async def get_call_result(
     credentials for its provider masked, and a metered one as its caller received it: where treg
     removes the provider's reported charge, without it unless this request sends
     `X-Treg-Keep-Reported-Charge: true`. Own-tool calls are
-    relayed without being stored, a failed call never is, and the redacted failure evidence stays admin-only — `stored` is false
-    with a `note` saying which. A routed call's answer is its children's: its row lists them in
-    `children`, each readable here by its call ref. The request shape is the vendor-facing one
+    relayed without being stored. Failure evidence stays admin-only. When `stored` is false,
+    `note` explains why. A routed call lists its `children` and returns the verified raw provider
+    answer when available. `served_call_ref`, `served_endpoint_id` and `served_provider` identify
+    the child that supplied it. A pending 202 stays a receipt even after the task finishes.
+    The request shape is the vendor-facing one
     BEFORE credential injection, so no secret can appear in it.
 
     A settled async submission can return its terminal JSON from the archive without an audit

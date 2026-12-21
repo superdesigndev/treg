@@ -551,22 +551,24 @@ the body. The call row scopes the read to the team, pinned tags and any requeste
 With `strip_reported_charge` on, the read removes the provider's reported charge from a metered
 answer unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
-provider's bytes, which repeat hits settle from. A routed parent has no link of its own and lists its
-`children`, audited before the parent, so the lookup reads from the start of the first attempt
-(`<ref>:r0`, its row less its `duration_ms`, read by exact ref) to the parent's row, at most the hour
-before it (`audit.child_rows_since`): a prefix `LIKE` cannot use the `call_ref` index under the
-database's collation, so this window is what keeps a busy team's read to a few rows. Its
-`served_call_ref` names the one child whose answer the caller received and `served_content_hash`
-the sha256 of the bytes it returned as `raw` ([data-model](data-model.md)). The reader, with no
-scan of the team's history: read the child row by that exact ref; its own archived answer counts
-when its `archive_content_hash` equals `served_content_hash` (a sync answer, or an async provider
-that finished on submission), read as bytes with `answer_bytes(key_hash, served_content_hash)`,
-which checks them against the hash and returns None for a hash-only or expired version; otherwise the terminal answer filed under the ref,
-`load_terminal_responses([(ref, endpoint_id)])`, counts when sha256 of its bytes equals it.
-Anything else is "archive unavailable", never a substitute: another poller's terminal answer that
-was archived first, a body the call path changed before delivery (the provider's reported charge
-removed), a hash-only version, a shed child row. A NULL link means no usable link was recorded, not that no answer was
-served; rows written before 0127 are NULL too.
+provider's bytes, which repeat hits settle from.
+
+A routed parent's result keeps its `children` and reads the one whose ref exactly matches
+`served_call_ref` in that same team, pin and end-user scope. The child list runs from the first
+attempt's start (`<ref>:r0` less its duration and a queue margin) to the parent's row, at most
+the preceding hour (`audit.child_rows_since`). This bounds the prefix scan under collations where
+`LIKE` cannot use the ref index. The list view's `has_result` describes each row's own storage.
+Only a read by ID resolves the parent's answer.
+
+The parent's `served_content_hash` must still be present after erasure checks. It identifies the
+bytes delivered as `raw` ([data-model](data-model.md)). For a matching child archive pointer,
+`resolve_result(verify=True)` checks those bytes before masking. For a settled async attempt,
+`load_terminal_snapshots` can supply them under the submission ref even when the audit pointer
+names a ticket. Its bytes must pass the same hash check. An answer changed before delivery or
+archived by another poller can fail that check. Never substitute another attempt. A 202 remains
+a receipt and points to task progress even after settlement. Only an explicit false
+`route_cost_hit` identifies a miss on an unlinked successful parent.
+
 Failure evidence (`error_*`) stays admin-only. `scripts/backfill_call_archive_links.py` links
 older rows best effort (dry run unless `--apply`).
 

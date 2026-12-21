@@ -239,6 +239,8 @@ catalog search. Over MCP: `hub_create`. `{BASE}/hub.md` has the whole guide.
   campaign, each a prompt with what came back.
 - [AI SEO playbook]({BASE}/ai-seo.md): twelve steps from a Search Console baseline to a brief, a draft,
   internal links and mentions, each a prompt typed into Claude Code.
+- [AI recruiting playbook]({BASE}/ai-recruiting.md): seven steps from intake notes to a longlist,
+  quoted evidence, a shortlist and first messages, each a prompt typed into Claude Code.
 - [Job search playbook]({BASE}/ai-job-search.md): eleven steps from a page of facts to open jobs
   checked on the company's own page and a resume traced to your facts; the agent never applies.
 - [Review analysis skill]({BASE}/skills/review-analysis/SKILL.md): pull public customer reviews across 16 platforms, strip PII, dedupe and sort with Jev, counted in code.
