@@ -239,8 +239,10 @@ DEFAULT_PRICE = 0.15
 
 # Example inputs replaced where the recipe's own example trips the catalog's credential scan (a
 # Facebook pfbid post id reads like a token; the replacement is a public post of the same page), or
-# where the routed contract the row serves takes a page URL and the recipe's example is a short id.
+# where the contract the row serves takes another form of the input than the recipe's example (a page
+# URL for a short id, a keyword for a from: query, a post id for a post URL).
 EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013",
+           ("x-search", "query"): "rust lang", ("x-tweet-replies", "tweet"): "2095890075447964086",
            ("capterra-reviews", "product"): "https://www.capterra.com/p/152373/HubSpot-CRM/",
            ("linkedin-company-posts", "company"): "https://www.linkedin.com/company/microsoft"}
 # A recipe whose `session` input is required cannot run on a call treg relays: the input is secret,
@@ -798,18 +800,20 @@ TEXT: dict[str, dict] = {
         "input": {"username": "the handle (nasa or @nasa) or the profile URL"},
     },
     "x-search": {
-        "summary": "Read one X (Twitter) account's timeline through a from: search, newest first, with text, time, "
+        "summary": "Search X (Twitter) posts by keyword, hashtag or from:<account>, newest first, with text, time, "
                    "counts, views, language and media.",
-        "note": "Only a from:<account> query with `mode` latest is answered (since: and until: allowed); any other "
-                "query answers 400 bad_input, free.",
-        "input": {"query": "X search text, like from:nasa since:YYYY-MM-DD", "limit": "at most 100"},
+        "note": "A keyword search can skip posts between pages: `partial` is then true. `next_cursor` is null on "
+                "the last page; null with `partial` true means only an account's top posts were shown. `mode` top "
+                "answers 400 bad_input, free.",
+        "input": {"query": "X search text, like rust lang, #ai lang:en or from:nasa",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same query; valid for 24 hours",
+                  "limit": "at most 100 a page; a page can hold fewer and still carry a next_cursor"},
     },
     "x-tweet-replies": {
         "summary": "List the replies to one X (Twitter) post, most relevant first, with author, text, time, "
                    "likes, reposts and views.",
-        "note": NEEDS_LOGIN.format("X"),
-        "input": {"tweet": "the post's URL or its id",
-                  "limit": "at most 100; X gives about 9 to 12 replies a page and a run reads at most 8 pages"},
+        "note": "Returns only the top replies X shows a visitor, at most 3, with `partial` true when the post has more.",
+        "input": {"tweet": "the post's URL or its id", "limit": "at most 100"},
     },
     "x-user-tweets": {
         "summary": "List the latest posts of one X (Twitter) account with text, likes, reposts, replies, quotes, "

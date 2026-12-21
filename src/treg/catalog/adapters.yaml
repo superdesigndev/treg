@@ -4811,6 +4811,19 @@ adapters:
     test_identity: {username: nasa}
     out: {posts: rows}
     miss: "coalesce(rows, []) == []"
+  crawl4ai.x.search.posts:
+    accepts: [[q]]
+    in: {q: body.query}
+    out: {posts: rows, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
+    miss: "coalesce(rows, []) == []"
+  # Not a router candidate: an answer holds at most the 3 top replies of the post.
+  crawl4ai.x.post.comments:
+    route: false
+    accepts: [[tweet_id]]
+    in: {tweet_id: body.tweet}
+    out: {comments: rows}
+    miss: "coalesce(rows, []) == []"
   # The recipe takes the slug or the company page URL in one field.
   crawl4ai.linkedin.company.profile:
     accepts: [[linkedin_url], [linkedin_handle]]
