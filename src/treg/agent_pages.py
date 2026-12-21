@@ -3961,6 +3961,11 @@ USE_CASE_PAGES["search-posts-by-keyword"] = {
         "the agent's loop: no alerts, no schedule and no sentiment score come with the rows.",
     ],
     "faq": [
+        ("What API lets an AI agent search Reddit, X and TikTok posts by keyword?",
+         "The providers differ by platform, which is why this page lists them per network. "
+         "Through one treg.to key your agent calls a Reddit row, an X row and a TikTok row "
+         "with the same keyword and gets rows back from each, billed per call at each "
+         "provider's own rate."),
         ("Do I need a Reddit API key?",
          "No. The three Reddit rows are third-party providers on treg.to's own key, billed per "
          "call from your team's balance at the provider's rate with $0.000 added. If you hold "
@@ -4443,6 +4448,11 @@ USE_CASE_PAGES["find-phone-numbers"] = {
         "picks, and treg.to never routes or fails over between them.",
     ],
     "faq": [
+        ("Which APIs can find a mobile number from a LinkedIn profile URL?",
+         "Several, and the comparison on this page lists each one with its live price. Give "
+         "your agent the profile URL and tell it to use a row that accepts a URL. Every row "
+         "runs through one treg.to key at the provider's own rate with no markup, and none "
+         "needs a seat or a contract."),
         ("Can I find out who owns a phone number I already have?",
          "No. Every row here runs person to number: you give a profile URL, an email or a "
          "name and company, and get a mobile back. Reverse lookup is a consumer product and a "
@@ -5746,6 +5756,11 @@ USE_CASE_PAGES["job-postings-across-companies"] = {
         "marked unverified in the table; run one search before an agent runs a hundred.",
     ],
     "faq": [
+        ("What is the cheapest way to get the job postings of a list of companies?",
+         "Use the companies shelf, not job search. Those rows take a company and return its "
+         "openings, so two hundred target accounts are two hundred lookups and not a board "
+         "search per company. The live price of each row is in the comparison on this page; "
+         "ask the agent to print the total for your list before it runs."),
         ("Is there an Indeed API here?",
          "No. Indeed closed its publisher API and the catalog carries no Indeed row, scraped "
          "or official. The LinkedIn rows are the closest thing on this page, and the company "

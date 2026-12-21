@@ -459,3 +459,11 @@ In our 27 Nov 2026 run the research steps (1 to 6) cost $0.18 on treg.to, the im
 ### Do AI-made ads perform as well as real ones?
 
 We have not measured it, and no source we read gives a reliable answer. Advertisers who posted their own tests describe AI ads as a cheap way to find an angle, with a filmed remake of the winner lasting longer. Treat the ads from steps 7 and 8 as tests.
+
+### Is there a Claude Code plugin or skill for ads?
+
+Yes, several, and none is required. Google and Meta each publish their own connector for their ad accounts, and public skills cover audits, briefs and launch checklists. The section on skills and connectors on this page lists each one, what it does and what it needs from you. For competitor research you need a data tool that reads the public ad libraries, which is what steps 2 and 3 use treg.to for.
+
+### Can I connect Claude Code to an ad platform that has no connector?
+
+Often, if the platform has an API and you hold a key: Claude Code can call it from the terminal like any other API. Read and reporting calls are the safe place to start. Keep anything that spends money or changes a campaign behind your own approval, as step 9 does for Meta. This playbook was run on Meta, Google, TikTok and LinkedIn only.

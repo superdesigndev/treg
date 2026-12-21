@@ -754,6 +754,14 @@ average did not show the new employer (study above). Confirm live before you wri
 Do hiring or news signals predict that a startup is about to raise? Hiring did not in our test, and news ran the other
 way (study above). Act on the announcement, and test timing signals on your own deals.
 
+Should I use Clay or Claude Code for GTM engineering? They do different jobs, and many teams keep both. Clay is a visual table a whole team can open, with enrichment built in and billed in credits. Claude Code is an agent you direct in plain language: the playbook lives in prompts and files you own, and every lookup goes through a data layer that bills per call. Keep Clay when teammates need to see and edit a shared table. Work in Claude Code when you want each step written down, repeatable and priced before it runs. Appendix B on this page has the cost per correct work email we measured both ways on the same 292 people.
+
+Why are GTM engineers moving their workflows into Claude Code? Because the work fits how an agent runs. The playbook becomes text you can version, review and reuse. Data is bought per call, so a test on fifty rows costs cents and nothing is committed up front. One agent can chain the steps that used to sit in separate tools: build the list, enrich it, check a signal, draft the research. What does not move is judgement: a person still approves what is sent, and chapters 3 and 16 cover the rules and the rollout.
+
+What tools does a GTM engineer use with Claude Code? Four kinds. A data layer for company, people, email, phone and signal lookups; this playbook uses treg.to, one key with each provider at its own rate. Skills, which are saved instructions for one job; the public ones are listed in the skills appendix. The CRM and sending tool the team already has, connected so the agent reads freely and writes only with approval. And plain files the agent reads before every run: the ICP, the rules and the suppression list.
+
+What is GTM as code, or headless GTM? GTM as code means writing the go-to-market playbook as files a machine can run: the ICP as filters, the rules as text, each workflow as a prompt or a skill, kept in version control and reviewed like software. Headless GTM is the same idea seen from the other side: the work runs from an agent or a terminal and not from a screen. This playbook is one way to do it, chapter by chapter.
+
 ## How to become a GTM engineer, and how teams hire one
 
 From practitioners, Nov 2026 (their posts and videos, not our runs).

@@ -574,3 +574,15 @@ In our 27 Nov 2026 run steps 1 to 9 cost $0.42 on treg.to: keyword data $0.23, c
 ### Can an agent get my site to rank?
 
 It cannot promise that, and neither can this playbook. An agent can show what you rank for, fix what is on the page and draft what is missing. It cannot create demand or the reputation that comes from other sites mentioning you. The most common complaint we read was a technically clean site whose traffic did not move. Step 12 is a first, honest action on that.
+
+### How do I connect Google Search Console to Claude Code?
+
+Two ways. This playbook uses a connected account: after setting up treg.to you ask Claude Code to connect Search Console, approve the link Google shows you, and the agent can then read your queries and pages. Calls on your own connection are free. The other way is a community Search Console connector that you run yourself with your own Google Cloud OAuth client; one is listed in the skills section on this page.
+
+### What are the best Claude Code skills for SEO?
+
+It depends on the job. The skills section on this page lists the public repositories we read on 27 Nov 2026, with what each does and what it needs from you: audits, AI-search checks, article drafting and a Search Console connector. Most work with no account, and most have no ranking or search volume data of their own, so pair one with a data source before you trust a number.
+
+### How do I use Claude as an SEO assistant?
+
+Start with your own data, not a blank prompt. Connect Search Console, save one file that says what the site sells and to whom, and ask what the site already ranks for (step 1). After that each step here is one prompt: keyword numbers, competitor gaps, what ChatGPT answers, a brief, a draft, a refresh. Claude reads and drafts; you decide what is published.
