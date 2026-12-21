@@ -11,6 +11,7 @@ proposed_capabilities:
   video-gen.wan-3-0.from_image: "Animate an image into a Wan 3.0 video"
   video-gen.seedance-2-6.generate: "Seedance 2.6"
   video-gen.muse-video-2.generate: "Muse Video 2"
+  image-gen.muse-image-2.generate: "Muse Image 2"
 defaults:
   async:
     id_from: id
@@ -109,6 +110,58 @@ endpoints:
     verified: '2026-12-07'
     added: '2026-12-07'
     example_response: examples/openrouter.ai-judge.gemini-decision-1.json
+
+  # --- Images -------------------------------------------------------------------------------
+  - id: openrouter.image-gen.muse-image-2
+    capability: image-gen.muse-image-2.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images
+    name: "Meta: Muse Image 2"
+    summary: "Generate or edit up to 10 images from a prompt and up to 10 reference images with Meta's Muse Image 2 on OpenRouter, from 512px to 4K in any common aspect ratio; images return inline as base64 or as 24-hour links."
+    # A 4K image or a batch arrives inline as base64, above the 8 MiB settlement buffer: the body
+    # is read to disk and settled from usage.cost.
+    spooled_response: true
+    async: null
+    input:
+      body:
+        model: {type: string, required: true, enum: [meta/muse-image-2], example: meta/muse-image-2}
+        prompt: {type: string, required: true, example: "A clean editorial illustration of a paper airplane."}
+        n: {type: integer, required: false, default: 1, min: 1, max: 10, note: "Images per call, each billed."}
+        resolution: {type: string, required: false, enum: ["512", "768", "1K", "1.5K", "2K", "2.5K", "3.5K", "4K"], note: "The price is the same at every tier."}
+        aspect_ratio: {type: string, required: false, enum: ["1:1", "1:2", "1:3", "1:4", "2:1", "2:3", "3:1", "2.35:1", "3:2", "3:4", "4:1", "4:3", "4:5", "5:2", "5:4", "5:7", "7:5", "9:16", "16:9", "9:19.5", "19.5:9", "9:20", "20:9", "9:21", "21:9"], example: "1:1"}
+        output_format: {type: string, required: false, enum: [png, jpeg, webp], note: "Omitted, the image is webp."}
+        response_format: {type: string, required: false, enum: [b64_json, url], note: "url returns a signed link that expires after 24 hours instead of inline base64 (the default)."}
+        input_references:
+          type: array
+          items: {type: object}
+          required: false
+          note: "Up to 10 images to edit or follow: {type: image_url, image_url: {url}}, a public https URL (`treg host <file>` prints one) or a data:image/...;base64 URL."
+      bodyType: json
+    test_request:
+      body: {model: meta/muse-image-2, prompt: "A clean editorial illustration of a paper airplane.", n: 1, resolution: 1K, aspect_ratio: "1:1", response_format: url}
+    price:
+      table:
+        - when:
+            - {path: body.model, op: equals, value: meta/muse-image-2}
+          value: '0.01'
+          times: body.n
+      fallback:
+        value: '0.100000001'
+        note: Ten images at $0.01, the per-call maximum; the usage-settlement reservation ceiling.
+      currency: USD
+      note: 'The endpoint pricing bills $0.01 per output image at every resolution. The matched row is reserved and the answer''s usage.cost settles. Live 2026-12-21: one 2K image returned inline (1.2 MB) settled usage.cost 0.01, and two 1K images as links settled 0.02.'
+    provenance:
+      source: rate_card_api
+      source_url: https://openrouter.ai/api/v1/images/models/meta/muse-image-2/endpoints
+      checked: '2026-12-21'
+      confidence: documented
+    verified: 2026-12-21
+    added: '2026-12-21'
+    example_response: examples/openrouter.image-gen.muse-image-2.json
+    docs_url: https://openrouter.ai/meta/muse-image-2
 
   # --- Video --------------------------------------------------------------------------------
   - id: openrouter.video-gen.models.list
