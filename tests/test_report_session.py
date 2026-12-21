@@ -127,6 +127,50 @@ async def test_a_replica_recovery_conflict_returns_a_typed_429(dependency):
 
 
 @pytest.mark.parametrize("dependency", REPORT_SESSIONS)
+async def test_a_connect_time_recovery_conflict_returns_a_typed_429(dependency):
+    probe = FastAPI()
+    probe.add_exception_handler(ReportBusy, _report_busy)
+
+    @probe.get("/report")
+    async def report(db=Depends(dependency)):
+        raise SerializationError("canceling statement due to conflict with recovery")
+
+    async with AsyncClient(transport=ASGITransport(app=probe), base_url="http://probe") as c:
+        resp = await c.get("/report")
+    assert resp.status_code == 429
+    assert resp.headers["Retry-After"] == "2"
+    assert resp.json()["report_busy"] == "conflict"
+    assert infra_db._report_slots()._value == infra_db._REPORT_SLOTS
+    assert infra_db._admin_report_slots()._value == infra_db._ADMIN_REPORT_SLOTS
+
+
+async def test_connect_time_recovery_conflict_during_statement_timeout_setup_becomes_report_busy():
+    class _PostgresSession:
+        def get_bind(self):
+            return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+
+        async def execute(self, _stmt):
+            raise SerializationError("canceling statement due to conflict with recovery")
+
+    with pytest.raises(ReportBusy) as caught:
+        async with infra_db._report_queries(_PostgresSession(), 3_000):
+            pytest.fail("body should not run when connect raises a recovery conflict")
+    assert caught.value.reason == "conflict"
+
+
+@pytest.mark.parametrize("dependency", REPORT_SESSIONS)
+async def test_an_unwrapped_non_recovery_serialization_error_passes_through(dependency):
+    gen = dependency()
+    await gen.__anext__()
+    other = SerializationError("could not serialize access due to concurrent update")
+    with pytest.raises(SerializationError) as caught:
+        await gen.athrow(other)
+    assert caught.value is other
+    assert infra_db._report_slots()._value == infra_db._REPORT_SLOTS
+    assert infra_db._admin_report_slots()._value == infra_db._ADMIN_REPORT_SLOTS
+
+
+@pytest.mark.parametrize("dependency", REPORT_SESSIONS)
 async def test_a_recovery_conflict_in_the_driver_detail_becomes_report_busy(dependency):
     error = SerializationError("canceling statement")
     error.detail = "Conflict with Recovery"
