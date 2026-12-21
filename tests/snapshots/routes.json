@@ -1520,6 +1520,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "ai_influencer_marketing_page",
+    "path": "/ai-influencer-marketing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_influencer_marketing_md",
+    "path": "/ai-influencer-marketing.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "ai_seo_page",
     "path": "/ai-seo"
   },

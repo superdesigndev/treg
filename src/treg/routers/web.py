@@ -3793,6 +3793,9 @@ async def sitemap_xml():
         add("/ai-recruiting", _iso_day(recruiting_hub.stat().st_mtime) if recruiting_hub.exists() else "", "0.8")
         job_search_hub = _WEB_DIR / "ai-job-search.html"
         add("/ai-job-search", _iso_day(job_search_hub.stat().st_mtime) if job_search_hub.exists() else "", "0.8")
+        influencer_hub = _WEB_DIR / "ai-influencer-marketing.html"
+        add("/ai-influencer-marketing",
+            _iso_day(influencer_hub.stat().st_mtime) if influencer_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -4646,6 +4649,30 @@ async def ai_job_search_md():
     return resp
 
 
+@app.get("/ai-influencer-marketing", include_in_schema=False)
+async def ai_influencer_marketing_page(request: Request):
+    """The influencer marketing playbook: nine steps for a small brand in Claude Code, from five
+    lines about a product to a search brief, creators found by the videos its buyer watches, view
+    numbers, comments and an audience report, published contacts, an offer and first messages, each
+    a prompt with what came back and what to check. Hand-written on the /gtm-engineering layout, so
+    it loads sitetrack.js. Hosted only, like that page: its run and credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-influencer-marketing.html", request)
+
+
+@app.get("/ai-influencer-marketing.md", include_in_schema=False)
+async def ai_influencer_marketing_md():
+    """The influencer marketing playbook as Markdown. Hand-kept beside the HTML;
+    `tests/test_ai_influencer_marketing_page.py` fails if a step heading or prompt on one is missing
+    from the other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-influencer-marketing.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
 @app.get("/ai-seo", include_in_schema=False)
 async def ai_seo_page(request: Request):
     """The AI SEO playbook: twelve steps for a marketer in Claude Code, from a Search Console baseline
@@ -4843,6 +4870,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Seven steps from intake notes to a longlist, quoted evidence, a shortlist and first messages: a prompt in each, run in Claude Code."),
     ("/ai-job-search", "The Job Search Playbook", "2026-12-21",
      "Eleven steps from a page of facts to real, open jobs, who each role reports to and a resume traced to your facts: a prompt in each, run in Claude Code."),
+    ("/ai-influencer-marketing", "The Influencer Marketing Playbook", "2026-12-21",
+     "Nine steps from five lines about a product to about ten creators you can write to, each with view numbers, an audience report, an offer and a draft: a prompt in each, run in Claude Code."),
     ("/rea-seo", "REA for SEO", "2026-12-02",
      "Name a company; your agent takes its Google and AI search apart and hands you the moves to copy."),
     ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
