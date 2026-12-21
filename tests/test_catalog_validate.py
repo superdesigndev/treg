@@ -1704,18 +1704,67 @@ def test_the_base_names_rows_added_or_changed_and_rows_respelt(tmp_path, monkeyp
         "provider: example\nendpoints:\n- id: example.old\n  summary: Old\n"
         "- id: example.edited\n  summary: Edited\n  added: '2026-10-01'\n- id: example.new\n  summary: New\n")
     (catalog / "other.yaml").write_text("provider: other\nendpoints:\n- id: example.moved\n  summary: Moved\n")
-    assert validator.compare_with_base("main") == ({"example.edited", "example.new"}, [])
+    assert validator.compare_with_base("main") == ({"example.edited", "example.new"}, [], [])
 
     (catalog / "other.yaml").write_text(
         "provider: other\nendpoints:\n- id: example.moved\n  summary: Moved\n  price: {value: '0.01'}\n")
-    changed, respelt = validator.compare_with_base("main")
+    changed, respelt, errors = validator.compare_with_base("main")
     assert changed == {"example.edited", "example.new", "example.moved"}
+    assert not errors
     assert respelt == ["example.moved: written in the legacy spelling on main, now v2"]
 
     (catalog / "id_aliases.yaml").write_text("aliases: {example.moved: example.renamed}\n")
     (catalog / "other.yaml").write_text((catalog / "other.yaml").read_text().replace("example.moved", "example.renamed"))
     assert validator.compare_with_base("main")[1] == [
         "example.renamed: written in the legacy spelling on main, now v2"]
+
+
+@pytest.mark.parametrize(("existing", "added", "error"), [
+    ([], "cost", "new providers must use the v2 spelling"),
+    (["price"], "cost", "demo uses only v2 on main and cannot add a legacy row"),
+    ([], None, None),
+    (["price"], None, None),
+    ([], "price", None),
+    (["price"], "price", None),
+    (["cost"], "cost", None),
+    (["price", "cost"], "cost", None),
+])
+def test_new_rows_follow_the_providers_spelling_across_tiers(tmp_path, monkeypatch, existing, added, error):
+    base = {}
+    if existing:
+        base["demo.yaml"] = "provider: demo\nendpoints:\n" + "".join(
+            f"- id: demo.{key}\n  {key}: {{}}\n" for key in existing)
+        (tmp_path / "demo.yaml").write_text(base["demo.yaml"])
+    monkeypatch.setattr(validator, "base_texts", lambda ref, directory: base)
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    extra = f"  {added}: {{}}\n" if added else ""
+    (tmp_path / "demo.extended.yaml").write_text(
+        f"provider: demo\nendpoints:\n- id: demo.new\n{extra}")
+    assert validator.compare_with_base("main") == (
+        {"demo.new"}, [], [f"demo.new: {error}"] if error else [])
+
+
+def test_partial_defaults_override_requires_restating_non_default_charge_subkeys():
+    defaults = {
+        "bill": {"miss": "charged", "error": "charged"},
+        "price": {"value": "1", "currency": "credit", "unit": "record", "per": 10, "round": "up", "base": "0.01"},
+    }
+    errors: list[str] = []
+    validator.check_partial_override({"bill": {"error": "charged"}}, defaults, "demo:a", errors)
+    assert errors == ["demo:a: bill replaces the provider's default whole and drops its miss: charged; write miss on the row"]
+
+    errors.clear()
+    validator.check_partial_override({"bill": {"miss": "free", "error": "charged"}}, defaults, "demo:b", errors)
+    validator.check_partial_override({"bill": None, "price": None}, defaults, "demo:c", errors)
+    validator.check_partial_override({"price": {"value": "0"}}, defaults, "demo:d", errors)
+    validator.check_partial_override(
+        {"price": {"rates": {"a": "1"}, "currency": "credit", "unit": "record"}}, defaults, "demo:e", errors)
+    validator.check_partial_override(
+        {"price": {"value": "2"}}, {"price": {"value": "1", "currency": "USD", "per": 1}}, "demo:f", errors)
+    assert errors == []
+
+    validator.check_partial_override({"price": {"table": [], "fallback": {"value": "2"}}}, defaults, "demo:g", errors)
+    assert [e.split("drops its ", 1)[1].split(":", 1)[0] for e in errors] == ["currency", "unit", "base", "per", "round"]
 
 
 def test_validator_with_a_base_judges_the_text_of_touched_rows_only(tmp_path, monkeypatch, capsys):
@@ -1755,16 +1804,22 @@ def test_a_respelt_row_fails_unless_the_migration_label_allows_it(tmp_path, monk
     (catalog / "tikhub.extended.yaml").write_text(
         "provider: tikhub\nsource: {spec_urls: [https://example.com/openapi.json]}\nendpoints:\n"
         "  - id: tikhub.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
-        "    summary: Public TikTok profile\n    added: '2026-09-01'\n")
+        "    summary: Public TikTok profile\n    added: '2026-09-01'\n    tier: extended\n")
     monkeypatch.setattr(validator, "CATALOG", catalog)
-    line = "example.one: written in the legacy spelling on main, now v2"
-    monkeypatch.setattr(validator, "compare_with_base", lambda base: (set(), [line]))
+    base = {"tikhub.yaml": "provider: tikhub\ndefaults: {bill: {miss: charged}}\n"
+                           "endpoints:\n  - id: tikhub.profile\n"}
+    monkeypatch.setattr(validator, "base_texts", lambda ref, directory: base)
+    line = "tikhub.profile: written in the v2 spelling on main, now legacy"
 
     assert validator.main(["--base", "main", "tikhub"]) == 1
     assert f"{line}; keep the row's spelling, or label a migration batch `catalog-migration`" \
         in capsys.readouterr().out.splitlines()
     assert validator.main(["--base", "main", "--allow-respelling", "tikhub"]) == 0
     assert f"WARN {line} (catalog-migration)" in capsys.readouterr().out.splitlines()
+
+    base["tikhub.yaml"] = base["tikhub.yaml"].replace("tikhub.profile", "tikhub.other")
+    assert validator.main(["--base", "main", "--allow-respelling", "tikhub"]) == 1
+    assert "tikhub.profile: tikhub uses only v2 on main and cannot add a legacy row" in capsys.readouterr().out
 
 
 def test_a_public_providers_every_row_is_anonymous():

@@ -8,7 +8,6 @@ sources:
   - src/treg/domain/catalog/schema/common.py
   - src/treg/domain/catalog/schema/legacy.py
   - src/treg/domain/catalog/schema/v2.py
-  - src/treg/domain/catalog/schema/manifest.py
   - src/treg/domain/catalog/schema/files.py
   - src/treg/domain/catalog/schema/violations.py
   - src/treg/domain/catalog/schema/violations.yaml
@@ -356,9 +355,11 @@ A note in that shape: "Answers for a private account are empty: check `is_privat
 The validator warns when a summary runs over about 50 tokens or a note over about 75, and when the
 summary, the note or a parameter or charge note contains a word from the reflection list
 (`scripts/catalog_text_reflect.txt`); each warning names the word and why, and the author decides.
-With `--base` it adds one error: a row respelled between `cost:` and `price:` without the
-`catalog-migration` label. Run `uv run python scripts/catalog_validate.py --base origin/main`
-locally to see the warnings for the rows you touched.
+With `--base`, existing rows keep their spelling unless the pull request carries the
+`catalog-migration` label. Even with that label, new rows must use v2 unless their provider
+already has a legacy row in either tier on the base branch; prefer v2 for new rows at legacy
+providers as well. Run
+`uv run python scripts/catalog_validate.py --base origin/main` locally to check the rows you touched.
 
 ## The shrink-only violation list
 
@@ -369,10 +370,8 @@ validator refuse (each with its reason), and v2 legacy holds. The validator fail
 list does not name and on an entry nothing uses any more; `scripts/catalog_shrink_only.py` fails a
 pull request that adds an entry the base branch lacks. Fix the data; never grow the list.
 
-## Manifests, plugins and editors
+## Plugins and editors
 
-- `schema.Manifest` models a provider manifest (`src/treg/catalog/providers/<slug>.yaml`). The
-  validator checks any that exist; the loader reads none yet.
 - A v2 row names a plugin as `<module>.<function>`; `domain/plugins` resolves it by import from the
   row's own provider module (the slug with `-` as `_`) and calls it with read-only views of the
   request and the answer; it may do no I/O ([import-boundaries](import-boundaries.md)). One that
@@ -389,6 +388,5 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   the call. A team's own key never runs it. It holds a request shape the row's words cannot say
   (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the
   core names no provider.
-- In the editor JSON Schemas (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
-  fact, account term, deployment switch, catalog curation) and credential placement carries
-  `x-gated`.
+- In the editor JSON Schema (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
+  fact, account term, deployment switch, catalog curation).

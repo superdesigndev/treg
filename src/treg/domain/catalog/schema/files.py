@@ -1,4 +1,4 @@
-"""Reading endpoint files through the strict models: the one YAML reading, the interim `defaults:`
+"""Reading endpoint files through the strict models: the one YAML reading, the provider's `defaults:`
 header block, the one merge rule, and which spelling a row is written in."""
 
 from __future__ import annotations
