@@ -2112,6 +2112,22 @@ OPENROUTER = OAuthProvider(
     probe_path="/key",
 )
 
+NAREV = OAuthProvider(
+    service="narev",
+    display_name="Narev Pricing API",
+    auth_kind="public",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Research & public data",
+    summary="Compare AI model prices across providers and look up model and provider metadata.",
+    base_url="https://api.narev.ai",
+    docs_url="https://www.narev.ai/docs/pricing-api/index",
+)
+
+
 TYPESAFE = OAuthProvider(
     service="typesafe",
     display_name="TypeSafe",
@@ -4938,7 +4954,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER,
+        OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
