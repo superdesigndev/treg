@@ -107,6 +107,33 @@ async def test_a_team_without_credit_gets_no_account(clients, team_accounts_on):
     assert team_accounts_on.created == [] and await _rows(org_id) == []
 
 
+async def test_a_team_on_the_money_allowance_with_no_money_gets_no_account(clients, team_accounts_on, monkeypatch):
+    from treg.application.call import allowance as call_allowance
+
+    monkeypatch.setattr(call_allowance, "enabled_for", lambda org_id: True)
+    org_id = await _org_id(clients)
+    await _set_balance(org_id, 0)
+    r = await clients.get(f"/call/{EP}?aweme_id=1")
+    assert r.status_code == 402, r.text
+    assert r.json()["detail"]["error"] == "team_account_needs_credit"
+    assert team_accounts_on.created == [] and await _rows(org_id) == []
+
+
+async def test_money_held_in_the_teams_allowance_counts_as_credit(clients, team_accounts_on):
+    from treg.domain.money import allowance as money_allowance
+    from treg.models import Hold
+
+    org_id = await _org_id(clients)
+    await _set_balance(org_id, 0)
+    async with session_maker() as db:
+        db.add(Hold(id=money_allowance.allowance_id(org_id), org_id=org_id, amount_micro=500_000,
+                    allowance=True))
+        await db.commit()
+    async with httpx.AsyncClient() as client:
+        key = await team_accounts_app.key_for(org_id, "tikhub", client, may_open=True)
+    assert key == "TEAM-KEY-1" and team_accounts_on.created == [f"treg-{org_id}-1"]
+
+
 async def test_a_team_with_an_account_keeps_using_it_at_any_balance(clients, team_accounts_on, monkeypatch):
     org_id = await _org_id(clients)
     assert (await clients.get(f"/call/{EP}?aweme_id=1")).status_code == 200

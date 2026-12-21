@@ -15,7 +15,7 @@ import httpx
 from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings, platform_setting_name
-from ..domain import money as ledger
+from ..domain.money import allowance as money_allowance
 from ..domain import team_accounts
 from ..infra import agentline_accounts, credential_cipher
 from ..infra.db import session_maker
@@ -61,18 +61,17 @@ def _unavailable(provider: str, why: str) -> GatewayFailed:
     })
 
 
-async def hold_key_for_call(org_id: int, provider: str, client: httpx.AsyncClient, *,
-                            on_allowance: bool = False) -> None:
+async def hold_key_for_call(org_id: int, provider: str, client: httpx.AsyncClient) -> None:
     """Hold the team's key at `provider` for the current call, opening the team's account first
-    when it has none. Only a team with credit gets one opened: money on its balance, or the money
-    allowance (`on_allowance`), which keeps its balance in a standing hold. Raises a typed refusal
-    otherwise; no money is held yet, so a refusal leaves nothing to release."""
-    key = await key_for(org_id, provider, client, may_open=True, on_allowance=on_allowance)
+    when it has none. Only a team with money gets one opened, wherever its money sits: on its
+    balance or in its money allowance's hold (`credit_bound`). Raises a typed refusal otherwise;
+    no money is held yet, so a refusal leaves nothing to release."""
+    key = await key_for(org_id, provider, client, may_open=True)
     credential_cipher.hold_team_key(provider, key)
 
 
 async def key_for(org_id: int, provider: str, client: httpx.AsyncClient | None, *,
-                  may_open: bool, on_allowance: bool = False) -> str:
+                  may_open: bool) -> str:
     """The team's key at `provider`. With `may_open` and a client, a team with credit that has no
     account yet gets one opened; the async worker passes neither and only reads."""
     async with session_maker() as db:
@@ -81,7 +80,7 @@ async def key_for(org_id: int, provider: str, client: httpx.AsyncClient | None, 
         status = row.status if row is not None else ""
         claim = None
         if not sealed and status in ("", team_accounts.OPENING) and may_open and client is not None:
-            if not on_allowance and await ledger.balance_of(db, org_id) <= 0:
+            if await money_allowance.credit_bound(db, org_id) <= 0:
                 raise _needs_credit(provider)
             try:
                 claim = await team_accounts.claim(db, org_id, provider)

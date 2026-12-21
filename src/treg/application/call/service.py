@@ -49,7 +49,6 @@ from .. import team_accounts as team_accounts_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_observe, suppression_rehearse, trial
 from . import suppression_answer, suppression_paid
-from . import allowance as call_allowance
 from . import controls
 from . import sponsored as sponsored_call
 from .authorize import authorize_call, return_daily_slot, take_end_user_slot
@@ -1990,8 +1989,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         await db.commit()
         try:
             await _await_before_reserve(team_accounts_app.hold_key_for_call(
-                caller.org_id, mk.team_account, upstream_client,
-                on_allowance=call_allowance.enabled_for(caller.org_id)), request, call_ref)
+                caller.org_id, mk.team_account, upstream_client), request, call_ref)
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
                    answered=False, failure=exc)

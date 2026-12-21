@@ -92,8 +92,10 @@ the team until the provider has closed the account.
 database phase has ended, before any hold. Signing up, browsing the catalog, a call on the team's
 own key and a refused call open nothing. An active account's key is read and unsealed; otherwise:
 
-0. **Credit.** Only a team with money on its balance (signup credit counts) or on the money
-   allowance gets an account opened. Otherwise 402 `team_account_needs_credit`, uncharged, and
+0. **Credit.** Only a team with money gets an account opened, wherever the money sits: on its
+   balance (signup credit counts) or in its money allowance's hold, less what queued charges
+   already spent (`money.allowance.credit_bound`). Being in the allowance rollout is not money.
+   Otherwise 402 `team_account_needs_credit`, uncharged, and
    nothing is opened, so throwaway teams cannot fill treg's main account with empty sub-accounts.
    A team that already has an account keeps using it at any balance; its free calls still work.
 1. **Claim** the row in a short transaction: a new `opening` row with the next `external_id`, or an
