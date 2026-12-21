@@ -93,6 +93,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/sponsored.py": {API},  # a sponsored caller's team facts and deny rules, one read
     "application/team_accounts.py": {API},  # a team account's row, short sessions closed before the provider is asked
     "application/team_account_events.py": {API},  # one provider event: a short write, closed before the email
+    "application/team_account_sweep.py": {API},  # the hourly sweep's short deletes and counts, one batch each
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},

@@ -132,6 +132,8 @@ class Reading:
     balance it spends, or both, with the thresholds that call for the team's attention."""
 
     name: str = ""
+    # The provider ended it for good (released, deleted): nothing renews or refills it now.
+    ended: bool = False
     expires_at: datetime | None = None
     expires_label: str = "Expires"
     expires_warn_days: int = 7

@@ -11,6 +11,8 @@ sources:
   - src/treg/routers/provider_resources.py
   - src/treg/domain/provider_resources.py
   - src/treg/alembic/versions/0162_team_account_event.py
+  - src/treg/application/team_account_sweep.py
+  - src/treg/alembic/versions/0163_team_account_sweep.py
 related:
   - architecture/proxy-model.md
   - architecture/auth-secrets.md
@@ -85,10 +87,11 @@ relay injects differs:
 | `sealed_key` | sealed with `credential_cipher` under the team's org (a value moved to another team's row will not open); blanked on close |
 | `status` | `opening`, `active`, `closing`, `closed` |
 | `lease` | who is talking to the provider about it now; taken over once `updated_at` is older than `LEASE` |
+| `close_started_at` | when the first attempt to close it began, kept across retries |
 
 `TeamAccountEvent` (table `teamaccountevent`), same writer: one row per provider event id, so a
 repeated delivery is applied once, with the team it named (empty when no account has its
-sub-account id), and its email's claim and when it went.
+sub-account id), and its email's claim and when it went. Rows are kept 30 days by `received_at`.
 
 It is not a `secret` row: team secrets are the team's own keys, listed and tiered as such.
 The table has no foreign key and is not in `ORG_SCOPED_MODELS`: a deleted team's row must outlive
@@ -151,7 +154,9 @@ AgentLine posts events about the sub-accounts to one webhook set on the main acc
 `POST /team-accounts/agentline/events`: a number's renewal is due (three days ahead), its inbound
 credit is used up, or it was released. `X-Webhook-Signature` is the hex HMAC-SHA256 of the raw body
 under the secret AgentLine returned when the webhook was set (`TREG_AGENTLINE_EVENTS_SECRET`);
-without that setting the route answers 404. `application/team_account_events.receive`:
+without that setting the route answers 404. AgentLine's own `webhook.test` event names no account:
+once its signature checks, it is answered 200 with nothing stored or emailed.
+`application/team_account_events.receive`:
 
 1. Records the event by its id in one short transaction; a repeated delivery applies
    nothing again (but see 3 for its email). The sub-account id names the team; an event no account has is recorded and
@@ -165,18 +170,39 @@ without that setting the route answers 404. `application/team_account_events.rec
    any later delivery of an event whose email never went out (a crash after the commit) sends
    it, and one that finds another's claim still live answers 503 until the claim runs out.
 
-## Closing
+## The sweep
 
-`treg-worker team-accounts close` (`close_gone`) closes the accounts of deleted teams: team
-deletion removes the `org` row and leaves `teamaccount`, so the run finds them with `NOT EXISTS`.
-Each is claimed `closing` under the same lease as opening, closed at the provider with the main key
-and no session open, then recorded `closed` with its key blanked. Closing releases the account's
-numbers and revokes every key it had, including any it minted itself. An account whose id was
-never recorded is found again by creating its external id, which answers with the existing id;
-one the provider already closed, or no longer has (404), is recorded closed. A refusal releases
-the lease and a later run tries again; each run takes the least recently tried first, so an
-account that keeps failing never holds back the others. Until the run, a deleted team's numbers can still take inbound calls on their
-prepaid credit, which treg already paid.
+`treg-worker team-accounts sweep` runs hourly (`close` is the same command under its first name).
+`application/team_account_sweep.sweep` runs four steps in turn, each its own short sessions with no
+session open during provider or Resend I/O, each bounded to ten minutes; one that fails is reported
+in the run's JSON and the next still runs.
+
+1. **Close** (`close_gone`) the accounts of deleted teams: team deletion removes the `org` row and
+   leaves `teamaccount`, so the run finds them with `NOT EXISTS`, at most `--limit` (50) a run. Each
+   is claimed `closing` under the same lease as opening (`close_started_at` set on the first
+   attempt), closed at the provider with the main key, then recorded `closed` with its key blanked.
+   Closing releases the account's numbers and revokes every key it had, including any it minted
+   itself. An account whose id was never recorded is found again by creating its external id,
+   which answers with the existing id; one the provider already closed, or no longer has (404), is
+   recorded closed. A refusal releases the lease and a later run tries again, the least recently
+   tried first, so one that keeps failing never holds back the others. Until it closes, a deleted
+   team's numbers can still take inbound calls on their prepaid credit, which treg already paid.
+2. **Catch up** the events the provider gave up delivering, where the webhook secret is set. The
+   provider retries a delivery for many hours, so this is a safety net. Its event list (main key,
+   newest first) is read page by page back to two days (`CATCH_UP`, at most ten pages of 100); an
+   event not delivered with no attempt left, not `webhook.test`, and not finished goes through the
+   same handler as a delivery. Finished means recorded with nothing owed: one recorded whose email
+   never went out (Resend refused it, say) is sent by a later run, once. One event failing, for any
+   reason, never stops the others. A late renewal notice first reads the number live
+   (`provider_resources.status_reader`, with the team's key) and is not sent for a number since
+   released, gone, or renewed (its renewal date more than ten days past the notice); when the
+   number cannot be read, the team is told anyway.
+3. **Delete** events received more than 30 days ago (`KEEP_EVENTS`, far longer than the catch-up
+   looks back, so no event is applied twice for having been deleted), 1,000 at a time by the
+   `received_at` index, at most 50 batches a run, each its own transaction.
+4. **Count** the accounts still not closed a day after their first attempt (`failing_closes`). The
+   run exits 1 only then, so the scheduler alerts on a close that keeps failing and not on one
+   failed hour; it exits 0 again once the account closes.
 
 ## Inbound credit: a main-key row
 

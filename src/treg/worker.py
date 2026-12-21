@@ -297,17 +297,17 @@ async def _asynctasks_settle(args) -> int:
     return 0
 
 
-async def _team_accounts_close(args) -> int:
+async def _team_accounts_sweep(args) -> int:
     import httpx
 
-    from .application import team_accounts
+    from .application import team_account_sweep
     from .infra.db import verify_db
 
     await verify_db()
     async with httpx.AsyncClient() as client:
-        result = await team_accounts.close_gone(client, limit=args.limit)
+        result = await team_account_sweep.sweep(client, limit=args.limit)
     print(json.dumps(result, sort_keys=True))
-    return 0
+    return 1 if team_account_sweep.failed(result) else 0
 
 
 async def _agentpay_reconcile(args) -> int:
@@ -1067,9 +1067,13 @@ def main(argv: list[str] | None = None) -> int:
     settle.set_defaults(fn=_asynctasks_settle)
     tacc = sub.add_parser("team-accounts", help="treg's per-team accounts at providers")
     taccsub = tacc.add_subparsers(dest="cmd", required=True)
-    tclose = taccsub.add_parser("close", help="close the provider accounts of deleted teams")
-    tclose.add_argument("--limit", type=_positive_int, default=50)
-    tclose.set_defaults(fn=_team_accounts_close)
+    tsweep = taccsub.add_parser(
+        "sweep", aliases=["close"],
+        help="close deleted teams' provider accounts, apply missed provider events, delete old "
+             "ones; exits 1 when a close has kept failing for a day")
+    tsweep.add_argument("--limit", type=_positive_int, default=50,
+                        help="accounts of deleted teams to close per run")
+    tsweep.set_defaults(fn=_team_accounts_sweep)
     pay = sub.add_parser("agentpay", help="agent payments (MPP, x402)")
     paysub = pay.add_subparsers(dest="cmd", required=True)
     rec = paysub.add_parser("reconcile", help="credit or fail payments whose settlement went unanswered; "
