@@ -29,7 +29,7 @@ endpoints:
         company: {type: object, required: false, note: "the person's employer, by one of domain, name or linkedinId; required with a name", example: {domain: "leadiq.com"}}
     test_request:
       body: {linkedinUrl: "https://www.linkedin.com/in/mike-lynch-9a785485/"}
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "Charged when an email is found; a miss is free, and so is finding the same person again on the same account. A name that matches several people answers `found: false` and can cost the profile price for up to two of them: prefer linkedinUrl."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Charged when an email is found; a miss is free, and so is finding the same person again on the same account. A name that matches several people answers the best match among them, charged as one email: prefer linkedinUrl."}
     miss:
       when: {path: response.found, op: equals, value: false}
       means: "no Verified or VerifiedLikely work email on record for this person"
@@ -57,7 +57,7 @@ endpoints:
         company: {type: object, required: false, note: "the person's employer, by one of domain, name or linkedinId; required with a name", example: {domain: "leadiq.com"}}
     test_request:
       body: {linkedinUrl: "https://www.linkedin.com/in/mike-lynch-9a785485/"}
-    price: {value: '10', currency: credit, per: 1, unit: call, note: "Charged when a number is found; a miss is free. A name that matches several people answers `found: false` and can cost the profile price for up to two of them: prefer linkedinUrl."}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "Charged when a number is found; a miss is free. A name that matches several people answers the best match among them, charged as one number: prefer linkedinUrl."}
     miss:
       when: {path: response.found, op: equals, value: false}
       means: "no phone number on record for this person"
