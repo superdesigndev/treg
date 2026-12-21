@@ -145,6 +145,46 @@ async def test_the_catalog_offers_a_pool_for_one_source_to_no_other_team(clients
     assert await _offer(clients, VERIFY) is None
 
 
+async def _platform_offer(clients, endpoint_id: str, headers: dict | None = None):
+    r = await clients.get("/catalog/platforms/people", params={"include_hidden": 1}, headers=headers or {})
+    assert r.status_code == 200, r.text
+    row = next(e for cap in r.json()["capabilities"] for e in cap["endpoints"] if e["id"] == endpoint_id)
+    return r, row.get("daily_free")
+
+
+async def test_the_platform_page_offers_the_routed_row_its_numbers_to_the_team_alone(clients, pools):
+    pools(_route_pool(), balances=BALANCES)
+    r, routed = await _platform_offer(clients, VERIFY)
+    assert (routed["left"], routed["limit"]) == (12, 30)
+    assert routed["call_template"].startswith(f"treg call {VERIFY}:free ")
+    assert r.headers["cache-control"] == "private, no-store"
+    shown = [e for d in r.json()["domains"] for row in d["rows"] for e in row["endpoints"] if e["id"] == VERIFY]
+    assert shown and all(e["daily_free"] == routed for e in shown), "the dashboard reads the ledger"
+    assert (await _platform_offer(clients, TOMBA))[1] is None, "the child is sponsored only through the route"
+    r, anonymous = await _platform_offer(clients, VERIFY, {"X-Treg-Token": ""})
+    assert (anonymous["left"], anonymous["limit"]) == (None, None)
+    assert anonymous["call_template"].startswith(f"treg call {VERIFY}:free ")
+    assert "cache-control" not in r.headers, "the same for every reader, so a shared cache may keep it"
+
+
+async def test_the_platform_page_offers_a_pool_for_one_source_to_no_other_team(clients, pools):
+    pools(_route_pool(sources=[SOURCE]), balances=BALANCES)
+    assert (await _platform_offer(clients, VERIFY))[1] is None
+
+
+async def test_the_platform_page_offers_a_pool_for_one_source_to_its_teams_and_not_to_a_stranger(clients, pools):
+    await _from(clients, SOURCE)
+    pools(_route_pool(sources=[SOURCE]), balances=BALANCES)
+    assert (await _platform_offer(clients, VERIFY))[1]["left"] == 12
+    assert (await _platform_offer(clients, VERIFY, {"X-Treg-Token": ""}))[1] is None, "a caller not known has no source"
+
+
+async def test_a_used_up_platform_row_has_no_free_line(clients, pools):
+    pools(_route_pool(), balances={"routes": policy.PoolBalance(left=0, limit=100)})
+    offer = (await _platform_offer(clients, VERIFY))[1]
+    assert (offer["left"], offer["limit"]) == (0, 100) and "call_template" not in offer
+
+
 def _installed(*listed: policy.SponsorPool):
     class Sponsoring:
         api_version = policy.POLICY_API_VERSION

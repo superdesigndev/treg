@@ -34,7 +34,7 @@ from ..infra.db import get_session
 from ..models import User
 from ..domain.catalog import stats as endpoint_stats
 from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platform_rows,
-                      _provider_display, catalog_platform,
+                      _provider_display, platform_answer,
                       _platforms_payload)
 from ..domain.identity.access import user_from_session
 from ..domain.identity.promotions import campaign_code
@@ -327,7 +327,7 @@ def _spa_catalog_page(title: str, description: str, path: str, ld: list[dict],
         return HTMLResponse("<h3>treg API. Dashboard not bundled.</h3>")
     base = get_settings().public_url.rstrip("/")
     t, d = _esc_html(title), _esc_html(description)
-    # `path` carries the {slug} from the URL. Today an unknown slug 404s in catalog_platform before
+    # `path` carries the {slug} from the URL. Today an unknown slug 404s in platform_answer before
     # it reaches here, so a quote can't get this far — but that is an upstream lookup's side effect,
     # not a guarantee this function makes. Escape it where it is used, so a future "slug not found →
     # suggestions" page cannot turn a canonical tag into a reflected XSS.
@@ -486,7 +486,7 @@ async def catalog_page(slug: str):
     # endpoints are real inventory and the page files them in their own section rather than hiding
     # them. Asking for a different population than the view that is about to replace this would put
     # two different endpoint counts on one URL.
-    detail = await catalog_platform(slug, include_hidden=1, observations=None)
+    detail = await platform_answer(slug, include_hidden=1)
     compared = catalog_store.load().compared()
     base = get_settings().public_url.rstrip("/")
     plat = detail["platform"]

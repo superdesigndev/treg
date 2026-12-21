@@ -144,20 +144,32 @@ drawerKeys(ev){
     prefetchPlatform(slug){
       const request=this.api('/catalog/platforms/'+encodeURIComponent(slug)+'?include_hidden=1');
       request.catch(()=>{});   // loadPlatform reports the failure; an unclaimed prefetch just drops it
-      this.platPrefetch=markRaw({slug, request}); },
+      this.platPrefetch=markRaw({slug, request, team:this.activeSlugNow}); },
 async loadPlatform(){ if(!this.platSlug) return;
       this.platErr=''; this.platLoading=true; this.platData=null; const live=this.ticket('platform', false);
       const pre=this.platPrefetch; this.platPrefetch=null;
       // include_hidden=1: pull the account/utility endpoints too. They render behind a per-section
       // "Account and setup" section rather than among the tools; the page decides that, client-side,
       // off each endpoint's `kind` (see platRowsAll).
-      try{ const data=await (pre && pre.slug===this.platSlug ? pre.request
+      const own=pre && pre.slug===this.platSlug, team=own ? pre.team : this.activeSlugNow;
+      try{ const data=await (own ? pre.request
         : this.api('/catalog/platforms/'+encodeURIComponent(this.platSlug)+'?include_hidden=1'));
-        if(live()){ this.platData=data; if(this.platCap) this.loadComparisonInfo(); } }
+        if(live()){ this.platData=data; this.platDataTeam=team; if(this.platCap) this.loadComparisonInfo();
+          this.refreshPlatformOffers(); } }
       catch(e){ if(live()) this.platErr = e.status===404
         ? 'No catalog for this platform on this server yet.'
         : 'Could not load the endpoint catalog'+(e.detail?': '+e.detail:'.'); }
       finally{ if(live()) this.platLoading=false; } },
+// The shelf's `daily_free` is the team's the request was sent for: a shelf asked for before the
+    // session resolved (the prefetch) or before a team switch is asked for again for the team now
+    // active, and an answer for a team no longer active is dropped.
+    async refreshPlatformOffers(){
+      const slug=this.platSlug, team=this.activeSlugNow;
+      if(!slug || !this.platData || this.platDataTeam===team) return;
+      const live=this.ticket('platformOffers');
+      try{ const data=await this.api('/catalog/platforms/'+encodeURIComponent(slug)+'?include_hidden=1');
+        if(live() && this.platSlug===slug){ this.platData=data; this.platDataTeam=team; } }
+      catch(e){} },
     platNameHit(p, q){
       const providers=(p.providers||[]).flatMap(s=>[s, this.plats.providers[s]||'']);
       const names=[p.label||'', p.slug||'', ...providers].map(s=>s.toLowerCase());

@@ -112,9 +112,10 @@ async def catalog_platforms() -> dict:
 
 
 @app.get("/catalog/platforms/{slug}")
-async def catalog_platform(slug: str, include_hidden: int = 0,
-                           observations: endpoint_stats.EndpointObservationReader | None = Depends(
-                               _endpoint_observation_reader)) -> dict:
+async def catalog_platform(request: Request, response: Response, slug: str, include_hidden: int = 0,
+                           observations: endpoint_stats.EndpointObservationReader = Depends(
+                               _endpoint_observation_reader),
+                           db: AsyncSession = Depends(get_session)) -> dict:
     """Open: one platform's operations, grouped by capability so the same job across providers sits
     on one row — that grouping is what makes comparison (and a future failover router) possible.
 
@@ -123,7 +124,28 @@ async def catalog_platform(slug: str, include_hidden: int = 0,
     carries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always
     reports how many were set aside so a caller can label that expander without a second request.
     Each endpoint carries `observed`, what its served calls say, so the shelf can lead with what
-    agents actually use; `observations=None` (the server-rendered page) leaves it out."""
+    agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
+    paste-ready `:free` line while calls are left; its numbers make the answer the reader's own,
+    never kept by a shared cache, and without them it is the same for every reader."""
+    from .sponsored import callers_of   # sponsored imports call, which imports this module
+
+    answer = await platform_answer(slug, include_hidden, observations)
+    rows = [e for cap in answer["capabilities"] for e in cap["endpoints"]] + answer["extended"]
+    offered, private = await _offers(_reader(request), db, [e["id"] for e in rows], callers_of(request.app))
+    cat = catalog_store.load()
+    for row in rows:
+        if (offer := offered.rows.get(row["id"])) is not None:
+            row["daily_free"] = offer if daily_free.used_up(offer) else \
+                offer | {"call_template": catalog_store.call_template(cat.by_id[row["id"]], call_variant.SPONSORED)}
+    if private:
+        _private(response)
+    return answer
+
+
+async def platform_answer(slug: str, include_hidden: int = 0,
+                          observations: endpoint_stats.EndpointObservationReader | None = None) -> dict:
+    """`/catalog/platforms/{slug}`'s answer before `daily_free`, the same for every reader: the
+    server-rendered platform page reads it directly. `observations=None` leaves `observed` out."""
     cat = catalog_store.load()
     eps = cat.for_platform(slug)
     if not eps:

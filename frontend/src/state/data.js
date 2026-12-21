@@ -80,6 +80,7 @@ export default function data(){
       platLogoBad:{},  // platform slug (or `v:`+vendor) → no /logos/platforms/<slug>.svg (/logos/<vendor>.svg), so draw the initial tile
       // Endpoint catalog (GET /catalog/*): the platform axis of the catalog. Everything here is
       // optional — a server without the catalog routes just renders no platform shelf.
+      platDataTeam:null,  // the team platData's daily_free was asked for (see refreshPlatformOffers)
       platPrefetch:null,  // {slug, request}: see prefetchPlatform
       plats:{list:[], providers:{}, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed
       // Find tools for a job (state/find.js): phase idle | recall | reading | done | error
