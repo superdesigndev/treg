@@ -1396,10 +1396,9 @@ USE_CASE_PAGES["youtube-transcript-api"] = {
         ],
         "findings": [
             ("A transcript API reads captions; it does not transcribe audio.",
-             "A recorded speech with no caption track came back empty on every endpoint, the same as "
-             "an orchestra concert. Check that the result is not empty before you count the call as "
-             "done, and check the billing unit in the comparison on this page, because providers "
-             "differ on whether an empty result is billed."),
+             "A recorded speech with no caption track came back with no transcript on every endpoint, "
+             "the same as an orchestra concert. Check that the result is not empty before you count "
+             "the call as done, and check the billing unit in the comparison on this page."),
             ("Length, age and language were not the limit.",
              "Seven endpoints returned the same 208,540 characters for the 4 hour 26 minute course in "
              "2.9 to 9.0 seconds, and all nine agreed on a Japanese clip uploaded minutes before the "
@@ -1413,7 +1412,7 @@ USE_CASE_PAGES["youtube-transcript-api"] = {
              "had 14. An endpoint with no language parameter returns whichever track it selects."),
             ("Timestamps come in different sizes.",
              "Some endpoints merge caption lines into longer blocks, from a median 70 lines a video "
-             "to 225 across the endpoints tested, so an agent that cites a timestamp gets a coarser "
+             "to 295 across the endpoints tested, so an agent that cites a timestamp gets a coarser "
              "or finer one."),
         ],
         "method": (
@@ -3977,10 +3976,11 @@ USE_CASE_PAGES["search-posts-by-keyword"] = {
     "result_noun": "post",
     "result_image": None,
     "tested": {
-        "heading": "Reddit, X and TikTok keyword search APIs tested on the same 5 keywords",
+        "heading": "Reddit, X and TikTok keyword search APIs tested on 5 keywords each",
         "intro": (
-            "On 21 December 2026 keyword search endpoints on Reddit, X and TikTok were each sent the "
-            "same five keywords through one treg.to key, one call each, first page. The table lists "
+            "On 21 December 2026 keyword search endpoints on Reddit, X and TikTok were sent five "
+            "keywords per platform, the same five for every endpoint on that platform, through one "
+            "treg.to key, first page. The table lists "
             "the endpoints that returned results for all five keywords and what one call brings "
             "back. LinkedIn search was not part of this test."),
         "columns": ("Platform", "Endpoint", "Results per call", "Median time", "What one call brings back"),
@@ -4002,25 +4002,25 @@ USE_CASE_PAGES["search-posts-by-keyword"] = {
             ("On Reddit, check whether the row has the post body.",
              "Some search endpoints return the title, score, date and link and leave the text for a "
              "second call per post; others return the text in the same row. For a job that reads "
-             "what people wrote, that halves or doubles the calls."),
+             "what people wrote, that is one more call for every post."),
             ("Page size differs: 7 or 25 on Reddit, 20 or 30 on TikTok.",
-             "Endpoints that follow the app's layout return a short page. Tell your agent how many "
-             "results you want and let it page."),
-            ("X search availability varies by hour.",
+             "Tell your agent how many results you want and let it page until it has them."),
+            ("Check that an X search is not empty.",
              "Not every X search endpoint returned results for every keyword on the day. Have your "
              "agent check that the list is not empty, and try a second endpoint from the comparison "
              "on this page when it is."),
             ("A TikTok keyword search is a sample, not a list.",
-             "For the same keyword, two endpoints shared between 6% and 58.5% of the videos they "
-             "returned. If coverage matters, run the keyword on two endpoints and merge."),
+             "Averaged over the five keywords, two endpoints shared between 6% and 58.5% of the "
+             "videos they returned. If coverage matters, run the keyword on two endpoints and merge."),
             ("Answer size matters to an agent.",
              "A page of TikTok results ran from about 34 KB to 2.5 MB depending on the endpoint. For "
              "an agent that reads the answer into its context, the compact one is cheaper to think "
              "with; the full one carries the video file URL."),
         ],
         "method": (
-            "One call per keyword per endpoint, first page, the newest-first sort wherever the endpoint "
-            "has one. Median time is wall-clock from the caller and includes the network. Five "
+            "One call per keyword per endpoint, first page; on X a call that did not answer was tried "
+            "again. Reddit was sorted by relevance, X by latest and TikTok by each endpoint's default. "
+            "Median time is wall-clock from the caller and includes the network. Five "
             "keywords on one day show how each endpoint behaved that day, not how it behaves at "
             "volume, and this is not a ranking. Live prices are in the comparison on this page."),
     },
@@ -5563,7 +5563,7 @@ USE_CASE_PAGES["mine-the-comments"] = {
         "rows": [
             ("Crawl4AI post comments", "50.5", "79%", "1.9 s", "flat list in reading order with a depth, up to 100"),
             ("AnyAPI post comments", "25", "45%", "3.4 s", "25 a page, more pages on request"),
-            ("ScrapeCreators post comments", "25", "40%", "5.1 s", "replies nested under each comment"),
+            ("ScrapeCreators post comments", "23", "17%", "5.1 s", "replies nested under each comment"),
             ("TikHub post comments", "8", "15%", "2.3 s", "the app's comment tree; collapsed branches come back as markers"),
             ("JustOneAPI post comments", "8", "15%", "3.5 s", "the app's comment tree; collapsed branches come back as markers"),
         ],
