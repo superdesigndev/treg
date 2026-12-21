@@ -20,8 +20,8 @@ endpoints:
     scope: any_account
     method: POST
     path: /search/people
-    name: "Search people by employer, title, skills or location"
-    summary: "Search professional profiles by current or past employer, title, skills, education and location, and by the employer's size, funding, open jobs and tools"
+    name: "Search people with 55 filters: past jobs, skills, schools"
+    summary: "Search professional profiles across current and past jobs, skills, education, languages, certifications and location, plus the employer's size, funding, open jobs and tech stack"
     input:
       body:
         filters:
@@ -53,7 +53,7 @@ endpoints:
     scope: any_account
     method: GET
     path: /typeahead
-    name: "Find accepted values for a search filter"
+    name: "Autocomplete filter values: companies, titles, skills"
     summary: "List the stored values matching a text for a people or company search filter, most common first, with company ids for companies"
     input:
       queryParams:
@@ -75,7 +75,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /enrich/profile
-    name: "Enrich a person's full profile"
+    name: "Enrich a person by profile URL: jobs, education, skills"
     summary: "Get a person's full profile: headline, location, work history, education, skills and languages"
     input:
       body:
@@ -97,7 +97,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /enrich/profile
-    name: "Find a person's work email"
+    name: "Find a person's work email by profile URL"
     summary: "Find a person's work email from their profile, with the mailbox provider and the company it belongs to"
     input:
       body:
@@ -120,7 +120,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /enrich/profile
-    name: "Find a person's personal email"
+    name: "Find a person's personal email by profile URL"
     summary: "Find a person's personal email address from their profile"
     input:
       body:
@@ -140,7 +140,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /enrich/profile
-    name: "Find a person's mobile number"
+    name: "Find a person's mobile number by profile URL"
     summary: "Find a person's mobile number from their profile"
     input:
       body:
@@ -160,8 +160,8 @@ endpoints:
     scope: any_account
     method: POST
     path: /search/companies
-    name: "Search companies by industry, size, growth, funding or tools"
-    summary: "Search companies by industry, size, headcount growth, headquarters or office location, funding, investors and the tools they use"
+    name: "Search companies with 32 filters: growth, funding, tech"
+    summary: "Search companies by industry, size, headcount growth, headquarters and offices, funding, investors and tech stack"
     input:
       body:
         filters:
@@ -189,7 +189,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /enrich/company
-    name: "Enrich a company"
+    name: "Enrich a company by profile URL: headcount, growth, funding"
     summary: "Get a company's profile: description, industry, headquarters and offices, headcount and growth, funding rounds and social links"
     input:
       body:
