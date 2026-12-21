@@ -1373,6 +1373,54 @@ USE_CASE_PAGES["youtube-transcript-api"] = {
          "what changes is that maintaining it is their job, and you can compare what they charge "
          "for the video where it fails."),
     ],
+    "tested": {
+        "heading": "Which YouTube transcript API works on which kind of video? 9 routes, the same 12 videos",
+        "intro": (
+            "On 21 December 2026 nine transcript endpoints were sent the same 12 public videos through "
+            "one treg.to key, one call each: a Short, a 4 hour 26 minute course, auto-captioned and "
+            "person-captioned videos, German, Japanese and Korean ones, and two with no caption track. "
+            "For the ten videos that have captions, 86 of 90 calls returned text. For the two that "
+            "have none, 0 of 18 did, and 11 of those 18 calls were still billed."),
+        "columns": ("Endpoint", "Returned text (10 captioned videos)", "Median time",
+                    "Says person-written or auto", "Billed with no transcript"),
+        "rows": [
+            ("Crawl4AI video captions", "10 of 10", "2.1 s", "yes", "no"),
+            ("AnyAPI video transcript", "10 of 10", "3.2 s", "on 9 of 10", "yes"),
+            ("AnyAPI video transcript (provenance)", "10 of 10", "3.6 s", "yes", "yes"),
+            ("TikHub video captions", "10 of 10", "4.2 s", "no", "yes"),
+            ("JustOneAPI video captions", "10 of 10", "5.3 s", "no", "on 1 of 2"),
+            ("DataForSEO video subtitles (live)", "10 of 10", "8.2 s", "no", "yes"),
+            ("ScrapeCreators video transcript", "9 of 10", "5.5 s", "no", "no"),
+            ("Bright Data videos dataset", "9 of 10", "9.3 s", "no", "yes"),
+            ("Leewou post transcript", "8 of 10", "7.1 s", "no", "no"),
+        ],
+        "findings": [
+            ("No endpoint transcribes audio.",
+             "A recorded service with continuous speech and no caption track came back empty on all "
+             "nine, the same as an orchestra concert. Check the result is not empty before you count "
+             "the call as done, because six of the nine charge for it anyway."),
+            ("Length, age and language were not the limit.",
+             "Seven endpoints returned the same 208,540 characters for the 4 hour 26 minute course in "
+             "2.9 to 9.0 seconds, and all nine agreed on a Japanese clip uploaded minutes before the "
+             "run and on a Korean music video."),
+            ("Which caption track you get differs.",
+             "Asked for English on a clip whose person-written track is British English, four "
+             "endpoints returned that track and four returned the auto-generated one. Only Crawl4AI "
+             "and the two AnyAPI endpoints say which kind they returned."),
+            ("One endpoint takes no language.",
+             "AnyAPI's basic endpoint has no language parameter and returned the Arabic track of an "
+             "English course that carries person-written captions in 14 languages."),
+            ("Timestamps come in different sizes.",
+             "Bright Data merges caption lines into longer blocks, a median 70 lines a video against "
+             "225 on Crawl4AI, so an agent that cites a timestamp gets a coarser one."),
+        ],
+        "method": (
+            "One call per video per endpoint, the video's spoken language passed wherever the endpoint "
+            "takes one. Returned means non-empty text. Median time is wall-clock from the caller and "
+            "includes the network. Twelve videos on one day show how each endpoint behaved that day, "
+            "not how it behaves at volume. One provider was left out because its terms do not allow "
+            "comparisons to be published. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "Which YouTube transcript API is cheapest?",
     "q_reliable": "Which one is the most reliable?",
     "q_compare": "How do the providers compare?",
