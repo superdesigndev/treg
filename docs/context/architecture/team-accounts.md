@@ -207,5 +207,3 @@ top-ups.
 - Answers on team accounts carry the main account's balance (`balance_remaining`,
   `balance_after_charge`, the 402's text). Relayed as received; the provider is asked to drop them
   for sub-accounts.
-- `treg-worker admin reencrypt-credentials` and `rotate-fernet` do not re-seal `TeamAccount`
-  keys yet. A key sealed with Fernet keeps opening only while its Fernet key is still listed.

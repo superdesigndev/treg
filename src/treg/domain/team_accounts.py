@@ -190,3 +190,20 @@ async def release_email(db: AsyncSession, event_row_id: int) -> None:
     await db.execute(update(TeamAccountEvent).where(
         TeamAccountEvent.id == event_row_id, TeamAccountEvent.emailed_at.is_(None),
     ).values(email_claimed_at=None))
+
+
+async def sealed_keys(db: AsyncSession, *, after: int, limit: int) -> list[tuple[int, int, str]]:
+    """(id, org_id, sealed_key) of the accounts holding a key, by id after `after`: what the
+    credential re-seal jobs walk."""
+    return [tuple(row) for row in (await db.execute(
+        select(TeamAccount.id, TeamAccount.org_id, TeamAccount.sealed_key)
+        .where(TeamAccount.id > after, TeamAccount.sealed_key != "")
+        .order_by(TeamAccount.id).limit(limit))).all()]
+
+
+async def replace_sealed_key(db: AsyncSession, row_id: int, old: str, new: str) -> bool:
+    """Store `new` only if the key is still `old`: one replaced or closed meanwhile is left alone."""
+    done = await db.execute(update(TeamAccount).where(
+        TeamAccount.id == row_id, TeamAccount.sealed_key == old,
+    ).values(sealed_key=new).execution_options(synchronize_session=False))
+    return done.rowcount == 1

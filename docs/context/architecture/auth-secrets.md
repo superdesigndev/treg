@@ -335,9 +335,9 @@ value, and the async worker builds the same bindings as the call path, so keys n
 records, logs or archive evidence ([proxy model](proxy-model.md)).
 
 A provider with `team_accounts` injects instead the calling team's own sub-account key, sealed in
-`TeamAccount` and held per call like any credential ([team accounts](team-accounts.md)). Neither
-re-seal job (`reencrypt-credentials`, `rotate-fernet`) reads that table yet: drop no Fernet key
-while a team key is still sealed under it.
+`TeamAccount` and held per call like any credential ([team accounts](team-accounts.md)). Both
+re-seal jobs (`reencrypt-credentials`, `rotate-fernet`) cover those keys too, through the table's
+own writer.
 
 ## Credential health (`health.py`)
 
