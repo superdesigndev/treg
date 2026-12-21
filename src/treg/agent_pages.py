@@ -451,14 +451,8 @@ USE_CASE_PAGES: dict[str, dict] = {
         # excluded.
         "voices_intro": (
             "The hard part is not finding an address, it is finding one that will not bounce. From "
-            "180 posts on Reddit and X in August 2026, these five come up more than anything else."),
+            "180 posts on Reddit and X in August 2026, these three come up more than anything else."),
         "voices": [
-            ("A bounce hurts the sending domain, not just the campaign",
-             "A 3% bounce rate from Apollo can torch your sending domain and trigger weeks of warmup.",
-             "@dan__rosenthal on X", "https://x.com/i/status/2053188346629820721",
-             "Verify before you send. The verification job is one more call at $0.0019 and returns "
-             "deliverability plus the mail provider, so you can drop the risky rows instead of "
-             "gambling the domain."),
             ("Find rate and validity are different numbers, and vendors advertise the first",
              "low coverage means most of the list never even gets contacted. high bounces hurt deliverability.",
              "r/GrowthHacking", "https://www.reddit.com/r/GrowthHacking/comments/1rle23d/which_email_finder_actually_scales/",
@@ -470,11 +464,6 @@ USE_CASE_PAGES: dict[str, dict] = {
              "All nine are callable through one key, so a miss costs one more call to try the next "
              "one. Tell the agent the order you want; treg.to compares, it does not fail over on "
              "its own."),
-            ("The lead is a LinkedIn URL and nothing else",
-             "I tried GetProspect and Apollo.io to extract the email address but most of them were wrong.",
-             "r/businessemail", "https://www.reddit.com/r/businessemail/comments/1ttn2fd/how_to_search_an_email_address_on_linkedin_easily/",
-             "Three providers here take a LinkedIn URL directly (Tomba, Fiber AI, LeadMagic) and "
-             "skip name matching entirely. The comparison below marks what each one accepts."),
             ("Coverage claims are indistinguishable, especially outside the US",
              "everyone's marketing site claims continental coverage so i can't tell which one holds at the smaller-domain end",
              "r/SalesOperations", "https://www.reddit.com/r/SalesOperations/comments/1uen0g6/best_email_finder_for_smaller_eu_companies/",
@@ -511,7 +500,7 @@ USE_CASE_PAGES: dict[str, dict] = {
              "Between a fraction of a cent and a few cents per found address, depending on the "
              "provider. The lowest live price is shown at the top of this page, and treg.to adds "
              "no markup. Most providers here charge only on success, so a miss costs nothing."),
-            ("Do I need a Hunter or Apollo account?",
+            ("Do I need my own account with each provider?",
              "No. treg.to calls the provider on its own key and bills your team's prepaid balance per "
              "call. If you already have a key for one of them, register it and those calls are "
              "never metered."),
