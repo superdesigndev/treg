@@ -1183,7 +1183,15 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         # also carries what the input spec can't: a bare body vs an ARRAY of tasks (dataforseo)
         "test_request": ep.get("test_request") or None,
         **({"routed_children": list(ep.get("routed_children") or [])} if ep.get("kind") == "routed" else {}),
+        **({"miss_billed_by": _charging_on_miss(ep, cat)} if detail and cat and ep.get("kind") == "routed" else {}),
     }
+
+
+def _charging_on_miss(ep: dict, cat: Catalog) -> list[str]:
+    """The children of a routed `ep` that charge for an answer counted as a miss: the ones its
+    price note counts, so a child priced at $0 is left out."""
+    return [i for i in ep.get("miss_billed_by") or ()
+            if i in cat.by_id and (cat.cost_view(cat.by_id[i].get("cost"), cat.by_id[i]["provider"]) or {}).get("usd")]
 
 
 MAX_ROUTED_CHILDREN = 5  # children shown under a routed parent in discovery; the rest are in `catalog get`

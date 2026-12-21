@@ -5487,7 +5487,9 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert row["miss_billed_by"] == ["a.find", "c.find"]
     assert "b.find" not in row["miss_billed_by"]
     assert row["cost"].get("varies") is True
-    assert row["cost"]["note"] == "2 of 3 providers also charge when nothing is found; a call is capped at $1"
+    # The note names the children that bill a miss, so the routed price says who makes a miss cost.
+    assert row["cost"]["note"] == ("2 of 3 providers also charge when nothing is found (a.find, c.find); "
+                                   "a call is capped at $1")
 
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
@@ -5504,6 +5506,27 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert synthetic.routed_endpoint(contract, free_only[:1], free_adapters, cost_view) is None
     lone = synthetic.routed_endpoint(dataclasses.replace(contract, single_provider=True), free_only[:1], free_adapters, cost_view)
     assert lone["routed_children"] == ["b.find"] and lone["name"] == "routed: one provider"
+
+
+def test_every_routed_note_names_the_children_that_bill_a_miss():
+    """A routed price note names the children that bill a miss instead of only counting them, unless
+    every child does. Checked against each loaded row's own children, so the test holds whichever
+    providers bill; a child priced at $0 is not named."""
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    routed = [row for row in cat.by_id.values() if row.get("kind") == "routed"]
+    named = 0
+    for row in routed:
+        note = row["cost"]["note"]
+        paid = [i for i in row["miss_billed_by"]
+                if (cat.cost_view(cat.by_id[i]["cost"], cat.by_id[i]["provider"]) or {}).get("usd")]
+        if paid and len(paid) < len(row["routed_children"]):
+            assert f"when nothing is found ({', '.join(paid)});" in note, row["id"]
+            named += 1
+        else:
+            assert "when nothing is found (" not in note, row["id"]
+    assert named
 
 
 # ---- a provider first by the domain's suffix (`prefer_by_domain_suffix`) ---------------------------
