@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC
 
 from .. import call_variant, policy
 from ..config import get_settings
@@ -100,23 +101,31 @@ def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.Poo
     """`{left, limit, sponsored_by}` for a row its `pools` pay for: the calls left and the limit
     summed over them (None unless `balances` has numbers for every one), and the sponsor when one
     pays for them all. On the routed row `route`, a pool's narrower balance for it counts instead.
-    `call_max_usd`, when every pool caps one call, is the lowest cap."""
+    `call_max_usd`, when every pool caps one call, is the lowest cap. Only when every pool with
+    calls left is paused does the row show the first reset."""
     pools = tuple(pools)
     found = [_balance((balances or {}).get(pool.id), route) for pool in pools]
     known = all(found) and bool(found)
     labels = {pool.label for pool in pools}
     caps = [pool.call_max_micro for pool in pools if pool.call_max_micro is not None]
-    return {"left": sum(b.left for b in found) if known else None,
-            "limit": sum(b.limit for b in found) if known else None,
-            "sponsored_by": next(iter(labels)) if len(labels) == 1 else None,
-            **({"call_max_usd": money.usd(min(caps))} if caps and len(caps) == len(pools) else {})}
+    offer = {"left": sum(b.left for b in found) if known else None,
+             "limit": sum(b.limit for b in found) if known else None,
+             "sponsored_by": next(iter(labels)) if len(labels) == 1 else None}
+    if caps and len(caps) == len(pools):
+        offer["call_max_usd"] = money.usd(min(caps))
+    resets = [b.unavailable_until for b in found if b.left > 0] if known else []
+    if resets and all(resets):
+        offer["unavailable_until"] = min(resets).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return offer
 
 
 def _balance(balance: policy.PoolBalance | None, route: str | None) -> policy.PoolBalance | None:
     narrow = balance.routes.get(route) if balance is not None and route is not None else None
     if narrow is None:
         return balance
-    return policy.PoolBalance(left=min(balance.left, narrow.left), limit=min(balance.limit, narrow.limit))
+    resets = (balance.unavailable_until, narrow.unavailable_until)
+    return policy.PoolBalance(left=min(balance.left, narrow.left), limit=min(balance.limit, narrow.limit),
+                              unavailable_until=max((t for t in resets if t is not None), default=None))
 
 
 def route_of(endpoint: dict) -> str | None:
@@ -125,8 +134,13 @@ def route_of(endpoint: dict) -> str | None:
 
 
 def used_up(offer: dict) -> bool:
-    """This team can make no sponsored call right now, so the call line goes back to the paid one."""
+    """The team's daily balance is exhausted."""
     return offer.get("left") == 0
+
+
+def available_now(offer: dict) -> bool:
+    """Offer the sponsored template unless the balance reports exhaustion or a pause."""
+    return not used_up(offer) and not offer.get("unavailable_until")
 
 
 def not_offered_hint(endpoint_id: str) -> str:

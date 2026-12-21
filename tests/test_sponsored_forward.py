@@ -611,6 +611,30 @@ async def test_mcp_call_takes_the_variant_through_the_same_forward(clients, spon
     await _no_call_record()
 
 
+@pytest.mark.parametrize("retry", [5, 30, 31, 3600, None])
+async def test_mcp_sponsored_refusal_distinguishes_short_waits_from_shared_resets(
+        clients, sponsored_service, platform_on, sponsor, retry):
+    sponsor["answer"] = policy.SponsorRefusal(429, "Please wait.", retry_after_s=retry, reason="private_label")
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY})
+    assert out["status"] == 429 and out["body"]["detail"]["error"] == "sponsored_refused"
+    assert out.get("retry_after") == (str(retry) if retry is not None else None)
+    assert "private_label" not in json.dumps(out) and "suggestion" not in out
+    hint = out["hint"]
+    if retry is not None and retry <= 30:
+        assert f"Wait {retry} seconds" in hint and "reset" not in hint and "paid" not in hint
+    else:
+        assert "Do not retry :free or switch to another :free endpoint before reset" in hint
+        assert "shared across endpoints" in hint and "user allows paid spend" in hint
+        assert "without :free at its listed price" in hint
+
+
+async def test_mcp_does_not_advise_on_a_replayed_sponsored_refusal(clients, target):
+    target.answer = (429, [(b"x-treg-error-code", b"sponsored_refused"), (b"x-treg-error", b"1"),
+                           (b"x-treg-idempotent-replay", b"true"), (b"retry-after", b"300")], b"{}")
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY})
+    assert out["replayed"] and out["retry_after"] == "300" and "stored answer" in out["hint"]
+
+
 async def test_mcp_parameter_recovery_stays_sponsored(clients, sponsored_service, platform_on, sponsor, posthog_events):
     out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": {"engine": "google"}})
     assert out["status"] == 400 and out["whose_error"] == "treg"

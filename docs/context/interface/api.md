@@ -239,7 +239,8 @@ one indexed row.
 ## Catalog endpoint access
 
 `GET /catalog/endpoints/{id}` also accepts `<id>:free`. It returns the base catalog row and
-uses the sponsored call template while available. An exhausted offer keeps the plain template
+uses the sponsored call template while available. During a temporary pause, `daily_free.unavailable_until`
+gives the UTC reset and the explicit `<id>:free` lookup omits the call template. An exhausted offer keeps the plain template
 and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
 about the listed price. Unknown variants return 404.
 
@@ -255,7 +256,8 @@ fallback is offered (`fallback: true`). Team deny rules remain evaluated at call
 direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
 when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints
 receive `{"tier": "none", "metered": false}` while other IDs resolve normally. When any ID is one a
-sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free` (`{endpoint_id: {left, limit, sponsored_by}}`,
+sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free`
+(per endpoint, `left`, `limit`, `sponsored_by` and optional `call_max_usd` and `unavailable_until`,
 [policy-extensions](../architecture/policy-extensions.md) "In the catalog"). Team MCP
 `catalog_search` uses this batch route to mark search rows.
 

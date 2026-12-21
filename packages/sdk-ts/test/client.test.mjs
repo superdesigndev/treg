@@ -212,6 +212,13 @@ test("search asks for free tools only when told, and a call variant stays in the
   assert.equal(sent[3].url.pathname, "/catalog/endpoints/acme.search%3Afree");
 });
 
+test("catalog get preserves a paused offer without a template", async () => {
+  const daily_free = { left: 1, limit: 2, sponsored_by: null, unavailable_until: "2030-01-01T15:00:00Z" };
+  const body = { endpoint: { id: "acme.search", daily_free } };
+  const { fetch } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).catalog.get("acme.search:free"), body);
+});
+
 test("an id of dots or no id is refused", () => {
   const treg = new Treg({ token: "t", fetch: fake().fetch });
   for (const id of [".", "..", "", undefined]) {

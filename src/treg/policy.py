@@ -195,10 +195,12 @@ class SponsorBalanceContext:
 class PoolBalance:
     """This team's sponsored calls in one pool: `left` today of its daily `limit`,
     0 <= left <= limit, limit > 0. `routes` may hold a narrower balance for calls through one of the
-    pool's `routes`, valid the same way. Another limit can still refuse a call; its refusal says when."""
+    pool's `routes`, valid the same way. `unavailable_until` is the timezone-aware reset of a
+    temporary pause. It does not reduce the daily balance."""
     left: int
     limit: int
     routes: Mapping[str, "PoolBalance"] = MappingProxyType({})
+    unavailable_until: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -352,7 +354,9 @@ def _valid_balances(answer: object, pools: Mapping[str, SponsorPool]) -> dict[st
 
 def _valid_balance(b: object) -> bool:
     return (isinstance(b, PoolBalance) and type(b.left) is int and type(b.limit) is int
-            and 0 <= b.left <= b.limit and b.limit > 0 and isinstance(b.routes, Mapping))
+            and 0 <= b.left <= b.limit and b.limit > 0 and isinstance(b.routes, Mapping)
+            and (b.unavailable_until is None or isinstance(b.unavailable_until, datetime)
+                 and b.unavailable_until.utcoffset() is not None))
 
 
 class PolicyRegistry:
