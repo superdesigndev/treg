@@ -3975,6 +3975,60 @@ USE_CASE_PAGES["search-posts-by-keyword"] = {
     ],
     "result_noun": "post",
     "result_image": None,
+    "tested": {
+        "heading": "Reddit, X and TikTok keyword search APIs tested: 15 endpoints, the same 5 keywords each",
+        "intro": (
+            "On 21 December 2026 every keyword search endpoint reachable through one treg.to key was "
+            "sent the same five keywords, one call each, first page: five endpoints on Reddit, five on "
+            "X and five on TikTok. On Reddit and TikTok all 50 calls returned results. On X, 13 of 25 "
+            "did. LinkedIn search was not part of this test."),
+        "columns": ("Platform", "Endpoint", "Returned (of 5 keywords)", "Results per call",
+                    "Median time", "What stood out"),
+        "rows": [
+            ("Reddit", "ScrapeCreators post search", "5", "25", "2.4 s", "post text on 94% of rows"),
+            ("Reddit", "Crawl4AI post search", "5", "25", "3.5 s", "no post text in search rows"),
+            ("Reddit", "TikHub dynamic search", "5", "7", "2.8 s", "the Reddit app's layout, 7 posts a call"),
+            ("Reddit", "JustOneAPI post search", "5", "7", "5.4 s", "7 posts a call, no sort parameter"),
+            ("Reddit", "AnyAPI post search", "5", "7", "5.5 s", "7 posts a call"),
+            ("X", "TikHub post search", "5", "20", "1.7 s", "newest first on all five"),
+            ("X", "JustOneAPI post search", "5", "20", "3.7 s", "the same post ids as TikHub on all five"),
+            ("X", "Crawl4AI post search", "2", "5.5", "14.5 s", "HTTP 503 on three keywords after three attempts each"),
+            ("X", "AnyAPI post search", "1", "20", "47.8 s", "four empty answers, each billed"),
+            ("X", "GetXAPI post search", "0", "none", "3.9 s", "HTTP 429 rate limit on every attempt"),
+            ("TikTok", "Crawl4AI video search", "5", "20", "3.5 s", "smallest answer, 34 KB; no video file URL"),
+            ("TikTok", "AnyAPI video search", "5", "20", "4.6 s", "results a median 238 days old"),
+            ("TikTok", "TikHub video search", "5", "20", "6.8 s", "1.6 MB an answer"),
+            ("TikTok", "ScrapeCreators video search", "5", "30", "7.1 s", "2.5 MB an answer"),
+            ("TikTok", "JustOneAPI video search", "5", "20", "9.0 s", "1.5 MB an answer"),
+        ],
+        "findings": [
+            ("X search is where endpoints fail.",
+             "Two of five X endpoints answered every keyword. A second pass a few minutes later gave "
+             "the same picture: Crawl4AI three of five, AnyAPI none of five with all five billed, "
+             "GetXAPI none of five. The GetXAPI refusals were a rate limit on the shared key these "
+             "calls used, so they describe that key at that hour."),
+            ("An empty answer is not always an error.",
+             "AnyAPI's four empty X answers each took about 48 seconds, reported success and were "
+             "billed. Count the rows, not the status."),
+            ("On Reddit, check for the post body.",
+             "Crawl4AI's search rows carry the title, score, date and link but no post text. "
+             "ScrapeCreators returns the text on 94% of rows, so one of them needs a second call per "
+             "post and the other does not."),
+            ("TikTok search results barely overlap.",
+             "For the same keyword, two endpoints shared between 6% and 58.5% of the videos they "
+             "returned, and one returned videos a median 238 days old against 21 to 35 days on the "
+             "others. A keyword search on TikTok is a sample, not a list."),
+            ("Answer size differs by seventy times.",
+             "A page of TikTok search results was 34 KB on one endpoint and 2.5 MB on another. For "
+             "an agent that reads the answer into its context, that is the cost that matters."),
+        ],
+        "method": (
+            "One call per keyword per endpoint, first page, the newest-first sort wherever the endpoint "
+            "has one. A failed call was retried twice before it counted as an error. Returned means at "
+            "least one result. Median time is wall-clock from the caller and includes the network. "
+            "Five keywords on one day show how each endpoint behaved that day, not how it behaves at "
+            "volume. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "Which search API is cheapest, per platform?",
     "q_reliable": "Which one is the most reliable?",
     "q_compare": "How do the providers compare, per platform?",
@@ -5502,6 +5556,44 @@ USE_CASE_PAGES["mine-the-comments"] = {
     ],
     "result_noun": "comment",
     "result_image": None,
+    "tested": {
+        "heading": "Reddit comments API tested: 5 endpoints, the same 10 threads",
+        "intro": (
+            "On 21 December 2026 five Reddit comment endpoints were sent the same ten threads through "
+            "one treg.to key, one call each, first page. 47 of 50 calls returned comments. What "
+            "differs most is how much of a thread one call brings back. Instagram, YouTube and "
+            "LinkedIn comments were not part of this test."),
+        "columns": ("Endpoint", "Returned (of 10 threads)", "Comments per call",
+                    "Share of the thread in one call", "Median time", "What stood out"),
+        "rows": [
+            ("Crawl4AI post comments", "10", "50.5", "79%", "1.9 s", "flat list in reading order with a depth, up to 100"),
+            ("AnyAPI post comments", "10", "25", "45%", "3.4 s", "the same comments as ScrapeCreators where both answered"),
+            ("ScrapeCreators post comments", "7", "25", "40%", "5.1 s", "three answers held the post and no comments, and were billed"),
+            ("TikHub post comments", "10", "8", "15%", "2.3 s", "collapsed branches come back as markers, not comments"),
+            ("JustOneAPI post comments", "10", "8", "15%", "3.5 s", "collapsed branches come back as markers, no sort parameter"),
+        ],
+        "findings": [
+            ("One call is rarely the whole thread.",
+             "The median call returned from 15% to 79% of a thread's comments depending on the "
+             "endpoint. Ask your agent to page until the endpoint says there is no more before it "
+             "summarises what people said."),
+            ("Three of 50 calls returned a post with no comments, and were charged.",
+             "All three were ScrapeCreators, each reporting success. Check that the comment list is "
+             "not empty on a thread you know has replies."),
+            ("Two endpoints returned the same comments.",
+             "On the seven threads both answered, ScrapeCreators and AnyAPI returned identical sets "
+             "of comment ids."),
+            ("The shape differs: flat or nested.",
+             "Crawl4AI returns a flat list with a depth number per comment. ScrapeCreators nests "
+             "replies under their parent. An agent building a reply tree needs to know which it has."),
+        ],
+        "method": (
+            "One call per thread per endpoint, first page, default sort. Returned means at least one "
+            "comment. Share of the thread is comments returned divided by the comment count Reddit "
+            "shows for the post, median over the threads. Median time is wall-clock from the caller "
+            "and includes the network. Ten threads on one day show how each endpoint behaved that "
+            "day, not how it behaves at volume. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "What do comments cost, per platform?",
     "q_reliable": "Which comment API is the most reliable?",
     "q_compare": "How do the platforms compare?",
