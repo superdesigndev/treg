@@ -6,6 +6,9 @@
 # its own key. Writes change the person's real Google, Outlook or iCloud calendar, and guests get the
 # provider's own invitations. The test requests write a year ahead, titled "treg check"; the ones that need
 # an existing event or task name one that is not there, which answers a miss.
+#
+# Every row is `people_data: true`, the task and booking-link rows too: they all post to the same /mcp, and
+# params.name (the tool) is only logged when it breaks its enum, so a row's label must not depend on it.
 provider: calendar0
 source:
   docs: https://www.calendar0.app/docs/connect-ai-assistants
@@ -65,23 +68,23 @@ proposed_people_data:
   calendar0.events.upcoming: true
   calendar0.events.search: true
   calendar0.event.detail: true
-  calendar0.slots.free: false
+  calendar0.slots.free: true
   calendar0.meeting_times.suggest: true
   calendar0.calendars.list: true
   calendar0.notes.search: true
   calendar0.note.detail: true
-  calendar0.booking_links.list: false
-  calendar0.tasks.list: false
+  calendar0.booking_links.list: true
+  calendar0.tasks.list: true
   calendar0.event.create: true
   calendar0.event.create_recurring: true
   calendar0.event.update: true
   calendar0.event.reschedule: true
   calendar0.event.delete: true
   calendar0.event.guests.add: true
-  calendar0.focus_time.block: false
-  calendar0.task.create: false
-  calendar0.task.update: false
-  calendar0.task.plan: false
+  calendar0.focus_time.block: true
+  calendar0.task.create: true
+  calendar0.task.update: true
+  calendar0.task.plan: true
 endpoints:
 - id: calendar0.calendar0.events.list
   added: '2026-12-04'
@@ -434,7 +437,7 @@ endpoints:
         name: my_free_slots
         arguments:
           date: '2027-12-06'
-  people_data: false
+  people_data: true
   docs_url: https://www.calendar0.app/docs/connect-ai-assistants
 - id: calendar0.calendar0.meeting_times.suggest
   added: '2026-12-04'
@@ -787,7 +790,7 @@ endpoints:
       params:
         name: list_booking_links
         arguments: {}
-  people_data: false
+  people_data: true
   docs_url: https://www.calendar0.app/docs/connect-ai-assistants
 - id: calendar0.calendar0.tasks.list
   added: '2026-12-04'
@@ -871,7 +874,7 @@ endpoints:
       params:
         name: list_tasks
         arguments: {}
-  people_data: false
+  people_data: true
   docs_url: https://www.calendar0.app/docs/connect-ai-assistants
 - id: calendar0.calendar0.event.create
   added: '2026-12-04'
@@ -1637,7 +1640,7 @@ endpoints:
           duration: 30
           title: treg check
           checkConflicts: false
-  people_data: false
+  people_data: true
   docs_url: https://www.calendar0.app/docs/connect-ai-assistants
 - id: calendar0.calendar0.task.create
   added: '2026-12-04'
@@ -1748,7 +1751,7 @@ endpoints:
           title: treg check
           due: '2027-12-06'
           state: backlog
-  people_data: false
+  people_data: true
   docs_url: https://www.calendar0.app/docs/connect-ai-assistants
 - id: calendar0.calendar0.task.update
   added: '2026-12-04'
@@ -1886,7 +1889,7 @@ endpoints:
         arguments:
           taskId: T-999999
           title: treg check
-  people_data: false
+  people_data: true
   docs_url: https://www.calendar0.app/docs/connect-ai-assistants
 - id: calendar0.calendar0.task.plan
   added: '2026-12-04'
@@ -1962,5 +1965,5 @@ endpoints:
           taskId: T-999999
           date: '2027-12-06'
           startTime: '09:00'
-  people_data: false
+  people_data: true
   docs_url: https://www.calendar0.app/docs/connect-ai-assistants
