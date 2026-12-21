@@ -163,7 +163,8 @@ again, on the channel its config names, and never falls back to the Python CLI.
   tests and the call parity suite check both forms.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
-  views gets its JSON printed and one stderr line saying so. The client prints only what the
+  views gets its JSON printed and one stderr line saying so. Catalog search sends
+  `X-Treg-Catalog-Output` (`text` or `json`) to distinguish which half it will print. The client prints only what the
   registry cannot know: the `treg:` line (version and path) and a `registry:` line off treg.to.
   The `balance` view prints `signup_credit_note` when the registry sends it (an owner whose account
   was left without signup credit, on a team with nothing to spend); the frozen Python CLI builds its own text
