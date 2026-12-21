@@ -135,7 +135,9 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   `bills_miss: true` on the row (only `true` is accepted), and its served `cost` carries
   `bills_miss: true`, which routing reads as it reads `cost.bills_miss` on a row in today's spelling.
   A row that does not declare it is served without the key, so the loaded catalog of every other
-  row stays as it was.
+  row stays as it was. Routing also reads numeric `bill.miss` as the miss-charge ranking estimate
+  and the fallback for an unreadable report (not a guaranteed minimum when a `settle.reported`
+  figure settles lower), and honors a v2 free `bill.miss` over `price.base` when no report applies.
 
 The byte-identical claim is checked by the catalog dump in [replay](replay.md).
 

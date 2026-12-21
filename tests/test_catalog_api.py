@@ -1134,6 +1134,28 @@ def test_a_stored_EMPTY_json_body_survives_into_the_call_template():
     assert not any("--data" in cs.call_template(e) for e in gets)
 
 
+async def test_open_routed_quotes_match_the_hold_for_one_row_without_optional_filters(clients: AsyncClient):
+    from treg.application.call.resolve import QueryValues, price_call
+
+    cat = cs.load()
+    for parent in cat.by_id.values():
+        children = [cat.by_id[k] for k in parent.get("routed_children", ())
+                    if (cat.by_id[k].get("price") or {}).get("table")]
+        if not children:
+            continue
+        response = await clients.get(f"/catalog/endpoints/{parent['id']}")
+        assert response.status_code == 200
+        quotes = {r["endpoint_id"]: r["usd"] for r in response.json()["routing"]["plan"]}
+        for ep in children:
+            ad = cat.adapters[ep["id"]]
+            variant = ad.accepts[0]
+            identity = {k: "example.com" for k in variant}
+            query, body = ad.to_upstream({**identity, "limit": 1}, variant)
+            raw = json.dumps(body).encode() if ep["method"] in ("POST", "PUT", "PATCH") else b""
+            held = price_call(ep, QueryValues(tuple(query.items())), raw, set(ep["input"].get("pathParams", {})))
+            assert quotes[ep["id"]] == held.estimate_micro / 1_000_000, ep["id"]
+
+
 async def test_search_pulls_the_routed_parent_in_when_a_child_matches(clients: AsyncClient):
     """`find leads` lands on the lead-search job itself (people.search says "leads"), and its routed
     row leads. A query that names a provider (`leadsforge email`) asked for that provider: its rows

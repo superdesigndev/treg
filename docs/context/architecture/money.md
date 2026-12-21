@@ -2443,7 +2443,8 @@ a balance, hold or ledger row; both are allowlisted on their own (`capacity_exha
 the actual estimate with margin before opening its transaction. Direct calls set it only from
 `X-Treg-Route-Max-Cost`; routed children (including a Route-Verify check) always inherit their
 route's remainder. A refusal is a 402 `route_max_cost` that moves no money. The route first drops
-a candidate whose bare plan price (`cost_at`, rows rounded up to the cost's `per` block) exceeds
+a candidate whose bare plan price (`quote_child` for mapped price tables, else `cost_at` with rows
+rounded up to the cost's `per` block) exceeds
 what is left; that price can be an upper bound, so margin is not added there. A child it admits
 is checked again at its reserve on the adapted request's own price with margin, and that
 refusal's skip in `_treg.tried` names the hold and the remainder. Overflow inherits the

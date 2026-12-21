@@ -150,7 +150,7 @@ from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found,
                                                  flags_off, invalid_identity, miss_status)
 from ...domain.catalog.routing.plan import (
-    MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, rank,
+    MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
     sampled_provider_allowed, unscoped,
 )
 from ... import oauth_providers
@@ -1155,38 +1155,49 @@ def _declaration_refusal(e: dict, adapter, identity: dict, variant) -> tuple[str
     return _query_refusal(e, QueryValues(tuple(query.items()))) or _body_refusal(e, _child_body(e, body))
 
 
-def _when_paths(when) -> set[str]:
-    if isinstance(when, list):
-        return {p for w in when for p in _when_paths(w)}
-    if isinstance(when, dict):
-        return _when_paths(when["any"]) if "any" in when else {when.get("path")}
-    return {None}
-
-
-def const_table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
-    """What the child's hold will be for a v2 price table whose every condition reads a parameter
-    the adapter fixes (`const`): the routed request always picks the same row, so the plan ranks it
-    at that row, not at the fallback ceiling. A table a caller's value can pick keeps its ceiling."""
+def _mapped_table_price(cat, ep: dict, adapter, variant, identity: dict | None) -> tuple[int | None, int | None]:
+    """The v2 hold and any numeric miss minimum at the rate the mapped request selects."""
     table = (ep.get("price") or {}).get("table")
-    if not isinstance(table, list) or any(row.get("times") for row in table):
-        return None
-    fixed = {path.replace("queryParams.", "query.", 1).replace("pathParams.", "query.", 1)
-             for path in (adapter.const or {})}
-    read = _when_paths([row.get("when") for row in table])
-    if not read or not read <= fixed:
-        return None
+    if (not table or any(row.get("times") for row in table)
+            or "money" in (ep.get("reserve") or {}) or "worst_case" in (ep.get("settle") or {})):
+        return None, None
+    if identity is None:
+        identity = {**dict.fromkeys(variant, "…"), "limit": 1}
     try:
         query, body = adapter.to_upstream(identity, variant)
-        return call_cost.price(ep, cat, {"queryParams": query, "body": body})[0]
-    except Exception:  # noqa: BLE001 - the walk records the adapter's failure; the price falls back
-        return None
+    except Exception:  # noqa: BLE001 - the walk records an adapter failure
+        return None, None
+    raw = _child_body(ep, body)
+    consumed = set(re.findall(r"{(\w+)}", ep.get("path") or ""))
+    data = settlement_basis.request_evidence(list(query.items()), raw, path_names=consumed)
+    try:
+        call_cost.require_request(ep, data)
+        call_cost.require_rates(ep, cat)
+        call_cost.require_rows(ep, data, raw)
+        call_cost.require_entities(ep, data)
+        hold, _, _, terms = call_cost.price(ep, cat, data)
+    except ResolutionFailed:
+        return None, None
+    units = miss_units(ep)
+    return hold, call_cost.miss_units_micro(terms, units) if units is not None else None
+
+
+def quote_child(cat, ep: dict, adapter, variant, identity: dict | None = None) -> tuple[int | None, int]:
+    """Platform price and miss charge for a routed request, or a one-row public quote."""
+    cv = cat.cost_view(ep.get("cost"), ep["provider"])
+    price = units_micro = None
+    if adapter is not None and is_v2(ep):
+        price, units_micro = _mapped_table_price(cat, ep, adapter, variant, identity)
+    elif adapter is not None and identity is not None:
+        price = _table_price(cat, ep, adapter, identity, variant)
+    if price is None:
+        price = cost_at(cv, identity, adapter)
+    return price, miss_charge_micro(cv, identity, adapter, price, endpoint=ep, units_micro=units_micro)
 
 
 def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
     """What the child's hold will be for a v1 price table, priced from the upstream request this
     adapter sends; the table's fallback ceiling would price every size alike. None for any other row."""
-    if is_v2(ep):
-        return const_table_price(cat, ep, adapter, identity, variant)
     raw = ep.get("cost") or {}
     if not isinstance(raw.get("table"), list):
         return None
@@ -1312,15 +1323,13 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
         )
         if found := would.pop(e["id"], None):
             would_drop.append({"endpoint_id": e["id"], "parameter": found[0], "rule": found[1], "tier": tier})
-        cv = cat.cost_view(e.get("cost"), e["provider"])
         direct_exhausted = tier == "platform" and keyslots.all_exhausted(
             e["provider"], e["id"], metered=spends_balance((e.get("cost") or {}).get("type")))
         overflow_route = None
         if (direct_exhausted and get_settings().overflow_mode == "on"
                 and not getattr(caller.org, "platform_overflow_disabled", False)):
             overflow_route = next(iter(overflow_routes_view.for_endpoint(e["id"])), None)
-        price = 0 if tier != "platform" else _table_price(cat, e, ad, identity, v) or cost_at(cv, identity, ad)
-        miss = 0 if tier != "platform" else miss_charge_micro(cv, identity, ad, price)
+        price, miss = quote_child(cat, e, ad, v, identity) if tier == "platform" else (0, 0)
         if overflow_route is not None:
             # The aggregator settles on its own envelope or its reserve, not on the direct row's
             # count: one priced per call bills an empty answer too, one priced per result
