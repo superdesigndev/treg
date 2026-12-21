@@ -6217,11 +6217,6 @@ endpoints:
         required: false
         note: YouTube channel handle, with or without the leading @.
         example: '@mkbhd'
-      fresh:
-        type: boolean
-        required: false
-        note: Read the address from YouTube now instead of one a source already holds. Costs $0.452 per email found, and answers 202 with a `collectUrl` when the read is not finished inside the call.
-        default: false
       source:
         type: array
         items: {type: string}
@@ -6232,20 +6227,18 @@ endpoints:
   price:
     table:
     - when:
-      - {path: body.fresh, op: equals, value: true}
-      value: '0.452'
-    - when:
       - {path: body.source, op: present}
       value: '0.144'
     - when:
       - {path: body.source, op: absent}
       value: '0.11'
     fallback:
-      value: '0.452'
-      note: The most one call is charged, a `fresh` read on the one source that offers it.
+      value: '0.144'
+      note: The dearer source's price, held when the call names a `source`.
     currency: USD
     unit: call
     note: One source serves each call, with no failover to another. The lowest-priced charges $0.11 per email found; a call that names a `source` is held at $0.144, the dearer one's price. A channel with no email is free. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling.
+  note: "AnyAPI's `fresh` mode is not offered on treg's key: leave `fresh` out. Its answer is a 202 with a link collected outside treg, and the hold does not cover its charge."
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.channel_contact
