@@ -227,8 +227,9 @@ async def _renewal_still_due(late: _Late, provider: str, org_id: int, number_id:
 
 async def catch_up(provider: str, api, main_key: str, client: httpx.AsyncClient, *,
                    now: datetime | None = None) -> dict:
-    """Apply the events of the last `CATCH_UP` the provider gave up delivering and treg never
-    recorded, through the same handler as a delivery. Pages are read with no session open."""
+    """Apply the events of the last `CATCH_UP` the provider gave up delivering that treg has not
+    finished: never recorded, or recorded with an email still owed, which the handler sends (a late
+    renewal notice only if still due). Pages are read with no session open."""
     now = now or utcnow_naive()
     since = now - CATCH_UP
     found: dict[str, tuple[dict, datetime]] = {}
@@ -243,15 +244,16 @@ async def catch_up(provider: str, api, main_key: str, client: httpx.AsyncClient,
         if len(events) < _PAGE or any(created is not None and created < since for created in times):
             break
     async with session_maker() as db:
-        recorded = await team_accounts.recorded_event_ids(db, provider, list(found))
+        done = await team_accounts.done_event_ids(db, provider, list(found), _EMAILED)
     out = {"applied": 0, "failed": 0}
     for event_id, (event, created) in found.items():
-        if event_id in recorded:
+        if event_id in done:
             continue
         try:
             await _apply(provider, event, late=_Late(client, created))
             out["applied"] += 1
-        except EventRefused as exc:
-            log.warning("%s event %s could not be caught up: %s", provider, event_id, exc)
+        except Exception as exc:  # noqa: BLE001 - one event failing never stops the others; the next run retries it
+            log.warning("%s event %s could not be caught up: %s", provider, event_id,
+                        exc if isinstance(exc, EventRefused) else type(exc).__name__)
             out["failed"] += 1
     return out

@@ -217,12 +217,17 @@ async def replace_sealed_key(db: AsyncSession, row_id: int, old: str, new: str) 
     return done.rowcount == 1
 
 
-async def recorded_event_ids(db: AsyncSession, provider: str, event_ids: list[str]) -> set[str]:
-    """The ids among `event_ids` already recorded, by the (provider, event_id) unique index."""
+async def done_event_ids(db: AsyncSession, provider: str, event_ids: list[str],
+                         emailed_types: tuple[str, ...]) -> set[str]:
+    """The ids among `event_ids` recorded with nothing left to do: emailed, or naming no team, or of
+    a type nobody is emailed about. One recorded whose email has not gone out is not done. Found by
+    the (provider, event_id) unique index."""
     if not event_ids:
         return set()
     return set((await db.execute(select(TeamAccountEvent.event_id).where(
         TeamAccountEvent.provider == provider, TeamAccountEvent.event_id.in_(event_ids),
+        TeamAccountEvent.emailed_at.is_not(None) | TeamAccountEvent.org_id.is_(None)
+        | TeamAccountEvent.event_type.not_in(emailed_types),
     ))).scalars().all())
 
 

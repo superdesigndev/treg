@@ -96,6 +96,53 @@ async def test_events_the_provider_gave_up_on_are_applied_once(clients, events_o
     assert out == {"applied": 0, "failed": 0}, "a second run finds nothing new"
 
 
+async def test_an_email_that_failed_is_sent_by_a_later_run_once(clients, events_on, mail, monkeypatch):
+    monkeypatch.setattr(team_accounts_app.get_settings(), "resend_api_key", "re_test")
+    await _account(await _org_id(clients))
+    api = EventsApi([_listed("number.inbound_cap_exhausted", "evt_unsent")])
+    mail.ok = False
+    assert await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW) == {
+        "applied": 0, "failed": 1}
+    [row] = await _events()
+    assert row.emailed_at is None and len(mail) == 1, "recorded, its email not sent"
+    mail.ok = True
+    assert await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW) == {
+        "applied": 1, "failed": 0}
+    assert len(mail) == 2 and (await _events())[0].emailed_at is not None, "the next run sends it"
+    assert await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW) == {
+        "applied": 0, "failed": 0}
+    assert len(mail) == 2, "and no run sends it again"
+
+
+async def test_a_late_notice_owed_from_an_earlier_run_is_still_checked(
+        clients, events_on, mail, number_state, monkeypatch):
+    monkeypatch.setattr(team_accounts_app.get_settings(), "resend_api_key", "re_test")
+    await _account(await _org_id(clients))
+    api = EventsApi([_listed("number.renewal_due", "evt_due", ago=timedelta(hours=20))])
+    number_state["reading"] = provider_resources.Reading(expires_at=NOW + timedelta(days=1))
+    mail.ok = False
+    assert (await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW))["failed"] == 1
+    number_state["reading"] = provider_resources.Reading(expires_at=NOW + timedelta(days=31))
+    mail.ok = True
+    await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW)
+    assert len(mail) == 1, "renewed since the first try: not sent"
+
+
+async def test_an_unexpected_error_in_one_event_does_not_stop_the_others(
+        clients, events_on, mail, number_state):
+    await _account(await _org_id(clients))
+    number_state["error"] = RuntimeError("bug")
+    api = EventsApi([_listed("number.renewal_due", "evt_due", ago=timedelta(hours=20)),
+                     _listed("number.inbound_cap_exhausted", "evt_fine")])
+    assert await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW) == {
+        "applied": 1, "failed": 1}
+    number_state["error"] = None
+    number_state["reading"] = provider_resources.Reading(expires_at=NOW + timedelta(days=1))
+    assert await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW) == {
+        "applied": 1, "failed": 0}, "the next run finishes it"
+    assert sorted(m[2] for m in mail) == ["number.inbound_cap_exhausted", "number.renewal_due"]
+
+
 async def test_the_catch_up_reads_pages_only_back_to_its_window(clients, events_on, mail):
     recent = [_listed("number.released", f"evt_{i}", delivered=True) for i in range(100)]
     old = [_listed("number.released", f"old_{i}", ago=timedelta(days=5)) for i in range(150)]

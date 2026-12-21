@@ -190,8 +190,10 @@ in the run's JSON and the next still runs.
 2. **Catch up** the events the provider gave up delivering, where the webhook secret is set. The
    provider retries a delivery for many hours, so this is a safety net. Its event list (main key,
    newest first) is read page by page back to two days (`CATCH_UP`, at most ten pages of 100); an
-   event not delivered with no attempt left, not `webhook.test`, and not already recorded goes
-   through the same handler as a delivery. A late renewal notice first reads the number live
+   event not delivered with no attempt left, not `webhook.test`, and not finished goes through the
+   same handler as a delivery. Finished means recorded with nothing owed: one recorded whose email
+   never went out (Resend refused it, say) is sent by a later run, once. One event failing, for any
+   reason, never stops the others. A late renewal notice first reads the number live
    (`provider_resources.status_reader`, with the team's key) and is not sent for a number since
    released, gone, or renewed (its renewal date more than ten days past the notice); when the
    number cannot be read, the team is told anyway.
