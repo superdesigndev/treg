@@ -4944,6 +4944,32 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+CALLIN = OAuthProvider(
+    service="callin",
+    display_name="Callin.io",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Callin.io API key",
+    # Callin.io accepts the key as an x-api-key header or a Bearer header; never in the URL.
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://app.callin.io",
+    setup_action_label="Get your Callin.io API key",
+    setup_steps=(
+        "Sign up or sign in at app.callin.io.",
+        "Open Profile, then API Key, and copy the key.",
+    ),
+    setup_note="API requests are free; phone calls the account places are billed per minute to the Callin.io account.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="AI phone agents: create and update voice agents, run outbound call campaigns, and read call transcripts.",
+    base_url="https://api.callin.io/api",
+    docs_url="https://support.callin.io/api-reference/introduction",
+    probe_path="/public/v1/me",  # free; a missing key gets 401, an invalid key 403
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4975,6 +5001,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Voice agents: own-account AI phone agents
+        CALLIN,
     )
 }
 
