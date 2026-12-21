@@ -299,6 +299,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/ai-ads.md', ('GET',), 'ai_ads_md'),
     ('/ai-seo', ('GET',), 'ai_seo_page'),
     ('/ai-seo.md', ('GET',), 'ai_seo_md'),
+    ('/ai-recruiting', ('GET',), 'ai_recruiting_page'),
+    ('/ai-recruiting.md', ('GET',), 'ai_recruiting_md'),
     ('/follower-analysis', ('GET',), 'follower_analysis_page'),
     ('/follower-analysis/board.json', ('GET',), 'follower_board_json'),
     ('/follower-analysis/board/{handle}.json', ('GET',), 'follower_board_entry'),

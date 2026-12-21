@@ -1484,6 +1484,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "ai_recruiting_page",
+    "path": "/ai-recruiting"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_recruiting_md",
+    "path": "/ai-recruiting.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "ai_seo_page",
     "path": "/ai-seo"
   },
