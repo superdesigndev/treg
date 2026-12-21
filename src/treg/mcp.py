@@ -2279,7 +2279,7 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
     or capability pins rule out is not marked; otherwise every row any caller may try is. Returns how
     many rows it gave the sponsored call as their template."""
     cat = catalog_store.load()
-    marked, available, sponsored_templates = False, False, 0
+    marked, available, paused, sponsored_templates = False, False, False, 0
     for row in out.get("results") or ():
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
         if ep is None:
@@ -2293,7 +2293,8 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
             continue
         row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(ep["id"], _list_price(cat, ep)))
         marked = True
-        if daily_free.used_up(offer):
+        if not daily_free.available_now(offer):
+            paused |= bool(offer.get("unavailable_until"))
             if free:
                 row.pop("call_template", None)
             continue
@@ -2301,8 +2302,14 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
         if row.get("call_template") and row.get("own_key") is not True:
             row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
             sponsored_templates += 1
-    if marked:
+    if paused:
+        out["daily_free_note"] = catalog_views.DAILY_FREE_PAUSED_NOTE
+        if available:
+            out["daily_free_note"] += " An own_key template keeps the plain id for your team's key."
+    elif marked:
         out["daily_free_note"] = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
+    if free and marked and not available:
+        out.pop("next", None)
     return sponsored_templates
 
 
@@ -3345,7 +3352,8 @@ async def _catalog_get_impl(
     # The route's `daily_free` carries the CLI's call line; MCP says it as `call_template` instead.
     offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
     if isinstance(offer, dict):
-        ep["daily_free"] = {key: offer[key] for key in ("left", "limit", "sponsored_by", "call_max_usd") if key in offer}
+        ep["daily_free"] = {key: offer[key] for key in ("left", "limit", "sponsored_by", "call_max_usd",
+                                                         "unavailable_until") if key in offer}
         out["daily_free"] = catalog_views.daily_free_terms(
             offer, shown.row_price(ep["id"], catalog_views.cost_usd(ep.get("cost"))))
     if isinstance(ep, dict):
@@ -3362,10 +3370,10 @@ async def _catalog_get_impl(
             ep.pop("call_template", None)
     if isinstance(out, dict):
         out.pop("siblings_ranked", None)
-        if raw_ep is not None:
+        if raw_ep is not None and "call_template" in out:
             shown_ep = raw_ep
             if isinstance(offer, dict):
-                template_variant = None if daily_free.used_up(offer) else call_variant.SPONSORED
+                template_variant = call_variant.SPONSORED if daily_free.available_now(offer) else None
             elif variant == call_variant.SPONSORED and daily_free.priced_at_zero(raw_ep):
                 template_variant, shown_ep = call_variant.SPONSORED, catalog_store.zero_price_example(raw_ep)
             out["call_template"] = _mcp_call_template(
@@ -3377,8 +3385,10 @@ async def _catalog_get_impl(
             out["routing"] = _compact_routing(out["routing"])
         elif isinstance(out.get("siblings"), list):
             out["siblings"] = _compact_siblings(out["siblings"], cat)
-        hints = _mcp_catalog_hints(out, raw_ep) if raw_ep is not None else []
-        if isinstance(offer, dict) and daily_free.used_up(offer):
+        hints = _mcp_catalog_hints(out, raw_ep) if raw_ep is not None and "call_template" in out else []
+        if isinstance(offer, dict) and offer.get("unavailable_until"):
+            hints.insert(0, catalog_views.pause_hint(offer))
+        elif isinstance(offer, dict) and daily_free.used_up(offer):
             hints.append("No daily free calls are available right now, so its call_template is the paid call: "
                          f'try endpoint_id "{raw_ep["id"]}:free" again later.')
         elif isinstance(offer, dict):
@@ -3386,7 +3396,8 @@ async def _catalog_get_impl(
                          "cost. Once used up, call the same id without :free at its listed price.")
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.zero_price_hint(raw_ep) if template_variant else daily_free.not_offered_hint(base))
-        if raw_ep is not None and raw_ep.get("kind") == "routed" and raw_ep.get("capability"):
+        if ("call_template" in out and raw_ep is not None
+                and raw_ep.get("kind") == "routed" and raw_ep.get("capability")):
             cap = raw_ep["capability"]
             if default := route_rules_app.default_text(cap):
                 hints.append(call_variant.default_hint(raw_ep["id"], *default, mcp=True))
@@ -3424,7 +3435,8 @@ def _routed_page(out: dict[str, Any], *, limit: int | None,
         hints.append(f"catalog_get(endpoint_id={endpoint['id']!r}, limit={more.limit}) "
                      f"{'also ' if more.also else ''}lists {more.what}.")
     hints.append(f"Routing headers, such as choosing providers: {get_settings().public_url.rstrip('/')}/routing.md")
-    payload: TeamCatalogGetOut = {"endpoint": endpoint, "call_template": out["call_template"], "hints": hints,
+    payload: TeamCatalogGetOut = {"endpoint": endpoint, "hints": hints,
+                                  **({"call_template": out["call_template"]} if "call_template" in out else {}),
                                   **({"daily_free": out["daily_free"]} if out.get("daily_free") else {})}
     return payload, more is not None
 
@@ -4493,6 +4505,15 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
         review = r.headers.get("X-Treg-Review-Pending-Text")
         if review:
             out["hint"] = review
+    if (r.status_code == 429 and r.headers.get("X-Treg-Error-Code") == "sponsored_refused"
+            and not r.headers.get("X-Treg-Idempotent-Replay")):
+        retry = r.headers.get("Retry-After", "")
+        if retry.isdecimal() and int(retry) <= 30:
+            out["hint"] = f"Wait {retry} seconds before retrying this :free call."
+        else:
+            out["hint"] = ("Do not retry :free or switch to another :free endpoint before reset. "
+                           "Free allowances are shared across endpoints. If the user allows paid spend, "
+                           "call the same endpoint without :free at its listed price.")
     if r.status_code in (402, 403):
         out["body"], hint = _payment_refusal(r.status_code, r.headers, out.get("body"))
         if hint:

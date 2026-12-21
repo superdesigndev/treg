@@ -26,6 +26,8 @@ URL_NOTE = "leave out a URL you don't have; a placeholder such as N/A is refused
 EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
                    "Used up: call it without :free.")
+DAILY_FREE_PAUSED_NOTE = ("Use :free only on rows with calls left that are available now. "
+                          "For paused rows, wait until the UTC time shown.")
 
 # The route variants `catalog get` prints as `call_<variant>` (and VERBATIM_KEYS in toon.py).
 ROUTE_VIEW_VARIANTS = ("pro", "flash")
@@ -109,12 +111,21 @@ def cost_usd(cost: dict | None) -> str:
     return f"${usd:.3g}/{unit}"
 
 
+def pause_hint(offer: dict, price: str = "the listed price") -> str:
+    return (f":free is paused until {offer['unavailable_until'][11:16]} UTC. "
+            f"With user approval, call without :free at {price}.")
+
+
 def daily_free(offer: dict, price: str) -> str:
     """A sponsored endpoint's price for this team: `221/300 daily free left (sponsored by X), then
     $0.002/call`, or `daily free, then ...` when there are no numbers."""
     left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
     head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "daily free"
-    return f"{head}{f' (sponsored by {sponsor})' if sponsor else ''}, then {price}"
+    if sponsor:
+        head += f" (sponsored by {sponsor})"
+    if offer.get("unavailable_until"):
+        return f"{head}. {pause_hint(offer, price)}"
+    return f"{head}, then {price}"
 
 
 def daily_free_terms(offer: dict, price: str) -> str:
@@ -125,6 +136,8 @@ def daily_free_terms(offer: dict, price: str) -> str:
     if left == 0:
         return (f"0/{limit} daily free left{by}, none available right now: try :free again later, "
                 f"or call it without :free at {price}")
+    if offer.get("unavailable_until"):
+        return daily_free(offer, price)
     head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "a few calls a day at no cost"
     cap = offer.get("call_max_usd")
     over = (f". A request that would cost more than ${cap:g} stops there and offers the paid call"
@@ -257,8 +270,10 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
         view["note"] = "ranked by keywords only (the judge did not answer)"
     if any(e.get("kind") == "routed" for e in rows):
         view["routed"] = f"a treg.<job> id {ROUTED_NOTE}; any other id is one provider"
-    if any(e.get("daily_free") for e in rows):
-        view["daily_free"] = DAILY_FREE_NOTE
+    offers = [e["daily_free"] for e in rows if e.get("daily_free")]
+    if offers:
+        view["daily_free"] = (DAILY_FREE_PAUSED_NOTE if any(o.get("unavailable_until") for o in offers)
+                              else DAILY_FREE_NOTE)
     help_lines.insert(0, GET_HELP)
     if body.get("total", 0) > len(rows):
         again = ([shlex.quote(query.strip())] if query.strip() else []) + (["--free"] if only_free else []) \
@@ -306,9 +321,9 @@ def hub(e: dict) -> dict:
     }
 
 
-def call_line(body: dict) -> str:
-    """The `treg call` line `catalog get` prints: the sponsored one while the offer has calls left."""
-    return _sponsored_line(body) or body["call_template"]
+def call_line(body: dict) -> str | None:
+    """Prefer the sponsored line. A paused explicit `:free` lookup has no call line."""
+    return _sponsored_line(body) or body.get("call_template")
 
 
 def calls_sponsored(body: dict) -> bool:
@@ -332,7 +347,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     cost = e.get("cost") or {}
     offer = e.get("daily_free")
     template = call_line(body)
-    if e.get("async") and "--await" not in template:
+    if template and e.get("async") and "--await" not in template:
         template += " --await --timeout 900"
     routed_id = e.get("kind") == "routed"
     h = head(e)
@@ -350,8 +365,8 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "daily_free": daily_free_terms(offer, shown.row_price(e["id"], cost_usd(cost))) if offer else None,
         "access": None if routed_id else f"{access}; calls with :free are not charged"
         if access and (offer or {}).get("call_template") else access,
-        "call": template.replace(" --method POST", "", 1) if routed_id else template,
-        **(route_calls_view(e, sponsored=calls_sponsored(body)) if routed_id else {}),
+        "call": template.replace(" --method POST", "", 1) if routed_id and template else template,
+        **(route_calls_view(e, sponsored=calls_sponsored(body)) if routed_id and template else {}),
         "requires": requires(body.get("routing")),
         **options_view(body.get("routing")),
         **answer_view(body.get("routing")),

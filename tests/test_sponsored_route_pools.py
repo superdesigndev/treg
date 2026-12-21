@@ -2,6 +2,7 @@
 to teams by their source (`SponsorPool.sources`, the first owner's `User.signup_source`)."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -183,6 +184,14 @@ async def test_a_used_up_platform_row_has_no_free_line(clients, pools):
     pools(_route_pool(), balances={"routes": policy.PoolBalance(left=0, limit=100)})
     offer = (await _platform_offer(clients, VERIFY))[1]
     assert (offer["left"], offer["limit"]) == (0, 100) and "call_template" not in offer
+
+
+async def test_a_paused_pool_with_a_narrower_route_has_no_free_line_on_the_platform(clients, pools):
+    pools(_route_pool(), balances={"routes": policy.PoolBalance(
+        90, 100, routes={VERIFY: policy.PoolBalance(12, 30)}, unavailable_until=datetime(2030, 1, 1, 15, tzinfo=UTC))})
+    _, offer = await _platform_offer(clients, VERIFY)
+    assert (offer["left"], offer["limit"]) == (12, 30)
+    assert offer["unavailable_until"] == "2030-01-01T15:00:00Z" and "call_template" not in offer
 
 
 def _installed(*listed: policy.SponsorPool):

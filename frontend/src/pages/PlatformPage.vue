@@ -22,7 +22,8 @@ export default {
   computed: {
     free() { return this.platFree },
     freeUsedUp() { return !!this.free && this.free.left === 0 },
-    freeOpen() { return !!this.free && !this.freeUsedUp },
+    freeReset() { return this.free?.unavailable_until?.slice(11, 16) },
+    freeOpen() { return !!this.free && !this.freeUsedUp && !this.freeReset },
     freeKnown() { return !!this.free && this.free.left != null && this.free.limit != null },
     freePct() { return this.freeKnown && this.free.limit ? Math.round(100 * this.free.left / this.free.limit) + '%' : '0%' },
     freeCap() { return this.free && this.free.call_max_usd != null ? '$' + this.free.call_max_usd : '' },
@@ -125,7 +126,10 @@ export default {
       <!-- treg's own answer first when there is one: one call, and nobody has to choose. -->
       <section v-if="platComparison.routed" class="pl-autocard">
         <div class="pl-auto-t">
-          <p class="pl-eyebrow">Auto-route<span v-if="free" class="pl-free-pill" :class="{off:freeUsedUp}">{{freeUsedUp ? 'Free used up · resets in '+hoursToReset+'h' : 'Daily free'}}</span></p>
+          <p class="pl-eyebrow">Auto-route<span v-if="free" class="pl-free-pill" :class="{off:!freeOpen}">
+            <template v-if="freeUsedUp">Free used up · resets in {{hoursToReset}}h</template>
+            <template v-else-if="freeReset">Free paused until {{freeReset}} UTC</template>
+            <template v-else>Daily free</template></span></p>
           <h2>{{platComparison.provN}} providers, one call.</h2>
           <p>treg picks the best match for what you send and tries the next if one comes back empty.
             Your own keys always go first.</p>
@@ -135,6 +139,7 @@ export default {
               <template v-else>a few calls every day</template></li>
             <template v-else>
               <li v-if="freeUsedUp"><b>0 / {{free.limit}}</b><span class="pl-free-bar"><i :style="{width:0}"></i></span>free today · resets 00:00 UTC</li>
+              <li v-else-if="freeReset"><b>{{free.left}} / {{free.limit}}</b> daily free left</li>
               <li><b>{{costShort(platComparison.routed.cost)}}</b>starting price</li>
             </template>
             <li><b>$1</b>cap per call</li>
@@ -153,6 +158,7 @@ export default {
             calls your team has left today. </template>Free calls ask the same providers in the same order.<template v-if="freeCap"> A request
             that would cost more than {{freeCap}} stops there and hands your agent the paid call.</template></p>
           <p v-else-if="freeUsedUp" class="pl-free-note">Your free calls are back at 00:00 UTC. Until then this line calls at the listed price.</p>
+          <p v-else-if="freeReset" class="pl-free-note">This line calls without :free at the listed price.</p>
         </div>
       </section>
 

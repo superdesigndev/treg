@@ -156,11 +156,12 @@ that cannot be finished:
   `endpoints` list it when that serves the team. It answers from treg's own frozen copy, so a
   catalog listing asks it for every row at no cost and the extension is never called. No pools, or
   pools that list nothing, open nothing.
-- `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance(left, limit, routes)]`, budget
+- `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance]`, budget
   100 ms: how many sponsored calls this team has left today in each pool (`left`) of its daily
   `limit`, for the catalog to show next to the price. `routes` may hold a narrower balance for one of
-  the pool's routes; the routed row shows the smaller `left` and the smaller `limit` of the two. Another limit can still refuse a call; its
-  refusal says when to retry. The context
+  the pool's routes. The routed row takes the smaller `left` and `limit` and the later of any
+  `unavailable_until` values. This optional timezone-aware datetime marks a temporary pause
+  without changing either daily number. The context
   is the team facts alone (there is no endpoint yet). Asked at most once per request, never per row.
   A raise, a timeout, or anything but a mapping from registered pool ids to integer balances with
   `0 <= left <= limit` and `limit > 0`, each route balance under one of its pool's routes and valid the
@@ -429,10 +430,13 @@ team with none, sees only the pools that serve every team, and a `free` page bui
 
 - **The facts.** A sponsored row, and `catalog get`'s `endpoint`, carry `daily_free`: `left` and
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
-  the deployment's own). `catalog get` and a platform's answer add `call_template` on `<id>:free` while `left` is not 0;
-  at 0 it has none, so the call line goes back to the paid one. The endpoint's own `call_template`
+  the deployment's own). When all balances are known and every pool with calls left is paused,
+  `unavailable_until` gives the earliest reset in UTC (`YYYY-MM-DDTHH:MM:SSZ`). An exhausted
+  row has no such field. `catalog get` and a platform's answer add a `<id>:free` template
+  unless paused or exhausted. The endpoint's own `call_template`
   stays the paid line for a plain lookup. A lookup of `<id>:free` returns the same catalog detail
-  and selects the sponsored template while available. An unoffered variant gets the plain template
+  and selects the sponsored template while available. During a pause, explicit `<id>:free`
+  lookups omit the template. An unoffered variant gets the plain template
   and a hint about the listed price. Without `daily_free.offered`, `free` lists nothing. Numbers make
   the answer `Cache-Control: private, no-store`.
 - **One balance per answer.** `daily_free.offers` reads the caller when the answer lists a row a
@@ -484,8 +488,9 @@ team with none, sees only the pools that serve every team, and a `free` page bui
   `left == 0` the `daily_free` line says none are available right now (try `:free` again later, or
   call without it), naming no time (the call's own 429 says when), and `call` and `access` are the
   paid ones. The team MCP says the same in `daily_free` on rows and on `catalog_get`,
-  `daily_free_note`, and `call_template`s on `"<id>:free"` until used up. Search templates keep
-  the plain id for `own_key`, and a `free=true` page drops templates on used-up rows. Search takes the
+  `daily_free_note`, and `call_template`s on `"<id>:free"` while available. Paused rows show the
+  daily balance and UTC reset. Search templates keep the plain id for `own_key`, and a `free=true`
+  page drops templates on paused and used-up rows. Search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
   `catalog_get`'s. The connection's instructions never mention daily free; only an agent shown a

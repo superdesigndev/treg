@@ -52,6 +52,12 @@ def _run_hint(ep: dict, variant: str = "") -> str:
     return f"{catalog_store.call_template(ep, variant)}   # run it — {catalog_store.provider_auth_hint(ep)}"
 
 
+def _with_sponsored_template(ep: dict, offer: dict) -> dict:
+    if not daily_free.available_now(offer):
+        return offer
+    return offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
+
+
 def _platform_rows() -> list[dict]:
     """The platform shelves, busiest first — one builder shared by the JSON route below and the
     server-rendered /catalog page, so the two can never disagree about what is on the shelf."""
@@ -125,7 +131,7 @@ async def catalog_platform(request: Request, response: Response, slug: str, incl
     reports how many were set aside so a caller can label that expander without a second request.
     Each endpoint carries `observed`, what its served calls say, so the shelf can lead with what
     agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
-    paste-ready `:free` line while calls are left; its numbers make the answer the reader's own,
+    paste-ready `:free` line while available; its numbers make the answer the reader's own,
     never kept by a shared cache, and without them it is the same for every reader."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
@@ -135,8 +141,7 @@ async def catalog_platform(request: Request, response: Response, slug: str, incl
     cat = catalog_store.load()
     for row in rows:
         if (offer := offered.rows.get(row["id"])) is not None:
-            row["daily_free"] = offer if daily_free.used_up(offer) else \
-                offer | {"call_template": catalog_store.call_template(cat.by_id[row["id"]], call_variant.SPONSORED)}
+            row["daily_free"] = _with_sponsored_template(cat.by_id[row["id"]], offer)
     if private:
         _private(response)
     return answer
@@ -601,6 +606,8 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
     for row in out["results"]:
         if row.get("kind") != "hub" and row["id"] in offered.rows:
             row["daily_free"] = offered.rows[row["id"]]
+            if free and not daily_free.available_now(row["daily_free"]):
+                row.pop("call_template", None)
     return out, private
 
 
@@ -1082,9 +1089,14 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         offered, offers_private = await _offers(who_reads, db, [endpoint_id], callers)
         private = private or offers_private
         if offer := offered.rows.get(endpoint_id):
-            view["daily_free"] = offer if daily_free.used_up(offer) else \
-                offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
-            if variant == call_variant.SPONSORED and not daily_free.used_up(offer):
+            view["daily_free"] = _with_sponsored_template(ep, offer)
+            if offer.get("unavailable_until"):
+                if variant == call_variant.SPONSORED:
+                    template = None
+                    view.pop("call_template", None)
+                    hints.clear()
+                hints.insert(0, catalog_views.pause_hint(offer))
+            elif variant == call_variant.SPONSORED and daily_free.available_now(offer):
                 template = view["daily_free"]["call_template"]
         elif variant == call_variant.SPONSORED and daily_free.priced_at_zero(ep):
             callable_ep = catalog_store.zero_price_example(ep)
@@ -1094,7 +1106,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
-    routed_cap = ep["capability"] if ep.get("kind") == "routed" and ep.get("capability") else None
+    routed_cap = ep.get("capability") if template and ep.get("kind") == "routed" else None
     # What a call with no suffix runs, where the default variant's rules order some of its calls.
     if routed_cap and (default := route_rules_app.default_text(routed_cap)):
         view["route_default"] = {"variant": call_variant.DEFAULT_ROUTE, "note": default[0]}
@@ -1116,7 +1128,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         **({"observed_pending": True} if _observation_pending(observations, observed_ids) else {}),
         **({"related_capabilities": rel} if (rel := _related_capabilities(ep, cat)) else {}),
         **({"routing": routing} if routing is not None else {}),
-        "call_template": template,
+        **({"call_template": template} if template else {}),
         "example_response": example,
         "hints": hints
                  + ([overflow_hint] if overflow_hint else [])
