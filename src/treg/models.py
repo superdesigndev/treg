@@ -1526,6 +1526,36 @@ class ProviderResource(SQLModel, table=True):
     key_slot: str | None = Field(default=None)  # config.PlatformSlot label; NULL = primary
 
 
+class TeamAccount(SQLModel, table=True):
+    """treg's sub-account at a provider for one team (docs/context/architecture/team-accounts.md).
+
+    treg opens it under its own main account and pays for it; the team pays treg per call and never
+    sees `sealed_key`. Written only by `domain/team_accounts.py`. No foreign key (AGENTS.md), and not
+    in `ORG_SCOPED_MODELS`: a deleted team's row stays until the provider has closed the account.
+    """
+
+    __table_args__ = (
+        # One account per team and provider at a time; a closed one may be followed by a new one.
+        Index("uq_teamaccount_org_provider_open", "org_id", "provider", unique=True,
+              postgresql_where=text("status <> 'closed'"), sqlite_where=text("status <> 'closed'")),
+        UniqueConstraint("provider", "external_id", name="uq_teamaccount_provider_external_id"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    org_id: int = Field(index=True)
+    provider: str
+    external_id: str  # the id treg gave the provider; a closed one is never reused
+    account_ref: str = Field(default="")  # the provider's own id for the sub-account
+    sealed_key: str = Field(default="")  # credential_cipher, under the team's org; blank once closed
+    status: str = Field(default="opening")  # opening | active | closing | closed
+    # Who is opening or closing it now: one process at a time talks to the provider about it, and
+    # only the holder may record the result. Taken over once `updated_at` is older than the lease.
+    lease: str = Field(default="")
+    created_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)
+    closed_at: datetime | None = Field(default=None)
+
+
 class MemberSpend(SQLModel, table=True):
     """What one metered call cost, attributed to the member who made it. Written by `domain/money`
     only, in the transaction that moves the money, and only for a member whose daily spend limit

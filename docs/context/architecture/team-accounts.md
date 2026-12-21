@@ -1,0 +1,150 @@
+---
+title: Team accounts - treg's account at a provider, one per team, opened by treg
+status: building
+sources:
+  - src/treg/application/team_accounts.py
+  - src/treg/domain/team_accounts.py
+  - src/treg/infra/agentline_accounts.py
+  - src/treg/alembic/versions/0161_team_account.py
+related:
+  - architecture/proxy-model.md
+  - architecture/auth-secrets.md
+  - architecture/money.md
+  - architecture/catalog.md
+  - architecture/end-user-connections.md
+  - ops/capacity.md
+---
+
+# Team accounts
+
+Some providers let a reseller open **sub-accounts**: a separate account per customer, with its own
+key, its own data and its own limits, while the usage is charged to the reseller's main account.
+A **team account** is one such sub-account that treg opens for one team, on treg's main account at
+the provider. It is still **treg's account**: treg pays the provider, the team pays treg from its
+balance, the team never sees the key. It exists so that the provider, not treg, keeps one team's
+objects away from another's.
+
+The first provider is AgentLine (phone numbers, calls, texts for AI agents). Its sub-account API:
+create, get, list, rotate key, close; usage of every sub-account is billed to the main account; a
+team key sees only its own agents, numbers, calls and messages (another team's id answers 404).
+
+## Why not one shared key
+
+On one shared key every team's numbers, calls and transcripts live in one provider account.
+treg would have to prove ownership on every row (`managed_resource`, `resource_ownership`), keep
+every list endpoint off treg's key or filter it, and one missed row would show one team's phone
+transcripts to another. One team's abuse would also get the whole account flagged, and the
+provider's per-account limits would be shared. A team account makes all of that the provider's
+isolation, which it already enforces.
+
+## The model: treg's key, with the team's account injected
+
+The call is **tier `platform`**, and everything treg's key already does applies unchanged: the
+hold and settle, the shared-key rewrites, the out-of-money mapping to 503
+`provider_capacity_unavailable`, capacity, `ProviderResource` and task pinning. Only the value the
+relay injects differs:
+
+- A provider marked `team_accounts` (`OAuthProvider.team_accounts`) gets platform bindings that
+  also carry `team_account: true`. The relay injects the calling team's key for such a binding and
+  never the provider's main key: with no team key in hand it refuses `injection_failed`. A row that
+  names its account (`platform_account: primary`) is served by the main key instead; that is how a
+  main-key-only action is sold (below).
+- The team's key is opened once per call, after the database phase ends and before the hold
+  (`application/team_accounts.hold_key_for_call`), and handed to the relay in a context variable for that
+  call only. It never reaches a binding, a task record, a log or the archive; failure evidence
+  masks it like any injected credential.
+- The account is chosen by team, so the `key_slot` stays the primary: capacity, smoothing and
+  pinning read the main account, which pays for every team account. A 402 on any team account means
+  treg's main balance is out, for everyone. Objects a team created are pinned by the team itself:
+  its calls only ever carry its own key, and the async worker opens the key of the task's team.
+- A team's own key (BYOK) still wins, is never metered, and is relayed unchanged. A team account
+  is not the team's own key: the team cannot paste, read or replace it. The own-key fallback never
+  starts on such a provider (`own_key_fallback_offered`): the team account is another account,
+  with none of the objects the team's own key names.
+- Limits the provider sets on its sub-accounts hold on every team account: AgentLine ends an
+  outbound call from one at 5 minutes, which is what bounds a call's hold.
+- **The archive.** A platform answer is normally public (one team's fetch may answer another's),
+  but a team account's answer is that team's alone. Calls on a team account are neither served
+  from nor recorded into the archive, and the provider's rows declare `cache: forbidden` as well.
+- Overflow: the provider stays out of it (`_NO_OVERFLOW`).
+
+## Storage
+
+`TeamAccount` (table `teamaccount`), written only by `domain/team_accounts.py`:
+
+| column | |
+|---|---|
+| `org_id`, `provider` | unique together while `status` is not `closed` (a partial index) |
+| `external_id` | what treg sent the provider, `treg-<org_id>-<n>`; `n` counts the team's accounts there, because the provider never reuses a closed id |
+| `account_ref` | the provider's sub-account id, recorded as soon as the provider answers |
+| `sealed_key` | sealed with `credential_cipher` under the team's org (a value moved to another team's row will not open); blanked on close |
+| `status` | `opening`, `active`, `closing`, `closed` |
+| `lease` | who is talking to the provider about it now; taken over once `updated_at` is older than `LEASE` |
+
+It is not a `secret` row: team secrets are the team's own keys, listed and tiered as such.
+The table has no foreign key and is not in `ORG_SCOPED_MODELS`: a deleted team's row must outlive
+the team until the provider has closed the account.
+
+## Opening an account
+
+`application/team_accounts.hold_key_for_call`, from `execute_call` on a call whose bindings carry
+`team_account` (`MarketplaceCall.team_account`): after admission and the own-key check, after the
+database phase has ended, before any hold. Signing up, browsing the catalog, a call on the team's
+own key and a refused call open nothing. An active account's key is read and unsealed; otherwise:
+
+0. **Credit.** Only a team with money gets an account opened, wherever the money sits: on its
+   balance (signup credit counts) or in its money allowance's hold, less what queued charges
+   already spent (`money.allowance.credit_bound`). Being in the allowance rollout is not money.
+   Otherwise 402 `team_account_needs_credit`, uncharged, and
+   nothing is opened, so throwaway teams cannot fill treg's main account with empty sub-accounts.
+   A team that already has an account keeps using it at any balance; its free calls still work.
+1. **Claim** the row in a short transaction: a new `opening` row with the next `external_id`, or an
+   `opening` row whose lease has run out. A concurrent first call loses on the unique index, or
+   finds the lease held, and answers 503 `team_account_opening` with `Retry-After`, uncharged.
+2. **Create** the sub-account with the main key, no session open, and record its id under the
+   lease. If the provider answers that it exists (an earlier attempt created it and never stored
+   the key), **rotate** its key instead: the provider shows a key once, and nothing held the old one.
+3. **Seal** the key and store it with `active`, only if the lease is still this attempt's. A lost
+   lease answers 503 `team_account_opening`; the process that took it over rotates the key.
+4. A refusal releases the lease at once (503 `team_account_unavailable`, uncharged); a crash leaves
+   it to run out. The next call retries with the same `external_id`.
+
+The async worker polls a team's task with that team's key (`key_for`, never opening one): a team
+with no account left fails the poll like any unreachable one.
+
+## Team resources
+
+Isolation does not need `managed_resource`, but the team's view does: Team resources
+(`/orgs/{id}/provider-resources`) lists only `ProviderResource` rows, and AgentLine's own dashboard
+shows none of a sub-account's objects to the main login. So the rows that create and end durable,
+paid objects declare it anyway: `numbers.buy` creates a `number`, `numbers.release` deletes it,
+and `agents.create` / `agents.delete` do the same for an `agent`. A number the provider releases on its own (not renewed, or the account
+closed) leaves its row until treg reads the provider's `number.released` event. Renewal dates are
+not stored: the number's own read row answers them live.
+
+## Which endpoints are rows
+
+On a team account every AgentLine endpoint the team could use on its own account is a row, lists
+included, because the provider scopes them to the sub-account. That covers the agents' own call
+and message webhooks (`/v1/webhooks`, whose answer returns the team's signing secret) and the live
+help endpoints (`listen`, `standby`, abilities), which hold a request open up to 50 seconds, inside
+`call_timeout_s`. Never rows: key management (`/v1/auth/*`, which lets a team key mint more keys),
+the inbound credit write (main key only), the sub-account and billing-webhook admin routes, and
+top-ups.
+
+## AGENTS.md
+
+- Non-negotiable 4, the request bullet: the injected credential may be the caller's team account.
+- Non-negotiable 1 is unchanged: a team account is not the team's own key.
+- Non-negotiable 6: no new way into a call and no new team-level control; every entry reaches a
+  team account through `execute_call` or the async worker, which both open the team's key.
+
+## Open questions
+
+- Nothing closes a deleted team's account yet: its row stays `active` with its numbers until
+  they lapse (they never renew on their own). Closing comes with the provider events.
+- Answers on team accounts carry the main account's balance (`balance_remaining`,
+  `balance_after_charge`, the 402's text). Relayed as received; the provider is asked to drop them
+  for sub-accounts.
+- `treg-worker admin reencrypt-credentials` and `rotate-fernet` do not re-seal `TeamAccount`
+  keys yet. A key sealed with Fernet keeps opening only while its Fernet key is still listed.

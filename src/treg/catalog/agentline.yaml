@@ -1,0 +1,788 @@
+provider: agentline
+# On treg's key every team is served by its own AgentLine sub-account, opened by treg under treg's
+# main account (docs/context/architecture/team-accounts.md): AgentLine keeps one team's agents,
+# numbers, calls and texts from every other team, so the lists are rows and no row needs an
+# ownership block for isolation. Answers are that team's alone, hence `cache: forbidden`.
+source:
+  docs: https://api.agentline.cloud/docs
+  openapi: https://api.agentline.cloud/openapi.json
+  curated: '2026-12-21'
+pricing_url: https://agentline.cloud/pricing
+limits: "One number per agent. On treg's key an outbound call ends after 5 minutes, a number does not renew by itself (agentline.numbers.renew) and incoming calls and texts draw on the number's prepaid inbound credit."
+cache: forbidden
+proposed_capabilities:
+  telephony.agents.create: "Create an AI voice agent that answers and places phone calls"
+  telephony.agents.list: "List your AI voice agents"
+  telephony.agents.get: "Get one AI voice agent's prompt, greeting and voice"
+  telephony.agents.update: "Change an AI voice agent's prompt, greeting or voice"
+  telephony.agents.delete: "Delete an AI voice agent"
+  telephony.agents.listen: "Wait for the questions an AI phone agent cannot answer on its live calls"
+  telephony.agents.standby: "Wait for the next incoming call to an AI phone agent"
+  telephony.abilities.set: "Set the actions an AI phone agent can take during a call"
+  telephony.abilities.list: "List an AI phone agent's call actions and their health"
+  telephony.abilities.delete: "Remove one action from an AI phone agent"
+  telephony.abilities.results: "Send the result of an AI phone agent's long-running action"
+  telephony.numbers.buy: "Buy a phone number for an AI agent"
+  telephony.numbers.list: "List your phone numbers"
+  telephony.numbers.get: "Check a phone number's status and renewal date"
+  telephony.numbers.release: "Release a phone number you no longer need"
+  telephony.numbers.renew: "Renew a phone number for another 30 days"
+  telephony.numbers.inbound_cap: "Check how much prepaid credit a number has left for incoming calls and texts"
+  telephony.calls.create: "Have an AI agent phone someone"
+  telephony.calls.get: "Check a phone call's status, duration and transcript"
+  telephony.calls.transcript: "Read the transcript of a phone call"
+  telephony.calls.billing: "Check what a phone call was charged"
+  telephony.calls.list: "List your phone calls, newest first"
+  telephony.calls.hangup: "End a phone call in progress"
+  telephony.calls.listen: "Answer the questions an AI phone agent cannot answer on a live call"
+  telephony.sms.send: "Send a text message from an AI agent's phone number"
+  telephony.sms.list: "List text messages sent and received"
+  telephony.knowledge.remember: "Teach an AI phone agent a fact it can tell callers"
+  telephony.knowledge.search: "Ask what an AI phone agent knows about a question"
+  telephony.knowledge.list: "List the facts an AI phone agent knows"
+  telephony.contacts.create: "Save a contact for an AI phone agent"
+  telephony.contacts.list: "Find an AI phone agent's contacts, or identify a caller by number"
+  telephony.contact_facts.set: "Remember a detail about one caller for an AI phone agent"
+  telephony.webhooks.get: "Check where an AI phone agent sends its call and text events"
+  telephony.webhooks.set: "Send an AI phone agent's call and text events to your URL"
+  telephony.webhooks.delete: "Stop sending an AI phone agent's events to your URL"
+  telephony.webhooks.test: "Send a test event to an AI phone agent's webhook"
+
+defaults:
+  platform: telephony
+  scope: any_account
+  provenance: {source: docs, source_url: 'https://agentline.cloud/pricing', checked: '2026-12-21', confidence: documented}
+
+endpoints:
+  - id: agentline.voices.list
+    added: '2026-12-21'
+    kind: utility
+    capability: voice-gen.voices.list
+    platform: voice-gen
+    method: GET
+    path: /v1/voices
+    name: "List AI phone agent voices and languages"
+    summary: "List the voices an AgentLine agent can speak with, with gender, accent, locale and a sample clip; pass a voice_id when creating or updating an agent, or on one call."
+    input:
+      queryParams:
+        gender: {type: string, required: false, enum: [feminine, masculine, neutral]}
+        language: {type: string, required: false, example: en-GB, note: "A language (en) or locale (en-GB)."}
+        q: {type: string, required: false, example: british, note: "Words of the name, description or accent."}
+        collection: {type: string, required: false, enum: [standard, carrier], note: "Omit for both."}
+        scope: {type: string, required: false, enum: [all, presets], default: all, note: "presets lists only the six built-in voices (female-1..3, male-1..3)."}
+    test_request: {queryParams: {scope: presets}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Voice/list_available_voices
+
+  - id: agentline.agents.create
+    added: '2026-12-21'
+    kind: action
+    capability: telephony.agents.create
+    method: POST
+    path: /v1/agents
+    name: "Create an AI phone agent with prompt, greeting and voice"
+    summary: "Create an AI voice agent: its instructions, opening line, voice and language for every call it places or answers. Returns the agent id (agt_…)."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, minLength: 1, example: "Reception desk"}
+        system_prompt: {type: string, required: false, note: "Instructions for every call, inbound and outbound; one call can override it."}
+        initial_greeting: {type: string, required: false, note: "The first sentence the agent says on every call."}
+        voice_id: {type: string, required: false, note: "A voice_id from agentline.voices.list; omit for the default voice."}
+        speech_language: {type: string, required: false, note: "A BCP-47 locale such as en-US or hi-IN; omit or send auto for automatic detection."}
+        speaking_speed: {type: number, required: false, min: 0.6, max: 1.5, default: 1}
+        owner_phone: {type: string, required: false, note: "Your own number in E.164. Calls from it reach the agent in task mode, and it is the only number a live call can be transferred to."}
+        transfer_number: {type: string, required: false, note: "Must equal owner_phone; setting owner_phone fills it in."}
+        voicemail_message: {type: string, required: false, note: "Message left when an outbound call reaches voicemail; omit and each call writes one from its prompt."}
+    managed_resource:
+      operation: create
+      kind: agent
+      id: {in: response, path: id}
+      name_from: {in: body, path: name}
+    test_request:
+      body: {name: "treg verification agent", system_prompt: "You are a test agent. Say goodbye and end the call."}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Agents/create_agent
+
+  - id: agentline.agents.list
+    added: '2026-12-21'
+    capability: telephony.agents.list
+    method: GET
+    path: /v1/agents
+    name: "List your AI phone agents"
+    summary: "List every AI voice agent on the account with its prompt, greeting and voice."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Agents/list_agents
+
+  - id: agentline.agents.get
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    capability: telephony.agents.get
+    method: GET
+    path: /v1/agents/{agent_id}
+    name: "Get an AI phone agent by id"
+    summary: "Read one AI voice agent's prompt, greeting, voice, language, owner phone and abilities mode."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Agents/get_agent
+
+  - id: agentline.agents.update
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    kind: action
+    capability: telephony.agents.update
+    method: PATCH
+    path: /v1/agents/{agent_id}
+    name: "Update an AI phone agent's prompt, greeting or voice"
+    summary: "Change an AI voice agent's instructions, greeting, voice, language or owner phone for every later call."
+    people_data: false
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        name: {type: string, required: false, minLength: 1}
+        system_prompt: {type: string, required: false}
+        initial_greeting: {type: string, required: false}
+        voice_id: {type: string, required: false, note: "A voice_id from agentline.voices.list."}
+        speech_language: {type: string, required: false, note: "A BCP-47 locale; null returns to automatic detection."}
+        speaking_speed: {type: number, required: false, min: 0.6, max: 1.5, note: "null returns to 1.0."}
+        owner_phone: {type: string, required: false, note: "Your own number in E.164; also becomes the only transfer destination."}
+        transfer_number: {type: string, required: false, note: "Must equal owner_phone."}
+        voicemail_message: {type: string, required: false}
+      note: "Send at least one field. A call already in progress keeps its settings."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Agents/update_agent
+
+  - id: agentline.agents.delete
+    added: '2026-12-21'
+    untestable: "Deletes an agent; run it only on one made by agentline.agents.create."
+    kind: action
+    capability: telephony.agents.delete
+    method: DELETE
+    path: /v1/agents/{agent_id}
+    name: "Delete an AI phone agent"
+    summary: "Delete an AI voice agent with its calls, messages, contacts and webhook; its phone number stays on the account, unassigned."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+    managed_resource: {operation: delete, kind: agent, id: {in: pathParams, name: agent_id}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Agents/delete_agent
+
+  - id: agentline.agents.listen
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    capability: telephony.agents.listen
+    method: POST
+    path: /v1/agents/{agent_id}/listen
+    name: "Wait for questions from an AI phone agent's live calls"
+    summary: "Hold one request open until a live call of this agent asks something its voice does not know; returns the question, the call and the caller, or waiting. Answer with agentline.abilities.results."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        cursor: {type: string, required: false, note: "The cursor from the last answer; omit on the first request to start from now."}
+        wait_seconds: {type: integer, required: false, min: 1, max: 50, default: 25}
+        audience: {type: string, required: false, enum: [anyone, contacts, owner], default: anyone, note: "Whose questions reach you: every caller, saved contacts and the owner, or only the owner_phone."}
+    note: "Call it again at once after each answer, with its cursor: questions reach you only while a request is open."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Abilities/await_agent_question
+
+  - id: agentline.agents.standby
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    capability: telephony.agents.standby
+    method: POST
+    path: /v1/agents/{agent_id}/standby
+    name: "Wait for the next incoming call to an AI phone agent"
+    summary: "Hold one request open until someone calls this agent's number; returns ringing with the call_id and caller, or waiting. Then follow the call with agentline.calls.listen."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        cursor: {type: string, required: false, note: "The cursor from the last answer; omit on the first request."}
+        wait_seconds: {type: integer, required: false, min: 1, max: 50, default: 25}
+    note: "The phone rings for a few seconds after ringing is returned: call agentline.calls.listen with that call_id at once."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Abilities/await_incoming_call
+
+  - id: agentline.abilities.set
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    kind: action
+    capability: telephony.abilities.set
+    method: PUT
+    path: /v1/agents/{agent_id}/abilities
+    name: "Set the actions an AI phone agent can take on a call"
+    summary: "Replace an AI phone agent's list of abilities: named actions with an input schema that its voice triggers during a call and your webhook or connector runs, with a typed result back."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        abilities:
+          type: array
+          required: true
+          maxItems: 24
+          items: {type: object}
+          example: [{name: check_hours, description: "Opening hours of the shop.", input_schema: {type: object, properties: {}}, binding: http}]
+          note: "The whole list; stored abilities not in it are removed. Each takes name (snake_case), description, input_schema, and optionally kind (quick or job), deadline_ms, side_effects, audience, binding (connector or http) and enabled."
+        mode: {type: string, required: false, enum: ["off", "on"], note: "on: calls use these abilities. Omit to keep the current mode."}
+    note: "An ability with binding http is answered by the agent's webhook (agentline.webhooks.set); without one it is marked failing and left out of calls."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Abilities/set_abilities
+
+  - id: agentline.abilities.list
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    capability: telephony.abilities.list
+    method: GET
+    path: /v1/agents/{agent_id}/abilities
+    name: "List an AI phone agent's abilities and their health"
+    summary: "List an AI phone agent's abilities with the mode, whether a connector is online, and each ability's health and last error."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Abilities/list_abilities
+
+  - id: agentline.abilities.delete
+    added: '2026-12-21'
+    untestable: "Needs an agent with an ability; set one with agentline.abilities.set first."
+    kind: action
+    capability: telephony.abilities.delete
+    method: DELETE
+    path: /v1/agents/{agent_id}/abilities/{name}
+    name: "Remove an ability from an AI phone agent"
+    summary: "Remove one ability from an AI phone agent; calls stop using it at once."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+        name: {type: string, required: true, example: check_hours}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Abilities/delete_ability
+
+  - id: agentline.abilities.results
+    added: '2026-12-21'
+    untestable: "Needs an open ability run on a live call."
+    kind: action
+    capability: telephony.abilities.results
+    method: POST
+    path: /v1/agents/{agent_id}/abilities/results
+    name: "Send an ability's result to an AI phone agent's call"
+    summary: "Deliver the result of an ability run, or the answer to a question from agentline.agents.listen; the voice says it while the caller waits."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        invocation_id: {type: string, required: true, example: "inv_abc123", note: "The run's invocation_id, or the request_id of a question from agentline.agents.listen."}
+        ok: {type: boolean, required: true, example: true}
+        data: {type: [object, array, string, number, boolean], required: false, example: {answer: "We open at 9 AM."}, note: "The result when ok is true; keep it small."}
+        error: {type: [object, string], required: false, note: "When ok is false: {code, message}; code is not_found, invalid_input, unavailable, timeout or failed."}
+    note: "status unknown means no such run is open: the answer came late, twice or with the wrong id."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Abilities/submit_ability_result
+
+  - id: agentline.numbers.buy
+    added: '2026-12-21'
+    untestable: "Buys a phone number: a real charge."
+    kind: action
+    capability: telephony.numbers.buy
+    method: POST
+    path: /v1/numbers
+    name: "Buy a US, Canadian or UK phone number for an AI agent"
+    summary: "Buy a local or toll-free US or Canadian number, or a UK mobile number, and assign it to an agent, which then answers calls to it and calls and texts from it. Returns the number id (num_…)."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        agent_id: {type: string, required: true, example: "agt_abc123", note: "An agent of yours with no active number."}
+        country: {type: string, required: false, enum: [US, CA, GB, UK], default: US, note: "GB (or UK) buys a +44 7 mobile number that calls and texts UK numbers only."}
+        number_type: {type: string, required: false, enum: [local, tollfree], default: local}
+        area_code: {type: string, required: false, note: "Three digits such as 212 or 416 for a local number, a prefix such as 800 for toll-free; omit for any number. Not used for GB."}
+        pattern: {type: string, required: false, note: "Digits a local number must contain; used only without area_code."}
+      note: "One number per agent: an agent that already has one answers 409. Each request buys a new number, so check agentline.numbers.list before retrying one that timed out."
+    managed_resource:
+      operation: create
+      kind: number
+      id: {in: response, path: id}
+    price: {value: '3', currency: USD, unit: call, note: "$3 for a US or Canadian number, $5 for a UK one, each for 30 days; the answer's cost settles the call. On treg's key the number does not renew by itself: renew it with agentline.numbers.renew."}
+    settle: {reported: {path: response.cost, unit: usd}, worst_case: '5'}
+    docs_url: https://api.agentline.cloud/docs#/Numbers/buy_phone_number
+
+  - id: agentline.numbers.list
+    added: '2026-12-21'
+    capability: telephony.numbers.list
+    method: GET
+    path: /v1/numbers
+    name: "List your phone numbers and their agents"
+    summary: "List the phone numbers on the account with the agent each is assigned to, its country and status."
+    people_data: false
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Numbers/list_phone_numbers
+
+  - id: agentline.numbers.get
+    added: '2026-12-21'
+    untestable: "Needs the id of a number on the calling account."
+    capability: telephony.numbers.get
+    method: GET
+    path: /v1/numbers/{number_id}
+    name: "Get a phone number's status and renewal date"
+    summary: "Read one phone number: its agent, country, status and renews_at, the day its paid 30 days end."
+    people_data: false
+    input:
+      pathParams:
+        number_id: {type: string, required: true, example: "num_abc123", note: "The num_… id from agentline.numbers.buy, not the phone number."}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Numbers/get_phone_number
+
+  - id: agentline.numbers.renew
+    added: '2026-12-21'
+    untestable: "Renews a phone number: a real charge."
+    kind: action
+    capability: telephony.numbers.renew
+    method: POST
+    path: /v1/numbers/{number_id}/renew
+    name: "Renew a phone number for 30 more days"
+    summary: "Pay for a phone number's next 30 days; returns renewed, charged and the new renews_at."
+    people_data: false
+    input:
+      pathParams:
+        number_id: {type: string, required: true, example: "num_abc123", note: "The num_… id from agentline.numbers.buy."}
+      bodyType: json
+      body:
+        current_renews_at: {type: string, required: true, example: "2027-01-20T14:51:42Z", note: "The renews_at agentline.numbers.get returns now. A value already renewed answers renewed false, reason already_renewed, and charges nothing, so a retry never pays twice."}
+    price: {value: '3', currency: USD, unit: call, note: "$3 for a US or Canadian number, $5 for a UK one; the answer's charged settles the call."}
+    settle: {reported: {path: response.charged, unit: usd}, worst_case: '5'}
+    docs_url: https://api.agentline.cloud/docs
+
+  - id: agentline.numbers.inbound_cap.get
+    added: '2026-12-21'
+    untestable: "Needs the id of a number on the calling account."
+    capability: telephony.numbers.inbound_cap
+    method: GET
+    path: /v1/numbers/{number_id}/inbound-cap
+    name: "Check a phone number's prepaid inbound credit"
+    summary: "Read how much prepaid credit a number has for incoming calls and texts: inbound_cap_usd, inbound_used_usd, inbound_remaining_usd, and whether incoming calls or texts are blocked."
+    people_data: false
+    input:
+      pathParams:
+        number_id: {type: string, required: true, example: "num_abc123", note: "The num_… id from agentline.numbers.buy."}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs
+
+  - id: agentline.numbers.release
+    added: '2026-12-21'
+    untestable: "Gives up a phone number for good."
+    kind: action
+    capability: telephony.numbers.release
+    method: POST
+    path: /v1/numbers/{number_id}/release
+    name: "Release a phone number by number id"
+    summary: "Give a phone number back to the carrier now; the number cannot be recovered afterwards."
+    people_data: false
+    input:
+      pathParams:
+        number_id: {type: string, required: true, example: "num_abc123", note: "The num_… id from agentline.numbers.buy, not the phone number."}
+      note: "A number on a call or with an active lease answers 409. The paid days left are not refunded."
+    managed_resource: {operation: delete, kind: number, id: {in: pathParams, name: number_id}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Numbers/release_phone_number
+
+  - id: agentline.calls.create
+    added: '2026-12-21'
+    untestable: "Places a phone call: a real charge."
+    kind: action
+    capability: telephony.calls.create
+    method: POST
+    path: /v1/calls
+    name: "Phone someone with an AI agent, prompt and greeting"
+    summary: "Have an AI agent call a phone number and hold the conversation; returns the call id at once while the call runs. Read the outcome with agentline.calls.get and the words with agentline.calls.transcript."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        agent_id: {type: string, required: true, example: "agt_abc123", note: "The agent must have a phone number (agentline.numbers.buy)."}
+        to_number: {type: string, required: true, example: "+15555550100", note: "E.164. Any +1 555 number is AgentLine's test line: it is not dialled or billed."}
+        system_prompt: {type: string, required: false, note: "Replaces the agent's prompt for this call only; put the call's goal and facts here."}
+        initial_greeting: {type: string, required: false, note: "Replaces the agent's greeting for this call only."}
+        voice_id: {type: string, required: false, note: "Replaces the agent's voice for this call only."}
+        speech_language: {type: string, required: false, note: "The locale the person called speaks, such as es-419 or fr-FR, for this call only."}
+        from_number_id: {type: string, required: false, note: "A num_… id to call from; it must be the agent's own number, which is the default."}
+        stay_on_line: {type: boolean, required: false, note: "Omit: when the agent has no webhook, the answer says stay_on_line true and you answer the voice's questions with agentline.calls.listen until the call ends. false lets the voice handle the call alone."}
+      note: "Each request dials a new call, so check agentline.calls.list before retrying one that timed out."
+    async:
+      id_from: id
+      poll:
+        endpoint: agentline.calls.billing
+        param: {in: pathParams, name: call_id}
+      status:
+        path: call_status
+        progress: [initiated, ringing, in-progress]
+        success: [completed]
+        failure: [failed, busy, no-answer, canceled]
+      result: {path: call_id}
+      interval: 10
+      max_age: 3600
+    price: {value: '0.12', currency: USD, unit: call, note: "$0.12 a minute: the first minute in full, then by the second. Unanswered, busy and failed calls are free. treg holds $0.60, 5 minutes, where an outbound call on treg's key ends, and settles the price of the call's duration."}
+    settle: {usage: {path: response.expected_cost, unit: usd}, worst_case: '0.60'}
+    docs_url: https://api.agentline.cloud/docs#/Calls/make_outbound_call
+
+  - id: agentline.calls.billing
+    added: '2026-12-21'
+    untestable: "Needs the id of a call on the calling account."
+    kind: utility
+    capability: telephony.calls.billing
+    method: GET
+    path: /v1/billing/verify/{call_id}
+    name: "Get what a phone call was charged by call id"
+    summary: "Read one call's status, direction, duration, expected_cost (the price of that duration) and actual_deducted (what AgentLine billed for it)."
+    people_data: true
+    input:
+      pathParams:
+        call_id: {type: string, required: true, example: "call_abc123"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Billing/verify_call_billing
+
+  - id: agentline.calls.get
+    added: '2026-12-21'
+    untestable: "Needs the id of a call on the calling account."
+    capability: telephony.calls.get
+    method: GET
+    path: /v1/calls/{call_id}
+    name: "Get a phone call's status, duration and transcript"
+    summary: "Read one call's status, direction, numbers, duration, start and end times and transcript."
+    people_data: false
+    input:
+      pathParams:
+        call_id: {type: string, required: true, example: "call_abc123", note: "A call_… id from agentline.calls.create, agentline.calls.list or an event."}
+    note: "status stays initiated or in-progress until the call ends, then reads completed, failed, busy, no-answer or canceled."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Calls/get_call_details
+
+  - id: agentline.calls.transcript
+    added: '2026-12-21'
+    untestable: "Needs the id of a call on the calling account."
+    kind: utility
+    capability: telephony.calls.transcript
+    method: GET
+    path: /v1/calls/{call_id}/transcript
+    name: "Get a phone call transcript by call id"
+    summary: "Read what each side said on a call, turn by turn, with the speaker (human or assistant) of each line."
+    people_data: false
+    input:
+      pathParams:
+        call_id: {type: string, required: true, example: "call_abc123"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Calls/get_call_transcript
+
+  - id: agentline.calls.list
+    added: '2026-12-21'
+    capability: telephony.calls.list
+    method: GET
+    path: /v1/calls
+    name: "List phone calls by agent and status"
+    summary: "List the account's inbound and outbound calls, newest first, with status, numbers and duration."
+    people_data: false
+    input:
+      queryParams:
+        agent_id: {type: string, required: false, note: "Only this agent's calls."}
+        status: {type: string, required: false, enum: [initiated, in-progress, completed, failed, busy, no-answer, canceled]}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Calls/list_calls
+
+  - id: agentline.calls.hangup
+    added: '2026-12-21'
+    untestable: "Needs a call in progress."
+    kind: action
+    capability: telephony.calls.hangup
+    method: POST
+    path: /v1/calls/{call_id}/hangup
+    name: "Hang up a phone call in progress"
+    summary: "End a call that is ringing or in progress; the call is billed for the time it ran."
+    people_data: false
+    input:
+      pathParams:
+        call_id: {type: string, required: true, example: "call_abc123"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Calls/hangup_call
+
+  - id: agentline.calls.listen
+    added: '2026-12-21'
+    untestable: "Needs a live call."
+    capability: telephony.calls.listen
+    method: POST
+    path: /v1/calls/{call_id}/listen
+    name: "Stay on a live call and answer the voice's questions"
+    summary: "Hold one request open on a live call until the voice needs something it does not know; returns the question with the call's recent transcript, waiting, or ended. Send the answer on the next request."
+    people_data: false
+    input:
+      pathParams:
+        call_id: {type: string, required: true, example: "call_abc123"}
+      bodyType: json
+      body:
+        cursor: {type: integer, required: false, min: 0, default: 0, note: "The cursor from the last answer; 0 on the first request."}
+        answer_to: {type: string, required: false, note: "The request_id of the question you answer now."}
+        answer: {type: string, required: false, maxLength: 4000, note: "Plain words the voice can say; if you found nothing, say so."}
+        wait_seconds: {type: integer, required: false, min: 1, max: 50, default: 25}
+    note: "Loop until status is ended: a question goes unanswered while no request is open."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Calls/await_call_event
+
+  - id: agentline.messages.send
+    added: '2026-12-21'
+    untestable: "Sends a text message: a real charge."
+    platform_blocked: "outbound texts are not enabled on treg's account yet (US carrier registration pending); your own AgentLine key can send"
+    kind: action
+    capability: telephony.sms.send
+    method: POST
+    path: /v1/messages
+    name: "Send a text message from an AI agent's number"
+    summary: "Send an SMS, or an MMS with a media URL, from an agent's phone number. Returns the message with its segments and cost."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        agent_id: {type: string, required: true, example: "agt_abc123", note: "The agent must have a phone number."}
+        to_number: {type: string, required: true, example: "+15555550100", note: "E.164. Any +1 555 number is AgentLine's test line: not sent or billed."}
+        body: {type: string, required: true, minLength: 1, example: "Your appointment is confirmed for 10 AM."}
+        media_url: {type: string, required: false, format: url, note: "A public media URL to send as MMS."}
+        from_number_id: {type: string, required: false, note: "A num_… id to send from; it must be the agent's own number, which is the default."}
+      note: "Every text is reviewed before it is sent: prohibited content, bulk marketing or a link shortener answers 403, not sent and not billed. Each request sends a new message, so check agentline.messages.list before retrying one that timed out."
+    price: {value: '0.02', currency: USD, unit: call, note: "$0.02 for a text of up to two segments or an MMS, then $0.02 for each further segment; from a UK number $0.08 a segment. The answer's cost settles the call."}
+    settle: {reported: {path: response.cost, unit: usd}}
+    docs_url: https://api.agentline.cloud/docs#/Messages/send_sms
+
+  - id: agentline.messages.list
+    added: '2026-12-21'
+    capability: telephony.sms.list
+    method: GET
+    path: /v1/messages
+    name: "List text messages by agent or conversation"
+    summary: "List the account's sent and received text messages, newest first, with numbers, body and status."
+    people_data: false
+    input:
+      queryParams:
+        agent_id: {type: string, required: false, note: "Only this agent's messages."}
+        conversation_id: {type: string, required: false, note: "Only one thread; take it from an earlier result."}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Messages/list_messages
+
+  - id: agentline.knowledge.remember
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    kind: action
+    capability: telephony.knowledge.remember
+    method: POST
+    path: /v1/agents/{agent_id}/knowledge
+    name: "Teach an AI phone agent a fact for callers"
+    summary: "Store one fact an AI phone agent can tell any caller, such as opening hours, a price or a policy; a fact saying nearly the same thing is replaced."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        text: {type: string, required: true, minLength: 1, maxLength: 1000, example: "We are open 9 AM to 6 PM, Monday to Friday."}
+        kind: {type: string, required: false, enum: [static, changing], default: changing, note: "static stays true until changed; changing (stock, prices) expires after ttl_seconds."}
+        ttl_seconds: {type: integer, required: false, min: 1, max: 31622400, note: "Omit: about a day for changing facts, about a month for static ones."}
+        question: {type: string, required: false, maxLength: 300, note: "A question the fact answers, as a caller would ask it; improves matching and is not spoken."}
+        key: {type: string, required: false, note: "Name one exact fact to replace; omit to let a similar fact be replaced."}
+      note: "The agent tells any caller a stored fact: store details about one person with agentline.contact_facts.set."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Knowledge/remember_fact
+
+  - id: agentline.knowledge.search
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    capability: telephony.knowledge.search
+    method: GET
+    path: /v1/agents/{agent_id}/knowledge/search
+    name: "Search an AI phone agent's knowledge by question"
+    summary: "Find the facts an AI phone agent would use to answer a caller's question, best match first, with whether each clears the threshold a live call uses."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      queryParams:
+        q: {type: string, required: true, minLength: 2, maxLength: 500, example: "When are you open?"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Knowledge/search_knowledge_facts
+
+  - id: agentline.knowledge.list
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    capability: telephony.knowledge.list
+    method: GET
+    path: /v1/agents/{agent_id}/knowledge
+    name: "List an AI phone agent's facts"
+    summary: "List every fact an AI phone agent can tell callers, expired ones included, with its key, kind and expiry."
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 200, default: 100}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Knowledge/list_knowledge_facts
+
+  - id: agentline.contacts.create
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    kind: action
+    capability: telephony.contacts.create
+    method: POST
+    path: /v1/agents/{agent_id}/contacts
+    name: "Save a contact for an AI phone agent"
+    summary: "Add a named contact with a phone number and label to an AI phone agent's contact list, so it knows who is calling."
+    people_data: true
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        name: {type: string, required: true, minLength: 1, maxLength: 120, example: "Front desk"}
+        phone_number: {type: string, required: true, example: "+15555550100", note: "With + and country code; spaces, dashes, dots and parentheses are removed."}
+        label: {type: string, required: false, maxLength: 64, note: "Why the agent deals with this person, such as customer or landlord."}
+      note: "A number already on the agent's list answers 409 with the existing contact_id."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Contacts/create_contact
+
+  - id: agentline.contacts.list
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    capability: telephony.contacts.list
+    method: GET
+    path: /v1/agents/{agent_id}/contacts
+    name: "Find an AI phone agent's contacts by name or number"
+    summary: "Search an AI phone agent's contacts by name, label or number, sorted by name; pass a caller's number to find who is calling."
+    people_data: true
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      queryParams:
+        q: {type: string, required: false, maxLength: 120, note: "Part of the name, label or number."}
+        label: {type: string, required: false, maxLength: 64}
+        phone_number: {type: string, required: false, note: "E.164; returns only the contact with this number."}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 100}
+        offset: {type: integer, required: false, min: 0, default: 0}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Contacts/list_contacts
+
+  - id: agentline.contact_facts.set
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    kind: action
+    capability: telephony.contact_facts.set
+    method: PUT
+    path: /v1/agents/{agent_id}/contact-facts
+    name: "Remember a detail about one caller by phone number"
+    summary: "Store a detail an AI phone agent uses only on calls with one phone number, such as that caller's appointment or last order."
+    people_data: true
+    input:
+      pathParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+      bodyType: json
+      body:
+        phone_number: {type: string, required: true, example: "+15555550100", note: "E.164."}
+        key: {type: string, required: true, example: "appointment", note: "Lowercase letters, digits, dot, colon, dash and underscore; the same key for the same number replaces the detail."}
+        value: {type: string, required: true, minLength: 1, maxLength: 400, example: "Tuesday 10:00 AM"}
+        ttl_seconds: {type: integer, required: false, min: 1, max: 31622400, note: "Omit to keep the detail until it is changed."}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Knowledge/set_contact_fact
+
+  - id: agentline.webhooks.get
+    added: '2026-12-21'
+    capability: telephony.webhooks.get
+    method: GET
+    path: /v1/webhooks
+    name: "Get an AI phone agent's webhook"
+    summary: "List the agents' webhooks with URL, masked signing secret, signature header, protocol and capabilities; an empty list means events wait in the mailbox."
+    input:
+      queryParams:
+        agent_id: {type: string, required: false, note: "One agent's webhook; omit for every agent."}
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Webhooks/get_webhook
+
+  - id: agentline.webhooks.set
+    added: '2026-12-21'
+    untestable: "Needs the id of an agent on the calling account; create one with agentline.agents.create first."
+    kind: action
+    capability: telephony.webhooks.set
+    method: POST
+    path: /v1/webhooks
+    name: "Send an AI phone agent's events to your URL"
+    summary: "Create or replace an agent's webhook: every call and text event of that agent is POSTed to your HTTPS URL, signed with HMAC-SHA256. Returns the full signing secret, shown only here."
+    response_retention: forbidden
+    input:
+      bodyType: json
+      body:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+        url: {type: string, required: true, format: url, maxLength: 2083, example: "https://example.com/hook"}
+        secret: {type: string, required: false, note: "Your own signing secret; omit to keep the current one or have one made."}
+        signature_header: {type: string, required: false, note: "Default X-Webhook-Signature; X-Hub-Signature-256 for GitHub-style checks."}
+        protocol: {type: string, required: false, enum: [agentline-relay/1, agentline-relay/2]}
+        capabilities: {type: object, required: false, note: "Relay v2 only: supports_amend, supports_cancel, briefing, streams_progress, call_wake."}
+        headers: {type: object, required: false, note: "Up to 10 headers sent with every delivery, such as your receiver's own Authorization; {} removes them."}
+      note: "Omitted fields keep their current values; one webhook per agent."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Webhooks/set_webhook
+
+  - id: agentline.webhooks.delete
+    added: '2026-12-21'
+    untestable: "Needs an agent with a webhook; set one with agentline.webhooks.set first."
+    kind: action
+    capability: telephony.webhooks.delete
+    method: DELETE
+    path: /v1/webhooks
+    name: "Remove an AI phone agent's webhook"
+    summary: "Remove an agent's webhook; its events then wait in the mailbox instead."
+    input:
+      queryParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Webhooks/delete_webhook
+
+  - id: agentline.webhooks.test
+    added: '2026-12-21'
+    untestable: "Needs an agent with a webhook; set one with agentline.webhooks.set first."
+    kind: action
+    capability: telephony.webhooks.test
+    method: POST
+    path: /v1/webhooks/test
+    name: "Send a test event to an AI phone agent's webhook"
+    summary: "Fire a signed webhook.test event to an agent's webhook through the same pipeline real call and text events use."
+    input:
+      queryParams:
+        agent_id: {type: string, required: true, example: "agt_abc123"}
+    note: "An agent with no webhook answers 404."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Webhooks/test_webhook
+
+  - id: agentline.account.balance
+    added: '2026-12-21'
+    kind: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/billing/balance
+    name: "Get AgentLine balance and rates"
+    summary: "The connected account's USD balance, its call-minute, number and text rates, and how many of each the balance buys."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.agentline.cloud/docs#/Billing/get_account_balance

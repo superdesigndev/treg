@@ -776,6 +776,15 @@ account, or every account of an open call, is out. The sweep reads every account
 empty gets no calls while another can serve, and the next sweep that reads it refilled returns it
 to rotation ([capacity](../ops/capacity.md)).
 
+## Team accounts: the caller's own sub-account on treg's key
+
+A provider marked `team_accounts` serves each team on treg's key from a sub-account treg opens for
+that team under its main account ([team accounts](team-accounts.md)). Its platform bindings carry
+`team_account`, and the relay injects the key `credential_cipher.hold_team_key` holds for this call
+and nothing else: with none held it refuses `injection_failed`, never the main key. A row naming
+`platform_account: primary` is served by the main key. The call stays tier `platform` (hold,
+settle, rewrites, capacity on the main account); its answers stay out of the archive.
+
 ## Platform capacity: refuse before reserve
 
 Platform-tier request guards (`_enforce_platform_request`, catalog `platform_request`, and a row's
@@ -853,6 +862,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   `resolve.own_key_fallback_offered` asks the ladder's pure offers (no database) whether treg's key
   or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
   one treg cannot price never starts a child, so Activity gains no failed second row.
+  Nor does a row of a provider with team accounts: treg's key there is the team's own sub-account,
+  a different account from the one the team's key names ([team accounts](team-accounts.md)).
   A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
   refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request

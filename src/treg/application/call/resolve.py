@@ -618,6 +618,14 @@ class MarketplaceCall:
                 and (self.settlement_basis.get("amount") or {}).get("kind") != "usage")
 
     @property
+    def team_account(self) -> str:
+        """The provider whose sub-account for this team the call is sent on (team-accounts.md):
+        treg's key on a provider with team accounts. Empty on every other call."""
+        if self.tier != "platform":
+            return ""
+        return next((str(b["team_account"]) for b in self.tool.bindings or () if b.get("team_account")), "")
+
+    @property
     def metered(self) -> bool:
         """True when OUR money is at stake: treg's platform key (tier 4), or an org credential that
         rides treg's pay-per-use OAuth app (`billed_oauth`). Tiers 1/2 on a provider that bills the
@@ -1309,6 +1317,10 @@ def own_key_fallback_offered(endpoint_id: str, org) -> bool:
     ep = catalog_store.load().by_id.get(endpoint_id)
     provider = oauth_providers.get(ep["provider"]) if ep else None
     if ep is None or provider is None:
+        return False
+    if provider.team_accounts:
+        # treg's key there is the team's own sub-account, a different account from the one the
+        # team's key names: replaying the request on it would act on other objects.
         return False
     try:
         if connection_authorization.select_endpoint_methods(ep, ""):
@@ -3100,7 +3112,7 @@ async def _resolve_catalog_tier(
         virtual = Tool(
             org_id=caller.org_id, name=ep["id"], owner=caller.email,
             base_url=provider.base_url, host=_host_of(provider.base_url),
-            bindings=oauth_providers.platform_bindings(provider, key_slot),
+            bindings=keyslots.bindings(service, key_slot, ep["id"]),
         )
         return MarketplaceCall(tool=virtual, tier="platform", skip_direct=skip_direct,
                                async_owner_call_id=async_owner_call_id, job_call_id=job_call_id,
