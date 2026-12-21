@@ -122,7 +122,7 @@ async def test_studies_publish_results_without_naming_the_databases(clients: Asy
         "test-your-signals": block(md, "### Test a timing signal", "Rule:"),
     }
     catalog = Path(treg.__file__).parent / "catalog"
-    providers = {p.name.split(".")[0] for p in catalog.glob("*.yaml")} - {"adapters", "linkedin", "you"}  # the source the study names, and a common word
+    providers = {p.name.split(".")[0] for p in catalog.glob("*.yaml")} - {"adapters", "linkedin", "you", "noise"}  # the source the study names, and common words
     studies = " ".join(list(html_blocks.values()) + list(md_blocks.values())).lower()
     named = sorted(p for p in providers if re.search(rf"\b{re.escape(p)}\b", studies))
     assert not named, named
