@@ -167,14 +167,19 @@ def alerts(reading: Reading, now: datetime) -> list[dict]:
     return out
 
 
+def _cents(value: Decimal | None) -> str | None:
+    """Shown to the cent; the alerts compare the exact amount."""
+    return str(value.quantize(Decimal("0.01"))) if value is not None else None
+
+
 def status_view(resource_id: int, reading: Reading, now: datetime) -> dict:
     return {
         "id": resource_id,
         "name": reading.name or None,
         "expires_at": reading.expires_at.isoformat() + "Z" if reading.expires_at else None,
         "expires_label": reading.expires_label,
-        "balance": str(reading.balance) if reading.balance is not None else None,
-        "balance_total": str(reading.balance_total) if reading.balance_total is not None else None,
+        "balance": _cents(reading.balance),
+        "balance_total": _cents(reading.balance_total),
         "currency": reading.currency,
         "balance_label": reading.balance_label,
         "alerts": alerts(reading, now),

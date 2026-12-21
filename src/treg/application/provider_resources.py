@@ -210,7 +210,7 @@ def _usd(raw: object) -> Decimal | None:
         value = Decimal(str(raw))
     except InvalidOperation:
         return None
-    return value.quantize(Decimal("0.01")) if value.is_finite() else None
+    return value if value.is_finite() else None
 
 
 async def _agentline_number(client: httpx.AsyncClient, team_key: str,

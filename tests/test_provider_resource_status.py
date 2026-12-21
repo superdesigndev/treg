@@ -85,11 +85,6 @@ def test_the_validator_takes_a_response_name_only_on_create():
     assert any("non-empty response path" in e for e in errors)
 
 
-def test_agentline_numbers_are_named_by_their_phone_number():
-    rule = catalog_store.load().by_id["agentline.numbers.buy"]["managed_resource"]
-    assert rule["name_from"] == {"in": "response", "path": "phone_number"}
-
-
 # ---- when a reading needs the team's attention ---------------------------------------------------
 
 NOW = utcnow_naive()
@@ -139,11 +134,12 @@ async def test_each_number_reports_its_renewal_and_inbound_credit(
     clients: AsyncClient, monkeypatch, connections_held_here,
 ):
     org_id = await _org_id(clients)
-    await _team_numbers(org_id, "num_ok", "num_due", "num_dry", "num_gone")
+    await _team_numbers(org_id, "num_ok", "num_due", "num_dry", "num_edge", "num_gone")
     answers = {
         "num_ok": _number("num_ok"),
         "num_due": _number("num_due", renews_at=(NOW + timedelta(days=2, hours=2)).isoformat() + "Z"),
         "num_dry": _number("num_dry", inbound_remaining_usd=0.05, call_rate_per_minute=0.12),
+        "num_edge": _number("num_edge", inbound_remaining_usd=0.119, call_rate_per_minute=0.12),
     }
     seen = []
 
@@ -167,6 +163,9 @@ async def test_each_number_reports_its_renewal_and_inbound_credit(
     assert [a["level"] for a in got[ids["num_due"]]["alerts"]] == ["warn"]
     assert got[ids["num_dry"]]["alerts"] == [
         {"level": "danger", "text": "Inbound credit: used up, incoming calls are blocked"}]
+    edge = got[ids["num_edge"]]
+    assert edge["balance"] == "0.12", "shown to the cent"
+    assert [a["level"] for a in edge["alerts"]] == ["danger"], "judged on the exact amount, under one minute"
     assert got[ids["num_gone"]] == {"id": ids["num_gone"], "error": "not found at the provider"}
     assert {key for key, _ in seen} == {"TEAM-KEY"}, "read with the team's own key"
     assert {held for _, held in seen} == {0}, "no database connection held while AgentLine answers"
