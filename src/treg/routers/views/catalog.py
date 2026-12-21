@@ -114,7 +114,12 @@ def daily_free(offer: dict, price: str) -> str:
     $0.002/call`, or `daily free, then ...` when there are no numbers."""
     left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
     head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "daily free"
-    return f"{head}{f' (sponsored by {sponsor})' if sponsor else ''}, then {price}"
+    return f"{head}{f' (sponsored by {sponsor})' if sponsor else ''}{_up_to(offer)}, then {price}"
+
+
+def _up_to(offer: dict) -> str:
+    cap = offer.get("call_max_usd")
+    return f", up to ${cap:g} a call" if isinstance(cap, (int, float)) else ""
 
 
 def daily_free_terms(offer: dict, price: str) -> str:
@@ -126,7 +131,9 @@ def daily_free_terms(offer: dict, price: str) -> str:
         return (f"0/{limit} daily free left{by}, none available right now: try :free again later, "
                 f"or call it without :free at {price}")
     head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "a few calls a day at no cost"
-    return f"{head}{by}, then {price}: once used up, call it without :free"
+    over = (". A request that would cost more stops there and offers the paid call"
+            if offer.get("call_max_usd") is not None else "")
+    return f"{head}{by}{_up_to(offer)}, then {price}: once used up, call it without :free{over}"
 
 
 def clip(text: str, width: int) -> str:

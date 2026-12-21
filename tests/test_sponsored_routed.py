@@ -60,6 +60,54 @@ async def test_a_miss_goes_on_to_the_next_sponsored_child_and_each_counts(
     await _nothing_recorded(await _org_id(clients))
 
 
+# Tomba's verification holds $0.0089 and Hunter's $0.01225 here, asked in that order.
+@pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER], "call_max_micro": 10_000}], indirect=True)
+async def test_it_stops_at_the_first_child_dearer_than_a_free_call_and_offers_the_paid_rest(
+        clients, free, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"tomba-verify": [_word(None)], "hunter-verify": [_word("valid")]}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    assert seen == ["tomba-verify"], "Hunter is dearer than a free call covers: the walk stops there"
+    meta = r.json()["_treg"]
+    assert meta["outcome"] == "miss" and r.headers["X-Treg-Route-Stopped"] == "free_call_max"
+    assert meta["stopped_before"] == {"provider": "hunter", "estimated_cost_usd": 0.01225, "free_call_max_usd": 0.01}
+    assert meta["paid_retry"] == {"endpoint_id": VERIFY, "headers": {"X-Treg-Route-Exclude": "tomba"}}
+    assert meta["message"] == ("Free providers found nothing. A paid retry costs about $0.01225 "
+                               "and skips the providers already tried.")
+    assert [ctx.endpoint_id for ctx in sponsor["asked"]] == [TOMBA]
+    assert len(sponsor["finished"]) == 1
+    assert r.headers["X-Treg-Cost-Micro"] == "0"
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER], "call_max_micro": 5_000}], indirect=True)
+async def test_a_first_child_dearer_than_a_free_call_answers_the_paid_route(
+        clients, free, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 400, r.text
+    detail = r.json()["detail"]
+    assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
+    assert detail["stopped_before"]["provider"] == "tomba"
+    assert detail["paid_retry"] == {"endpoint_id": VERIFY}
+    assert detail["message"] == "No free provider can take this request. A paid retry costs about $0.0089."
+    assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER], "call_max_micro": 10_000}], indirect=True)
+async def test_a_cheaper_child_after_the_dearer_one_is_not_asked(clients, free, verifiers_on, sponsor, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word("valid")]}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS, headers={"X-Treg-Route-Prefer": "hunter"})
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"]["stopped_before"]["provider"] == "hunter"
+    assert seen == [] and sponsor["asked"] == []
+
+
 @pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
 async def test_with_no_sponsored_call_left_it_answers_the_refusal(clients, free, verifiers_on, sponsor, monkeypatch):
     seen = []
