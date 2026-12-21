@@ -79,7 +79,6 @@ in the catalog:
 | **The Companies API** | $0.0019, or free with `simplified=true` | 100% (339 calls) | 0.3 s |
 | **Lusha** | $0.1248 per 25 results | not yet measured |: |
 | **LeadMagic** | $0.025 | 70% (10 calls) | 3.2 s |
-| **Apollo** | $0.026 per page | not yet measured |: |
 | **Diffbot** | $0.0299 | 100% (5 calls) | 0.7 s |
 | **PDL** | $0.10 | not yet measured |: |
 | **Crunchbase** | own key only, no per-call price | not yet measured |: |
@@ -88,7 +87,7 @@ in the catalog:
 else, because building it means holding accounts with all eleven.
 
 **It pulls the detail.** Funding history at $0.10 a company with LeadMagic; company enrichment at
-$0.026 with Apollo or $0.392 with Coresignal; the LinkedIn company page: headcount, leadership, location,
+$0.392 with Coresignal; the LinkedIn company page: headcount, leadership, location,
 at $0.00188.
 
 **It finds the people attached to the signal.** Person enrichment from $0.0005, so the output is a

@@ -6,8 +6,8 @@ meta_description: "Waterfall enrichment for AI agents: find companies, identify 
 h1: "Waterfall Enrichment: Find and Verify Work Emails"
 hub_title: "Lead enrichment"
 hub_blurb: "Find companies, identify the decision-maker, verify the work email. Misses are free."
-price_old: "$142/mo"
-price_old_label: "Apollo + Hunter + Lusha, at list"
+price_old: "$83/mo"
+price_old_label: "Hunter + Lusha, at list"
 price_new: "$3.62"
 price_new_label: "50 companies found, verified and enriched, from a real run"
 seo_terms:
@@ -47,7 +47,7 @@ work email, verify it, and pull the latest news so I have an opener.
 
 | | The old way | With treg |
 |---|---|---|
-| **What you pay for** | Apollo $59/seat + Hunter $34/mo + Lusha $49/mo, and a credit pool that expires monthly | One prepaid balance. A found email is $0.0245, and a miss costs nothing |
+| **What you pay for** | Hunter $34/mo + Lusha $49/mo, and a credit pool that expires monthly | One prepaid balance. A found email is $0.0245, and a miss costs nothing |
 | **Keys** | One account, one login and one API key per provider, spread across machines and `.env` files | One treg token. Every tool in the catalog answers to it |
 | **Picking a provider** | You use whichever tool the team bought last year | `catalog get` lists all eleven company-search providers with price, measured success rate and median speed |
 | **Commitment** | Seat minimums and annual contracts before you know whether the data covers your market | No subscription. Test the coverage for cents, then decide |
@@ -78,7 +78,6 @@ eleven providers for that one job: and this is the sharpest price spread in the 
 | **The Companies API** | $0.0019 | 100% (339 calls) | 0.3 s |
 | **Lusha** | $0.1248 per 25 results | not yet measured |: |
 | **LeadMagic** | $0.025 | 70% (10 calls) | 3.2 s |
-| **Apollo** | $0.026 per page | not yet measured |: |
 | **Diffbot** | $0.0299 | 100% (5 calls) | 0.7 s |
 | **PDL** | $0.10 | not yet measured |: |
 | **Crunchbase** | own key only |: |: |
@@ -92,7 +91,7 @@ at a company, `hunter.companies.emails` returns the known addresses at a domain 
 **100% success across 597 calls, 0.4 s median**, the fastest endpoint in this whole workflow. If you want
 one named person, `hunter.people.email.find` costs $0.0245 and **only charges when it finds someone**
 (100% across 582 calls, 1.4 s). Enrichment fills thin profiles: Hunter $0.0049 (356 calls, 0.3 s),
-Apollo $0.026 (263 calls, 0.3 s), LeadMagic $0.025, Coresignal $0.392.
+LeadMagic $0.025, Coresignal $0.392.
 
 **It verifies before you send: and this is the step that matters most.** Verification is the single
 most-called enrichment endpoint on treg.to: **963 calls at 100% success**. It runs at $0.00625 with
@@ -191,7 +190,7 @@ providers behind it.
 varies by price, so once you find the provider that covers your market, pin it.)*
 
 **Can I use my existing provider key?**: `S-OBJ-OWN-KEY`
-*(If your team already pays for Apollo or Hunter, this is the first thing to do. Those calls stop costing
+*(If your team already pays for Hunter, this is the first thing to do. Those calls stop costing
 you anything on treg.to.)*
 
 **What happens if a provider fails?**: `S-OBJ-FAILURE`
@@ -208,11 +207,11 @@ for roughly 30 verified email lookups before you spend anything.
 Clay is a visual table for GTM workflows. treg.to is a catalog of the same data providers Clay calls,
 exposed as tools your agent can use directly. If you already think in prompts rather than spreadsheet
 formulas, you skip the table and get the same waterfall enrichment in one paste. The providers are the
-same (Apollo, Hunter, Clearbit, etc.); the interface is your agent. Clay is not in the treg.to catalog
+same (Hunter, Clearbit, etc.); the interface is your agent. Clay is not in the treg.to catalog
 because it is a workflow tool, not a data API.
 
-**Is there an Apollo MCP or Hunter MCP?**
-Yes. The treg.to MCP server gives your agent access to Apollo, Hunter and the other enrichment providers
+**Is there a Hunter MCP?**
+Yes. The treg.to MCP server gives your agent access to Hunter and the other enrichment providers
 through one connection. Install once, and every provider in the catalog answers to it. See `/llms.txt`
 for the setup line.
 

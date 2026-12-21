@@ -501,10 +501,9 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
       <header><h3>No Per-seat Subscription</h3></header>
       <div class="vds">
       <div class="vd" style="--i:0"><span class="tile"><img src="/media/home-v2/v/clay.png" alt=""></span><span class="nm">Clay</span><span class="pr">$185<i>/mo</i></span></div>
-      <div class="vd" style="--i:1"><span class="tile"><img src="/media/home-v2/logos/apollo.svg" alt=""></span><span class="nm">Apollo</span><span class="pr">$59<i>/mo</i></span></div>
-      <div class="vd" style="--i:2"><span class="tile"><img src="/media/home-v2/logos/hunter.svg" alt=""></span><span class="nm">Hunter</span><span class="pr">$49<i>/mo</i></span></div>
-      <div class="vd" style="--i:3"><span class="tile"><img src="/media/home-v2/logos/semrush.svg" alt=""></span><span class="nm">Semrush</span><span class="pr">$139<i>/mo</i></span></div>
-      <div class="vd" style="--i:4"><span class="tile"><img src="/media/home-v2/logos/firecrawl.svg" alt=""></span><span class="nm">Firecrawl</span><span class="pr">$19<i>/mo</i></span></div>
+      <div class="vd" style="--i:1"><span class="tile"><img src="/media/home-v2/logos/hunter.svg" alt=""></span><span class="nm">Hunter</span><span class="pr">$49<i>/mo</i></span></div>
+      <div class="vd" style="--i:2"><span class="tile"><img src="/media/home-v2/logos/semrush.svg" alt=""></span><span class="nm">Semrush</span><span class="pr">$139<i>/mo</i></span></div>
+      <div class="vd" style="--i:3"><span class="tile"><img src="/media/home-v2/logos/firecrawl.svg" alt=""></span><span class="nm">Firecrawl</span><span class="pr">$19<i>/mo</i></span></div>
       </div>
     </article>
     <article class="cell c3">
@@ -513,7 +512,7 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
       <div class="rwrap"><div class="tape" id="tape2"></div></div>
     </article>
   </div>
-  <p class="fine">Plan prices: each vendor's entry plan billed monthly (Apollo per seat), as listed in November 2026. Call prices: live treg catalog, 4 December 2026.</p>
+  <p class="fine">Plan prices: each vendor's entry plan billed monthly, as listed in November 2026. Call prices: live treg catalog, 4 December 2026.</p>
   <div class="zeroband" data-r>
     <h3>0% <i>additional fee.</i></h3>
     <div class="zeq"><span class="ps">$</span><code>provider rate <b>+ $0.000 markup</b> = your price</code><span class="zcaret"></span></div>
@@ -713,7 +712,7 @@ $("dir").innerHTML = DIR.map(([cat, n, rows], g) => `<div class="drow"><div clas
 
 // ---- the till roll ----
 // [capability, provider, $ per call, logo]: live catalog prices on 4 December 2026
-const CALLS = [["people.enrich", "Apollo", 0.026, "logos/apollo.svg"], ["people.email.find", "Hunter", 0.0245, "logos/hunter.svg"], ["web.extract", "Firecrawl", 0.005, "logos/firecrawl.svg"], ["web.backlinks.list", "Moz", 0.0067, "p/moz.svg"], ["companies.enrich", "BlitzAPI", 0.001, "b/blitzapi.png"], ["google.serp.maps", "SerpApi", 0.015, "p/serpapi.svg"], ["tiktok.video.comments", "ScrapeCreators", 0.0019, "p/scrapecreators.svg"], ["people.email.verify", "Hunter", 0.01225, "logos/hunter.svg"]];
+const CALLS = [["people.email.find", "Hunter", 0.0245, "logos/hunter.svg"], ["web.extract", "Firecrawl", 0.005, "logos/firecrawl.svg"], ["web.backlinks.list", "Moz", 0.0067, "p/moz.svg"], ["companies.enrich", "BlitzAPI", 0.001, "b/blitzapi.png"], ["google.serp.maps", "SerpApi", 0.015, "p/serpapi.svg"], ["tiktok.video.comments", "ScrapeCreators", 0.0019, "p/scrapecreators.svg"], ["people.email.verify", "Hunter", 0.01225, "logos/hunter.svg"]];
 function tape(node, n) {
   const rh = parseFloat(getComputedStyle(node).getPropertyValue("--rh"));
   node.innerHTML = `<div class="hd"><span>CALL</span><span>PROVIDER PRICE</span></div><div class="rows" style="height:${n * rh}px"><div class="roll"></div></div><div class="sum"><span>SO FAR</span><b></b></div>`;

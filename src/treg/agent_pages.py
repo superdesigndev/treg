@@ -1041,8 +1041,7 @@ USE_CASE_PAGES["enrich-a-person"] = {
     "notes": [
         "Hunter bills conditionally: 0.2 credits only when the email, full name and position all "
         "come back, so a 404 or a partial record is free. LeadMagic and Icypeas are free on a "
-        "no-match too. Apollo, by contrast, charges 8 extra credits the moment a mobile number is "
-        "revealed, so a default enrichment and a phone-revealing one are different products.",
+        "no-match too.",
         "The price spread is the story: the same job runs from a fraction of a cent to about 38 "
         "cents a record. The dear end buys either phone numbers (Lusha's direct dials) or breadth "
         "of coverage (People Data Labs), not better titles. Decide which you are paying for.",
@@ -1126,8 +1125,7 @@ USE_CASE_PAGES["people-search"] = {
         "person”. Most of these return the person without contact details, which you then "
         "resolve separately."),
     "notes": [
-        "Search and reveal are priced separately almost everywhere. Apollo's people search is free "
-        "precisely because it returns no emails or phone numbers, Hunter's multi-domain search is "
+        "Search and reveal are priced separately almost everywhere. Hunter's multi-domain search is "
         "free until you unlock an address, and Lusha's search returns masked previews. Budget for "
         "the reveal, not the search.",
         "Per-row billing is where the money goes. People Data Labs charges one credit for every "
@@ -1159,12 +1157,6 @@ USE_CASE_PAGES["people-search"] = {
          "The providers here run their own infrastructure, so your accounts are not in the loop. "
          "That is an operational answer, not a legal one: check each provider's terms for your use, "
          "because treg.to relays their answer and makes nothing lawful that was not."),
-        ("Coverage outside the US and outside tech is a guess",
-         "I've heard of ZoomInfo, Apollo, LeadSquared, IndiaMART but no idea about quality for Indian market specifically.",
-         "r/b2bmarketing", "https://www.reddit.com/r/b2bmarketing/comments/1r08jcy/need_recommendations_for_b2b_contact_data/",
-         "No comparison table can answer this, and anyone claiming otherwise is guessing. Per-row "
-         "pricing makes the real test cheap: run the same 100-row query of your actual market "
-         "through three providers and keep the one that holds up."),
     ],
     "faq": [
         ("Do these return email addresses?",
@@ -4456,7 +4448,7 @@ USE_CASE_PAGES["find-phone-numbers"] = {
         "posts read in August 2026 roughly seven in ten were vendor marketing, including a "
         "ring of six fabricated review subreddits and one post that hid a combining grapheme "
         "joiner inside half its words. That post was the most quotable in the set, and it is "
-        "not quoted here. These five are practitioners."),
+        "not quoted here. These four are practitioners."),
     "voices": [
         ("Better data does not make somebody answer",
          "Post Covid, office lines don't even seem to exist now and connect rates on cell phones are abysmal.",
@@ -4470,13 +4462,6 @@ USE_CASE_PAGES["find-phone-numbers"] = {
          "Agreed, and the shape of this page follows from it. Per call pricing means testing "
          "three providers on your own rows costs less than one seat's first day, which beats "
          "trusting anyone's accuracy claim, this page's included."),
-        ("It is hard to tell what is good from what is hype",
-         "I've looked at tools like Apollo, ZoomInfo, Lusha, Seamless, Cognism, etc., but it's hard to tell what's good vs hype.",
-         "r/salestechniques, 8 points", "https://www.reddit.com/r/salestechniques/comments/1qi5fx8/b2b_prospecting_tools_that_actually_work_in_europe/",
-         "It is hard because most of what you find when you search is seeded, which the "
-         "research behind this page ran into head first. The answer this page offers is not "
-         "another review: it is the raw result on your own list, for cents, from several "
-         "providers at once."),
         ("Coverage is a function of where your buyers are",
          "We tested a few vendors and the data quality changes a lot depending on region. Some are strong in US but weak in Europe.",
          "r/AppBusiness", "https://www.reddit.com/r/AppBusiness/comments/1s28iwb/what_are_the_best_enrichment_tools_for_mobile/",
@@ -5389,24 +5374,12 @@ USE_CASE_PAGES["company-email-format"] = {
          "That predictability is the whole reason a pattern call works, and it is why the "
          "call is cheap: most companies follow one rule. The page will not pretend the hard "
          "part is here; the hard part is knowing whether the person still has the mailbox."),
-        ("The price of the tools, or the price of your evening",
-         "You either pay thousands for tools like ZoomInfo/Apollo or you spend hours manually scraping LinkedIn and hoping a generic email format works.",
-         "r/smallbusiness", "https://www.reddit.com/r/smallbusiness/comments/1t11un9/",
-         "Neither, is the honest answer. A pattern lookup is a fraction of a cent per domain, "
-         "billed from a prepaid balance with no seat and no contract, and the agent can chain "
-         "it to a verify call so the guess is checked before it is sent."),
         ("Everyone is guessing from the same data",
          "Out of 100 people I actually wanted, maybe one address worth sending to.",
          "X", "https://x.com/i/status/2092909603566837762",
          "A pattern will not raise that number on its own. What it changes is the cost of "
          "trying: a probable address for everyone on the list for cents, then verification to "
          "keep the ones that exist. The list itself is still your job."),
-        ("Fatigue with the usual databases",
-         "I'm increasingly skeptical of relying only on Apollo, Hunter and the usual databases. Everyone is targeting the same people with the same data.",
-         "X, 6 likes", "https://x.com/i/status/2092548681425694929",
-         "A pattern call is not a database of people. It gives you the rule, and you bring the "
-         "names, which means the addresses you build are for the people you chose rather than "
-         "the ones every other list already carries."),
         ("Finding the person is the bottleneck, not the address",
          "Scraping Google Maps is easy. Finding the real owner behind each business is the bottleneck.",
          "X, 3 likes", "https://x.com/i/status/2092205559961239719",
@@ -5551,7 +5524,7 @@ USE_CASE_PAGES["build-a-company-list-by-industry-size-or-tech"] = {
     "lede": (
         "Describe the companies you want, by industry, headcount, country, revenue, funding or "
         "the technology they run, and get a list back as rows with a domain on each. {n} "
-        "providers answer through one treg.to key, from Apollo and Crunchbase to the smaller "
+        "providers answer through one treg.to key, from Crunchbase to the smaller "
         "databases nobody has heard of, each at its own rate with $0.000 added and most of "
         "them priced per company returned, so the size of the page is the price. Three rows "
         "are free, and a free row that returns ids is not the same as a free row that returns "
@@ -5562,7 +5535,7 @@ USE_CASE_PAGES["build-a-company-list-by-industry-size-or-tech"] = {
               "how many overlapped.",
     "prompt_why": [
         ("Say the filters in plain words", "Every row here filters on industry, size and location, and most on tech or funding. The agent maps your words to each provider's field names."),
-        ("Ask for the price for N rows, not per row", "Most rows bill per company returned, Apollo bills per page, Tomba bills per fifty. The same 200 rows costs a different amount on every row."),
+        ("Ask for the price for N rows, not per row", "Most rows bill per company returned, Tomba bills per fifty. The same 200 rows costs a different amount on every row."),
         ("Run two and compare the overlap", "No provider has every company. Two cheap lists deduped on domain is the honest way to find out which one covers your market."),
         ("Dedupe on domain, not name", "The same company arrives as three spellings of its name and one domain. The domain is the key for everything downstream."),
     ],
@@ -5587,9 +5560,8 @@ USE_CASE_PAGES["build-a-company-list-by-industry-size-or-tech"] = {
         "returned, so the page size is the price: Icypeas at a few hundredths of a cent, The "
         "Companies API, Aviato, Lusha, Crustdata, CompanyEnrich and Fiber AI at fractions of "
         "a cent, LeadMagic and Diffbot around three cents, PredictLeads four, and People Data "
-        "Labs at thirty eight cents a record, two hundred times the cheapest. Apollo bills "
-        "per page rather than per company, so a full page is cheaper than a small one, the "
-        "opposite of everyone else. Tomba bills one credit per fifty companies revealed. "
+        "Labs at thirty eight cents a record, two hundred times the cheapest. "
+        "Tomba bills one credit per fifty companies revealed. "
         "Crunchbase, Ocean.io and Findymail publish no dollar rate, so the table prints none. "
         "All of it is the provider's own rate with $0.000 added.",
         "Three rows are free and they are not interchangeable. Hunter Discover returns "
@@ -5605,7 +5577,7 @@ USE_CASE_PAGES["build-a-company-list-by-industry-size-or-tech"] = {
         "practitioner test in the research measured the drift at about a fifth of records "
         "having changed title or employer while the email still resolved. Treat every "
         "headcount and industry field as a claim from the month it was indexed. The rows "
-        "that were called live through treg.to carry a verified date in the table; Apollo, "
+        "that were called live through treg.to carry a verified date in the table; "
         "Coresignal, Crunchbase, Fiber AI, Findymail and The Companies API are documented "
         "but not yet verified through treg.to, so run one page before an agent "
         "runs a thousand.",
@@ -5625,10 +5597,10 @@ USE_CASE_PAGES["build-a-company-list-by-industry-size-or-tech"] = {
          "On some rows, yes. The Companies API's simplified mode is free, Coresignal's search "
          "returns ids for nothing, and several providers have a count call on its own page. "
          "A count first is the cheapest way to check that your filters mean what you think."),
-        ("Is this the Apollo API or the Crunchbase API?",
-         "Both are rows on this page, called through one treg.to key at their own rates. "
-         "Crunchbase is covered by its licence rather than priced per call, so the table "
-         "prints no dollar figure for it, and Apollo bills per page rather than per company."),
+        ("Is this the Crunchbase API?",
+         "Crunchbase is a row on this page, called through one treg.to key at its own rate. "
+         "It is covered by its licence rather than priced per call, so the table "
+         "prints no dollar figure for it."),
     ],
     "voices_intro": (
         "This is a thin corpus honestly reported: of the ~210 Reddit and X posts read in "
