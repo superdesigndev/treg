@@ -6085,8 +6085,10 @@ class RequireAuthForProtectedTools:
         """
         try:
             rpc = json.loads(body or b"{}")
-        except ValueError:
+        except (ValueError, RecursionError):
             return None         # malformed input is the transport's problem, not ours to relabel
+        if not isinstance(rpc, dict):
+            return None         # non-object JSON (including batch arrays) is rejected by the transport
         method = rpc.get("method")
         # Notifications carry no id and expect no response — challenging one would be a 401 nobody
         # asked for. `ping` is the liveness check and must answer without a token. Everything else
