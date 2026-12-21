@@ -162,6 +162,28 @@ the lease and a later run tries again; each run takes the least recently tried f
 account that keeps failing never holds back the others. Until the run, a deleted team's numbers can still take inbound calls on their
 prepaid credit, which treg already paid.
 
+## Inbound credit: a main-key row
+
+A number takes incoming calls and texts only while it has prepaid **inbound credit** left, a
+running total that never resets and that only the main key can raise; a new number starts with
+none. `agentline.numbers.inbound_credit.add` is an ordinary catalog row served by the main account
+(`platform_account: primary`), so no team account is opened for it and the caller's request is
+relayed as sent:
+
+- The main key reaches every team's numbers, so the ownership check is what keeps one team from
+  paying into another's: `managed_resource` `use` on its `number` refuses, before anything is
+  sent, a number the team did not buy through treg's key.
+- The amount is the hold (`reserve.money` on `increase_by_usd`, above 0 and at most $50), and with
+  no `settle` the hold is the charge: the team pays exactly the credit it adds. A retry AgentLine
+  recognises by `idempotency_key` answers `applied: false` and is free (`bill.free_when`).
+- `platform_check: {plugin: agentline.inbound_credit}` accepts only `increase_by_usd` and
+  `idempotency_key`: `cap_usd` would set the total itself, which no hold can price, and
+  `platform_query: declared` keeps it out of the query too. Every team's idempotency keys share
+  the main account's namespace, so a key must start with the number's own id and a colon: one
+  team can never be answered with another's stored result.
+
+AgentLine bills treg's main balance for inbound use as it happens, up to the credit.
+
 ## Which endpoints are rows
 
 On a team account every AgentLine endpoint the team could use on its own account is a row, lists
@@ -169,7 +191,8 @@ included, because the provider scopes them to the sub-account. That covers the a
 and message webhooks (`/v1/webhooks`, whose answer returns the team's signing secret) and the live
 help endpoints (`listen`, `standby`, abilities), which hold a request open up to 50 seconds, inside
 `call_timeout_s`. Never rows: key management (`/v1/auth/*`, which lets a team key mint more keys),
-the inbound credit write (main key only), the sub-account and billing-webhook admin routes, and
+setting a number's inbound total outright (`cap_usd`), the sub-account and billing-webhook admin
+routes, and
 top-ups.
 
 ## AGENTS.md

@@ -325,7 +325,8 @@ _NUMBER_NOTICES = {
     "number.inbound_cap_exhausted": (
         "Your phone number has used its credit for incoming calls",
         "has used its prepaid credit for incoming calls and texts{used}, so AgentLine turns down "
-        "incoming calls and texts to it until more credit is added."),
+        "incoming calls and texts to it until more is added: have your agent call "
+        "agentline.numbers.inbound_credit.add with the number's id."),
 }
 
 
