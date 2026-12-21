@@ -845,7 +845,8 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   (`--max-replica-lag S` waits while the replica is more than `S` seconds behind, and refuses
   with exit 2 when the read pool reaches no replica); it needs only
   the database, not `verify_db()`. Until the swap, a migration that adds a column or an index to
-  `callrecord` must add it to `callrecord_partitioned` too
+  `callrecord` must add it to `callrecord_partitioned` too, and `TREG_API_DATABASE_URL` stays unset
+  (the readers that return a call record id must not sit behind a pooler when its type changes)
   ([data model](../architecture/data-model.md), "preparing monthly partitions and a 64-bit id").
 - **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker
   (spending the maker's balance); health is derived from the last three runs.

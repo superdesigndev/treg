@@ -8,6 +8,7 @@ ran, and paces itself; team deletion clears the team's copied rows. Readers stil
 from __future__ import annotations
 
 import argparse
+import asyncio
 import inspect
 import json
 from datetime import datetime, timedelta
@@ -17,6 +18,7 @@ from sqlalchemy import func, select, text
 
 from treg import audit, worker
 from treg.application import call_record_partitions as partitions
+from treg.application import evidence_retention
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
 from treg.models import CallRecord, Org
@@ -99,6 +101,87 @@ async def test_team_deletion_clears_the_team_rows_the_backfill_copied(before_swa
         await session.commit()
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
     assert await _scalar("SELECT count(*) FROM callrecord") == 0
+
+
+_STORED = text("UPDATE callrecord SET path = 'https://api.example.test/people?name=someone', "
+               "params_hash = 'p', error_request = 'GET /people?name=someone', "
+               "archive_key_hash = 'k', archive_content_hash = 'c', served_content_hash = 's' "
+               "WHERE call_ref IN ('ref-39', 'ref-40')")
+_ERASED_PARTS = ("SELECT path, params_hash, error_request, error_response, archive_key_hash, "
+                 "archive_content_hash, served_content_hash FROM {table} WHERE call_ref = :ref")
+
+
+async def _parts(table: str, ref: str):
+    async with db.session_maker() as session:
+        return tuple((await session.execute(text(_ERASED_PARTS.format(table=table)), {"ref": ref})).one())
+
+
+_GONE = ("https://api.example.test", None, evidence_retention.ERROR_EVIDENCE_ERASED, None, None, None, None)
+
+
+async def test_an_erasure_of_call_data_reaches_the_copied_rows(before_swap):
+    """The copy becomes the table readers read: a row erased after it was copied must be erased
+    in the copy too, and only the named rows change."""
+    async with db.session_maker() as session:
+        await session.execute(_STORED)
+        await session.commit()
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    kept = await _parts("callrecord_partitioned", "ref-39")
+    async with db.session_maker() as session:
+        counts = await evidence_retention.erase_for_calls(
+            session, before_swap, evidence=["ref-40"], unlink=["ref-40"], trim=["ref-40"])
+        await session.commit()
+    assert counts == (1, 1, 1)
+    assert await _parts("callrecord", "ref-40") == _GONE
+    assert await _parts("callrecord_partitioned", "ref-40") == _GONE
+    assert await _parts("callrecord_partitioned", "ref-39") == kept == await _parts("callrecord", "ref-39")
+    # A later run copies nothing back over it.
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    assert await _parts("callrecord_partitioned", "ref-40") == _GONE
+
+
+async def test_a_copy_batch_waits_for_an_erasure_in_progress(before_swap):
+    """A batch that read the live rows before an open erasure committed would copy what the
+    erasure is removing. It waits for the erasure, then copies the erased rows."""
+    async with db.session_maker() as session:
+        await session.execute(_STORED)
+        await session.commit()
+    async with db.session_maker() as session:
+        await evidence_retention.erase_for_calls(
+            session, before_swap, evidence=["ref-40"], unlink=["ref-40"], trim=["ref-40"])
+        copy = asyncio.create_task(partitions.backfill(31, batch_rows=10, pause=0))
+        await asyncio.sleep(0.5)
+        assert not copy.done()
+        assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
+        await session.commit()
+    assert (await copy)["copied"] == 40
+    assert await _parts("callrecord_partitioned", "ref-40") == _GONE
+
+
+async def test_an_erasure_waits_for_the_copy_batch_in_flight(before_swap):
+    """The other order: the erasure starts while a batch holds its rows uncommitted, waits for
+    the batch, and then finds the copy."""
+    async with db.session_maker() as session:
+        await session.execute(_STORED)
+        await session.commit()
+
+    async def erase() -> None:
+        async with db.session_maker() as session:
+            await evidence_retention.erase_for_calls(
+                session, before_swap, evidence=["ref-40"], unlink=["ref-40"], trim=["ref-40"])
+            await session.commit()
+
+    async with db.session_maker() as batch:
+        await partitions.ensure([utcnow_naive().date().replace(day=1)], parent=partitions.STAGED)
+        await partitions.wait_for_copy_batches(batch)
+        await batch.execute(text("INSERT INTO callrecord_partitioned SELECT * FROM callrecord "
+                                 "WHERE call_ref = 'ref-40'"))
+        erasure = asyncio.create_task(erase())
+        await asyncio.sleep(0.5)
+        assert not erasure.done()
+        await batch.commit()
+    await erasure
+    assert await _parts("callrecord_partitioned", "ref-40") == _GONE
 
 
 async def test_without_partitions_every_step_is_a_no_op():

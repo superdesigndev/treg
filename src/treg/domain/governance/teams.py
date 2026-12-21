@@ -705,6 +705,13 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
     # it, so one more pass leaves nothing of the team behind.
     for model in ORG_ROWS_WITHOUT_FOREIGN_KEY:
         await db.execute(delete(model).where(model.org_id == org.id))
+    # While it exists, the partitioned table the backfill fills (alembic 0162) holds copies of the
+    # team's calls, and nothing else removes them. Here, after the guard, with the call records
+    # they copy; a copy a backfill batch commits later goes on the next backfill run.
+    if db.get_bind().dialect.name == "postgresql" and (await db.execute(
+            text("SELECT to_regclass('callrecord_partitioned')"))).scalar() is not None:
+        await db.execute(text("DELETE FROM callrecord_partitioned WHERE org_id = :org_id"),
+                         {"org_id": org.id})
 
 
 async def drop_member_deny_rules(db: AsyncSession, user_id: int, org_id: int | None = None) -> int:

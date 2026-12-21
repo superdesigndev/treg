@@ -503,7 +503,26 @@ concurrently per partition and attached). `test_the_staged_table_has_the_live_ta
 that changes `callrecord` alone fails them; they skip once `callrecord` is partitioned.
 
 While `callrecord_partitioned` exists, team deletion also deletes the team's rows from it
-(`cascade_delete_org`); with no foreign key, nothing else would.
+(`cascade_delete_org`, in its last pass, after the team guard and with the call records they
+copy); with no foreign key, nothing else would.
+
+**A row rewritten long after it was written must be rewritten in the copy.** The resync carries
+only the three late values above. An erasure of call data
+([archive](archive.md), "Erasing specific call data") rewrites rows of any age, so
+`evidence_retention.erase_for_calls` runs the same statements on every table
+`call_record_partitions.copies` names, in the same transaction; otherwise the erased values would
+come back when the copy becomes the table readers read. It and each copy batch (`_copy_ids`) take
+the transaction advisory lock `ERASURE_LOCK_KEY` (`wait_for_copy_batches`): without it a batch
+that read the live rows before an open erasure committed would copy what the erasure removes.
+The batch takes the lock in its own statement before the `INSERT ... SELECT`, so that statement's
+snapshot is taken after the erasure committed. A new writer that rewrites old `callrecord` rows
+needs the same treatment.
+
+**The readers of `callrecord.id` stay on direct connections until the swap is done.** A statement
+that returns the id is prepared with its type; when the type changes, a direct connection fails
+that statement once and prepares it again, but a transaction pooler keeps the server statement
+and refuses every later run. The audit writer returns no id for that reason ("Audit writes");
+`TREG_API_DATABASE_URL` must stay unset until the swap has run.
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions):
 `maintain()` creates the current month and the next `MONTHS_AHEAD` of a partitioned
