@@ -296,6 +296,14 @@ async def test_get_says_the_numbers_and_calls_with_free(clients, sponsor):
     assert len(sponsor["asked"]) == 1
 
 
+def test_the_per_call_cap_is_said_by_get_and_left_off_the_search_row():
+    offer = {"left": 29, "limit": 30, "sponsored_by": None, "call_max_usd": 0.01}
+    assert catalog_views.daily_free(offer, "variable") == "29/30 daily free left, then variable"
+    assert catalog_views.daily_free_terms(offer, "variable") == (
+        "29/30 daily free left, then variable: once used up, call it without :free. "
+        "A request that would cost more than $0.01 stops there and offers the paid call")
+
+
 async def test_get_of_a_sponsors_endpoint_names_the_sponsor_and_survives_a_failing_balance(clients, sponsor):
     sponsor["mode"] = "slow"
     text = (await clients.get(f"/catalog/endpoints/{FETCHIN}", headers=VIEW)).json()["text"]

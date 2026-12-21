@@ -344,8 +344,10 @@ def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[At
     head = "Free providers found nothing." if asked else "No free provider can take this request."
     cost = f" costs about ${price:g}" if isinstance(price, (int, float)) else " is available"
     skips = " and skips the providers already tried" if asked else ""
+    cap = detail.get("free_call_max_usd")
     fewer = (" Asking for fewer results may keep it free."
-             if (cand.endpoint.get("cost") or {}).get("type") == "per_result" else "")
+             if isinstance(cap, (int, float)) and sponsored_call.fewer_rows_fit(cand.endpoint, round(cap * 1_000_000))
+             else "")
     return {"stopped_before": {"provider": cand.endpoint["provider"], "estimated_cost_usd": price,
                                "free_call_max_usd": detail.get("free_call_max_usd")},
             "paid_retry": {"endpoint_id": ep["id"],

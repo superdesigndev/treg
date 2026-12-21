@@ -223,3 +223,30 @@ async def test_a_child_priced_at_zero_still_answers_when_no_sponsored_call_is_le
     assert r.status_code == 200, r.text
     r = await free.post(f"/call/{JOBS}", json={"domain": "stripe.com"})
     assert r.status_code == 429 and r.headers["X-Treg-Error-Code"] == "sponsored_refused"
+
+
+COMPANIES = "treg.companies.search"
+
+
+@pytest.fixture
+def companies_on(monkeypatch, platform_on):
+    for p in ("ICYPEAS", "LEADMAGIC"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas,leadmagic")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(("sponsor", "limit", "fewer"), [
+    ({"endpoints": ["icypeas.companies.search"], "call_max_micro": 10_000}, 100, True),
+    ({"endpoints": ["leadmagic.companies-search-v3"], "call_max_micro": 10_000}, 1, False),
+], indirect=["sponsor"])
+async def test_the_stop_suggests_fewer_rows_only_when_one_row_fits(clients, free, companies_on, sponsor, monkeypatch, limit, fewer):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    r = await free.post(f"/call/{COMPANIES}", json={"industry": "Software Development", "limit": limit})
+    assert r.status_code == 400, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "sponsored_over_cap" and seen == []
+    assert ("Asking for fewer results may keep it free." in detail["message"]) is fewer
