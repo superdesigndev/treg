@@ -315,6 +315,7 @@ endpoints:
       operation: create
       kind: number
       id: {in: response, path: id}
+      name_from: {in: response, path: phone_number}
     price: {value: '3', currency: USD, unit: call, note: "$3 for a US or Canadian number, $5 for a UK one, each for 30 days; the answer's cost settles the call. On treg's key the number does not renew by itself: renew it with agentline.numbers.renew."}
     settle: {reported: {path: response.cost, unit: usd}, worst_case: '5'}
     docs_url: https://api.agentline.cloud/docs#/Numbers/buy_phone_number
