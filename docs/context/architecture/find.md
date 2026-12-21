@@ -43,7 +43,7 @@ Two surfaces read a loose recall through one relevance-judge request:
 
 - **People:** `GET /catalog/find?q=` (`application/catalog_find.py`), behind the dashboard's Catalog
   box and the public `/search` page. Anonymous, rate limited, streamed.
-- **Agents:** `catalog_search` on both MCP surfaces and `/catalog/search?engine=agent` (the CLI's
+- **Agents:** `catalog_search` on `/mcp/` and `/catalog/search?engine=agent` (the CLI's
   search) run `application/catalog_search.py`: the shipped ranker's page
   ([catalog search scoring](catalog.md#search-scoring---most-words-must-match-and-the-rare-ones-decide)),
   then, while `search_experiment` is `v2`, the job-first answer over it. Plain `/catalog/search`
@@ -286,17 +286,15 @@ team and email, else `ip:<address>`), checked atomically so concurrent filings c
 in its own session closed before the judge. That cap is what bounds an address exempt from the
 filing limit. Any answer without rows (an
 capped, abstaining, failing, slow or unconfigured judge, or one that kept nothing) falls back to the word
-search above, then the `query`. A short request never reaches the judge. The team `/mcp/` `catalog_request` passes the fields on; a
-`claude-connector` filing skips the matcher and the judge, and `/mcp/v2/` strips the fields
-(`_TEAM_ONLY_REQUEST_FIELDS`), since its schema is the submitted one. The CLI's text view is
-unchanged; `--json` shows them.
+search above, then the `query`. A short request never reaches the judge. MCP `catalog_request` and the CLI's `--json`
+output include the matches. The CLI's text view omits them.
 
 ## What is recorded
 
 All rows are fire-and-forget through `audit`; a dropped row costs one sample.
 
 - **`SearchLog`**, one row per find (mode `find`, source `web-find`, no identity) and per agent
-  search with words while v2 runs (source `mcp`, `claude-connector` or `cli`; with team and email,
+  search with words while v2 runs (source `mcp` or `cli`; with team and email,
   `search_id`, the served page with each row's owner, `baseline_total` (0 means the lexical gate
   admitted nothing), judge latency, tokens and error). The retired search experiment's columns
   (`mode`, `arm`, `baseline_ids`, `differs`) stay in the table and are empty on agent rows. Every

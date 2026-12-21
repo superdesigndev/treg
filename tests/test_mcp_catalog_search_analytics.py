@@ -1,4 +1,4 @@
-"""Discovery telemetry through both MCP transports and PostHog's batch queue."""
+"""Discovery telemetry through the MCP transport and PostHog's batch queue."""
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +17,7 @@ from conftest import OUTPUT_AA as AA, drain_background_writes, seed_teams, verif
 from test_marketplace_call import platform_on  # noqa: F401 - pytest fixture
 from test_mcp_catalog_get_analytics import LEGACY_UA, MODERN_NAME, _get, _tool
 from test_catalog_find import _abstain
-from test_mcp_directory import _generation_endpoint, paired_mcp_session
+from test_mcp_directory import paired_mcp_session
 from test_mcp_search_byok import _add_connected_tool
 from test_routing import _relay_by_provider, enrichment_on  # noqa: F401 - pytest fixture
 
@@ -68,7 +68,7 @@ async def account(clients):
 
 def _oauth(account, *, scope="treg:catalog treg:read treg:call"):
     return mcp_oauth.make_access_token(user_id=account["id"], org_id=account["org_id"],
-                                      audience=mcp_oauth.mcp_resource_url("v1"), scope=scope)
+                                      audience=mcp_oauth.mcp_resource_url(), scope=scope)
 
 
 async def _managed_key(clients, account):
@@ -78,8 +78,8 @@ async def _managed_key(clients, account):
     return created.json()["secret"]
 
 
-@pytest.mark.parametrize("path,source", [("/mcp/", "mcp"), ("/mcp/v2/", "claude-connector")])
-async def test_catalog_search_records_the_final_page(account, monkeypatch, posthog_events, path, source):
+@pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
+async def test_catalog_search_records_the_final_page(account, monkeypatch, posthog_events, path):
     token = account["token"]
     hunter = oauth_providers.REGISTRY["hunter"]
     await _add_connected_tool(account["org_id"], name="manual-hunter", base_url=hunter.base_url, secret_kind="env")
@@ -91,7 +91,7 @@ async def test_catalog_search_records_the_final_page(account, monkeypatch, posth
     results = modern["results"]
     assert results[0]["endpoint_id"] == ROUTED
     connected = sum(row.get("own_key") is True for row in results)
-    assert (connected > 0) is (path == "/mcp/")
+    assert connected > 0
     caller = caller_key(token)
     cat = store.load()
     jobs = list(dict.fromkeys(cat.by_id[row["endpoint_id"]]["capability"] for row in results))
@@ -108,7 +108,7 @@ async def test_catalog_search_records_the_final_page(account, monkeypatch, posth
         search_ids.add(props.pop("search_id"))
         assert props == {
             "$process_person_profile": False, "$geoip_disable": True,
-            "source": source, "mcp_client": host, "mcp_user_agent": LEGACY_UA[:100], "mcp_caller": caller,
+            "source": "mcp", "mcp_client": host, "mcp_user_agent": LEGACY_UA[:100], "mcp_caller": caller,
             "team": account["org"], "session": None,
             "shown_endpoint_ids": [row["endpoint_id"] for row in results][:25], "shown_jobs": jobs[:25],
             "judge_ms": None, "judge_error": None, "baseline_empty": None,
@@ -116,8 +116,8 @@ async def test_catalog_search_records_the_final_page(account, monkeypatch, posth
             "added_within_days": None, "query_empty": False, "shown": len(results),
             "total_matches": modern["total_matches"], "routed_shown": 1, "connected_shown": connected,
             "free_only": False, "daily_free_shown": 0, "daily_free_used_up_shown": 0,
-            "daily_free_routed_shown": 0, "daily_free_template_shown": 0, "daily_free_unsupported": path == "/mcp/",
-            "access_status": "ok" if path == "/mcp/" else None, "top_endpoint_id": ROUTED,
+            "daily_free_routed_shown": 0, "daily_free_template_shown": 0, "daily_free_unsupported": True,
+            "access_status": "ok", "top_endpoint_id": ROUTED,
             "response_bytes": _response_bytes(modern),
         }
     assert len(search_ids) == 2 and all(isinstance(i, str) and len(i) == 16 for i in search_ids)
@@ -126,19 +126,15 @@ async def test_catalog_search_records_the_final_page(account, monkeypatch, posth
 @pytest.mark.parametrize("outcome,path,arguments", [
     ("empty", "/mcp/", {"query": EMPTY_QUERY}),
     ("invalid_option", "/mcp/", {"sort": "invalid"}),
-    ("hidden", "/mcp/v2/", {"limit": 1}),
     ("ok", "/mcp/v2/", {"query": "", "sort": "newest", "added_within_days": 365}),
 ])
 async def test_catalog_search_outcomes(clients, posthog_events, outcome, path, arguments):
-    if outcome == "hidden":
-        ep = _generation_endpoint()
-        arguments = {**arguments, "query": ep["name"] or ep["summary"]}
     async with paired_mcp_session() as client:
         out = await _search(client, clients.headers["X-Treg-Token"], path=path, **arguments)
     props = await _props(posthog_events)
     assert props["outcome"] == outcome
     assert props["response_bytes"] == _response_bytes(out)
-    assert props["access_status"] is None and props["connected_shown"] == 0
+    assert props["access_status"] == ("ok" if outcome == "ok" else None) and props["connected_shown"] == 0
     assert type(props["shown"]) is int and props["shown"] == len(out.get("results", []))
     if outcome == "ok":
         assert props["shown"] > 0 and props["query_empty"] is True
@@ -146,25 +142,20 @@ async def test_catalog_search_outcomes(clients, posthog_events, outcome, path, a
     else:
         assert props["shown"] == 0 and props["top_endpoint_id"] is None
         assert props["query_empty"] is False
-    if outcome == "hidden":
-        assert out["hint"] == mcp._DIRECTORY_HIDDEN_NOTE
     if outcome == "invalid_option":
         assert out["error"] == "invalid_option"
     assert EMPTY_QUERY not in json.dumps(await posthog_events(EVENT))
 
 
-@pytest.mark.parametrize("handler,source", [
-    (mcp.catalog_search, "mcp"), (mcp.directory_catalog_search, "claude-connector"),
-])
-async def test_catalog_search_captures_error_when_search_raises(account, monkeypatch, posthog_events, handler, source):
+async def test_catalog_search_captures_error_when_search_raises(account, monkeypatch, posthog_events):
     async def fail(*args, **kwargs):
         raise RuntimeError("search failed")
 
     monkeypatch.setattr(mcp.search_app, "search", fail)
     with pytest.raises(RuntimeError, match="search failed"):
-        await handler(QUERY, SimpleNamespace(headers={"authorization": f"Bearer {account['token']}"}))
+        await mcp.catalog_search(QUERY, SimpleNamespace(headers={"authorization": f"Bearer {account['token']}"}))
     props = await _props(posthog_events)
-    assert props["source"] == source and props["outcome"] == "error"
+    assert props["source"] == "mcp" and props["outcome"] == "error"
     assert props["response_bytes"] is None
     assert props["shown"] == props["routed_shown"] == props["connected_shown"] == 0
     assert props["top_endpoint_id"] is None and props["access_status"] is None

@@ -38,18 +38,15 @@ from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import slugify
 from ..domain.identity.access import (
-    AGENT_DOMAIN,
     NoTeam,
     Caller,
-    is_agent_email,
-    is_machine_email,
-    norm_email,
     role_at_least,
     require_identity,
     require_person,
     require_member,
 )
 from ..domain.identity import api_keys as managed_keys
+from ..domain.identity.emails import AGENT_DOMAIN, is_agent_email, is_machine_email, norm_email
 from ..domain.identity import session as identity_session
 from ..infra import team_guard
 from ..infra.db import get_report_session, get_session
@@ -73,7 +70,7 @@ from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 from . import view
 from .auth_helpers import require_managed_cli, trusted_public_base
-from .signup_cookies import REFERRAL_COOKIE, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
+from .signup_cookies import REFERRAL_COOKIE, _take_promo, _client_country, _forget_affiliate, _forget_promo, _take_affiliate_click, _take_partner_code
 from .views import account as account_views
 from .views import toon
 
@@ -457,9 +454,11 @@ async def create_org(
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
             affiliate_cookie=_take_affiliate_click(request),
             ref_code=body.ref or _take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
         response.headers["Cache-Control"] = "no-store"
         _forget_affiliate(response)
+        _forget_promo(response)
         return result
     except signup_use_cases.SignupError as exc:
         raise _signup_http_error(exc) from exc

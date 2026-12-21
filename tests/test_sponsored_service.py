@@ -245,7 +245,9 @@ async def test_a_pin_is_read_with_the_caller_and_applies_once_it_expires(clients
 async def test_a_pinned_endpoint_that_is_sponsored_is_offered_with_free(clients, free, platform_on, sponsor,
                                                                        monkeypatch):
     await _pin_away(clients)
-    monkeypatch.setattr(policy.registry, "is_sponsored_endpoint", lambda endpoint_id: endpoint_id in (EP, PINNED))
+    pool = policy.SponsorPool(id="pool", endpoints={EP, PINNED})
+    monkeypatch.setattr(policy.registry, "sponsor_pool_for",
+                        lambda endpoint_id, *, source, route=None: pool if endpoint_id in pool.endpoints else None)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 403, r.text
     detail = r.json()["detail"]

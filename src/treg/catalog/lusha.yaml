@@ -103,6 +103,7 @@ endpoints:
     price: {value: '6', currency: credit, unit: result, note: "a found number costs 6 credits, a found contact with no number 1, and a contact Lusha cannot match 0"}
     provenance: {source: rate_card_api, source_url: 'https://www.lusha.com/pricing/', checked: '2026-11-12', confidence: verified}
     reserve: {entities: {from: body.contacts.*, max: 100}}
+    bills_miss: true
     miss:
       when: {path: response.results.0.phones.0.number, op: absent}
       means: "Lusha has no number for this person; do not retry the same identifier"

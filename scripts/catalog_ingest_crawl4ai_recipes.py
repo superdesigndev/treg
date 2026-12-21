@@ -34,6 +34,11 @@ from pathlib import Path
 import httpx
 import yaml
 
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
+
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "src" / "treg" / "catalog"
 OUT = CATALOG / "crawl4ai.yaml"
@@ -62,6 +67,7 @@ CAPABILITY = {
     "facebook-page-posts": "facebook.user.posts",
     "facebook-post": "facebook.post.detail",
     "facebook-profile": "facebook.user.profile",
+    "capterra-reviews": "capterra.product.reviews",
     "g2-category": "g2.category.products",
     "g2-product": "g2.product.detail",
     "g2-reviews": "g2.product.reviews",
@@ -86,7 +92,10 @@ CAPABILITY = {
     "instagram-profile": "instagram.user.profile",
     "instagram-reels": "instagram.user.reels",
     "instagram-search": "instagram.search.general",
+    "linkedin-ads-search": "linkedin.search.ads",
     "linkedin-company": "linkedin.company.profile",
+    "linkedin-company-people": "linkedin.company.people",
+    "linkedin-company-posts": "linkedin.company.posts",
     "linkedin-jobs": "linkedin.search.jobs",
     "linkedin-people-search": "linkedin.search.people",
     "linkedin-post-comments": "linkedin.post.comments",
@@ -144,6 +153,8 @@ CAPABILITY = {
 # treg's account price per call, in credits, for recipes priced on their own (the rest: DEFAULT_PRICE).
 PRICE = {
     "google-news": 0.14,
+    "linkedin-ads-search": 0.15,
+    "linkedin-company-posts": 0.15,
     "x-profile": 0.2,
     "coingecko-markets": 0.25,
     "google-maps-places": 0.28,
@@ -227,8 +238,13 @@ PRICE = {
 DEFAULT_PRICE = 0.15
 
 # Example inputs replaced where the recipe's own example trips the catalog's credential scan (a
-# Facebook pfbid post id reads like a token); the replacement is a public post of the same page.
-EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013"}
+# Facebook pfbid post id reads like a token; the replacement is a public post of the same page), or
+# where the contract the row serves takes another form of the input than the recipe's example (a page
+# URL for a short id, a keyword for a from: query, a post id for a post URL).
+EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013",
+           ("x-search", "query"): "rust lang", ("x-tweet-replies", "tweet"): "2095890075447964086",
+           ("capterra-reviews", "product"): "https://www.capterra.com/p/152373/HubSpot-CRM/",
+           ("linkedin-company-posts", "company"): "https://www.linkedin.com/company/microsoft"}
 # A recipe whose `session` input is required cannot run on a call treg relays: the input is secret,
 # so it is never declared.
 NEEDS_LOGIN = "Needs the caller's own {} login, which treg does not send: every call answers 400 bad_input, free."
@@ -335,6 +351,18 @@ TEXT: dict[str, dict] = {
                    "rating and verified badge.",
         "input": {"profile": "the name after facebook.com/, a profile.php?id= number, or the URL"},
     },
+    "capterra-reviews": {
+        "summary": "List a software product's Capterra reviews with overall rating, ease of use, features, "
+                   "customer service and value for money, likelihood to recommend (0-10), pros, cons, reviewer "
+                   "role, industry, company size and date.",
+        "note": "Capterra shows only the day a review was written, so reviews from days next to each other can "
+                "come slightly out of order. Reviews written on G2's form are not listed.",
+        "input": {"product": "a Capterra product URL (https://www.capterra.com/p/152373/HubSpot-CRM/), its "
+                             "id/slug (152373/hubspot-crm) or the id alone",
+                  "order": "most_recent (newest first) or most_helpful",
+                  "limit": "at most 100",
+                  "cursor": "the previous answer's next_cursor, to read on"},
+    },
     "g2-category": {
         "summary": "List the software products G2 ranks in one category, with position, star rating, review "
                    "count, price range and logo.",
@@ -353,15 +381,15 @@ TEXT: dict[str, dict] = {
         "input": {"product": "the product's G2 slug (slack) or any G2 product URL"},
     },
     "g2-reviews": {
-        "summary": "List a software product's G2 reviews with star rating, title, full text, reviewer role, "
-                   "company size and date.",
-        "note": "The liked and disliked fields read 'Show More' instead of the reviewer's text; the full text "
-                "is in `text`. Returns at most 50 reviews, at most 40 with one star level.",
+        "summary": "List a software product's G2 reviews with star rating, title, full text, what the reviewer "
+                   "liked and disliked, reviewer role, industry, company size, date and last update.",
+        "note": "most_recent sorts by the date a review was first posted and leaves out old reviews G2 lists "
+                "first because they were edited lately, so fewer rows than the limit can come. Returns at most "
+                "50 reviews.",
         "input": {"product": "the product's G2 slug (hubspot-sales-hub) or a G2 product URL",
-                  "order": "sorts the first 10: most_recent, highest_rated, lowest_rated or most_helpful",
+                  "order": "most_recent (newest first), highest_rated, lowest_rated or most_helpful",
                   "stars": "1 to 5 keeps one star level (5 = 4.5 to 5 stars); all keeps every level",
-                  "limit": "at most 50; past the first 10, more come from other orders and star levels, "
-                           "repeats removed"},
+                  "limit": "at most 50"},
     },
     "g2-search": {
         "summary": "Search G2 for software products and service providers, in G2's order, with vendor, star "
@@ -464,8 +492,9 @@ TEXT: dict[str, dict] = {
     "instagram-comments": {
         "summary": "List the top-level comments of one Instagram post or reel with author, text, likes, reply "
                    "count and time.",
-        "note": NEEDS_LOGIN.format("Instagram"),
-        "input": {"post": "the post URL, the reel URL or the short code", "limit": "at most 100",
+        "note": "Comments come newest first whatever `sort` says, about 20 a page, and each `replies` count is null.",
+        "input": {"cursor": "the next page: the previous answer's next_cursor",
+                  "post": "the post URL, the reel URL or the short code", "limit": "at most 100",
                   "sort": "popular (Instagram's order) or recent"},
     },
     "instagram-hashtag": {
@@ -500,10 +529,46 @@ TEXT: dict[str, dict] = {
         "note": NEEDS_LOGIN.format("Instagram"),
         "input": {"kind": "users, hashtags, places or all (Instagram's blended list)"},
     },
+    "linkedin-ads-search": {
+        "summary": "Search LinkedIn's public Ad Library by keyword, advertiser or company and get each ad's link, "
+                   "advertiser, format, text, headline and image.",
+        "note": "An ad's `text` is the one-line preview of LinkedIn's list, cut with … when the ad's text is "
+                "longer.",
+        "people_data": True,    # an ad a member posted names that member, with headline and photo
+        "input": {"keyword": "words in the ad's text; send at least one of keyword, advertiser or company_id, and "
+                             "an ad must match all that are sent",
+                  "advertiser": "words in the advertiser's name: other pages named after it come back too",
+                  "company_id": "LinkedIn's number for one company (1035): only that company's ads",
+                  "country": "ALL or a two-letter country code (US, GB)",
+                  "date": "last-30-days, current-month, current-year or last-year",
+                  "start_date": "YYYY-MM-DD, sent with end_date in place of date",
+                  "end_date": "YYYY-MM-DD, sent with start_date in place of date",
+                  "limit": "24 ads a page, at most 48",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same inputs"},
+    },
     "linkedin-company": {
         "summary": "Get one LinkedIn company page: tagline, industry, size, headquarters, website, followers and "
                    "About text.",
         "input": {"company": "the slug (microsoft) or the linkedin.com/company/ URL"},
+    },
+    "linkedin-company-people": {
+        "summary": "List people who work at one LinkedIn company with name, headline, location and profile link, "
+                   "narrowed by a keyword when one is sent.",
+        "note": "Lists current employees who have a public profile; `connection_degree` is always null.",
+        "input": {"company": "the slug (microsoft) or the linkedin.com/company/ URL",
+                  "keywords": "keeps people whose profile mentions it, such as a job title (engineer)",
+                  "limit": "a large company gives 40 to 55 people, whatever higher number is sent"},
+    },
+    "linkedin-company-posts": {
+        "summary": "List a LinkedIn company page's recent posts, newest first, with text, time, likes, comments, "
+                   "kind, one media link and author.",
+        "note": "A page LinkedIn does not have answers 503 try_again, free, not an empty list: check the slug "
+                "before a retry.",
+        "people_data": True,    # a repost's row names the member who wrote it, with the profile link
+        "input": {"company": "the page's slug (microsoft) or its linkedin.com/company/ or /showcase/ URL, not "
+                             "LinkedIn's number for it",
+                  "limit": "at most 70, all LinkedIn shows a visitor",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same company and limit"},
     },
     "linkedin-jobs": {
         "summary": "Search LinkedIn's public job listings and get title, company, location, posting date, link "
@@ -735,18 +800,20 @@ TEXT: dict[str, dict] = {
         "input": {"username": "the handle (nasa or @nasa) or the profile URL"},
     },
     "x-search": {
-        "summary": "Read one X (Twitter) account's timeline through a from: search, newest first, with text, time, "
+        "summary": "Search X (Twitter) posts by keyword, hashtag or from:<account>, newest first, with text, time, "
                    "counts, views, language and media.",
-        "note": "Only a from:<account> query with `mode` latest is answered (since: and until: allowed); any other "
-                "query answers 400 bad_input, free.",
-        "input": {"query": "X search text, like from:nasa since:YYYY-MM-DD", "limit": "at most 100"},
+        "note": "A keyword search can skip posts between pages: `partial` is then true. `next_cursor` is null on "
+                "the last page; null with `partial` true means only an account's top posts were shown. `mode` top "
+                "answers 400 bad_input, free.",
+        "input": {"query": "X search text, like rust lang, #ai lang:en or from:nasa",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same query; valid for 24 hours",
+                  "limit": "at most 100 a page; a page can hold fewer and still carry a next_cursor"},
     },
     "x-tweet-replies": {
         "summary": "List the replies to one X (Twitter) post, most relevant first, with author, text, time, "
                    "likes, reposts and views.",
-        "note": NEEDS_LOGIN.format("X"),
-        "input": {"tweet": "the post's URL or its id",
-                  "limit": "at most 100; X gives about 9 to 12 replies a page and a run reads at most 8 pages"},
+        "note": "Returns only the top replies X shows a visitor, at most 3, with `partial` true when the post has more.",
+        "input": {"tweet": "the post's URL or its id", "limit": "at most 100"},
     },
     "x-user-tweets": {
         "summary": "List the latest posts of one X (Twitter) account with text, likes, reposts, replies, quotes, "
@@ -897,6 +964,7 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
         "name": _name(str(r.get("title") or r["name"])),
         "summary": text["summary"],
         **({"note": text["note"]} if text.get("note") else {}),
+        **({"people_data": True} if text.get("people_data") else {}),
         "body_allowlist": True,
         "input": {"bodyType": "json", "body": body},
         "cost": {
@@ -1011,7 +1079,7 @@ def main(argv: list[str]) -> int:
             captured = capture(r, draft.get("test_request"), os.environ["TREG_CATALOG_CRED"],
                                people=cap.rsplit(".", 1)[-1] in _PEOPLE_JOBS)
             if captured.get("ok"):
-                (EXAMPLES / f"{draft['id']}.json").write_text(json.dumps(captured["doc"], indent=2, ensure_ascii=False) + "\n")
+                (EXAMPLES / f"{draft['id']}.json").write_text(json.dumps(scrub(draft["id"], captured["doc"]), indent=2, ensure_ascii=False) + "\n")
             print(f"{r['name']:28} {'ok ' + str(captured.get('cost')) if captured.get('ok') else captured.get('why')}")
         endpoints.append(endpoint(r, prose, cap, today, captured))
     text = OUT.read_text()

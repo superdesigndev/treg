@@ -34,7 +34,7 @@ Four doors, same token, same behaviour. Pick by where your code already lives.
 ### HTTP — the one you probably want
 
 ```bash
-curl --get "{BASE}/call/scrapecreators.x.v1-facebook-group" \
+curl --get "{BASE}/call/scrapecreators.v1-facebook-group" \
   --data-urlencode "url=https://www.facebook.com/groups/366190054572553/about" \
   -H "X-Treg-Token: $TREG_TOKEN" \
   -H "X-Treg-Meta: customer=cust_8123"

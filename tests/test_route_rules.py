@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from treg import call_variant
 from treg.application import call_events as ev
 from treg.application.call import route_rules as reader_app
 from treg.application.call import service as call_service
@@ -60,7 +61,7 @@ def test_a_rule_may_belong_to_a_route_variant_and_set_its_check(variant):
 
 def test_each_variant_counts_its_own_rules_toward_the_capability_limit():
     many = [_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY)]
-    more = [_rule(id=f"q{i}", variant="max") for i in range(R.MAX_RULES_PER_CAPABILITY)]
+    more = [_rule(id=f"q{i}", variant="pro") for i in range(R.MAX_RULES_PER_CAPABILITY)]
     assert len(R.parse(envelope(rules=many + more)).rules) == 2 * R.MAX_RULES_PER_CAPABILITY
 
 
@@ -87,7 +88,7 @@ def _rule(**overrides):
     envelope(rules=[_rule(max_hops=2.0)]), envelope(rules=[_rule(max_hops=None)]),
     envelope(rules=[_rule(variant="default")]), envelope(rules=[_rule(variant="Quality")]),
     envelope(rules=[_rule(variant=None)]), envelope(rules=[_rule(verify=True)]),
-    envelope(rules=[_rule(verify="false", variant="max")]), envelope(rules=[_rule(verify=None, variant="max")]),
+    envelope(rules=[_rule(verify="false", variant="pro")]), envelope(rules=[_rule(verify=None, variant="pro")]),
     envelope(rules=[_rule(verify="strict")]),               # a check on a default rule would never run
     envelope(rules=[_rule(id=f"r{i}") for i in range(R.MAX_RULES_PER_CAPABILITY + 1)]),
 ])
@@ -105,14 +106,14 @@ def test_a_rule_must_be_able_to_take_effect():
     check(_rule(match={"input_type": "domain+full_name"}, order=["aviato"]))
     check(_rule(match={"tld": "中国"}))
     check(_rule(max_hops=3))
-    check(_rule(variant="max", verify="strict"))
+    check(_rule(variant="pro", verify="strict"))
     check(_rule(capability="people.phone.find", match={"input_type": "linkedin_url"}, order=["surfe"],
-                variant="max", verify="name"))
+                variant="pro", verify="name"))
     for rule, why in (
             # people.email.find has a check but no name check
-            (_rule(verify="name", variant="max"), "has no check for verify name"),
+            (_rule(verify="name", variant="pro"), "has no check for verify name"),
             (_rule(capability="people.search", match={"input_type": "q"}, order=["exa"], verify="true",
-                   variant="max"),
+                   variant="pro"),
              "has no check for verify true"),
             (_rule(capability="no.such"), "no contract"),
             (_rule(match={"seniority": "vp"}), "records no seniority"),
@@ -167,13 +168,13 @@ def test_the_most_specific_rule_wins_then_the_first_listed():
 def test_a_variant_call_matches_only_its_variants_rules():
     parsed = R.parse(envelope(rules=[
         _rule(id="fr", order=["hunter"]),
-        _rule(id="fr-max", order=["tomba"], variant="max"),
-        _rule(id="any-max", match={"input_type": "domain+full_name"}, order=["enrow"], variant="max"),
+        _rule(id="fr-pro", order=["tomba"], variant="pro"),
+        _rule(id="any-pro", match={"input_type": "domain+full_name"}, order=["enrow"], variant="pro"),
     ]))
     find = "people.email.find"
     assert R.match(parsed, find, {"tld": "fr"}).id == "fr"
-    assert R.match(parsed, find, {"tld": "fr"}, "max").id == "fr-max"
-    assert R.match(parsed, find, {"tld": "de", "input_type": "domain+full_name"}, "max").id == "any-max"
+    assert R.match(parsed, find, {"tld": "fr"}, "pro").id == "fr-pro"
+    assert R.match(parsed, find, {"tld": "de", "input_type": "domain+full_name"}, "pro").id == "any-pro"
     assert R.match(parsed, find, {"tld": "fr"}, "other") is None
 
 
@@ -427,7 +428,8 @@ async def test_the_routed_event_records_the_version_the_rule_and_what_ordered_it
     meta = await _parent_meta(clients, events_on, {"full_name": "Jean Dupont", "domain": "acme.fr"})
     assert seen[0][0] == "leadmagic"
     assert meta == {"domain_class": "company", "tld": "fr", "route_order": "rule",
-                    "route_rules_version": "2", "route_rule": "r"}
+                    "route_rules_version": "2", "route_rule": "r", "route_variant": "pro",
+                    "route_variant_default": "true", "route_variant_fallback": "default"}
 
 
 async def test_a_rule_that_names_the_default_first_did_not_order_the_call(
@@ -836,67 +838,190 @@ async def test_only_an_approved_version_can_be_published(rule_table):
     assert got.publish_status == "published" and got.config["rules"][0]["id"] == "find-fr"
 
 
-# ---- route variants: `<endpoint_id>:max`, or `X-Treg-Route: max` -------------------------
+# ---- route variants: `<endpoint_id>:pro`, or `X-Treg-Route: pro` -------------------------
 
 VARIANT_RULES = [_rule(order=["leadmagic"], max_hops=1),
-                 _rule(id="q", order=["tomba"], max_hops=1, variant="max", verify="strict")]
+                 _rule(id="q", order=["tomba"], max_hops=1, variant="pro", verify="strict")]
 
 
 async def test_a_variant_call_is_ordered_by_its_variants_rule(
         clients, enrichment_on, events_on, monkeypatch, published):
     await published(envelope(version=2, rules=VARIANT_RULES))
     routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
-                                      headers={"X-Treg-Route": "max", "X-Treg-Route-Verify": "false"})
-    assert asked == ["tomba"] and routed.headers["x-treg-route-variant"] == "max"
-    assert meta["route_rule"] == "q" and meta["route_variant"] == "max"
+                                      headers={"X-Treg-Route": "pro", "X-Treg-Route-Verify": "false"})
+    assert asked == ["tomba"] and routed.headers["x-treg-route-variant"] == "pro"
+    assert meta["route_rule"] == "q" and meta["route_variant"] == "pro"
     assert "route_variant_fallback" not in meta
-    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch)
-    assert asked == ["leadmagic"] and "x-treg-route-variant" not in routed.headers
-    assert meta["route_rule"] == "r" and "route_variant" not in meta
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "flash"})
+    assert asked == ["leadmagic"] and routed.headers["x-treg-route-variant"] == "flash"
+    assert meta["route_rule"] == "r" and meta["route_variant"] == "flash"
+    assert "route_variant_default" not in meta
 
 
 async def test_the_variant_suffix_orders_the_call_as_the_header_does(
         clients, enrichment_on, monkeypatch, published):
     await published(envelope(version=2, rules=VARIANT_RULES))
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
-    routed = await clients.post(f"/call/{ROUTED}:max", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
+    routed = await clients.post(f"/call/{ROUTED}:pro", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
                                 headers={"X-Treg-Route-Verify": "false"})
     assert routed.status_code == 200, routed.text
     assert [t["provider"] for t in routed.json()["_treg"]["tried"]] == ["tomba"]
-    assert routed.headers["x-treg-route-variant"] == "max"
+    assert routed.headers["x-treg-route-variant"] == "pro"
 
 
-# A max rule for another segment: a `.fr` call asking for max has none, so takes the default.
+# A pro rule for another segment: a `.fr` call asking for pro has none, so takes the default.
 ELSEWHERE_RULES = [VARIANT_RULES[0], _rule(id="q-de", match={"tld": "de"}, order=["tomba"], max_hops=1,
-                                           variant="max", verify="strict")]
+                                           variant="pro", verify="strict")]
 
 
 async def test_a_variant_with_no_rule_for_the_segment_takes_the_default_rule(
         clients, enrichment_on, events_on, monkeypatch, published):
     await published(envelope(version=2, rules=ELSEWHERE_RULES))
     routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
-                                      headers={"X-Treg-Route": "max"})
-    assert asked == ["leadmagic"] and routed.headers["x-treg-route-variant"] == "default"
-    assert meta["route_rule"] == "r" and meta["route_variant"] == "max"
+                                      headers={"X-Treg-Route": "pro"})
+    assert asked == ["leadmagic"] and routed.headers["x-treg-route-variant"] == "flash"
+    assert meta["route_rule"] == "r" and meta["route_variant"] == "pro"
     assert meta["route_variant_fallback"] == "default"
 
 
 async def test_an_unknown_route_variant_header_is_a_400(clients, enrichment_on, published):
     routed = await clients.post(f"/call/{ROUTED}", json={"full_name": "Jean Dupont", "domain": "acme.fr"},
                                 headers={"X-Treg-Route": "fastest"})
-    assert routed.status_code == 400 and "X-Treg-Route must be one of max, free" in routed.text
+    assert routed.status_code == 400 and "X-Treg-Route must be one of pro, flash, free" in routed.text
 
 
-@pytest.mark.parametrize("gone", ["quality", "cheapest"])
+@pytest.mark.parametrize("gone", ["quality", "cheapest", "max"])
 async def test_a_retired_variant_name_is_refused(clients, enrichment_on, published, gone):
-    """`quality` became `max` and `cheapest` was taken down: neither orders a call or a rule."""
+    """`quality` became `max`, `max` became `pro`, and `cheapest` was taken down: none orders a call."""
     body = {"full_name": "Jean Dupont", "domain": "acme.fr"}
     suffix = await clients.post(f"/call/{ROUTED}:{gone}", json=body)
     assert suffix.status_code == 400 and suffix.json()["detail"]["error"] == "unknown_call_variant"
     header = await clients.post(f"/call/{ROUTED}", json=body, headers={"X-Treg-Route": gone})
     assert header.status_code == 400
-    with pytest.raises(ValueError, match="variant is one of max"):
-        R.parse(envelope(rules=[_rule(variant=gone)]))
+    if gone != "max":
+        with pytest.raises(ValueError, match="variant is one of pro, flash"):
+            R.parse(envelope(rules=[_rule(variant=gone)]))
+
+
+def test_a_published_max_rule_is_read_as_pro():
+    """Rule sets published before the rename still write `max`; they keep ordering `:pro` calls."""
+    parsed = R.parse(envelope(rules=[_rule(variant="max", verify="strict")]))
+    assert (parsed.rules[0].variant, parsed.rules[0].verify) == ("pro", "strict")
+    assert R.match(parsed, "people.email.find", {"tld": "fr"}, "pro").id == "r"
+
+
+async def test_a_flash_call_runs_the_rules_without_a_variant(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    """`flash` names the rules without a variant: with no flash rule it walks them."""
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
+                                      headers={"X-Treg-Route": "flash"})
+    assert asked == ["leadmagic"] and meta["route_rule"] == "r"
+    assert routed.headers["x-treg-route-variant"] == "flash" and meta["route_variant"] == "flash"
+
+
+async def test_a_call_with_no_variant_runs_pro_and_says_so(
+        clients, enrichment_on, events_on, monkeypatch, published):
+    """Pro is the default: a call that names no variant is ordered by the Pro rule, runs its check,
+    and its event says the default chose it."""
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch)
+    assert asked == ["tomba"] and meta["route_rule"] == "q"
+    assert routed.headers["x-treg-route-variant"] == "pro"
+    assert meta["route_variant"] == "pro" and meta["route_variant_default"] == "true"
+    from treg.application.call import route as route_app
+    options = route_app.RouteOptions.from_headers(lambda _: None)
+    route_app._default_route(options, sponsored=False)
+    contract = catalog_store.load().contracts["people.email.find"]
+    route_app._variant_verify(route_app.resolve_rules(contract, {"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                                      options), options)
+    assert (options.route, options.verify, options.verify_strict) == ("pro", True, True)
+
+
+@pytest.mark.parametrize("headers, sponsored", [({"x-treg-route": "free"}, False), ({}, True)])
+def test_a_free_call_keeps_the_rules_without_a_variant(headers, sponsored):
+    """A free call (`X-Treg-Route: free`, or `:free` on the sponsored service) names no variant and
+    does not get the default's: its check could not run there, and it runs on the base rules."""
+    from treg.application.call import route as route_app
+    options = route_app.RouteOptions.from_headers(headers.get)
+    route_app._default_route(options, sponsored=sponsored)
+    assert options.route is None and not options.route_default
+
+
+def test_a_routed_calls_own_follow_up_keeps_the_rules_without_a_variant():
+    """An upgrade, a check or a name lookup names no variant: the call it serves decides the checks."""
+    from treg.application.call import route as route_app
+    options = route_app.RouteOptions.from_headers(lambda _: None)
+    route_app._default_route(options, sponsored=False, child=True)
+    assert options.route is None and not options.route_default
+
+
+def test_a_flash_default_sets_no_variant(monkeypatch):
+    """Turning the default back to the base rules restores calls that name no variant as they were."""
+    from treg.application.call import route as route_app
+    monkeypatch.setattr(call_variant, "DEFAULT_ROUTE", "flash")
+    options = route_app.RouteOptions.from_headers(lambda _: None)
+    route_app._default_route(options, sponsored=False)
+    assert options.route is None and not options.route_default
+
+
+@pytest.mark.parametrize("named, checked", [({}, False), ({"x-treg-route": "pro"}, True)])
+async def test_a_call_that_picks_its_providers_gets_no_default_check(published, named, checked):
+    """`X-Treg-Route-Prefer` replaces the default's order, and with no variant named the Pro check
+    goes with it: it would bill a check the caller never asked for. Naming pro keeps it."""
+    from treg.application.call import route as route_app
+    await published(envelope(version=2, rules=VARIANT_RULES))
+    contract = catalog_store.load().contracts["people.email.find"]
+    options = route_app.RouteOptions.from_headers({"x-treg-route-prefer": "leadmagic", **named}.get)
+    route_app._default_route(options, sponsored=False)
+    route_app._variant_verify(route_app.resolve_rules(contract, {"full_name": "Jean Dupont", "domain": "acme.fr"},
+                                                      options), options)
+    assert options.route == "pro" and options.verify is checked
+
+
+async def test_a_personal_email_rule_can_ask_forager_first(clients, monkeypatch, published):
+    """Forager serves an email through its by-email lookup, so a rule that names it for a personal
+    email is not left with a provider no child of the call can be."""
+    from treg.application.call import route as route_app
+    from treg.config import get_settings
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER", "PLATFORM-FORAGER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER_ACCOUNT", "1234")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "forager,quickenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_QUICKENRICH", "PLATFORM-QUICKENRICH-KEY")
+    get_settings.cache_clear()
+    await published(envelope(version=2, rules=[
+        {"id": "q", "capability": "people.enrich", "match": {"input_type": "email", "domain_class": "webmail"},
+         "order": ["forager"], "variant": "pro"}]))
+    cat = catalog_store.load()
+    ask = {"email": "jane.doe@gmail.com"}
+    options = route_app.RouteOptions.from_headers({"x-treg-route": "pro"}.get)
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    plan = await route_app.build_plan(cat.by_id["treg.people.enrich"], ask, caller, options,
+                                      rule_decision=route_app.resolve_rules(cat.contracts["people.enrich"], ask, options))
+    assert plan.orders["default"][0] != plan.orders["rule"][0]
+    assert plan.candidates[0].endpoint["provider"] == "forager"
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("suffix, ran", [("", "pro"), (":flash", "flash"), (":pro", "pro")])
+@pytest.mark.parametrize("status, error", [(503, "route_failed"), (400, "route_caller_fault")])
+async def test_a_routed_failure_names_the_order_that_ran(
+        clients, enrichment_on, monkeypatch, published, suffix, ran, status, error):
+    """A call that failed after its plan was made still says which order it ran, on HTTP and MCP;
+    one refused before routing says nothing."""
+    from test_sponsored_forward import _mcp_call
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"], max_hops=1),
+                                                _rule(id="q", order=["tomba"], max_hops=1, variant="pro")]))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(status, {"error": "x"})] * 60}, []))
+    body = {"full_name": "Jean Dupont", "domain": "acme.fr"}
+    routed = await clients.post(f"/call/{ROUTED}{suffix}", json=body)
+    assert routed.json()["detail"]["error"] == error, routed.text
+    assert routed.headers["x-treg-route-variant"] == ran
+    refused = await clients.post(f"/call/{ROUTED}", json=body, headers={"X-Treg-Route": "fastest"})
+    assert refused.status_code == 400 and "x-treg-route-variant" not in refused.headers
+    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}{suffix}", "params": body})
+    assert out["status"] == routed.status_code and out["route_variant"] == ran, out
 
 
 async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(published):
@@ -904,24 +1029,24 @@ async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(publishe
     await published(envelope(version=2, rules=VARIANT_RULES))
     contract = catalog_store.load().contracts["people.email.find"]
     given = {"full_name": "Jean Dupont", "domain": "acme.fr"}
-    options = route_app.RouteOptions.from_headers({"x-treg-route": "max"}.get)
+    options = route_app.RouteOptions.from_headers({"x-treg-route": "pro"}.get)
     route_app._variant_verify(route_app.resolve_rules(contract, given, options), options)
     assert (options.verify, options.verify_strict, options.verify_name) == (True, True, False)
-    default = route_app.RouteOptions.from_headers({"x-treg-route": "max"}.get)
+    default = route_app.RouteOptions.from_headers({"x-treg-route": "pro"}.get)
     await published(envelope(version=3, rules=ELSEWHERE_RULES))
     route_app._variant_verify(route_app.resolve_rules(contract, given, default), default)
     assert not default.verify
-    sent = route_app.RouteOptions.from_headers({"x-treg-route": "max", "x-treg-route-verify": "false"}.get)
+    sent = route_app.RouteOptions.from_headers({"x-treg-route": "pro", "x-treg-route-verify": "false"}.get)
     assert sent.verify_sent and not sent.verify
 
 
-@pytest.mark.parametrize("before, after", [("max", "none"), ("none", "max")])
+@pytest.mark.parametrize("before, after", [("pro", "none"), ("none", "pro")])
 async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolved(
         clients, enrichment_on, events_on, monkeypatch, published, before, after):
     """The check, the order, the header and the event come from one decision, even when a refresh
     lands between resolving the rules and planning the call."""
     from treg.application.call import route as route_app
-    sets = {"max": envelope(version=2, rules=VARIANT_RULES),
+    sets = {"pro": envelope(version=2, rules=VARIANT_RULES),
             "none": envelope(version=3, rules=[VARIANT_RULES[0]])}
     await published(sets[before])
     swapped = R.parse(sets[after])
@@ -936,16 +1061,16 @@ async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolv
     monkeypatch.setattr(route_app, "_variant_verify",
                         lambda decision, options: verified.append(decision[0].rule.id if decision[0].rule else None))
     routed, asked, meta = await _walk(clients, events_on, copy.deepcopy(MISSES), monkeypatch,
-                                      headers={"X-Treg-Route": "max"})
-    if before == "max":
+                                      headers={"X-Treg-Route": "pro"})
+    if before == "pro":
         assert asked == ["tomba"] and meta["route_rule"] == "q" and verified == ["q"]
-        assert routed.headers["x-treg-route-variant"] == "max"
+        assert routed.headers["x-treg-route-variant"] == "pro"
     else:
         assert asked == ["leadmagic"] and meta["route_rule"] == "r" and verified == ["r"]
-        assert routed.headers["x-treg-route-variant"] == "default"
+        assert routed.headers["x-treg-route-variant"] == "flash"
 
 
-@pytest.mark.parametrize("rules, ran", [(VARIANT_RULES, "max"), (ELSEWHERE_RULES, "default")])
+@pytest.mark.parametrize("rules, ran", [(VARIANT_RULES, "pro"), (ELSEWHERE_RULES, "flash")])
 async def test_an_mcp_variant_call_names_the_order_that_ran_in_text_and_structured_results(
         clients, enrichment_on, monkeypatch, published, rules, ran):
     from test_sponsored_forward import _mcp_call
@@ -953,7 +1078,7 @@ async def test_an_mcp_variant_call_names_the_order_that_ran_in_text_and_structur
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, []))
     # `_call_tool` reads the text block through `mcp_text_result`, which fails when
     # structuredContent drops a key the text carries.
-    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}:max",
+    out = await _mcp_call(clients, {"endpoint_id": f"{ROUTED}:pro",
                                     "params": {"full_name": "Jean Dupont", "domain": "acme.fr"},
                                     "headers": {"X-Treg-Route-Verify": "false"}})
     assert out["status"] == 200, out
@@ -967,11 +1092,170 @@ async def test_a_replay_restates_the_variant_that_ran_the_first_time(
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 30}, asked))
     call = dict(json={"full_name": "Jean Dupont", "domain": "acme.fr"},
                 headers={"X-Treg-Route-Verify": "false", "Idempotency-Key": "variant-replay-2"})
-    first = await clients.post(f"/call/{ROUTED}:max", **call)
-    assert first.status_code == 200 and first.headers["x-treg-route-variant"] == "max"
-    # The max rule is withdrawn: a fresh call would now fall back to the default order.
+    first = await clients.post(f"/call/{ROUTED}:pro", **call)
+    assert first.status_code == 200 and first.headers["x-treg-route-variant"] == "pro"
+    # The pro rule is withdrawn: a fresh call would now fall back to the default order.
     await published(envelope(version=3, rules=[VARIANT_RULES[0]]))
     seen = len(asked)
-    again = await clients.post(f"/call/{ROUTED}:max", **call)
+    again = await clients.post(f"/call/{ROUTED}:pro", **call)
     assert again.status_code == 200 and again.headers["x-treg-idempotent-replay"] == "true"
-    assert again.headers["x-treg-route-variant"] == "max" and len(asked) == seen
+    assert again.headers["x-treg-route-variant"] == "pro" and len(asked) == seen
+
+
+# ---- the catalog says what the default call runs, and offers `:flash`, where Pro rules exist ---
+
+@pytest.mark.parametrize("pro_rule", [True, False])
+async def test_a_routed_entry_says_its_default_runs_pro_and_offers_flash(clients, enrichment_on, published, pro_rule):
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    rules = [_rule(order=["leadmagic"])] + ([_rule(id="q", order=["tomba"], variant="pro")] if pro_rule else [])
+    await published(envelope(version=2, rules=rules))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    hints = [h for h in entry["hints"] if "Treg Router" in h]
+    if pro_rule:
+        assert entry["endpoint"]["route_default"] == {
+            "variant": "pro", "note": reader_app.offer_text("people.email.find", "pro")[0]}
+        assert entry["endpoint"]["route_variants"] == {"flash": {"call_template": catalog_store.call_template(
+            catalog_store.load().by_id[ROUTED], "flash"), "note": reader_app.offer_text("people.email.find", "flash")[0]}}
+        default, flash = hints
+        assert default.startswith(f'"{ROUTED}" with no suffix runs Treg Router Pro, the default. '), default
+        assert flash.startswith(f'"{ROUTED}:flash" runs Treg Router Flash: '), flash
+        assert "Without :flash the call runs Treg Router Pro, the default." in flash, flash
+    else:
+        assert "route_default" not in entry["endpoint"] and "route_variants" not in entry["endpoint"]
+        assert hints == []
+    # The CLI's view: `call_note` says what `call` runs; `call_flash` is verbatim like `call`.
+    text = (await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"X-Treg-View": "1"})).json()["text"]
+    lines = {line.split(":", 1)[0]: line for line in text.splitlines() if line.startswith("call")}
+    if pro_rule:
+        assert set(lines) == {"call", "call_note", "call_flash", "call_flash_note"}, text
+        assert lines["call_note"].startswith('call_note: "Treg Router Pro: '), lines
+        assert lines["call_flash"].startswith(f"call_flash: treg call {ROUTED}:flash ") and "\\" not in lines["call_flash"]
+    else:
+        assert set(lines) == {"call"} and "Treg Router" not in text, text
+    # Both MCP paths; their hints name the receipt's route_variant, and call_template stays plain.
+    async with paired_mcp_session() as client:
+        for path in ("/mcp/", "/mcp/v2/"):
+            out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},
+                                   clients.headers["X-Treg-Token"], path=path)
+            mcp_hints = [h for h in out.get("hints") or () if "Treg Router" in h]
+            assert len(mcp_hints) == (2 if pro_rule else 0), (path, out)
+            assert all("route_variant" in h and "X-Treg-Route-Variant" not in h for h in mcp_hints), mcp_hints
+            assert ":flash" not in json.dumps(out.get("call_template")), (path, out)
+
+
+async def test_with_flash_the_default_the_catalog_offers_pro_instead(clients, enrichment_on, published, monkeypatch):
+    """The offer follows `call_variant.DEFAULT_ROUTE`: the default is never offered, the other
+    variant is; a default that is the base rules gets no note of its own."""
+    monkeypatch.setattr(call_variant, "DEFAULT_ROUTE", "flash")
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="q", order=["tomba"], variant="pro")]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    assert list(entry["endpoint"]["route_variants"]) == ["pro"] and "route_default" not in entry["endpoint"]
+    [hint] = [h for h in entry["hints"] if "Treg Router" in h]
+    assert hint.startswith(f'"{ROUTED}:pro" runs Treg Router Pro: '), hint
+    assert "Without :pro the call runs Treg Router Flash, the default, tuned for price." in hint, hint
+
+
+@pytest.mark.parametrize("rules, says, never", [
+    # every pro rule checks strictly, each over a whole input type: verified, for those inputs
+    ([{"verify": "strict", "match": {"input_type": "linkedin_url"}},
+      {"id": "q2", "verify": "strict", "match": {"input_type": "domain+full_name"}},
+      {"id": "q3", "verify": "strict", "match": {"input_type": "domain+full_name", "company_country": "AU"}}],
+     ["Treg Router Pro: a verified work email (only addresses the check calls valid) for linkedin_url and "
+      "domain + full_name inputs.",
+      "only one the check calls valid is returned", "If the check cannot run, the email comes back",
+      "Other inputs run Treg Router Flash, unchecked.",
+      "verified or deliverable emails", "billed at their own price"], ["On some", "rules cover"]),
+    # a rule narrower than its input type: no whole type is claimed
+    ([{"verify": "strict", "match": {"input_type": "linkedin_url", "company_country": "AU"}}],
+     ["a verified work email (only addresses the check calls valid) on the inputs its rules cover.",
+      "Other inputs run Treg Router Flash, unchecked."],
+     ["linkedin_url inputs"]),
+    # only some check: nothing called verified
+    ([{"verify": "strict"}, {"id": "q2", "match": {"tld": "de"}}],
+     ["the work email most likely to be right", "On some of them the answer is checked"],
+     ["verified", "only one the check calls valid"]),
+    # every rule checks but keeps what the check rejects: checked, not verified
+    ([{"verify": "true"}, {"id": "q2", "verify": "true", "match": {"tld": "de"}}],
+     ["the work email most likely to be right", "an email the check calls invalid is still returned"],
+     ["verified", "only one the check calls valid"]),
+    # no check: not verified, the order is the reason
+    ([{}], ["the work email most likely to be right", "answer best for this kind of input",
+            "Other inputs run Treg Router Flash."], ["verified", "checked", "billed", "unchecked"]),
+])
+async def test_the_pro_note_says_what_its_rules_do(clients, enrichment_on, published, rules, says, never):
+    """The default call's note is one line naming what the user asks for only as far as the pro rules
+    deliver it: verified only when every one drops what the check rejects, for the inputs they cover.
+    The hint adds the details: the check, that other inputs run Flash, billing."""
+    pro = [_rule(id="q", order=["tomba"], variant="pro") | r for r in rules]
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), *pro]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    note = entry["endpoint"]["route_default"]["note"]
+    assert note.startswith("Treg Router Pro: ") and " Use it when " in note, note
+    for detail in ("Other inputs", "billed", "If the check", "Without :"):
+        assert detail not in note, (detail, note)
+    [hint] = [h for h in entry["hints"] if h.startswith(f'"{ROUTED}" with no suffix')]
+    assert hint.startswith(f'"{ROUTED}" with no suffix runs Treg Router Pro, the default. {note} '), hint
+    for text in says:
+        assert text in hint, (text, hint)
+    for text in never:
+        assert text not in hint, (text, hint)
+
+
+def test_the_pro_note_names_each_capability_s_ask():
+    phone = dict(verifies=["name", "name"], hops=[8, 8], inputs=["linkedin_url", "domain+full_name"])
+    assert call_variant.route_note("pro", "people.phone.find", **phone) == (
+        "Treg Router Pro: the person's own number (only numbers that match the person's name) for linkedin_url "
+        "and domain + full_name inputs. Use it when the user wants direct dials or mobile numbers they will "
+        "actually call.")
+    assert call_variant.route_details("pro", "people.phone.find", **phone).startswith(
+        "Each number is checked against the person's name, and one that does not match is skipped; treg keeps "
+        "asking, up to 8 providers, until one does.")
+    search = dict(verifies=[None], hops=[5], inputs=["company_domain"])
+    assert call_variant.route_note("pro", "people.search", **search) == (
+        "Treg Router Pro: the right people first for company_domain inputs. Use it when the list goes to "
+        "outreach and a wrong person costs more than the call.")
+    assert call_variant.route_details("pro", "people.search", **search).startswith(
+        "Providers that return the most matching people")
+    other = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None], inputs=["domain"])
+    assert other.startswith("Treg Router Pro: the best answer for domain inputs."), other
+    # Flash, beside a Pro default, says what it leaves out, from what the Pro rules add.
+    assert call_variant.route_note("flash", "people.phone.find", **phone) == (
+        "Treg Router Flash: the same lookup tuned for price, with no number check. Use it for bulk or "
+        "exploratory lookups where price matters more than the person's own number.")
+    assert call_variant.route_note("flash", "people.search", **search) == (
+        "Treg Router Flash: the same lookup tuned for price, with cheaper providers asked first. Use it for "
+        "bulk or exploratory lookups where price matters more than the right people first.")
+    assert call_variant.route_details("flash", "people.phone.find", **phone) == (
+        "Without :flash the call runs Treg Router Pro, the default.")
+
+
+
+async def test_a_flash_rule_without_a_pro_rule_offers_flash_and_no_default_note(clients, enrichment_on, published):
+    """With no pro rule a call with no suffix runs the rules without a variant, so the catalog says
+    nothing about it; a `flash` rule makes `:flash` differ, so `:flash` is offered."""
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="f", order=["tomba"], variant="flash")]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    assert list(entry["endpoint"]["route_variants"]) == ["flash"] and "route_default" not in entry["endpoint"]
+    text = (await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"X-Treg-View": "1"})).json()["text"]
+    assert "call_note" not in text and "call_flash:" in text, text
+
+
+async def test_a_flash_rule_with_a_check_is_not_offered_as_unchecked(published):
+    await published(envelope(version=2, rules=[
+        _rule(id="p", order=["tomba"], variant="pro", verify="strict"),
+        _rule(id="f", order=["leadmagic"], variant="flash", verify="strict")]))
+    note = reader_app.offer_text("people.email.find", "flash")[0]
+    assert "no email check" not in note and "the email checked only on some inputs" in note, note
+
+
+def test_the_default_s_note_is_not_said_of_a_free_call():
+    from treg.routers.views import catalog as catalog_views
+    entry = {"route_default": {"variant": "pro", "note": "Treg Router Pro: checked."}}
+    assert catalog_views.route_calls_view(entry)["call_note"] == "Treg Router Pro: checked."
+    assert catalog_views.route_calls_view(entry, sponsored=True)["call_note"] is None
+
+
+async def test_a_rule_set_turned_off_offers_no_pro(clients, enrichment_on, published):
+    await published(envelope(version=2, enabled=False, rules=[_rule(id="q", order=["tomba"], variant="pro")]))
+    entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
+    assert "route_variants" not in entry["endpoint"] and "route_default" not in entry["endpoint"]

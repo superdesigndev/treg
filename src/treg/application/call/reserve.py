@@ -636,13 +636,44 @@ def wallet_and_alternative(mk: MarketplaceCall) -> tuple[str, str]:
 # What a 402 for the balance tells a client to wait before asking again: waiting adds no money,
 # but a loop that retries at once is the load this header is there to slow.
 INSUFFICIENT_BALANCE_RETRY_AFTER_S = 5
+AUTOTOPUP_ON_COMMAND = "treg topup --auto on --threshold 5 --amount 20"
+AUTOTOPUP_HOW = ("A team admin can turn it on so the balance refills by itself: on the Billing tab "
+                 f"of the dashboard, or with `{AUTOTOPUP_ON_COMMAND}` at a terminal, where it asks "
+                 "for consent to the charges. An agent cannot do this alone.")
 _FAST_LOG_EVERY_S = 60.0
 _fast_refusals: list = [0.0, 0, set()]
 _fast_log = get_logger("treg.empty_balance")
 
 
+def _card_on_file(org) -> bool:
+    """Whether the team has a saved card, from the caller's snapshot or a team row."""
+    return bool(getattr(org, "card_on_file", False) or getattr(org, "stripe_default_pm", None))
+
+
+def _auto_on(org) -> bool:
+    return bool(org.autotopup_enabled and org.autotopup_consented_at)
+
+
+def _card_idle(org) -> bool:
+    """A saved card with auto top-up off by the team's own choice: switching it on ends these
+    refusals. A card whose charges switched auto top-up off is not offered."""
+    return bool(not _auto_on(org) and _card_on_file(org)
+                and not getattr(org, "autotopup_disabled_reason", None) and not keyless_payer.get())
+
+
+def balance_recovery(org) -> dict:
+    """The `recovery` member of a balance refusal, read from the caller's team alone. Turning
+    auto top-up on records a team admin's consent to later charges, which the CLI asks for at a
+    terminal: it is named for a person, with no command an agent could run unattended."""
+    if _card_idle(org):
+        return {"action": "enable_autotopup", "needs": "team_admin", "topup_url": "/app#billing",
+                "how": AUTOTOPUP_HOW}
+    return {"action": "topup", "command": "treg topup"}
+
+
 def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None, *,
-                          required_micro: int, balance_micro: int, first_topup: bool = False) -> ReservationFailed:
+                          required_micro: int, balance_micro: int, first_topup: bool = False,
+                          card_idle: bool = False, recovery: dict | None = None) -> ReservationFailed:
     wallet, alt = wallet_and_alternative(mk)
     # A team that keeps hitting this by hand is the one that should hear about auto top-up; a team
     # that already has it on needs to know it is the cooldown/cap holding, not a missing card —
@@ -654,10 +685,13 @@ def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None
                      f"drops below ${ledger.usd(prefs['threshold_micro']):g}, at most "
                      f"{prefs['per_hour']} times per hour{monthly}. Raise the amount or the "
                      f"refills per hour if your burn outruns it: treg topup --auto on --amount 50 --per-hour 10")
+    elif card_idle:
+        auto_line = f"  auto top-up:    off, and this team has a saved card. {AUTOTOPUP_HOW}"
     elif first_topup:
         auto_line = "  first top-up:   this team has not bought credit yet; add some to keep calling: treg topup"
     else:
-        auto_line = "  auto top-up:    off — refill automatically instead: treg topup --auto on --threshold 5 --amount 20"
+        auto_line = f"  auto top-up:    off — refill automatically instead: {AUTOTOPUP_ON_COMMAND}"
+    recovery = recovery or {"action": "topup", "command": "treg topup"}
     return ReservationFailed("insufficient_balance", status_code=402, detail={
         "error": "insufficient_balance",
         "message": (f"{mk.endpoint_id} would cost ~${ledger.usd(required_micro):g} on {wallet} "
@@ -669,6 +703,7 @@ def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None
         "estimated_cost_micro": required_micro,
         "topup_url": "/app#billing",
         "autotopup_enabled": auto_on,
+        "recovery": recovery,
         "provider": mk.provider,
         "endpoint_id": mk.endpoint_id,
     }, retry_after_s=max(INSUFFICIENT_BALANCE_RETRY_AFTER_S, empty_balance.ttl_s()))
@@ -778,6 +813,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     auto_on = bool(caller.org.autotopup_enabled and caller.org.autotopup_consented_at)
     prefs = billing.autotopup_prefs(caller.org) if auto_on else None
     first_topup = not auto_on and not caller.org.stripe_customer_id and not keyless_payer.get()
+    card_idle, recovery = _card_idle(caller.org), balance_recovery(caller.org)
     mk.allowance_epoch, mk.allowance_marked = None, False
     # Before the allowance, the money queue and the database: a team just refused for at least
     # this much, with nothing credited since, is refused the same way from the mark alone.
@@ -787,7 +823,8 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         empty_balance.suspect(caller.org_id)
         _note_fast_refusal(caller.org_id)
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=charged,
-                                    balance_micro=marked.mark.balance_micro, first_topup=first_topup)
+                                    balance_micro=marked.mark.balance_micro, first_topup=first_topup,
+                                    card_idle=card_idle, recovery=recovery)
     listed = (retry_short and not keyless_payer.get()
               and allowance_runtime.listed(caller.org_id))
     skip = _allowance_skip(mk, caller, meta, call_ref, allow_allowance) if listed else "unlisted"
@@ -872,12 +909,12 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
             await _schedule_autotopup_after(caller.org_id)
     except ledger.PurchasedCreditShort as exc:
         if refused_org is not None:
-            billing.maybe_schedule_autotopup(refused_org)
+            billing.maybe_schedule_autotopup(refused_org, refused=True)
         raise ReservationFailed("free_credit_excludes_video", status_code=402, detail={
             "error": "free_credit_excludes_video",
             "message": (f"Free credit does not cover video generation. {mk.endpoint_id} would cost "
                         f"~${ledger.usd(exc.required_micro):g} and this team has "
-                        f"${ledger.usd(exc.purchased_micro):g} of purchased credit for it. "
+                        f"${ledger.usd(exc.purchased_micro):g} of credit that can pay for it. "
                         f"Add funds to the team's balance to use it: "
                         f"{get_settings().public_url}/app#billing. Nothing was charged."),
             "balance_micro": exc.balance_micro,
@@ -906,28 +943,32 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
                 skip_reason=note, skip_as_direct=as_direct)
         raise
     except ledger.InsufficientBalance as exc:
-        if refused_org is not None:
-            billing.maybe_schedule_autotopup(refused_org)
         # The team's counter may hold what the balance is short of, or another request may just
         # have given it back: `onto_balance` puts it on the balance, or says it is not there.
         onto = (await allowance_runtime.onto_balance_or_short(caller.org_id, exc.required_micro)
-                if retry_short else allowance_runtime.Onto(False))
+                if retry_short else allowance_runtime.Onto(
+                    False, shown_micro=await allowance_runtime.shown_when_short(caller.org_id)))
         if onto.moved:
             noted = True
             return await _platform_reserve(
                 mk, caller, meta, call_ref, allow_holdless=allow_holdless,
                 mark_in_flight=mark_in_flight, retry_short=False,
                 skip_reason=note, skip_as_direct=as_direct)
+        # Asked only now: a refusal the counter's money prevents must not charge the card.
+        if refused_org is not None:
+            billing.maybe_schedule_autotopup(refused_org, refused=True)
         empty_balance.suspect(caller.org_id)
+        shown = exc.balance_micro if onto.shown_micro is None else onto.shown_micro
         # A store that did not answer this call's read is not asked to write: one wait, not two.
         if onto.short and marked.answered and empty_balance.ttl_s() > 0:
-            await empty_balance.remember(caller.org_id, exc.required_micro, exc.balance_micro)
+            await empty_balance.remember(caller.org_id, exc.required_micro, shown)
             # A credit that committed between the confirmation and the write cleared nothing:
             # read the team's money once more, and take the mark back if it now reaches.
             if not await allowance_runtime.still_short(caller.org_id, exc.required_micro):
                 await empty_balance.clear([caller.org_id])
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=exc.required_micro,
-                                    balance_micro=exc.balance_micro, first_topup=first_topup) from exc
+                                    balance_micro=shown, first_topup=first_topup,
+                                    card_idle=card_idle, recovery=recovery) from exc
     except DBAPIError as exc:
         # The money session's statement_timeout cancelled a statement (57014): the transaction
         # rolled back before its commit, so nothing is held and the provider was not reached.

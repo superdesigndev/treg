@@ -80,11 +80,6 @@
           "url": "https://index.commoncrawl.org/CC-MAIN-2026-34-index?url=docs.crawl4ai.com/*&output=json&fl=url,timestamp,status&filter=status:200&collapse=urlkey&limit=50000"
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 199,
-        "search": 3000
-      },
       "units": 8
     },
     "version": 1

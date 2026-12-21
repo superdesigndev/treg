@@ -389,8 +389,7 @@ def test_the_paid_path_context_leaves_the_client_fields_empty():
 async def test_without_a_sponsor_nothing_is_sponsored_and_admission_refuses():
     registry = policy.PolicyRegistry()
     assert registry.offers_sponsored_calls is False
-    assert registry.is_sponsored_endpoint("p.search") is False
-    assert registry.sponsor_pool("p.search") is None
+    assert registry.sponsor_pool_for("p.search", source="") is None
     assert registry.sponsor_pools == ()
     assert await registry.sponsor_admission(SPONSORED) == policy.SPONSOR_NOT_OFFERED
     assert policy.SPONSOR_NOT_OFFERED.status == 400
@@ -475,12 +474,10 @@ def test_each_sponsored_endpoint_is_in_exactly_the_pool_that_lists_it():
     registry = policy.PolicyRegistry()
     registry.on_sponsor(pools=iter([house, BRAND]), admission=_grant, finish=_done, balance=_balance)
     assert registry.sponsor_pools == (house, BRAND)
-    assert registry.sponsor_pool("p.search") is house
-    assert registry.sponsor_pool("q.find") is BRAND
-    assert registry.is_sponsored_endpoint("q.find") is True
+    assert registry.sponsor_pool_for("p.search", source="") is house
+    assert registry.sponsor_pool_for("q.find", source="") is BRAND
     for near in ("p.other", "p.search:free", "P.search", "p.search ", "p", ""):
-        assert registry.is_sponsored_endpoint(near) is False
-        assert registry.sponsor_pool(near) is None
+        assert registry.sponsor_pool_for(near, source="") is None
 
 
 @pytest.mark.parametrize("endpoints", ["p.search", ["p.search", 7], [None]])
@@ -520,7 +517,7 @@ def test_no_pools_or_empty_pools_open_nothing(pools):
     registry = policy.PolicyRegistry()
     registry.on_sponsor(pools=pools, admission=_grant, finish=_done, balance=_balance)
     assert registry.offers_sponsored_calls is True
-    assert registry.is_sponsored_endpoint("p.search") is False
+    assert registry.sponsor_pool_for("p.search", source="") is None
 
 
 async def test_the_balance_reaches_treg_per_pool_and_read_only():
@@ -690,5 +687,5 @@ def test_an_extension_finds_the_sponsor_points_by_feature_on_api_version_1(monke
     assert policy.POLICY_API_VERSION == 1
     _entry_points(monkeypatch, daily=_Sponsoring())
     assert policy.load_extensions(object(), "daily") == ["daily"]
-    assert policy.registry.is_sponsored_endpoint("p.search") is True
-    assert policy.registry.is_sponsored_endpoint("p.other") is False
+    assert policy.registry.sponsor_pool_for("p.search", source="") is not None
+    assert policy.registry.sponsor_pool_for("p.other", source="") is None

@@ -176,11 +176,30 @@ async def test_sync_reproduces_the_verified_set_and_never_enables_a_bad_ratio(mo
         assert r3.enabled == 0
 
 
+async def test_a_sync_after_a_rename_keeps_the_route_and_its_verification(monkeypatch):
+    await reset_db()
+    seed = next(x for x in R.load_seed()
+                if (x["endpoint_id"], x["aggregator"]) == ("findymail.search.business-profile", "orthogonal"))
+    now = R._dt("2026-08-27T00:00:00")
+    cat = catalog_store.load()
+    monkeypatch.setitem(cat.id_aliases, "findymail.former", seed["endpoint_id"])
+    async with session_maker() as db:
+        await ensure_policies(db, has_key=lambda p: True)
+        await R.apply_sync(db, [{**seed, "endpoint_id": "findymail.former"}], catalog=cat, now=now)
+        await db.commit()
+    async with session_maker() as db:
+        await R.apply_sync(db, [{**seed, "verified_at": None}], catalog=cat, now=now)
+        await db.commit()
+        rows = (await db.execute(select(OverflowRoute))).scalars().all()
+    assert [(r.endpoint_id, r.enabled) for r in rows] == [("findymail.former", True)], rows
+
+
 def test_route_for_orders_orthogonal_first():
     rs = [_route(aggregator="monid", enabled=True), _route(aggregator="orthogonal", enabled=True),
           _route(aggregator="orthogonal", endpoint_id="x", enabled=True), _route(aggregator="monid", enabled=False, endpoint_id="y")]
-    assert [r.aggregator for r in R.route_for(rs, "findymail.search.business-profile")] == ["orthogonal", "monid"]
-    assert R.route_for(rs, "y") == []
+    assert [r.aggregator for r in R.route_for(rs, "findymail.search.business-profile", id_of=str)] == [
+        "orthogonal", "monid"]
+    assert R.route_for(rs, "y", id_of=str) == []
 
 
 # ---- signatures / 429 classifier --------------------------------------------------------------

@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 import httpx
 
 from ... import analytics, archive, audit, call_variant, jsontext, oauth, oauth_providers
+from ... import policy as extension_policy
 from ...application import hub as hub_app
 from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
@@ -361,10 +362,16 @@ def create_call_context(call_input: CallInput) -> CallContext:
 
 
 def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None) -> dict[str, str] | None:
-    """A sponsored call's `input_meta`: who paid, and which of treg's accounts served it."""
-    if request.context.input.sponsored is None:
+    """A sponsored call's `input_meta`: who paid, the pool that paid, the routed endpoint it served as
+    a child of, and which of treg's accounts served it."""
+    sponsored = request.context.input.sponsored
+    if sponsored is None:
         return None
-    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {})}
+    pool = (extension_policy.registry.sponsor_pool_for(mk.endpoint_id, source=sponsored.source, route=sponsored.route)
+            if mk is not None else None)
+    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {}),
+            **({"sponsor_pool": pool.id} if pool is not None else {}),
+            **({"route_id": sponsored.route} if sponsored.route else {})}
 
 
 def _required_caller_org(caller) -> int:
@@ -629,7 +636,7 @@ def _tool_called_props(method: str, client: ClientInfo, *, tool_name: str, statu
                        optout_seen: bool = False) -> dict:
     """The `tool_called` event, minus the provider block. No params, bodies or full URL: per-call
     detail stays in the DB, joined on `call_ref`. The UA is kept because relay forwards it verbatim,
-    so it is what the vendor's edge saw. A call made through either MCP surface also names its host.
+    so it is what the vendor's edge saw. An MCP call also names its host.
     `optout_seen` flags a call to a tool that is not checked whose query or path names someone on
     the opt-out list; never who. `team`, `mcp_caller` and `session` join the call to the searches
     and gets before it (`application.discovery_events`)."""
@@ -1280,7 +1287,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     sponsored = request.context.input.sponsored
     entry = controls.entry_of(request.context.input)
     sponsored_ep = (sponsored_call.sponsored_endpoint(
-        rest, caller, tags=bool(meta.tags), end_user=end_user_ref is not None, pins=sponsored.pins)
+        rest, caller, sponsored, tags=bool(meta.tags), end_user=end_user_ref is not None)
                     if sponsored is not None else None)
     end_user = None
     if end_user_ref is not None:
@@ -1532,11 +1539,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         idem_key, caller, status_code=exc.status_code, body=error_body,
                         media_type="application/json", charged_micro=charged, metered=True,
                         call_ref=call_ref, terminal=True,
+                        route_variant=exc.headers.get("X-Treg-Route-Variant"),
                     )
                 except asyncio.CancelledError:
                     await _finish_cancelled_call(request, None, call_ref)
                     raise
                 request.state.idem_claim = None
+            duration_ms = elapsed_ms()
             if sponsored is None:
                 audit.record_call(
                     org_id=caller.org_id, user_email=caller.email, tool_name=ep["id"],
@@ -1546,16 +1555,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     api_key_prefix=caller.api_key_prefix,
                     telemetry={"call_ref": call_ref, "endpoint_id": ep["id"], "provider": "treg",
                                "credential_tier": "routed", "cost_charged_micro": charged,
-                               "duration_ms": elapsed_ms(),
+                               "duration_ms": duration_ms,
                                **_tag_telemetry(meta)})
             _routed_event(request, ep, exc.status_code, refused_by=_refusal_kind(exc.status_code),
-                          charged=0, failure=exc)
+                          charged=0, duration_ms=duration_ms, failure=exc)
             raise
         request.state.call_audited = True
         routed_pending = response.status == 202 and routed._header(response, "X-Treg-Route-Outcome") == "pending"
         request.state.call_cost_micro = None if routed_pending else charged
         _routed_event(request, ep, response.status, charged=None if routed_pending else charged,
-                      response=response)
+                      duration_ms=(request.context.route_summary or {}).get("duration_ms"), response=response)
         if idem_key:
             try:
                 await _store_idempotent(idem_key, caller, status_code=response.status,
@@ -1594,6 +1603,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 sponsored=sponsored is not None,
                 capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
                 capability_pins=sponsored.pins if sponsored is not None else None,
+                sponsor_source=sponsored.source if sponsored is not None else "",
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1718,8 +1728,14 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
     cache_diagnostics: dict = {"cache_outcome": "not_attempted", "cache_mode": archive.mode()}
 
+    # Filled once the bindings load, below; a refusal before that knows no provider yet.
+    secrets: dict[int, Secret] = {}
+
     def _retention_forbidden() -> bool:
-        return _response_retention_forbidden(mk.endpoint_id if mk else None)
+        if mk is not None:
+            return _response_retention_forbidden(mk.endpoint_id)
+        catalog = catalog_store.load()
+        return any(catalog.retention_forbidden(s.provider) for s in secrets.values())
 
     def _answered(whole: bytes | None) -> None:
         request.answered = suppression_rehearse.Answered(
@@ -1892,7 +1908,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # I/O-free): whether this call is METERED can depend on the credential itself — a registry X
     # connect rides treg's pay-per-use app, so the org's "own" oauth secret is exactly what makes
     # the call billable. Nothing is reserved yet, so a load failure here leaves no hold behind.
-    secrets: dict[int, Secret] = {}
     try:
         if end_user is not None and mk is None:
             raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
@@ -2767,7 +2782,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     response.raw_headers, body, _renderings)
         platform_failed = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
         may_overflow = platform_failed and not mk.sponsored
+        from ...domain.catalog.results import FAILED as FAILED_OUTCOME
         from ...domain.catalog.results import classify, has_result_rules, judged_outcome, verdict
+        from ...domain.catalog.routing import health as health_rules
 
         # The submission is only a task ticket. Its contact verdict is learned from the
         # terminal poll and copied onto this same CallRecord by the async finalizer.
@@ -2775,8 +2792,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # A declaration judges a whole answer only: a spooled 2xx keeps only its usage evidence
         # here and a free result streams unread.
         partial = 200 <= response.status < 300 and (spooled_bytes is not None or streaming_free_result)
-        judged = (judged_outcome(mk.endpoint_id, response.status, body)
+        judged = (judged_outcome(mk.endpoint_id, response.status, body,
+                                 routed_child=request.context.input.routed_child)
                   if not deferred and not partial else None)
+        if (judged is None and mk.tier == "platform" and capacity_signal is None
+                and health_rules.key_refused(mk.provider, response.status, body)):
+            judged = FAILED_OUTCOME
         result_aware = has_result_rules(mk.endpoint_id)
         result_state = result.state if result else "unknown"
         cache_diagnostics.update(
@@ -3028,7 +3049,7 @@ def _reached_provider(context: CallContext):
 
 
 def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
-                  refused_by: str | None = None, charged: int | None,
+                  refused_by: str | None = None, charged: int | None, duration_ms: int | None,
                   response: UpstreamResponse | None = None, failure: CallFailure | None = None) -> None:
     """The routed parent's one call event. The router left what it decided on the context
     (`route_summary`); a refusal before planning leaves none, and the event says only that."""
@@ -3052,7 +3073,7 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
         and not _response_retention_forbidden(summary.get("served_by")),
         client=_client_name(request), provider="treg", credential_tier="routed",
         status_code=status, refused_by=refused_by, hit=summary.get("hit"),
-        verdict=summary.get("verdict"), cost_charged_micro=charged,
+        verdict=summary.get("verdict"), cost_charged_micro=charged, duration_ms=duration_ms,
         served_by=summary.get("served_by"), tried_count=summary.get("tried_count"),
         check_verdict=summary.get("check_verdict"), route_rule=summary.get("route_rule"),
         retained_extra=int(summary.get("size") or 0) + answer_size, input_meta=_funding_meta(request, None))

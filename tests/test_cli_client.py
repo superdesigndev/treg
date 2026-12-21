@@ -77,6 +77,19 @@ async def test_successful_calls_are_sampled_and_every_other_command_is_kept(clie
         ("call", 10.0), ("call", 1.0), ("balance", 1.0)]
 
 
+async def test_a_sessions_first_successful_call_is_always_kept(clients, relay_on, monkeypatch):
+    monkeypatch.setattr(get_settings(), "cli_call_event_sample_percent", 0.0, raising=False)
+    ok = dict(command="call", exit_code=0, success=True)
+    batch = {"events": [_event(**ok, session="s1"), _event(**ok, session="s1"), _event(**ok, session="s2")]}
+    assert (await clients.post("/cli/events", json=batch)).status_code == 204
+    assert [(e["properties"]["session"], e["properties"]["sample_weight"]) for e in relay_on] == [
+        ("s1", 1.0), ("s2", 1.0)]
+
+    relay_on.clear()
+    assert (await clients.post("/cli/events", json={"events": [_event(**ok, session="s1")]})).status_code == 204
+    assert relay_on == []
+
+
 async def test_event_timestamp_far_from_now_is_replaced(clients, relay_on):
     old = _event(command="call") | {"timestamp": "2001-01-01T00:00:00+00:00"}
     r = await clients.post("/cli/events", json={"events": [old]})

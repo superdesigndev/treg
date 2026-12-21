@@ -457,7 +457,21 @@ async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_
     loop = asyncio.get_running_loop()
     for _ in range(archive._MAX_CONCURRENT_WRITES):
         await sem.acquire()
-        loop.call_later(1.0, sem.release)
+
+    freeing = []
+
+    class FreedAfterTheWaitsShare:
+        # Timed from the recorder's own wait, not the test's start: a loaded run can reach the
+        # wait late, and a slot freed early would then fall inside the wait's share.
+        async def acquire(self):
+            if not freeing:
+                freeing.extend(loop.call_later(1.0, sem.release)
+                               for _ in range(archive._MAX_CONCURRENT_WRITES))
+            return await sem.acquire()
+
+        def __getattr__(self, name):
+            return getattr(sem, name)
+    monkeypatch.setattr(archive, '_get_sem', FreedAfterTheWaitsShare)
     started = []
     real_ignored_matches, real_store_locked = archive._ignored_matches, archive._store_locked
     async def ignored_matches(*args, **kwargs):

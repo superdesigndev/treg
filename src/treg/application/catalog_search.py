@@ -1,4 +1,4 @@
-"""Catalog search for agents - the use case behind MCP `catalog_search` on both surfaces.
+"""Catalog search for agents - the use case behind MCP `catalog_search`.
 
 The lexical page is the shipped ranker: `store.rank_band` over a band wider than the page (so a
 routed group can collapse without starving it), the evidence rerank, the listed hub tools merged by
@@ -250,13 +250,13 @@ async def added_page(query: str, cat: catalog_store.Catalog, limit: int, opts: c
 
 async def free_page(query: str, cat: catalog_store.Catalog, limit: int, *, observed: Observed,
                     only: Callable[[dict], bool] | None = None) -> Page:
-    """The tools a caller may try at no cost (`daily_free.is_sponsored`), for every surface, of those
-    `only` keeps (what the team's capability pins allow, where the caller is known). The
-    filter runs inside the ranker, before any cut, so a narrow filter never starves the page: best
-    match first with words, every one of them with none; equal scores break on the evidence, as on
-    the keyword page. No hub or routed row (neither is ever sponsored), no grouping, no judge and no
+    """The tools a caller may try at no cost, for every surface: those `only` keeps where the caller
+    is known (the team's offers, which its source and capability pins decide), else those any caller
+    may (`daily_free.is_sponsored`). The filter runs inside the ranker, before any cut, so a narrow
+    filter never starves the page: best match first with words, every one of them with none; equal
+    scores break on the evidence, as on the keyword page. No hub row, no grouping, no judge and no
     experiment record: the filter asks for a list, which is deterministic."""
-    keep = catalog_store.both(daily_free.is_sponsored, only)
+    keep = only if only is not None else daily_free.is_sponsored
     if query.strip():
         rows, total, tie_truncated = catalog_store.rank_band(query, cat, limit, keep=keep)
     else:

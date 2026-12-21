@@ -224,14 +224,14 @@ Endpoints called through treg, in order, with what each cost:
 | Stack | `predictleads.companies.technology_detections` | 483 detections (noisy; only high-confidence ad and attribution tech used) | $0.04 |
 | News | `predictleads.companies.news_events`, `financing_events`, `connections` | 164 events, 7 rounds | $0.12 |
 | Pages | `predictleads.companies.website_evolution` | 404 from the provider, not billed | $0 |
-| Growth | `dataforseo.x.dataforseo-labs-google-historical-rank-overview-live` | 26 months, US | $0.151 |
+| Growth | `dataforseo.dataforseo-labs-google-historical-rank-overview-live` | 26 months, US | $0.151 |
 | Growth | `akta.website-traffic` | refused: needs the team's own Akta key | $0 |
 | Search | `dataforseo.google.domain.ranked_keywords` (1,000 rows) | 7,005 keywords total | $0.132 |
 | AI | `cloro.ai-search.chatgpt.scrape` × 3 | named first 3/3 | $0.008 |
 | Ads | Meta search + company ads, Google transparency, LinkedIn, TikTok | 692 / ~8,000 / 392 / 0 | $0.031 |
 | Social | `anyapi.x.search.posts` × 2, `anyapi.youtube.search`, `scrapecreators.reddit.search.posts` | | $0.004 |
 | Links | `dataforseo.web.backlinks.summary`, `dataforseo.web.anchors.list` | 46,791 referring domains | $0.049 |
-| Links | `dataforseo.x.backlinks-timeseries-new-lost-summary-live` | rejected `date_from`, not billed | $0 |
+| Links | `dataforseo.backlinks-timeseries-new-lost-summary-live` | rejected `date_from`, not billed | $0 |
 | Next | `predictleads.companies.job_openings` | 678 openings | $0.04 |
 | | **Total** (balance before minus after) | | **$0.577** |
 
@@ -239,7 +239,7 @@ Checked again on 2026-10-29, for the page's evidence cards:
 
 | Step | Endpoint | Result | Cost |
 |---|---|---|---:|
-| Ads | `scrapecreators.x.v1-facebook-adlibrary-company-ads` × 3 pages | 90 most-seen of 711 active ads: the top 4 in Portuguese, 45 linking to `/pt-br/`, 72 on 2 captions | $0.006 |
+| Ads | `scrapecreators.v1-facebook-adlibrary-company-ads` × 3 pages | 90 most-seen of 711 active ads: the top 4 in Portuguese, 45 linking to `/pt-br/`, 72 on 2 captions | $0.006 |
 | Links | `dataforseo.web.backlinks.list`, filtered to `?via=` and to "Edit with" anchors from `*.lovable.app` | 918 domains with an affiliate code; 17,118 app domains with the badge | $0.052 |
 
 - **Limits:**

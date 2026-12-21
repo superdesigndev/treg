@@ -21,7 +21,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .config import get_settings
-from .domain.identity.access import AGENT_DOMAIN
+from .domain.identity.emails import AGENT_DOMAIN
 from .models import AdConversion, Membership, Org, User
 
 # Fixed FX: 1 AUD = 0.70 USD. Deliberately a constant rather than a live

@@ -304,6 +304,7 @@ class V2Row(RowBase):
     reserve: Reserve | None = field(kind="P")
     settle: Settle | None = field(kind="P")
     bill: Bill | None = field(kind="P")
+    bills_miss: Literal[True] | None = None
     ceiling_param: CeilingParam | None = field(kind="P")
     platform_check: PlatformCheck | None = field(kind="A")
     platform_query: Literal["declared"] | None = field(kind="A")
@@ -333,7 +334,7 @@ class V2Row(RowBase):
 
 
 RESOLVED_KEYS = ("expect", "error", "miss", "not_found", "price", "provenance", "reserve", "settle",
-                 "bill", "ceiling_param")
+                 "bill", "bills_miss", "ceiling_param")
 _PREDICATE = TypeAdapter(Predicate)
 
 
@@ -342,6 +343,8 @@ def _plain(value: object) -> object:
         return None
     if isinstance(value, Model):
         return value.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    if isinstance(value, bool):
+        return value
     return _PREDICATE.dump_python(value, mode="json", exclude_unset=True)
 
 
@@ -454,6 +457,8 @@ def served_cost(row: dict, input_schema: dict) -> dict | None:
     out.update(provenance)
     if "note" in price:
         out["note"] = price["note"]
+    if row.get("bills_miss") is True:
+        out["bills_miss"] = True
     return out
 
 
@@ -462,6 +467,8 @@ def served(row: V2Row, input_schema: dict) -> dict:
     meaning (None, or the default `bill`), money as quoted decimal strings, predicates as written;
     and `cost`, the served cost view's source."""
     out = {key: _plain(getattr(row, key)) for key in RESOLVED_KEYS}
+    if out["bills_miss"] is None:  # a row that does not declare it is served as before the key existed
+        del out["bills_miss"]
     bill = row.bill or Bill()
     out["bill"] = {"miss": bill.miss, "error": bill.error,
                    **({"free_when": _plain(bill.free_when)} if bill.free_when is not None else {})}

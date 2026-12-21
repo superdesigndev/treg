@@ -1,0 +1,78 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3582,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: linkedin-ads-search: keyword '' advertiser 'HubSpot' company_id '' · 24 ads from 1 pages"
+      ]
+    },
+    "recipe": "linkedin-ads-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "miss",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://www.linkedin.com/ad-library/search?accountOwner=HubSpot"
+        }
+      ],
+      "units": 2
+    },
+    "version": 4
+  },
+  "next_cursor": "c1.example-next-page-token",
+  "request_id": "req_…",
+  "took_ms": 3584,
+  "tool": "linkedin-ads-search",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "ad_id": "1667062413",
+      "ad_url": "https://www.linkedin.com/ad-library/detail/1667062413",
+      "advertiser": "HubSpot",
+      "format": "Single Image Ad",
+      "headline": "See how you score",
+      "image": "https://media.licdn.com/dms/image/v2/D4D10AQHXlnWgNTKx6A/image-shrink_1280/B4DaKAdeXwJYAY-/0/1797451540348/HS_AgentGrader_BOFU_3_1_1png?e=2147483647&v=beta&t=D7KNKJ3RXrEQEscSM2FNQmCieyCTUT_eScLKxQqI2lg",
+      "posted_by": "HubSpot",
+      "posted_by_headline": null,
+      "posted_by_image": "https://media.licdn.com/dms/image/v2/C4D0BAQF8H-SLmMDZlA/company-logo_100_100/company-logo_100_100/0/1646683330132/hubspot_logo?e=1799280000&v=beta&t=Vdsd6AefXHNaQLNR9Z-TqGDgkqzEK8HiGM5WGUgVhc8",
+      "text": "AI agents are talking about your business. Grade your website to see if it’s speaking their language."
+    },
+    {
+      "ad_id": "1674396203",
+      "ad_url": "https://www.linkedin.com/ad-library/detail/1674396203",
+      "advertiser": "HubSpot",
+      "format": "Video Ad",
+      "headline": "HubSpot CRM",
+      "image": "https://media.licdn.com/dms/image/v2/D4E10AQFr6VdHuK6zAQ/videocover-high/B4EaKETe0fHEAo-/0/1797516041243?e=2147483647&v=beta&t=ZXLjLUzVdmiq63ORds95dlV7JLnCGPzDBGwJ8I5FaWk",
+      "posted_by": "HubSpot",
+      "posted_by_headline": null,
+      "posted_by_image": "https://media.licdn.com/dms/image/v2/C4D0BAQF8H-SLmMDZlA/company-logo_100_100/company-logo_100_100/0/1646683330132/hubspot_logo?e=1799280000&v=beta&t=Vdsd6AefXHNaQLNR9Z-TqGDgkqzEK8HiGM5WGUgVhc8",
+      "text": "The world’s busiest CEO has entered his AI era."
+    }
+  ]
+}

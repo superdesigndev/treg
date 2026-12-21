@@ -254,3 +254,21 @@ async def test_share_invite_landing_is_allowlisted(client):
                            json={"email": "bob@x.io", "landing": "/app/tools/stripe-cli"},
                            headers=_h(org["token"]))
     assert ok.status_code == 200
+
+
+async def test_an_invite_email_is_sent_holding_no_db_connection(client, monkeypatch,
+                                                               connections_held_here):
+    from treg import email as email_mod
+    seen: list[int] = []
+
+    async def _send(*args, **kwargs):
+        seen.append(connections_held_here())
+        return True
+
+    monkeypatch.setattr(email_mod, "send_invite", _send)
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    r = await client.post(f"/orgs/{org['org_id']}/invites",
+                          json={"email": "bob@x.io", "role": "member"}, headers=_h(org["token"]))
+    assert r.status_code == 200, r.text
+    assert seen == [0]

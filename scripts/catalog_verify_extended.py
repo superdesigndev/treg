@@ -62,6 +62,11 @@ from urllib.parse import urlsplit
 import httpx
 import yaml
 
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
+
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
 
@@ -439,7 +444,7 @@ def retrim(service: str) -> int:
             unreadable += 1
             broken.append(ep["id"])
             continue
-        path.write_text(render_example(doc))
+        path.write_text(render_example(scrub(ep["id"], doc)))
         after = path.stat().st_size
         if after < before:
             shrunk += 1
@@ -654,7 +659,7 @@ def main(argv: list[str]) -> int:
                 rel = f"examples/{ep['id']}.json"
                 out = CATALOG / rel
                 out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_text(render_example(doc))
+                out.write_text(render_example(scrub(ep["id"], doc)))
                 ep["verified"] = date.today().isoformat()
                 ep["example_response"] = rel
                 observed = (OBSERVED_COST.get(args.service) or (lambda _d: None))(doc)

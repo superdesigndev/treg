@@ -245,6 +245,7 @@ endpoints:
       fallback: {value: 500, note: "500 people at one credit each."}
       currency: credit
       unit: row
+      display: {unit: email, value: 1}
       settle: usage
       usage: {path: consumedCredits, unit: credit, missing: 0}
       source: docs
@@ -289,6 +290,7 @@ endpoints:
       fallback: {value: 5000, note: "500 people at ten credits each."}
       currency: credit
       unit: row
+      display: {unit: phone, value: 10}
       settle: usage
       usage: {path: consumedCredits, unit: credit, missing: 0}
       source: docs
@@ -333,6 +335,7 @@ endpoints:
       fallback: {value: 500, note: "500 people at one credit each."}
       currency: credit
       unit: row
+      display: {unit: profile, value: 1}
       settle: usage
       usage: {path: consumedCredits, unit: credit, missing: 0}
       source: docs

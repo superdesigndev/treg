@@ -16,6 +16,8 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
 - A provider that fails or hangs on the way is skipped after a few seconds and does not spoil the
   others' answer: when they all missed, the call is a 200 miss with `_treg.incomplete: true` (and
   `X-Treg-Route-Incomplete: true`), billed only for the misses. Asking again later may find more.
+- When no provider answered (each failed, some of them inside an HTTP 200), the call is a 502
+  `route_failed`, not a miss, and charges nothing: retry later, and do not read it as "no results".
 - To page a list, send the answer's `output.next_cursor` back as `cursor` with the same body; the
   next page comes from the same provider, and `null` means it has no more. `page`/`offset` are
   refused (unbilled 422), never ignored. When the provider that answered cannot page,

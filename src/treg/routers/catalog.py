@@ -20,10 +20,12 @@ from ..application import discovery_events
 from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import view_context
+from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
+from ..domain.catalog import pricing
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
 from ..domain.catalog.routing.contracts import Contract
@@ -444,6 +446,12 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
             baseline_empty=meta.get("baseline_empty"), found=meta.get("found"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
+        if outcome == "ok" and "routed_price_v2" in asker.arms:
+            mode = request.headers.get("x-treg-catalog-output")
+            props["catalog_output"] = mode if mode in ("json", "text") else "unknown"
+            if mode == "text":
+                request.state.price_search_event = (asker, props)
+                return
         discovery_events.capture(discovery_events.SEARCH_EVENT, who_reads.credential, asker, props)
     except Exception:
         logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
@@ -648,7 +656,7 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
                     else _run_hint(cat.by_id.get(top['id'], ranked[0][0])))
         hints = [f"treg catalog get {top['id']}   # params, cost and an example response", run_hint]
         routed_row = next((r for r in results if r.get("kind") == "routed"), None)
-        if routed_row is not None:
+        if routed_row is not None and len(routed_row.get("routed_children") or []) > 1:
             hints.insert(1, f"{routed_row['id']} is ROUTED: treg picks among {len(routed_row.get('routed_children') or [])} "
                             f"providers and names the one that served; "
                             f"call a child id to choose the provider yourself")
@@ -1070,6 +1078,18 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
+    routed_cap = ep["capability"] if ep.get("kind") == "routed" and ep.get("capability") else None
+    # What a call with no suffix runs, where the default variant's rules order some of its calls.
+    if routed_cap and (default := route_rules_app.default_text(routed_cap)):
+        view["route_default"] = {"variant": call_variant.DEFAULT_ROUTE, "note": default[0]}
+        hints.append(call_variant.default_hint(endpoint_id, *default))
+    # The route variants other than the default, where the published rules make them differ from it.
+    offered = route_rules_app.offered(routed_cap) if routed_cap else ()
+    if offered:
+        texts = {v: route_rules_app.offer_text(ep["capability"], v) for v in offered}
+        view["route_variants"] = {v: {"call_template": catalog_store.call_template(ep, v),
+                                      "note": texts[v][0]} for v in offered}
+        hints.extend(call_variant.route_hint(endpoint_id, v, *texts[v]) for v in offered)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),
         "provider": {"service": ep["provider"], "display_name": _provider_display(ep["provider"]),
@@ -1215,15 +1235,29 @@ async def _platform_view(answer: view.Answer) -> str:
 async def _search_view(answer: view.Answer) -> str:
     if answer.status != 200:
         return _refusal_text(answer)
-    params, body = answer.request.query_params, answer.object()
-    days = params.get("added_within_days")
-    held = await _held(answer.request) if body.get("results") else set()
-    arms = _arms(answer.request)
-    costs = await _routed_costs(answer.request, arms, [e["id"] for e in body.get("results") or ()
-                                                       if e.get("kind") == "routed"])
-    return toon.printed(*catalog_views.search(body, query=params.get("q", ""), days=None if days is None else int(days),
-                                              sort=params.get("sort") or "best", connected=lambda: held,
-                                              arms=arms, routed_costs=costs))
+    pending = getattr(answer.request.state, "price_search_event", None)
+    rendered = None
+    try:
+        params, body = answer.request.query_params, answer.object()
+        days = params.get("added_within_days")
+        rows = body.get("results") or []
+        held = await _held(answer.request) if rows else set()
+        arms = _arms(answer.request)
+        costs = await _routed_costs(answer.request, arms, [e["id"] for e in rows if e.get("kind") == "routed"])
+        shown = catalog_views.search_prices(rows, arms, costs)
+        rendered = toon.printed(*catalog_views.search(
+            body, query=params.get("q", ""), days=None if days is None else int(days),
+            sort=params.get("sort") or "best", connected=lambda: held, shown=shown))
+        return rendered
+    finally:
+        if pending:
+            asker, props = pending
+            try:
+                if rendered is not None:
+                    props.update(shown.search_properties())
+                discovery_events.capture(discovery_events.SEARCH_EVENT, _reader(answer.request).credential, asker, props)
+            except Exception:
+                logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
 
 
 @view.renders(catalog_endpoint)
@@ -1252,10 +1286,11 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
     arms = _arms(request)
     costs = await _routed_costs(request, arms, catalog_views.priced_routed_ids(body))
     shown = catalog_views.endpoint_prices(body, arms, costs, limit=limit, pinned=lambda _: pin)
+    ep = catalog_store.load().by_id.get(e["id"])
+    table = pricing.price_table(ep, e.get("cost")) if ep is not None and e.get("kind") != "routed" else None
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda _: pin, limit=limit,
-                                              base_url=get_settings().public_url, shown=shown)
-    if call_variant.read(endpoint_id)[1] and "daily_free" not in e:
-        ep = catalog_store.load().by_id[e["id"]]
+                                              base_url=get_settings().public_url, shown=shown, price_table=table)
+    if ep is not None and call_variant.read(endpoint_id)[1] and "daily_free" not in e:
         help_lines.insert(0, daily_free.zero_price_hint(ep) if daily_free.priced_at_zero(ep)
                           else daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)

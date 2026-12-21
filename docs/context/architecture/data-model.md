@@ -122,6 +122,8 @@ sources:
   - tests/test_money_trace.py
   - tests/test_money_trace_postgres.py
   - tests/test_money_trace_runner.py
+  - src/treg/alembic/versions/0160_big_table_autovacuum.py
+  - tests/test_big_table_autovacuum_migration.py
 related:
   - architecture/archive.md
   - architecture/proxy-model.md
@@ -235,6 +237,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **Signup credit**: `User.signup_promo_available` keeps a database default of false for old
   writers; new users insert true. `SignupPromoClaim.user_id` has no FK and is staged with the
   user-level claim ([money](money.md#signup-credit-eligibility)).
+- **Signup source**: `User.signup_source` is the tool that started the signup when it named itself
+  (`treg login --github --source <slug>`), written only when that login creates the user; a later
+  login never changes it, since sponsor pools can be limited by it
+  ([policy extensions](policy-extensions.md#sponsor-points)).
 - **Arena** tables have no audit foreign key because audit retention is independent; none stores
   raw requests, responses, contacts or credentials. `RankingsSnapshot` holds no team, key or money,
   so team deletion has nothing to remove.
@@ -396,7 +402,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   streams on); excludes token refresh, archive lookup, retry sleeps and treg's work.
 - `verdict`: one word from the contract's closed list, never content ([catalog](catalog.md)).
 - `outcome`: what a v2 row's own declaration judged the answer (`hit`, `miss`, `error`,
-  `not_found`); null where the status rule decides. Reliability reads it first ([catalog](catalog.md)).
+  `not_found`), or `failed` on any row for the provider's own failure under a 4xx; null where the
+  status rule decides. Reliability reads it first ([catalog](catalog.md)).
 - `archive_key_hash` / `archive_content_hash`: the link for `GET /calls/{id}/result`
   ([archive](archive.md)).
 - `route_cost_hit` (Alembic 0155): on a routed root only, its verdict when its charge is evidence of
@@ -440,6 +447,36 @@ Redaction in `application.call.evidence` is security-sensitive and order matters
    A rendering failure or surviving secret replaces the whole snippet.
 4. Truncate only after masking, so a partial credential cannot escape exact matching.
 
+## Autovacuum on the large tables
+
+PostgreSQL's default thresholds are shares of a table (a fifth of its rows dead or inserted before
+a vacuum, a tenth before an analyze), so on a large table a pass comes rarely, has the whole
+backlog to read and runs for hours, dirtying pages and writing WAL as fast as the server-wide cost
+settings allow. Revision 0160 (`0160_big_table_autovacuum.py`, `SETTINGS`) gives the large tables
+storage parameters of their own, so each gets many small passes at a bounded speed:
+
+| Tables | Parameters | Why |
+|---|---|---|
+| `ledgerentry`, `callrecord`, `archivesnapshot` | insert scale factor 0, a fixed insert threshold | rows are inserted and seldom changed: a pass starts after a fixed number of inserts, whatever the table's size |
+| `archivekey` (and its TOAST table), `archivekeyorg` | dead-row scale factor 0.02, a fixed insert threshold | rows are updated on every later answer or billed call, so dead rows are what a pass must follow |
+| all five | analyze scale factor 0.02; a per-table cost delay and cost limit | planner estimates follow the table; the cost settings cap how fast one pass dirties pages and writes WAL, and a table with its own is left out of the balancing between autovacuum workers |
+| `ledgerentry`, `callrecord` | `autovacuum_freeze_min_age` 0 | each page is frozen at its first vacuum and its rows are not rewritten later, so a forced freeze pass (to prevent transaction id wraparound) finds little left to do |
+| `idempotentcall` (and its TOAST table) | dead-row scale factor 0.02 | rows are written and deleted at the rate of calls |
+
+`vacuum_index_cleanup` stays at its default: a pass still removes dead index entries, which would
+otherwise grow on the updated tables. The settings make each pass smaller and spread its WAL over
+time; they do not lower the total WAL the tables' writes cause. `tagspend` has its own, for a
+different reason (0136, [money](money.md)).
+
+`ALTER TABLE ... SET` of these parameters takes SHARE UPDATE EXCLUSIVE: reads and writes go on, a
+running vacuum of the table is in its way. The revision's wait makes PostgreSQL cancel an ordinary
+autovacuum, never a forced freeze pass, behind which the release preflight refuses
+([deploy](../ops/deploy.md), "Refusing behind a long lock holder"). An operator may run the same
+statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class.reloptions` first
+(`_already_set`) and sends no statement, so takes no lock, for a table that already holds every
+value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
+place before it.
+
 ## `IdempotentCall`
 
 A caller-scoped replay cache keyed by `(membership_id, key)`. `delete_membership` removes it
@@ -452,7 +489,7 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   the 422 mismatch, since `/table/` returns a reshaped answer. NULL on labels stored before 0128,
   which replay on either surface as before rather than becoming a new paid call; they expire
   within the window.
-- `request_fingerprint` also hashes the route variant (`:max`, `X-Treg-Route`) when one was
+- `request_fingerprint` also hashes the route variant (`:pro`, `:flash`, `X-Treg-Route`) when one was
   asked; `route_variant` (Alembic 0156) keeps the first answer's `X-Treg-Route-Variant`, which a
   replay restates rather than recomputing from rules published since. NULL on rows before 0156.
 - A `pending` row is a lease owned by one call's `call_ref`: the owner renews `created_at` every
@@ -631,6 +668,9 @@ never raises (call sites sit inside the Stripe webhook, where an exception would
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
 `posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
 on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+A personless event whose `distinct_id` already has a person is still billed as identified, so
+personless server events go out as `treg-server-personless`; `treg-server` keeps the grouped
+server events and `$exception`, which PostHog always person-processes.
 When person-profile processing is on and `distinct_id` is a real user email (excluding internal
 `*.treg.local` and non-email identifiers), `capture()` also attaches `$set.email` so PostHog
 populates `person.properties.email` without requiring a browser `identify` call or extra database
@@ -667,7 +707,7 @@ A sample cannot give a provider's calls per minute, which is what its rate limit
 more than one part.
 
 `catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
-property set for both MCP surfaces (`source` `mcp` or `claude-connector`) and the CLI's
+property set for MCP (`source` `mcp`) and the CLI's
 `/catalog/search` and `/catalog/endpoints/{id}` (`source` `cli`: a request that sends
 `X-Treg-Client-Version`). They are personless (`$process_person_profile: false`,
 `$geoip_disable: true`, a bearer digest as distinct ID), so they name the team as a plain `team`
@@ -722,7 +762,7 @@ not carry them: arms are fixed per unit for as long as a factor's config is unch
 search's arms are the call's.
 
 **Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
-catalog search and get answers and the [team MCP tool list](mcp-oauth.md#team-mcp-at-mcp).
+catalog search and get answers and the [team MCP tool list and call replies](mcp-oauth.md#team-mcp-at-mcp).
 A factor and its arms are named in code
 (`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
 (JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
@@ -738,31 +778,48 @@ binary CLI sends on every catalog page) is dealt. The router or MCP tool deals o
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
 one flat `exp_<factor>` property per applicable factor.
 
-On `/mcp/`, `tools/list` deals `mcp_call_desc` and `mcp_schema_titles` independently. The team
-discovery events and `_capture_mcp_event` carry the bearer's assignments, including control arms.
-These properties record assignment even if a host cached its tool list. CLI and `/mcp/v2/`
-discovery events omit both tool-list factors and retain their other experiment properties.
+On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independently.
+`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s `structuredContent`,
+preserving `body` even when null, while `mcp_call_text=compact` switches `call`'s text block to
+compact JSON. Team discovery events and `_capture_mcp_event` carry the bearer's assignments when
+enabled, including controls, even if a host cached its tool list. CLI discovery events omit
+all four MCP factors.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
 It requires a bearer enrolled in either tool-list factor or the projection experiment, including
-controls. Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
+controls. Enrollment in `mcp_call_nulls` or `mcp_call_text` alone never triggers this event.
+Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
 `control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
 `call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
 `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT` (default 1; 100 turns sampling off) and carries no
 schema content.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
-`routed_price=typical_p90` shows a routed row's typical and p90 cost per
-successful call across teams (`stats.routed_costs`, only where its rows cover the whole window it
-names). `price_units=per_1k` decides once per answer, never per price: where the median of the
-per-unit USD prices it shows (a range's top, a routed row's typical cost) is under $0.1, each reads per
-1K of its one-word billing unit, else none does. In either non-control arm every team MCP search row, and `catalog_get`'s `endpoint`, gains one field, `price`: the
-text the CLI prints for it, which a row's `daily_free` names too. `usd_per_call`, `usd_range` and
-`cost` stay as in control. A routed id's team `catalog_get` is the CLI's page, so it carries `price`, and a
-price on each of its `routes`, in every arm. On `catalog_get` it sits inside `endpoint`, since the result's schema would print a
-top-level field as null in control.
+`routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control
+keeps the list price. On search, `typical` shows the estimated cost per successful call and
+`typical_p90` adds its p90. Both show the p90 on get. Legacy `routed_price=typical_p90` still
+shows both. Estimates require a full observation window (`stats.routed_costs`). In v2 every arm
+reads the same estimates, including control, so eligibility and page units do not depend on treatment.
+`price_units=per_1k` decides once per answer: when the median of per-unit prices (a range's top,
+a routed estimate's typical cost) is under $0.1, prices read per 1K of their one-word billing unit.
+In every v2 arm, or either legacy price treatment, MCP catalog rows and the get endpoint carry
+`price` beside unchanged `usd_per_call`, `usd_range` and `cost`. A routed id's MCP get includes
+the CLI price and route prices even outside experiments.
 
-Every event about one call names it `call_ref`.
+V2 nonempty search events count routed ids with a usable estimate (`routed_price_eligible`)
+and those actually quoted (`routed_price_shown`, zero in control). `price_per_1k` records the page
+unit choice. Count these on MCP answers and successfully rendered CLI text only. On CLI,
+`catalog_output` records the requested mode, `text`, `json` or `unknown` (older binaries). A
+request for the view alone cannot establish exposure: even JSON clients request that envelope.
+
+Events that identify a call use `call_ref`.
+
+`mcp_routed_deadline` measures non-replayed team `call` replies for the unqualified
+`treg.people.email.find` ID in the two `mcp_email_deadline_rate` groups (off at zero).
+It records `arm`, `endpoint_id`, `budget_s` (null in control), `elapsed_ms`, `status_code`,
+non-skipped `attempts`, `async_polls`, `route_outcome` and the router's nullable `hit`.
+`budget_exhausted` means a shortened wait returned pending, including a wait that began
+with no time left. The event omits call and task IDs, inputs and answers.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
@@ -776,8 +833,7 @@ For `unknown_argument`, `unknown_arguments` holds up to
 ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
 It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
 
-`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`, `catalog_call_read` and
-`catalog_call_write`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
+`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
 `provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
 `rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
 `slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`

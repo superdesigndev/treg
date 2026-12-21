@@ -118,7 +118,9 @@ In Claude.ai, add `https://treg.to/mcp/` as a custom connector. Sign in to Treg 
 select the team Claude can use. The connector gives Claude access to the catalog and your team's
 own tools without pasting a token or API key. See the [Claude.ai setup guide](https://treg.to/connectors/claude).
 
-`/mcp/v2/` is deprecated and remains available for existing connections migrating to `/mcp/`.
+The old `/mcp/v2/` URL now leads to the same server. If you used that connector, reconnect at
+`https://treg.to/mcp/` and confirm your team with `balance`. Replace `catalog_call_read` and
+`catalog_call_write` with `call` using the same arguments.
 
 ## Call a tool you don't have a key for
 

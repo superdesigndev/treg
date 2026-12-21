@@ -397,6 +397,7 @@ endpoints:
       source_url: https://api.crawl4ai.com/v1/prices
       checked: '2026-12-16'
       confidence: verified
+      display: {unit: URL, value: 0.38}
       note: "Each URL costs like a scrape on treg's account (0.38 credits, 0.15 from the provider's stored copy, 3.70 at the hard effort) and its line carries that cost; the closing summary line carries the total, which settles the call. The hold is 92.5 credits, 25 URLs at the hard effort; what the summary does not use goes back."
     verified: '2026-10-05'
     added: '2026-10-06'
@@ -1244,6 +1245,61 @@ endpoints:
     verified: '2026-10-11'
     example_response: examples/crawl4ai.booking.hotel.detail.json
     added: '2026-10-11'
+  - id: crawl4ai.capterra.product.reviews
+    async: false
+    capability: capterra.product.reviews
+    platform: capterra
+    scope: any_account
+    method: POST
+    path: /tools/capterra-reviews
+    name: Reviews of a Capterra product
+    summary: List a software product's Capterra reviews with overall rating, ease of use, features, customer service
+      and value for money, likelihood to recommend (0-10), pros, cons, reviewer role, industry, company size and date.
+    note: Capterra shows only the day a review was written, so reviews from days next to each other can come slightly
+      out of order. Reviews written on G2's form are not listed.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        cursor:
+          type: string
+          required: false
+          note: the previous answer's next_cursor, to read on
+        limit:
+          type: integer
+          required: false
+          note: at most 100; default 25
+          example: 30
+        order:
+          type: string
+          required: false
+          note: most_recent (newest first) or most_helpful; default most_recent
+          example: most_recent
+        product:
+          type: string
+          required: true
+          note: a Capterra product URL (https://www.capterra.com/p/152373/HubSpot-CRM/), its id/slug (152373/hubspot-crm)
+            or the id alone
+          example: https://www.capterra.com/p/152373/HubSpot-CRM/
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-17'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        product: https://www.capterra.com/p/152373/HubSpot-CRM/
+    verified: '2026-12-17'
+    example_response: examples/crawl4ai.capterra.product.reviews.json
+    added: '2026-12-17'
   - id: crawl4ai.crunchbase.company.profile
     async: false
     capability: crunchbase.company.profile
@@ -1596,7 +1652,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 1.35 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -1705,10 +1761,10 @@ endpoints:
     method: POST
     path: /tools/g2-reviews
     name: Reviews of a G2 product
-    summary: List a software product's G2 reviews with star rating, title, full text, reviewer role, company size
-      and date.
-    note: The liked and disliked fields read 'Show More' instead of the reviewer's text; the full text is in `text`.
-      Returns at most 50 reviews, at most 40 with one star level.
+    summary: List a software product's G2 reviews with star rating, title, full text, what the reviewer liked and
+      disliked, reviewer role, industry, company size, date and last update.
+    note: most_recent sorts by the date a review was first posted and leaves out old reviews G2 lists first because
+      they were edited lately, so fewer rows than the limit can come. Returns at most 50 reviews.
     body_allowlist: true
     input:
       bodyType: json
@@ -1716,13 +1772,12 @@ endpoints:
         limit:
           type: integer
           required: false
-          note: at most 50; past the first 10, more come from other orders and star levels, repeats removed; default
-            10
-          example: 10
+          note: at most 50; default 10
+          example: 20
         order:
           type: string
           required: false
-          note: 'sorts the first 10: most_recent, highest_rated, lowest_rated or most_helpful; default most_recent'
+          note: most_recent (newest first), highest_rated, lowest_rated or most_helpful; default most_recent
           example: most_recent
         product:
           type: string
@@ -1742,7 +1797,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-12-15'
+      checked: '2026-12-17'
       confidence: verified
       note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -1750,7 +1805,7 @@ endpoints:
     test_request:
       body:
         product: hubspot-sales-hub
-    verified: '2026-12-15'
+    verified: '2026-12-17'
     example_response: examples/crawl4ai.g2.product.reviews.json
     added: '2026-12-15'
   - id: crawl4ai.g2.search.products
@@ -2567,11 +2622,15 @@ endpoints:
     path: /tools/instagram-comments
     name: Comments of an Instagram post
     summary: List the top-level comments of one Instagram post or reel with author, text, likes, reply count and time.
-    note: 'Needs the caller''s own Instagram login, which treg does not send: every call answers 400 bad_input, free.'
+    note: Comments come newest first whatever `sort` says, about 20 a page, and each `replies` count is null.
     body_allowlist: true
     input:
       bodyType: json
       body:
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor'
         limit:
           type: integer
           required: false
@@ -2595,7 +2654,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 0.7 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -2603,7 +2662,8 @@ endpoints:
     test_request:
       body:
         post: https://www.instagram.com/p/DcOX3hWFiey/
-    unverified: not run yet
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.instagram.post.comments.json
     added: '2026-10-11'
   - id: crawl4ai.instagram.search.general
     async: false
@@ -2780,6 +2840,105 @@ endpoints:
     verified: '2026-10-11'
     example_response: examples/crawl4ai.instagram.user.reels.json
     added: '2026-10-11'
+  - id: crawl4ai.linkedin.company.people
+    async: false
+    capability: linkedin.company.people
+    platform: linkedin
+    scope: any_account
+    method: POST
+    path: /tools/linkedin-company-people
+    name: People at a company on LinkedIn, by job title or keyword
+    summary: List people who work at one LinkedIn company with name, headline, location and profile link, narrowed
+      by a keyword when one is sent.
+    note: Lists current employees who have a public profile; `connection_degree` is always null.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company:
+          type: string
+          required: true
+          note: the slug (microsoft) or the linkedin.com/company/ URL
+          example: stripe
+        keywords:
+          type: string
+          required: false
+          note: keeps people whose profile mentions it, such as a job title (engineer)
+          example: engineer
+        limit:
+          type: integer
+          required: false
+          note: a large company gives 40 to 55 people, whatever higher number is sent; default 25
+          example: 25
+    cost:
+      type: per_success
+      value: 3.6
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 3.6 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        company: stripe
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.linkedin.company.people.json
+    added: '2026-12-20'
+  - id: crawl4ai.linkedin.company.posts
+    async: false
+    capability: linkedin.company.posts
+    platform: linkedin
+    scope: any_account
+    method: POST
+    path: /tools/linkedin-company-posts
+    name: Posts of a LinkedIn company page
+    summary: List a LinkedIn company page's recent posts, newest first, with text, time, likes, comments, kind, one
+      media link and author.
+    note: 'A page LinkedIn does not have answers 503 try_again, free, not an empty list: check the slug before a retry.'
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company:
+          type: string
+          required: true
+          note: the page's slug (microsoft) or its linkedin.com/company/ or /showcase/ URL, not LinkedIn's number
+            for it
+          example: https://www.linkedin.com/company/microsoft
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor, sent with the same company and limit'
+        limit:
+          type: integer
+          required: false
+          note: at most 70, all LinkedIn shows a visitor; default 10
+          example: 10
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        company: https://www.linkedin.com/company/microsoft
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.linkedin.company.posts.json
+    added: '2026-12-20'
   - id: crawl4ai.linkedin.company.profile
     async: false
     capability: linkedin.company.profile
@@ -2861,6 +3020,83 @@ endpoints:
     verified: '2026-12-07'
     example_response: examples/crawl4ai.linkedin.post.comments.json
     added: '2026-10-11'
+  - id: crawl4ai.linkedin.search.ads
+    async: false
+    capability: linkedin.search.ads
+    platform: linkedin
+    scope: any_account
+    method: POST
+    path: /tools/linkedin-ads-search
+    name: LinkedIn Ad Library ads for a search
+    summary: Search LinkedIn's public Ad Library by keyword, advertiser or company and get each ad's link, advertiser,
+      format, text, headline and image.
+    note: An ad's `text` is the one-line preview of LinkedIn's list, cut with … when the ad's text is longer.
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        advertiser:
+          type: string
+          required: false
+          note: 'words in the advertiser''s name: other pages named after it come back too'
+          example: HubSpot
+        company_id:
+          type: string
+          required: false
+          note: 'LinkedIn''s number for one company (1035): only that company''s ads'
+        country:
+          type: string
+          required: false
+          note: ALL or a two-letter country code (US, GB); default ALL
+          example: US
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor, sent with the same inputs'
+        date:
+          type: string
+          required: false
+          note: last-30-days, current-month, current-year or last-year
+          example: last-30-days
+        end_date:
+          type: string
+          required: false
+          note: YYYY-MM-DD, sent with start_date in place of date
+        keyword:
+          type: string
+          required: false
+          note: words in the ad's text; send at least one of keyword, advertiser or company_id, and an ad must match
+            all that are sent
+          example: crm
+        limit:
+          type: integer
+          required: false
+          note: 24 ads a page, at most 48; default 24
+          example: 24
+        start_date:
+          type: string
+          required: false
+          note: YYYY-MM-DD, sent with end_date in place of date
+    cost:
+      type: per_success
+      value: 0.15
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 0.15 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        advertiser: HubSpot
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.linkedin.search.ads.json
+    added: '2026-12-20'
   - id: crawl4ai.linkedin.search.jobs
     async: false
     capability: linkedin.search.jobs
@@ -4108,7 +4344,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 0.5 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -4645,51 +4881,7 @@ endpoints:
     name: Replies to an X (Twitter) post
     summary: List the replies to one X (Twitter) post, most relevant first, with author, text, time, likes, reposts
       and views.
-    note: 'Needs the caller''s own X login, which treg does not send: every call answers 400 bad_input, free.'
-    body_allowlist: true
-    input:
-      bodyType: json
-      body:
-        limit:
-          type: integer
-          required: false
-          note: at most 100; X gives about 9 to 12 replies a page and a run reads at most 8 pages; default 20
-          example: 20
-        tweet:
-          type: string
-          required: true
-          note: the post's URL or its id
-          example: https://x.com/NASA/status/2095890075447964086
-    cost:
-      type: per_success
-      value: 0.45
-      currency: credit
-      per: 1
-      unit: call
-      source: observed
-      source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
-      confidence: verified
-      note: 'treg''s account price: 0.45 credits a call whatever pages the run fetched, second-source records included;
-        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
-    docs_url: https://crawl4ai.com/llms.txt
-    test_request:
-      body:
-        tweet: https://x.com/NASA/status/2095890075447964086
-    unverified: not run yet
-    added: '2026-10-11'
-  - id: crawl4ai.x.search.posts
-    async: false
-    capability: x.search.posts
-    platform: x
-    scope: any_account
-    method: POST
-    path: /tools/x-search
-    name: Search posts on X (Twitter)
-    summary: 'Read one X (Twitter) account''s timeline through a from: search, newest first, with text, time, counts,
-      views, language and media.'
-    note: 'Only a from:<account> query with `mode` latest is answered (since: and until: allowed); any other query
-      answers 400 bad_input, free.'
+    note: Returns only the top replies X shows a visitor, at most 3, with `partial` true when the post has more.
     body_allowlist: true
     input:
       bodyType: json
@@ -4699,6 +4891,56 @@ endpoints:
           required: false
           note: at most 100; default 20
           example: 20
+        tweet:
+          type: string
+          required: true
+          note: the post's URL or its id
+          example: '2095890075447964086'
+    cost:
+      type: per_success
+      value: 0.45
+      currency: credit
+      per: 1
+      unit: call
+      source: observed
+      source_url: https://api.crawl4ai.com/recipes
+      checked: '2026-12-20'
+      confidence: verified
+      note: 'treg''s account price: 0.45 credits a call whatever pages the run fetched, second-source records included;
+        a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request:
+      body:
+        tweet: '2095890075447964086'
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.x.post.comments.json
+    added: '2026-10-11'
+  - id: crawl4ai.x.search.posts
+    async: false
+    capability: x.search.posts
+    platform: x
+    scope: any_account
+    method: POST
+    path: /tools/x-search
+    name: Search posts on X (Twitter)
+    summary: Search X (Twitter) posts by keyword, hashtag or from:<account>, newest first, with text, time, counts,
+      views, language and media.
+    note: 'A keyword search can skip posts between pages: `partial` is then true. `next_cursor` is null on the last
+      page; null with `partial` true means only an account''s top posts were shown. `mode` top answers 400 bad_input,
+      free.'
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor, sent with the same query; valid for 24 hours'
+        limit:
+          type: integer
+          required: false
+          note: at most 100 a page; a page can hold fewer and still carry a next_cursor; default 20
+          example: 20
         mode:
           type: string
           required: false
@@ -4707,7 +4949,7 @@ endpoints:
         query:
           type: string
           required: true
-          note: X search text, like from:nasa since:YYYY-MM-DD
+          note: 'X search text, like rust lang, #ai lang:en or from:nasa'
           example: rust lang
     cost:
       type: per_success
@@ -4717,7 +4959,7 @@ endpoints:
       unit: call
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-20'
       confidence: verified
       note: 'treg''s account price: 0.65 credits a call whatever pages the run fetched, second-source records included;
         a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.'
@@ -4725,7 +4967,8 @@ endpoints:
     test_request:
       body:
         query: rust lang
-    unverified: not run yet
+    verified: '2026-12-20'
+    example_response: examples/crawl4ai.x.search.posts.json
     added: '2026-10-11'
   - id: crawl4ai.x.user.posts
     async: false

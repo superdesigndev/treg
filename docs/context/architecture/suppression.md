@@ -628,7 +628,7 @@ offset can see a row twice; it should step by the page size.
   steps that ran stay charged, and the run is kept as `stopped` with no inputs, output, log or step
   `error`, so it does not count against the maker. With the list not trusted, a script that asked a
   people catalog tool stops 503 `suppression_unavailable`; one that did not passes unchecked.
-- `/mcp/`'s call result shows the header's count as `opted_out_rows`. `/mcp/v2/` does not change.
+- `/mcp/`'s call result shows the header's count as `opted_out_rows`.
 - An async job's result, on every road it reaches a reader by (below, "Async jobs").
 
 `X-Treg-Opted-Out-Rows` passes through `/table/`, which keeps every `X-Treg-` header.
