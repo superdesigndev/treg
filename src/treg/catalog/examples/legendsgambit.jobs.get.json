@@ -172,8 +172,8 @@
     "released_micros": 0,
     "cache_hit": false,
     "settled": true,
-    "balance_after_micros": 4585000,
-    "balance_after_usd": 4.585
+    "balance_after_micros": 4508500,
+    "balance_after_usd": 4.5085
   },
   "links": {
     "self": "/v1/jobs/54ba5f18-1ae2-41a7-bdf7-5b06c3f498e8"

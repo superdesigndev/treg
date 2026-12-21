@@ -1,13 +1,13 @@
 {
   "object": "job",
-  "id": "872ceaf6-023b-4c63-961f-e383b669c9d9",
+  "id": "665dda0b-46c3-4170-b67d-112904179466",
   "tool": "geogrid_rank",
   "status": "done",
   "execution_mode": "sync",
   "replayed": false,
   "deduplicated": false,
-  "created_at": "2026-12-20T02:25:13.890831Z",
-  "finished_at": "2026-12-20T02:25:15.840475Z",
+  "created_at": "2026-12-21T16:39:36.354031Z",
+  "finished_at": "2026-12-21T16:39:50.177067Z",
   "result": {
     "point": {
       "lat": 40.722233,
@@ -16,9 +16,9 @@
     },
     "schema": "gambit/geogrid-rank-point/v1",
     "keyword": "deli",
-    "check_id": "grk_87a3a7cffb7d4dfa",
+    "check_id": "grk_d92362e428a4427f",
     "provenance": {
-      "computed_at_utc": "2026-12-20T02:25:15.840222Z",
+      "computed_at_utc": "2026-12-21T16:39:50.176794Z",
       "evidence_bundle_sha256": "c4bd1699160db7005d5d17cb2ae29714dc2c3b35f4291865be950de534815a01"
     },
     "rank_label": "1",
@@ -47,10 +47,10 @@
     "released_micros": 0,
     "cache_hit": false,
     "settled": true,
-    "balance_after_micros": 4707000,
-    "balance_after_usd": 4.707
+    "balance_after_micros": 4580500,
+    "balance_after_usd": 4.5805
   },
   "links": {
-    "self": "/v1/jobs/872ceaf6-023b-4c63-961f-e383b669c9d9"
+    "self": "/v1/jobs/665dda0b-46c3-4170-b67d-112904179466"
   }
 }
