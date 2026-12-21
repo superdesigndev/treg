@@ -302,3 +302,28 @@ async def test_no_database_connection_waits_on_kms_when_a_run_grant_refreshes(
 
     assert grant.status_code == 200, grant.text
     assert held and set(held) == {0}
+
+
+async def test_reencryption_reseals_team_account_keys_under_kms(kms, monkeypatch):
+    from treg.models import TeamAccount
+
+    await reset_db()
+    _writes_off(monkeypatch)
+    async with session_maker() as db:
+        row = TeamAccount(org_id=7, provider="agentline", external_id="treg-7-1", account_ref="sub-7",
+                          sealed_key=crypto.encrypt("team-key"), status="active")
+        db.add(row)
+        await db.commit()
+        row_id = row.id
+    assert (await credential_reencrypt.reencrypt(dry_run=True))["resealed"] == 1
+    monkeypatch.setenv("TREG_KMS_ENCRYPT_NEW", "true")
+    get_settings.cache_clear()
+
+    result = await credential_reencrypt.reencrypt()
+
+    assert result["error"] is None and result["resealed"] == 1
+    async with session_maker() as db:
+        sealed = (await db.get(TeamAccount, row_id)).sealed_key
+    assert sealed.startswith("kms1:")
+    assert await credential_cipher.unseal(sealed, org_id=7) == "team-key"
+    assert (await credential_reencrypt.reencrypt())["resealed"] == 0

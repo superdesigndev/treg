@@ -785,6 +785,12 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   waits a bounded time before it exits for the freezes it owes (a hub check settles child calls
   too), waking any that were pausing before another attempt, and says on stderr how many it
   lost.
+- **`team-accounts sweep`** (also `team-accounts close`) closes, with the provider's main key, the
+  provider accounts of deleted teams and blanks their keys, applies the provider events whose
+  delivery it gave up on, and deletes events older than 30 days
+  ([team accounts](../architecture/team-accounts.md), "The sweep"). Run it hourly; until it runs, a
+  deleted team's numbers keep their inbound credit on treg's main account. It exits 1 only when an
+  account has kept failing to close for a day.
 - **`billing reconcile`** checks the top-ups Stripe collected against the ledger
   ([money](../architecture/money.md), "Reconciliation against Stripe"); run it at least daily with an
   overlapping `--hours`. It exits 1 on a gap and posts to `TREG_OPS_SLACK_WEBHOOK_URL` when set.

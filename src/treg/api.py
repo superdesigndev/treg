@@ -66,6 +66,7 @@ from .routers import suppression as suppression_routes
 from .routers import images as images_routes
 from .routers import auth as auth_routes
 from .routers import billing as billing_routes
+from .routers import team_accounts as team_account_routes
 from .routers import call as call_routes
 from .routers import catalog as catalog_routes
 from .routers import connections as connection_routes
@@ -326,6 +327,7 @@ router.routes.extend(org_routes.tag_controls_router.routes)
 router.routes.extend(billing_routes.billing_router.routes)
 router.routes.extend(referral_routes.router.routes)
 router.routes.extend(billing_routes.webhook_router.routes)
+router.routes.extend(team_account_routes.router.routes)
 router.routes.extend(enterprise_sso_routes.router.routes)
 router.routes.extend(org_routes.member_management_router.routes)
 router.routes.extend(org_routes.machine_identity_router.routes)

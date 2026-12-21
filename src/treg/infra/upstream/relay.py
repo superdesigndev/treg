@@ -305,7 +305,17 @@ async def relay(
         # extractable through a local run.
         setting = binding.get("platform_setting")
         if setting:
-            value = get_settings().platform_credential(setting, binding.get("account"))
+            team_account = binding.get("team_account")
+            if team_account:
+                # treg's key on a provider with team accounts: the calling team's own sub-account,
+                # never the main key, which would act on treg's main account for every team.
+                value = credential_cipher.team_key(str(team_account))
+                if not value:
+                    raise GatewayFailed(
+                        "injection_failed", status_code=502,
+                        detail=f"this call holds no {team_account} team account key")
+            else:
+                value = get_settings().platform_credential(setting, binding.get("account"))
             if not value:
                 raise GatewayFailed(
                     "injection_failed", status_code=502,

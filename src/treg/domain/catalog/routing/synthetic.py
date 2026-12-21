@@ -61,10 +61,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
     usd = {e["id"]: (cost_view(e.get("cost"), e["provider"]) or {}).get("usd") for e in kids}
     prices = sorted(p for p in usd.values() if p is not None)
     lo, hi = (prices[0], prices[-1]) if prices else (None, None)
-    # A child priced per call bills its provider's answer even when treg judges it a miss and moves
-    # on: the caller pays those too. A per-success or per-result child is free on a miss unless its
-    # cost bills one (`plan.bills_miss`), the same rule ranking prices.
-    billed_miss = sorted(e["id"] for e in kids if bills_miss(e.get("cost")))
+    billed_miss = sorted(e["id"] for e in kids if bills_miss(e.get("cost"), endpoint=e))
     max_usd = contract.default_max_cost_usd or 1.00
     body = {}
     for variant in contract.identity:

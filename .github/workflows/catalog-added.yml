@@ -5,8 +5,9 @@ name: Catalog added dates
 # A deliberate change (a wrong backfill, a renamed tool given its old date) passes only with the
 # `added-date-change` label; adding or removing the label re-runs this check alone, not CI.
 # It also fails when the catalog schema's shrink-only violation list gains an entry the base lacks,
-# and when a row changes between today's `cost` spelling and v2 without the `catalog-migration`
-# label; the summary and note warnings of the rows added or changed are printed with it. A change to
+# when a row changes between today's `cost` spelling and v2 without the `catalog-migration` label,
+# or when a new or v2-only provider adds a legacy row; the summary and note warnings of the rows
+# added or changed are printed with it. A change to
 # a provider's set of `platform_account` names passes only with the `platform-account-change` label.
 on:
   pull_request:

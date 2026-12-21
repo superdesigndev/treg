@@ -239,7 +239,8 @@ one indexed row.
 ## Catalog endpoint access
 
 `GET /catalog/endpoints/{id}` also accepts `<id>:free`. It returns the base catalog row and
-uses the sponsored call template while available. An exhausted offer keeps the plain template
+uses the sponsored call template while available. During a temporary pause, `daily_free.unavailable_until`
+gives the UTC reset and the explicit `<id>:free` lookup omits the call template. An exhausted offer keeps the plain template
 and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
 about the listed price. Unknown variants return 404.
 
@@ -255,7 +256,8 @@ fallback is offered (`fallback: true`). Team deny rules remain evaluated at call
 direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
 when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints
 receive `{"tier": "none", "metered": false}` while other IDs resolve normally. When any ID is one a
-sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free` (`{endpoint_id: {left, limit, sponsored_by}}`,
+sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free`
+(per endpoint, `left`, `limit`, `sponsored_by` and optional `call_max_usd` and `unavailable_until`,
 [policy-extensions](../architecture/policy-extensions.md) "In the catalog"). Team MCP
 `catalog_search` uses this batch route to mark search rows.
 
@@ -286,6 +288,10 @@ connection for the same reason.
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
 `source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
 says `byok` or `platform`. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
+`GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
+lapse or spend a prepaid balance (renewal date, balance left, `warn`/`danger` alerts, or a per-row
+`error`). Today these are AgentLine numbers ([team accounts](../architecture/team-accounts.md),
+"Team resources"). A resource no reader covers is absent from the answer.
 
 ## The call surface
 
@@ -346,7 +352,7 @@ the provider.
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
 | 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
-| 400 `sponsored_not_offered`, `sponsored_unsupported`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Each message says to call the endpoint without the variant to pay its normal price. |
+| 400 `sponsored_not_offered`, `sponsored_unsupported`, `sponsored_over_cap`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, a request dearer than its pool covers per call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Each message says to call the endpoint without the variant to pay its normal price. |
 | 503 `sponsored_interrupted`; 504 `sponsored_timeout` | A sponsored call that may have run, so neither message suggests paying for it instead; both carry `Retry-After: 5`. `sponsored_interrupted`: the forward reached the sponsored service, then timed out or broke. `sponsored_timeout`: the call ran past its deadline and was stopped; it is not counted. |
 | 400 `unknown_call_variant` | A variant other than `free`, `pro` or `flash` after an endpoint id, or more than one; the message names the supported variants. Nothing is looked up. |
 | 400 `unrecognized_call_path` | A path routed as `/call/` whose raw form does not start with a literal `/call/` (`/%63all/`, `/call%2F`) and holds a `:` or `%3A`, which could carry a variant the forward never reads. Nothing is looked up. Without one, such a path is the paid call it always was. |
@@ -601,6 +607,22 @@ state and the original `event` with `replayed: true`, without applying again. A 
 is audited and advances the version. The event principal is `env-admin`, the shared credential,
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
+
+**Out of credit, the answer offers the caller's own link as `user_notice`.** One line written for
+the person (`user_notice.referral`), from `referrals.share_offer` and the live `referral_*` settings,
+never a figure in code. Team `/mcp/`: the first field of a 402 `insufficient_balance` from
+`call`/`call_media` and of a `balance` at zero, with `referral` (`link`, `*_micro`) as data. The treg
+CLI (`treg/` User-Agent only, so SDKs and backends see the 402 unchanged): the first key of that 402's
+`detail` on `/call/`, and the last line of `treg balance`. Never while auto top-up is on. Agents relay
+it because of one sentence, `user_notice.RULE`, in the team server's instructions, the three tool
+descriptions and the skill: a line inside a tool result alone is not relayed. The link adds
+`utm_source=mcp` or `cli`, and each offer queues `referral_offer_shown`
+([analytics fields](../architecture/data-model.md#product-analytics-writer-analyticspy)). Absent for an end
+user's session, a person with no owned team, a non-affiliate at `referral_cap` and any lookup
+failure. An MCP 402 keeps a URL only on treg's own host
+(`public_url`, `public_host_aliases`) and never a page to buy credit (`mcp._allowed_link`); the line
+carrying any other URL and `topup_url` are removed. This is the ChatGPT listing's "no link out to buy
+a digital good" answer.
 
 **`GET /referrals` returns the referred person's full email**, so it is scoped in the query itself
 (`referrer_user_id == caller.id`), never filtered afterwards, and pinned by a test. `privacy.html`

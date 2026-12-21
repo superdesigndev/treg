@@ -28,6 +28,7 @@ import json
 import re
 import sys
 from fnmatch import fnmatchcase
+from inspect import signature
 from pathlib import Path
 
 
@@ -53,9 +54,12 @@ def _views(cat) -> dict:
     from treg.domain.catalog.routing import plan
     from treg.routers.views import catalog
 
+    # The base checkout may predate endpoint-aware miss pricing.
+    with_endpoint = hasattr(plan, "bills_miss") and "endpoint" in signature(plan.bills_miss).parameters
     views = {}
     for eid, ep in cat.by_id.items():
         cv = cat.cost_view(ep.get("cost"), ep.get("provider"))
+        miss_args = {"endpoint": ep} if with_endpoint else {}
         rows = (ep.get("reserve") or (cv or {}).get("reserve") or {}).get("rows") or {}
         top = rows.get("platform_max") or rows.get("max") or 100
         view = {
@@ -67,8 +71,9 @@ def _views(cat) -> dict:
             "price_table": (catalog.price_table_view(cv) or None) if hasattr(catalog, "price_table_view") else None,
             "cost_at": {str(n): plan.cost_at(cv, {"limit": n}) for n in (1, 10, top)}
                        if hasattr(plan, "cost_at") else None,
-            "bills_miss": plan.bills_miss(cv) if hasattr(plan, "bills_miss") else None,
-            "miss_charge_micro": plan.miss_charge_micro(cv, {"limit": 1}) if hasattr(plan, "miss_charge_micro") else None,
+            "bills_miss": plan.bills_miss(cv, **miss_args) if hasattr(plan, "bills_miss") else None,
+            "miss_charge_micro": (plan.miss_charge_micro(cv, {"limit": 1}, **miss_args)
+                                  if hasattr(plan, "miss_charge_micro") else None),
         }
         if ep.get("kind") == "routed":
             cost = ep.get("cost") or {}

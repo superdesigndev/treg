@@ -104,7 +104,8 @@ excluded from secret-evidence scrubbing.
 
 ## Encryption (`infra/credential_cipher.py`, `crypto.py`)
 
-Stored credentials (`Secret.value`, `PendingOAuth.client_secret`) go through `credential_cipher`.
+Stored credentials (`Secret.value`, `PendingOAuth.client_secret`, `TeamAccount.sealed_key`) go through
+`credential_cipher`.
 Without KMS settings it is Fernet with `TREG_SECRET_KEY`, as before; unset, an ephemeral key is used,
 so secrets do not survive a restart (`verify_db` refuses that on a real database). Caller tokens are
 stored only as SHA-256 hashes. Values are never returned to clients, with one exception below.
@@ -332,6 +333,11 @@ start. It holds only credentials: which account serves which endpoint is the cat
 `TREG_AWS_SECRET_ID` names, see [deploy](../ops/deploy.md)): a binding names a setting and account label, never a
 value, and the async worker builds the same bindings as the call path, so keys never reach task
 records, logs or archive evidence ([proxy model](proxy-model.md)).
+
+A provider with `team_accounts` injects instead the calling team's own sub-account key, sealed in
+`TeamAccount` and held per call like any credential ([team accounts](team-accounts.md)). Both
+re-seal jobs (`reencrypt-credentials`, `rotate-fernet`) cover those keys too, through the table's
+own writer.
 
 ## Credential health (`health.py`)
 

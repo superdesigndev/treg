@@ -2330,6 +2330,14 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "agentline_team_account_events",
+    "path": "/team-accounts/agentline/events"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],
@@ -2661,6 +2669,15 @@
     ],
     "name": "list_provider_resources",
     "path": "/orgs/{org_id}/provider-resources"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "provider_resource_statuses",
+    "path": "/orgs/{org_id}/provider-resources/status"
   },
   {
     "kind": "APIRoute",

@@ -4,10 +4,12 @@ recorded but its call event (docs/context/architecture/policy-extensions.md, "Sp
 from __future__ import annotations
 
 import asyncio
+import math
 from collections.abc import Iterable
 
 from ... import policy
 from ...config import get_settings
+from ...domain import money
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
@@ -123,6 +125,17 @@ def sponsored_endpoint(rest: str, caller: CallerSnapshot, facts: SponsoredCall, 
         "error": "sponsored_unsupported", "endpoint_id": ep["id"], "message": f"{why} {_WITHOUT_FREE}"})
 
 
+def fewer_rows_fit(endpoint: dict, cap_micro: int) -> bool:
+    """Whether asking `endpoint` for fewer rows can bring a request under a free call's cap: it bills
+    per row, and its smallest request (one row, or one block of `per` rows) fits, raw like the hold
+    the cap is checked against (`MarketplaceCall.held_micro`)."""
+    cost = load_catalog().cost_view(endpoint.get("cost"), endpoint.get("provider")) or {}
+    usd = cost.get("usd")
+    if cost.get("type") != "per_result" or not isinstance(usd, (int, float)):
+        return False
+    return math.ceil(round(usd * (cost.get("per") or 1) * 1_000_000, 3)) <= cap_micro
+
+
 async def admit(context: CallContext, mk: MarketplaceCall) -> None:
     """Ask the extension about the pool that pays (`PolicyRegistry.sponsor_pool_for`); keep its grant
     on `context` for `finish`, or raise its refusal. A child priced at $0 spends nothing, so it is
@@ -136,6 +149,15 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": mk.endpoint_id,
             "message": f"{mk.endpoint_id} is not a sponsored endpoint on this deployment. {_WITHOUT_FREE}"})
+    if pool.call_max_micro is not None and mk.held_micro > pool.call_max_micro:
+        named = facts.route or mk.endpoint_id
+        fewer = fewer_rows_fit(_catalog_endpoint_for(mk.endpoint_id) or {}, pool.call_max_micro)
+        raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
+            "error": "sponsored_over_cap", "endpoint_id": mk.endpoint_id,
+            "estimated_cost_usd": money.usd(mk.held_micro), "free_call_max_usd": money.usd(pool.call_max_micro),
+            "message": f"This request can cost ${money.usd(mk.held_micro):g}, more than a free call covers "
+                       f"(${money.usd(pool.call_max_micro):g}). {'Ask for fewer results, or call' if fewer else 'Call'} "
+                       f"{named} without :free at its listed price."})
     ask = policy.CallAdmissionContext(
         org_id=caller.org_id,
         user_id=caller.user.id,

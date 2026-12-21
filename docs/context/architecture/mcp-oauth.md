@@ -302,12 +302,13 @@ Team `catalog_search` takes `free` (only sponsored endpoints, words optional; th
 `GET /catalog/search?free=1`'s answer (`routers.catalog.search_answer`) read as the team, so what
 its pins refuse is left out before the cut) and, with the access
 lookup's `daily_free`, marks each row the team may call with `:free`, a routed one over a sponsored
-provider included. While calls remain, an eligible template uses `<id>:free` unless
-`own_key` is set, which keeps the plain id. When a row is used up, a `free=true` search omits its
+provider included. While available, an eligible template uses `<id>:free` unless
+`own_key` is set, which keeps the plain id. When a row is paused or used up, a `free=true` search omits its
 template and an ordinary search keeps the plain one. When all marked rows are used up,
 `daily_free_note` offers a retry after reset or the plain id at its listed price.
 Team `catalog_get` accepts the plain id and `<id>:free`. Its template uses the plain id once used
-up or when no offer applies, with a hint explaining an unoffered variant.
+up or when no offer applies, with a hint explaining an unoffered variant. During a pause the plain
+lookup keeps the paid template and an explicit `<id>:free` lookup shows the reset without a template.
 ([policy-extensions](policy-extensions.md) "In the catalog").
 
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
@@ -327,6 +328,8 @@ and dashboard action; `call` preserves it so the agent
 can tell the human what to authorize and retry. No MCP response includes a credential. MCP
 preserves HTTP `Retry-After` as `retry_after` on transient refusals such as
 [org admission](org-flow-control.md) limits and database saturation.
+For a fresh 429 `sponsored_refused`, short waits get a retry delay. Otherwise the hint says to
+wait for reset across endpoints and use the paid call only with the user's permission.
 
 **When to stop retrying.** Team `call` and `call_media` omit `retry_after` on a fresh treg 402
 `insufficient_balance` when auto top-up is off. Their `hint` tells the agent to pause paid catalog

@@ -107,6 +107,11 @@ def _base(terms: dict, times: int | float = 1) -> int:
     return 0 if base is None else _micro_up(Decimal(str(times)) * Decimal(base))
 
 
+def miss_units_micro(terms: dict, rule: int) -> int:
+    """A numeric bill.miss at the request's matched rate, before the hold cap."""
+    return amount(terms, rule) + _base(terms)
+
+
 def _priced(terms: dict, quantity: object) -> int | None:
     """A plugin's quantity priced: a number at the unit price, or `{rate: quantity}` at the frozen
     rates. On a row with `price.base`, a number bills the base once and `{units: n, base: k}` bills

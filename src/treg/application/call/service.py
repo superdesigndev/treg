@@ -45,6 +45,7 @@ from ...infra.upstream import relay as relay_module
 from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
+from .. import team_accounts as team_accounts_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_observe, suppression_rehearse, trial
 from . import suppression_answer, suppression_paid
@@ -1108,9 +1109,9 @@ async def _apply_managed_resource_result(
         name_rule = rule.get("name_from") or {}
         display_name = ""
         if name_rule:
-            request_document = _request_body_document(
-                endpoint, request_body, request_headers)
-            found = _document_value(request_document, str(name_rule.get("path") or ""))
+            source = (document if name_rule.get("in") == "response"
+                      else _request_body_document(endpoint, request_body, request_headers))
+            found = _document_value(source, str(name_rule.get("path") or ""))
             display_name = found if isinstance(found, str) else ""
         try:
             async with session_maker() as resource_db:
@@ -1981,6 +1982,18 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if mk is not None:
         mk.deferred = request.context.deferred_settles
         mk.routed_allowance = bool(request.context.routed_allowance)
+    if mk is not None and mk.team_account:
+        # treg's key on a provider with team accounts: the team's own sub-account key, held for
+        # this call only. It is opened (the account too, the first time) after the database phase
+        # and before any hold, so a refusal here leaves nothing to release (team-accounts.md).
+        await db.commit()
+        try:
+            await _await_before_reserve(team_accounts_app.hold_key_for_call(
+                caller.org_id, mk.team_account, upstream_client), request, call_ref)
+        except CallFailure as exc:
+            _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
+                   answered=False, failure=exc)
+            raise
     if mk is not None and mk.tier == "platform" and mk.public_resource_ids:
         # Resolution already proved these ids are absent from every org's durable assignments.
         # End the DB phase before asking the provider whether each is an approved public resource.
@@ -2196,11 +2209,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # both another end user's call and a later account of theirs could share its key.
             # Nor is a sponsored call: the archive is off on that path, so it reads nothing per call.
             on_end_user = any(s.end_user_id is not None for s in secrets.values())
+            # A team account's answer is that team's alone (team-accounts.md), while a platform
+            # answer in the archive is public: it never enters it.
+            on_team_account = mk is not None and bool(mk.team_account)
             archive_opted_out = (caller.org.archive_opt_out_at is not None or on_end_user
-                                 or sponsored is not None)
+                                 or sponsored is not None or on_team_account)
             if archive_opted_out:
                 cache_diagnostics["cache_outcome"] = (
-                    "sponsored" if sponsored is not None else "end_user" if on_end_user else "org_opt_out")
+                    "sponsored" if sponsored is not None else "end_user" if on_end_user
+                    else "team_account" if on_team_account else "org_opt_out")
             # An own-key catalog call (tier 1/2, never metered) takes part in the archive too:
             # it may be answered from a stored answer (free — the team's key is never billed)
             # and its own answer is recorded for the team, provided the question is fully

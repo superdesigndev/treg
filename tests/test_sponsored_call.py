@@ -83,8 +83,10 @@ def sponsor(request, monkeypatch):
     async def balance(ctx):
         return {}
 
+    param = getattr(request, "param", [EP])
+    pool = dict(param) if isinstance(param, dict) else {"endpoints": param}
     registry = policy.PolicyRegistry()
-    registry.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=getattr(request, "param", [EP]))],
+    registry.on_sponsor(pools=[policy.SponsorPool(id="house", **pool)],
                         admission=admission, finish=finish, balance=balance)
     monkeypatch.setattr(policy, "registry", registry)
     return state
@@ -484,6 +486,45 @@ async def test_a_refusal_is_answered_as_written(
     else:
         assert "sponsor_refusal_reason" not in props
     await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [{"endpoints": [EP], "call_max_micro": EP_MICRO - 1}], indirect=True)
+async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_sponsor_is_asked(
+        clients, free, platform_on, sponsor, monkeypatch, posthog_events):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": []}, seen))
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 400, r.text
+    detail = r.json()["detail"]
+    assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
+    assert (detail["estimated_cost_usd"], detail["free_call_max_usd"]) == (0.015, 0.014999)
+    assert detail["message"] == ("This request can cost $0.015, more than a free call covers ($0.014999). "
+                                 f"Call {EP} without :free at its listed price."), "a flat price has no fewer rows"
+    assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
+    [event] = await posthog_events()
+    assert event["properties"]["failure_kind"] == "sponsored_over_cap"
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize(("cost", "fits"), [
+    ({"type": "per_result", "value": 0.0004}, True),
+    ({"type": "per_result", "value": 0.01}, True),
+    ({"type": "per_result", "value": 0.025}, False),
+    ({"type": "per_result", "value": 0.025, "per": 25}, False),
+    ({"type": "per_call", "value": 0.001}, False),
+    ({"type": "per_success", "value": 0.00176}, False),
+])
+def test_fewer_rows_help_only_a_per_row_price_whose_smallest_request_fits(cost, fits):
+    endpoint = {"provider": "acme", "cost": {**cost, "currency": "USD"}}
+    assert sponsored_call.fewer_rows_fit(endpoint, 10_000) is fits
+
+
+@pytest.mark.parametrize("sponsor", [{"endpoints": [EP], "call_max_micro": EP_MICRO}], indirect=True)
+async def test_a_request_the_pool_covers_is_asked_as_before(clients, free, platform_on, sponsor, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {"organic_results": []})]}, []))
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 200, r.text
+    assert [ctx.endpoint_id for ctx in sponsor["asked"]] == [EP]
 
 
 @pytest.mark.parametrize("endpoint", [EP, NOT_SPONSORED, "unknown.private-input"])

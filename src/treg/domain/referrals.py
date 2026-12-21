@@ -675,6 +675,32 @@ async def offer_for_org(db: AsyncSession, org_id: int | None) -> dict | None:
     }
 
 
+async def share_offer(db: AsyncSession, user: User) -> dict | None:
+    """This person's referral link and what sharing it earns. Mints the code on first ask (commits).
+
+    None when a referral would pay them nothing: no owned team for the credit to land in
+    (`credit_org_for`), or a non-affiliate already at `referral_cap`. Every amount is the live
+    setting, so the offer never promises a figure `qualify` would not pay.
+    """
+    s = get_settings()
+    if user.id is None or await credit_org_for(db, user.id) is None:
+        return None
+    if not user.referral_affiliate:
+        paid = (await db.execute(select(func.count()).select_from(Referral).where(
+            Referral.referrer_user_id == user.id,
+            Referral.status.in_(("qualified", "paid")),  # type: ignore[attr-defined]
+        ))).scalar_one()
+        if paid >= int(s.referral_cap):
+            return None
+    code = await ensure_code(db, user)
+    return {
+        "link": f"{s.public_url.rstrip('/')}/?ref={code}",
+        "referrer_micro": int(s.referral_referrer_micro),
+        "referred_micro": int(s.referral_referred_micro),
+        "min_topup_micro": int(s.referral_min_topup_micro),
+    }
+
+
 def mask_email(email: str) -> str:
     """`jason@superdesign.dev` -> `j•••@superdesign.dev`. "" for anything that isn't an address.
 

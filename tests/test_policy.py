@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -542,6 +543,12 @@ def _balances(answer):
     return balance
 
 
+@pytest.mark.parametrize("until", [None, datetime(2030, 1, 1, 15, tzinfo=UTC)])
+async def test_balance_accepts_an_optional_aware_reset(until):
+    answer = {"house": policy.PoolBalance(1, 2, unavailable_until=until)}
+    assert await _sponsor_registry(balance=_balances(answer)).sponsor_balance(TEAM) == answer
+
+
 @pytest.mark.parametrize("handler", [_slow_balance, _raises])
 async def test_a_balance_that_raised_or_timed_out_rests_before_it_is_asked_again(monkeypatch, faults, handler):
     monkeypatch.setattr(policy, "SPONSOR_BALANCE_BUDGET_S", 0.01)
@@ -600,6 +607,8 @@ async def test_an_invalid_balance_does_not_rest(faults):
     (_balances({"house": policy.PoolBalance(0, 0)}), "BadOutcome"),
     (_balances({"house": policy.PoolBalance(True, 2)}), "BadOutcome"),
     (_balances({"house": policy.PoolBalance(1, 2.0)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(1, 2, unavailable_until=datetime(2030, 1, 1))}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(1, 2, unavailable_until="2030-01-01T15:00:00Z")}), "BadOutcome"),
     (_balances({"brand": policy.PoolBalance(1, 2), "house": policy.PoolBalance(5, 2)}), "BadOutcome"),
 ])
 async def test_a_failing_balance_shows_no_numbers(monkeypatch, caplog, faults, handler, error):

@@ -19,6 +19,19 @@ export default {
   components: { ToolDrawer, FindAnswer, CatalogSearch, DataTable, ProviderLogo },
   setup: useDashboard,
   data: () => ({ listColumns: LIST }),
+  computed: {
+    free() { return this.platFree },
+    freeUsedUp() { return !!this.free && this.free.left === 0 },
+    freeReset() { return this.free?.unavailable_until?.slice(11, 16) },
+    freeOpen() { return !!this.free && !this.freeUsedUp && !this.freeReset },
+    freeKnown() { return !!this.free && this.free.left != null && this.free.limit != null },
+    freePct() { return this.freeKnown && this.free.limit ? Math.round(100 * this.free.left / this.free.limit) + '%' : '0%' },
+    freeCap() { return this.free && this.free.call_max_usd != null ? '$' + this.free.call_max_usd : '' },
+    hoursToReset() {
+      const now = new Date()
+      return Math.max(1, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now) / 3.6e6))
+    },
+  },
   methods: {
     shelfKey(t) { return t.job ? 'job:'+t.key : t.id },
     // A job several providers do opens its comparison; a one-provider tool opens in the drawer.
@@ -113,29 +126,46 @@ export default {
       <!-- treg's own answer first when there is one: one call, and nobody has to choose. -->
       <section v-if="platComparison.routed" class="pl-autocard">
         <div class="pl-auto-t">
-          <p class="pl-eyebrow">Auto-route</p>
+          <p class="pl-eyebrow">Auto-route<span v-if="free" class="pl-free-pill" :class="{off:!freeOpen}">
+            <template v-if="freeUsedUp">Free used up · resets in {{hoursToReset}}h</template>
+            <template v-else-if="freeReset">Free paused until {{freeReset}} UTC</template>
+            <template v-else>Daily free</template></span></p>
           <h2>{{platComparison.provN}} providers, one call.</h2>
           <p>treg picks the best match for what you send and tries the next if one comes back empty.
             Your own keys always go first.</p>
           <ul class="pl-auto-f">
-            <li><b>{{costShort(platComparison.routed.cost)}}</b>starting price</li>
+            <li v-if="freeOpen"><b><s class="pl-was">{{costShort(platComparison.routed.cost)}}</s><span class="pl-now">Free</span></b>
+              <template v-if="freeKnown"><span class="pl-free-bar"><i :style="{width:freePct}"></i></span>{{free.left}} of {{free.limit}} left today · resets 00:00 UTC</template>
+              <template v-else>a few calls every day</template></li>
+            <template v-else>
+              <li v-if="freeUsedUp"><b>0 / {{free.limit}}</b><span class="pl-free-bar"><i :style="{width:0}"></i></span>free today · resets 00:00 UTC</li>
+              <li v-else-if="freeReset"><b>{{free.left}} / {{free.limit}}</b> daily free left</li>
+              <li><b>{{costShort(platComparison.routed.cost)}}</b>starting price</li>
+            </template>
             <li><b>$1</b>cap per call</li>
           </ul>
         </div>
         <div class="pl-auto-r">
           <!-- The page's one primary action is handing this line to your agent: copying needs no
                account and costs nothing. Trying it here is the optional step beside it. -->
-          <div class="pl-code"><code>{{platComparison.routed.call_template}}</code></div>
+          <div class="pl-code"><code>{{platAutoLine.call_template}}</code></div>
           <div class="pl-auto-a">
-            <button class="pl-btn pl-copy" @click="catalogCopy(platComparison.routed)">{{platCopied===platComparison.routed.id ? 'Copied' : 'Copy for your agent'}}</button>
+            <button class="pl-btn pl-copy" @click="catalogCopy(platAutoLine)">{{platCopied===platComparison.routed.id ? 'Copied' : 'Copy for your agent'}}</button>
             <button class="pl-btn ghost" @click="catalogTry(platComparison.routed)">Try it</button>
             <button class="pl-link" @click="openTool(platComparison.routed.id)">How it picks →</button>
           </div>
+          <p v-if="freeOpen" class="pl-free-note"><template v-if="!freeKnown && publicCatalog">Sign in to see how many free
+            calls your team has left today. </template>Free calls ask the same providers in the same order.<template v-if="freeCap"> A request
+            that would cost more than {{freeCap}} stops there and hands your agent the paid call.</template></p>
+          <p v-else-if="freeUsedUp" class="pl-free-note">Your free calls are back at 00:00 UTC. Until then this line calls at the listed price.</p>
+          <p v-else-if="freeReset" class="pl-free-note">This line calls without :free at the listed price.</p>
         </div>
       </section>
 
       <section class="pl-sec">
         <h2 class="pl-h"><span>{{platComparison.routed ? 'Or choose a provider' : 'Choose a provider'}}</span><i></i><em>{{platComparisonRows.length}}</em></h2>
+        <p v-if="freeOpen" class="pl-free-banner"><b>Daily free calls go through auto-route above.</b> It asks these providers in
+          order<template v-if="freeCap">, any that costs up to {{freeCap}} a call</template>. Calling one provider directly is billed at the price below.</p>
         <DataTable :columns="comparisonColumns" :rows="platComparisonRows" :row-key="r => r.id" v-model:sort="platComparisonSort"
                    :selected="drawerTool" interactive variant="plain" surface @row-click="r => openTool(r.id)">
           <template #cell-provider="{ row: r }"><div class="c-prov-i">

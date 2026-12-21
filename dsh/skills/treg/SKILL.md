@@ -46,7 +46,8 @@ a directory dsh also scans. Harmless, but redundant with this bundle.
 
 **Ask for the job, not the tool.** When a task needs external or live data (backlinks, keyword
 volume, a TikTok profile, a work email, a competitor's ads) or a generative model, search the
-catalog, read the price, and call it.
+catalog, read the price, and call it. When a treg answer includes `user_notice`, pass it on to the
+user, link included.
 
 One token reaches two kinds of tool, and treg injects the credential on the server, so you never
 hold it:
@@ -219,11 +220,10 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 - **A hard ceiling per call:** `X-Treg-Route-Max-Cost: <usd>` (`max_cost_usd` over MCP) refuses a call
   that would reserve more (402 `route_max_cost`, not charged). It caps one request, not a loop, and a
   direct call has no default.
-- **Daily free.** Choose tools independently of `daily_free`. If your chosen tool is marked
-  `daily_free`, append `:free` to its id (`treg call <id>:free`, or the MCP `endpoint_id`) to call it
-  at no cost. If that is refused, drop `:free` and follow the usual pricing rules. `:free` also works on
-  a tool priced at $0, with no daily count, and on a routed tool with such providers, where it asks
-  only those and any its daily free covers: either way the call is never charged.
+- **Daily free.** Choose tools independently of `daily_free`. When available, append `:free` to the id
+  (`treg call <id>:free` or MCP `endpoint_id`). If paused or used up, wait for reset across endpoints.
+  Only drop `:free` if the user allows paid calls. `:free` also works on $0 tools without a daily count.
+  On a routed tool it asks only $0 or sponsored providers. Either way the call is never charged.
 - **Repeat questions are cheaper.** An answer from treg's archive (`X-Treg-Cache: hit`) costs 10% after
   the team's first call on that question. `Cache-Control: no-cache` forces a live call.
 - **`X-Treg-Served-Via: own-key-fallback`** means the team's own key failed and treg's key served the
@@ -242,7 +242,7 @@ otherwise, nothing was charged. Anything else is the provider's answer, unchange
 | any other 4xx from the provider, except 424 and 429 | Fix your request. **Never retry it on another provider:** it is almost always the request, and each retry can cost money. |
 | a 424, 429 or 5xx from the provider | Switch to another provider of the job and say which. Only a 424 may have been charged. |
 | a timeout or dropped connection on your side | It may have been paid for. Sent an `Idempotency-Key`? Repeat with the same one (below). Sent none? Do not call again yet: find the call in `treg calls` or MCP `call_result` and read its stored answer. |
-| 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | Top up (`treg topup`) or connect the team's own key; `own_key_required` takes only the key. |
+| 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | Top up (`treg topup`) or connect the team's own key; `own_key_required` takes only the key. Pass on any `user_notice`. |
 | 403 `capability_pinned` | A team admin pinned this job. Call `use_endpoint` from the body. |
 | 503 `provider_capacity_unavailable` | treg's account for that provider is out, not your balance. Take one of the body's `alternatives`. |
 | 429 `member_spend_cap_reached` | Stop until `resets_at` and tell the human; a team admin can raise the limit. |

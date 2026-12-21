@@ -7538,7 +7538,7 @@
     },
     "/catalog/platforms/{slug}": {
       "get": {
-        "description": "Open: one platform's operations, grouped by capability so the same job across providers sits\non one row — that grouping is what makes comparison (and a future failover router) possible.\n\nBy default the account/utility (\"management\") endpoints are dropped from every shape below — the\nbrowse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still\ncarries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always\nreports how many were set aside so a caller can label that expander without a second request.\nEach endpoint carries `observed`, what its served calls say, so the shelf can lead with what\nagents actually use; `observations=None` (the server-rendered page) leaves it out.",
+        "description": "Open: one platform's operations, grouped by capability so the same job across providers sits\non one row — that grouping is what makes comparison (and a future failover router) possible.\n\nBy default the account/utility (\"management\") endpoints are dropped from every shape below — the\nbrowse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still\ncarries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always\nreports how many were set aside so a caller can label that expander without a second request.\nEach endpoint carries `observed`, what its served calls say, so the shelf can lead with what\nagents actually use. A row the caller may call with `:free` carries `daily_free`, with the\npaste-ready `:free` line while available; its numbers make the answer the reader's own,\nnever kept by a shared cache, and without them it is the same for every reader.",
         "operationId": "catalog_platform_catalog_platforms__slug__get",
         "parameters": [
           {
@@ -15018,6 +15018,81 @@
           }
         },
         "summary": "List Provider Resources"
+      }
+    },
+    "/orgs/{org_id}/provider-resources/status": {
+      "get": {
+        "description": "What each provider says now about the team's resources that lapse or spend a prepaid balance:\nrenewal date, balance left, and warnings. Resources whose provider reports none are absent.",
+        "operationId": "provider_resource_statuses_orgs__org_id__provider_resources_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Provider Resource Statuses Orgs  Org Id  Provider Resources Status Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Provider Resource Statuses"
       }
     },
     "/orgs/{org_id}/settings": {

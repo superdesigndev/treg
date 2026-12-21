@@ -11,6 +11,7 @@ import pytest
 
 from treg import archive, archive_bodies
 from treg.application import billing, asynctasks as task_app
+from treg.application import team_accounts as team_accounts_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
 from treg.application.call import (
@@ -262,6 +263,16 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "suppression_answer.remember_removed"),
         (suppression_answer.remember_removed, "set_text"),
     ),
+    # A call on a provider with team accounts opens the team's account there on its first call:
+    # the row is claimed, its provider id noted and its sealed key stored under a lease, each in
+    # its own short session before any hold; the provider and KMS are asked with none open.
+    "team_account_open": (
+        (service._execute_call, "team_accounts_app.hold_key_for_call"),
+        (team_accounts_app.key_for, "team_accounts.claim"),
+        (team_accounts_app._open, "team_accounts.note_account_ref"),
+        (team_accounts_app._open, "team_accounts.activate"),
+        (team_accounts_app._give_up, "team_accounts.give_up"),
+    ),
 }
 _EXPECTED_DATAPLANE_WRITES = frozenset({
     "org_endpoint_quota",
@@ -295,6 +306,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "empty_balance_mark",
     "own_key_credit_mark",
     "optout_answer_marks",
+    "team_account_open",
 })
 _DERIVED_WRITE_FILES = {
     _SRC / "application" / "asynctasks.py": {"money_admission.admit"},

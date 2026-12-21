@@ -26,7 +26,9 @@ For a call that starts a slow job, `costMicro` is the amount treg reserved, not 
 is done, read `charged_micro` from `treg.calls.get(callId)`.
 
 `await treg.catalog.get(endpointId + ":free")` returns the base endpoint's details. Check
-`endpoint.daily_free` for the offer before calling. The plain ID can incur the listed price.
+`endpoint.daily_free` for the offer before calling. If `unavailable_until` is present, wait until
+that UTC time even when `left` is positive. A paused `:free` lookup has no call template.
+The plain ID can incur the listed price.
 
 Use `await treg.calls.result(callId)` to recover an answer without calling the provider again.
 For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`

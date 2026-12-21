@@ -2,6 +2,7 @@
 to teams by their source (`SponsorPool.sources`, the first owner's `User.signup_source`)."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -145,6 +146,54 @@ async def test_the_catalog_offers_a_pool_for_one_source_to_no_other_team(clients
     assert await _offer(clients, VERIFY) is None
 
 
+async def _platform_offer(clients, endpoint_id: str, headers: dict | None = None):
+    r = await clients.get("/catalog/platforms/people", params={"include_hidden": 1}, headers=headers or {})
+    assert r.status_code == 200, r.text
+    row = next(e for cap in r.json()["capabilities"] for e in cap["endpoints"] if e["id"] == endpoint_id)
+    return r, row.get("daily_free")
+
+
+async def test_the_platform_page_offers_the_routed_row_its_numbers_to_the_team_alone(clients, pools):
+    pools(_route_pool(), balances=BALANCES)
+    r, routed = await _platform_offer(clients, VERIFY)
+    assert (routed["left"], routed["limit"]) == (12, 30)
+    assert routed["call_template"].startswith(f"treg call {VERIFY}:free ")
+    assert r.headers["cache-control"] == "private, no-store"
+    shown = [e for d in r.json()["domains"] for row in d["rows"] for e in row["endpoints"] if e["id"] == VERIFY]
+    assert shown and all(e["daily_free"] == routed for e in shown), "the dashboard reads the ledger"
+    assert (await _platform_offer(clients, TOMBA))[1] is None, "the child is sponsored only through the route"
+    r, anonymous = await _platform_offer(clients, VERIFY, {"X-Treg-Token": ""})
+    assert (anonymous["left"], anonymous["limit"]) == (None, None)
+    assert anonymous["call_template"].startswith(f"treg call {VERIFY}:free ")
+    assert "cache-control" not in r.headers, "the same for every reader, so a shared cache may keep it"
+
+
+async def test_the_platform_page_offers_a_pool_for_one_source_to_no_other_team(clients, pools):
+    pools(_route_pool(sources=[SOURCE]), balances=BALANCES)
+    assert (await _platform_offer(clients, VERIFY))[1] is None
+
+
+async def test_the_platform_page_offers_a_pool_for_one_source_to_its_teams_and_not_to_a_stranger(clients, pools):
+    await _from(clients, SOURCE)
+    pools(_route_pool(sources=[SOURCE]), balances=BALANCES)
+    assert (await _platform_offer(clients, VERIFY))[1]["left"] == 12
+    assert (await _platform_offer(clients, VERIFY, {"X-Treg-Token": ""}))[1] is None, "a caller not known has no source"
+
+
+async def test_a_used_up_platform_row_has_no_free_line(clients, pools):
+    pools(_route_pool(), balances={"routes": policy.PoolBalance(left=0, limit=100)})
+    offer = (await _platform_offer(clients, VERIFY))[1]
+    assert (offer["left"], offer["limit"]) == (0, 100) and "call_template" not in offer
+
+
+async def test_a_paused_pool_with_a_narrower_route_has_no_free_line_on_the_platform(clients, pools):
+    pools(_route_pool(), balances={"routes": policy.PoolBalance(
+        90, 100, routes={VERIFY: policy.PoolBalance(12, 30)}, unavailable_until=datetime(2030, 1, 1, 15, tzinfo=UTC))})
+    _, offer = await _platform_offer(clients, VERIFY)
+    assert (offer["left"], offer["limit"]) == (12, 30)
+    assert offer["unavailable_until"] == "2030-01-01T15:00:00Z" and "call_template" not in offer
+
+
 def _installed(*listed: policy.SponsorPool):
     class Sponsoring:
         api_version = policy.POLICY_API_VERSION
@@ -188,6 +237,26 @@ def test_pools_may_not_share_a_route_or_list_it_empty():
                   policy.SponsorPool(id="b", routes={VERIFY: [HUNTER], "treg.x": []}))
     assert f"route {VERIFY} is in pools 'a' and 'b'" in str(refused.value)
     assert "route treg.x in pool 'b' lists no children" in str(refused.value)
+
+
+def test_source_pools_may_share_a_route_only_with_the_pool_for_every_team_or_other_sources():
+    _registry(policy.SponsorPool(id="all", routes={VERIFY: [TOMBA]}),
+              policy.SponsorPool(id="one", routes={VERIFY: [HUNTER]}, sources=[SOURCE]),
+              policy.SponsorPool(id="two", routes={VERIFY: [HUNTER]}, sources=["other"]))
+    with pytest.raises(ValueError, match=f"route {VERIFY} is in pools 'one' and 'two'"):
+        _registry(policy.SponsorPool(id="one", routes={VERIFY: [TOMBA]}, sources=[SOURCE]),
+                  policy.SponsorPool(id="two", routes={VERIFY: [HUNTER]}, sources=[SOURCE, "other"]))
+
+
+async def test_a_teams_own_source_pool_pays_before_the_pool_for_every_team(
+        clients, free, verifiers_on, pools, monkeypatch):
+    state = pools(policy.SponsorPool(id="all", routes={VERIFY: [TOMBA]}),
+                  policy.SponsorPool(id="one", routes={VERIFY: [TOMBA]}, sources=[SOURCE]))
+    assert policy.registry.sponsor_pool_for(TOMBA, source="", route=VERIFY).id == "all"
+    await _from(clients, SOURCE)
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word("valid")]}, []))
+    assert (await free.post(f"/call/{VERIFY}", json=ADDRESS)).status_code == 200
+    assert [ctx.sponsor_pool for ctx in state["asked"]] == ["one"]
 
 
 async def test_a_balance_for_a_route_its_pool_does_not_open_shows_no_numbers():

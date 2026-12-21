@@ -154,6 +154,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
 | `OverflowSpend` | `application/call/overflow_budget.py`, the claim and the correction of an overflow attempt; not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
+| `TeamAccount`, `TeamAccountEvent` | `domain/team_accounts.py`, driven by `application/team_accounts.py`, `application/team_account_events.py` and `application/team_account_sweep.py`; rows outlive their team ([team accounts](team-accounts.md)) |
 | `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
 | `RankingsSnapshot` | `application.rankings.refresh`, replacing the row whole |
@@ -841,6 +842,12 @@ It is null for other refusals or when no name survives filtering. Values and nes
 `slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`
 indicate whether recovery supplied a template and prepended a specific parameter reason.
 The event omits parameter names and values, error text, templates and bodies.
+
+`referral_offer_shown` records each reply that carried the caller's referral offer (`user_notice`): the
+`surface` (`mcp` or `cli`), the `tool` (`call`, `call_media` or `balance`) and, on MCP, the receipt's
+`call_ref` when there is one. It omits the link and code, because the code is built from the email's
+local part. Join it to signups through `Org.utm_source` (`mcp` or `cli`), which the offer's link sets
+on the friend's team (first touch only, so a friend who visited before counts elsewhere).
 
 Sponsored calls report `funding=sponsored` on `tool_called`,
 including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the

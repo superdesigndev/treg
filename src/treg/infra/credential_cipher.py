@@ -154,6 +154,24 @@ def opened(secret: Secret) -> str:
     raise CredentialCipherError(f"credential {secret.id} was not opened for this call")
 
 
+def _team_key_slot(provider: str) -> tuple[None, str]:
+    return (None, f"team-account:{provider}")
+
+
+def hold_team_key(provider: str, plaintext: str) -> None:
+    """Keep the calling team's own sub-account key at `provider` for this call only
+    (team-accounts.md): the relay injects it, failure evidence masks it, nothing stores it."""
+    opened_now = _OPENED.get()
+    if opened_now is None:
+        raise CredentialCipherError("hold_team_key needs a call_scope")
+    opened_now[_team_key_slot(provider)] = plaintext
+
+
+def team_key(provider: str) -> str:
+    """The team key this call holds for `provider`, or "" when it holds none."""
+    return (_OPENED.get() or {}).get(_team_key_slot(provider), "")
+
+
 class Credentials:
     """The connections domain's CredentialPort."""
 

@@ -125,6 +125,10 @@ OpenRouter video models all use `POST /videos`, so `core_body_models` dedups on 
 ingesters emit no capability guesses and set `domain: models`;
 `carry_verification(..., carry_capability=False)` keeps verification evidence and reviewed
 names/kinds without resurrecting inferred capability tags. Both ingesters are deterministic.
+The OpenRouter ingester writes every price, provenance and settle fresh from the live rate card
+over the carried ones (a hand-reviewed price belongs in core `openrouter.yaml`), takes the card's
+input enums and new fields into the carried input, and keeps a model the card no longer lists as a
+`status: retired` row, so a direct call gets the 410 instead of an unknown-tool error.
 
 Generation models are not interchangeable, so core AIGC rows carry PER-MODEL capabilities
 (`video-gen.hailuo.from_text`) and the job-level `video-gen.from_text` family is deliberately
@@ -633,7 +637,7 @@ unmetered, so a 2xx streams to the caller unbuffered, whatever its size.
 
 `managed_resource` is the generic contract for durable provider objects: CRUD operation, resource
 kind, id location (path/query/body scalar or array, or create response), optional display-name
-source, create-compensation endpoint, and an optional public-resource verification read. It is the
+source (`name_from`: a body field, or on create a path in the provider's answer), create-compensation endpoint, and an optional public-resource verification read. It is the
 narrow exception allowing an otherwise account-kind tool onto a platform key: the runtime proves
 org ownership locally, or verifies an unassigned id against the public predicate after closing the
 DB session, before relay. An id assigned to any org is never sent through the public lookup. BYOK
