@@ -8,14 +8,14 @@ from ..application import signup as signup_use_cases
 from ..application.onboard import first_run
 from ..domain.identity.access import (
     Caller,
-    _require_can_register,
+    require_can_register,
     require_identity,
     require_member,
 )
 from ..models import User
 from .auth_helpers import require_managed_cli
 from .orgs import _require_admin_of, _owned_team_limit_error, _signup_http_error
-from .signup_cookies import REFERRAL_COOKIE, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
+from .signup_cookies import REFERRAL_COOKIE, _take_promo, _client_country, _forget_affiliate, _forget_promo, _take_affiliate_click, _take_partner_code
 from ..domain.governance.teams import OwnedTeamLimitReached
 
 
@@ -92,6 +92,7 @@ async def onboard_team(
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
             affiliate_cookie=_take_affiliate_click(request),
             ref_code=(body.ref if body else "") or _take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
     except signup_use_cases.SignupError as exc:
         raise _signup_http_error(exc) from exc
@@ -99,6 +100,7 @@ async def onboard_team(
         raise _owned_team_limit_error() from exc
     response.headers["Cache-Control"] = "no-store"
     _forget_affiliate(response)
+    _forget_promo(response)
     return result
 
 
@@ -120,7 +122,7 @@ async def onboard_seed_tool(
 ) -> dict:
     """Pre-seed the working `echo` tool into the caller's active team so the no-key call in the
     dashboard onboarding just works (the user builds the team + invites by hand; the tool is on us)."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await onboard_use_cases.seed_tool(
             org_id=caller.org_id, owner_email=caller.email)

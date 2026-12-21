@@ -28,6 +28,11 @@ is done, read `charged_micro` from `treg.calls.get(callId)`.
 `await treg.catalog.get(endpointId + ":free")` returns the base endpoint's details. Check
 `endpoint.daily_free` for the offer before calling. The plain ID can incur the listed price.
 
+Use `await treg.calls.result(callId)` to recover an answer without calling the provider again.
+For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`
+holds the raw provider answer and `served_call_ref` names the child in `children` that supplied it.
+When `stored` is false, check `note`. A routed 202 stays a receipt after the task finishes.
+
 ## Managed Auth: your end users' accounts
 
 **1. Once:** ask treg to turn this on for your team. Then a team admin opens

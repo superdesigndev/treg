@@ -213,7 +213,7 @@ async def test_an_endpoint_with_its_own_allowance_is_its_own_bucket(
 def test_endpoints_sharing_an_allowance_share_one_bucket():
     """Hunter counts its three enrichment routes together and its other routes apart."""
     shared = {capacity_view.rate_bucket("hunter", e) for e in (
-        "hunter.people.enrich", "hunter.x.combined-find", "hunter.companies.enrich")}
+        "hunter.people.enrich", "hunter.combined-find", "hunter.companies.enrich")}
     assert shared == {("hunter.enrichment", 450, 60.0)}
     assert capacity_view.rate_bucket("hunter", "hunter.people.enrich", "b")[0] == "hunter.enrichment#b"
     assert capacity_view.rate_bucket("hunter", "hunter.people.email.find") is None

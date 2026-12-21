@@ -36,11 +36,6 @@
           "url": "https://www.facebook.com/…"
         }
       ],
-      "remaining_before": {
-        "concurrent": 1499,
-        "requests": 1999,
-        "search": 3000
-      },
       "units": 2
     },
     "version": 5

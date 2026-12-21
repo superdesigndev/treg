@@ -19,7 +19,7 @@ import json
 import math
 import re
 import shlex
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -37,6 +37,7 @@ FX_FILE = "fx.yaml"
 ALIASES_FILE = "aliases.yaml"
 CONTRACTS_FILE = "contracts.yaml"   # capability contracts (routing)
 ADAPTERS_FILE = "adapters.yaml"     # per-endpoint adapters (routing)
+ID_ALIASES_FILE = "id_aliases.yaml"  # another id a tool answers to -> its id
 
 # What an endpoint IS, so the marketplace can browse the useful surface and tuck the plumbing away:
 #   data    — fetch/scrape/enrich a resource (the DEFAULT when `kind:` is absent).
@@ -81,6 +82,26 @@ def paused(ep: dict) -> bool:
 PLATFORM_INELIGIBLE_KINDS = frozenset({"account"})
 
 
+class EndpointIndex(dict):
+    """A map keyed by endpoint id (`by_id`, `adapters`). A lookup also finds an entry by any alias of
+    its id; iterating yields each entry once, under its own id. The id to record, price or limit by
+    is the row's `id`, never the text that found it."""
+
+    def __init__(self, rows: dict[str, dict], aliases: dict[str, str]):
+        super().__init__(rows)
+        self._aliases = aliases
+
+    def __missing__(self, key: str) -> dict:
+        return super().__getitem__(self._aliases[key])
+
+    def __contains__(self, key: object) -> bool:
+        return super().__contains__(key) or super().__contains__(self._aliases.get(key))
+
+    def get(self, key, default=None):
+        row = super().get(key)
+        return row if row is not None else super().get(self._aliases.get(key), default)
+
+
 @dataclass(frozen=True)
 class Catalog:
     fx: dict[str, float] = field(default_factory=dict)           # currency -> USD rate (fx.yaml)
@@ -121,6 +142,7 @@ class Catalog:
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
     _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
+    _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -130,6 +152,24 @@ class Catalog:
     partner_headers: dict[str, str] = field(default_factory=dict)
     contracts: dict = field(default_factory=dict)   # capability -> routing.Contract
     adapters: dict = field(default_factory=dict)    # endpoint id -> routing.Adapter (verified flag set)
+    id_aliases: dict[str, str] = field(default_factory=dict)  # another id a tool answers to -> its id
+
+    def id_of(self, recorded: str) -> str:
+        """The tool's id today, for an id a stored row was written with before a rename."""
+        return self.id_aliases.get(recorded, recorded)
+
+    def recorded_as(self, endpoint_ids: Iterable[str]) -> list[str]:
+        """Every id rows of these tools may be stored under: their ids and all their aliases."""
+        ids = set(endpoint_ids)
+        return [*ids, *(alias for alias, endpoint_id in self.id_aliases.items() if endpoint_id in ids)]
+
+    def kinds_recorded_as(self, kind: str) -> list[str]:
+        """Every kind rows of this resource kind may be stored under: a job kind (`poll:<id>`,
+        `fetch:<id>`) names a tool, so it is also stored under that tool's former ids."""
+        verb, _, endpoint_id = kind.partition(":")
+        if verb not in ("poll", "fetch") or not endpoint_id:
+            return [kind]
+        return [f"{verb}:{each}" for each in self.recorded_as([self.id_of(endpoint_id)])]
 
     def for_capability(self, capability: str) -> list[dict]:
         return [e for e in self.endpoints if capability and (
@@ -142,6 +182,17 @@ class Catalog:
 
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
+
+    def retention_forbidden(self, service: str | None) -> bool:
+        """True when every row of the provider says `response_retention: forbidden`: no answer of
+        that provider may be kept, whichever of its routes a call reaches, catalog row or not."""
+        if self._retention_forbidden is None:
+            rows: dict[str, list[bool]] = {}
+            for e in self.by_id.values():
+                rows.setdefault(e["provider"], []).append(e.get("response_retention") == "forbidden")
+            object.__setattr__(self, "_retention_forbidden",
+                               frozenset(p for p, flags in rows.items() if all(flags)))
+        return bool(service) and service in self._retention_forbidden
 
     def platform_accounts(self) -> dict[str, frozenset[str]]:
         """provider -> the treg accounts its rows name (`platform_account`). A provider listed here
@@ -523,7 +574,7 @@ def _parse(directory: Path) -> Catalog:
     # provider's core operations from the long tail across two files). Reading the core file first
     # makes it authoritative: its header facts and its endpoint ids win over the extended file's.
     docs = [schema.read_endpoint_file(path) for path in sorted(directory.glob("*.yaml"), key=_core_first)
-            if path.name not in (CAPABILITIES_FILE, FX_FILE, ALIASES_FILE, CONTRACTS_FILE, ADAPTERS_FILE)]
+            if path.name not in (CAPABILITIES_FILE, FX_FILE, ALIASES_FILE, CONTRACTS_FILE, ADAPTERS_FILE, ID_ALIASES_FILE)]
     defaults = schema.provider_defaults(docs)
     files = [(d.path, d.raw) for d in docs]
     doc_tier = {d.path: d.tier for d in docs}
@@ -642,6 +693,8 @@ def _parse(directory: Path) -> Catalog:
     # Routing: contracts + adapters, each adapter verified against its endpoint's fixtures, then one
     # GENERATED `treg.<capability>` row per capability with ≥ 2 verified children (routing/synthetic).
     contracts, adapters = _load_routing(directory, by_id)
+    id_aliases = _read_id_aliases(directory, by_id)
+    by_id, adapters = EndpointIndex(by_id, id_aliases), EndpointIndex(adapters, id_aliases)
     aliases = {
         str(k).lower(): [str(v).lower() for v in (vals if isinstance(vals, list) else [vals])]
         for k, vals in (_read_yaml(directory / ALIASES_FILE).get("aliases") or {}).items()
@@ -682,7 +735,7 @@ def _parse(directory: Path) -> Catalog:
                   capabilities=capabilities, capability_titles=capability_titles,
                   capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
                   provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
-                  contracts=contracts, adapters=adapters)
+                  contracts=contracts, adapters=adapters, id_aliases=id_aliases)
     from .routing.synthetic import routed_endpoint
     for cap, contract in contracts.items():
         if not contract.routed:  # admission-only contract: never a treg.<capability> row
@@ -693,6 +746,16 @@ def _parse(directory: Path) -> Catalog:
             by_id[row["id"]] = row
             endpoints.append(row)
     return cat
+
+
+def _read_id_aliases(directory: Path, by_id: dict[str, dict]) -> dict[str, str]:
+    aliases = _read_yaml(directory / ID_ALIASES_FILE).get("aliases") or {}
+    for alias, endpoint_id in aliases.items():
+        if alias in by_id:
+            raise schema.CatalogSchemaError(f"{ID_ALIASES_FILE}: {alias} is already a tool's id")
+        if endpoint_id not in by_id:
+            raise schema.CatalogSchemaError(f"{ID_ALIASES_FILE}: {alias} names no tool: {endpoint_id}")
+    return aliases
 
 
 def _people_data_map(value: object, where: str) -> dict[str, bool]:
@@ -881,6 +944,7 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "required_resource": str(raw.get("required_resource") or ""),
         "token_type": str(raw.get("token_type") or ""),
         "test_request": raw.get("test_request") or {},
+        **({"raw_response": raw["raw_response"]} if raw.get("raw_response") else {}),
         # The provider's OWN success rule ("HTTP 200 always; `code` 0 means it worked"); settle.py
         # reads it so a per_success endpoint with no routing adapter can still tell a vendor-side
         # failure from a hit.
@@ -889,6 +953,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # Opaque shared-account objects created/read by legacy async endpoint pairs. Resolution
         # enforces `requires`; the buffered successful response persists every `produces` path.
         "resource_ownership": raw.get("resource_ownership") or None,
+        # Where a job's status answer holds direct download links to its result file on the
+        # provider's own server, and the row that reads that result through treg.
+        "result_links": raw.get("result_links") or None,
         # User-visible long-lived objects created on a shared provider account.
         "managed_resource": raw.get("managed_resource") or None,
         # A metered 2xx too large to buffer (inline media): read to disk and settled from the
@@ -1116,7 +1183,15 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         # also carries what the input spec can't: a bare body vs an ARRAY of tasks (dataforseo)
         "test_request": ep.get("test_request") or None,
         **({"routed_children": list(ep.get("routed_children") or [])} if ep.get("kind") == "routed" else {}),
+        **({"miss_billed_by": _charging_on_miss(ep, cat)} if detail and cat and ep.get("kind") == "routed" else {}),
     }
+
+
+def _charging_on_miss(ep: dict, cat: Catalog) -> list[str]:
+    """The children of a routed `ep` that charge for an answer counted as a miss: the ones its
+    price note counts, so a child priced at $0 is left out."""
+    return [i for i in ep.get("miss_billed_by") or ()
+            if i in cat.by_id and (cat.cost_view(cat.by_id[i].get("cost"), cat.by_id[i]["provider"]) or {}).get("usd")]
 
 
 MAX_ROUTED_CHILDREN = 5  # children shown under a routed parent in discovery; the rest are in `catalog get`
@@ -1133,7 +1208,16 @@ def routed_discovery_on() -> bool:
 def routed_parent(cat: Catalog, capability: str | None) -> dict | None:
     """The routed row (`treg.<capability>`) a job leads with, or None where the job has none."""
     parent = cat.by_id.get(f"treg.{capability}") if capability else None
-    return parent if parent is not None and parent.get("kind") == "routed" else None
+    return parent if parent is not None and parent.get("kind") == "routed" and routed_live(parent, cat) else None
+
+
+def routed_live(ep: dict, cat: Catalog) -> bool:
+    """Whether a routed row has a child this deployment can still offer: one that is neither
+    marked nor paused. A row with none would answer every call with no provider to ask."""
+    if not paused_providers():
+        return True
+    return any((child := cat.by_id.get(cid)) is not None and not child.get("status") and not paused(child)
+               for cid in ep.get("routed_children") or ())
 
 
 def group_routed(rows: list[dict], key=lambda r: r, max_children: int | None = None) -> list[dict]:
@@ -1264,22 +1348,18 @@ def domain_rows(pairs: list[tuple[dict, dict]], capabilities: dict[str, str],
 def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     """`(provider, comparable tokens)` for an endpoint id.
 
-    The provider is the FIRST DOT-DELIMITED SEGMENT, kept whole — not the first word of a
-    tokenisation. Ten providers are hyphenated (`google-ads`, `meta-ad-library`,
-    `google-search-console`, …), and splitting on non-alphanumerics turned `google-ads` into
-    `google`, which matches no provider, so every near miss under those ten silently returned
-    nothing at all.
-
-    The `x` tier marker is then stripped only where it can BE a tier marker — the second segment —
-    instead of everywhere. Dropping the token `x` globally erased the name of the provider that is
-    literally called `x` (X/Twitter, 173 endpoints), so even a correct `x.*` id resolved to nothing.
-    Both bugs made the report-#1 fix quietly inert across ~17% of the catalog while its test, which
-    only used single-word providers, went on passing.
+    Keep the first segment whole, including provider hyphens. In the second segment `x` marks
+    the extended tier on direct ids and names the platform on routed ids.
     """
+    endpoint_id = endpoint_id.partition("?")[0].partition("#")[0]
     head, _, rest = endpoint_id.strip().lower().partition(".")
-    if rest.startswith("x."):
+    if head != "treg" and rest.startswith("x."):
         rest = rest[2:]
     return head, [t for t in _SPLIT.split(rest) if t]
+
+
+def _provider_spelling(provider: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", provider)
 
 
 def _near_id_usable(ep: dict, cat: Catalog, keep: Callable[[dict], bool] | None) -> bool:
@@ -1304,10 +1384,8 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
 
     An id is not free text: an agent that has one and is told only "no endpoint 'x'" has hit a dead
     end mid-plan, and the usual next move is to invent another id and fail again. Almost every real
-    miss is one of three shapes — a dropped tier segment (`lusha.companies-signals` for
-    `lusha.x.companies-signals`, which is what a model does when it relays an id through a summary),
-    a singular/plural slip, or a stale id we retired — and all three are one comparison away from
-    the right answer.
+    miss is a singular/plural slip (`lusha.company-signals` for `lusha.companies-signals`) or a
+    stale id we retired, and both are one comparison away from the right answer.
 
     Deliberately cheap and predictable, in this order: same provider and the same remaining segments
     ignoring the tier marker, then a shared-token overlap ranked by how much of the id matched. No
@@ -1325,7 +1403,13 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
     # wearing a spellcheck's clothes, which is exactly what treg does not do:
     # treg compares providers side by side and the CALLER chooses.
     if provider != "treg" and provider not in cat.provider_meta:
-        return []
+        spelling = _provider_spelling(provider)
+        if not spelling:
+            return []
+        matches = [name for name in cat.provider_meta if _provider_spelling(name) == spelling]
+        if len(matches) != 1:
+            return []
+        provider = matches[0]
     exact, scored = [], []
     for eid, ep in cat.by_id.items():
         if ep.get("provider") != provider or not _near_id_usable(ep, cat, keep):
@@ -1477,7 +1561,8 @@ def _match(query: str, cat: Catalog, stems: bool = False):
     boost = [2 if tok in cat.platforms else 1 for tok in tokens]
     rows = _search_fields(cat)
     if hidden := paused_providers():
-        rows = [row for row in rows if row[0]["provider"] not in hidden]
+        rows = [row for row in rows if row[0]["provider"] not in hidden
+                and (row[0].get("kind") != "routed" or routed_live(row[0], cat))]
     total = len(rows)
     best: list[list[int]] = []
     df = [0] * len(tokens)
@@ -2086,6 +2171,28 @@ def call_template_parts(
     )
 
 
+def zero_price(ep: dict) -> bool:
+    """Whether a direct row's own catalog price is $0 (`cost.type: free`)."""
+    return ep.get("kind") != "routed" and (ep.get("cost") or {}).get("type") == "free"
+
+
+def zero_price_children(ep: dict) -> tuple[str, ...]:
+    """The children of a routed `ep` priced at $0; empty for any other row."""
+    by_id = load().by_id
+    return tuple(i for i in ep.get("routed_children") or () if i in by_id and zero_price(by_id[i]))
+
+
+def zero_price_example(ep: dict) -> dict:
+    """`ep` with an example request its children priced at $0 can serve: a routed row's own example may
+    name an identity only a paid child takes."""
+    adapters = [a for i in zero_price_children(ep) if (a := load().adapters.get(i)) is not None]
+    body = (ep.get("test_request") or {}).get("body") or {}
+    if any(set(accepted) <= body.keys() for a in adapters for accepted in a.accepts):
+        return ep
+    example = next((a.test_identity for a in adapters if a.test_identity), None)
+    return {**ep, "test_request": {"body": dict(example)}} if example else ep
+
+
 def call_template(ep: dict, variant: str = "") -> str:
     """A paste-ready `treg call …` line for this endpoint, or for its call `variant` (`<id>:free`).
 
@@ -2133,10 +2240,23 @@ def call_template(ep: dict, variant: str = "") -> str:
     return " ".join(parts)
 
 
-def provider_auth_hint(ep: dict) -> str:
+def provider_auth_hint(ep: dict, *, own_credential_action: str = "") -> str:
+    from ...config import get_settings
+
     if ep.get("platform_auth") == "anonymous":
         return "no provider key required"
-    return "key injected server-side"
+    if ep.get("status"):
+        return f"endpoint is {ep['status']}"
+    if ep.get("kind") == "routed":
+        return "key injected server-side for the selected provider"
+    provider = ep["provider"]
+    settings = get_settings()
+    if load().platform_eligible(ep) and settings.platform_key_for(provider):
+        account = ep.get("platform_account")
+        if not account or any(slot.slot == account for slot in settings.platform_slots(provider)):
+            return "key injected server-side"
+    hint = f"requires your own connected {provider} credential"
+    return f"{hint} - {own_credential_action}" if own_credential_action else hint
 
 
 def overflow_billing_hint(provider: str, fields: dict) -> str | None:

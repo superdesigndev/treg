@@ -45,9 +45,38 @@ test('a slow answer for the team you left never replaces the team you switched t
   await expect(page.getByText('first-team-only')).toHaveCount(0)
 })
 
+test("the team's daily spend limit saves, survives a reload and clears", async ({ page }) => {
+  await signIn(page, 'team-spend-limit')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
+  const save = limit.locator('xpath=following-sibling::button[1]')
+  await expect(save).toHaveText('Save')
+  for (const [typed, shown, micro] of [['5', 'now $5.00', 5_000_000], ['', 'now no limit', 0]] as const) {
+    await limit.fill(typed)
+    const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'PATCH')
+    await save.click()
+    const response = await saved
+    expect(response.ok()).toBe(true)
+    expect(response.request().postDataJSON()).toEqual({ daily_cap_micro: micro })
+    await expect(page.getByText(shown)).toBeVisible()
+    await page.reload()
+    await expect(page.getByText(shown)).toBeVisible()
+  }
+})
+
 test('a member with no daily cap reads as no limit, a cap can be set and cleared, spend waits for the rollup, and tabs live in the address', async ({ page }) => {
   const historyFrom = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
   await signIn(page, 'team-cap')
+  // The team's settings answer redraws the page. Hold it until a cap is typed, so the redraw lands
+  // while the box still has focus, as a slow answer can: what was typed must survive it.
+  let holding = true
+  const held: (() => void)[] = []
+  await page.route(url => /^\/orgs\/\d+\/settings$/.test(url.pathname), async route => {
+    if (holding && route.request().method() === 'GET') await new Promise<void>(release => held.push(release))
+    await route.fallback()
+  })
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   const cap = page.getByRole('spinbutton', { name: /^Calls per day for / })
   await expect(cap).toHaveValue('')
@@ -55,7 +84,13 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
   await page.getByRole('button', { name: '＋ Add agent' }).click()
   await expect(page.getByRole('spinbutton', { name: 'Daily call cap' })).toHaveValue('')
   for (const value of ['25', '']) {
+    await expect.poll(() => held.length).toBeGreaterThan(0)
     await cap.fill(value)
+    const redrawn = page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/budgets'))
+    held.splice(0).forEach(release => release())
+    await redrawn
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await expect(cap).toHaveValue(value)
     const saved = page.waitForResponse(response => /\/members\/\d+\/cap$/.test(new URL(response.url()).pathname)
       && response.request().method() === 'PATCH')
     await cap.press('Tab')
@@ -63,6 +98,8 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
     await page.reload()
     await expect(cap).toHaveValue(value)
   }
+  holding = false
+  held.splice(0).forEach(release => release())
 
   // The team's daily spend default lives behind the Spend / day header, in a dialog.
   const setAll = page.getByRole('button', { name: 'Set for all' })

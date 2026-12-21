@@ -22,11 +22,12 @@ mark.
 
 ## Words
 
-- **Free credit**: credit blocks of kind `promotional`, `referral` or `bonus`. Spent before purchased
+- **Free credit**: credit blocks of kind `promotional`, `referral`, `bonus` or `campaign`. Spent before purchased
   credit and never refunded.
 - **Never paid**: the team has no `purchased` credit block.
 - **Out of free credit**: never paid, had free credit, balance under `EMPTY_BELOW_MICRO`, not
-  suspended, not a demo team.
+  suspended, not a demo team. The balance is `org.balance_micro` plus the team's allowance hold
+  ([money](money.md), "Allowance"): an active team's credit sits in that hold, not in the column.
 - **Refused for balance**: an audit row with status 402 and `refused_by = 'balance'`.
 
 ## `free_credit_used_up`

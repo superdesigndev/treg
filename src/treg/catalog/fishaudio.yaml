@@ -21,6 +21,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /v1/tts
+    raw_response: audio
     name: "Fish Audio: S2.1 Pro text to speech"
     summary: "Generate audio from text, optionally using a reusable private voice owned by the current team."
     input:

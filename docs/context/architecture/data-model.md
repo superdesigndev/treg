@@ -33,6 +33,7 @@ sources:
   - src/treg/alembic/versions/0053_idempotentcall_membership_expires_index.py
   - src/treg/alembic/versions/0099_idempotentcall_archive_link.py
   - src/treg/alembic/versions/0100_idempotentcall_archive_live_index.py
+  - src/treg/alembic/versions/0156_idempotentcall_route_variant.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0054_callrecord_org_id_id.py
   - src/treg/alembic/versions/0061_remove_redundant_unique_indexes.py
@@ -101,6 +102,14 @@ sources:
   - src/treg/audit.py
   - src/treg/application/evidence_retention.py
   - src/treg/analytics.py
+  - src/treg/infra/call_event_quota.py
+  - src/treg/infra/provider_call_minutes.py
+  - tests/test_call_event_quota.py
+  - src/treg/mcp.py
+  - tests/test_mcp_refusal_and_read_analytics.py
+  - src/treg/application/discovery_events.py
+  - src/treg/application/output_experiments.py
+  - tests/test_output_experiments.py
   - src/treg/bootstrap_handlers.py
   - src/treg/ratestore.py
   - src/treg/application/auth.py
@@ -113,6 +122,8 @@ sources:
   - tests/test_money_trace.py
   - tests/test_money_trace_postgres.py
   - tests/test_money_trace_runner.py
+  - src/treg/alembic/versions/0160_big_table_autovacuum.py
+  - tests/test_big_table_autovacuum_migration.py
 related:
   - architecture/archive.md
   - architecture/proxy-model.md
@@ -133,7 +144,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 
 | Table(s) | Only writer |
 |---|---|
-| `EndpointDayStat`, `EndpointStatCursor` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
+| `EndpointDayStat`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
@@ -226,6 +237,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **Signup credit**: `User.signup_promo_available` keeps a database default of false for old
   writers; new users insert true. `SignupPromoClaim.user_id` has no FK and is staged with the
   user-level claim ([money](money.md#signup-credit-eligibility)).
+- **Signup source**: `User.signup_source` is the tool that started the signup when it named itself
+  (`treg login --github --source <slug>`), written only when that login creates the user; a later
+  login never changes it, since sponsor pools can be limited by it
+  ([policy extensions](policy-extensions.md#sponsor-points)).
 - **Arena** tables have no audit foreign key because audit retention is independent; none stores
   raw requests, responses, contacts or credentials. `RankingsSnapshot` holds no team, key or money,
   so team deletion has nothing to remove.
@@ -348,10 +363,11 @@ such scan queues every other query and the API pool empties into `503 treg_satur
 - A covering index on `callrecord` for reports was rejected: it would copy wide string columns and
   slow every audit insert. Reports read rollups instead.
 
-**Rollups** (`EndpointDayStat`, `ApiKeySpendDay`, `CallUsageDay`) walk their source by primary key
-or a `(created_at, id)` watermark and move counts and cursor in one transaction. The cursor lock is
-a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes old day rows in
-the transaction that creates it, so a rebuild never adds to a previous history. Call usage has no
+**Rollups** (`EndpointDayStat`, `RoutedCostDay`, `ApiKeySpendDay`, `CallUsageDay`) walk their source
+by primary key or a `(created_at, id)` watermark and move counts and cursor in one transaction. The
+cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
+old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
+`EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say
@@ -386,14 +402,19 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   streams on); excludes token refresh, archive lookup, retry sleeps and treg's work.
 - `verdict`: one word from the contract's closed list, never content ([catalog](catalog.md)).
 - `outcome`: what a v2 row's own declaration judged the answer (`hit`, `miss`, `error`,
-  `not_found`); null where the status rule decides. Reliability reads it first ([catalog](catalog.md)).
+  `not_found`), or `failed` on any row for the provider's own failure under a 4xx; null where the
+  status rule decides. Reliability reads it first ([catalog](catalog.md)).
 - `archive_key_hash` / `archive_content_hash`: the link for `GET /calls/{id}/result`
   ([archive](archive.md)).
+- `route_cost_hit` (Alembic 0155): on a routed root only, its verdict when its charge is evidence of
+  what the job costs. The routed cost fold uses it ([catalog](catalog.md)). A false verdict
+  also lets call history identify a miss when the parent has no served child.
 - `served_call_ref` (Alembic 0127): on a routed parent only, the `call_ref` of the child whose
   answer the caller received (`answered_by` in `route._run_routed`: the winning attempt, an async
   attempt's submission, an upgrade's own served child, under a merge the answer whose body is `raw`,
-  not `served_by`). It names a child only when that child's body is the `raw` returned. NULL on a
-  miss or a failure, when the router wrote `raw` itself (a declared-miss status, a failed async
+  not `served_by`). It names a child only when that child's body is the `raw` returned, including
+  a provider's own miss body. NULL on a miss with no provider body, on a failure, when the
+  router wrote `raw` itself (a declared-miss status, a failed async
   task, a non-JSON body), when re-serializing `raw` changes its value or that cannot be told
   (`route._delivered_as_received`: the provider's bytes read exactly, numbers as Decimal, in any
   encoding `json.loads` accepts and with no repeated key, against the delivered `raw` read back; a
@@ -404,8 +425,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   under its ref), on an answer an overflow aggregator served (that row shares the child's ref with
   the direct attempt's, so a ref could not name one), on every non-routed row and on rows written
   before 0127, successful ones included: NULL means no usable link was recorded, never that no
-  answer was served. Unindexed and never a foreign key: a reader starts from the parent by id and
-  reads the child by that exact ref through `ix_callrecord_call_ref`. It is not review credit
+  answer was served. Unindexed and never a foreign key. A reader starts from the parent by id and
+  matches that exact ref in the scoped child list or via `ix_callrecord_call_ref`. It is not review credit
   (`route_summary["credited"]`, [feedback](feedback.md)). `served_content_hash` (same revision) is
   the sha256 of the bytes returned as `raw`, in `archive.content_hash`'s digest: a reader takes an
   archived answer for this call only when its content hash equals it ([archive](archive.md), "The
@@ -428,6 +449,36 @@ Redaction in `application.call.evidence` is security-sensitive and order matters
    A rendering failure or surviving secret replaces the whole snippet.
 4. Truncate only after masking, so a partial credential cannot escape exact matching.
 
+## Autovacuum on the large tables
+
+PostgreSQL's default thresholds are shares of a table (a fifth of its rows dead or inserted before
+a vacuum, a tenth before an analyze), so on a large table a pass comes rarely, has the whole
+backlog to read and runs for hours, dirtying pages and writing WAL as fast as the server-wide cost
+settings allow. Revision 0160 (`0160_big_table_autovacuum.py`, `SETTINGS`) gives the large tables
+storage parameters of their own, so each gets many small passes at a bounded speed:
+
+| Tables | Parameters | Why |
+|---|---|---|
+| `ledgerentry`, `callrecord`, `archivesnapshot` | insert scale factor 0, a fixed insert threshold | rows are inserted and seldom changed: a pass starts after a fixed number of inserts, whatever the table's size |
+| `archivekey` (and its TOAST table), `archivekeyorg` | dead-row scale factor 0.02, a fixed insert threshold | rows are updated on every later answer or billed call, so dead rows are what a pass must follow |
+| all five | analyze scale factor 0.02; a per-table cost delay and cost limit | planner estimates follow the table; the cost settings cap how fast one pass dirties pages and writes WAL, and a table with its own is left out of the balancing between autovacuum workers |
+| `ledgerentry`, `callrecord` | `autovacuum_freeze_min_age` 0 | each page is frozen at its first vacuum and its rows are not rewritten later, so a forced freeze pass (to prevent transaction id wraparound) finds little left to do |
+| `idempotentcall` (and its TOAST table) | dead-row scale factor 0.02 | rows are written and deleted at the rate of calls |
+
+`vacuum_index_cleanup` stays at its default: a pass still removes dead index entries, which would
+otherwise grow on the updated tables. The settings make each pass smaller and spread its WAL over
+time; they do not lower the total WAL the tables' writes cause. `tagspend` has its own, for a
+different reason (0136, [money](money.md)).
+
+`ALTER TABLE ... SET` of these parameters takes SHARE UPDATE EXCLUSIVE: reads and writes go on, a
+running vacuum of the table is in its way. The revision's wait makes PostgreSQL cancel an ordinary
+autovacuum, never a forced freeze pass, behind which the release preflight refuses
+([deploy](../ops/deploy.md), "Refusing behind a long lock holder"). An operator may run the same
+statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class.reloptions` first
+(`_already_set`) and sends no statement, so takes no lock, for a table that already holds every
+value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
+place before it.
+
 ## `IdempotentCall`
 
 A caller-scoped replay cache keyed by `(membership_id, key)`. `delete_membership` removes it
@@ -440,6 +491,9 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   the 422 mismatch, since `/table/` returns a reshaped answer. NULL on labels stored before 0128,
   which replay on either surface as before rather than becoming a new paid call; they expire
   within the window.
+- `request_fingerprint` also hashes the route variant (`:pro`, `:flash`, `X-Treg-Route`) when one was
+  asked; `route_variant` (Alembic 0156) keeps the first answer's `X-Treg-Route-Variant`, which a
+  replay restates rather than recomputing from rules published since. NULL on rows before 0156.
 - A `pending` row is a lease owned by one call's `call_ref`: the owner renews `created_at` every
   `IDEMPOTENCY_LEASE_RENEW_S`, and every store, release and renewal is fenced on `call_ref`.
 - A lease older than `IDEMPOTENCY_STALE_PENDING_S` with no open hold or pending async task under
@@ -508,7 +562,8 @@ allows history to survive deletion without being attributed to a later SQLite ac
 
 Three async engines against one database (`session_maker` for the API, `admin_session_maker`,
 `background_session_maker` for audit, archive writes and workers) form a bulkhead; sizes and
-timeouts are in [deploy](../ops/deploy.md), Database pools. On SQLite all three alias one engine.
+timeouts are in [deploy](../ops/deploy.md), Database pools. On SQLite all three alias one engine,
+which keeps the file in WAL mode so an open read never holds up a commit.
 The request session commits before the relay ([proxy-model](proxy-model.md)).
 
 - **Timestamps are naive UTC.** Columns are `TIMESTAMP WITHOUT TIME ZONE` and asyncpg rejects
@@ -615,47 +670,225 @@ never raises (call sites sit inside the Stripe webhook, where an exception would
 already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-batches. An empty
 `posthog_key` turns the module off. Server events disable GeoIP and keep person-profile processing
 on for lifecycle and grouped events, because PostHog drops group associations on personless events.
+A personless event whose `distinct_id` already has a person is still billed as identified, so
+personless server events go out as `treg-server-personless`; `treg-server` keeps the grouped
+server events and `$exception`, which PostHog always person-processes.
 When person-profile processing is on and `distinct_id` is a real user email (excluding internal
 `*.treg.local` and non-email identifiers), `capture()` also attaches `$set.email` so PostHog
 populates `person.properties.email` without requiring a browser `identify` call or extra database
 lookups.
 Every event carries `build` and `archive_config` (a digest of the archive settings that change what
-a call does) so an analysis can be bounded to one version or configuration. It drains last in the
+a call does) so an analysis can be bounded to one version or configuration. A high-volume event
+that is sampled sends its routine outcomes at a configured share and every other outcome in full;
+each such event carries `sample_weight` (100 divided by the share it was kept at, 1 when sent in
+full), so a count is the sum of `sample_weight`, never the number of events. It drains last in the
 lifespan, after `audit.drain()` and `archive.drain()`, because those report their losses into it.
 Server events never carry URLs, search data, bodies or amounts beyond their declared fields;
 `funnel_surface` accepts only fixed names. `tool_called`'s `failure_kind` is likewise a fixed
 failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
+**Call sampling.** `infra/call_event_quota.py` decides in the flusher, off the call path, which
+`tool_called` events are sent; `callrecord` and [call events](call-events.md) stay the complete
+records. A call is sent in full while its user in that team has made `TREG_TOOL_CALLED_FULL_LIMIT`
+(default 100) calls or fewer that UTC day, or while its session (`mcp_caller`, else `session`) has
+quota: its first 10 calls, and `TREG_TOOL_CALLED_FULL_LIMIT` more after each `catalog_search_called`,
+for the 30 minutes an episode lasts. Every other call is sent at `TREG_TOOL_CALLED_SAMPLE_PERCENT`
+(default 1; 100 turns sampling off), where the attempts of one routed call share a single draw, so
+they are kept or dropped together. `gateway_failed` is always sent and spends no quota. The counts
+are shared through `infra/kv.py`; while it cannot answer, every call is sampled. So sum
+`sample_weight` for calls, failures and money (a routed call grouped from its attempts weighs their
+minimum), count users, teams and sessions directly, and never read one busy user's events as their
+whole history.
+
+A sample cannot give a provider's calls per minute, which is what its rate limits are judged by. So
+`infra/provider_call_minutes.py` counts, before sampling, every uncached call on the server's own key
+(`tier` `platform`), and each process sends one `provider_call_minute` event per minute: `minute`
+(UTC) and `rows`, each with `endpoint_id`, `status_code`, `refused_by`, `capacity_signal`,
+`failure_kind` and `calls`. Sum `calls` over all events of a minute; a process may send a minute in
+more than one part.
+
+`catalog_get_called` and `catalog_search_called` are built by `application.discovery_events`, one
+property set for MCP (`source` `mcp`) and the CLI's
+`/catalog/search` and `/catalog/endpoints/{id}` (`source` `cli`: a request that sends
+`X-Treg-Client-Version`). They are personless (`$process_person_profile: false`,
+`$geoip_disable: true`, a bearer digest as distinct ID), so they name the team as a plain `team`
+property, never `$groups`.
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
 It distinguishes the requested `variant` from `call_template_variant` and reports `daily_free_offered`,
 `daily_free_left` and `daily_free_used_up`. Unknown balances leave both balance fields null.
+`requested_limit` records the caller's integer `limit` from 1 to 1000 on any outcome, otherwise null.
+For successful routed answers, `routed_providers_truncated` says whether the page omitted providers
+and offered a `limit` hint (false for full lists, null for other outcomes or non-routed tools).
 `catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
 is present only when the first result is in the public catalog. It carries no query text.
+`search_id` is random per answer, stored on the answer's `SearchLog` row too, and never shown to the
+agent. `shown_endpoint_ids` and `shown_jobs` are the first 25 endpoint ids and capabilities on the
+page, a hub tool's id only while the hub is not limited. The job-first answer's `judge_ms`,
+`judge_error` and `baseline_empty` ride on the same event, set only where it ran. Where the judge
+answered, the event also carries its scores: `judge_top_fit` (the highest fit over every unit it
+read), `judge_kept` (how many units reached `search_judge_keep`), `judge_name_p` (the probability
+that the query is only a name), and `judge_platform` (a catalog platform slug, or `none`) with
+`judge_platform_conf`. Each is the value the verdict compared with its threshold, so fits and
+`judge_name_p` are not rounded, unlike `SearchLog`'s. They are absent, not null, when no judge
+answered (v2 did not run, the caller was rate limited, the judge timed out or failed), and
+`judge_top_fit` is also absent when the recall gave the judge no unit.
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
-rows, exhausted rows, routed ids and templates actually using `:free` on the returned page.
-Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
-The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
-OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
-token refreshes.
+rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true` even when
+grouped, because an OAuth token's digest changes on every refresh and each digest would become a
+person; they therefore carry no team group.
+
+**Episode join.** A search, the gets after it and the call it led to join at analysis time: the same
+caller within a time window, where the call's `endpoint_id` or its capability is in the search's
+`shown_endpoint_ids` or `shown_jobs`. Search, get and `tool_called` name the caller with the same
+properties; the distinct ID differs by family (bearer digest, or email on `tool_called`) and is not
+part of the join.
+
+- `mcp_caller`, on MCP events: a bearer digest, or a keyed OAuth user-and-team HMAC digest
+  (`session.derived_key("mcp-caller")`) that stays stable across token refreshes. It also joins
+  `hint_attached` and `mcp_hint_rendered`.
+- `session`, on CLI events: `X-Treg-Session`, one agent task.
+- `team`, the team slug where the request already holds it. Telemetry never reads the database or
+  calls a service for it, on either surface. MCP takes the OAuth grant's or an identity token's team,
+  or a slug the tool resolved for its own answer. The CLI takes a team-pinned token's team, the agent
+  search's identity, or a caller the sponsored cache already kept (`routers.sponsored.already_known`).
+  Otherwise `team` is null and the analysis takes it from another event with the same caller key:
+  any MCP event with the same `mcp_caller` (a stable digest), or a `tool_called` with the same CLI
+  `session`, which always names its team. A CLI episode that ends without a call and whose events
+  named no team stays without one.
+
+An episode's output experiment arms are its search's `exp_<factor>` properties. `tool_called` does
+not carry them: arms are fixed per unit for as long as a factor's config is unchanged, so the
+search's arms are the call's.
+
+**Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
+catalog search and get answers and the [team MCP tool list and call replies](mcp-oauth.md#team-mcp-at-mcp).
+A factor and its arms are named in code
+(`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
+(JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
+including an unknown factor or arm, two factors sharing a salt, or unparseable JSON, runs no factor
+and logs why once. The arm is `sha256(salt, unit) % 100` over the weights; separate salts let
+factors run at once and cross. The unit is read from the bearer alone, with no database or service
+work: the user id a signed token names (an identity token, a team's Default key, an MCP OAuth access
+token; one id space, so one person has one arm on the CLI and MCP and keeps it across OAuth
+refreshes), else a digest of the bearer itself (a hash-backed key: an agent key or an additional
+named key). A caller without a token is in no factor, and so is the Python CLI, which renders
+its own text: on the CLI routes only a request for the rendered view (`X-Treg-View`, which the
+binary CLI sends on every catalog page) is dealt. The router or MCP tool deals once per request
+and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
+one flat `exp_<factor>` property per applicable factor.
+
+On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independently.
+`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s `structuredContent`,
+preserving `body` even when null, while `mcp_call_text=compact` switches `call`'s text block to
+compact JSON. Team discovery events and `_capture_mcp_event` carry the bearer's assignments when
+enabled, including controls, even if a host cached its tool list. CLI discovery events omit
+all four MCP factors.
+
+`mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
+It requires a bearer enrolled in either tool-list factor or the projection experiment, including
+controls. Enrollment in `mcp_call_nulls` or `mcp_call_text` alone never triggers this event.
+Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
+`control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
+`call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
+`TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT` (default 1; 100 turns sampling off) and carries no
+schema content.
+
+The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
+`routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control
+keeps the list price. On search, `typical` shows the estimated cost per successful call and
+`typical_p90` adds its p90. Both show the p90 on get. Legacy `routed_price=typical_p90` still
+shows both. Estimates require a full observation window (`stats.routed_costs`). In v2 every arm
+reads the same estimates, including control, so eligibility and page units do not depend on treatment.
+`price_units=per_1k` decides once per answer: when the median of per-unit prices (a range's top,
+a routed estimate's typical cost) is under $0.1, prices read per 1K of their one-word billing unit.
+In every v2 arm, or either legacy price treatment, MCP catalog rows and the get endpoint carry
+`price` beside unchanged `usd_per_call`, `usd_range` and `cost`. A routed id's MCP get includes
+the CLI price and route prices even outside experiments.
+
+V2 nonempty search events count routed ids with a usable estimate (`routed_price_eligible`)
+and those actually quoted (`routed_price_shown`, zero in control). `price_per_1k` records the page
+unit choice. Count these on MCP answers and successfully rendered CLI text only. On CLI,
+`catalog_output` records the requested mode, `text`, `json` or `unknown` (older binaries). A
+request for the view alone cannot establish exposure: even JSON clients request that envelope.
+
+Events that identify a call use `call_ref`.
+
+`mcp_routed_deadline` measures non-replayed team `call` replies for the unqualified
+`treg.people.email.find` ID in the two `mcp_email_deadline_rate` groups (off at zero).
+It records `arm`, `endpoint_id`, `budget_s` (null in control), `elapsed_ms`, `status_code`,
+non-skipped `attempts`, `async_polls`, `route_outcome` and the router's nullable `hit`.
+`budget_exhausted` means a shortened wait returned pending, including a wait that began
+with no time left. The event omits call and task IDs, inputs and answers.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
-suggestion count for unknown endpoints. Sponsored calls report `funding=sponsored` on `tool_called`,
+suggestion count for unknown endpoints. Only `unknown_endpoint` with a string ID adds
+`unknown_segments` (dot-separated count, zero for an empty path, capped at ten),
+`unknown_known_provider` (including `treg` and catalog names ignoring case and separators),
+`unknown_has_routed_prefix` (`treg.`), `unknown_has_upper` and `unknown_has_slash` from the trimmed
+path before any query or fragment. `unknown_has_query` checks for `?` anywhere in the ID.
+No part of an unresolved ID is recorded.
+For `unknown_argument`, `unknown_arguments` holds up to
+ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
+It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
+
+`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
+`provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
+`rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
+`slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`
+indicate whether recovery supplied a template and prepended a specific parameter reason.
+The event omits parameter names and values, error text, templates and bodies.
+
+`referral_offer_shown` records each reply that carried the caller's referral offer (`user_notice`): the
+`surface` (`mcp` or `cli`), the `tool` (`call`, `call_media` or `balance`) and, on MCP, the receipt's
+`call_ref` when there is one. It omits the link and code, because the code is built from the email's
+local part. Join it to signups through `Org.utm_source` (`mcp` or `cli`), which the offer's link sets
+on the friend's team (first touch only, so a friend who visited before counts elsewhere).
+
+Sponsored calls report `funding=sponsored` on `tool_called`,
 including parameter and admission refusals. `sponsored_charge_micro` is the charge computed for the
 sponsor. A sponsor refusal can include an internal `sponsor_refusal_reason` label.
 
+`mcp_balance_called`, `mcp_my_tools_called`, `mcp_resources_list_called` and `mcp_feedback_called`
+record `tool`, a fixed `outcome` and `duration_ms` with the anonymous MCP caller and surface.
+The two lists add the returned `count`, and resources add `result_source` (`platform` or `byok`).
+Feedback adds only the validated `category`. Unavailable list and feedback fields are null.
+Balance includes a fixed `failure_kind` only when team selection or membership lookup fails,
+and `http_status` only for membership refusals; successful (`outcome="ok"`) balance calls are
+sampled at `TREG_MCP_BALANCE_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`, while
+refusals and errors stay in full (`sample_weight = 1.0`). These events omit balances, list entries,
+resource filters, feedback text and references, and raw error details.
+
 `mcp_hint_rendered` records whether a hint header became an invitation
-in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
-call history and result reads, including paging. `mcp_alternatives_suggested` records the failed
+in the tool result, with a fixed drop reason when it did not. Rendered `review` and `feedback`
+events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`; `mark`,
+`custom` and suppressed (`rendered=false`) events stay in full (`sample_weight = 1.0`).
+
+`mcp_call_projection` is off at a zero projection rate, including for refusals. At a positive
+rate it records nonempty selection attempts and large successful replies in the treatment and
+control groups. It carries the arm, exposure, selection and missing counts, outcome, replay flag,
+catalog endpoint, call ID, elapsed projection time and body sizes. Unchanged answers keep their
+original byte count. Projected answers use compact UTF-8 JSON. `request_fp` groups repeats by
+the same caller across selections and refusals where request inputs are available. It takes
+16 hex characters of an HMAC-SHA256 keyed with `session.derived_key("mcp-request-fp")` over the
+caller handle, method, endpoint ID, sorted query pairs and canonical body. Field paths and
+missing paths stay out of the event. Private tools have a null `endpoint_id`.
+
+`mcp_call_result_called` records call history and result reads, including paging. A successful
+read records the authorized result's `call_ref` as `call_id`, even for a lookup by row number.
+Lists, invalid requests, misses and errors record null. The caller's lookup string stays private.
+`mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
 `suggested_ids`. Outcomes and reasons use fixed values. These events omit caller argument text,
 private tool IDs, validation messages and response bodies.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
-class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`
-before truncation; never frames, locals, bodies or user identity. `FaultCaptureHandler` mirrors
+class and at most 500 characters of the supplied message or, by default, the exception string.
+It replaces URL query strings with `?[redacted]` before truncation and never sends frames, locals,
+bodies or user identity. `FaultCaptureHandler` mirrors
 ERROR+ records, ignores the `treg.analytics` tree, and is installed on root and directly on
 `uvicorn.error` (which does not propagate to root). Repeats roll up per `(fault type, site)` window:
 the first is reported at once and the count is released on the flusher's timer and in `drain()`,

@@ -650,9 +650,9 @@ async def test_team_mcp_omits_async_receipt_on_failed_submission(
     assert "async_task" not in result
 
 
-async def test_v2_deferred_call_keeps_its_wire_contract(clients, monkeypatch, bounceban_on):
+async def test_alias_returns_the_team_deferred_receipt(clients, monkeypatch, bounceban_on):
     import jsonschema
-    from test_mcp_directory import _rpc, directory_session
+    from test_mcp_directory import _rpc, paired_mcp_session
 
     monkeypatch.setattr(call_service, "relay", Upstream(VERIFYING))
     endpoint_id = "bounceban.people.email.verify"
@@ -660,18 +660,18 @@ async def test_v2_deferred_call_keeps_its_wire_contract(clients, monkeypatch, bo
     http = await clients.get(f"/call/{endpoint_id}", params=params)
     assert http.headers["X-Treg-Async"] and http.headers["X-Treg-Reserved-Micro"]
     token = clients.headers["X-Treg-Token"]
-    async with directory_session() as client:
+    async with paired_mcp_session() as client:
         tools = (await _rpc(client, "tools/list", token=token)).json()["result"]["tools"]
-        schema = next(tool["outputSchema"] for tool in tools if tool["name"] == "catalog_call_read")
+        schema = next(tool["outputSchema"] for tool in tools if tool["name"] == "call")
         response = await _rpc(client, "tools/call", {
-            "name": "catalog_call_read", "arguments": {"endpoint_id": endpoint_id, "params": params},
+            "name": "call", "arguments": {"endpoint_id": endpoint_id, "params": params},
         }, token)
     receipt = response.json()["result"]["structuredContent"]
     jsonschema.validate(receipt, schema)
     assert receipt["status"] == 200 and receipt["body"] == VERIFYING
-    assert receipt["cost_usd"] == int(http.headers["X-Treg-Cost-Micro"]) / 1_000_000
-    assert {"async_task", "reserved_usd"}.isdisjoint(receipt)
-    assert {"async_task", "reserved_usd"}.isdisjoint(schema["properties"])
+    assert receipt["reserved_usd"] == int(http.headers["X-Treg-Reserved-Micro"]) / 1_000_000
+    assert receipt["async_task"]["state"] == "pending" and receipt.get("cost_usd") is None
+    assert {"async_task", "reserved_usd"} <= schema["properties"].keys()
 
 
 async def test_team_mcp_keeps_cost_usd_on_terminal_submission(clients, monkeypatch, bounceban_on):
@@ -863,7 +863,7 @@ async def test_team_mcp_task_status_poll_failures(clients, monkeypatch, replicat
 
 
 @pytest.mark.parametrize("status,error,hint", [
-    (402, "insufficient_balance", "the team's prepaid balance"),
+    (402, "insufficient_balance", "Do not retry paid catalog calls"),
     (403, "funds_required", "treg won't pay for this call on this team"),
     (403, "own_key_required", "treg won't pay for this call on this team"),
 ])
@@ -931,7 +931,7 @@ async def test_team_mcp_oversized_task_result_is_recoverable_from_the_submission
     assert await _entries(call_id) == ["reserve", "settle"]
     event, = await posthog_events("mcp_task_status_called")
     props = event["properties"]
-    assert props["call_id"] == call_id and props["poll_call_id"] not in (None, call_id)
+    assert props["call_ref"] == call_id and props["poll_call_id"] not in (None, call_id)
     assert props["outcome"] == "succeeded" and props["endpoint_id"] == EP
     assert props["result_omitted"] is True and props["has_result_url"] is True
     assert props["retryable"] is props["has_fetch_call"] is props["poll_charged"] is False
@@ -1016,9 +1016,9 @@ async def test_team_mcp_task_status_telemetry_omits_unverified_caller_call_id(
         "error:not_authenticated", "error:invalid_call_id", "http:404", "error:org_error", "http:409",
     ]
     for ev in events[:4]:
-        assert ev["properties"]["call_id"] is None
+        assert ev["properties"]["call_ref"] is None
         assert "caller-value" not in json.dumps(ev["properties"])
-    assert events[4]["properties"]["call_id"] == unpollable
+    assert events[4]["properties"]["call_ref"] == unpollable
 
 
 async def test_team_mcp_task_status_respects_pin_and_end_user_ownership(

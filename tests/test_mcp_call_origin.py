@@ -46,7 +46,7 @@ def seen(monkeypatch):
         state = real_app.state
 
         async def __call__(self, scope, receive, send):
-            if scope["type"] == "http" and scope["path"].startswith(("/call/", "/catalog/call/")):
+            if scope["type"] == "http" and scope["path"].startswith("/call/"):
                 inner.append(scope["path"])
             await real_app(scope, receive, send)
 
@@ -82,7 +82,7 @@ async def test_a_call_tools_headers_cannot_speak_for_the_caller(clients, edge, s
     assert (client.name, client.version, client.session, client.agent) == ("mcp", "", "", "")
     assert client.mcp_caller != "forged" and client.mcp_client != "forged"
     assert client.mcp_user_agent == "host-agent/1" and client.user_agent == "forged-agent"
-    assert client.hints == ("" if tool == "call_media" else "review,mark,feedback")
+    assert client.hints == ("" if tool == "call_media" else "review,mark,feedback,custom")
     assert call.options.route_option("x-treg-route-prefer") == "kept"
 
 

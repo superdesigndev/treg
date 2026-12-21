@@ -40,7 +40,7 @@ CATALOG = ROOT / "src" / "treg" / "catalog"
 # endpoint on the same line, has a branch its provider's batch moves into data or a plugin.
 BRANCH_SOURCES = (ROOT / "src/treg/application/call/settle.py", ROOT / "src/treg/application/call/resolve.py",
                   ROOT / "src/treg/domain/catalog/results.py")
-PROVIDER_KEYS = ("call_fee", "call_fee_per", "contactout", "sumble", "enrichlayer", "octen_rates",
+PROVIDER_KEYS = ("call_fee", "contactout", "enrichlayer", "octen_rates",
                  "bills_miss", "miss_units", "ceiling_param")
 PLUGIN_SETTLES = ("quantity", "base", "modifiers", "terminal_presence")
 # The 2xx error envelope today's result judge reads on every result-aware row (`results.classify`).
@@ -323,8 +323,6 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
         raise Refused(f"cost.settle: {settle_word} is a plugin or a batch decision")
     if cost.get("unit") in ("character", "utf8_byte"):
         raise Refused(f"a hold by {cost['unit']} is a plugin")
-    if "rate_card" in cost:
-        out.warnings.append("cost.rate_card is dropped: no code read it")
     keys: dict = {}
     keys["price"] = _price(cost, out.warnings)
     provenance = {k: cost[k] for k in ("source", "source_url", "checked", "confidence") if k in cost}

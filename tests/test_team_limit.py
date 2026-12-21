@@ -148,7 +148,7 @@ async def test_slug_is_chosen_before_the_user_lock(clients, monkeypatch):
     from treg.domain.governance import teams
 
     order = []
-    real_lock, real_slug = teams.lock_user, teams._unique_slug
+    real_lock, real_slug = teams.lock_user, teams.unique_slug
 
     async def lock(db, user_id):
         order.append("lock")
@@ -159,7 +159,7 @@ async def test_slug_is_chosen_before_the_user_lock(clients, monkeypatch):
         return await real_slug(base, db)
 
     monkeypatch.setattr(teams, "lock_user", lock)
-    monkeypatch.setattr(teams, "_unique_slug", slug)
+    monkeypatch.setattr(teams, "unique_slug", slug)
     assert (await clients.post('/orgs', json={'name': 'ordered'})).status_code == 200
     assert order == ["slug", "lock"]
 
@@ -168,12 +168,12 @@ async def test_a_slug_claimed_after_the_lookup_retries_instead_of_failing(client
     from treg.domain.governance import teams
 
     assert (await clients.post('/orgs', json={'name': 'claimed'})).status_code == 200
-    real_slug, stale = teams._unique_slug, ["claimed"]
+    real_slug, stale = teams.unique_slug, ["claimed"]
 
     async def slug(base, db):
         return stale.pop() if stale else await real_slug(base, db)
 
-    monkeypatch.setattr(teams, "_unique_slug", slug)
+    monkeypatch.setattr(teams, "unique_slug", slug)
     r = await clients.post('/orgs', json={'name': 'claimed'})
     assert r.status_code == 200, r.text
     assert r.json()['org'] == 'claimed-2'

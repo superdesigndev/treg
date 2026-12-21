@@ -21,6 +21,7 @@ from treg.infra.db import session_maker
 from treg.models import Hold, LedgerEntry
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
+from test_route_rules import envelope, published  # noqa: F401
 from test_route_verify import ASK, FIND, TOMBA_FIND_PRICE, TOMBA_HIT, VERIFY, _bb, _relay, verifiers_on  # noqa: F401
 from test_route_verify_phone import ASK as PHONE_ASK, FIND as PHONE_FIND, HLR, _hlr, _tomba, phone_on  # noqa: F401
 
@@ -175,9 +176,70 @@ def test_every_contracts_checks_name_real_words_and_sources():
         for check in filter(None, (contract.check, contract.check_name)):
             checker = cat.contracts[cat.by_id[check.endpoint]["capability"]]
             assert set(check.reject) <= set(checker.verdict_words), contract.capability
+            assert set(check.accept) <= set(checker.verdict_words), contract.capability
             if check.name_from:
                 source = cat.by_id[check.name_from]
                 assert source["kind"] == "routed" and "full_name" in cat.contracts[source["capability"]].output, contract.capability
+
+
+# ---- a route variant's rule with `verify: strict`: only an `accept` word passes --------------
+
+PRO_RULE = {"id": "q", "capability": "people.email.find", "match": {"tld": "com"},
+            "order": ["tomba", "hunter"], "variant": "pro", "verify": "strict"}
+
+
+async def _ask_pro(clients, monkeypatch, answers):
+    """A `:pro` call the published rule checks strictly; every hold is closed and the balance fell by the stated cost."""
+    seen: list = []
+    monkeypatch.setattr(call_service, "relay", _relay(answers, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{FIND}:pro", json=ASK)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Route-Variant"] == "pro"
+    assert before - await _balance(clients) == int(r.headers["X-Treg-Cost-Micro"]) == r.json()["_treg"]["charged_micro"]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+    return r, seen
+
+
+@pytest.mark.parametrize(("result", "flags", "word"), [("risky", {"is_accept_all": True}, "catch_all"),
+                                                        ("risky", {}, "risky"), ("unknown", {}, "unknown")])
+async def test_under_a_pro_rule_an_unsure_check_goes_on(clients: AsyncClient, verifiers_on, monkeypatch, published,
+                                                       result, flags, word):
+    await published(envelope(version=2, rules=[PRO_RULE]))
+    r, seen = await _ask_pro(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT],
+                                                    "bounceban": [_bb(result, **flags), GOOD]})
+    d = r.json()
+    assert seen == ["tomba", "bounceban", "hunter", "bounceban"]
+    assert d["output"]["email"] == "pc@stripe.com" and d["_treg"]["verification"]["verdict"] == "valid"
+    first, _ = d["_treg"]["tried"]
+    assert first["outcome"] == "miss" and first["verification"]["verdict"] == word
+
+
+async def test_under_a_pro_rule_no_deliverable_address_is_a_miss(clients: AsyncClient, verifiers_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[PRO_RULE]))
+    unsure = _bb("risky", is_accept_all=True)
+    r, _ = await _ask_pro(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT], "bounceban": [unsure, unsure]})
+    d = r.json()
+    assert d["_treg"]["outcome"] == "miss" and d["output"]["email"] is None and d["raw"] is None
+    assert d["_treg"]["verification"]["verdict"] == "catch_all", "says why"
+
+
+async def test_under_a_pro_rule_a_check_that_could_not_run_keeps_the_hit(clients: AsyncClient, verifiers_on, monkeypatch, published):
+    await published(envelope(version=2, rules=[PRO_RULE]))
+    down = (503, {"message": "down"})
+    r, _ = await _ask_pro(clients, monkeypatch, {"tomba": [TOMBA_HIT], "bounceban": [down], "tomba-verify": [down],
+                                                 "hunter-verify": [down]})
+    assert r.json()["output"]["email"] == "patrick@stripe.com"
+    assert r.json()["_treg"]["verification"]["reason"] == "checker_failed"
+
+
+def test_accept_is_a_list_of_words_apart_from_reject():
+    for check in ({"accept": "valid"}, {"reject": ["invalid"], "accept": ["valid", "invalid"]}):
+        with pytest.raises(ValueError, match="accept"):
+            C.parse_contracts({"contracts": {"x.find": {
+                "identity": [{"email": "string"}], "output": {"email": {"type": "string"}},
+                "check": {"endpoint": VERIFY, "field": "email", **check}}}})
 
 
 def test_reject_is_a_list_of_words():
@@ -236,7 +298,8 @@ async def test_a_running_checks_hold_is_not_spent_on_the_next_provider(clients: 
 async def test_one_number_written_two_ways_is_checked_once(clients: AsyncClient, phone_on, monkeypatch):
     check = catalog_store.load().contracts["people.phone.find"].check
     assert call_route._check_key(check, {"phone": "+1 (415) 555-0142"}) == call_route._check_key(check, {"phone": "+14155550142"})
-    assert call_route._check_key(check, {"phone": "(415) 555-0142"}), "a national number still has a key"
+    national = call_route._check_key(check, {"phone": "(415) 555-0142"})
+    assert national and national != call_route._check_key(check, {"phone": "+14155550142"}), "HLR needs the country code"
 
 
 async def test_at_most_three_addresses_are_checked(clients: AsyncClient, verifiers_on, monkeypatch):
@@ -253,20 +316,65 @@ def test_a_later_check_is_a_routed_child_everywhere_a_ref_is_read():
     assert not idempotency._speaks_for("x", "x:v2:r0")
 
 
-@pytest.mark.parametrize(("second", "returned"), [("invalid", "first@gmail.com"), ("valid", "second@gmail.com")])
-async def test_an_upgraded_address_is_checked_too(clients: AsyncClient, verifiers_on, monkeypatch, second, returned):
+@pytest.mark.parametrize(("suffix", "headers", "second", "upgraded", "verdict"), [
+    ("", STRICT, BAD, False, "valid"),
+    ("", STRICT, GOOD, True, "valid"),
+    (":pro", {}, GOOD, True, "valid"),
+    (":pro", {}, _bb("risky", is_accept_all=True), False, "valid"),
+    (":pro", {}, _bb("risky"), False, "valid"),
+    (":pro", {}, _bb("unknown"), False, "valid"),
+    (":pro", STRICT, _bb("risky"), True, "risky"),
+])
+async def test_an_upgraded_address_is_checked_too(clients: AsyncClient, verifiers_on, monkeypatch, published,
+                                                 suffix, headers, second, upgraded, verdict):
+    if suffix:
+        await published(envelope(version=2, rules=[{
+            "id": "personal", "capability": "people.email.find.personal", "match": {"input_type": "linkedin_url"},
+            "variant": "pro", "order": ["limadata"], "verify": "strict"}]))
     monkeypatch.setenv("TREG_PLATFORM_KEY_LIMADATA", "PLATFORM-LIMADATA-KEY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "limadata,bounceban")
     get_settings.cache_clear()
-    inner = _relay({"bounceban": [GOOD, BAD if second == "invalid" else GOOD],
+    inner = _relay({"bounceban": [GOOD, second],
                     "tomba": [(200, {"emails": ["first@gmail.com"]}), (200, {"emails": ["second@gmail.com"]})]}, [])
 
     async def relay(request, upstream_url, *a, **kw):
         return await inner(request, upstream_url if "bounceban" in upstream_url else "tomba", *a, **kw)
     monkeypatch.setattr(call_service, "relay", relay)
-    r = await clients.post("/call/treg.people.email.find.personal", json={"linkedin_url": "https://www.linkedin.com/in/x-y"},
-                           headers={**STRICT, "X-Treg-Route-Upgrade": "email"})
+    r = await clients.post(f"/call/treg.people.email.find.personal{suffix}", json={"linkedin_url": "https://www.linkedin.com/in/x-y"},
+                           headers={**headers, "X-Treg-Route-Upgrade": "email"})
     assert r.status_code == 200, r.text
     meta = r.json()["_treg"]
-    assert r.json()["output"]["email"] == returned and meta["verification"]["verdict"] == "valid"
-    assert meta["upgrade"]["upgraded"] is (second == "valid")
+    assert r.json()["output"]["email"] == ("second@gmail.com" if upgraded else "first@gmail.com")
+    assert meta["verification"]["verdict"] == verdict
+    assert meta["upgrade"]["upgraded"] is upgraded
+    if not upgraded:
+        assert meta["upgrade"]["reason"] == "check_rejected"
+
+
+@pytest.mark.parametrize("suffix", ["", ":pro"])
+async def test_an_upgraded_address_is_checked_once_when_its_own_lookup_has_a_pro_rule(
+        clients: AsyncClient, verifiers_on, monkeypatch, published, suffix):
+    """The upgrade's lookup by email matches a strict Pro rule too. It does not run that rule's check
+    of its own: the find checks the new address once, and the balance falls by the stated cost."""
+    await published(envelope(version=2, rules=[
+        {"id": key, "capability": "people.email.find.personal", "match": {"input_type": key},
+         "variant": "pro", "order": ["limadata"], "verify": "strict"} for key in ("linkedin_url", "email")]))
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LIMADATA", "PLATFORM-LIMADATA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "limadata,bounceban")
+    get_settings.cache_clear()
+    seen: list = []
+    inner = _relay({"bounceban": [GOOD, GOOD],
+                    "tomba": [(200, {"emails": ["first@gmail.com"]}), (200, {"emails": ["second@gmail.com"]})]}, seen)
+
+    async def relay(request, upstream_url, *a, **kw):
+        return await inner(request, upstream_url if "bounceban" in upstream_url else "tomba", *a, **kw)
+    monkeypatch.setattr(call_service, "relay", relay)
+    before = await _balance(clients)
+    r = await clients.post(f"/call/treg.people.email.find.personal{suffix}",
+                           json={"linkedin_url": "https://www.linkedin.com/in/x-y"}, headers={"X-Treg-Route-Upgrade": "email"})
+    assert r.status_code == 200, r.text
+    assert r.json()["output"]["email"] == "second@gmail.com"
+    assert seen == ["tomba", "bounceban", "tomba", "bounceban"]
+    assert before - await _balance(clients) == int(r.headers["X-Treg-Cost-Micro"]) == r.json()["_treg"]["charged_micro"]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []

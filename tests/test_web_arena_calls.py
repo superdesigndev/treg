@@ -5,6 +5,7 @@ import pytest
 from sqlmodel import select
 
 from treg.application import web_arena_calls, web_arena_publications
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import (CallRecord, WebArenaCallCursor, WebArenaCallDayStat,
                          WebArenaPublication, WebArenaSeedDayStat, WebArenaSeedProgress)
@@ -43,6 +44,14 @@ async def test_direct_call_buckets_exclude_cache_refusals_and_unknowns(clients):
     assert row["time_samples"] == 20
     assert row["median_provider_ms"] == 120
     assert (await web_arena_calls.collect())["rows"] == 0
+
+
+async def test_calls_under_a_former_id_count_for_the_renamed_tool(clients, monkeypatch):
+    monkeypatch.setitem(catalog_store.load().id_aliases, "exa.former", "exa.web.search")
+    await _call(hit=True, endpoint="exa.former")
+    await _call(hit=True)
+    await web_arena_calls.collect()
+    assert (await web_arena_calls.snapshot())["search"]["exa"]["runs"] == 2
 
 
 async def test_thin_direct_call_rate_is_unknown_not_zero(clients):
