@@ -7,7 +7,6 @@ limits: "Per-workspace rate limit by plan: 30 requests/minute on Build, 45 on Pi
 pricing_url: https://hydrafetch.com/pricing
 proposed_capabilities:
   companies.brand.assets: "Logos, brand colors and imagery for a company domain"
-  companies.brand.styleguide: "Extract a site's design system: colors, type scale, spacing, components"
   web.extract.batch.status: "Read a batch scrape's progress and results"
 defaults:
   provenance: {source: docs, source_url: 'https://hydrafetch.com/pricing', checked: '2026-11-13', confidence: documented}
@@ -28,7 +27,7 @@ endpoints:
       bodyType: json
       body:
         url: {type: string, required: true, example: "https://example.com"}
-        formats: {type: array, items: {type: string}, required: false, note: "markdown (default), html, rawHtml, links, structured, summary, json", example: ["markdown"]}
+        formats: {type: array, items: {type: string}, required: false, note: "markdown (default), html, rawHtml, links, images, structured, summary, json", example: ["markdown"]}
         onlyMainContent: {type: boolean, required: false, default: true}
         maxAge: {type: integer, required: false, min: 0, max: 604800000, note: "Serve a stored capture younger than this many milliseconds; 0 reads the page now."}
         render: {type: boolean, required: false, default: false, note: "Always read the page in a browser."}
@@ -277,50 +276,14 @@ endpoints:
     method: GET
     path: /v1/web/brand
     name: Get a company's brand
-    summary: Resolve a company domain to its name, description, logos for light and dark backgrounds, colours, fonts, socials and contact details.
+    summary: Resolve a company domain to its name, description, logos for light and dark backgrounds, colours, fonts, socials and contact details, and on request the site's design system.
     input:
       queryParams:
         domain: {type: string, required: true, example: "stripe.com"}
-    test_request: {queryParams: {domain: "stripe.com"}}
-    price: {value: '5', currency: credit, unit: call, note: "A domain that does not resolve to a brand costs 0."}
-    docs_url: https://hydrafetch.com/docs/concepts/brand
-
-  - id: hydrafetch.companies.logo
-    added: '2026-11-13'
-    capability: companies.brand.assets
-    platform: companies
-    domain: brand
-    scope: any_account
-    method: GET
-    path: /v1/web/brand/logo
-    name: Get a company's logo
-    summary: Return a direct, embeddable image URL for a company's icon or wordmark, chosen for a light or dark background.
-    input:
-      queryParams:
-        domain: {type: string, required: true, example: "stripe.com"}
-        theme: {type: string, required: false, default: light, enum: [light, dark, auto]}
-        type: {type: string, required: false, default: icon, enum: [icon, wordmark]}
-    test_request: {queryParams: {domain: "stripe.com", theme: light, type: icon}}
-    price: {value: '1', currency: credit, unit: call, note: "A domain with no logo costs 0."}
-    docs_url: https://hydrafetch.com/docs/endpoints/logo
-
-  - id: hydrafetch.companies.styleguide
-    added: '2026-11-13'
-    capability: companies.brand.styleguide
-    platform: companies
-    domain: brand
-    scope: any_account
-    method: GET
-    path: /v1/web/styleguide
-    name: Read a site's design system
-    summary: Read the colours by role, type scale, radius, buttons and component styles a site paints, from computed styles.
-    input:
-      queryParams:
-        domain: {type: string, required: false, example: "stripe.com", note: "Reads the homepage; domain or url is required."}
-        url: {type: string, required: false, note: "One page to read instead of the homepage."}
+        include: {type: array, items: {type: string, enum: [styleguide]}, required: false, note: "styleguide adds the colours by role, type scale, radius and component styles the site paints."}
         maxAge: {type: integer, required: false, min: 0}
     test_request: {queryParams: {domain: "stripe.com"}}
-    price: {value: '10', currency: credit, unit: call, note: "A site that could not be read costs 0."}
+    price: {value: '5', currency: credit, unit: call, note: "15 with include=styleguide. A domain that does not resolve to a brand costs 0."}
     docs_url: https://hydrafetch.com/docs/concepts/brand
 
   - id: hydrafetch.companies.jobs.search
