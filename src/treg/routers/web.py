@@ -3789,6 +3789,8 @@ async def sitemap_xml():
         add("/ai-ads", _iso_day(ads_hub.stat().st_mtime) if ads_hub.exists() else "", "0.8")
         seo_hub = _WEB_DIR / "ai-seo.html"
         add("/ai-seo", _iso_day(seo_hub.stat().st_mtime) if seo_hub.exists() else "", "0.8")
+        job_search_hub = _WEB_DIR / "ai-job-search.html"
+        add("/ai-job-search", _iso_day(job_search_hub.stat().st_mtime) if job_search_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -4593,6 +4595,31 @@ async def ai_ads_md():
     return resp
 
 
+@app.get("/ai-job-search", include_in_schema=False)
+async def ai_job_search_page(request: Request):
+    """The job search playbook: eleven steps for a job seeker in Claude Code, from a page of facts to
+    a short list of open jobs checked on the company's own page, who each role reports to, a resume
+    traced to the facts file and a note, each a prompt with what came back and what to check. The
+    agent on it never applies, submits, logs in or sends. Hand-written on the /gtm-engineering
+    layout, so it loads sitetrack.js. Hosted only, like that page: its run and credit describe
+    treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-job-search.html", request)
+
+
+@app.get("/ai-job-search.md", include_in_schema=False)
+async def ai_job_search_md():
+    """The job search playbook as Markdown. Hand-kept beside the HTML;
+    `tests/test_ai_job_search_page.py` fails if a step heading or prompt on one is missing from the
+    other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-job-search.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
 @app.get("/ai-seo", include_in_schema=False)
 async def ai_seo_page(request: Request):
     """The AI SEO playbook: twelve steps for a marketer in Claude Code, from a Search Console baseline
@@ -4786,6 +4813,8 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
 # chronological (newest first), not alphabetical.
 _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
     # (slug, title, date, one-line blurb)
+    ("/ai-job-search", "The Job Search Playbook", "2026-12-21",
+     "Eleven steps from a page of facts to real, open jobs, who each role reports to and a resume traced to your facts: a prompt in each, run in Claude Code."),
     ("/rea-seo", "REA for SEO", "2026-12-02",
      "Name a company; your agent takes its Google and AI search apart and hands you the moves to copy."),
     ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
