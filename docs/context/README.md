@@ -47,6 +47,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [People opt-out list - the request check and the answer rule](architecture/suppression.md) | shipped |
 | [The table layer - one call, answered as rows and columns (`/table/`)](architecture/table.md) | shipped |
 | [Async tasks - `/tasks/{call_id}` follows the task an async call started](architecture/tasks.md) | building |
+| [Team accounts - treg's account at a provider, one per team, opened by treg](architecture/team-accounts.md) | building |
 | [Workbench table storage](architecture/workbench-storage.md) | foundational |
 
 ## Interfaces (API · CLI · skill)

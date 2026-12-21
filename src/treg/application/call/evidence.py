@@ -122,6 +122,10 @@ def _secret_renderings(tool: Tool, secrets: dict[int, Secret]) -> list[str]:
             for value in get_settings().platform_credential_values(setting):
                 add_credential(value)
                 add(fmt.format(secret=value))
+            if team_account := binding.get("team_account"):
+                if value := credential_cipher.team_key(str(team_account)):
+                    add_credential(value)
+                    add(fmt.format(secret=value))
             continue
 
         sid = binding.get("secret_id")

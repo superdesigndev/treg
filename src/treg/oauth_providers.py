@@ -163,6 +163,10 @@ class OAuthProvider:
     # cannot prove the primary half until the user supplies the second; these statuses mean
     # "store it as unchecked and continue the pair setup", never "verified".
     probe_deferred_statuses: tuple[int, ...] = ()
+    # On treg's key, each team is served by its own sub-account that treg opens at the provider
+    # under treg's main account (docs/context/architecture/team-accounts.md). The relay injects that
+    # team's key, never the main key, except on a row that names `platform_account: primary`.
+    team_accounts: bool = False
 
     # Per-provider auth quirks. Defaults match Google, which is the common case.
     auth_params: dict[str, str] | None = None  # extra ?query on the consent URL
@@ -5390,7 +5394,7 @@ def listing() -> list[dict]:
 
 
 # One authoritative builder for every caller.
-def platform_bindings(provider, account: str | None = None) -> list[dict]:
+def platform_bindings(provider, account: str | None = None, *, main_account: bool = False) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads
     `platform_setting` from settings at call time. That is the whole security model: treg's key is
@@ -5400,7 +5404,9 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
     `token_encode` is carried for HTTP Basic providers so the injector can ensure Base64 encoding,
     matching `_provider_bindings` for tiers 1/2. `account` names which of treg's accounts for the
     provider the relay injects (`application/call/keyslots.py`); the primary is the deployment's
-    own fields and carries none."""
+    own fields and carries none. On a provider with team accounts each binding also carries
+    `team_account`, and the relay injects the calling team's own key instead, unless the row is
+    served by the main account (`main_account`)."""
     setting = platform_setting_name(provider.service)
     encode_attr = {"token_encode": provider.token_encode} if provider.token_encode else {}
     if provider.token_location in {"query", "json"}:
@@ -5426,4 +5432,6 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
                          "format": "{secret}"})
     if account not in (None, PRIMARY_SLOT):
         bindings = [{**b, "account": f"{provider.service}/{account}"} for b in bindings]
+    if provider.team_accounts and not main_account:
+        bindings = [{**b, "team_account": provider.service} for b in bindings]
     return bindings
