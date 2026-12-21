@@ -31,7 +31,7 @@ Source: [Indeed: Terms of Service](https://www.indeed.com/legal)
 
 ### LinkedIn's terms
 
-LinkedIn's User Agreement, marked "Effective on November 3, 2025", lists among its don'ts: "Use bots or other unauthorized automated methods to access the Services, add or download contacts, send or redirect messages, create, comment on, like, share, or re-share posts, or otherwise drive inauthentic engagement". The agreement does not name job applications. LinkedIn's help page on prohibited software, marked "Last updated: 2 weeks ago" when we read it, says: "we don't permit the use of unauthorized third party software, including "crawlers", bots, browser plug-ins/extensions, or AI agents that copy data, modify the appearance of, or automate activity on LinkedIn's website." And: "Any member who uses tools for such purposes is in violation of the User Agreement. This means that they risk having their account restricted."
+LinkedIn's User Agreement, marked "Effective on November 3, 2025", lists among its don'ts: "Use bots or other unauthorized automated methods to access the Services, add or download contacts, send or redirect messages, create, comment on, like, share, or re-share posts, or otherwise drive inauthentic engagement". The agreement does not name job applications. LinkedIn's help page on prohibited software says a member who uses tools to automate activity on its website is "in violation of the User Agreement" and can "risk having their account restricted."
 
 Source: [LinkedIn: User Agreement](https://www.linkedin.com/legal/user-agreement), [LinkedIn Help: Prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387)
 
@@ -208,7 +208,7 @@ Tell me: how many postings each source returned, how many you removed for each r
 and which search titles found little worth keeping, so I can drop them next time.
 ```
 
-**You get.** `jobs.csv`: one row per posting found, each marked "kept" or "removed" with the reason. Ours ran 8 searches in 3 sources and found 229 postings: 124 from a source that reads companies' own career pages and hiring systems, 75 from a job board aggregator (a source that collects postings from many places), and 30 from an index of LinkedIn's public job listings, which we call the listings index below. 55 were removed and 174 kept, from 158 employers. It took 1.4 minutes and was charged $0.19.
+**You get.** `jobs.csv`: one row per posting found, each marked "kept" or "removed" with the reason. Ours ran 8 searches in 3 sources and found 229 postings: 124 from a source that reads companies' own career pages and hiring systems, 75 from a job board aggregator (a source that collects postings from many places), and 30 from a public job listings index, which we call the listings index below. 55 were removed and 174 kept, from 158 employers. It took 1.4 minutes and was charged $0.19.
 
 - Found, 8 searches: 229
 - Same job, other cities: 34
