@@ -4928,6 +4928,33 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+
+MONOSCOPE = OAuthProvider(
+    service="monoscope",
+    display_name="Monoscope",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Monoscope project API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.monoscope.tech",
+    setup_action_label="Get your Monoscope API key",
+    setup_steps=(
+        "Sign in to Monoscope (the free tier needs no card) and open your project.",
+        "Open Settings, then API Keys, click New Key, name it and click Create key.",
+        "Copy the key. It reads only the project it was created in.",
+    ),
+    setup_note="API calls are included in every Monoscope plan, the free tier too; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Search your own logs and traces, query metrics, and read issues, incidents, monitors and dashboards.",
+    base_url="https://api.monoscope.tech/api/v1",
+    docs_url="https://monoscopehq.com/docs/api-reference/getting-started/introduction/",
+    probe_path="/me",  # free; an invalid key gets a 401 here
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4959,6 +4986,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Other: observability over the caller's own project
+        MONOSCOPE,
     )
 }
 
