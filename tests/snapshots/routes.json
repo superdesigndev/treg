@@ -1599,6 +1599,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "blog_claude_code_vs_clay",
+    "path": "/blog/claude-code-vs-clay"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "blog_job_hunt_agent",
     "path": "/blog/job-hunt-agent"
   },
