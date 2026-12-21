@@ -2094,6 +2094,33 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+SENT = OAuthProvider(
+    service="sent",
+    display_name="Sent",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Sent API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://app.sent.dm/dashboard/api-keys",
+    setup_action_label="Get your Sent API key",
+    setup_steps=(
+        "Sign in to Sent and open Development → API Keys.",
+        "Select Add API Key, name the key and keep the developer role.",
+        "Select Create Key and copy the key.",
+    ),
+    setup_note="The account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Check sender requirements by country. List voices and webhook events for calls and messages.",
+    base_url="https://api.sent.dm/v3",
+    docs_url="https://docs.sent.dm/reference/api",
+    probe_path="/me",
+    token_verify_field="success",
+)
+
 AGENTLINE = OAuthProvider(
     service="agentline",
     display_name="AgentLine",
@@ -5010,7 +5037,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
-        AGENTLINE,
+        AGENTLINE, SENT,
     )
 }
 
