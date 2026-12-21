@@ -3285,7 +3285,7 @@ async def _catalog_get_impl(
     # The route's `daily_free` carries the CLI's call line; MCP says it as `call_template` instead.
     offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
     if isinstance(offer, dict):
-        ep["daily_free"] = {key: offer.get(key) for key in ("left", "limit", "sponsored_by")}
+        ep["daily_free"] = {key: offer[key] for key in ("left", "limit", "sponsored_by", "call_max_usd") if key in offer}
         out["daily_free"] = catalog_views.daily_free_terms(
             offer, shown.row_price(ep["id"], catalog_views.cost_usd(ep.get("cost"))))
     if isinstance(ep, dict):

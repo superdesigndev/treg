@@ -128,6 +128,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     # The policy extension's `sponsor_admission` refused it (a limit, a team rule), or could not
     # decide (503).
     "sponsored_refused": ("caller", "treg_policy"),
+    # The request would hold more than the pool's `call_max_micro`: treg refuses it before asking.
+    "sponsored_over_cap": ("caller", "treg_policy"),
     "sponsored_unavailable": ("treg", "treg_capacity"),
     # It ran past `sponsored.deadline_s` and was stopped (an upstream that kept it open).
     "sponsored_timeout": ("upstream", "timeout"),

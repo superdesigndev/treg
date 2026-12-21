@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from .. import call_variant, policy
 from ..config import get_settings
+from ..domain import money
 from ..domain.catalog import store as catalog_store
 from .call import sponsored as sponsored_call
 from .call.resolve import pinned_away
@@ -98,14 +99,17 @@ def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.Poo
           route: str | None = None) -> dict:
     """`{left, limit, sponsored_by}` for a row its `pools` pay for: the calls left and the limit
     summed over them (None unless `balances` has numbers for every one), and the sponsor when one
-    pays for them all. On the routed row `route`, a pool's narrower balance for it counts instead."""
+    pays for them all. On the routed row `route`, a pool's narrower balance for it counts instead.
+    `call_max_usd`, when every pool caps one call, is the lowest cap."""
     pools = tuple(pools)
     found = [_balance((balances or {}).get(pool.id), route) for pool in pools]
     known = all(found) and bool(found)
     labels = {pool.label for pool in pools}
+    caps = [pool.call_max_micro for pool in pools if pool.call_max_micro is not None]
     return {"left": sum(b.left for b in found) if known else None,
             "limit": sum(b.limit for b in found) if known else None,
-            "sponsored_by": next(iter(labels)) if len(labels) == 1 else None}
+            "sponsored_by": next(iter(labels)) if len(labels) == 1 else None,
+            **({"call_max_usd": money.usd(min(caps))} if caps and len(caps) == len(pools) else {})}
 
 
 def _balance(balance: policy.PoolBalance | None, route: str | None) -> policy.PoolBalance | None:

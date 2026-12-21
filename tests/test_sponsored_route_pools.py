@@ -190,6 +190,26 @@ def test_pools_may_not_share_a_route_or_list_it_empty():
     assert "route treg.x in pool 'b' lists no children" in str(refused.value)
 
 
+def test_source_pools_may_share_a_route_only_with_the_pool_for_every_team_or_other_sources():
+    _registry(policy.SponsorPool(id="all", routes={VERIFY: [TOMBA]}),
+              policy.SponsorPool(id="one", routes={VERIFY: [HUNTER]}, sources=[SOURCE]),
+              policy.SponsorPool(id="two", routes={VERIFY: [HUNTER]}, sources=["other"]))
+    with pytest.raises(ValueError, match=f"route {VERIFY} is in pools 'one' and 'two'"):
+        _registry(policy.SponsorPool(id="one", routes={VERIFY: [TOMBA]}, sources=[SOURCE]),
+                  policy.SponsorPool(id="two", routes={VERIFY: [HUNTER]}, sources=[SOURCE, "other"]))
+
+
+async def test_a_teams_own_source_pool_pays_before_the_pool_for_every_team(
+        clients, free, verifiers_on, pools, monkeypatch):
+    state = pools(policy.SponsorPool(id="all", routes={VERIFY: [TOMBA]}),
+                  policy.SponsorPool(id="one", routes={VERIFY: [TOMBA]}, sources=[SOURCE]))
+    assert policy.registry.sponsor_pool_for(TOMBA, source="", route=VERIFY).id == "all"
+    await _from(clients, SOURCE)
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word("valid")]}, []))
+    assert (await free.post(f"/call/{VERIFY}", json=ADDRESS)).status_code == 200
+    assert [ctx.sponsor_pool for ctx in state["asked"]] == ["one"]
+
+
 async def test_a_balance_for_a_route_its_pool_does_not_open_shows_no_numbers():
     registry, _ = _registry(_route_pool(), balances={"routes": policy.PoolBalance(
         left=1, limit=2, routes={"treg.other": policy.PoolBalance(left=1, limit=1)})})

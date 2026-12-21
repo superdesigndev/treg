@@ -8,6 +8,7 @@ from collections.abc import Iterable
 
 from ... import policy
 from ...config import get_settings
+from ...domain import money
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
@@ -136,6 +137,14 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": mk.endpoint_id,
             "message": f"{mk.endpoint_id} is not a sponsored endpoint on this deployment. {_WITHOUT_FREE}"})
+    if pool.call_max_micro is not None and mk.held_micro > pool.call_max_micro:
+        named = facts.route or mk.endpoint_id
+        raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
+            "error": "sponsored_over_cap", "endpoint_id": mk.endpoint_id,
+            "estimated_cost_usd": money.usd(mk.held_micro), "free_call_max_usd": money.usd(pool.call_max_micro),
+            "message": f"This request can cost ${money.usd(mk.held_micro):g}, more than a free call covers "
+                       f"(${money.usd(pool.call_max_micro):g}). Ask for fewer results, or call {named} "
+                       f"without :free at its listed price."})
     ask = policy.CallAdmissionContext(
         org_id=caller.org_id,
         user_id=caller.user.id,

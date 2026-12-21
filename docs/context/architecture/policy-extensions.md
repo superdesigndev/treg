@@ -135,24 +135,27 @@ registration answer 422); otherwise `x:free` could name an endpoint or a tool as
 An extension registers its pools and three handlers with one `on_sponsor` call, so nothing is granted
 that cannot be finished:
 
-- `pools`: `SponsorPool(id, endpoints, label, routes, sources)`, one per payer: the deployment's own
-  (`label` None) or a sponsor's (`label` shown as "sponsored by <label>"; `id` is never shown).
-  Endpoint ids are listed one by one (no provider-wide or "all eligible" form). `endpoints` are
-  sponsored however they are called, by their own id or as a routed endpoint's child, and each is in
-  exactly one pool's `endpoints`. `routes` maps a routed endpoint to the children the pool sponsors
-  only on a call of that routed endpoint: called by their own id they are not, and a child the route
-  serves but the pool does not list is not asked. Each route is in at most one pool. `sources` limits
-  the pool to the teams whose first owner signed up from one of them (`User.signup_source`, which
-  `treg login --github --source <slug>` sets when it creates the user); None serves every team, and
-  a team or caller with no source sees only those. A pool carries no daily limit, since that can
-  differ per team; the balance brings it. A bare string or a non-string id is a `TypeError`. An
-  empty or duplicate pool id, a blank label, an endpoint or route in two pools, a route listing no
-  children, or an empty or blank source is a `ValueError` naming every problem. Either way the
-  extension fails to install. `registry.sponsor_pool_for(id, source=, route=)` picks the pool that
-  pays: on a child of `route`, the pool that opens that route for the child when it serves the
-  team, else the one whose `endpoints` list it when that serves the team. It answers from treg's own
-  frozen copy, so a catalog listing asks it for every row at no cost and the extension is never
-  called. No pools, or pools that list nothing, open nothing.
+- `pools`: `SponsorPool(id, endpoints, label, routes, sources, call_max_micro)`, one per payer: the
+  deployment's own (`label` None) or a sponsor's (`label` shown as "sponsored by <label>"; `id` is
+  never shown). Endpoint ids are listed one by one (no provider-wide or "all eligible" form).
+  `endpoints` are sponsored however they are called, by their own id or as a routed endpoint's
+  child. `routes` maps a routed endpoint to the children the pool sponsors only on a call of that
+  routed endpoint: called by their own id they are not, and a child the route serves but the pool
+  does not list is not asked. An endpoint or route is in at most one pool for every team and in
+  source pools whose sources do not overlap; a team's own source pool pays first. `call_max_micro`
+  is the most one call may hold (None: the extension decides). `sources` limits the pool to the
+  teams whose first owner signed up from one of them (`User.signup_source`, which `treg login
+  --github --source <slug>` sets when it creates the user); None serves every team, and a team or
+  caller with no source sees only those. A pool carries no daily limit, since that can differ per
+  team; the balance brings it. A bare string, a non-string id or a `call_max_micro` that is not a
+  whole number of at least 0 is a `TypeError`. An empty or duplicate pool id, a blank label, an
+  endpoint or route in two pools that could serve one team, a route listing no children, or an
+  empty or blank source is a `ValueError` naming every problem. Either way the extension fails to
+  install. `registry.sponsor_pool_for(id, source=, route=)` picks the pool that pays: on a child of
+  `route`, the pool that opens that route for the child when it serves the team, else the one whose
+  `endpoints` list it when that serves the team. It answers from treg's own frozen copy, so a
+  catalog listing asks it for every row at no cost and the extension is never called. No pools, or
+  pools that list nothing, open nothing.
 - `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance(left, limit, routes)]`, budget
   100 ms: how many sponsored calls this team has left today in each pool (`left`) of its daily
   `limit`, for the catalog to show next to the price. `routes` may hold a narrower balance for one of
@@ -254,6 +257,8 @@ differences, and the paid path is untouched:
   endpoint with no platform key to serve it answers 503 `sponsored_unavailable`.
 - Authorization keeps the path check, the member's tool permissions and the deny rules from the
   `SponsoredCall`; it skips the member daily cap and `call_admission`.
+- A pool with `call_max_micro` covers no request that would hold more: treg answers it with 400
+  `sponsored_over_cap` (the estimate, the cap, and the paid call) before asking `sponsor_admission`.
 - `sponsor_admission` is asked where a paid call would reserve. A refusal answers with its status,
   message and `Retry-After` (`sponsored_refused`, or `sponsored_unavailable` for a 503). The optional
   machine label `SponsorRefusal.reason` travels through `CallFailure.sponsor_reason` to internal
@@ -279,7 +284,12 @@ differences, and the paid path is untouched:
   and `X-Treg-Route-Upgrade`, which ask an endpoint outside the plan, are a 422
   `route_sponsored_unsupported`. A child the sponsor refuses is skipped (its pool's limit is not the
   job's); when nothing was asked but refused children, the call answers the first refusal, with its
-  `Retry-After`, and an answer already in hand is kept.
+  `Retry-After`, and an answer already in hand is kept. A child dearer than its pool's
+  `call_max_micro` ends the walk instead, in the route's own order: when a provider asked before it
+  answered a miss, the call is that miss with `stopped_before`, `paid_retry` (the routed endpoint and
+  an `X-Treg-Route-Exclude` naming the providers asked) and `message` in `_treg`, and
+  `X-Treg-Route-Stopped: free_call_max`; otherwise it is the 400 `sponsored_over_cap` with the same
+  fields.
 - The call id is `sf1_` and 32 hex digits (`ids.new_sponsored_call_id`). Nothing is kept under it, so
   `/reviews`, `/marks` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400 that says
   so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without

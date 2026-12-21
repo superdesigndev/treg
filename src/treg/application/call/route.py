@@ -168,8 +168,8 @@ from .resolve import (CatalogCredentials, QueryValues, _anonymous_offer, _anonym
                       _own_key_providers, _parameter_refused, _query_refusal, param_check_refuses,
                       would_refuse)
 from .settle import close_deferred
-from .types import (SUPPRESSION_REFUSALS, CallContext, CallFailure, GatewayFailed, ResolutionFailed,
-                    UpstreamResponse)
+from .types import (SUPPRESSION_REFUSALS, AuthorizationFailed, CallContext, CallFailure, GatewayFailed,
+                    ResolutionFailed, UpstreamResponse)
 
 log = logging.getLogger("treg.route")
 _endpoint_observation_reader: endpoint_stats.EndpointObservationReader | None = None
@@ -332,6 +332,25 @@ def _over_ceiling(held: int | None, remaining: int) -> str:
     if not isinstance(held, int):
         return "would exceed max cost"
     return f"would exceed max cost: would hold ${ledger.usd(held):g}, ${ledger.usd(max(0, remaining)):g} left"
+
+
+def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[Attempt]) -> dict:
+    """What a free routed call that stopped at a dearer provider tells its caller: that provider, its
+    price, and the paid call that goes on from there without asking again whom it already asked."""
+    cand, exc = over_cap
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    price = detail.get("estimated_cost_usd")
+    asked = list(dict.fromkeys(t.provider for t in tried if t.outcome != "skipped"))
+    head = "Free providers found nothing." if asked else "No free provider can take this request."
+    cost = f" costs about ${price:g}" if isinstance(price, (int, float)) else " is available"
+    skips = " and skips the providers already tried" if asked else ""
+    fewer = (" Asking for fewer results may keep it free."
+             if (cand.endpoint.get("cost") or {}).get("type") == "per_result" else "")
+    return {"stopped_before": {"provider": cand.endpoint["provider"], "estimated_cost_usd": price,
+                               "free_call_max_usd": detail.get("free_call_max_usd")},
+            "paid_retry": {"endpoint_id": ep["id"],
+                           **({"headers": {"X-Treg-Route-Exclude": ",".join(asked)}} if asked else {})},
+            "message": f"{head} A paid retry{cost}{skips}.{fewer}"}
 
 
 def _free_on_failure(cand: Candidate) -> bool:
@@ -2148,6 +2167,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
     sponsor_refusals: list[CallFailure] = []
+    over_cap: tuple[Candidate, CallFailure] | None = None  # the first child dearer than a free call covers
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
     other_name: list[tuple] = []   # companies.enrich by name: hits naming another company, the first kept as the fallback
@@ -2291,6 +2311,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's account is used up"))
                 continue
+            if exc.kind == "sponsored_over_cap":
+                # The order is the route's own: a free call stops where it would need a dearer
+                # provider rather than skip to a cheaper one further down.
+                tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
+                                     exc.status_code, 0, "costs more than a free call covers"))
+                _unsent(not_sent, child, tried[-1])
+                over_cap = (cand, exc)
+                break
             if exc.kind in SPONSOR_REFUSALS:
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "no daily free call left here"))
@@ -2823,6 +2851,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if sponsor_refusals and all(t.outcome == "skipped" for t in tried):
             _summarize(parent, tried_count=len(tried))
             raise sponsor_refusals[0]
+        stop = _free_stop(ep, over_cap, tried) if over_cap is not None else {}
+        if stop and not any(t.outcome == "miss" and t.answered for t in tried):
+            _summarize(parent, tried_count=len(tried))
+            raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
+                "error": "sponsored_over_cap", "endpoint_id": ep["id"], "tried": [t.view() for t in tried], **stop})
         if team_busy and all(t.outcome == "skipped" for t in tried):
             # Only treg's own busy refusals stopped the call: answer that, with its Retry-After,
             # rather than a route_failed that blames the providers.
@@ -2861,6 +2894,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                   **({"verification": failed_checks[-1] if failed_checks else _unchecked("no_hit")}
                                      if options.verify else {}),
                                   **({"capped": True} if cost_capped else {}),
+                                  **stop,
                                   **hop_note,
                                   **({"dropped": plan.dropped} if plan.dropped else {})}}
             # The event reads the empty answer the caller got, so its counts say 0 rather than
@@ -2868,7 +2902,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             _summarize(parent, hit=False, tried_count=len(tried), output=body_out["output"])
             headers = {"X-Treg-Providers-Tried": ",".join(t.provider for t in tried), "X-Treg-Route-Outcome": "miss",
                        **({"X-Treg-Route-Incomplete": "true"} if incomplete else {}),
-                       **({"X-Treg-Route-Capped": "true"} if cost_capped else {}), **_variant_header(plan)}
+                       **({"X-Treg-Route-Capped": "true"} if cost_capped else {}),
+                       **({"X-Treg-Route-Stopped": "free_call_max"} if stop else {}), **_variant_header(plan)}
             return _json(body_out, 200, headers), spent
         _summarize(parent, tried_count=len(tried))
         raise GatewayFailed("route_failed", status_code=502, detail={
