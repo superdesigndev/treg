@@ -1502,6 +1502,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "ai_job_search_page",
+    "path": "/ai-job-search"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_job_search_md",
+    "path": "/ai-job-search.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "ai_seo_page",
     "path": "/ai-seo"
   },
