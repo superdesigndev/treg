@@ -319,7 +319,7 @@ async def test_the_observation_read_survives_a_cursor_type_change_behind_the_poo
 
 
 async def test_audit_writes_survive_a_call_record_id_type_change_behind_the_pooler(caplog):
-    """The swap (alembic 0142) changes `callrecord.id` to bigint while the build before it still
+    """The swap (the revision after alembic 0165) changes `callrecord.id` to bigint while the build before it still
     serves. Its pooled audit writers prepared the INSERT before that; behind a pooler the server
     keeps that statement, so it must not return the id, or every later run is refused."""
     if "background" not in infra_db._pooler_urls:

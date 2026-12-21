@@ -61,6 +61,11 @@ REPLICA_LAG_POLL_SECONDS = 5.0
 # One backfill at a time (pg_try_advisory_lock); a constant no other advisory lock uses.
 BACKFILL_LOCK_KEY = 0x63726266
 DELETED_TEAM_BATCH = 10_000
+# An erasure of call data rewrites rows of any age in `callrecord` and in its copies
+# (`evidence_retention.erase_for_calls`). It and every copy batch take this transaction lock, so a
+# batch either commits before the erasure reads the copies or reads its rows after the erasure
+# committed. A constant no other advisory lock uses.
+ERASURE_LOCK_KEY = 0x63726572
 _NAME = re.compile(rf"^{TABLE}_y(\d{{4}})m(\d{{2}})$")
 _ADVISORY_KEY = 0x63726563  # one creator at a time; any constant no other advisory lock uses
 _NO_BOUND = 2**62
@@ -177,6 +182,21 @@ async def ensure_for_release() -> int:
     return len(await ensure())
 
 
+async def copies(db) -> list[str]:
+    """The tables that hold copies of `callrecord` rows now: what must change with a row of
+    `callrecord` that is rewritten long after it was written. None on SQLite."""
+    if db.get_bind().dialect.name != "postgresql":
+        return []
+    return [name for name in (STAGED,) if await _relkind(db, name) is not None]
+
+
+async def wait_for_copy_batches(db) -> None:
+    """Hold `ERASURE_LOCK_KEY` to the end of `db`'s transaction: the copy batch in flight commits
+    first, and none starts before this transaction ends. No-op on SQLite."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ERASURE_LOCK_KEY})
+
+
 async def _columns(db, table: str) -> str:
     names = (await db.execute(text(
         "SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(:name) "
@@ -197,6 +217,8 @@ async def _copy_ids(db, source: str, target: str, first: int, below: int, sessio
     span = (newest.year - oldest.year) * 12 + newest.month - oldest.month + 1
     await ensure([_month(oldest.date(), offset) for offset in range(span)], parent=target,
                  session_factory=session_factory)
+    # In its own statement, before the INSERT takes its snapshot: see ERASURE_LOCK_KEY.
+    await wait_for_copy_batches(db)
     result = await db.execute(text(
         f"INSERT INTO {target} ({columns}) SELECT {columns} FROM {source} "
         "WHERE id >= :first AND id < CAST(:below AS bigint) ON CONFLICT DO NOTHING"),

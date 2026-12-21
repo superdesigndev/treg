@@ -16,12 +16,13 @@ import logging
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, column, func, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infra.db import session_maker
 from ..models import CallRecord
 from ..timeutil import utcnow_naive
+from . import call_record_partitions
 
 ERROR_EVIDENCE_TTL_DAYS = 14
 ERROR_EVIDENCE_EXPIRED = "<expired>"
@@ -79,6 +80,12 @@ def _origin(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
 
 
+# What an erasure rewrites, and what names the rows: enough to address a copy of `callrecord`.
+_ERASURE_COLUMNS = ("id", "org_id", "call_ref", "path", "params_hash", "error_request",
+                    "error_response", "archive_key_hash", "archive_content_hash",
+                    "served_content_hash")
+
+
 async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
                           unlink: list[str], trim: list[str]) -> tuple[int, int, int]:
     """An erasure request (application/call_data_erasure.py), in `db` (no commit) ->
@@ -89,35 +96,52 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     so a successful call does not start to look like a failure. The archive pointers go, so
     `/calls/{id}/result` answers expired. The stored upstream URL keeps only its origin and the
     params hash goes, as on a call recorded with `forget_request`. The rest of the row is the
-    audit trail and stays."""
+    audit trail and stays.
+
+    A copy of `callrecord` (`call_record_partitions.copies`) gets the same statements in the same
+    transaction, or the erased values would come back when the copy becomes the table readers
+    read. The counts are the live table's."""
+    if not (evidence or unlink or trim):
+        return 0, 0, 0
+    await call_record_partitions.wait_for_copy_batches(db)
+    counts = await _erase_in(db, CallRecord.__table__, org_id, evidence, unlink, trim)
+    # Read after the statements above took their lock on `callrecord`: the tables cannot trade
+    # names between them and the ones below.
+    for name in await call_record_partitions.copies(db):
+        await _erase_in(db, table(name, *(column(c) for c in _ERASURE_COLUMNS)),
+                        org_id, evidence, unlink, trim)
+    return counts
+
+
+async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
+                    unlink: list[str], trim: list[str]) -> tuple[int, int, int]:
+    c = calls.c
+
     def mine(refs: list[str]):
-        return CallRecord.org_id == org_id, CallRecord.call_ref.in_(refs)
+        return c.org_id == org_id, c.call_ref.in_(refs)
 
     scrubbed = unlinked = trimmed = 0
     if evidence:
         scrubbed = int((await db.execute(
-            update(CallRecord)
-            .where(*mine(evidence), or_(CallRecord.error_request.is_not(None),
-                                        CallRecord.error_response.is_not(None)))
-            .values(error_request=_erased(CallRecord.error_request),
-                    error_response=_erased(CallRecord.error_response))
+            update(calls)
+            .where(*mine(evidence), or_(c.error_request.is_not(None), c.error_response.is_not(None)))
+            .values(error_request=_erased(c.error_request), error_response=_erased(c.error_response))
             .execution_options(synchronize_session=False))).rowcount or 0)
     if unlink:
         unlinked = int((await db.execute(
-            update(CallRecord)
-            .where(*mine(unlink), or_(CallRecord.archive_key_hash.is_not(None),
-                                      CallRecord.archive_content_hash.is_not(None),
-                                      CallRecord.served_content_hash.is_not(None)))
+            update(calls)
+            .where(*mine(unlink), or_(c.archive_key_hash.is_not(None),
+                                      c.archive_content_hash.is_not(None),
+                                      c.served_content_hash.is_not(None)))
             .values(archive_key_hash=None, archive_content_hash=None, served_content_hash=None)
             .execution_options(synchronize_session=False))).rowcount or 0)
     if trim:
-        rows = (await db.execute(select(CallRecord.id, CallRecord.path, CallRecord.params_hash)
-                                 .where(*mine(trim)))).all()
+        rows = (await db.execute(select(c.id, c.path, c.params_hash).where(*mine(trim)))).all()
         for row_id, path, params_hash in rows:
             cut = _origin(path or "")
             if cut == (path or "") and params_hash is None:
                 continue
-            await db.execute(update(CallRecord).where(CallRecord.id == row_id)
+            await db.execute(update(calls).where(c.id == row_id, c.org_id == org_id)
                              .values(path=cut, params_hash=None)
                              .execution_options(synchronize_session=False))
             trimmed += 1
