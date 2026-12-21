@@ -362,6 +362,9 @@ contracts:
       - {shortcode: string}
       - {url: {type: string, format: url}}
       - {post_id: string}
+    # A shortcode names the post at instagram.com/p/<shortcode>/, so the URL children can serve it.
+    derive:
+      url: "instagram_post_url(shortcode)"
     filters: {}
     output:
       id: {type: string, required: true}
