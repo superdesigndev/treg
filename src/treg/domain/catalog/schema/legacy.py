@@ -10,7 +10,6 @@ from pydantic import AfterValidator, Field
 from ..routing.paths import parse as parse_expression
 from .base import Model, field
 from .common import CeilingParam, Input, Json, ParamSpec, RowBase, Statuses
-from .manifest import Defaults
 
 Number = int | float
 
@@ -181,8 +180,22 @@ class Source(Model):
     spec_urls: list[str] | None = None
 
 
+FORBIDDEN_DEFAULTS = frozenset({"host", "auth", "credential", "base_url", "hosts"})
+
+
+def _defaults(value: dict[str, Json]) -> dict[str, Json]:
+    if forbidden := sorted(FORBIDDEN_DEFAULTS & value.keys()):
+        raise ValueError(f"defaults may not hold {', '.join(forbidden)}: placement is provider-only")
+    if nulls := sorted(k for k, v in value.items() if v is None):
+        raise ValueError(f"defaults may not hold null ({', '.join(nulls)}): there is nothing to opt out of")
+    return value
+
+
+Defaults = Annotated[dict[str, Json], AfterValidator(_defaults)]
+
+
 class EndpointFile(Model):
-    """An endpoint file's header in today's spelling, plus the interim `defaults:` block."""
+    """An endpoint file's header in today's spelling, plus the provider's `defaults:` block."""
 
     provider: str
     source: Source | None = field(kind="C")

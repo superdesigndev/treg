@@ -62,7 +62,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import yaml
-from pydantic import ValidationError
 
 try:  # Running as a script puts `scripts/` on sys.path; importing in tests puts the repo root there.
     from catalog_added import base_texts, id_today  # type: ignore[import-not-found]
@@ -2097,20 +2096,6 @@ def check_routing(errors: list[str], endpoints: dict[str, dict] | None = None,
                 fail(errors, f"contracts.yaml:{cap}", message)
 
 
-def check_manifests(errors: list[str]) -> None:
-    for path in sorted((CATALOG / "providers").glob("*.yaml")):
-        try:
-            manifest = schema.Manifest.model_validate(schema.read_yaml(path))
-        except schema.CatalogSchemaError as exc:
-            errors.append(str(exc))
-            continue
-        except ValidationError as exc:
-            fail(errors, f"providers/{path.name}", schema.files.describe(exc.errors()))
-            continue
-        if manifest.provider != path.stem:
-            fail(errors, f"providers/{path.name}", f"provider '{manifest.provider}' != filename stem")
-
-
 _UNIT_PRICE_KEYS = ("base", "per", "round")   # `price.rates` has no unit price to apply them to
 _RESTATED = {"price": (schema.v2.Price, ("currency", "unit", *_UNIT_PRICE_KEYS)),
              "bill": (schema.v2.Bill, ("miss", "error", "free_when"))}
@@ -2482,7 +2467,6 @@ def main(argv: list[str]) -> int:
             errors += result_link_errors(loaded)
             errors += stale_answer_exceptions(loaded)
         check_routing(errors, endpoint_index, warnings)
-        check_manifests(errors)
 
     for e in errors:
         print(e)

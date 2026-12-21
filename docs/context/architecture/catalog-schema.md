@@ -8,7 +8,6 @@ sources:
   - src/treg/domain/catalog/schema/common.py
   - src/treg/domain/catalog/schema/legacy.py
   - src/treg/domain/catalog/schema/v2.py
-  - src/treg/domain/catalog/schema/manifest.py
   - src/treg/domain/catalog/schema/files.py
   - src/treg/domain/catalog/schema/violations.py
   - src/treg/domain/catalog/schema/violations.yaml
@@ -371,10 +370,8 @@ validator refuse (each with its reason), and v2 legacy holds. The validator fail
 list does not name and on an entry nothing uses any more; `scripts/catalog_shrink_only.py` fails a
 pull request that adds an entry the base branch lacks. Fix the data; never grow the list.
 
-## Manifests, plugins and editors
+## Plugins and editors
 
-- `schema.Manifest` models a provider manifest (`src/treg/catalog/providers/<slug>.yaml`). The
-  validator checks any that exist; the loader reads none yet.
 - A v2 row names a plugin as `<module>.<function>`; `domain/plugins` resolves it by import from the
   row's own provider module (the slug with `-` as `_`) and calls it with read-only views of the
   request and the answer; it may do no I/O ([import-boundaries](import-boundaries.md)). One that
@@ -391,6 +388,5 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   the call. A team's own key never runs it. It holds a request shape the row's words cannot say
   (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the
   core names no provider.
-- In the editor JSON Schemas (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
-  fact, account term, deployment switch, catalog curation) and credential placement carries
-  `x-gated`.
+- In the editor JSON Schema (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
+  fact, account term, deployment switch, catalog curation).
