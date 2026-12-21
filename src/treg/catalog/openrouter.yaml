@@ -9,6 +9,8 @@ proposed_capabilities:
   # standalone in the model wall; job-level comparisons stay empty until models are hand-picked.
   video-gen.wan-3-0.from_text: "Generate a Wan 3.0 video from a text prompt"
   video-gen.wan-3-0.from_image: "Animate an image into a Wan 3.0 video"
+  video-gen.seedance-2-6.generate: "Seedance 2.6"
+  video-gen.muse-video-2.generate: "Muse Video 2"
 defaults:
   async:
     id_from: id
@@ -341,3 +343,144 @@ endpoints:
     added: '2026-09-04'
     example_response: examples/openrouter.video-gen.seedance-2-5.json
     docs_url: https://openrouter.ai/bytedance/seedance-2.5
+
+  - id: openrouter.video-gen.seedance-2-6
+    capability: video-gen.seedance-2-6.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "ByteDance: Seedance 2.6"
+    summary: "Generate a 4-30 second 720p, 1080p or 4K video from a prompt, optionally with first/last-frame images or image, video and audio references, through OpenRouter's ByteDance route."
+    input:
+      body:
+        model: {type: string, required: true, enum: [bytedance/seedance-2.6], example: bytedance/seedance-2.6}
+        prompt: {type: string, required: true, example: "A paper boat crosses a quiet pond at sunrise."}
+        duration: {type: integer, required: false, min: 4, max: 30, note: "Send it: an absent duration reserves the 30-second ceiling."}
+        resolution: {type: string, required: false, enum: [720p, 1080p, 4K], note: "Send it: the price tier follows it, and an absent one reserves the 30-second 4K ceiling."}
+        aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9"]}
+        generate_audio: {type: boolean, required: false, default: true}
+        seed: {type: integer, required: false}
+        frame_images:
+          type: array
+          items: {type: object}
+          required: false
+          note: "OpenRouter image objects with type image_url, an image_url.url, and frame_type first_frame or last_frame."
+        input_references:
+          type: array
+          items: {type: object}
+          required: false
+          note: "Reference objects: {type: image_url, image_url: {url}}, {type: video_url, video_url: {url}} or {type: audio_url, audio_url: {url}}. Video and audio take a public https URL (`treg host <file>` prints one)."
+        previous_job_id: {type: string, required: false, note: "Continues a completed job of the same account; refused on treg's key, where the account is shared."}
+      bodyType: json
+    platform_request: {headers.x-api-key: null, body.previous_job_id: null}
+    test_request:
+      body:
+        model: bytedance/seedance-2.6
+        prompt: "A paper boat crosses a quiet pond at sunrise."
+        duration: 4
+        resolution: 720p
+        aspect_ratio: "16:9"
+    price:
+      table:
+        - when:
+            - {path: body.model, op: equals, value: bytedance/seedance-2.6}
+            - {path: body.resolution, op: equals, value: 720p}
+            - {path: body.aspect_ratio, op: equals, value: "21:9"}
+          value: '0.254'
+          times: body.duration
+        - when:
+            - {path: body.model, op: equals, value: bytedance/seedance-2.6}
+            - {path: body.resolution, op: equals, value: 720p}
+          value: '0.25272'
+          times: body.duration
+        - when:
+            - {path: body.model, op: equals, value: bytedance/seedance-2.6}
+            - {path: body.resolution, op: equals, value: 1080p}
+            - {path: body.aspect_ratio, op: equals, value: "21:9"}
+          value: '0.81648'
+          times: body.duration
+        - when:
+            - {path: body.model, op: equals, value: bytedance/seedance-2.6}
+            - {path: body.resolution, op: equals, value: 1080p}
+          value: '0.62208'
+          times: body.duration
+        - when:
+            - {path: body.model, op: equals, value: bytedance/seedance-2.6}
+            - {path: body.resolution, op: equals, value: 4K}
+            - {path: body.aspect_ratio, op: equals, value: "21:9"}
+          value: '1.32678'
+          times: body.duration
+        - when:
+            - {path: body.model, op: equals, value: bytedance/seedance-2.6}
+            - {path: body.resolution, op: equals, value: 4K}
+          value: '1.01088'
+          times: body.duration
+      fallback:
+        value: '39.81'
+        note: Thirty seconds of 21:9 4K, the costliest request ($39.80), rounded up; the usage-settlement reservation ceiling for a request with no resolution.
+      currency: USD
+      note: 'The live rate card bills video tokens (width x height x 24 fps / 1024 per second): $11.70 per million at 720p, $12.80 at 1080p and $5.20 at 4K, so $0.25272/s at 720p, $0.62208/s at 1080p and $1.01088/s at 4K in 16:9; 21:9 renders more pixels and has its own rows. The matched row is reserved and the terminal usage.cost settles. A reference-video input bills at the cheaper video-input token rates. Live 2026-12-21 a 4 s 720p clip priced $1.01088 by the table settled usage.cost 1.02141 (1% over, the rounding Seedance 2.5 shows).'
+    provenance:
+      source: rate_card_api
+      source_url: https://openrouter.ai/api/v1/videos/models
+      checked: '2026-12-21'
+      confidence: documented
+    verified: 2026-12-21
+    added: '2026-12-21'
+    example_response: examples/openrouter.video-gen.seedance-2-6.json
+    docs_url: https://openrouter.ai/bytedance/seedance-2.6
+
+  - id: openrouter.video-gen.muse-video-2
+    capability: video-gen.muse-video-2.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "Meta: Muse Video 2"
+    summary: "Generate a 4-30 second 720p video with synchronized audio from a prompt and up to 20 reference images or reference audio, or edit or extend a source video, with Meta's Muse Video 2 on OpenRouter."
+    input:
+      body:
+        model: {type: string, required: true, enum: [meta/muse-video-2], example: meta/muse-video-2}
+        prompt: {type: string, required: true, example: "A paper boat crosses a quiet pond at sunrise."}
+        task: {type: string, required: false, default: generate, enum: [generate, edit, extend], note: "edit transforms the source video and keeps its length; extend appends `duration` seconds to it. Both take the source as one video_url entry in input_references."}
+        duration: {type: integer, required: false, min: 4, max: 30, note: "With task extend, the length of the added segment. Send it: an absent duration reserves the ceiling."}
+        resolution: {type: string, required: false, default: 720p, enum: [720p]}
+        aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]}
+        input_references:
+          type: array
+          items: {type: object}
+          required: false
+          note: "Reference objects: up to 20 {type: image_url, image_url: {url}} for consistent characters, {type: audio_url, audio_url: {url}}, or one {type: video_url, video_url: {url}} as the source to edit or extend. Video and audio take a public https URL (`treg host <file>` prints one)."
+        previous_job_id: {type: string, required: false, note: "Continues a completed job of the same account; refused on treg's key, where the account is shared."}
+      bodyType: json
+    platform_request: {headers.x-api-key: null, body.previous_job_id: null}
+    test_request:
+      body:
+        model: meta/muse-video-2
+        prompt: "A paper boat crosses a quiet pond at sunrise."
+        duration: 4
+        aspect_ratio: "16:9"
+    price:
+      table:
+        - when:
+            - {path: body.model, op: equals, value: meta/muse-video-2}
+            - {path: body.task, op: equals, value: generate}
+          value: '0.08'
+          times: body.duration
+      fallback:
+        value: '4.81'
+        note: A 30-second source edited or extended by 30 seconds, input and output both at $0.08/s ($4.80), rounded up; the usage-settlement reservation ceiling for edit and extend, whose source length treg cannot read.
+      currency: USD
+      note: 'The live rate card bills $0.08 per second of 720p output, and an edit or extend also bills the source video at $0.08 per input second. A generate request reserves its output seconds; the terminal usage.cost settles. Live 2026-12-21 a 4 s clip settled usage.cost 0.32, the table price.'
+    provenance:
+      source: rate_card_api
+      source_url: https://openrouter.ai/api/v1/videos/models
+      checked: '2026-12-21'
+      confidence: documented
+    verified: 2026-12-21
+    added: '2026-12-21'
+    example_response: examples/openrouter.video-gen.muse-video-2.json
+    docs_url: https://openrouter.ai/meta/muse-video-2
