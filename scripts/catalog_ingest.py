@@ -1195,10 +1195,13 @@ def core_body_models(provider: str, method: str, path: str) -> set[str]:
     return models
 
 
+# Bumped by hand when the rate card is re-read, so a re-run with no price change is byte-identical.
+OPENROUTER_CHECKED = "2026-12-21"
+
+
 def _openrouter_price(model: dict) -> dict:
-    """A generated row's v2 cost keys, written against the `defaults:` of openrouter.yaml: the rate
-    card provenance and the terminal usage.cost settle are inherited, so a priced row carries only
-    its price."""
+    """A generated row's v2 cost keys, written against the `defaults:` of openrouter.yaml: the
+    terminal usage.cost settle is inherited; the price and its rate-card provenance are today's."""
     model_id = str(model["id"])
     skus = model.get("pricing_skus") or {}
     unsupported = (
@@ -1206,9 +1209,9 @@ def _openrouter_price(model: dict) -> dict:
     )
     if any(str(name).startswith(unsupported) for name in skus):
         return {
-            "price": {"value": None, "note": "The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only."},
+            "price": {"value": None, "note": "The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does."},
             "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
-                           "checked": "2026-09-02", "confidence": "unknown"},
+                           "checked": OPENROUTER_CHECKED, "confidence": "unknown"},
             "settle": None,
         }
     durations = [int(v) for v in (model.get("supported_durations") or []) if isinstance(v, int)]
@@ -1255,11 +1258,12 @@ def _openrouter_price(model: dict) -> dict:
         "table": table,
         "fallback": {
             "value": _money(round(upper + 0.000000001, 9)),
-            "note": "The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.",
+            "note": "A request no row prices reserves the model's longest clip at its highest rate.",
         },
         "currency": "USD",
-        "note": "Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).",
-    }}
+        "note": "Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.",
+    }, "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
+                      "checked": OPENROUTER_CHECKED, "confidence": "documented"}}
 
 
 def _openrouter_refuse_continuation(ep: dict) -> None:
@@ -1271,6 +1275,25 @@ def _openrouter_refuse_continuation(ep: dict) -> None:
         "note": "Continues a completed job of the same account; refused on treg's key, where the account is shared.",
     }
     ep["platform_request"] = {"headers.x-api-key": None, "body.previous_job_id": None}
+
+
+def keep_retired(provider: str, endpoints: list[dict], note: str) -> list[str]:
+    """Rows the last ingest wrote that the provider no longer lists stay as retired tombstones, so a
+    caller still holding the id gets the catalog's 410 instead of an unknown tool. Appends them to
+    `endpoints` and returns their ids."""
+    old_file = CATALOG / f"{provider}.extended.yaml"
+    old = (yaml.safe_load(old_file.read_text()) or {}).get("endpoints") or [] if old_file.is_file() else []
+    live = {ep["id"] for ep in endpoints}
+    kept = []
+    for prev in old:
+        if prev["id"] in live:
+            continue
+        row = {"id": prev["id"], "status": "retired",
+               "status_note": prev.get("status_note") if prev.get("status") else note}
+        row.update({k: v for k, v in prev.items() if k not in row})
+        endpoints.append(row)
+        kept.append(row["id"])
+    return kept
 
 
 def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
@@ -1316,12 +1339,34 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
             "docs_url": f"https://openrouter.ai/{model_id}",
         }
         endpoints.append(ep)
-    source = {"spec_urls": [url], "ingested": "2026-09-02"}
+    fresh = {ep["id"]: {k: ep[k] for k in ("price", "provenance", "settle") if k in ep} for ep in endpoints}
+    fresh_body = {ep["id"]: (ep.get("input") or {}).get("body") or {} for ep in endpoints}
+
+    def after_carry(ep: dict) -> None:
+        # Every generated price is the live rate card's, so it replaces the carried one; a price
+        # reviewed by hand belongs in core openrouter.yaml.
+        if ep["id"] in fresh:
+            for key in ("price", "provenance", "settle"):
+                ep.pop(key, None)
+            ep.update(fresh[ep["id"]])
+            # The price table names the rate card's current values, so the carried input takes
+            # its enums and new fields while keeping hand-written notes and requirements.
+            body = ep.setdefault("input", {}).setdefault("body", {})
+            for name, spec in fresh_body[ep["id"]].items():
+                if name not in body:
+                    body[name] = spec
+                elif "enum" in spec and isinstance(body[name], dict):
+                    body[name]["enum"] = spec["enum"]
+        _openrouter_refuse_continuation(ep)
+
+    retired = keep_retired("openrouter", endpoints,
+                           "OpenRouter no longer serves this model; a call answers 404 No endpoints found.")
+    source = {"spec_urls": [url], "ingested": OPENROUTER_CHECKED}
     out = write_extended("openrouter", source, endpoints, [
         "Generated from the live video model rate card. Each row fixes one model on POST /videos.",
         "pricing_skus become a first-match reserve table; terminal usage.cost remains authoritative.",
-    ], carry_capability=False, after_carry=_openrouter_refuse_continuation)
-    return out, {"models": len(endpoints)}
+    ], carry_capability=False, after_carry=after_carry)
+    return out, {"models": len(endpoints) - len(retired), "retired": len(retired)}
 
 
 def _replicate_schema(model: dict) -> dict:
