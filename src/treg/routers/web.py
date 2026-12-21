@@ -5025,7 +5025,8 @@ _CLAUDE_CODE_VS_CLAY_FAQ: list[tuple[str, str]] = [
      "enrichment built in and billed in credits. Claude Code is an agent you direct in plain language: "
      "the playbook lives in prompts and files you own, and each lookup goes through a data layer that "
      "bills per call. Keep Clay when teammates need to see and edit a shared table. Work in Claude Code "
-     "when you want every step written down, repeatable and priced before it runs."),
+     "when you want every step written down, repeatable and priced before it runs. Since December 2026 "
+     "Clay can also be driven from Claude Code through its CLI, API and MCP server, so it is not either-or."),
     ("Can Claude Code replace Clay?",
      "For one person building lists, enriching them and researching accounts, it can do the same work, "
      "provided it has a data layer to call. It does not give a sales team a shared table to work in, "
@@ -5066,6 +5067,7 @@ async def blog_claude_code_vs_clay():
         ("Who works in it", "A team, in one shared workspace", "One person at a time; the output is a file"),
         ("How you pay", "A plan with credits", "The agent's plan, plus each data call"),
         ("Running it again", "Re-run the table", "Re-run the prompt or the script the agent wrote"),
+        ("Driven from an agent", "Yes: Clay has a CLI, an API and an MCP server", "It is the agent"),
     ]
     table = "".join(f"<tr><td {td}><b>{_esc_html(k)}</b></td><td {td}>{_esc_html(c)}</td>"
                     f"<td {td}>{_esc_html(a)}</td></tr>" for k, c, a in rows)
@@ -5089,8 +5091,10 @@ async def blog_claude_code_vs_clay():
         '<table style="width:100%;margin:12px 0 8px;border-collapse:collapse">'
         f'<thead><tr><th {th}></th><th {th}>Clay</th><th {th}>Claude Code</th></tr></thead>'
         f'<tbody>{table}</tbody></table>'
-        '<p style="color:var(--muted);font-size:.9em">Clay opened its own agent in beta on 19 Nov 2026. '
-        'We have not measured it, so this page describes the table product.</p>'
+        '<p style="color:var(--muted);font-size:.9em">The two are no longer either-or. Clay&rsquo;s $50 Flex '
+        'plan (8 Dec 2026) includes CLI, API and MCP access, and Clay says you can work &ldquo;from Claude '
+        'Code, Codex and the CLI&rdquo;. Clay&rsquo;s own agent is in beta on paid plans. We have not '
+        'measured either, so this page describes the table product.</p>'
         '</section>'
         '<section class="cat">'
         '<h2>When Clay is the better fit</h2>'
@@ -5119,12 +5123,15 @@ async def blog_claude_code_vs_clay():
         '<p style="color:var(--muted);font-size:.9em">Match rates are a tie; the difference is cost. Clay '
         'dollars are at its Launch data-credit list price that day, $0.05 a credit. Every person on the '
         'list had a published address, so find rates are higher than on a cold list. One job on one list: '
-        'test on your own. Method, the other tools measured and the disclosures are in '
+        'test on your own. Clay&rsquo;s pricing page still lists data credits from $0.05 each on 21 Dec 2026; '
+        'since September it also counts actions and has added optional caching of results you already paid '
+        'for, so a run today may cost differently. Method, the other tools measured and the disclosures are in '
         '<a href="/blog/work-email-finding-bench">the full bench</a>.</p>'
         '</section>'
         '<section class="cat">'
         '<h2>How teams run both</h2>'
-        '<p>Build and enrich the list from the agent, where each call is priced. Push the finished rows '
+        '<p>Build and enrich the list from the agent, where each call is priced. Clay can be one of the '
+        'things the agent calls, through its CLI or MCP server. Push the finished rows '
         'into the table or the CRM the team already works in. Keep a person approving anything that is '
         'sent. The playbook&rsquo;s chapters on <a href="/gtm-engineering#ch3">rules</a> and '
         '<a href="/gtm-engineering#ch16">rollout</a> cover the guardrails.</p>'

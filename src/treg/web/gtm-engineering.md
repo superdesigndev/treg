@@ -730,7 +730,7 @@ prompts. Cost per correct email on the same 292 people: see the waterfall chapte
 
 From practitioners, Nov 2026 (their posts and videos, not our runs).
 
-Several per-call and open-source tools sold as Clay for agents launched in October and November 2026, and Clay opened its own agent in beta on 19 Nov. We have not measured them, so they are not in the table.
+Several per-call and open-source tools sold as Clay for agents launched in October and November 2026, and Clay opened its own agent in beta on 19 Nov. We have not measured them, so they are not in the table. Since then Clay made Workflows generally available (2 Dec), added a $50 Flex plan with CLI, API and MCP access (8 Dec), and added optional caching: a reused value costs no data credits but still uses one action, and it is off by default.
 
 - **Match rate** against a list you know.
 - **Cost per correct result,** not price per credit.
@@ -754,7 +754,7 @@ average did not show the new employer (study above). Confirm live before you wri
 Do hiring or news signals predict that a startup is about to raise? Hiring did not in our test, and news ran the other
 way (study above). Act on the announcement, and test timing signals on your own deals.
 
-Should I use Clay or Claude Code for GTM engineering? They do different jobs, and many teams keep both. Clay is a visual table a whole team can open, with enrichment built in and billed in credits. Claude Code is an agent you direct in plain language: the playbook lives in prompts and files you own, and every lookup goes through a data layer that bills per call. Keep Clay when teammates need to see and edit a shared table. Work in Claude Code when you want each step written down, repeatable and priced before it runs. Appendix B on this page has the cost per correct work email we measured both ways on the same 292 people.
+Should I use Clay or Claude Code for GTM engineering? They do different jobs, and many teams keep both. Clay is a visual table a whole team can open, with enrichment built in and billed in credits. Claude Code is an agent you direct in plain language: the playbook lives in prompts and files you own, and every lookup goes through a data layer that bills per call. Keep Clay when teammates need to see and edit a shared table. Work in Claude Code when you want each step written down, repeatable and priced before it runs. Appendix B on this page has the cost per correct work email we measured both ways on the same 292 people. Since December 2026 Clay can also be driven from Claude Code through its CLI, API and MCP server, so the two are not either-or.
 
 Why are GTM engineers moving their workflows into Claude Code? Because the work fits how an agent runs. The playbook becomes text you can version, review and reuse. Data is bought per call, so a test on fifty rows costs cents and nothing is committed up front. One agent can chain the steps that used to sit in separate tools: build the list, enrich it, check a signal, draft the research. What does not move is judgement: a person still approves what is sent, and chapters 3 and 16 cover the rules and the rollout.
 

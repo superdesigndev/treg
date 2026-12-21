@@ -215,14 +215,14 @@ Check:
 - Three runs is still a small sample. On 7 Dec we asked two of the ten questions 20 times each. The leaders held: at least four of the top five brands at 20 runs had already shown in three. The rest did not. One brand named in all 20 answers had shown in one of three, and four brands named in six to eight of 20 had not shown at all. For the two questions closest to a sale, ask 20 times and write “named in x of 20”. Ours cost $0.11.
 - Read the questions before you trust the result. If they sound like your homepage, rewrite them.
 - The cited pages are your to-do list. Most of ours were comparison lists on other sites.
-- This is ChatGPT only. Engines disagree with each other. Google shows its own AI numbers in Search Console: impressions and, since 1 Dec 2026, clicks, by page. Queries appear only as groups, on the Insights page, and that card is still rolling out.
+- This is ChatGPT only. Engines disagree with each other. Google shows its own AI numbers in Search Console: impressions and, since 1 Dec 2026, clicks, by page. Queries appear only as groups, on the Insights page, and that card is still rolling out. Since 9 Dec 2026 your agent can read the by-page AI clicks and impressions through the Search Console API; we checked on 21 Dec that it works through treg.to. Still no queries.
 - Cited, named and visited are three results. Your page in the sources is not your brand in the answer, and neither one is a visit. SE Ranking (https://www.youtube.com/watch?v=6yT7lke6rww) tracked a brand it had invented for six months: about 177,000 citations, and one recorded visit. Count each apart.
 - One screenshot of one answer proves nothing, yours or anyone else’s. Ask for the before, and for three runs.
 - Telling the chatbot it is wrong changes nothing for the next person. Fix the page it read.
 
 The brand check. Asked by name, ChatGPT knew us in all three runs and described us the same way each time. Asked without the name, it never brought us up. One figure was out of date, and it came from another site’s article about us. A second figure looked wrong and was not: our own site.md was the stale one.
 
-What moves it. No AI company publishes formatting advice for being cited; their pages cover crawler access only. Google says AI search is still search. Practitioners who report progress say it came from other sites: comparison pages, directories and review listings that name you. Check the answer again after each change, or you will never know.
+What moves it. No AI company publishes a formatting recipe for being cited. Google now documents how its AI answers pick and link sources, and says there is no special markup to add and no need to break content into small pieces. Google says AI search is still search. Practitioners who report progress say it came from other sites: comparison pages, directories and review listings that name you. Check the answer again after each change, or you will never know.
 
 The searches behind the answer. ChatGPT turns a question into its own searches, and what those searches find shapes the answer. Ours ran 26 for the ten questions, two to four each: long strings of keywords that no person would type. We checked five on Google and were in the top ten for none. A Reddit thread ranked first for one of them. Three things to check. The first provider Claude tried returned an empty list of searches and the second returned them, so read searches.md before you trust it. Two providers gave different first pages for the same search, so a position is one reading. And a search you are missing goes into a page you already have, in step 8. Never a new page for each search: step 7 says why.
 
@@ -427,7 +427,7 @@ You get: One line per past change, and one page to work on. Ours took three minu
 
 Check:
 
-- 28 days is our choice. Practitioners wait from one week to two months, and during a Google update the numbers move on their own.
+- 28 days is our choice. Practitioners wait from one week to two months, and during a Google update the numbers move on their own. Google ran a core update from 2 to 18 Dec 2026 and a spam update on 8 and 9 Dec, and has announced another core update for January 2027. Google’s own advice is to wait at least a full week after a core update completes before you read your numbers.
 - One change a week on one page. Then the log means something.
 - A verdict against the whole site, not only the page. Ours: a page that held steady while the site grew had lost ground.
 - New pages have no before. Note their first 28 days and compare the next 28.
@@ -497,7 +497,7 @@ Read on 27 Nov 2026 from each provider's own pages. We ran the first and last ro
 | Way | What you get | Cost | The catch |
 |---|---|---|---|
 | Google Search Console | Your own queries, pages, clicks and index status | Free | Your site only. Nothing about anyone else |
-| Search Console’s AI report | Impressions and, since 1 Dec 2026, clicks in AI Overviews and AI Mode, by page | Free | Queries only as groups, in a card that is still rolling out. Read it in the browser |
+| Search Console’s AI report | Impressions and, since 1 Dec 2026, clicks in AI Overviews and AI Mode, by page | Free | Queries only as groups, in a card that is still rolling out. Since 9 Dec 2026 your agent can read the by-page numbers: ask for Search Console data with the generative AI scope |
 | Ahrefs’ hosted connector | Rankings, keywords and backlinks for any site | A paid plan, Lite or higher | Each call spends API units |
 | Semrush’s hosted connector | Keywords, rankings and competitors | Plans that include 50,000 API units | Units refresh on renewal |
 | DataForSEO directly | Keywords, results, rankings and backlinks | Pay as you go, $50 minimum top-up | Its Google result links came back as redirects in our run |
@@ -516,17 +516,17 @@ Two are ours. Both are open source and run on treg.to, and each does one job fro
 
 To run the first, type: `Set up treg with {BASE}/llms.txt, then follow {BASE}/skills/rea-seo/SKILL.md to reverse engineer [company]'s SEO and AI answers.` The second is one prompt you copy from its page. Neither changes your site.
 
-The rest are other people's. We read these repositories on 27 Nov 2026. We have not run them end to end. Star counts are from that day.
+The rest are other people's. We read these repositories on 27 Nov 2026. We have not run them end to end. Star counts are from 21 Dec 2026.
 
 | Repository | Stars | What it does | What you bring |
 |---|---|---|---|
-| coreyhaines31/marketingskills | 62.9k | Nine SEO skills: audit, AI SEO, schema, site structure, content plan | Nothing for the skills. Your own keys for live data |
-| AgriciDaniel/claude-seo | 32.7k | An audit with 28 sub-skills. Reports only, apart from index submissions | Nothing required. Optional Google, DataForSEO and other keys |
-| every-app/open-seo | 29.0k | An open-source SEO app with its own connector | A data account, or its hosted plan |
-| zubair-trabzada/geo-seo-claude | 11.9k | An AI-search audit with scores. It has no ranking or volume data | Nothing |
-| TheCraigHewitt/seomachine | 7.6k | Long articles written into WordPress as drafts | Search Console and Analytics keys, a DataForSEO login, a WordPress password |
-| AminForou/mcp-gsc | 2.3k | A community Search Console connector, 21 tools | Your own Google Cloud OAuth client |
-| Illyism/seo-skills | 2.2k | 30 skills. Several edit your code and open or merge changes | Most need nothing. Some need Ahrefs or DataForSEO |
+| coreyhaines31/marketingskills | 67.5k | Nine SEO skills: audit, AI SEO, schema, site structure, content plan | Nothing for the skills. Your own keys for live data |
+| AgriciDaniel/claude-seo | 36.4k | An audit with 28 sub-skills. Reports only, apart from index submissions | Nothing required. Optional Google, DataForSEO and other keys |
+| every-app/open-seo | 31.1k | An open-source SEO app with its own connector | A data account, or its hosted plan |
+| zubair-trabzada/geo-seo-claude | 12.4k | An AI-search audit with scores. It has no ranking or volume data | Nothing |
+| TheCraigHewitt/seomachine | 7.7k | Long articles written into WordPress as drafts | Search Console and Analytics keys, a DataForSEO login, a WordPress password |
+| AminForou/mcp-gsc | 2.5k | A community Search Console connector, 21 tools | Your own Google Cloud OAuth client |
+| Illyism/seo-skills | 2.6k | 30 skills. Several edit your code and open or merge changes | Most need nothing. Some need Ahrefs or DataForSEO |
 
 ## Every run behind this playbook
 
