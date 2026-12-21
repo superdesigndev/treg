@@ -86,7 +86,7 @@ relay injects differs:
 
 `TeamAccountEvent` (table `teamaccountevent`), same writer: one row per provider event id, so a
 repeated delivery is applied once, with the team it named (empty when no account has its
-sub-account id) and when its email went.
+sub-account id), and its email's claim and when it went.
 
 It is not a `secret` row: team secrets are the team's own keys, listed and tiered as such.
 The table has no foreign key and is not in `ORG_SCOPED_MODELS`: a deleted team's row must outlive
@@ -137,14 +137,17 @@ credit is used up, or it was released. `X-Webhook-Signature` is the hex HMAC-SHA
 under the secret AgentLine returned when the webhook was set (`TREG_AGENTLINE_EVENTS_SECRET`);
 without that setting the route answers 404. `application/team_account_events.receive`:
 
-1. Records the event by its id in one short transaction; a repeated delivery is acknowledged and
-   does nothing. The sub-account id names the team; an event no account has is recorded and
+1. Records the event by its id in one short transaction; a repeated delivery applies
+   nothing again (but see 3 for its email). The sub-account id names the team; an event no account has is recorded and
    acknowledged, so the provider stops retrying it.
 2. `number.released` tombstones the team's `number` in Team resources.
 3. A renewal that is due or inbound credit that is used up is emailed to the team's owner (an
    admin when no owner), after the commit, with no session open: the team never sees the
-   provider's own mail. When the email is not accepted, the record is dropped and the delivery
-   answers 503, so the provider's retry (several over about a day) sends it again.
+   provider's own mail. The delivery first claims the email on the event (`email_claimed_at`)
+   and records `emailed_at` once Resend accepts it, with one Resend idempotency key per event.
+   An email not sent leaves the claim released and answers 503, so the provider delivers again;
+   any later delivery of an event whose email never went out (a crash after the commit) sends
+   it, and one that finds another's claim still live answers 503 until the claim runs out.
 
 ## Closing
 

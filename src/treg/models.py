@@ -1571,6 +1571,9 @@ class TeamAccountEvent(SQLModel, table=True):
     account_ref: str = Field(default="")
     number_id: str = Field(default="")
     received_at: datetime = Field(default_factory=_now)
+    # A delivery about to email the team claims it here; taken over once older than the claim's
+    # life, so a process that died mid-send never blocks the provider's next delivery.
+    email_claimed_at: datetime | None = Field(default=None)
     emailed_at: datetime | None = Field(default=None)
 
 

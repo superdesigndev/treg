@@ -3,8 +3,9 @@
 The provider signs each delivery with an HMAC of the raw body under the secret it gave treg when
 the webhook was set. An event is recorded once by its id: a released number leaves the team's
 resources, and a renewal that is due or inbound credit that is used up is emailed to the team's
-owner. The email goes after the commit, with no session open; when it cannot be sent the record
-is dropped and the delivery refused, so the provider's retry tries again.
+owner. The email goes after the commit, with no session open, under a claim on the event: when it
+is not sent, the delivery is refused and the provider's next delivery of the event sends it, as
+does any later delivery of an event whose email never went out.
 """
 
 from __future__ import annotations
@@ -90,7 +91,6 @@ async def receive(provider: str, body: bytes, signature: str) -> dict:
     number_id = _field(event, "number_id")
     phone_number, inbound_used = _text(event, "phone_number"), _money(event.get("inbound_used_usd"))
 
-    to, team = "", ""
     async with session_maker() as db:
         account = await team_accounts.by_account_ref(db, provider, account_ref)
         org_id = account.org_id if account is not None else None
@@ -100,30 +100,52 @@ async def receive(provider: str, body: bytes, signature: str) -> dict:
                 account_ref=account_ref, number_id=number_id)
         except IntegrityError:
             await db.rollback()
-            return {"received": True, "duplicate": True}
-        event_row_id = row.id
-        if org_id is not None and event_type == RELEASED and number_id:
-            resource = await provider_resources.owned(db, org_id, provider, "number", number_id)
-            if resource is not None:
-                provider_resources.tombstone(resource)
-        if org_id is not None and event_type in _EMAILED:
-            org = await db.get(Org, org_id)
-            if org is not None:
-                to, team = await owner_email(db, org_id), org.name or org.slug
-        await db.commit()
+            row = await team_accounts.event(db, provider, event_id)
+            if row is None or row.emailed_at is not None or row.org_id is None \
+                    or row.event_type not in _EMAILED:
+                return {"received": True, "duplicate": True}
+            # Recorded before, but its email never went out: this delivery sends it.
+            event_row_id, org_id, event_type = row.id, row.org_id, row.event_type
+            to, team = await _owner(db, org_id)
+            await db.commit()
+        else:
+            event_row_id = row.id
+            if org_id is not None and event_type == RELEASED and number_id:
+                resource = await provider_resources.owned(db, org_id, provider, "number", number_id)
+                if resource is not None:
+                    provider_resources.tombstone(resource)
+            to, team = ("", "")
+            if org_id is not None and event_type in _EMAILED:
+                to, team = await _owner(db, org_id)
+            await db.commit()
     if org_id is None:
         log.warning("%s event %s names no team account", provider, event_type)
     if not to:
         return {"received": True}
 
+    async with session_maker() as db:
+        claimed = await team_accounts.claim_email(db, event_row_id)
+        await db.commit()
+    if not claimed:
+        # Another delivery is sending it, or one died mid-send and its claim has not run out:
+        # the provider delivers again later, by when it is either sent or free to send.
+        raise EventRefused(503, "the team is being told; deliver it again later")
     sent = await email_mod.send_team_number_notice(
-        to, team, event_type, phone_number=phone_number, inbound_used=inbound_used)
+        to, team, event_type, phone_number=phone_number, inbound_used=inbound_used,
+        idempotency_key=f"team-account-event/{provider}/{event_id}")
     async with session_maker() as db:
         if sent:
             await team_accounts.event_emailed(db, event_row_id)
-        elif get_settings().resend_api_key:
-            await team_accounts.forget_event(db, event_row_id)
+        else:
+            await team_accounts.release_email(db, event_row_id)
         await db.commit()
     if not sent and get_settings().resend_api_key:
         raise EventRefused(503, "the team could not be told yet; deliver it again")
     return {"received": True}
+
+
+async def _owner(db, org_id: int) -> tuple[str, str]:
+    org = await db.get(Org, org_id)
+    if org is None:
+        return "", ""
+    return await owner_email(db, org_id), org.name or org.slug

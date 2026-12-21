@@ -35,6 +35,7 @@ def upgrade() -> None:
         sa.Column("account_ref", sqlmodel.sql.sqltypes.AutoString(), nullable=False, server_default=""),
         sa.Column("number_id", sqlmodel.sql.sqltypes.AutoString(), nullable=False, server_default=""),
         sa.Column("received_at", sa.DateTime(), nullable=False),
+        sa.Column("email_claimed_at", sa.DateTime(), nullable=True),
         sa.Column("emailed_at", sa.DateTime(), nullable=True),
         sa.UniqueConstraint("provider", "event_id", name="uq_teamaccountevent_provider_event"),
     )

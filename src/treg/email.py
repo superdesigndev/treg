@@ -319,8 +319,8 @@ async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: 
 _NUMBER_NOTICES = {
     "number.renewal_due": (
         "Renew your phone number to keep it",
-        "is due for renewal in three days. On treg it does not renew by itself: have your agent call "
-        "agentline.numbers.renew with the number's id ($3 for 30 days, $5 for a UK number). If it is "
+        "is due for renewal soon. On treg it does not renew by itself: have your agent call "
+        "agentline.numbers.renew with the number's id (its price is in the treg catalog). If it is "
         "not renewed, AgentLine releases it and it stops taking calls and texts."),
     "number.inbound_cap_exhausted": (
         "Your phone number has used its credit for incoming calls",
@@ -330,7 +330,8 @@ _NUMBER_NOTICES = {
 
 
 async def send_team_number_notice(email: str, org_name: str, event_type: str, *,
-                                  phone_number: str = "", inbound_used: str = "") -> bool:
+                                  phone_number: str = "", inbound_used: str = "",
+                                  idempotency_key: str = "") -> bool:
     """AgentLine told treg something about a phone number a team bought through treg's key: its
     renewal is due, or its inbound credit is used up. The team never sees AgentLine's own mail,
     so this is the only way it hears."""
@@ -344,7 +345,9 @@ async def send_team_number_notice(email: str, org_name: str, event_type: str, *,
         f'<p style="{_FINE}">Questions? Reply to this email.</p>'
     )
     text = f"{headline}.\n\n{number}, bought by {org_name} through treg, {what}"
-    return await _send(email, f"{headline}: {number}", _wrap(body), text)
+    # The number stays out of the subject: a subject is logged when no mail key is set.
+    return await _deliver(email, headline, _wrap(body), text,
+                          idempotency_key=idempotency_key) is not None
 
 
 def _about(n: int) -> str:

@@ -6,18 +6,21 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+from datetime import timedelta
 
 import pytest
 from httpx import AsyncClient
-from sqlmodel import select
+from sqlmodel import select, update
 
 from treg import email as email_mod
+from treg.application import team_account_events
 from treg.application import team_accounts as team_accounts_app
 from treg.config import get_settings
 from treg.domain import provider_resources, team_accounts
 from treg.infra import agentline_accounts
 from treg.infra.db import session_maker
 from treg.models import ProviderResource, TeamAccount, TeamAccountEvent
+from treg.timeutil import utcnow_naive
 
 from test_team_accounts import MAIN_KEY, FakeAccountApi, _org_id, team_accounts_on  # noqa: F401
 from test_marketplace_call import platform_on  # noqa: F401
@@ -33,14 +36,17 @@ def events_on(monkeypatch):
 
 class Sent(list):
     ok = True
+    crash = False
 
 
 @pytest.fixture
 def mail(monkeypatch):
     sent = Sent()
 
-    async def send(to, org_name, event_type, *, phone_number="", inbound_used=""):
-        sent.append((to, org_name, event_type, phone_number, inbound_used))
+    async def send(to, org_name, event_type, *, phone_number="", inbound_used="", idempotency_key=""):
+        if sent.crash:
+            raise RuntimeError("the process died mid-send")
+        sent.append((to, org_name, event_type, phone_number, inbound_used, idempotency_key))
         return sent.ok
 
     monkeypatch.setattr(email_mod, "send_team_number_notice", send)
@@ -133,10 +139,51 @@ async def test_an_email_that_fails_is_tried_again_on_the_next_delivery(clients, 
     await _account(org_id)
     mail.ok = False
     assert (await _post(clients, _event("number.renewal_due"))).status_code == 503
-    assert await _events() == []
+    [ev] = await _events()
+    assert ev.emailed_at is None and ev.email_claimed_at is None
     mail.ok = True
     assert (await _post(clients, _event("number.renewal_due"))).status_code == 200
-    assert len(mail) == 2 and len(await _events()) == 1
+    assert len(mail) == 2 and (await _events())[0].emailed_at is not None
+    assert mail[-1][5] == "team-account-event/agentline/rev_1", "Resend dedupes a resend after a crash"
+
+
+async def test_an_email_lost_between_the_record_and_the_send_goes_out_on_the_next_delivery(
+        clients, events_on, mail, monkeypatch):
+    org_id = await _org_id(clients)
+    await _account(org_id)
+
+    async def die(*a, **kw):
+        raise RuntimeError("the process died after the commit")
+
+    with monkeypatch.context() as m:
+        m.setattr(team_accounts, "claim_email", die)
+        body, headers = _signed(_event("number.renewal_due"))
+        with pytest.raises(RuntimeError):
+            await team_account_events.receive("agentline", body, headers["X-Webhook-Signature"])
+    assert mail == [] and (await _events())[0].emailed_at is None
+    r = await _post(clients, _event("number.renewal_due"))
+    assert r.status_code == 200 and len(mail) == 1, "the repeat delivery sends the missed email"
+    assert (await _post(clients, _event("number.renewal_due"))).json().get("duplicate") is True
+    assert len(mail) == 1
+
+
+async def test_an_email_whose_sender_died_mid_send_goes_out_once_its_claim_runs_out(
+        clients, events_on, mail):
+    org_id = await _org_id(clients)
+    await _account(org_id)
+    mail.crash = True
+    body, headers = _signed(_event("number.renewal_due"))
+    with pytest.raises(RuntimeError):
+        await team_account_events.receive("agentline", body, headers["X-Webhook-Signature"])
+    mail.crash = False
+    r = await _post(clients, _event("number.renewal_due"))
+    assert r.status_code == 503 and mail == [], "a live claim: the provider delivers again later"
+    async with session_maker() as db:
+        await db.execute(update(TeamAccountEvent).values(
+            email_claimed_at=utcnow_naive() - team_accounts.EMAIL_CLAIM - timedelta(seconds=1)))
+        await db.commit()
+    assert (await _post(clients, _event("number.renewal_due"))).status_code == 200
+    assert len(mail) == 1
 
 
 async def test_an_event_for_no_known_account_is_acknowledged(clients, events_on, mail):

@@ -12,7 +12,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Org, TeamAccount, TeamAccountEvent
@@ -160,11 +160,33 @@ async def record_event(db: AsyncSession, *, provider: str, event_id: str, event_
     return row
 
 
+# How long one delivery may take to send an event's email before another may send it instead.
+EMAIL_CLAIM = timedelta(minutes=5)
+
+
+async def event(db: AsyncSession, provider: str, event_id: str) -> TeamAccountEvent | None:
+    return (await db.execute(select(TeamAccountEvent).where(
+        TeamAccountEvent.provider == provider, TeamAccountEvent.event_id == event_id,
+    ))).scalars().one_or_none()
+
+
+async def claim_email(db: AsyncSession, event_row_id: int, *, now: datetime | None = None) -> bool:
+    """Take the right to send an event's email: not sent yet, and nobody else is sending it."""
+    now = now or utcnow_naive()
+    taken = await db.execute(update(TeamAccountEvent).where(
+        TeamAccountEvent.id == event_row_id, TeamAccountEvent.emailed_at.is_(None),
+        TeamAccountEvent.email_claimed_at.is_(None) | (TeamAccountEvent.email_claimed_at < now - EMAIL_CLAIM),
+    ).values(email_claimed_at=now))
+    return taken.rowcount == 1
+
+
 async def event_emailed(db: AsyncSession, event_row_id: int) -> None:
     await db.execute(update(TeamAccountEvent).where(TeamAccountEvent.id == event_row_id)
                      .values(emailed_at=utcnow_naive()))
 
 
-async def forget_event(db: AsyncSession, event_row_id: int) -> None:
-    """Drop an event whose email could not be sent, so the provider's next delivery is applied."""
-    await db.execute(delete(TeamAccountEvent).where(TeamAccountEvent.id == event_row_id))
+async def release_email(db: AsyncSession, event_row_id: int) -> None:
+    """The email was not sent: the provider's next delivery of the event sends it."""
+    await db.execute(update(TeamAccountEvent).where(
+        TeamAccountEvent.id == event_row_id, TeamAccountEvent.emailed_at.is_(None),
+    ).values(email_claimed_at=None))
