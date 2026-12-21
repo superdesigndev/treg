@@ -111,7 +111,7 @@ export default {
     capShown(m) {
       return m.user_id in this.capDraft ? this.capDraft[m.user_id] : this.capField(m.daily_call_cap)
     },
-    async saveCap(m, value) {
+    async saveCallCap(m, value) {
       await this.setCap(m, value)
       const { [m.user_id]: _, ...rest } = this.capDraft
       this.capDraft = rest
@@ -352,7 +352,7 @@ export default {
                     <span v-else class="role" :class="m.role">{{m.role}}</span>
                   </td>
                   <td style="text-align:right" class="muted">{{m.used_today}}</td>
-                  <td><input class="msel" type="number" min="0" step="1" style="width:78px" :value="capShown(m)" placeholder="No limit" @input="capDraft = { ...capDraft, [m.user_id]: $event.target.value }" @blur="saveCap(m,$event.target.value)" @keyup.enter="$event.target.blur()" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
+                  <td><input class="msel" type="number" min="0" step="1" style="width:78px" :value="capShown(m)" placeholder="No limit" @input="capDraft = { ...capDraft, [m.user_id]: $event.target.value }" @blur="saveCallCap(m,$event.target.value)" @keyup.enter="$event.target.blur()" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
                   <td><div class="spend-pick">
                       <select class="msel" :value="spendMode(m)" @change="pickSpendMode(m,$event.target.value)" :aria-label="'Daily spend limit for '+(m.email||m.name)">
                         <option v-if="spendFollowsTeam(m)" value="team">{{spendDefaultLabel(m)}}</option>
@@ -844,7 +844,7 @@ export default {
                     <a href="#" @click.prevent="orgTab='members'">Members</a> tab.
                   </p>
                   <div class="field" style="max-width:560px">
-                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px"/>
+                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px" aria-label="Team daily spend limit in USD"/>
                     <button class="btn primary" :disabled="capBusy" @click="saveCap">{{capBusy?'…':'Save'}}</button>
                     <span class="sub" style="margin:0">
                       USD/day · now {{capCfg.daily_cap_micro ? money(capCfg.daily_cap_micro) : 'no limit'}}<template v-if="!capCfg.daily_cap_set_by_team"> (our default)</template>
