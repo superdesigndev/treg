@@ -305,11 +305,13 @@ def place_added(ep: dict) -> None:
 
 def write_extended(provider: str, source: dict, endpoints: list[dict], notes: list[str],
                    *, carry_capability: bool = True, carry_input: bool = True,
-                   fresh_price_note: bool = False) -> Path:
+                   fresh_price_note: bool = False, after_carry=None) -> Path:
     carried = carry_verification(provider, endpoints, carry_capability=carry_capability,
                                  carry_input=carry_input, fresh_price_note=fresh_price_note)
     if carried:
         print(f"  carried {carried} verification stamp(s) forward", file=sys.stderr)
+    for ep in endpoints if after_carry else ():
+        after_carry(ep)
     endpoints = sorted(endpoints, key=lambda e: (e["platform"], e["path"], e["method"]))
     seen: set[str] = set()
     for ep in endpoints:
@@ -1260,6 +1262,17 @@ def _openrouter_price(model: dict) -> dict:
     }}
 
 
+def _openrouter_refuse_continuation(ep: dict) -> None:
+    """OpenRouter continues a `previous_job_id` job of any team on treg's shared account, so treg's
+    key refuses the field. Applied after the carry, which would otherwise restore an older input."""
+    body = ep["input"]["body"]
+    body["previous_job_id"] = {
+        "type": "string", "required": False,
+        "note": "Continues a completed job of the same account; refused on treg's key, where the account is shared.",
+    }
+    ep["platform_request"] = {"headers.x-api-key": None, "body.previous_job_id": None}
+
+
 def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
     url = "https://openrouter.ai/api/v1/videos/models"
     models = json.loads(fetch(url, "openrouter_video_models.json", refresh=refresh))["data"]
@@ -1307,7 +1320,7 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
     out = write_extended("openrouter", source, endpoints, [
         "Generated from the live video model rate card. Each row fixes one model on POST /videos.",
         "pricing_skus become a first-match reserve table; terminal usage.cost remains authoritative.",
-    ], carry_capability=False)
+    ], carry_capability=False, after_carry=_openrouter_refuse_continuation)
     return out, {"models": len(endpoints)}
 
 
