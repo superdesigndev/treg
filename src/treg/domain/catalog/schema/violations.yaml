@@ -12,7 +12,6 @@ endpoint_keys:
   observed_from: {provider: crawl4ai}
   required_resource: {provider: instagram}
   required_scopes: {provider: instagram}
-  spooled_response: {provider: google-ai}
   strict_body: {provider: getleadsio}
   team_label: {provider: crawl4ai}
   token_type: {provider: instagram}
