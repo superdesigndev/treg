@@ -15,12 +15,12 @@ def _tasks(request: Request) -> list[dict]:
 
 
 def _whole(value: object, default: int, top: int) -> int:
-    """A count the provider accepts, the default when absent, and the maximum for anything else."""
+    """A count from 1 to the maximum, the default when absent, and the maximum for anything else."""
     if value is None:
         return default
-    if isinstance(value, str) and value.isascii() and value.isdigit():
+    if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) <= 9:
         value = int(value)
-    if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+    if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= top:
         return value
     return top
 
