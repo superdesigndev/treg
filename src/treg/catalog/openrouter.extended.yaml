@@ -56,6 +56,10 @@ endpoints:
         - '3:4'
         - '21:9'
         - '9:21'
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -75,6 +79,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/alibaba/happyhorse-1.0
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.alibaba-happyhorse-1-1
   added: '2026-09-04'
   platform: video-gen
@@ -119,6 +126,10 @@ endpoints:
         - '3:4'
         - '21:9'
         - '9:21'
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -138,6 +149,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/alibaba/happyhorse-1.1
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.alibaba-wan-2-6
   added: '2026-09-04'
   platform: video-gen
@@ -181,6 +195,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -201,6 +219,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/alibaba/wan-2.6
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.alibaba-wan-2-7
   added: '2026-09-04'
   platform: video-gen
@@ -247,6 +268,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -257,6 +282,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/alibaba/wan-2.7
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.alibaba-wan-3-0-prime
   added: '2026-09-04'
   platform: video-gen
@@ -304,6 +332,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -328,6 +360,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/alibaba/wan-3.0-prime
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.black-forest-labs-flux-3-video
   added: '2026-09-04'
   platform: video-gen
@@ -375,6 +410,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -397,6 +436,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/black-forest-labs/flux-3-video
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.black-forest-labs-flux-video-upscale
   added: '2026-09-04'
   platform: video-gen
@@ -426,6 +468,10 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -437,6 +483,9 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/black-forest-labs/flux-video-upscale
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.bytedance-seedance-1-5-pro
   added: '2026-09-04'
   platform: video-gen
@@ -486,6 +535,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -497,6 +550,9 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/bytedance/seedance-1-5-pro
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.bytedance-seedance-2-0
   added: '2026-09-04'
   platform: video-gen
@@ -547,6 +603,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -558,6 +618,9 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/bytedance/seedance-2.0
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.bytedance-seedance-2-0-fast
   added: '2026-09-04'
   platform: video-gen
@@ -606,6 +669,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -617,6 +684,9 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/bytedance/seedance-2.0-fast
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.bytedance-seedance-2-0-mini
   added: '2026-09-04'
   platform: video-gen
@@ -665,6 +735,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -676,6 +750,9 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/bytedance/seedance-2.0-mini
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.google-veo-3-1
   added: '2026-09-04'
   platform: video-gen
@@ -720,6 +797,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -751,6 +832,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/google/veo-3.1
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.google-veo-3-1-fast
   added: '2026-09-04'
   platform: video-gen
@@ -795,6 +879,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -838,6 +926,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/google/veo-3.1-fast
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.google-veo-3-1-lite
   added: '2026-09-04'
   platform: video-gen
@@ -881,6 +972,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -912,6 +1007,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/google/veo-3.1-lite
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.heygen-avatar-iv
   added: '2026-09-04'
   platform: video-gen
@@ -1021,6 +1119,10 @@ endpoints:
                       title:
                         type: string
                         required: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1036,6 +1138,9 @@ endpoints:
     checked: '2026-09-18'
     confidence: documented
   docs_url: https://openrouter.ai/heygen/avatar-iv
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.kwaivgi-kling-v3-0-pro
   added: '2026-09-04'
   platform: video-gen
@@ -1079,6 +1184,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1101,6 +1210,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/kwaivgi/kling-v3.0-pro
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.kwaivgi-kling-v3-0-std
   added: '2026-09-04'
   platform: video-gen
@@ -1144,6 +1256,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1166,6 +1282,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/kwaivgi/kling-v3.0-std
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.kwaivgi-kling-video-o1
   added: '2026-09-04'
   platform: video-gen
@@ -1209,6 +1328,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1221,6 +1344,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/kwaivgi/kling-video-o1
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.minimax-hailuo-2-3
   added: '2026-09-04'
   platform: video-gen
@@ -1262,6 +1388,10 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1274,6 +1404,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/minimax/hailuo-2.3
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.minimax-hailuo-3
   added: '2026-09-04'
   platform: video-gen
@@ -1320,6 +1453,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -1331,6 +1468,9 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/minimax/hailuo-3
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.openai-sora-2-pro
   added: '2026-09-04'
   platform: video-gen
@@ -1374,6 +1514,10 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1394,6 +1538,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/openai/sora-2-pro
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.runway-aleph-2
   added: '2026-09-04'
   platform: video-gen
@@ -1436,6 +1583,10 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1446,6 +1597,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/runway/aleph-2
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.runway-gen-4-5
   added: '2026-09-04'
   platform: video-gen
@@ -1488,6 +1642,10 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     table:
@@ -1498,6 +1656,9 @@ endpoints:
     currency: USD
     note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
   docs_url: https://openrouter.ai/runway/gen-4.5
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.x-ai-grok-imagine-video
   added: '2026-09-04'
   platform: video-gen
@@ -1542,6 +1703,10 @@ endpoints:
         - '3:4'
         - '3:2'
         - '2:3'
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -1553,6 +1718,9 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/x-ai/grok-imagine-video
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
 - id: openrouter.x-ai-grok-imagine-video-1-5
   added: '2026-09-04'
   platform: video-gen
@@ -1598,6 +1766,10 @@ endpoints:
         - '3:4'
         - '3:2'
         - '2:3'
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -1609,3 +1781,6 @@ endpoints:
     confidence: unknown
   settle: null
   docs_url: https://openrouter.ai/x-ai/grok-imagine-video-1.5
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
