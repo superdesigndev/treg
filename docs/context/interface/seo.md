@@ -19,6 +19,8 @@ sources:
   - frontend/src/state/boot.js
   - src/treg/web/landing.html
   - src/treg/web/home-v2.html
+  - src/treg/web/media/landing/launch-bar.css
+  - src/treg/web/media/landing/launch-bar.js
   - src/treg/web/media/home-v2/benchmark.js
   - src/treg/web/media/home-v2/benchmark.css
   - src/treg/web/media/landing/product-theme.css
@@ -145,6 +147,10 @@ unwraps on the hosted deployment and removes elsewhere, so no served page links 
 Every route is registered in `bootstrap.py`'s route-ownership manifest.
 
 ## The `_page()` shell and tracking scripts
+
+Both homepage variants put the Smart Router announcement directly above the sticky navigation.
+Keep the dismissal key in `launch-bar.js` specific to each launch so a visitor who dismissed
+one announcement still sees the next.
 
 `_page()` in `routers.web` owns `<title>`, meta description, canonical, og/twitter card, JSON-LD,
 `/sitetrack.js`, `/click-id.js` and a "Start free" CTA carrying `?ref=<page>` (the boot treats `ref` as a use-case CTA:
