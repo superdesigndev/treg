@@ -125,6 +125,10 @@ OpenRouter video models all use `POST /videos`, so `core_body_models` dedups on 
 ingesters emit no capability guesses and set `domain: models`;
 `carry_verification(..., carry_capability=False)` keeps verification evidence and reviewed
 names/kinds without resurrecting inferred capability tags. Both ingesters are deterministic.
+The OpenRouter ingester writes every price, provenance and settle fresh from the live rate card
+over the carried ones (a hand-reviewed price belongs in core `openrouter.yaml`), takes the card's
+input enums and new fields into the carried input, and keeps a model the card no longer lists as a
+`status: retired` row, so a direct call gets the 410 instead of an unknown-tool error.
 
 Generation models are not interchangeable, so core AIGC rows carry PER-MODEL capabilities
 (`video-gen.hailuo.from_text`) and the job-level `video-gen.from_text` family is deliberately
