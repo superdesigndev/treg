@@ -13,7 +13,7 @@ from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
-from ..ids import PG_INT32_MAX
+from ..ids import PG_INT64_MAX
 from ..models import AsyncTaskRecord, CallRecord
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
@@ -127,10 +127,10 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
                  keep_reported_charge: str | None = None) -> dict:
     """What one of the caller's team's calls asked and what came back, the archive's copy (see
     `GET /calls/{call_id}/result`). Raises `CallNotFound`."""
-    # Row ids are 32-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
+    # Row ids are 64-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
     match = (
         CallRecord.id == row_id
-        if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 and (row_id := int(call_id)) <= PG_INT32_MAX
+        if call_id.isascii() and call_id.isdigit() and len(call_id) <= 19 and (row_id := int(call_id)) <= PG_INT64_MAX
         else CallRecord.call_ref == call_id
     )
     of_end_user = end_user_app.call_predicates(caller.org_id, end_user)
