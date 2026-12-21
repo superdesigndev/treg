@@ -530,6 +530,7 @@ contracts:
       website: {type: string}
       description: {type: string}
       industry: {type: string, analytics: value}
+      industry_category: {type: string, note: "the provider's own classification of the company's business, where it keeps one beside the category the company states for itself (which goes in industry); a coarse sector such as Healthcare Services or Business Services", analytics: value}
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
       headcount_growth: {type: number, note: "change in headcount over the last 12 months as a fraction of the headcount a year earlier: 0.05 is 5% more people, -0.2 is 20% fewer"}
       founded: {type: integer, analytics: value}
@@ -546,7 +547,7 @@ contracts:
       technologies: {type: array, items: {type: string}, note: "software the company uses, mostly what its website shows (analytics, hosting, CMS); names as the provider spells them"}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
     # X-Treg-Route-Complete: fields few providers fill stay out of the "more than half" bar.
-    complete_skips: [address, headcount_growth, emails, keywords, technologies]
+    complete_skips: [address, headcount_growth, emails, keywords, technologies, industry_category]
     miss: "name == null"
     idempotent: true
 
