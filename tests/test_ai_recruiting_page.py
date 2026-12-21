@@ -32,7 +32,7 @@ async def test_page_is_served_canonical_and_measurable(clients: AsyncClient):
     assert '<span id="agName">Claude Code</span>' in page
     assert re.search(r"<h1>.*AI recruiting playbook.*Claude Code.*</h1>", page, re.S)
     title = re.search(r"<title>(.*?)</title>", page).group(1)
-    assert title == "AI Recruiting with Claude Code: The 7-Step Playbook | treg.to"
+    assert title == "Claude Code for Recruiting: The 7-Step AI Playbook | treg.to"
     assert len(title.replace("&amp;", "&")) <= 62, title
     assert '<script src="/sitetrack.js"></script>' in page
     assert [b["@type"] for b in _ld(page)] == ["BreadcrumbList", "Article", "FAQPage"]
