@@ -407,12 +407,14 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 - `archive_key_hash` / `archive_content_hash`: the link for `GET /calls/{id}/result`
   ([archive](archive.md)).
 - `route_cost_hit` (Alembic 0155): on a routed root only, its verdict when its charge is evidence of
-  what the job costs; read only by the routed cost fold ([catalog](catalog.md)).
+  what the job costs. The routed cost fold uses it ([catalog](catalog.md)). A false verdict
+  also lets call history identify a miss when the parent has no served child.
 - `served_call_ref` (Alembic 0127): on a routed parent only, the `call_ref` of the child whose
   answer the caller received (`answered_by` in `route._run_routed`: the winning attempt, an async
   attempt's submission, an upgrade's own served child, under a merge the answer whose body is `raw`,
-  not `served_by`). It names a child only when that child's body is the `raw` returned. NULL on a
-  miss or a failure, when the router wrote `raw` itself (a declared-miss status, a failed async
+  not `served_by`). It names a child only when that child's body is the `raw` returned, including
+  a provider's own miss body. NULL on a miss with no provider body, on a failure, when the
+  router wrote `raw` itself (a declared-miss status, a failed async
   task, a non-JSON body), when re-serializing `raw` changes its value or that cannot be told
   (`route._delivered_as_received`: the provider's bytes read exactly, numbers as Decimal, in any
   encoding `json.loads` accepts and with no repeated key, against the delivered `raw` read back; a
@@ -423,8 +425,8 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   under its ref), on an answer an overflow aggregator served (that row shares the child's ref with
   the direct attempt's, so a ref could not name one), on every non-routed row and on rows written
   before 0127, successful ones included: NULL means no usable link was recorded, never that no
-  answer was served. Unindexed and never a foreign key: a reader starts from the parent by id and
-  reads the child by that exact ref through `ix_callrecord_call_ref`. It is not review credit
+  answer was served. Unindexed and never a foreign key. A reader starts from the parent by id and
+  matches that exact ref in the scoped child list or via `ix_callrecord_call_ref`. It is not review credit
   (`route_summary["credited"]`, [feedback](feedback.md)). `served_content_hash` (same revision) is
   the sha256 of the bytes returned as `raw`, in `archive.content_hash`'s digest: a reader takes an
   archived answer for this call only when its content hash equals it ([archive](archive.md), "The
