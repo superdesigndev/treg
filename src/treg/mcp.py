@@ -5536,8 +5536,10 @@ def _coerce_max_items(value: Any) -> int | None:
     description=(
         "Recover a call you already made, typically one whose answer never reached you (your client "
         "timed out or the connection dropped while treg finished it). Without `call_id`: this team's "
-        "latest calls, newest first, each with its call_id, endpoint, status, charge and whether an "
-        "answer is stored (`has_result`). With `call_id`: what that call asked and what came back. "
+        "latest calls, newest first, with call_id, endpoint, status, charge and a direct archive "
+        "indicator (`has_result`). With `call_id`, read the stored answer. For a completed routed "
+        "call, try its ID even if has_result is false. The response holds the served provider's "
+        "raw answer when available. Apply fields directly to that answer. "
         "A long answer comes in pages of `max_chars` characters: `page` says how long it is and "
         "which `offset` reads the next page. The first page of a long JSON answer can include an "
         "`outline` of its largest fields. With `call_id`, use `fields` (up to 20 paths such as "

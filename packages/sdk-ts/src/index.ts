@@ -506,8 +506,13 @@ export class Catalog {
 /** What treg kept of one call. An answer on your end user's own account is never stored. */
 export interface StoredCall {
   stored: boolean;
-  /** Why there is no stored answer. */
+  /** Identifies a routed answer's source or explains why an answer is unavailable. */
   note: string | null;
+  /** Set when a routed call returns the served child's raw provider answer. */
+  served_call_ref?: string;
+  served_endpoint_id?: string | null;
+  served_provider?: string | null;
+  children?: Record<string, unknown>[];
   request: Record<string, unknown> | null;
   /** The stored answer, its text in `body_text`. */
   response: Record<string, unknown> | null;

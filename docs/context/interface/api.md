@@ -430,6 +430,11 @@ with lazy loading forbidden: failure evidence is admin-only. Async status and fi
 without some rows (`response.opted_out_rows`) or withhold it (`stored: false`, a `withheld:` note),
 see [suppression](../architecture/suppression.md#enforce-mode).
 
+For a routed call, pass the parent ID even if its own `has_result` is false. The result keeps the
+parent's identity and `children`. When `stored` is true, `response.body_text` holds the raw provider
+answer and `served_call_ref`, `served_endpoint_id` and `served_provider` name its source. Any
+`request` is the child's pre-injection request. A 202 keeps its pending receipt after settlement.
+
 ### Async tasks
 
 `POST /tasks/{call_id}` (body: the async call's answer as received) and `GET /tasks/{call_id}`

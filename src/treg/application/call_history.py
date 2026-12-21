@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
+from sqlalchemy.orm import defer, load_only
 from sqlmodel import select
 
 from .. import archive, audit
@@ -14,7 +14,7 @@ from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT32_MAX
-from ..models import AsyncTaskRecord, CallRecord
+from ..models import AsyncTaskRecord, CallRecord, CallTask
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
@@ -57,9 +57,7 @@ def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) ->
         # The archive answered instead of the vendor; the money columns are still identical to
         # a live call on purpose (docs/context/architecture/archive.md).
         "cached": c.cached,
-        # The archive holds this call's answer: `GET /calls/{id}/result` can show it. False
-        # for own-key/own-tool calls (never stored), failures, and calls made while recording
-        # was off.
+        # This row's own archive link or terminal snapshot. A routed read checks its child separately.
         "has_result": c.archive_key_hash is not None or (
             has_terminal and c.credential_tier == "platform" and 200 <= c.status_code < 300
         ),
@@ -133,12 +131,13 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
         if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 and (row_id := int(call_id)) <= PG_INT32_MAX
         else CallRecord.call_ref == call_id
     )
-    of_end_user = end_user_app.call_predicates(caller.org_id, end_user)
+    scope = (CallRecord.org_id == caller.org_id,
+             *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
+             *end_user_app.call_predicates(caller.org_id, end_user))
     row = (await db.execute(
         select(CallRecord)
         .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
-        .where(CallRecord.org_id == caller.org_id, match,
-               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags), *of_end_user))).scalars().first()
+        .where(*scope, match))).scalars().first()
     if row is None:
         raise CallNotFound
     out = {"id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
@@ -146,74 +145,154 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
            "method": row.method, "path": row.path, "status_code": row.status_code,
            "cached": row.cached, "created_at": row.created_at.isoformat() if row.created_at else None,
            "stored": False, "note": None, "request": None, "response": None}
-    if not row.archive_key_hash or not row.archive_content_hash:
-        if row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
-            task_status, task_error, task_descriptor = (await db.execute(
-                select(AsyncTaskRecord.status, AsyncTaskRecord.error, AsyncTaskRecord.descriptor).where(
-                    AsyncTaskRecord.org_id == caller.org_id, AsyncTaskRecord.call_id == row.call_ref,
-                    *pinned_tag_predicates(AsyncTaskRecord.tags, caller.membership.pinned_tags),
-                ))).one_or_none() or (None, None, None)
-            if task_status == asynctasks.PENDING:
-                out["note"] = "not stored yet: the async task is still pending"
-                return out
-            if task_status == asynctasks.RELEASED and task_error == async_task_app.WITHHELD_ERROR:
-                out["note"] = _WITHHELD["opted_out"]
-                return out
-            if task_status == asynctasks.RELEASED:
-                out["note"] = "not stored: the async task failed, so there is no terminal answer on file"
-                return out
-            if task_status == asynctasks.TIMED_OUT:
-                out["note"] = "not stored: the async task timed out before producing a terminal answer"
-                return out
-            if task_status == asynctasks.SETTLED:
-                await db.close()
-                answers = await archive.load_terminal_snapshots([(row.call_ref, row.endpoint_id)])
-                if (terminal := answers.get(row.call_ref)) is None:
-                    out["note"] = "not stored: the async task settled and no terminal answer is on file"
-                    return out
-                status, raw = terminal
-                # AsyncTaskRecord only exists for metered platform calls; CallRecord.cost_charged_micro is backfilled asynchronously.
-                masked = call_service.stored_answer_for_caller(
-                    row.provider, row.endpoint_id, raw,
-                    keep_reported_charge, metered=True,
-                )
-                try:
-                    text = masked.decode("utf-8")
-                except UnicodeDecodeError:
-                    text = None
-                watched = suppression_answer.task_row(task_descriptor, row.endpoint_id)
-                checked = await suppression_answer.check_stored(
-                    watched["id"] if watched else row.endpoint_id, None, status, "application/json", text,
-                    job_endpoint_id=row.endpoint_id)
-                if text is not None and checked.text is None:
-                    out["note"] = _WITHHELD[checked.why]
-                    return out
-                out["stored"] = True
-                out["response"] = {"status_code": status, "media_type": "application/json",
-                                   "body_text": checked.text, "size_bytes": len(masked)}
-                if checked.removed:
-                    out["response"]["opted_out_rows"] = checked.removed
-                if offset is not None or limit is not None:
-                    _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
-                return out
-        if row.credential_tier == "routed" and row.call_ref:
-            since = await audit.child_rows_since(db, row)
-            children = (await db.execute(
-                select(CallRecord.id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
-                       CallRecord.status_code, CallRecord.archive_key_hash)
-                .where(CallRecord.org_id == caller.org_id,
-                       CallRecord.created_at >= since,
-                       CallRecord.created_at <= row.created_at,
-                       CallRecord.call_ref.startswith(f"{row.call_ref}:", autoescape=True),
-                       *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags), *of_end_user)
-                .order_by(CallRecord.id))).all()
-            out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
-                                "provider": c.provider, "status_code": c.status_code,
-                                "has_result": c.archive_key_hash is not None} for c in children]
-            out["note"] = ("not stored here: a routed call's answer is its child calls'; read one "
-                           "with GET /calls/<child call_ref>/result" if children else
-                           "not stored here: a routed call's answer is its child calls', and none "
-                           "is on file")
+    source = row
+    routed = row.credential_tier == "routed" and bool(row.call_ref)
+    if routed:
+        source = await _served_child(db, caller, row, scope, out)
+        if source is None:
+            return out
+    await _read_answer(db, caller, source, out, keep_reported_charge,
+                       expected_hash=row.served_content_hash if routed else None)
+    if routed and out["stored"]:
+        out.update(served_call_ref=source.call_ref, served_endpoint_id=source.endpoint_id,
+                   served_provider=source.provider,
+                   note="The response is the served child call's raw provider answer. "
+                        "It excludes the routed output and _treg envelope.")
+    if offset is not None or limit is not None:
+        _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
+    return out
+
+
+def _pending_note(ref: str) -> str:
+    return ("The routed call returned while the task was still pending. "
+            f"Check progress with task_status(call_id={ref!r}) or GET /tasks/{ref}.")
+
+
+async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, scope: tuple,
+                        out: dict) -> CallRecord | None:
+    """Only a unique, visible child with an intact parent link can supply the routed raw answer."""
+    since = await audit.child_rows_since(db, parent)
+    children = (await db.execute(
+        select(CallRecord)
+        .options(load_only(CallRecord.id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
+                           CallRecord.status_code, CallRecord.archive_key_hash, CallRecord.archive_content_hash,
+                           CallRecord.credential_tier, CallRecord.cost_charged_micro))
+        .where(*scope, CallRecord.created_at >= since, CallRecord.created_at <= parent.created_at,
+               CallRecord.call_ref.startswith(f"{parent.call_ref}:", autoescape=True))
+        .order_by(CallRecord.id))).scalars().all()
+    out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
+                        "provider": c.provider, "status_code": c.status_code,
+                        "has_result": c.archive_key_hash is not None} for c in children]
+    if parent.status_code < 200 or parent.status_code >= 400:
+        out["note"] = "not stored: the routed call failed"
+        return None
+    pins = caller.membership.pinned_tags
+    if parent.status_code == 202 or await db.scalar(select(CallTask.call_id).where(
+            CallTask.call_id == parent.call_ref, CallTask.org_id == caller.org_id,
+            CallTask.submission_sha256.is_(None), CallTask.task_id != "",
+            *pinned_tag_predicates(CallTask.tags, pins))):
+        out["note"] = _pending_note(parent.call_ref)
+        return None
+    if not parent.served_call_ref:
+        # A nested verification can still be pending after the main call answered.
+        attempts = [c.call_ref for c in children if c.call_ref.removeprefix(f"{parent.call_ref}:r").isdigit()]
+        if attempts and await db.scalar(select(AsyncTaskRecord.call_id).where(
+                AsyncTaskRecord.org_id == caller.org_id, AsyncTaskRecord.call_id.in_(attempts),
+                AsyncTaskRecord.status == asynctasks.PENDING,
+                *pinned_tag_predicates(AsyncTaskRecord.tags, pins)).limit(1)):
+            out["note"] = _pending_note(parent.call_ref)
+        elif 200 <= parent.status_code < 300 and parent.route_cost_hit is False:
+            out["note"] = "not stored: the routed call was a miss and returned no linked provider answer"
+        else:
+            out["note"] = ("No provider answer was linked to this routed call. "
+                           "Read an individual child with GET /calls/<child call_ref>/result." if children else
+                           "No provider answer was linked to this routed call and no child calls are on file.")
+        return None
+    matching = [c for c in children if c.call_ref == parent.served_call_ref]
+    if not parent.served_content_hash or len(matching) != 1 or not 200 <= matching[0].status_code < 300:
+        out["note"] = _UNAVAILABLE
+        return None
+    return matching[0]
+
+
+_UNAVAILABLE = "The served child's answer is unavailable. No stored copy could be verified against the routed answer."
+
+
+async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: dict,
+                       keep_reported_charge: str | None, *, expected_hash: str | None) -> None:
+    """Read a direct call or the served child, verifying delivery before any caller-specific changes."""
+    routed = expected_hash is not None
+    archived = row.archive_key_hash and row.archive_content_hash
+    task = None
+    if (routed or not archived) and row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
+        task = (await db.execute(
+            select(AsyncTaskRecord.status, AsyncTaskRecord.error, AsyncTaskRecord.descriptor).where(
+                AsyncTaskRecord.org_id == caller.org_id, AsyncTaskRecord.call_id == row.call_ref,
+                *pinned_tag_predicates(AsyncTaskRecord.tags, caller.membership.pinned_tags),
+            ))).one_or_none()
+    if task and task.status == asynctasks.PENDING:
+        out["note"] = _pending_note(out["call_ref"]) if routed else "not stored yet: the async task is still pending"
+        return
+    if task and task.status == asynctasks.RELEASED:
+        out["note"] = (_WITHHELD["opted_out"] if task.error == async_task_app.WITHHELD_ERROR else
+                       "not stored: the async task failed, so there is no terminal answer on file")
+        return
+    if task and task.status == asynctasks.TIMED_OUT:
+        out["note"] = "not stored: the async task timed out before producing a terminal answer"
+        return
+
+    await db.close()
+    endpoint_id = row.endpoint_id
+    job_endpoint_id = None
+    if archived and (not routed or row.archive_content_hash == expected_hash):
+        diagnostics = {}
+        if routed:
+            found = await archive.resolve_result(row.archive_key_hash, expected_hash,
+                                                 verify=True, diagnostics=diagnostics)
+        else:
+            found = await archive.resolve_result(row.archive_key_hash, row.archive_content_hash)
+        if found is None:
+            out["note"] = ("expired: the served child's answer is no longer on file" if routed else
+                           "expired: this answer is no longer on file")
+            return
+        if not found["stored"]:
+            if not routed:
+                out.update(found)
+            out["note"] = (_UNAVAILABLE if diagnostics.get("cache_body_fallback_reason") == "hash_mismatch" else
+                           "hash-only: the provider's licence or the size cap did not allow keeping the bytes")
+            return
+        out.update(found)
+        status = row.status_code
+        if (text := (out.get("response") or {}).get("body_text")) is not None:
+            text = call_service.stored_answer_for_caller(
+                row.provider, row.endpoint_id, text.encode("utf-8"), keep_reported_charge,
+                metered=row.cost_charged_micro is not None and 200 <= status < 300,
+            ).decode("utf-8")
+    elif task and task.status == asynctasks.SETTLED:
+        answers = await archive.load_terminal_snapshots([(row.call_ref, row.endpoint_id)])
+        if (terminal := answers.get(row.call_ref)) is None:
+            out["note"] = "not stored: the async task settled and no terminal answer is on file"
+            return
+        status, raw = terminal
+        if routed and archive.content_hash(raw) != expected_hash:
+            out["note"] = _UNAVAILABLE
+            return
+        # AsyncTaskRecord is metered even before the audit charge is backfilled.
+        masked = call_service.stored_answer_for_caller(
+            row.provider, row.endpoint_id, raw, keep_reported_charge, metered=True)
+        try:
+            text = masked.decode("utf-8")
+        except UnicodeDecodeError:
+            text = None
+        if watched := suppression_answer.task_row(task.descriptor, row.endpoint_id):
+            endpoint_id = watched["id"]
+        job_endpoint_id = row.endpoint_id
+        out.update(stored=True, response={"status_code": status, "media_type": "application/json",
+                                          "body_text": text, "size_bytes": len(masked)})
+    else:
+        if routed:
+            out["note"] = (_UNAVAILABLE if archived else
+                           "not stored: no recording of the served child's answer is on file")
         elif row.credential_tier != "platform":
             out["note"] = ("not stored: calls on your own tools are relayed without being kept, "
                            "and an own-key answer is kept only when it fit the archive's size "
@@ -222,35 +301,21 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
             out["note"] = "not stored: the call failed, so there is no answer on file"
         else:
             out["note"] = "not stored: recording was off when this call was made"
-        return out
-    key_hash, body_hash = row.archive_key_hash, row.archive_content_hash
-    await db.close()
-    found = await archive.resolve_result(key_hash, body_hash)
-    if found is None:
-        out["note"] = "expired: this answer is no longer on file"
-        return out
-    out |= found
-    if not found["stored"]:
-        out["note"] = ("hash-only: the provider's licence or the size cap did not allow keeping "
-                       "the bytes")
-    elif (text := (found.get("response") or {}).get("body_text")) is not None:
-        out["response"]["body_text"] = call_service.stored_answer_for_caller(
-            row.provider, row.endpoint_id, text.encode("utf-8"),
-            keep_reported_charge,
-            metered=row.cost_charged_micro is not None and 200 <= row.status_code < 300,
-        ).decode("utf-8")
-        checked = await suppression_answer.check_stored(
-            row.endpoint_id, out["request"], row.status_code, out["response"].get("media_type"),
-            out["response"]["body_text"])
-        if checked.text is None:
-            out.update(stored=False, request=None, response=None, note=_WITHHELD[checked.why])
-            return out
-        out["response"]["body_text"] = checked.text
-        if checked.removed:
-            out["response"]["opted_out_rows"] = checked.removed
-    if offset is not None or limit is not None:
-        _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
-    return out
+        return
+    if text is None:
+        if routed:
+            out.update(stored=False, request=None, response=None,
+                       note="The served child's answer cannot be read as UTF-8 text.")
+        return
+    checked = await suppression_answer.check_stored(
+        endpoint_id, out["request"], status, out["response"].get("media_type"), text,
+        job_endpoint_id=job_endpoint_id)
+    if checked.text is None:
+        out.update(stored=False, request=None, response=None, note=_WITHHELD[checked.why])
+        return
+    out["response"]["body_text"] = checked.text
+    if checked.removed:
+        out["response"]["opted_out_rows"] = checked.removed
 
 
 _WITHHELD = {
