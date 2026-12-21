@@ -183,9 +183,12 @@ responses on all four paths and checks that retired calls never reach a provider
 - `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
-  pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`). Raw reads ask the archive API for
-  one page. A first page split by the character limit or the client's byte budget can include an
-  `outline` before the body. To build it, MCP fetches the full response when the prefix looks like
+  pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`). A completed routed call's ID
+  resolves the served child's verified raw answer, even when the parent has no archive pointer.
+  Project `fields` from that answer's root. The result keeps the parent identity, source and
+  `children` ([archive](archive.md#the-call-archive-link)). Raw reads ask for one page. A first
+  page split by the character limit or the client's byte budget can include an `outline` before
+  the body. To build it, MCP fetches the full response when the prefix looks like
   a JSON object or array, the whole response fits the archive API's page limit and `max_chars` is
   at least 8,000. `jsonshape.build_outline` ranks paths by estimated compact UTF-8 bytes, adding
   matching paths across array elements. It reports the root key or item count and up to 40 entries
@@ -244,9 +247,9 @@ responses on all four paths and checks that retired calls never reach a provider
   The same combined frame budget as `call_result` applies, with room for JSON-RPC metadata.
   If `result_omitted` is true, use a surviving artifact pointer or the recovery hint. For a
   stored terminal answer, the hint names the owning submission or routed child to read with
-  `call_result`. Own-key tasks have no stored terminal snapshot. A pending `call_result`
-  suggests `task_status` only for a pollable task visible to the caller, using the parent
-  ID for a routed child.
+  `call_result`. Own-key tasks have no stored terminal snapshot. A pending submission's
+  `call_result` suggests `task_status` for a visible, pollable task. A routed 202 keeps the
+  parent ID for checking progress and never returns a later terminal answer under that ID.
 - The best-effort `mcp_task_status_called` event records the outcome, endpoint ID, submission
   (`call_ref`) and poll (`poll_call_id`) call IDs, retryability, whether the reply omitted the result or has a URL or fetch call,
   whether the poll charged, and duration.

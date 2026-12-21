@@ -1484,6 +1484,42 @@
       "GET",
       "HEAD"
     ],
+    "name": "ai_recruiting_page",
+    "path": "/ai-recruiting"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_recruiting_md",
+    "path": "/ai-recruiting.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_job_search_page",
+    "path": "/ai-job-search"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_job_search_md",
+    "path": "/ai-job-search.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "ai_influencer_marketing_page",
     "path": "/ai-influencer-marketing"
   },
