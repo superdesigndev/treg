@@ -203,7 +203,10 @@ drawerInfo(){ const i=this.drawerTool && this.epInfo[this.drawerTool]; return i&
 platCapRow(){ return this.platComparison ? this.platComparison.row : null; },
 // The auto-route's daily free calls for this reader (`daily_free` on the platform answer): a team's
     // numbers when signed in, none for a reader treg does not know, absent on a job without.
-    platFree(){ const r=this.platComparison && this.platComparison.routed; return r && r.daily_free || null; },
+    // Only the active team's: an answer asked for another team (or before the session resolved) is
+    // being asked for again (refreshPlatformOffers).
+    platFree(){ const r=this.platComparison && this.platComparison.routed;
+      return r && this.platDataTeam===this.activeSlugNow && r.daily_free || null; },
 // What the auto-route card copies: the :free line while free calls are left, the paid one otherwise.
     platAutoLine(){ const r=this.platComparison && this.platComparison.routed, f=this.platFree;
       return r && f && f.left!==0 && f.call_template ? {...r, call_template:f.call_template} : r; },
