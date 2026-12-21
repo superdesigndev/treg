@@ -413,9 +413,12 @@ with no colon or `%3` takes the paid path with no other work.
   this one forward serves both; it passes on the caller's address and ASN as it does for per-IP
   limits. Its team lookup (`_resolve_org`) still reads on the main service.
 
-**In the catalog** (`application/daily_free.py`). Search and `catalog get` mark each sponsored
-endpoint so an agent learns to write `:free` where it picks a tool; nothing else shows the numbers
-(no call response, home page, balance or dashboard). A routed row is marked like one when a
+**In the catalog** (`application/daily_free.py`). Search, `catalog get` and a platform's answer
+(`/catalog/platforms/{slug}`) mark each sponsored endpoint so an agent learns to write `:free` where
+it picks a tool. The dashboard's comparison page shows a job's auto-route row from that answer: the
+starting price struck through for Free, the calls left today, the `:free` line to copy, and a note
+that a provider called directly is billed at its price. Nothing else shows the numbers (no call
+response, home page or balance). A routed row is marked like one when a
 sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
 routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
 (`daily_free.terms`, a pool's narrower route balance counting on its route's row), with
@@ -426,7 +429,7 @@ team with none, sees only the pools that serve every team, and a `free` page bui
 
 - **The facts.** A sponsored row, and `catalog get`'s `endpoint`, carry `daily_free`: `left` and
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
-  the deployment's own). `catalog get` adds `call_template` on `<id>:free` while `left` is not 0;
+  the deployment's own). `catalog get` and a platform's answer add `call_template` on `<id>:free` while `left` is not 0;
   at 0 it has none, so the call line goes back to the paid one. The endpoint's own `call_template`
   stays the paid line for a plain lookup. A lookup of `<id>:free` returns the same catalog detail
   and selects the sponsored template while available. An unoffered variant gets the plain template
