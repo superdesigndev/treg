@@ -10,7 +10,8 @@ from contextlib import asynccontextmanager
 from functools import cache
 from importlib import import_module
 
-from asyncpg.exceptions import CannotConnectNowError, PostgresConnectionError, TooManyConnectionsError
+from asyncpg.exceptions import (CannotConnectNowError, PostgresConnectionError, PostgresError,
+                               TooManyConnectionsError)
 from asyncpg.exceptions import InterfaceError as AsyncpgInterfaceError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
 from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError, OperationalError
@@ -756,11 +757,13 @@ async def _report_queries(session: AsyncSession, timeout_ms: int) -> AsyncIterat
         if session.get_bind().dialect.name == "postgresql":
             await session.execute(text(f"SET LOCAL statement_timeout = {timeout_ms}"))
         yield
-    except DBAPIError as exc:
-        state = getattr(exc.orig, "sqlstate", None)
+    except (DBAPIError, PostgresError) as exc:
+        # Connect-time asyncpg errors arrive unwrapped instead of DBAPIError.
+        driver = exc.orig if isinstance(exc, DBAPIError) else exc
+        state = getattr(driver, "sqlstate", None)
         if state == _QUERY_CANCELED:
             raise ReportBusy("timeout") from exc
-        if state == _SERIALIZATION_FAILURE and "conflict with recovery" in str(exc.orig).lower():
+        if state == _SERIALIZATION_FAILURE and "conflict with recovery" in str(driver).lower():
             raise ReportBusy("conflict") from exc
         raise
 
