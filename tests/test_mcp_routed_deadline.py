@@ -98,8 +98,8 @@ def clock(monkeypatch):
 
 
 @pytest.mark.parametrize("arm,submission_s,wait_s,polls", [
-    ("off", 0, 60, 5), ("unenrolled", 0, 60, 5), ("control", 0, 60, 5),
-    ("treatment", 0, 15, 1), ("treatment", 16, 0, 0),
+    ("off", 0, 60, 6), ("unenrolled", 0, 60, 6), ("control", 0, 60, 6),
+    ("treatment", 0, 15, 2), ("treatment", 16, 0, 0),
 ])
 async def test_pending_keeps_the_task_and_hold(clients, providers, clock, posthog_events, monkeypatch,
                                                arm, submission_s, wait_s, polls):
@@ -277,3 +277,40 @@ async def test_nested_check_uses_the_root_start(clients, verifiers_on, clock, mo
     props = event["properties"]
     assert props["attempts"] == 1 and props["hit"] is True
     assert props["async_polls"] == 0 and props["budget_exhausted"] is True
+
+
+@pytest.mark.parametrize("wait_s,final_body,expected_pending", [
+    (20, (200, {"id": "check-1", "status": "success", "result": "deliverable"}), False),
+    (30, (200, {"id": "check-1", "status": "success", "result": "deliverable"}), False),
+    (20, (200, {"id": "check-1", "status": "verifying", "try_again_at": 1}), True),
+])
+async def test_nested_check_polls_once_at_deadline_when_budget_is_within_interval(
+    clients, verifiers_on, clock, monkeypatch, posthog_events, wait_s, final_body, expected_pending,
+):
+    monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
+    hit = (200, {"data": {"email": "jane@example.com", "score": 99, "verification": {"status": "valid"}}})
+    verifying = (200, {"id": "check-1", "status": "verifying", "try_again_at": 1})
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay({"tomba": [hit], "bounceban": [verifying, final_body]}, seen))
+    run_routed = route.run_routed
+
+    async def delayed(parent, *args, **kwargs):
+        if parent.routed_root is None:
+            clock.now += 55 - wait_s
+        return await run_routed(parent, *args, **kwargs)
+
+    monkeypatch.setattr(route, "run_routed", delayed)
+    async with paired_mcp_session() as client:
+        headers = {"X-Treg-Route-Prefer": "tomba", "X-Treg-Route-Verify": "true"}
+        out = await _call_tool(client, "call", {**ARGS, "headers": headers},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
+    assert out["status"] == 200
+    assert seen == ["tomba", "bounceban", "bounceban"]
+    assert clock.wait.await_args.kwargs["timeout_s"] == wait_s
+    verification = out["body"]["_treg"]["verification"]
+    assert bool(verification.get("pending")) is expected_pending
+    if not expected_pending:
+        assert verification["checked"] is True and verification["verdict"] == "valid"
+    [event] = await posthog_events(EVENT)
+    props = event["properties"]
+    assert props["async_polls"] == 1 and props["budget_exhausted"] is expected_pending
