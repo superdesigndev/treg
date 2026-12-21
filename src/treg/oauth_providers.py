@@ -2090,6 +2090,34 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+SOLARAAI = OAuthProvider(
+    service="solaraai",
+    display_name="Solara AI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sol_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.solaraai.com/settings/api-keys",
+    setup_action_label="Get your Solara AI API key",
+    setup_steps=(
+        "Sign in to Solara AI and open the menu under your name, then API keys.",
+        "Choose Create API key, name it after your agent, and copy the key: Solara AI shows it once.",
+    ),
+    setup_note=(
+        "Only an export uses up one of your plan's videos; uploading, editing and reading are free. "
+        "A key never posts: posts an AI agent prepares wait for your approval in Solara AI."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Turn a talking-head recording into an edited, captioned short video, then export the MP4.",
+    base_url="https://api.solaraai.com/api/v1",
+    docs_url="https://docs.solaraai.com/api-reference/introduction",
+    probe_path="/agent/identity",  # free; an invalid key gets 401 api_key_invalid
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -4938,6 +4966,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        SOLARAAI,
         OPENROUTER,
         TYPESAFE,
         REPLICATE,

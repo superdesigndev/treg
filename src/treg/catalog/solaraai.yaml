@@ -1,0 +1,221 @@
+# Solara AI turns a talking-head recording into an edited, captioned short video (cuts, captions,
+# zooms and b-roll in a style the caller picks) and exports the MP4. Every endpoint acts in the
+# caller's own Solara AI workspace, so every row is `scope: own_account`: each team connects its
+# own key.
+#
+# The flow: upload.from_url -> upload.status until `ready` -> talking-head.edit -> task.status
+# until the edit is ready -> (the person watches it) -> talking-head.export -> task.status until
+# exported -> result.retrieve.
+#
+# DELIBERATELY ABSENT: the multipart file upload (each part is a raw binary PUT to a presigned
+# storage URL, not a JSON call), asking to post (an API key never holds the publish permission:
+# posting is approved by the person in Solara AI), changing the edit document (If-Match on a large
+# revisioned document), footage, folders, the calendar, post analytics, and everything about the
+# account, billing, keys and social accounts, which refuses a key.
+provider: solaraai
+source:
+  docs: https://docs.solaraai.com/api-reference/introduction
+  openapi: https://docs.solaraai.com/api-reference/openapi.json
+  curated: 2026-12-19
+limits: "30 new videos per key a UTC day, and a capped number of requests a minute per key (429 with Retry-After); the free plan fetches 5 links a day, one at a time"
+pricing_url: https://solaraai.com/pricing
+defaults:
+  price: {value: '0', currency: USD, unit: call, note: "free: only an export uses up one of the plan's videos"}
+  people_data: false
+
+proposed_capabilities:
+  video-gen.edit-styles.list: "List the styles and caption styles for editing a talking-head video"
+  video-gen.upload.from_url: "Upload a source video to edit from a public link"
+  video-gen.upload.status: "Check whether an uploaded source video is ready to edit"
+  video-gen.talking-head.edit: "Edit a talking-head recording into a captioned short video"
+  video-gen.talking-head.export: "Export an edited talking-head video as an MP4"
+  video-gen.videos.list: "List your videos and where each stands"
+
+endpoints:
+  - id: solaraai.account.identity
+    added: '2026-12-19'
+    kind: account
+    domain: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /agent/identity
+    name: "Your Solara AI workspace — name, key name, permissions"
+    summary: "Check which Solara AI workspace an API key acts in, with the key's name and its permissions"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.solaraai.com/api-reference/videos/who-am-i
+
+  - id: solaraai.account.usage
+    added: '2026-12-19'
+    kind: account
+    domain: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /projects/usage
+    name: "Your Solara AI usage — exports left, videos today"
+    summary: "Check whether the workspace has a plan, its exports used and left this month with the reset date, and the new videos this key started today"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.solaraai.com/api-reference/videos/get-usage
+
+  - id: solaraai.video-gen.edit-styles.list
+    added: '2026-12-19'
+    kind: utility
+    capability: video-gen.edit-styles.list
+    platform: video-gen
+    scope: own_account
+    method: GET
+    path: /styles
+    name: "Solara AI edit styles and caption styles — ids, names"
+    summary: "List the edit styles and caption styles a talking-head video can be made in, each with its id and the name people see"
+    note: "Pass a style's `id` as `settings.edit_style` and a caption style's `id` as `settings.caption_preset`; a name is refused."
+    test_request: {queryParams: {}}
+    docs_url: https://docs.solaraai.com/api-reference/styles/list-styles
+
+  - id: solaraai.video-gen.upload.from_url
+    added: '2026-12-19'
+    kind: action
+    capability: video-gen.upload.from_url
+    platform: video-gen
+    scope: own_account
+    method: POST
+    path: /projects/uploads/from-url
+    name: "Upload a recording to Solara AI from a public link"
+    summary: "Have Solara AI fetch a talking-head recording from a public link, and get the upload_id a video is made from"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: false, note: "the same key and link within 24 hours answer the first fetch and fetch nothing twice", example: "5b0f4f6e-3c1d-4a8e-9f2b-7d6c5e4a3b21"}
+      body:
+        url: {type: string, format: url, required: true, note: "a public link to the video file: a Google Drive or Dropbox share link, or a file on a website; mp4, mov or webm", example: "https://upload.wikimedia.org/wikipedia/commons/0/04/FileWikimania_2015_-_Jimmy_Wales_-_20seg.webm"}
+      note: "answers 201 with status `fetching` before the file has arrived: poll solaraai.video-gen.upload.status until `ready`. A private link, a page that is not a video, or a file over the plan's size is refused with a code that says which"
+    test_request:
+      body: {url: "https://upload.wikimedia.org/wikipedia/commons/0/04/FileWikimania_2015_-_Jimmy_Wales_-_20seg.webm"}
+    docs_url: https://docs.solaraai.com/api-reference/upload/upload-from-a-link
+
+  - id: solaraai.video-gen.upload.status
+    added: '2026-12-19'
+    kind: utility
+    capability: video-gen.upload.status
+    platform: video-gen
+    scope: own_account
+    method: GET
+    path: /projects/uploads/status/{uploadID}
+    name: "Solara AI upload status by upload id — ready, length"
+    summary: "Check whether a recording Solara AI fetched from a link is ready to edit, with its length in ms, or why it failed"
+    input:
+      pathParams:
+        uploadID: {type: string, required: true, note: "the upload_id solaraai.video-gen.upload.from_url answered", example: "12851b48-4acc-4201-8fa2-7de4b3fc4ff0"}
+      note: "`ready` with `used: false` can be made into a video: pass `upload_id` and `duration_ms` to solaraai.video-gen.talking-head.edit"
+    test_request: {pathParams: {uploadID: "12851b48-4acc-4201-8fa2-7de4b3fc4ff0"}}
+    docs_url: https://docs.solaraai.com/api-reference/upload/get-an-upload
+
+  - id: solaraai.video-gen.talking-head.edit
+    added: '2026-12-19'
+    kind: action
+    capability: video-gen.talking-head.edit
+    platform: video-gen
+    scope: own_account
+    method: POST
+    path: /projects
+    name: "Edit a talking-head recording into a captioned short video"
+    summary: "Turn an uploaded talking-head recording into an edited short video: cuts, captions, zooms and b-roll in the style picked"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: false, note: "the same key and body within 24 hours answer the first create and make no second video", example: "9e2d7c41-6a0b-4f3e-8d5c-1b2a3c4d5e6f"}
+      body:
+        upload_id: {type: string, required: true, note: "a `ready` upload from solaraai.video-gen.upload.status; one upload makes one video", example: "12851b48-4acc-4201-8fa2-7de4b3fc4ff0"}
+        source_duration_ms: {type: integer, required: true, min: 1, note: "the recording's length in ms: the upload's `duration_ms`", example: 19311}
+        title: {type: string, required: false, note: "absent: the fetched file's name", example: "Wikimania welcome"}
+        settings.edit_style: {type: string, required: true, note: "a style id from solaraai.video-gen.edit-styles.list", example: "brass"}
+        settings.caption_preset: {type: string, required: false, note: "a caption style id from solaraai.video-gen.edit-styles.list; absent: the style's own", example: "brass-caps"}
+        settings.prompt: {type: string, required: false, note: "what the video is about, in a sentence", example: "A 20-second welcome to Wikimania"}
+        settings.aspect: {type: string, required: false, enum: ["9:16", "16:9"], note: "absent: follows the recording", example: "9:16"}
+        settings.speed: {type: number, required: false, min: 0.25, max: 4, note: "absent: 1", example: 1}
+        settings.pause_ms: {type: integer, required: false, min: 50, max: 500, note: "how long each kept pause plays; absent: 300", example: 300}
+      note: "answers 201 before the edit is ready: poll solaraai.video-gen.task.status until `state` is `awaiting_plan_review`, then show the person https://app.solaraai.com/projects/{video_id}"
+    # One upload makes one video: a re-run answers 409 upload_used. Re-verify with a fresh upload_id.
+    test_request:
+      body: {upload_id: "12851b48-4acc-4201-8fa2-7de4b3fc4ff0", source_duration_ms: 19311, title: "Wikimania welcome", settings: {edit_style: brass, caption_preset: brass-caps, prompt: "A 20-second welcome to Wikimania", aspect: "9:16"}}
+    docs_url: https://docs.solaraai.com/api-reference/videos/create-a-video
+
+  - id: solaraai.video-gen.task.status
+    added: '2026-12-19'
+    kind: utility
+    capability: video-gen.task.status
+    platform: video-gen
+    scope: own_account
+    method: GET
+    path: /projects/{id}
+    name: "Solara AI video status by video id — state, rev, MP4 URL"
+    summary: "Check a Solara AI video's state and revision, and once it is exported, the URL of its MP4"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the video_id solaraai.video-gen.talking-head.edit answered", example: "01a29015-ca4d-75cb-9ea4-537513837507"}
+      note: "the edit is ready at `awaiting_plan_review` or a later state; an export is done at `awaiting_approval` with `approved_rev` equal to `rev` and a `video_url`. `failed` says why in `failure_reason`"
+    test_request: {pathParams: {id: "01a29015-ca4d-75cb-9ea4-537513837507"}}
+    docs_url: https://docs.solaraai.com/api-reference/videos/get-a-video
+
+  - id: solaraai.video-gen.talking-head.export
+    added: '2026-12-19'
+    kind: action
+    capability: video-gen.talking-head.export
+    platform: video-gen
+    scope: own_account
+    method: POST
+    path: /projects/{id}/export
+    name: "Export a Solara AI video to MP4 by video id and revision"
+    summary: "Render the final MP4 of an edited Solara AI video's revision, in 1080p with no watermark"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the video_id", example: "01a29015-ca4d-75cb-9ea4-537513837507"}
+      headers:
+        Idempotency-Key: {type: string, required: true, note: "a new UUID v4, required with an API key (428 without): the same key and body within 24 hours answer the first export and spend nothing twice", example: "c7a1e3f0-2b4d-4c6e-9a8b-0f1e2d3c4b5a"}
+      body:
+        rev: {type: integer, required: true, min: 1, note: "the `rev` solaraai.video-gen.task.status answers", example: 1}
+      note: "answers 202 with `state` `rendering` before the MP4 exists: poll solaraai.video-gen.task.status. Export only after the person approved the edit. `state` `awaiting_approval` in the answer means that revision is already exported, and nothing renders"
+    # This revision is exported already: a re-run answers 202 awaiting_approval and spends nothing.
+    test_request:
+      pathParams: {id: "01a29015-ca4d-75cb-9ea4-537513837507"}
+      headers: {Idempotency-Key: "6f1d2c3b-4a5e-4f60-8b7a-9c0d1e2f3a4b"}
+      body: {rev: 1}
+    price: {value: '1.45', currency: USD, per: 1, unit: call, note: "uses one of the plan's videos for the month; a failed export is given back, and a video already exported is re-exported free 3 times a month"}
+    provenance: {source: docs, source_url: 'https://solaraai.com/pricing', checked: '2026-12-19', confidence: documented}
+    bill: {free_when: {path: response.state, op: equals, value: awaiting_approval}}
+    docs_url: https://docs.solaraai.com/api-reference/export/export-a-video
+
+  - id: solaraai.video-gen.result.retrieve
+    added: '2026-12-19'
+    kind: utility
+    capability: video-gen.result.retrieve
+    platform: video-gen
+    scope: own_account
+    method: GET
+    path: /projects/{id}/download
+    name: "Solara AI exported MP4 download link by video id"
+    summary: "Get a short-lived download URL for a Solara AI video's exported MP4"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an exported video's video_id", example: "01a29015-ca4d-75cb-9ea4-537513837507"}
+      note: "404 until the video is exported. The URL is short-lived: download it right away"
+    test_request: {pathParams: {id: "01a29015-ca4d-75cb-9ea4-537513837507"}}
+    docs_url: https://docs.solaraai.com/api-reference/export/download-a-video
+
+  - id: solaraai.video-gen.videos.list
+    added: '2026-12-19'
+    capability: video-gen.videos.list
+    platform: video-gen
+    scope: own_account
+    method: GET
+    path: /projects
+    name: "Your Solara AI videos — id, title, state"
+    summary: "List the workspace's videos, most recently changed first, each with its video_id, title and state"
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "only the videos whose title, file name or spoken words hold every word of it, at most 8 words", example: "runner tips"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 10}
+        sort: {type: string, required: false, enum: [last_edited, created, name], default: last_edited, example: created}
+        cursor: {type: string, required: false, note: "the `next_cursor` of the page before, in the same sort", example: "eyJ0IjoiMjAyNi0xMi0xOVQyMDowMDowMFoifQ"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.solaraai.com/api-reference/videos/list-videos
