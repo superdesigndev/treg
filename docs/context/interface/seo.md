@@ -312,8 +312,13 @@ platforms; cheapest per platform) or `compare` (one platform, several providers)
 - Nothing job- or agent-specific lives in the route: copy comes from `USE_CASE_PAGES` by slug, and a
   spec's `label` must match a `USE_CASES` row exactly. `voices` (real quoted questions, with vendor
   astroturf filtered out) and `voices_intro` are required together or not at all.
-- Section order: comparison, voices, notes, background, optional `failure_modes`, FAQ. Write
-  position-neutral copy ("the comparison here").
+- Section order: comparison, optional `tested`, voices, notes, background, optional `failure_modes`,
+  FAQ. Write position-neutral copy ("the comparison here").
+- `tested` is an optional block for a test we ran ourselves: `heading` (the question, with the
+  counts), `intro` (date, inputs, the headline result), `columns` and `rows` (one row per endpoint),
+  `findings` (`(lead, text)` pairs) and `method` (how it was run and what it cannot show). It states
+  behaviour, not prices: prices stay in the live comparison so the two cannot disagree. The HTML and
+  the `.md` twin both render it.
 - A `related` card resolves its owner by label alone (`_related_link`); labels are unique.
 - A platform label is catalog vocabulary; a page cannot override it.
 - Not every menu job gets a page: a page nobody searches for is scaled content. Pages are written

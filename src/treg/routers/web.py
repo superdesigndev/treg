@@ -1422,6 +1422,12 @@ async def use_case_job_page(request: Request, job: str,
                     md.append(f"| {p['name']} | {price} | {', '.join(p['inputs'])} | {p['verified'] or 'unverified'} |")
                 md.append("")
         md += ["Endpoints:", ""] + [f"- `{e['id']}`: {_uc_call(e)}" for e in eps]
+        if spec.get("tested"):
+            t = spec["tested"]
+            md += ["", f"## {t['heading']}", "", t["intro"], "",
+                   "| " + " | ".join(t["columns"]) + " |", "|" + "---|" * len(t["columns"])]
+            md += ["| " + " | ".join(row) + " |" for row in t["rows"]]
+            md += [""] + [f"- **{lead}** {text}" for lead, text in t["findings"]] + ["", t["method"]]
         if spec.get("voices"):
             md += ["", "## What people actually struggle with", "", spec["voices_intro"], ""]
             for head, quote, who, url, answer in spec["voices"]:
@@ -1608,6 +1614,20 @@ async def use_case_job_page(request: Request, job: str,
                       '<h2>What people actually struggle with</h2>'
                       f'<p>{_esc_html(spec.get("voices_intro", ""))}</p>{voices_html}</div></section>'
                       if spec.get("voices") else "")
+    tested = spec.get("tested")
+    tested_section = ""
+    if tested:
+        head_cells = "".join(f"<th>{_esc_html(h)}</th>" for h in tested["columns"])
+        body_rows = "".join("<tr>" + "".join(f"<td>{_esc_html(c)}</td>" for c in row) + "</tr>"
+                            for row in tested["rows"])
+        findings = "".join(f"<li><b>{_esc_html(lead)}</b> {_esc_html(text)}</li>"
+                           for lead, text in tested["findings"])
+        tested_section = (
+            '<section id="tested"><div class="wrap"><div class="seclab">Tested</div>'
+            f'<h2>{_esc_html(tested["heading"])}</h2><p>{_esc_html(tested["intro"])}</p>'
+            f'<div style="overflow-x:auto"><table><thead><tr>{head_cells}</tr></thead>'
+            f'<tbody>{body_rows}</tbody></table></div><ul>{findings}</ul>'
+            f'<p><small>{_esc_html(tested["method"])}</small></p></div></section>')
     note_blocks = []
     for note in spec["notes"]:
         first, *rest = re.split(r"(?<=\.)\s+", note, maxsplit=1)
@@ -1700,7 +1720,7 @@ async def use_case_job_page(request: Request, job: str,
         '<h2>Why go through treg.to</h2>'
         f'<div class="cards">{treg_cards}</div></div></section>'
 
-        + "".join(sections) + voices_section
+        + "".join(sections) + tested_section + voices_section
 
         + '<section id="notes"><div class="wrap"><div class="seclab">The detail</div>'
           f'<h2>What actually differs</h2>{notes}</div></section>'

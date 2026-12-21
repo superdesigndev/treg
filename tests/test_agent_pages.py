@@ -483,3 +483,15 @@ async def test_monid_only_appears_in_public_comparisons(clients: AsyncClient):
         r = await clients.get(path)
         if r.status_code == 200:
             assert "monid" not in r.text.lower(), path
+
+
+@pytest.mark.parametrize("slug", ["youtube-transcript-api", "search-posts-by-keyword", "mine-the-comments"])
+async def test_a_tested_block_renders_in_the_page_and_its_markdown_twin(clients: AsyncClient, slug: str):
+    spec = agent_pages.USE_CASE_PAGES[slug]["tested"]
+    assert all(len(row) == len(spec["columns"]) for row in spec["rows"])
+    page = await clients.get(f"/use-cases/{slug}")
+    assert page.status_code == 200
+    assert 'id="tested"' in page.text and spec["rows"][0][-1] in page.text
+    twin = await clients.get(f"/use-cases/{slug}.md")
+    assert twin.status_code == 200
+    assert f"## {spec['heading']}" in twin.text and "| " + " | ".join(spec["rows"][0]) + " |" in twin.text

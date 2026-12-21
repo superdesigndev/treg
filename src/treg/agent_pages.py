@@ -1373,6 +1373,54 @@ USE_CASE_PAGES["youtube-transcript-api"] = {
          "what changes is that maintaining it is their job, and you can compare what they charge "
          "for the video where it fails."),
     ],
+    "tested": {
+        "heading": "Which YouTube transcript API works on which kind of video? 9 endpoints, the same 12 videos",
+        "intro": (
+            "On 21 December 2026 nine transcript endpoints were sent the same 12 public videos through "
+            "one treg.to key, one call each: a Short, a 4 hour 26 minute course, auto-captioned and "
+            "person-captioned videos, German, Japanese and Korean ones, and two with no caption track. "
+            "For the ten videos that have captions, 86 of 90 calls returned text. For the two that "
+            "have none, no endpoint returned a transcript."),
+        "columns": ("Endpoint", "Median time", "Timestamps", "Says person-written or auto",
+                    "Lists the video's other tracks"),
+        "rows": [
+            ("Crawl4AI video captions", "2.1 s", "yes", "yes", "yes"),
+            ("AnyAPI video transcript", "3.2 s", "yes", "on most videos", "on most videos"),
+            ("AnyAPI video transcript (provenance)", "3.6 s", "yes", "yes", "no"),
+            ("TikHub video captions", "4.2 s", "yes", "no", "no"),
+            ("JustOneAPI video captions", "5.3 s", "yes", "no", "no"),
+            ("ScrapeCreators video transcript", "5.5 s", "yes", "no", "yes"),
+            ("Leewou post transcript", "7.1 s", "yes", "no", "no"),
+            ("DataForSEO video subtitles (live)", "8.2 s", "yes", "no", "no"),
+            ("Bright Data videos dataset", "9.3 s", "yes", "no", "yes"),
+        ],
+        "findings": [
+            ("A transcript API reads captions; it does not transcribe audio.",
+             "A recorded speech with no caption track came back with no transcript on every endpoint, "
+             "the same as an orchestra concert. Check that the result is not empty before you count "
+             "the call as done, and check the billing unit in the comparison on this page."),
+            ("Length, age and language were not the limit.",
+             "Seven endpoints returned the same 208,540 characters for the 4 hour 26 minute course in "
+             "2.9 to 9.0 seconds, and all nine agreed on a Japanese clip uploaded minutes before the "
+             "run and on a Korean music video."),
+            ("Which caption track you get can differ.",
+             "Asked for English on a clip whose person-written track is British English, some "
+             "endpoints returned that track and some returned the auto-generated one. If the "
+             "difference matters to you, use an endpoint that says which kind it returned."),
+            ("Pass the language where the endpoint takes one.",
+             "A video can carry person-written captions in many languages; one course in the test "
+             "had 14. An endpoint with no language parameter returns whichever track it selects."),
+            ("Timestamps come in different sizes.",
+             "Some endpoints merge caption lines into longer blocks, from a median 70 lines a video "
+             "to 295 across the endpoints tested, so an agent that cites a timestamp gets a coarser "
+             "or finer one."),
+        ],
+        "method": (
+            "One call per video per endpoint, the video's spoken language passed wherever the endpoint "
+            "takes one. Median time is wall-clock from the caller and includes the network. Twelve "
+            "videos on one day show how each endpoint behaved that day, not how it behaves at volume, "
+            "and this is not a ranking. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "Which YouTube transcript API is cheapest?",
     "q_reliable": "Which one is the most reliable?",
     "q_compare": "How do the providers compare?",
@@ -3927,6 +3975,55 @@ USE_CASE_PAGES["search-posts-by-keyword"] = {
     ],
     "result_noun": "post",
     "result_image": None,
+    "tested": {
+        "heading": "Reddit, X and TikTok keyword search APIs tested on 5 keywords each",
+        "intro": (
+            "On 21 December 2026 keyword search endpoints on Reddit, X and TikTok were sent five "
+            "keywords per platform, the same five for every endpoint on that platform, through one "
+            "treg.to key, first page. The table lists "
+            "the endpoints that returned results for all five keywords and what one call brings "
+            "back. LinkedIn search was not part of this test."),
+        "columns": ("Platform", "Endpoint", "Results per call", "Median time", "What one call brings back"),
+        "rows": [
+            ("Reddit", "ScrapeCreators post search", "25", "2.4 s", "title, post text, score, date, link"),
+            ("Reddit", "Crawl4AI post search", "25", "3.5 s", "title, score, date, link; post text needs a second call"),
+            ("Reddit", "TikHub dynamic search", "7", "2.8 s", "the Reddit app's layout, with post text and upvote ratio"),
+            ("Reddit", "JustOneAPI post search", "7", "5.4 s", "the Reddit app's layout, with post text and upvote ratio"),
+            ("Reddit", "AnyAPI post search", "7", "5.5 s", "post text and upvote ratio"),
+            ("X", "TikHub post search", "20", "1.7 s", "newest first; text, counts, views, language"),
+            ("X", "JustOneAPI post search", "20", "3.7 s", "newest first; text, counts, views, language"),
+            ("TikTok", "Crawl4AI video search", "20", "3.5 s", "caption, counts, cover, link; a compact answer of about 34 KB"),
+            ("TikTok", "AnyAPI video search", "20", "4.6 s", "caption, counts, cover, link, video file URL"),
+            ("TikTok", "TikHub video search", "20", "6.8 s", "the app's full answer, with the video file URL"),
+            ("TikTok", "ScrapeCreators video search", "30", "7.1 s", "the app's full answer, with the video file URL"),
+            ("TikTok", "JustOneAPI video search", "20", "9.0 s", "the app's full answer, with the video file URL"),
+        ],
+        "findings": [
+            ("On Reddit, check whether the row has the post body.",
+             "Some search endpoints return the title, score, date and link and leave the text for a "
+             "second call per post; others return the text in the same row. For a job that reads "
+             "what people wrote, that is one more call for every post."),
+            ("Page size differs: 7 or 25 on Reddit, 20 or 30 on TikTok.",
+             "Tell your agent how many results you want and let it page until it has them."),
+            ("Check that an X search is not empty.",
+             "Not every X search endpoint returned results for every keyword on the day. Have your "
+             "agent check that the list is not empty, and try a second endpoint from the comparison "
+             "on this page when it is."),
+            ("A TikTok keyword search is a sample, not a list.",
+             "Averaged over the five keywords, two endpoints shared between 6% and 58.5% of the "
+             "videos they returned. If coverage matters, run the keyword on two endpoints and merge."),
+            ("Answer size matters to an agent.",
+             "A page of TikTok results ran from about 34 KB to 2.5 MB depending on the endpoint. For "
+             "an agent that reads the answer into its context, the compact one is cheaper to think "
+             "with; the full one carries the video file URL."),
+        ],
+        "method": (
+            "One call per keyword per endpoint, first page; on X a call that did not answer was tried "
+            "again. Reddit was sorted by relevance, X by latest and TikTok by each endpoint's default. "
+            "Median time is wall-clock from the caller and includes the network. Five "
+            "keywords on one day show how each endpoint behaved that day, not how it behaves at "
+            "volume, and this is not a ranking. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "Which search API is cheapest, per platform?",
     "q_reliable": "Which one is the most reliable?",
     "q_compare": "How do the providers compare, per platform?",
@@ -5454,6 +5551,41 @@ USE_CASE_PAGES["mine-the-comments"] = {
     ],
     "result_noun": "comment",
     "result_image": None,
+    "tested": {
+        "heading": "Reddit comments API tested: 5 endpoints, the same 10 threads",
+        "intro": (
+            "On 21 December 2026 five Reddit comment endpoints were sent the same ten threads through "
+            "one treg.to key, one call each, first page. What differs most is how much of a thread "
+            "one call brings back and in what shape. Instagram, YouTube and LinkedIn comments were "
+            "not part of this test."),
+        "columns": ("Endpoint", "Comments per call", "Share of the thread in one call",
+                    "Median time", "Shape"),
+        "rows": [
+            ("Crawl4AI post comments", "50.5", "79%", "1.9 s", "flat list in reading order with a depth, up to 100"),
+            ("AnyAPI post comments", "25", "45%", "3.4 s", "25 a page, more pages on request"),
+            ("ScrapeCreators post comments", "23", "17%", "5.1 s", "replies nested under each comment"),
+            ("TikHub post comments", "8", "15%", "2.3 s", "the app's comment tree; collapsed branches come back as markers"),
+            ("JustOneAPI post comments", "8", "15%", "3.5 s", "the app's comment tree; collapsed branches come back as markers"),
+        ],
+        "findings": [
+            ("One call is rarely the whole thread.",
+             "The median call returned from 15% to 79% of a thread's comments depending on the "
+             "endpoint. Ask your agent to page until the endpoint says there is no more before it "
+             "summarises what people said."),
+            ("Check the list is not empty on a thread you know has replies.",
+             "An answer can come back with the post and no comments. Have your agent compare the "
+             "comments it received with the comment count on the post."),
+            ("The shape differs: flat or nested.",
+             "Some endpoints return a flat list with a depth number per comment and some nest replies "
+             "under their parent. An agent building a reply tree needs to know which it has."),
+        ],
+        "method": (
+            "One call per thread per endpoint, first page, default sort. Share of the thread is "
+            "comments returned divided by the comment count Reddit shows for the post, median over "
+            "the threads. Median time is wall-clock from the caller and includes the network. Ten "
+            "threads on one day show how each endpoint behaved that day, not how it behaves at "
+            "volume, and this is not a ranking. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "What do comments cost, per platform?",
     "q_reliable": "Which comment API is the most reliable?",
     "q_compare": "How do the platforms compare?",
