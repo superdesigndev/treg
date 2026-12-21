@@ -1,0 +1,130 @@
+# Every endpoint acts on the store that owns the secret API key: license keys are found by the
+# `product_id` and `license_key` pair inside that store, and an order by the `order_ref` of one of
+# its Storefront API carts. Nothing here reads another seller's data.
+#
+# DELIBERATELY ABSENT: the Storefront API under /v1/storefront (catalog and carts). It takes a
+# different credential, a public store key in `X-Sellfy-Store-Key`, and answers 401 to a secret
+# API key, so it cannot ride on this provider's key.
+provider: sellfy
+source:
+  docs: https://api.sellfy.com/
+  openapi: https://api.sellfy.com/openapi.json
+  curated: 2026-12-18
+limits: "more than 30 lookups of license keys that do not exist block the calling IP for 15 minutes; found keys are never throttled"
+pricing_url: https://sellfy.com/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://sellfy.com/pricing/', checked: '2026-12-18', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the store's Sellfy plan; no charge per call"}
+
+proposed_capabilities:
+  sellfy.api.ping: "Check that your Sellfy API key works"
+  sellfy.license.validate: "Check whether a license key from your store is valid"
+  sellfy.license.activate: "Record an activation on a license key"
+  sellfy.license.deactivate: "Release an activation of a license key"
+  sellfy.license.revoke: "Revoke a license key of your store"
+  sellfy.order.detail: "Get an order of your storefront by its order reference"
+
+proposed_people_data:
+  sellfy.api.ping: false
+  sellfy.license.validate: false
+  sellfy.license.activate: false
+  sellfy.license.deactivate: false
+  sellfy.license.revoke: false
+  sellfy.order.detail: false
+
+endpoints:
+  - id: sellfy.sellfy.api.ping
+    added: '2026-12-18'
+    kind: utility
+    capability: sellfy.api.ping
+    platform: sellfy
+    scope: own_account
+    method: GET
+    path: /ping/
+    name: "Sellfy API key check — pong"
+    summary: "Check that the secret API key is valid and the Sellfy API is reachable; a good key answers `pong`"
+    test_request: {queryParams: {}}
+    docs_url: https://api.sellfy.com/#tag/ping
+
+  - id: sellfy.sellfy.license.validate
+    added: '2026-12-18'
+    capability: sellfy.license.validate
+    platform: sellfy
+    scope: own_account
+    method: GET
+    path: /v1/licenses/validate/
+    name: "Sellfy license key state by product id and key"
+    summary: "Look up a license key sold by your store and get whether it is valid, its status and its active activations"
+    input:
+      queryParams:
+        product_id: {type: string, required: true, note: "the id of the Sellfy product the key was sold with: Products, All products, Copy product ID in the dashboard", example: "5f3a9c1e7b2d4a6088c1e0f2"}
+        license_key: {type: string, required: true, minLength: 1, note: "the license key string the buyer received", example: "A1B2C3D4-E5F6A7B8-C9D0E1F2-A3B4C5D6"}
+      note: "read-only. `status` is issued (sold, not activated yet), activated, revoked or expired; `valid` is false for the last two. A key that is not sold yet answers 404. The API key needs the licenses:write scope"
+    miss: {status: [404], means: "no sold license key of this store matches product_id and license_key"}
+    docs_url: https://api.sellfy.com/#tag/licenses
+
+  - id: sellfy.sellfy.license.activate
+    added: '2026-12-18'
+    kind: action
+    capability: sellfy.license.activate
+    platform: sellfy
+    scope: own_account
+    method: POST
+    path: /v1/licenses/activations/
+    name: "Activate a Sellfy license key"
+    summary: "Record an activation on a license key and get the activation's id, time and meta"
+    input:
+      body:
+        product_id: {type: string, required: true, note: "the id of the Sellfy product the key was sold with", example: "5f3a9c1e7b2d4a6088c1e0f2"}
+        license_key: {type: string, required: true, minLength: 1, note: "the license key string the buyer received", example: "A1B2C3D4-E5F6A7B8-C9D0E1F2-A3B4C5D6"}
+        meta: {type: object, required: false, note: "free-form data about the activation, stored as sent and returned with it", example: {device_id: "macbook-7f3a"}}
+      note: "store the returned `id`: sellfy.sellfy.license.deactivate takes it. A revoked or expired key answers 403 with `code` revoked or expired"
+    docs_url: https://api.sellfy.com/#tag/licenses
+
+  - id: sellfy.sellfy.license.deactivate
+    added: '2026-12-18'
+    kind: action
+    capability: sellfy.license.deactivate
+    platform: sellfy
+    scope: own_account
+    method: DELETE
+    path: /v1/licenses/activations/{activation_id}/
+    name: "Release a Sellfy license activation by activation id"
+    summary: "Release one activation of a license key and get the key's remaining state: valid, status and active activations"
+    input:
+      pathParams:
+        activation_id: {type: string, required: true, note: "the `id` returned by sellfy.sellfy.license.activate, also listed by sellfy.sellfy.license.validate", example: "act_3kTq9ZxLm2"}
+    docs_url: https://api.sellfy.com/#tag/licenses
+
+  - id: sellfy.sellfy.license.revoke
+    added: '2026-12-18'
+    kind: action
+    capability: sellfy.license.revoke
+    platform: sellfy
+    scope: own_account
+    method: POST
+    path: /v1/licenses/revoke/
+    name: "Revoke a Sellfy license key"
+    summary: "Mark a license key as revoked, which refuses every later activation, and get its state"
+    input:
+      body:
+        product_id: {type: string, required: true, note: "the id of the Sellfy product the key was sold with", example: "5f3a9c1e7b2d4a6088c1e0f2"}
+        license_key: {type: string, required: true, minLength: 1, note: "the license key string the buyer received", example: "A1B2C3D4-E5F6A7B8-C9D0E1F2-A3B4C5D6"}
+      note: "revoking a revoked key returns its state again. The API has no call that reactivates a key: that is done in the Sellfy dashboard"
+    docs_url: https://api.sellfy.com/#tag/licenses
+
+  - id: sellfy.sellfy.order.detail
+    added: '2026-12-18'
+    capability: sellfy.order.detail
+    platform: sellfy
+    scope: own_account
+    method: GET
+    path: /v1/orders/{order_ref}
+    name: "Sellfy storefront order by order reference — status, items"
+    summary: "Get the order of a Storefront API cart by its order reference: status, currency, line items with product, variant, quantity and prices"
+    input:
+      pathParams:
+        order_ref: {type: string, required: true, note: "the `order_ref` of the completed cart, starts with sfo_", example: "sfo_8Jq2LmX4vT"}
+      note: "deliver products only when `status` is paid; pending can still change. The answer has no buyer data. The API key needs the orders:read scope"
+    miss: {status: [404], means: "the store has no order with this order_ref"}
+    docs_url: https://api.sellfy.com/#tag/orders
