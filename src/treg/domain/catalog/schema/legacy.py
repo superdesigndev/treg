@@ -122,19 +122,15 @@ class Cost(Model):
     ceiling_param: CeilingParam | None = field(kind="P")
     bills_miss: bool | None = None
     miss_units: int | None = None
+    call_fee: Number | None = None
     source: str | None = field(kind="C")
     source_url: str | None = field(kind="C")
     checked: str | None = field(kind="C")
     confidence: str | None = field(kind="C")
     # single-provider keys: each is on the shrink-only list until its provider's batch
-    call_fee: Number | None = None
-    call_fee_per: list[str] | None = None
     contactout: dict[str, Json] | None = None
-    sumble: dict[str, Json] | None = None
     enrichlayer: dict[str, Json] | None = None
     octen_rates: dict[str, Number] | None = None
-    tavily_rates: dict[str, Number] | None = None
-    rate_card: dict[str, str] | None = field(kind="C")
 
 
 class Expect(Model):

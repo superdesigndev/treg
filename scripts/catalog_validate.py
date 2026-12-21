@@ -27,9 +27,8 @@ Checks (the success criteria from docs/context/architecture/catalog.md):
   - WARN on a summary or note over its token limit and on every match of the reflection word list
     (scripts/catalog_text_reflect.txt) in a row's summary and notes, on every row, or with
     `--base REF` on the rows added or changed against REF (catalog-schema.md, "Summary and note")
-  - with `--base REF`, a row keeps the spelling (today's `cost` or v2) it has on REF, unless
-    `--allow-respelling`; catalog-added.yml runs `--base` on every pull request and passes
-    `--allow-respelling` when the pull request carries the `catalog-migration` label
+  - with `--base REF`, only providers with legacy rows on REF may add legacy rows. Existing rows
+    keep their spelling unless `--allow-respelling` (the `catalog-migration` label in catalog-added.yml)
   - a `verified` endpoint must have an existing example_response file, and every example file
     parses and stays under EXAMPLE_MAX_BYTES
   - an extended endpoint a verification run has touched claims exactly one non-empty state
@@ -296,29 +295,40 @@ def check_row_text(ep: dict, where: str, warnings: list[str],
                 fail(warnings, where, f"{field} says {m.group(0)!r} ({entry}){': ' + reason if reason else ''}")
 
 
-def _catalog_rows(texts) -> dict[str, tuple[dict, str]]:
-    """id -> (row as written, its spelling with its provider's `defaults:` applied)."""
+def _catalog_rows(texts) -> dict[str, tuple[dict, str, str]]:
+    """id -> (row as written, spelling after applying defaults, provider)."""
     loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     docs = [d for d in (yaml.load(text, Loader=loader) for text in texts) if isinstance(d, dict)]
     defaults = {d.get("provider"): d["defaults"] for d in docs if isinstance(d.get("defaults"), dict)}
     out = {}
     for doc in docs:
+        provider = doc.get("provider")
         for ep in doc.get("endpoints") or []:
             if isinstance(ep, dict) and ep.get("id"):
-                out[str(ep["id"])] = (ep, schema.spelling(schema.merge(ep, defaults.get(doc.get("provider")))))
+                out[str(ep["id"])] = (ep, schema.spelling(schema.merge(ep, defaults.get(provider))), provider)
     return out
 
 
-def compare_with_base(base: str) -> tuple[set[str], list[str]]:
-    """The ids of the rows added or changed against `base`, wherever in the catalog they moved, and
-    one line per row whose spelling (today's `cost` or v2) differs from its spelling on `base`."""
+def compare_with_base(base: str) -> tuple[set[str], list[str], list[str]]:
+    """Added or changed ids, existing rows respelt, and new legacy rows forbidden even in a migration."""
     today = id_today(CATALOG)
     before = {today(eid): row for eid, row in _catalog_rows(base_texts(base, CATALOG).values()).items()}
+    spellings: dict[str, set[str]] = {}
+    for _, spelt, provider in before.values():
+        spellings.setdefault(provider, set()).add(spelt)
     after = _catalog_rows(p.read_text() for p in sorted(CATALOG.glob("*.yaml")))
-    changed = {eid for eid, (ep, _) in after.items() if eid not in before or before[eid][0] != ep}
-    respelt = [f"{eid}: written in the {before[eid][1]} spelling on {base}, now {spelt}"
-               for eid, (_, spelt) in sorted(after.items()) if eid in before and before[eid][1] != spelt]
-    return changed, respelt
+    changed = {eid for eid, (ep, _, _) in after.items() if eid not in before or before[eid][0] != ep}
+    respelt, errors = [], []
+    for eid, (ep, spelt, provider) in sorted(after.items()):
+        if eid in before:
+            if before[eid][1] != spelt:
+                respelt.append(f"{eid}: written in the {before[eid][1]} spelling on {base}, now {spelt}")
+        elif spelt == "legacy" and schema.files.LEGACY_KEYS & ep.keys():
+            if provider not in spellings:
+                fail(errors, eid, "new providers must use the v2 spelling")
+            elif spellings[provider] == {"v2"}:
+                fail(errors, eid, f"{provider} uses only v2 on {base} and cannot add a legacy row")
+    return changed, respelt, errors
 
 
 def _input_fields(input_schema: object) -> dict[str, dict]:
@@ -1379,13 +1389,6 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
                 or cost.get("currency", "USD") != "USD"
                 or not _finite_number(fee) or fee <= 0):
             fail(errors, where, "cost.call_fee must be a positive USD fee on an Apify per_result price")
-    if "call_fee_per" in cost:
-        per = cost["call_fee_per"]
-        fields = _input_fields(input_schema)
-        if (not isinstance(per, list) or not per or "call_fee" not in cost
-                or any(not isinstance(p, str) or not p.startswith("body.")
-                       or "array" not in str((fields.get(p) or {}).get("type", "")) for p in per)):
-            fail(errors, where, "cost.call_fee_per must list declared body array fields beside call_fee")
     if "display" in cost:
         display = cost["display"]
         if (not isinstance(display, dict) or not isinstance(display.get("unit"), str)
@@ -2108,18 +2111,36 @@ def check_manifests(errors: list[str]) -> None:
             fail(errors, f"providers/{path.name}", f"provider '{manifest.provider}' != filename stem")
 
 
+_UNIT_PRICE_KEYS = ("base", "per", "round")   # `price.rates` has no unit price to apply them to
+_RESTATED = {"price": (schema.v2.Price, ("currency", "unit", *_UNIT_PRICE_KEYS)),
+             "bill": (schema.v2.Bill, ("miss", "error", "free_when"))}
+
+
+def check_partial_override(ep: dict, defaults: dict | None, where: str, errors: list[str]) -> None:
+    """A row's own `price` or `bill` replaces the provider's default whole, so a default subkey it
+    leaves out would change the charge unsaid. Free rows and `null` opt-outs have none to lose."""
+    for key, (model, subkeys) in _RESTATED.items():
+        default, own = (defaults or {}).get(key), ep.get(key)
+        if not isinstance(default, dict) or not isinstance(own, dict) or str(own.get("value")) == "0":
+            continue
+        for sub in subkeys:
+            if (sub in default and sub not in own and default[sub] != model.model_fields[sub].default
+                    and not ("rates" in own and sub in _UNIT_PRICE_KEYS)):
+                fail(errors, where, f"{key} replaces the provider's default whole and drops its "
+                                    f"{sub}: {default[sub]}; write {sub} on the row")
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Validate the endpoint catalog.")
     parser.add_argument("services", nargs="*", help="only these providers (both tiers)")
     parser.add_argument("--base", metavar="REF",
-                        help="judge the text of only the rows added or changed against REF, and fail a "
-                             "row whose spelling differs from REF's")
+                        help="judge the text of rows added or changed against REF, check existing "
+                             "spellings and allow new legacy rows only where REF already has them")
     parser.add_argument("--allow-respelling", action="store_true",
-                        help="with --base: report spelling changes but pass (the catalog-migration label)")
+                        help="with --base: allow spelling changes to existing rows (the catalog-migration label)")
     args = parser.parse_args(argv)
-    errors: list[str] = []
     warnings: list[str] = []
-    changed, respelt = compare_with_base(args.base) if args.base else (set(), [])
+    changed, respelt, errors = compare_with_base(args.base) if args.base else (set(), [], [])
     reflect = reflect_entries()
     for line in respelt:
         if args.allow_respelling:
@@ -2226,6 +2247,7 @@ def main(argv: list[str]) -> int:
         known = capabilities | proposed
 
         for ep in data["endpoints"]:
+            check_partial_override(ep, defaults.get(service), f"{name}:{ep.get('id', '<no id>')}", errors)
             ep = schema.merge(ep, defaults.get(service))
             eid = ep.get("id", "<no id>")
             where = f"{name}:{eid}"

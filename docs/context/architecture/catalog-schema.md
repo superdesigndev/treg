@@ -356,9 +356,11 @@ A note in that shape: "Answers for a private account are empty: check `is_privat
 The validator warns when a summary runs over about 50 tokens or a note over about 75, and when the
 summary, the note or a parameter or charge note contains a word from the reflection list
 (`scripts/catalog_text_reflect.txt`); each warning names the word and why, and the author decides.
-With `--base` it adds one error: a row respelled between `cost:` and `price:` without the
-`catalog-migration` label. Run `uv run python scripts/catalog_validate.py --base origin/main`
-locally to see the warnings for the rows you touched.
+With `--base`, existing rows keep their spelling unless the pull request carries the
+`catalog-migration` label. Even with that label, new rows must use v2 unless their provider
+already has a legacy row in either tier on the base branch; prefer v2 for new rows at legacy
+providers as well. Run
+`uv run python scripts/catalog_validate.py --base origin/main` locally to check the rows you touched.
 
 ## The shrink-only violation list
 

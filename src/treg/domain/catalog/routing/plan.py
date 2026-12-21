@@ -214,7 +214,7 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
 def _call_fee_micro(cost: dict | None) -> int:
     """An Apify-style `call_fee` that every run bills on top of its rows, hit or miss, in the
     cost's own currency: converted at the rate the view priced its unit at (`usd` per `value`).
-    Settlement multiplies it by each `call_fee_per` list's length; ranking prices one."""
+    Ranking prices one start even when a settlement plugin counts several."""
     cost = cost or {}
     fee = cost.get("call_fee")
     if not isinstance(fee, (int, float)) or fee <= 0:
