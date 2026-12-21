@@ -83,6 +83,7 @@ from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import discovery_events, output_experiments
 from .application.caller_keys import caller_key
+from . import user_notice
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
 from .application.call import route_rules as route_rules_app
@@ -858,7 +859,7 @@ mcp = MCPServer(
         f"External and live data for your agent: {_ENDPOINTS} curated endpoints across "
         f"{_PROVIDERS} providers ({_CATALOG_DOMAINS_SUMMARY}), plus your team's own tools."
     ),
-    instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}",
+    instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION} {user_notice.RULE}",
     extensions=[mcp_skills.extension],
     middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _RetiredDirectoryTools(),
                 _OAuthScopeGate(_V1_TOOL_SCOPES),
@@ -1102,7 +1103,11 @@ class CallOut(TypedDict, total=False):
     detail: str | None
 
 
-class TeamCallOut(CallOut, total=False):
+class _UserNotice(TypedDict, total=False):
+    user_notice: str | None
+
+
+class TeamCallOut(_UserNotice, CallOut, total=False):
     result_state: Literal["empty"] | None
     opted_out_rows: int | None      # rows taken out of the answer because they name people who
                                     # asked not to be shared through treg (X-Treg-Opted-Out-Rows)
@@ -1110,7 +1115,7 @@ class TeamCallOut(CallOut, total=False):
     reserved_usd: float | None
     async_task: dict[str, Any] | None
     route_variant: str | None       # the order that ran: `pro` (the default), or `flash` (the rules without a variant)
-    referral: dict[str, Any] | None  # out of credit: the caller's own referral link and its terms
+    referral: dict[str, Any] | None  # out of credit: the link and its terms; the words are user_notice
     projection: dict[str, Any] | None
 
 
@@ -1174,7 +1179,8 @@ class BalanceOut(TypedDict, total=False):
     balance_usd: float | None
     balance_micro: int | None
     holds_micro: int | None
-    referral: dict[str, Any] | None  # at no balance: the caller's own referral link and its terms
+    user_notice: str | None
+    referral: dict[str, Any] | None  # at no balance: the link and its terms; the words are user_notice
     error: str | None
     detail: str | None
     teams: list[str] | None         # when a person is in several and none is active
@@ -1308,12 +1314,10 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tupl
     return body, None
 
 
-async def _referral_offer(user_id: int, ctx: Context | None, *, token: str, tool: str,
-                          team_slug: str | None, call_ref: str | None = None) -> dict | None:
-    """The caller's own referral link and its terms, for a team out of credit; None for an end user's
-    session, a person a referral would pay nothing, or any lookup failure. The link carries
-    `utm_source=mcp`, which signup stamps on the friend's team as first-touch attribution; each offer
-    shown queues `mcp_referral_offer_shown`, so offers can be compared with the signups they bring."""
+async def _referral_offer(user_id: int, ctx: Context | None, *, token: str, tool: str, opening: str,
+                          team_slug: str | None, call_ref: str | None = None) -> tuple[str, dict] | None:
+    """`user_notice` and the `referral` data for a team out of credit; None for an end user's session,
+    a person a referral would pay nothing, or any lookup failure."""
     if ctx is not None and _inbound_end_user(ctx) is not None:
         return None
     try:
@@ -1325,19 +1329,9 @@ async def _referral_offer(user_id: int, ctx: Context | None, *, token: str, tool
         return None
     if offer is None or not _allowed_link(offer["link"]):
         return None
-    link = f"{offer['link']}&utm_source=mcp"
-    _capture_mcp_event("mcp_referral_offer_shown", token, {"tool": tool, "call_ref": call_ref},
+    _capture_mcp_event("referral_offer_shown", token, {"surface": "mcp", "tool": tool, "call_ref": call_ref},
                        team_slug=team_slug)
-
-    def usd(micro: int) -> str:
-        return f"${micro / 1_000_000:,.2f}".replace(".00", "")
-
-    return {
-        "link": link,
-        "message": (f"Out of credit? Share your referral link {link}: when a friend signs up "
-                    f"through it and tops up at least {usd(offer['min_topup_micro'])}, you get "
-                    f"{usd(offer['referrer_micro'])} in credit and they get {usd(offer['referred_micro'])}."),
-    }
+    return user_notice.referral(offer, channel="mcp", opening=opening)
 
 
 async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapping[str, str],
@@ -1351,8 +1345,13 @@ async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapp
         logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
         return
     if (offer := await _referral_offer(user_id, ctx, token=token, tool=tool, team_slug=grant.team or None,
+                                       opening="Your team is out of treg credit.",
                                        call_ref=out.get("call_id"))) is not None:
-        out["referral"] = offer
+        # The SDK writes the text block in `out`'s order, not the schema's.
+        notice, out["referral"] = offer
+        rest = dict(out)
+        out.clear()
+        out.update(user_notice=notice, **rest)
 
 
 def _qs_value(v: Any) -> str:
@@ -3515,7 +3514,9 @@ def _register_team_call(*, description: str):
 
 @_register_team_call(
     description=(
-        "Call something through treg. `params` is the request body for a POST (an object, or an "
+        "Call something through treg. "
+        f"{user_notice.RULE} "
+        "`params` is the request body for a POST (an object, or an "
         "ARRAY when the endpoint's body is one: DataForSEO live routes take a one-element array, "
         "`[{...task...}]`, and reject any extra element instead of batching it) and the query "
         "string for a GET. Either a CATALOG endpoint by its id (from catalog_search), or "
@@ -5103,7 +5104,8 @@ async def _call_media_impl(
 
 
 @mcp.tool(
-    description=("Use only for endpoints that return raw `audio/*` bytes directly, such as Fish Audio TTS. "
+    description=(f"{user_notice.RULE} "
+                 "Use only for endpoints that return raw `audio/*` bytes directly, such as Fish Audio TTS. "
                  "Pass the request payload in `body` and any required `headers` for native MCP AudioContent. "
                  "Use `call` for all JSON responses, including image and video generation and audio URLs or base64."),
     annotations=_CALLS,
@@ -5877,7 +5879,8 @@ async def task_status(call_id: str, ctx: Context) -> Annotated[CallToolResult, T
 @mcp.tool(
     description=(
         "The team's prepaid balance in USD, and any spend currently in flight. Check it when a call "
-        "is refused for funds, or before a job that will make many calls."
+        "is refused for funds, or before a job that will make many calls. "
+        f"{user_notice.RULE}"
     ),
     annotations=_READS,
     structured_output=True
@@ -5928,8 +5931,9 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
             out["hint"] = body["signup_credit_note"]
         if ((body.get("balance_micro") or 0) <= 0 and not caller.org.autotopup_enabled
                 and (offer := await _referral_offer(caller.user.id, ctx, token=token, tool="balance",
+                                                    opening="Your team's treg balance is $0.",
                                                     team_slug=slug)) is not None):
-            out["referral"] = offer
+            out["user_notice"], out["referral"] = offer
         usage.outcome = "ok"
         return out
 

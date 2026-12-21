@@ -12,8 +12,8 @@ from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import call_variant
-from ..application import agent_payments, daily_free
+from .. import analytics, call_variant, user_notice
+from ..application import agent_payments, daily_free, referrals
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
@@ -309,7 +309,34 @@ async def call_tool(
 ):
     if caller is None:
         return await _paid_call(rest, request)
-    return await run_call_surface(rest, request, caller, prefix="/call/", finish=_relay_answer)
+    try:
+        return await run_call_surface(rest, request, caller, prefix="/call/", finish=_relay_answer)
+    except HTTPException as exc:
+        await _with_user_notice(exc, request, caller)
+        raise
+
+
+async def _with_user_notice(exc: HTTPException, request: Request, caller: Caller) -> None:
+    """The treg CLI prints a refusal's body as it comes, so its balance refusal carries the caller's
+    referral offer first in `detail`. Only for the CLI's `treg/` User-Agent, never on an end user's
+    behalf, and not while auto top-up is on."""
+    detail = exc.detail
+    if not (exc.status_code == 402 and isinstance(detail, dict)
+            and detail.get("error") == "insufficient_balance" and not detail.get("autotopup_enabled")):
+        return
+    _relayed, client, options = call_request.split(request.headers.raw)
+    if not client.user_agent.startswith("treg/") or client.name == "mcp" or options.end_user is not None:
+        return
+    try:
+        offer = await referrals.share_offer(caller.user.id)
+    except Exception:
+        _log.warning("referral offer unavailable", exc_info=True)
+        return
+    if offer is not None:
+        text, _ = user_notice.referral(offer, channel="cli", opening="Your team is out of treg credit.")
+        exc.detail = {"user_notice": text, **detail}
+        analytics.capture(caller.email, "referral_offer_shown", {"surface": "cli", "tool": "call"},
+                          groups={"team": caller.org.slug} if caller.org else None)
 
 
 async def _paid_call(rest: str, request: Request) -> Response:

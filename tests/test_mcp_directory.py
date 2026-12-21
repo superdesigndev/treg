@@ -803,7 +803,7 @@ async def test_alias_write_call_and_insufficient_balance_errors_use_shared_behav
         assert team["hint"] == refused["hint"]
         for answer in (refused, team):
             # The one link is the caller's own referral link.
-            blob = json.dumps({k: v for k, v in answer.items() if k != "referral"})
+            blob = json.dumps({k: v for k, v in answer.items() if k not in ("referral", "user_notice")})
             assert "topup_url" not in blob and "http://" not in blob and "https://" not in blob
             assert "/?ref=" in answer["referral"]["link"]
         assert "retry_after" not in team
@@ -818,7 +818,7 @@ async def test_alias_write_call_and_insufficient_balance_errors_use_shared_behav
             await db.commit()
         async with paired_mcp_session() as client:
             team = await _call_tool(client, "call", args, token, path="/mcp/")
-        said = json.dumps({k: v for k, v in team.items() if k != "referral"})
+        said = json.dumps({k: v for k, v in team.items() if k not in ("referral", "user_notice")})
         assert '"action": "enable_autotopup"' in said and "this team has a saved card" in said
         assert "topup_url" not in said and "https://" not in said
     finally:

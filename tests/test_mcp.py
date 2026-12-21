@@ -1496,18 +1496,19 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch,
     assert "connections connect" in detail["message"], "the own-key alternative must survive"
     assert detail["balance_micro"] == 0 and detail["estimated_cost_micro"] > 0
     # Out of credit, the caller hears how to earn more: their own link, at the referral rule's terms.
-    referral = out["referral"]
+    referral, notice = out["referral"], out["user_notice"]
+    assert next(iter(out)) == "user_notice"
     assert referral["link"].startswith("https://anything.example/?ref=")
-    assert referral["link"] in referral["message"]
+    assert notice.endswith(f"Your link is {referral['link']}")
     # Tagged so the friend's team records it came from an MCP offer, not the Referrals page.
     assert referral["link"].endswith("&utm_source=mcp")
-    shown = [e["properties"] for e in await posthog_events("mcp_referral_offer_shown")]
-    assert [(p["tool"], p["call_ref"]) for p in shown] == [("call", out.get("call_id"))]
+    shown = [e["properties"] for e in await posthog_events("referral_offer_shown")]
+    assert [(p["surface"], p["tool"], p["call_ref"]) for p in shown] == [("mcp", "call", out.get("call_id"))]
     # The code is built from the email's local part, so neither it nor the link is sent to analytics.
     code = referral["link"].split("ref=")[1].split("&")[0]
     assert code not in json.dumps(shown)
-    assert "$7" in referral["message"] and "$3" in referral["message"] and "$12.50" in referral["message"]
-    assert "$5" not in referral["message"]
+    assert "$7" in notice and "$3" in notice and "$12.50" in notice
+    assert "$5" not in notice
 
 
 def test_a_402_keeps_only_treg_links_that_sell_nothing(monkeypatch):
@@ -1638,7 +1639,7 @@ async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypa
         get_settings.cache_clear()
     _assert_balance_refusal(out)
     # Out of credit on a media call too: the caller's own link, not only on `call`.
-    assert "/?ref=" in out["referral"]["link"] and out["referral"]["link"] in out["referral"]["message"]
+    assert "/?ref=" in out["referral"]["link"] and out["user_notice"].endswith(out["referral"]["link"])
 
 
 @pytest.mark.parametrize(("status", "delay"), [(429, "7"), (503, "2")])
@@ -2247,7 +2248,7 @@ async def test_balance_at_zero_carries_the_callers_referral_link(clients):
     s = get_settings()
     assert out["balance_micro"] == 0
     assert out["referral"]["link"].endswith(f"/?ref={code}&utm_source=mcp"), "the caller's own link, not anyone's"
-    assert f"you get ${s.referral_referrer_micro // 1_000_000} in credit" in out["referral"]["message"]
+    assert f"you get ${s.referral_referrer_micro // 1_000_000} in credit" in out["user_notice"]
 
 
 async def test_the_tie_band_covers_the_WHOLE_equal_scoring_group(clients, monkeypatch):
