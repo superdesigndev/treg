@@ -150,9 +150,9 @@ endpoints:
           times: body.n
       fallback:
         value: '0.100000001'
-        note: Ten images at $0.01, the per-call maximum; the usage-settlement reservation ceiling.
+        note: A request the table cannot price reserves ten images, the per-call maximum.
       currency: USD
-      note: 'The endpoint pricing bills $0.01 per output image at every resolution. The matched row is reserved and the answer''s usage.cost settles.'
+      note: 'Billed per output image, the same at every resolution. The matched row is reserved and the answer''s usage.cost settles.'
     provenance:
       source: rate_card_api
       source_url: https://openrouter.ai/api/v1/images/models/meta/muse-image-2/endpoints
@@ -478,9 +478,9 @@ endpoints:
           times: body.duration
       fallback:
         value: '39.81'
-        note: Thirty seconds of 21:9 4K, the costliest request ($39.80), rounded up; the usage-settlement reservation ceiling for a request with no resolution.
+        note: A request without resolution or duration reserves the costliest case, 30 seconds of 21:9 4K.
       currency: USD
-      note: 'The live rate card bills video tokens (width x height x 24 fps / 1024 per second): $11.70 per million at 720p, $12.80 at 1080p and $5.20 at 4K, so $0.25272/s at 720p, $0.62208/s at 1080p and $1.01088/s at 4K in 16:9; 21:9 renders more pixels and has its own rows. The matched row is reserved and the terminal usage.cost settles. A reference-video input bills at the cheaper video-input token rates.'
+      note: 'Billed per second of output by resolution; 21:9 costs more than the other ratios at 1080p and 4K. A reference-video input bills at a lower rate. The matched row is reserved and the terminal usage.cost settles.'
     provenance:
       source: rate_card_api
       source_url: https://openrouter.ai/api/v1/videos/models
@@ -531,9 +531,9 @@ endpoints:
           times: body.duration
       fallback:
         value: '4.81'
-        note: A 30-second source edited or extended by 30 seconds, input and output both at $0.08/s ($4.80), rounded up; the usage-settlement reservation ceiling for edit and extend, whose source length treg cannot read.
+        note: Edit and extend, whose source length treg cannot read, and a request without duration reserve the ceiling of a 30-second source plus 30 seconds of output.
       currency: USD
-      note: 'The live rate card bills $0.08 per second of 720p output, and an edit or extend also bills the source video at $0.08 per input second. A generate request reserves its output seconds; the terminal usage.cost settles.'
+      note: 'Billed per second of output; an edit or extend also bills each second of the source video at the same rate. A generate request reserves its output seconds; the terminal usage.cost settles.'
     provenance:
       source: rate_card_api
       source_url: https://openrouter.ai/api/v1/videos/models
