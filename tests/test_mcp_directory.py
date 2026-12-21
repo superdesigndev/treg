@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi import FastAPI
@@ -800,7 +801,11 @@ async def test_alias_write_call_and_insufficient_balance_errors_use_shared_behav
             team = await _call_tool(client, "call", args, token, path="/mcp/")
         assert team["status"] == refused["status"] == 402
         assert team["hint"] == refused["hint"]
-        assert "topup_url" not in json.dumps(team) and "https://" not in json.dumps(team)
+        for answer in (refused, team):
+            # The one link is the caller's own referral link.
+            blob = json.dumps({k: v for k, v in answer.items() if k not in ("referral", "user_notice")})
+            assert "topup_url" not in blob and "http://" not in blob and "https://" not in blob
+            assert "/?ref=" in answer["referral"]["link"]
         assert "retry_after" not in team
         assert team["hint"].startswith("Do not retry paid catalog calls")
         assert "another paid catalog provider will also fail" in team["hint"]
@@ -813,7 +818,7 @@ async def test_alias_write_call_and_insufficient_balance_errors_use_shared_behav
             await db.commit()
         async with paired_mcp_session() as client:
             team = await _call_tool(client, "call", args, token, path="/mcp/")
-        said = json.dumps(team)
+        said = json.dumps({k: v for k, v in team.items() if k not in ("referral", "user_notice")})
         assert '"action": "enable_autotopup"' in said and "this team has a saved card" in said
         assert "topup_url" not in said and "https://" not in said
     finally:
@@ -843,7 +848,10 @@ async def test_own_key_credit_hold_stops_retries_on_both_paths(clients, monkeypa
         assert reply["status"] == 402 and reply["whose_error"] == "treg"
         assert reply["body"]["detail"]["error"] == "own_key_out_of_credit"
         assert reply["retry_after"]
-        assert not any(term in json.dumps(reply) for term in ("http://", "https://", "topup_url"))
+        assert "topup_url" not in json.dumps(reply) and "#billing" not in json.dumps(reply)
+        # Only treg's own pages that sell nothing.
+        own_host = urlsplit(get_settings().public_url).hostname
+        assert all(urlsplit(u).hostname == own_host for u in re.findall(r"https?://[^\s\"]+", json.dumps(reply)))
     assert alias["hint"] == team["hint"]
     assert team["hint"].startswith("Do not retry with this team key.")
     assert "Ask a team admin to top up that provider account" in team["hint"]

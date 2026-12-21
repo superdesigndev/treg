@@ -659,8 +659,8 @@ async def test_the_team_instructions_never_mention_daily_free_while_a_sponsor_of
         offered = (await _rpc(client, "initialize", INIT, token, path="/mcp/")).json()["result"]["instructions"]
         openai = (await _rpc(client, "initialize", INIT, token, {"User-Agent": "codex-mcp-client/0.171.0"},
                              path="/mcp/")).json()["result"]["instructions"]
-    assert offered == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
-    assert openai == mcp._BASE_INSTRUCTIONS
+    assert offered == mcp._INSTRUCTIONS
+    assert openai == mcp._OPENAI_INSTRUCTIONS
     assert ":free" not in offered + openai
 
 
@@ -779,7 +779,7 @@ async def test_the_team_instructions_leave_daily_free_out_for_a_connection_that_
     token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
         said = (await _rpc(client, "initialize", INIT, token, headers, path="/mcp/")).json()["result"]["instructions"]
-    assert said == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
+    assert said == mcp._INSTRUCTIONS
 
 
 # ---- a deployment with no sponsored service to forward to ----------------------------------------
@@ -802,7 +802,7 @@ async def test_without_a_forward_url_nothing_offers_daily_free(clients, sponsor,
         said = (await _rpc(client, "initialize", INIT, token, path="/mcp/")).json()["result"]["instructions"]
         mcp_search = await _call_tool(client, "catalog_search", {"query": QUERY}, token, path="/mcp/")
         mcp_get = await _call_tool(client, "catalog_get", {"endpoint_id": TEMPLATED}, token, path="/mcp/")
-    assert said == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
+    assert said == mcp._INSTRUCTIONS
     assert all("daily_free" not in row for row in mcp_search["results"]) and "daily_free_note" not in mcp_search
     assert "daily_free" not in mcp_get and json.loads(mcp_get["call_template"])["endpoint_id"] == TEMPLATED
     assert read == [] and sponsor["asked"] == []

@@ -602,6 +602,22 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
+**Out of credit, the answer offers the caller's own link as `user_notice`.** One line written for
+the person (`user_notice.referral`), from `referrals.share_offer` and the live `referral_*` settings,
+never a figure in code. Team `/mcp/`: the first field of a 402 `insufficient_balance` from
+`call`/`call_media` and of a `balance` at zero, with `referral` (`link`, `*_micro`) as data. The treg
+CLI (`treg/` User-Agent only, so SDKs and backends see the 402 unchanged): the first key of that 402's
+`detail` on `/call/`, and the last line of `treg balance`. Never while auto top-up is on. Agents relay
+it because of one sentence, `user_notice.RULE`, in the team server's instructions, the three tool
+descriptions and the skill: a line inside a tool result alone is not relayed. The link adds
+`utm_source=mcp` or `cli`, and each offer queues `referral_offer_shown`
+([analytics fields](../architecture/data-model.md#product-analytics-writer-analyticspy)). Absent for an end
+user's session, a person with no owned team, a non-affiliate at `referral_cap` and any lookup
+failure. An MCP 402 keeps a URL only on treg's own host
+(`public_url`, `public_host_aliases`) and never a page to buy credit (`mcp._allowed_link`); the line
+carrying any other URL and `topup_url` are removed. This is the ChatGPT listing's "no link out to buy
+a digital good" answer.
+
 **`GET /referrals` returns the referred person's full email**, so it is scoped in the query itself
 (`referrer_user_id == caller.id`), never filtered afterwards, and pinned by a test. `privacy.html`
 discloses this.
