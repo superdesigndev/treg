@@ -354,7 +354,8 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     assert priced["input"]["body"]["generate_audio"]["default"] is True
     assert [row["value"] for row in priced["price"]["table"]] == ["0.05", "0.1"]
     assert float(priced["price"]["fallback"]["value"]) >= 0.5
-    assert "provenance" not in priced and "settle" not in priced and "tier" not in priced
+    assert priced["provenance"]["checked"] == ingest.OPENROUTER_CHECKED
+    assert "settle" not in priced and "tier" not in priced
     assert priced["domain"] == "models"
     assert "capability" not in priced
     assert priced["verified"] == "2026-09-02"

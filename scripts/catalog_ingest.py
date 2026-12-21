@@ -1195,6 +1195,10 @@ def core_body_models(provider: str, method: str, path: str) -> set[str]:
     return models
 
 
+# Bumped by hand when the rate card is re-read, so a re-run with no price change is byte-identical.
+OPENROUTER_CHECKED = "2026-12-21"
+
+
 def _openrouter_price(model: dict) -> dict:
     """A generated row's v2 cost keys, written against the `defaults:` of openrouter.yaml: the
     terminal usage.cost settle is inherited; the price and its rate-card provenance are today's."""
@@ -1207,7 +1211,7 @@ def _openrouter_price(model: dict) -> dict:
         return {
             "price": {"value": None, "note": "The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does."},
             "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
-                           "checked": str(date.today()), "confidence": "unknown"},
+                           "checked": OPENROUTER_CHECKED, "confidence": "unknown"},
             "settle": None,
         }
     durations = [int(v) for v in (model.get("supported_durations") or []) if isinstance(v, int)]
@@ -1259,7 +1263,7 @@ def _openrouter_price(model: dict) -> dict:
         "currency": "USD",
         "note": "Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.",
     }, "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
-                      "checked": str(date.today()), "confidence": "documented"}}
+                      "checked": OPENROUTER_CHECKED, "confidence": "documented"}}
 
 
 def _openrouter_refuse_continuation(ep: dict) -> None:
@@ -1357,7 +1361,7 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
 
     retired = keep_retired("openrouter", endpoints,
                            "OpenRouter no longer serves this model; a call answers 404 No endpoints found.")
-    source = {"spec_urls": [url], "ingested": str(date.today())}
+    source = {"spec_urls": [url], "ingested": OPENROUTER_CHECKED}
     out = write_extended("openrouter", source, endpoints, [
         "Generated from the live video model rate card. Each row fixes one model on POST /videos.",
         "pricing_skus become a first-match reserve table; terminal usage.cost remains authoritative.",
