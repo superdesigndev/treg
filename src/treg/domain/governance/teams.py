@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, exists, func, tuple_, update
+from sqlalchemy import delete, exists, func, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlmodel import select
@@ -746,6 +746,13 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     # it, so one more pass leaves nothing of the team behind.
     for model in ORG_ROWS_WITHOUT_FOREIGN_KEY:
         await db.execute(delete(model).where(model.org_id == org.id))
+    # While it exists, the partitioned table the backfill fills (alembic 0165) holds copies of the
+    # team's calls, and nothing else removes them. Here, after the guard, with the call records
+    # they copy; a copy a backfill batch commits later goes on the next backfill run.
+    if db.get_bind().dialect.name == "postgresql" and (await db.execute(
+            text("SELECT to_regclass('callrecord_partitioned')"))).scalar() is not None:
+        await db.execute(text("DELETE FROM callrecord_partitioned WHERE org_id = :org_id"),
+                         {"org_id": org.id})
     if erased is None:
         await finish_archive_erasure(db, owed)
 
