@@ -350,12 +350,15 @@ def _enforce_catalog_status(ep: dict) -> None:
         detail += f": {note}"
     if successor := str(ep.get("superseded_by") or "").strip():
         detail += f" Use {successor} instead."
-    elif alternatives := _capability_alternatives(ep):
+    else:
+        if routed := routed_replacement(ep):
+            detail += f" Use {routed} instead: it does the same job and picks the provider."
         # Most retirements have no same-provider successor, so `superseded_by` has nothing to say
         # for them. A cross-provider sibling is the only help left.
-        detail += " " + " ".join(alternatives)
-    else:
-        detail += " No replacement is currently catalogued."
+        if alternatives := _capability_alternatives(ep):
+            detail += " " + " ".join(alternatives)
+        elif not routed:
+            detail += " No replacement is currently catalogued."
     raise ResolutionFailed("catalog_retired", status_code=410, detail=detail)
 
 
@@ -1369,7 +1372,13 @@ def _capability_alternatives(ep: dict, *, limit: int = 3, org: Org | None = None
         alt_provider = oauth_providers.get(alt["provider"])
         if not keyless and getattr(alt_provider, "auth_kind", "") == "public":
             continue  # a public API this server does not serve: no key or connection would help
-        servable = keyless or bool(cat.platform_eligible(alt) and settings.platform_key_for(alt["provider"]))
+        # a routed row has no key of its own: it is callable when one of its providers is, and
+        # otherwise says nothing the providers' own lines do not
+        routed = bool(alt.get("routed_children"))
+        servable = keyless or (_routed_servable(alt, cat) if routed else bool(
+            cat.platform_eligible(alt) and settings.platform_key_for(alt["provider"])))
+        if routed and not servable:
+            continue
         ranked.append((not servable, usd if usd is not None else float("inf"), alt["id"], usd, servable, keyless))
     if not ranked:
         return []
@@ -1381,6 +1390,15 @@ def _capability_alternatives(ep: dict, *, limit: int = 3, org: Org | None = None
                "callable now on treg's key" if servable else f"needs your own {alt_id.split('.')[0]} credential")
         lines.append(f"  {alt_id}  {price}  ({how})")
     return lines
+
+
+def _routed_servable(route: dict, cat) -> bool:
+    """Whether treg's own key can serve one child of a routed row that is not paused."""
+    settings = get_settings()
+    return any(
+        (child := cat.by_id.get(cid)) is not None and not catalog_store.paused(child)
+        and cat.platform_eligible(child) and settings.platform_key_for(child["provider"])
+        for cid in route.get("routed_children") or ())
 
 
 def _marketplace_no_credential(
@@ -2405,6 +2423,7 @@ async def _enforce_platform_async_ownership(
     """Authorize shared-key task/result utilities through the caller org's durable submission.
     Returns (the owning submission when this is its poll, the key slot of the row that authorized
     the call; empty when nothing had to, the call that started the job this reads, when known)."""
+    cat = catalog_store.load()
     required = _required_resource(ep, query, body)
     resource_slot: tuple[str | None, ...] = ()  # (the owning row's key slot,) when it exists
     source = None
@@ -2418,7 +2437,7 @@ async def _enforce_platform_async_ownership(
             AsyncResourceRecord.org_id == caller.org_id,
             *pinned_tag_predicates(AsyncResourceRecord.tags, caller.membership.pinned_tags),
             AsyncResourceRecord.provider == ep["provider"],
-            AsyncResourceRecord.resource_kind == required.get("kind"),
+            AsyncResourceRecord.resource_kind.in_(cat.kinds_recorded_as(str(required.get("kind") or ""))),
             AsyncResourceRecord.resource_id == value,
         ))).first()
         if found is not None:
@@ -2439,7 +2458,7 @@ async def _enforce_platform_async_ownership(
     for row in candidates:
         for kind, current_param in refs:
             endpoint_id, frozen_param = _descriptor_ref(row.descriptor or {}, kind)
-            if endpoint_id != ep["id"] or frozen_param != current_param:
+            if cat.id_of(endpoint_id) != ep["id"] or frozen_param != current_param:
                 continue
             if kind == "poll" and row.task_id == value:
                 return row.call_id, (row.key_slot, *resource_slot), row.call_id
@@ -2477,7 +2496,8 @@ async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_i
         return
     named = [("resource", {"name": required["param"], "in": required.get("in")})] if required else []
     value = _one_resource_value(ep, query, refs + named, body)
-    kinds = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
+    current = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
+    kinds = {recorded for kind in current for recorded in catalog_store.load().kinds_recorded_as(kind)}
     found = (await db.execute(select(EndUserJob.id).where(
         EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
         EndUserJob.provider == ep["provider"],
@@ -2525,7 +2545,7 @@ def pinned_away(ep: dict, pins: Iterable[tuple[str, str]]) -> bool:
 
 
 async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
-                                  pins: tuple[tuple[str, str], ...] | None = None) -> bool:
+                                  pins: tuple[tuple[str, str], ...] | None = None, source: str = "") -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
 
     A pin is a decision the team already made ("for finding work emails we use Hunter"), so the
@@ -2535,7 +2555,7 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
     Enforced here rather than in the client so it does not depend on the caller's goodwill, and
     before anything is reserved, so a refusal never has to un-hold money. `pins` already read (a
     sponsored call's, `SponsoredCall.pins`) are used instead of a lookup, and the refusal then says
-    when the pinned endpoint can itself be called with `:free`."""
+    when the pinned endpoint can itself be called with `:free` by a team whose source is `source`."""
     cap = ep.get("capability")
     if not cap or caller.org_id is None:
         return False
@@ -2551,12 +2571,12 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
     cat = catalog_store.load()
     # Suggest the OBVIOUS endpoint, not merely the first one in file order: `core` is the curated
     # route for a job, `extended` is the bulk-ingested long tail. Suggesting
-    # `tikhub.x.tiktok-analytics-fetch-creator-info-and-milestones` when `tikhub.tiktok.user.profile`
+    # `tikhub.tiktok-analytics-fetch-creator-info-and-milestones` when `tikhub.tiktok.user.profile`
     # exists reads as a broken suggestion and sends the caller somewhere they did not ask to go.
     mine = [e for e in cat.for_capability(cap) if e["provider"] == pinned]
     mine.sort(key=lambda e: ((e.get("tier") or "") != "core", not cat.platform_eligible(e), e["id"]))
     alt = mine[0]["id"] if mine else None
-    if alt and pins is not None and extension_policy.registry.is_sponsored_endpoint(alt):
+    if alt and pins is not None and extension_policy.registry.sponsor_pool_for(alt, source=source) is not None:
         advice = f": call {alt}:free instead, or {alt} at its price"
     else:
         advice = f" — call {alt} instead" if alt else ""
@@ -2821,13 +2841,14 @@ async def _resolve_catalog_tier(
     sponsored: bool = False,
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
+    sponsor_source: str = "",
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
     `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
     connections: a sponsored call never runs on the team's own credential. `capability_pin` is
     whether the team's pins apply (`controls.TABLE`); `capability_pins`, when given, are those pins
-    already read.
+    already read, and `sponsor_source` the source of the sponsored call's team.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2840,7 +2861,7 @@ async def _resolve_catalog_tier(
             "method_mismatch", status_code=400,
             detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins)
+    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins, sponsor_source)
                          if capability_pin else False)
     _enforce_catalog_status(ep)
     service = ep["provider"]
@@ -3136,8 +3157,27 @@ def _provider_capacity_unavailable(ep: dict, service: str, resets, *,
 def provider_paused(service: str, endpoint_id: str | None = None) -> ResolutionFailed:
     """This deployment paused `service` (TREG_PAUSED_PROVIDERS): refused before any hold, charge
     or upstream request, on the catalog road and on a connection's own tool alike."""
-    return ResolutionFailed("provider_paused", status_code=503,
-                            detail=oauth_providers.paused_detail(service, endpoint_id))
+    detail = oauth_providers.paused_detail(service, endpoint_id)
+    ep = catalog_store.load().by_id.get(endpoint_id) if endpoint_id else None
+    if ep is not None and ep.get("provider") == service:
+        if routed := routed_replacement(ep):
+            detail["replacement"] = routed
+            detail["message"] += (f" {routed} does the same job on other providers: check "
+                                  f"`treg catalog get {routed}` for its inputs, then call it.")
+        if alternatives := _capability_alternatives(ep):
+            detail["alternatives"] = [line.strip() for line in alternatives[1:]]
+    return ResolutionFailed("provider_paused", status_code=503, detail=detail)
+
+
+def routed_replacement(ep: dict) -> str | None:
+    """The routed job (`treg.<capability>`) that can stand in for a direct row treg refuses, or None
+    when discovery is off or treg's key can serve none of the job's unpaused children. Read from
+    the loaded catalog."""
+    if ep.get("kind") == "routed" or not catalog_store.routed_discovery_on():
+        return None
+    cat = catalog_store.load()
+    parent = catalog_store.routed_parent(cat, ep.get("capability"))
+    return parent["id"] if parent is not None and _routed_servable(parent, cat) else None
 
 
 def async_utility(ep: dict) -> bool:
@@ -3209,6 +3249,7 @@ async def resolve_marketplace_target(
     sponsored: bool = False,
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
+    sponsor_source: str = "",
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -3236,6 +3277,7 @@ async def resolve_marketplace_target(
             sponsored=sponsored,
             capability_pin=capability_pin,
             capability_pins=capability_pins,
+            sponsor_source=sponsor_source,
         )
 
 

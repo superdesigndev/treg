@@ -16,6 +16,7 @@ sources:
   - src/treg/models.py
   - src/treg/domain/governance/teams.py
   - src/treg/domain/identity/access.py
+  - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
   - src/treg/application/call/resolve.py
   - src/treg/alembic/versions/0104_agent_payments.py
@@ -98,7 +99,7 @@ While the feature is on, catalog search rows and tool details carry `wallet`
 The agent-facing files (`llms.txt`, `skill.md`) carry the wallet road inside
 `<!--agentpay-->...<!--/agentpay-->` blocks, kept only while `agent_payments.enabled()`
 (`routers.web._strip_routed`), so a deployment with the feature off never teaches it. Only `/call/` takes this
-path; `/catalog/call/`, `/table/` and MCP do not.
+path.
 
 ## The payer team: how a keyless payer fits the money rules
 
@@ -106,7 +107,7 @@ A payer is an EVM address (lowercase hex) **on one network**. One key can contro
 Tempo and on Base, but the same address may have a different owner per chain (a smart wallet), so
 credit on one network never pays on another. `governance.teams.make_payer_team` stages, once per
 (network, address), a team made of a machine user on the unroutable `payers.treg.local` domain
-(`<address>.<network slug>@payers.treg.local` ; `identity.access.PAYER_DOMAIN`, a machine email: it cannot
+(`<address>.<network slug>@payers.treg.local` ; `identity.emails.PAYER_DOMAIN`, a machine email: it cannot
 sign in or receive signup credit), a `member` membership with **no token**, and the `AgentPayer`
 row (primary key `(network, address)`, revision 0106) binding the wallet to the team. A wallet whose team was deleted keeps its machine user, which
 the next payment joins to a new team. Nobody can authenticate as that team; only a verified payment

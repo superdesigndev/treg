@@ -270,7 +270,7 @@ async def test_an_unknown_or_second_variant_is_a_400_that_names_the_supported_on
     detail = r.json()["detail"]
     assert detail["error"] == "unknown_call_variant" and detail["endpoint_id"] == rest
     assert detail["message"].endswith("written <endpoint_id>:<variant>, where <variant> is one of: "
-                                      "free, max.")
+                                      "free, pro, flash.")
     assert (r.headers["X-Treg-Error"], r.headers["X-Treg-Error-Code"]) == ("1", "unknown_call_variant")
     assert target.seen == [] and reads == []
 
@@ -303,12 +303,12 @@ async def test_a_route_variant_reaches_the_paid_route_as_the_route_header(varian
 
 
 async def test_a_route_variant_and_a_different_route_header_are_a_400():
-    seen, status = await _through(f"{EP}:max".encode(), [(b"X-Treg-Route", b"free")])
+    seen, status = await _through(f"{EP}:pro".encode(), [(b"X-Treg-Route", b"free")])
     assert seen == [] and status == 400
 
 
 async def test_a_route_variant_is_the_paid_call_over_http(clients, target, platform_on, sponsor):
-    r = await clients.get(f"/call/{EP}:max", params=QUERY)
+    r = await clients.get(f"/call/{EP}:pro", params=QUERY)
     assert r.status_code == 200, r.text
     assert not SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
     assert target.seen == [] and sponsor["asked"] == []
@@ -316,22 +316,22 @@ async def test_a_route_variant_is_the_paid_call_over_http(clients, target, platf
 
 async def test_one_idempotency_key_replays_only_the_same_route_variant(clients, target, platform_on, sponsor):
     key = {"Idempotency-Key": "variant-replay-1"}
-    first = await clients.get(f"/call/{EP}:max", params=QUERY, headers=key)
+    first = await clients.get(f"/call/{EP}:pro", params=QUERY, headers=key)
     assert first.status_code == 200, first.text
-    again = await clients.get(f"/call/{EP}", params=QUERY, headers={**key, "X-Treg-Route": "Max"})
+    again = await clients.get(f"/call/{EP}", params=QUERY, headers={**key, "X-Treg-Route": "Pro"})
     assert again.status_code == 200 and again.headers["X-Treg-Call-Id"] == first.headers["X-Treg-Call-Id"]
     plain = await clients.get(f"/call/{EP}", params=QUERY, headers=key)
     assert plain.status_code == 422, plain.text
 
 
 async def test_an_mcp_route_variant_is_the_paid_call(clients, target, platform_on, sponsor):
-    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:max", "params": QUERY})
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:pro", "params": QUERY})
     assert out["status"] == 200 and not SPONSORED_ID.match(out["call_id"])
     assert target.seen == [] and sponsor["asked"] == []
 
 
 async def test_an_mcp_route_variant_and_a_different_route_header_are_refused(clients, target):
-    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:max", "params": QUERY,
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:pro", "params": QUERY,
                                     "headers": {"x-treg-route": "free"}})
     assert "send one" in out["error"] and target.seen == []
 
@@ -702,7 +702,7 @@ async def test_forward_outcome_is_internal_and_requires_positive_evidence(client
     target.answer = (503, headers, b'{"treg_saturated":true}')
     request = mcp_calls.REQUESTS.build_request("GET", f"/call/{EP}")
     reply = await mcp_calls.call(request, credential=clients.headers["X-Treg-Token"], org="",
-                                 client=ClientInfo(), end_user=None, origin=Origin(), catalog_only=False,
+                                 client=ClientInfo(), end_user=None, origin=Origin(),
                                  app=registry_app, variant=call_variant.SPONSORED)
     assert call_variant.SPONSORED_OUTCOME not in reply.response.headers
     assert reply.outcome == ({} if signal is None else {

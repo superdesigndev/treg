@@ -64,7 +64,9 @@ holds those accounts and bills a fraction of a cent per call.
 
 **Then report a doorway, not an install log.** Open with one line on what the human gained, for
 example: "treg is live: your agent can now call {ENDPOINTS} tools across {PROVIDERS} providers, with
-$1.00 of free credit once per new verified account." Then propose exactly three things you could do
+$1.00 of free credit once per new verified account." Name the credit only when the balance shows
+it: an account can be left without it, and then `treg balance` says so and the first step is a
+top-up. Then propose exactly three things you could do
 for them right now, and offer to run one. Make at least one fit what this human is working on (read
 the repo and the conversation first); take the rest from: today's trending TikTok videos with links;
 real monthly search volume and related keywords for their product; the work email of someone

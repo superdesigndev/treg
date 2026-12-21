@@ -56,6 +56,14 @@ async def share_offer(user_id: int) -> dict | None:
         return await referrals.share_offer(db, await _user(db, user_id))
 
 
+async def share_offer_or_none(user_id: int) -> dict | None:
+    try:
+        return await share_offer(user_id)
+    except Exception:
+        logging.getLogger("treg").warning("referral offer unavailable", exc_info=True)
+        return None
+
+
 async def get_affiliate(*, user_id: int | None = None, email: str | None = None) -> dict:
     async with admin_session_maker() as db:
         return await referrals.affiliate_state(db, user_id=user_id, email=email)

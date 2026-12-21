@@ -294,6 +294,7 @@
   @keyframes treg-spin{to{transform:rotate(360deg)}}
   .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(680px,94vw);max-height:88vh;overflow:auto}
   /* first-run welcome: agent picker cards + the Skip/Next footer */
+  .welcome-campaign{display:block;width:fit-content;margin:0 0 14px;padding:5px 12px;border:1px solid #a7dcb8;border-radius:6px;background:#effaf2;color:#15803d;font-size:13px;font-weight:600}
   .agent-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   @media(max-width:560px){ .agent-grid{grid-template-columns:repeat(2,1fr)} }
   .agent-card{display:flex;align-items:center;gap:9px;padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font-family:inherit;font-size:13.5px;cursor:pointer;text-align:left}
@@ -317,6 +318,8 @@
   .try-ico.avatar{border-radius:50%}
   .try-copy{font-weight:400;letter-spacing:0;text-transform:none;font-size:11.5px;color:var(--muted)}
   .try-card:hover .try-copy{color:var(--accent)} .try-copy.done{color:var(--green)}
+  .try-note{display:block;margin-top:6px;font-family:var(--sans);font-size:12px;line-height:1.45;color:var(--muted)}
+  .welcome-campaign.held{border-color:var(--line);background:var(--panel2);color:var(--ink);font-weight:500}
   .try-txt{display:block;font-family:var(--sans);font-size:13px;line-height:1.55;color:var(--ink)}
   .oauth-grp{font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--ink);margin-bottom:8px}
   .prov-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);font-family:var(--sans);font-size:12.5px;color:var(--ink);cursor:pointer;transition:border-color .15s}

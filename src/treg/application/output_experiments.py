@@ -1,5 +1,5 @@
 """Output experiments: which arm of each running experiment a caller is in, for catalog answers
-and the team MCP tool list (docs/context/architecture/data-model.md,
+and the team MCP tool list and call replies (docs/context/architecture/data-model.md,
 "Output experiments").
 
 An experiment is a factor: a fixed set of arms (`FACTORS`, the control first), dealt by
@@ -33,9 +33,12 @@ CONTROL: Arms = MappingProxyType({})   # in no factor: every view's control outp
 FACTORS: dict[str, tuple[str, ...]] = {
     "aa": ("a", "b"),
     "routed_price": ("control", "typical_p90"),
+    "routed_price_v2": ("control", "typical", "typical_p90"),
     "price_units": ("control", "per_1k"),
     "mcp_call_desc": ("control", "lean"),
     "mcp_schema_titles": ("control", "strip"),
+    "mcp_call_nulls": ("control", "omit"),
+    "mcp_call_text": ("control", "compact"),
 }
 
 
@@ -64,9 +67,8 @@ def unit_of(token: str) -> str | None:
         return None
     if (claims := session.signed_claims(token)) is not None:
         return f"user:{claims['uid']}"
-    for version in ("v1", "v2"):
-        if (claims := mcp_oauth.read_access_token_any(token, version)) is not None:
-            return f"user:{claims['sub']}"
+    if (claims := mcp_oauth.read_access_token_any(token)) is not None:
+        return f"user:{claims['sub']}"
     return f"token:{caller_key(token)}"
 
 
@@ -98,6 +100,8 @@ def _parse(raw: str) -> tuple[Factor, ...]:
         if not isinstance(data, dict):
             raise ValueError("expected an object of factors")
         factors = [_factor(name, spec) for name, spec in data.items()]
+        if {"routed_price", "routed_price_v2"} <= {f.name for f in factors if f.enabled}:
+            raise ValueError("enable only one routed price experiment")
         if len({f.salt for f in factors}) != len(factors):
             raise ValueError("two factors share a salt, so their arms would not be independent")
     except (TypeError, ValueError) as exc:

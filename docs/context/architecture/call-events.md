@@ -66,6 +66,16 @@ not keyed), carried so a sample can be traced to its stored body.
 | `service._routed_event` (once per routed parent, after `run_routed` returns or raises) | `call` | input from the caller's fields; answer from the router's core output; `served_by`, `tried_count`, `check_verdict` from `CallContext.route_summary` |
 | `asynctasks._finish_terminal`, and the worker's timed-out / retired-account releases | `async_terminal` | answer from the terminal poll body |
 
+A routed parent's `duration_ms` is the one reading its `callrecord` row gets, where it has a row (a
+sponsored call emits the event and writes no parent row). It starts on entering the routed branch,
+after authentication and the idempotency lookup, and covers that branch's suppression check, every
+child, check and wait, and reading the body unless it was read before: a call with an
+`Idempotency-Key` has its body read for the lookup, and that time is not counted. An answer's ends when the answer is assembled, before the children's holds
+settle; a failure's ends after the holds are released, and the failure may be a refusal made before
+any provider was asked. So compare latency only within one outcome. It is absent on a 202, whose
+ticket says nothing about time to an answer. `upstream_ms` is never set on a parent. An idempotent
+replay emits no event.
+
 Own tools and hub runs emit nothing of their own (a hub step is an ordinary catalog call and
 emits as one). Overflow children are not emitted. An own-key call whose answer streams
 through unbuffered has no answer columns, as it has no `hit` in `callrecord`.
@@ -73,7 +83,7 @@ through unbuffered has no answer columns, as it has no `hit` in `callrecord`.
 ## Linking
 
 `call_ref` is the call's `X-Treg-Call-Id`. A child's ref is its parent's plus a step
-(`:rN` waterfall attempt N, `:v` the check (`:v2`, `:v3` later ones), `:u` the upgrade, `:pN` a routed poll, `:sN` a hub
+(`:rN` waterfall attempt N, `:v` the check (`:v2`, `:v3` later ones), `:n` the name lookup before a name check, `:u` the upgrade, `:pN` a routed poll, `:sN` a hub
 step, `:sN.M` item M of a hub `for_each` step); events carry `parent_ref`, `step` and
 `waterfall_position` parsed from it. An async task's submission
 (`async_submit`) and its outcome (`async_terminal`) share the submission's `call_ref`; the terminal
@@ -129,8 +139,9 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   offset, `page` on a later page (a cursor is opaque and not recorded). A routed
   parent also carries `route_order` and `route_retry_order` (what decided its order) and, with published rules on,
   `route_rules_version` and `route_rule`, plus `route_max_hops` and `route_stop` when the rule caps
-  the walk, and `route_variant` (with `route_variant_fallback` when the default order ran) when the
-  call asked for a route variant ([route-rules.md](route-rules.md)). A sponsored call carries
+  the walk, and `route_variant` (with `route_variant_default` when the call named none and got the
+  default, and `route_variant_fallback` when that variant's rules did not order it) on a paid
+  routed call ([route-rules.md](route-rules.md)). A sponsored call carries
   `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)
   ([policy-extensions.md](policy-extensions.md)).
 - `answer_keys`: `{field: hmac}` for output fields declared `analytics: key`.
@@ -285,7 +296,7 @@ failure kind and any recognized catalog id. Both `org_id` and `call_ref` are nul
 
 | Field | Value |
 | --- | --- |
-| `org_id`, `call_ref`, `step` | the team, the `X-Treg-Call-Id`, and `r2`/`v`/`u`/`p1`/`s1` on a child, `s1.0` on a hub `for_each` item (null on a root) |
+| `org_id`, `call_ref`, `step` | the team, the `X-Treg-Call-Id`, and `r2`/`v`/`n`/`u`/`p1`/`s1` on a child, `s1.0` on a hub `for_each` item (null on a root) |
 | `road` | `catalog`, `routed` (the routed parent), `own_tool`, `hub`, `unresolved` |
 | `endpoint_id`, `provider`, `tier` | a catalog id (null when the name is not one), and the credential tier |
 | `status`, `refused_by` | the status of this attempt, and treg's refusal mechanism as the event's `refused_by` |

@@ -1720,7 +1720,7 @@
       "GET",
       "HEAD"
     ],
-    "name": "oauth_protected_resource_v2",
+    "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource/mcp/v2/"
   },
   {
@@ -1729,7 +1729,7 @@
       "GET",
       "HEAD"
     ],
-    "name": "oauth_protected_resource_v2",
+    "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource/mcp/v2"
   },
   {
@@ -3247,6 +3247,31 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "admin_create_promo_campaign",
+    "path": "/admin/promo-campaigns"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PATCH"
+    ],
+    "name": "admin_change_promo_campaign",
+    "path": "/admin/promo-campaigns/{code}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_promo_campaigns",
+    "path": "/admin/promo-campaigns"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],
@@ -3355,20 +3380,6 @@
     ],
     "name": "agent_payment_credit",
     "path": "/agentpay/credit"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE",
-      "GET",
-      "HEAD",
-      "OPTIONS",
-      "PATCH",
-      "POST",
-      "PUT"
-    ],
-    "name": "call_catalog_endpoint",
-    "path": "/catalog/call/{rest:path}"
   },
   {
     "kind": "APIRoute",
@@ -3994,12 +4005,6 @@
     ],
     "name": "run_tool_server",
     "path": "/run"
-  },
-  {
-    "kind": "Mount",
-    "methods": [],
-    "name": null,
-    "path": "/mcp/v2"
   },
   {
     "kind": "Mount",

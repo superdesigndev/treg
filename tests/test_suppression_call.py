@@ -1331,7 +1331,7 @@ async def test_the_key_check_row_never_refuses_a_request(clients, suppression_on
 
 @pytest.mark.parametrize(("provider", "routed_id", "payload", "expected_param", "answer"), [
     ("contactout", "treg.people.email.find", {"linkedin_url": "https://www.linkedin.com/in/alex-smith"},
-     "include_phone=false", b'{"profile": {"work_email": ["alex@acme.example"]}}'),
+     "include_phone=false", b'{"status_code": 200, "profile": {"work_email": ["alex@acme.example"]}}'),
     ("orbisearch", "treg.people.email.verify", {"email": "alex@acme.example"},
      "timeout=20", b'{"email": "alex@acme.example", "status": "valid"}'),
 ], ids=["bool-query-const", "int-query-const"])

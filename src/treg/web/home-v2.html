@@ -446,6 +446,20 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .site-foot .foot-in a.brand{color:#F3F3EF;font-size:16px}
 .site-foot .watermark{position:absolute;bottom:-.28em;left:50%;transform:translateX(-50%);font:400 clamp(120px,22vw,300px)/1 var(--pixel);color:rgba(255,255,255,.05);white-space:nowrap;pointer-events:none;user-select:none}
 @media(max-width:640px){.site-foot .foot-cols{gap:36px}.site-foot .foot-col{min-width:40%}}
+.site-foot .foot-connect{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 40px;padding-bottom:32px;border-bottom:1px solid rgba(255,255,255,.12)}
+.site-foot .foot-connect,.site-foot .fc-list,.site-foot .fc-list li{box-sizing:border-box;min-width:0;max-width:100%}
+.site-foot .fc-copy{flex:0 1 340px;display:flex;flex-direction:column;gap:8px}
+.site-foot .foot-connect .lab{font-size:12px;color:#F3F3EF}
+.site-foot .fc-copy p{margin:0;font-size:13px;line-height:1.55;color:rgba(243,243,239,.66)}
+.site-foot .foot-in .fc-copy p a{font-size:13px;color:#F3F3EF;text-decoration:underline;text-underline-offset:2px}
+.site-foot .fc-list{list-style:none;margin:0;padding:0;flex:1 1 420px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.site-foot .fc-list li{display:flex;align-items:center;gap:8px;height:34px;padding:0 13px 0 5px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.05);font-size:13px;color:#F3F3EF;white-space:nowrap}
+.site-foot .fc-list .ic{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0000000f;flex:none}
+.site-foot .fc-list .ic img{width:16px;height:16px;display:block}
+.site-foot .fc-list li.fc-yt{border-color:#ff00004d}
+.site-foot .fc-list li.fc-more{border-style:dashed;background:transparent;padding:0 13px}
+.site-foot .foot-in .fc-more a{font-size:13px;color:#F3F3EF}
+@media (max-width:640px){.site-foot .fc-copy,.site-foot .fc-list{flex-basis:100%}.site-foot .fc-list{justify-content:flex-start}}
 @media(max-width:820px){.hero-ctas{position:static;margin:28px var(--pad) 30px;gap:10px;flex-wrap:wrap}.hero-ctas .btn{height:50px;padding:0 20px;gap:10px;border-radius:12px;font-size:15px}.hero-ctas .btn svg{width:16px;height:16px}.hero-ctas .ar{width:14px;height:14px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three/fonts/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/fonts/"}}</script>
@@ -611,6 +625,15 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 
 <footer class="site-foot">
   <div class="foot-in">
+    <section class="foot-connect" aria-labelledby="fc-h">
+      <div class="fc-copy">
+        <div class="lab" id="fc-h">Connect your own accounts</div>
+        <p>Sign in once with each platform's own OAuth, and your agent calls it as one of your own tools. See our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
+      </div>
+      <ul class="fc-list">
+        <li class="fc-yt"><span class="ic"><img src="/logos/platforms/youtube.svg" alt="" width="16" height="16" loading="lazy"></span>YouTube</li><li><span class="ic"><img src="/logos/platforms/google-analytics.svg" alt="" width="16" height="16" loading="lazy"></span>Google Analytics</li><li><span class="ic"><img src="/logos/platforms/search-console.svg" alt="" width="16" height="16" loading="lazy"></span>Search Console</li><li><span class="ic"><img src="/logos/platforms/google-ads.svg" alt="" width="16" height="16" loading="lazy"></span>Google Ads</li><li><span class="ic"><img src="/logos/platforms/instagram.svg" alt="" width="16" height="16" loading="lazy"></span>Instagram</li><li><span class="ic"><img src="/logos/platforms/linkedin.svg" alt="" width="16" height="16" loading="lazy"></span>LinkedIn</li><li><span class="ic"><img src="/logos/platforms/tiktok.svg" alt="" width="16" height="16" loading="lazy"></span>TikTok</li><li><span class="ic"><img src="/logos/platforms/x.svg" alt="" width="16" height="16" loading="lazy"></span>X</li><li class="fc-more"><a href="/catalog">and many more &rarr;</a></li>
+      </ul>
+    </section>
     <div class="foot-brand">
       <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
       <div class="note">100% open source</div>

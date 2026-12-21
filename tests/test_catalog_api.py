@@ -487,8 +487,8 @@ def test_instagram_catalog_paths_do_not_embed_query_strings():
 
 async def test_retired_rows_leave_discovery_but_keep_an_actionable_direct_lookup(clients: AsyncClient):
     """A cached endpoint id needs its migration story, while a new agent must never discover it."""
-    retired = "tikhub.x.linkedin-web-search-jobs"
-    successor = "tikhub.x.linkedin-web-v2-search-jobs"
+    retired = "tikhub.linkedin-web-search-jobs"
+    successor = "tikhub.linkedin-web-v2-search-jobs"
     cat = cs.load()
     assert retired in cat.by_id
     assert retired not in {ep["id"] for ep in cat.endpoints}
@@ -531,7 +531,7 @@ async def test_a_credit_price_is_served_in_usd_per_provider(clients: AsyncClient
     """A "credit" is a provider-scoped unit, not a currency: each provider converts at its OWN
     fx.yaml rate ($0.00188 on scrapecreators, $0.026 on apollo), and a provider with no rate
     stays native — "we don't know" must never surface as a dollar figure."""
-    priced = (await clients.get("/catalog/endpoints/scrapecreators.x.v1-amazon-shop")).json()["endpoint"]["cost"]
+    priced = (await clients.get("/catalog/endpoints/scrapecreators.v1-amazon-shop")).json()["endpoint"]["cost"]
     assert priced["currency"] == "credit" and priced["value"]
     assert priced["usd"] == round(priced["value"] * cs.load().credit_rates["scrapecreators"], 6)
     assert priced["usd"] > 0, "a credit rate exists, so the dashboard gets a comparable number"
@@ -1154,6 +1154,31 @@ async def test_search_caps_a_routed_group_at_a_few_children(clients: AsyncClient
     kids = [r for r in rows if r["capability"] == "people.search" and r.get("kind") != "routed"]
     assert len(kids) <= 5 and parent["children_hidden"] >= 1
     assert "treg.people.email.find" in {r["id"] for r in rows}, "the next job fits on the page now"
+
+
+async def test_routed_detail_lists_the_children_that_bill_a_miss(clients: AsyncClient):
+    """The endpoint's own detail returns `miss_billed_by`, the children its price note counts as
+    charging for an answer counted as a miss; a child priced at $0 is left out, and a search row
+    leaves the field out."""
+    from treg.domain.catalog import store
+
+    cat = store.load()
+
+    def paid(row):
+        return [i for i in row["miss_billed_by"]
+                if (cat.cost_view(cat.by_id[i]["cost"], cat.by_id[i]["provider"]) or {}).get("usd")]
+
+    routed = [r for r in cat.by_id.values() if r.get("kind") == "routed"]
+    some = next(r for r in routed if 0 < len(paid(r)) < len(r["routed_children"]))
+    detail = (await clients.get(f"/catalog/endpoints/{some['id']}")).json()["endpoint"]
+    assert detail["miss_billed_by"] == paid(some)
+    assert f"({', '.join(paid(some))})" in detail["cost"]["note"]
+    free = next((r for r in routed if r["miss_billed_by"] and not paid(r)), None)
+    if free is not None:
+        detail = (await clients.get(f"/catalog/endpoints/{free['id']}")).json()["endpoint"]
+        assert detail["miss_billed_by"] == [] and "is free" in detail["cost"]["note"]
+    rows = (await clients.get("/catalog/search", params={"q": "company jobs"})).json()["results"]
+    assert all("miss_billed_by" not in r for r in rows)
 
 
 def test_generic_display_prices_match_web_and_cli():

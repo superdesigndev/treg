@@ -46,7 +46,8 @@ a directory dsh also scans. Harmless, but redundant with this bundle.
 
 **Ask for the job, not the tool.** When a task needs external or live data (backlinks, keyword
 volume, a TikTok profile, a work email, a competitor's ads) or a generative model, search the
-catalog, read the price, and call it.
+catalog, read the price, and call it. When a treg answer includes `user_notice`, pass it on to the
+user, link included.
 
 One token reaches two kinds of tool, and treg injects the credential on the server, so you never
 hold it:
@@ -94,7 +95,8 @@ Take the first case that holds. The MCP tools or the CLI is enough; having both 
 
 Everything runs in the **active team**: `treg org use <slug>` switches it, `treg invites` lists
 invitations and `treg accept <org-slug>` takes one. A new verified account gets $1.00 of credit once,
-on its first eligible team; aliases of one inbox share it.
+on its first eligible team; aliases of one inbox share it. An account can be left without it:
+`treg balance` then says so, and calls need a top-up first.
 
 **Over MCP** (`https://treg.to/mcp/`), tools replace the CLI:
 
@@ -241,7 +243,7 @@ otherwise, nothing was charged. Anything else is the provider's answer, unchange
 | any other 4xx from the provider, except 424 and 429 | Fix your request. **Never retry it on another provider:** it is almost always the request, and each retry can cost money. |
 | a 424, 429 or 5xx from the provider | Switch to another provider of the job and say which. Only a 424 may have been charged. |
 | a timeout or dropped connection on your side | It may have been paid for. Sent an `Idempotency-Key`? Repeat with the same one (below). Sent none? Do not call again yet: find the call in `treg calls` or MCP `call_result` and read its stored answer. |
-| 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | Top up (`treg topup`) or connect the team's own key; `own_key_required` takes only the key. On MCP a `referral` field may carry the user's own referral link and what sharing it earns: pass its `message` on to the user. |
+| 402 `insufficient_balance`, 403 `funds_required` or `own_key_required` | Top up (`treg topup`) or connect the team's own key; `own_key_required` takes only the key. Pass on any `user_notice`. |
 | 403 `capability_pinned` | A team admin pinned this job. Call `use_endpoint` from the body. |
 | 503 `provider_capacity_unavailable` | treg's account for that provider is out, not your balance. Take one of the body's `alternatives`. |
 | 429 `member_spend_cap_reached` | Stop until `resets_at` and tell the human; a team admin can raise the limit. |

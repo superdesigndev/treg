@@ -30,6 +30,7 @@ from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
 from treg.domain.catalog import store as catalog_store
 from treg.application.call import contactout, octen
+from treg.application.call import reserve as call_reserve
 from treg.application.call import resolve as call_resolution
 from treg.application.call import settle as call_settle
 from treg.application.call import service as call_service
@@ -41,7 +42,7 @@ from treg.models import Org
 EP = "tikhub.tiktok.video.comments"          # GET /api/v1/tiktok/web/fetch_post_comment, aweme_id required
 EP_PATH = "/api/v1/tiktok/web/fetch_post_comment"
 EP_MICRO = 1_000                             # $0.001/call, cost.type per_success
-EP_CALL = "scrapecreators.x.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
+EP_CALL = "scrapecreators.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
 EP_CALL_MICRO = 1_880
 EP_DFS = "dataforseo.web.page.audit"         # POST; priced per crawled PAGE, and dataforseo reports
 EP_DFS_MICRO = 150   # $0.00015/page × the ONE task in the test body (array length drives the estimate)
@@ -422,20 +423,15 @@ async def test_tier1_registered_tool_wins(clients: AsyncClient):
     assert (await _telemetry(clients))["tool_name"] == "our-tikhub"
 
 
-async def test_catalog_only_route_cannot_be_shadowed_by_same_named_team_tool(clients: AsyncClient):
-    """The directory route resolves the curated id directly; legacy `/call` still gives an exact
-    same-named team tool precedence, preserving both contracts at once."""
+async def test_team_tools_keep_precedence_and_the_catalog_only_route_is_absent(clients: AsyncClient):
     sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
     await clients.post("/tools", json={"name": EP, "base_url": "http://upstream", "secret_id": sid})
     await clients.post("/secrets", json={"name": "tikhub", "value": "CATALOG"})
 
-    legacy = await clients.get(f"/call/{EP}?aweme_id=7")
-    directory = await clients.get(f"/catalog/call/{EP}?aweme_id=7")
-
-    assert legacy.status_code == 200 and legacy.json()["auth"] == "Bearer OWN"
-    assert directory.status_code == 200
-    assert directory.json()["auth"] == "Bearer CATALOG"
-    assert directory.json()["raw_path"] == EP_PATH
+    response = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert response.status_code == 200 and response.json()["auth"] == "Bearer OWN"
+    assert (await clients.get(f"/catalog/call/{EP}?aweme_id=7")).status_code == 404
+    assert (await clients.post(f"/catalog/call/{EP}")).status_code == 404
 
 
 async def test_tier3_no_credential_is_an_actionable_404(clients: AsyncClient):
@@ -766,6 +762,44 @@ async def test_402_offers_a_first_top_up_until_the_team_has_paid_then_auto_top_u
     assert "treg topup --auto on" in d["message"] and "first top-up" not in d["message"]
 
 
+async def test_402_tells_a_team_with_a_saved_card_to_turn_auto_top_up_on(clients: AsyncClient, platform_on):
+    """A saved card with auto top-up off by the team's own choice: the refusal says a team admin
+    can turn it on and where, with no command an agent could run alone (the CLI asks for consent
+    at a terminal). A card whose charges switched auto top-up off is not offered; every other
+    team is told to add funds. No line of the offer holds a link, so MCP keeps it."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_customer_id = "cus_paid"
+        await db.commit()
+        await ledger.reserve(db, org_id, "drain", 1_000_000)
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert d["recovery"] == {"action": "topup", "command": "treg topup"}
+
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_default_pm = "pm_saved"
+        await db.commit()
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    d = r.json()["detail"]
+    assert r.status_code == 402 and d["error"] == "insufficient_balance"
+    assert d["recovery"] == {"action": "enable_autotopup", "needs": "team_admin",
+                             "topup_url": "/app#billing", "how": call_reserve.AUTOTOPUP_HOW}
+    assert "command" not in d["recovery"], "no step an agent could run unattended"
+    assert "team admin" in d["recovery"]["how"] and "at a terminal" in d["recovery"]["how"]
+    assert d["autotopup_enabled"] is False and d["topup_url"] == "/app#billing"
+    (line,) = [ln for ln in d["message"].splitlines() if "auto top-up:" in ln]
+    assert "this team has a saved card" in line and d["recovery"]["how"] in line
+    assert "http" not in line
+
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_disabled_reason = "card_declined"
+        await db.commit()
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert d["recovery"]["action"] == "topup" and "saved card" not in d["message"]
+
+
 async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients: AsyncClient, platform_on):
     """Auto top-up ON and still out of money means the cooldown or the cap is holding. Saying "add
     funds" alone reads as "auto top-up is broken"; the message names the amount/threshold/cap and
@@ -782,7 +816,7 @@ async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
     d = r.json()["detail"]
-    assert d["autotopup_enabled"] is True
+    assert d["autotopup_enabled"] is True and d["recovery"]["action"] == "topup"
     assert "auto top-up:    on" in d["message"] and "$20" in d["message"] and "$5" in d["message"]
     assert "--auto on" in d["message"]
     assert "treg connections connect --provider tikhub" in d["message"]
@@ -1659,13 +1693,13 @@ def test_cloro_state_targeting_rider_is_reserved():
         return call_resolution._marketplace_pricing("cloro", endpoint_id, cv, {}, json.dumps(body).encode())
 
     plain = {"prompt": "what is a stock split", "country": "US"}
-    assert price("cloro.ai-search.gemini.scrape", plain) == (2_400, 0)                # 6 credits × $0.0004
-    assert price("cloro.ai-search.gemini.scrape", {**plain, "state": "CA"}) == (3_200, 0)      # 8
-    assert price("cloro.ai-search.chatgpt.scrape", {**plain, "state": "CA"}) == (3_600, 0)     # 9
-    assert price("cloro.ai-search.chatgpt.shopping", {**plain, "state": "CA"}) == (4_400, 0)   # 11
+    assert price("cloro.ai-search.gemini.scrape", plain) == (1_600, 0)                # 4 credits × $0.0004
+    assert price("cloro.ai-search.gemini.scrape", {**plain, "state": "CA"}) == (2_400, 0)      # 6
+    assert price("cloro.ai-search.chatgpt.scrape", {**plain, "state": "CA"}) == (2_800, 0)     # 7
+    assert price("cloro.ai-search.chatgpt.shopping", {**plain, "state": "CA"}) == (3_600, 0)   # 9
     # AI Mode has no state rider and no modifiers block: the plain estimate, untouched. As a
     # per_success row it also carries its price as the unit; X-Credits-Charged still settles.
-    assert price("cloro.google.serp.ai_mode", {"prompt": "x", "gl": "US"}) == (2_400, 2_400)
+    assert price("cloro.google.serp.ai_mode", {"prompt": "x", "gl": "US"}) == (1_600, 1_600)
 
 
 def test_brightdata_estimate_counts_the_body_array():
@@ -3858,17 +3892,17 @@ async def test_a_balance_refusal_asks_for_an_auto_top_up(clients: AsyncClient, p
         db.add(org)
         await db.commit()
     monkeypatch.setattr(billing, "configured", lambda: True)
-    asked: list[int] = []
+    asked: list[tuple[int, bool]] = []
 
-    async def fake_run(oid):
-        asked.append(oid)
+    async def fake_run(oid, *, refused=False):
+        asked.append((oid, refused))
         billing._scheduled.discard(oid)
     monkeypatch.setattr(billing, "_run_autotopup", fake_run)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
     import asyncio
     await asyncio.sleep(0)
-    assert asked == [org_id]
+    assert asked == [(org_id, True)]
     assert "5 times per hour" in r.json()["detail"]["message"]
 
 

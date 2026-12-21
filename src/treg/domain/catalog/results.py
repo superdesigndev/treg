@@ -8,6 +8,7 @@ from typing import Literal
 
 from .. import plugins
 from . import outcome
+from .routing import health
 from .schema.v2 import is_v2
 
 
@@ -159,16 +160,25 @@ def _judged(endpoint: dict, status: int, body: bytes, doc: object) -> Result:
     return Result("empty", "adapter_miss") if judged.state == "miss" else Result("found", "adapter_hit")
 
 
-def judged_outcome(endpoint_id: str, status: int, body: bytes) -> str | None:
+FAILED = "failed"   # `CallRecord.outcome`: the provider's own failure under a status that is not a 5xx
+
+
+def judged_outcome(endpoint_id: str, status: int, body: bytes, *, routed_child: bool = False) -> str | None:
     """What a v2 row's own declaration says of one answer, for reliability: `not_found` when its
     `not_found` rule holds, else `outcome.judge`'s `hit`, `miss` or `error`, a non-2xx its `miss`
-    rule lists included. None for a row in today's spelling and for a non-2xx the declaration does
+    rule lists included. `failed` for the provider's declared own-failure answer
+    (`routing.health.failure_body`), on a row in either spelling, where no declaration decides and
+    only for a routed job's child (`routed_child`): a direct caller's own request can draw it.
+    None for any other answer of a row in today's spelling and for a non-2xx the declaration does
     not decide, which keep the status rule. Needs no adapter: the row's declaration is the whole judgement."""
     from .store import load
 
     endpoint = load().by_id.get(endpoint_id)
-    if endpoint is None or not is_v2(endpoint):
+    if endpoint is None:
         return None
+    failed = FAILED if routed_child and health.failure_body(endpoint.get("provider"), status, body) else None
+    if not is_v2(endpoint):
+        return failed
     try:
         doc = json.loads(body) if body else None
     except (ValueError, RecursionError, UnicodeDecodeError, TypeError):
@@ -180,7 +190,7 @@ def judged_outcome(endpoint_id: str, status: int, body: bytes) -> str | None:
         judged = outcome.judge(endpoint, status, doc, answer=answer)
     except Exception:  # noqa: BLE001 - a rule that cannot be read is no judgement; the status rule stands
         return None
-    return None if judged.state == "error" and judged.cause == "status" else judged.state
+    return failed if judged.state == "error" and judged.cause == "status" else judged.state
 
 
 def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = False) -> Result:

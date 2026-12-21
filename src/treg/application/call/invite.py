@@ -1,7 +1,7 @@
 """Which optional hint, if any, rides on a successful call's answer.
 
 Decided once, server-side, after the upstream has answered and before the body streams; every
-surface (plain HTTP, CLI, both MCP transports) only translates the resulting `X-Treg-Hint` header.
+surface (plain HTTP, CLI, MCP) only translates the resulting `X-Treg-Hint` header.
 A review invitation asks the agent for work, so it is rationed twice: `hints.sampled` picks WHICH
 calls qualify (deterministic, so `POST /reviews` can recompute eligibility), and a per-team hourly
 budget in the shared store caps HOW MANY a team is asked about, whatever its call volume. A team

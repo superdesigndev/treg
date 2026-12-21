@@ -22,12 +22,13 @@ def _judges_tenants(contract) -> bool:
     return "website" in contract.output and any({"domain", "website"} & set(v) for v in contract.identity)
 
 
-def _miss_note(billing: int, providers: int, max_usd: float) -> str:
+def _miss_note(billing: list[str], providers: int, max_usd: float) -> str:
     if not billing:
         return "a call that finds nothing is free"
-    who = ("every provider also charges" if billing == providers
-           else f"{billing} of {providers} providers also charge{'s' if billing == 1 else ''}")
-    return f"{who} when nothing is found; a call is capped at ${max_usd:g}"
+    who = ("every provider also charges" if len(billing) == providers
+           else f"{len(billing)} of {providers} providers also charge{'s' if len(billing) == 1 else ''}")
+    named = "" if len(billing) == providers else f" ({', '.join(billing)})"
+    return f"{who} when nothing is found{named}; a call is capped at ${max_usd:g}"
 
 
 def _placeholder(declared: object) -> object:
@@ -51,10 +52,11 @@ def _best_variant(contract: Contract, kids: list[dict], adapters: dict[str, Adap
 
 
 def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str, Adapter], cost_view) -> dict | None:
-    """One row per capability with ≥ 2 verified-adapter children. Price = the children's range."""
+    """One row per capability with ≥ 2 verified-adapter children (one, when the contract says
+    `single_provider`). Price = the children's range."""
     kids = [e for e in children if adapters.get(e["id"]) and adapters[e["id"]].verified
             and adapters[e["id"]].route and not e.get("status")]
-    if len(kids) < 2:
+    if len(kids) < (1 if contract.single_provider else 2):
         return None
     usd = {e["id"]: (cost_view(e.get("cost"), e["provider"]) or {}).get("usd") for e in kids}
     prices = sorted(p for p in usd.values() if p is not None)
@@ -88,7 +90,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
         "kind": ROUTED_KIND,
         "method": "POST",
         "path": f"/{cap}",
-        "name": f"routed: best of {len(kids)} providers",
+        "name": f"routed: best of {len(kids)} providers" if len(kids) > 1 else "routed: one provider",
         "summary": contract.summary,
         "input": {"bodyType": "json", "body": body,
                   "note": ("Response: {output, raw, _treg}; X-Treg-Served-By identifies the provider. "
@@ -121,7 +123,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                  # No single quote is honest when children bill their misses: a $0 floor reads
                  # as "free". Quote nothing.
                  **({"varies": True} if billed_miss else {}),
-                 "note": (_miss_note(sum(bool(usd[i]) for i in billed_miss), len(kids), max_usd) if lo is not None else "price unavailable")
+                 "note": (_miss_note([i for i in billed_miss if usd[i]], len(kids), max_usd) if lo is not None else "price unavailable")
                          + (". An answer about a company that only has a page on that domain (such as a team "
                             "page on notion.so) counts as not found but is still charged"
                             if lo is not None and _judges_tenants(contract) else "")},

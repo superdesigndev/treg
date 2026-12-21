@@ -4,6 +4,7 @@ from fastapi import Request
 
 from ..application import affiliates
 from ..domain import referrals
+from ..domain.identity.promotions import campaign_code
 from ..infra import dub
 from .auth_helpers import _is_https
 
@@ -88,3 +89,26 @@ def _client_country(request: Request) -> str:
 def _take_affiliate_click(request: Request) -> str:
     """The parked click id, revalidated: a cookie is attacker-supplied."""
     return dub.valid_click_id(request.cookies.get(AFFILIATE_COOKIE) or "")
+
+
+PROMO_COOKIE = "treg_promo"
+
+
+def _remember_promo(resp, request: Request, code: str) -> None:
+    """Park a promo campaign code from `/?promo=…` until the visitor creates their first team, for as
+    long as a referral (`REFERRAL_COOKIE_MAX_AGE`). Last link wins."""
+    code = campaign_code(code)
+    if code:
+        resp.set_cookie(PROMO_COOKIE, code, httponly=True, samesite="lax",
+                        secure=_is_https(request), max_age=REFERRAL_COOKIE_MAX_AGE)
+
+
+def _take_promo(request: Request) -> str:
+    """The parked promo code, revalidated: a cookie is attacker-supplied."""
+    return campaign_code(request.cookies.get(PROMO_COOKIE))
+
+
+def _forget_promo(resp) -> None:
+    """Drop the parked promo code once a team is made, so a later account on the same browser does not
+    take a spot without the link."""
+    resp.delete_cookie(PROMO_COOKIE)

@@ -6,7 +6,7 @@ import json
 import re
 import shlex
 from collections.abc import Callable, Mapping
-from types import MappingProxyType
+from typing import NamedTuple
 
 from . import prices as price_arms
 from . import toon
@@ -27,11 +27,14 @@ EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
                    "Used up: call it without :free.")
 
+# The route variants `catalog get` prints as `call_<variant>` (and VERBATIM_KEYS in toon.py).
+ROUTE_VIEW_VARIANTS = ("pro", "flash")
 # `catalog get <id>` in the order an agent acts on it, one paragraph each.
 GET_GROUPS = [
     ("id", "name", "summary", "note", "job", "upstream"),
     ("price", "native_price", "price_note", "overflow_price", "daily_free", "settle", "access"),
-    ("call", "requires", "filters", "options"),
+    ("call", "call_note", "call_pro", "call_pro_note", "call_flash", "call_flash_note", "requires", "filters",
+     "options"),
     ("response", "response_notes", "not_found_when"),
     ("params_note", "params_shared", "params", "param_examples"),
     ("price_table", "async"),
@@ -197,17 +200,15 @@ def platform(body: dict, connected: set) -> View:
             [GET_HELP])
 
 
-# The caller's output experiment arms (application.output_experiments); none, the control output, where
-# the server did not deal them (the Python CLI renders on its own side).
-CONTROL: Mapping[str, str] = MappingProxyType({})
+def search_prices(rows: list[dict], arms: Mapping[str, str], costs: Mapping[str, Mapping]) -> price_arms.Prices:
+    page = [(e["id"], cost_usd(e.get("cost"))) for e in rows]
+    return price_arms.prices(arms, page, costs, search=True)
 
 
 def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
-           arms: Mapping[str, str] = CONTROL, routed_costs: Mapping[str, Mapping] | None = None) -> View:
+           shown: price_arms.Prices = price_arms.CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
-    providers the caller holds a credential for, asked only when there are results. `arms` are the
-    caller's output experiment arms; `routed_costs` the page's routed rows' (`stats.routed_costs`),
-    read only when an arm shows them."""
+    providers the caller holds a credential for, asked only when there are results."""
     added = days is not None or sort == "newest"
     only_free = bool(body.get("daily_free_only"))
     rows = body.get("results", [])
@@ -233,7 +234,6 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
                 ["treg catalog search \"<other task words>\"",
                  f"treg catalog request \"{query}\"   # requests steer what gets added next"])
     held = connected()
-    shown = price_arms.prices(arms, [(e["id"], cost_usd(e.get("cost"))) for e in rows], routed_costs)
     own_key = any(e["provider"] in held for e in rows)
     fields = ("id", "job", "price") + (("added",) if added else ()) + (("own_key",) if own_key else ()) + ("name",)
     out_rows, help_lines = [], []
@@ -319,10 +319,12 @@ def _sponsored_line(body: dict) -> str | None:
 
 def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], str | None],
              limit: int | None, base_url: str,
-             shown: price_arms.Prices = price_arms.CONTROL) -> tuple[dict, list[str]]:
+             shown: price_arms.Prices = price_arms.CONTROL,
+             price_table: dict | None = None) -> tuple[dict, list[str]]:
     """One catalog endpoint, everything about it. `access` is which credential would serve this
     caller; `pinned(capability)` is the provider its team pinned, asked only where it matters;
-    `shown` is how its prices read for this caller (`endpoint_prices`)."""
+    `shown` is how its prices read for this caller (`endpoint_prices`). The server can supply
+    a price table with conditions the public cost shape cannot express."""
     e, prov = body["endpoint"], body.get("provider") or {}
     cost = e.get("cost") or {}
     offer = e.get("daily_free")
@@ -336,7 +338,7 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "job": None if routed_id else e.get("capability"),
         "upstream": f"{e['method']} {e['path']}" if e.get("method") and e.get("path") and not routed_id else None,
         "price": endpoint_price(body, shown),
-        "native_price": native_amount(cost["value"], cost["currency"])
+        "native_price": native_amount((cost.get("display") or {}).get("value", cost["value"]), cost["currency"])
         if cost.get("currency", "USD") != "USD" and cost.get("value") is not None and cost.get("usd") is not None else None,
         "price_note": cost.get("note"),
         "overflow_price": shown.text(overflow_price(e))
@@ -346,11 +348,12 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
         "access": None if routed_id else f"{access}; calls with :free are not charged"
         if access and (offer or {}).get("call_template") else access,
         "call": template.replace(" --method POST", "", 1) if routed_id else template,
+        **(route_calls_view(e, sponsored=calls_sponsored(body)) if routed_id else {}),
         "requires": requires(body.get("routing")),
         **options_view(body.get("routing")),
         **answer_view(body.get("routing")),
         **(routed_params(e, body.get("routing")) if routed_id else params_view(e.get("input") or {})),
-        **price_table_view(cost),
+        **(price_table if price_table is not None else price_table_view(cost)),
         "async": async_view(e.get("async")),
         **example_view(body.get("example_response"), e["id"], base_url),
         **compare_view(e, body, limit, pinned, shown),
@@ -367,9 +370,9 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     routed = e["id"] if routed_id else next((x["id"] for x in rows if x["id"].startswith("treg.")), None)
     if routed_id:
         routing = body.get("routing") or {}
-        total = len(routing.get("plan") or []) + len(routing.get("also") or [])
-        if total > len(view.get("routes") or []) + len(view.get("not_routed") or []):
-            help_lines.append(f"treg catalog get {e['id']} --limit {total}   # all {total} providers")
+        if more := more_providers(routing, limit):
+            help_lines.append(f"treg catalog get {e['id']} --limit {more.limit}   "
+                              f"# {'also ' if more.also else ''}{more.what}")
         if routing.get("headers"):
             help_lines.append(f"treg --json catalog get {e['id']} | jq .routing.headers   "
                               "# options such as a cost cap or choosing providers")
@@ -384,6 +387,19 @@ def endpoint(body: dict, *, access: str | None, pinned: Callable[[str | None], s
     if not routed and (others := [row["id"] for row in rows if row["id"] != e["id"]]):
         help_lines.append(f"treg catalog get {others[0]}   # the next way to do this job in compare")
     return view, help_lines
+
+
+def route_calls_view(e: dict, *, sponsored: bool = False) -> dict:
+    """What the default call runs (`call_note`; not where `call` is the `:free` one, which runs the
+    base rules unchecked), and each route variant the catalog offers beside it, as `call_<variant>` written
+    verbatim like `call`, with the server's one-line note as `call_<variant>_note`: the server knows
+    which variant is its default, a CLI of another version does not."""
+    out = {"call_note": None if sponsored else (e.get("route_default") or {}).get("note")}
+    for variant, offer in (e.get("route_variants") or {}).items():
+        if variant in ROUTE_VIEW_VARIANTS and (template := (offer or {}).get("call_template")):
+            out[f"call_{variant}"] = template.replace(" --method POST", "", 1)
+            out[f"call_{variant}_note"] = offer.get("note")
+    return out
 
 
 def routed_member(capability: dict) -> str | None:
@@ -672,15 +688,32 @@ def _routed_rows(plan: list, also: list, limit: int | None) -> tuple[list, list]
     return plan[:limit or ROUTES_SHOWN], also[:max(0, (limit or 0) - len(plan))]
 
 
+class MoreProviders(NamedTuple):
+    limit: int
+    also: bool
+    what: str
+
+
+def more_providers(routing: Mapping | None, limit: int | None) -> MoreProviders | None:
+    """The `limit` that lists every provider of a routed id, and which ones it adds; `also` when the
+    page already lists every provider it routes to. None when the page lists them all."""
+    routing = routing or {}
+    plan, also = routing.get("plan") or [], routing.get("also") or []
+    routes, not_routed = _routed_rows(plan, also, limit)
+    total = len(plan) + len(also)
+    if not plan or total == len(routes) + len(not_routed):
+        return None
+    if len(routes) == len(plan):
+        return MoreProviders(total, True, f"the {len(also)} it does not route to")
+    return MoreProviders(total, False, f"all {len(plan)} it routes to" + (f", and {len(also)} it does not" if also else ""))
+
+
 def routed_providers_truncated(routing: Mapping | None, limit: int | None) -> bool | None:
     """Whether the routed view offers to list more providers with `--limit`."""
-    routing = routing or {}
-    plan = routing.get("plan")
+    plan = (routing or {}).get("plan")
     if not isinstance(plan, list) or not plan:
         return None
-    also = routing.get("also") or []
-    routes, not_routed = _routed_rows(plan, also, limit)
-    return len(plan) + len(also) > len(routes) + len(not_routed)
+    return more_providers(routing, limit) is not None
 
 
 def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str | None], str | None],
@@ -699,10 +732,12 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
                 for a in routing.get("also") or []]
         shown_rows, not_routed = _routed_rows(plan, also, limit)
-        notes = [f"first {len(shown_rows)} of {len(plan)}, in default order"] if len(shown_rows) < len(plan) else []
+        lead = (f"first {len(shown_rows)} of the {len(plan)} it routes to" if len(shown_rows) < len(plan)
+                else f"the {len(plan)} it routes to")
+        notes = [f"{lead}, in base order; a route rule may reorder a call by its input"]
         if any("~$" in (row["price"] or "") for row in shown_rows):
             notes.append("~$/call is one call at the default size")
-        return {"routes_note": "; ".join(notes) or None,
+        return {"routes_note": "; ".join(notes),
                 "routes": toon.table(shown_rows, ROUTE_FIELDS),
                 "not_routed": toon.table(not_routed, ("id", "price")) or None}
     if not body.get("siblings"):

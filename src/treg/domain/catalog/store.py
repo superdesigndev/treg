@@ -142,6 +142,7 @@ class Catalog:
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
     _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
+    _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -162,6 +163,14 @@ class Catalog:
         ids = set(endpoint_ids)
         return [*ids, *(alias for alias, endpoint_id in self.id_aliases.items() if endpoint_id in ids)]
 
+    def kinds_recorded_as(self, kind: str) -> list[str]:
+        """Every kind rows of this resource kind may be stored under: a job kind (`poll:<id>`,
+        `fetch:<id>`) names a tool, so it is also stored under that tool's former ids."""
+        verb, _, endpoint_id = kind.partition(":")
+        if verb not in ("poll", "fetch") or not endpoint_id:
+            return [kind]
+        return [f"{verb}:{each}" for each in self.recorded_as([self.id_of(endpoint_id)])]
+
     def for_capability(self, capability: str) -> list[dict]:
         return [e for e in self.endpoints if capability and (
             e["capability"] == capability or
@@ -173,6 +182,17 @@ class Catalog:
 
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
+
+    def retention_forbidden(self, service: str | None) -> bool:
+        """True when every row of the provider says `response_retention: forbidden`: no answer of
+        that provider may be kept, whichever of its routes a call reaches, catalog row or not."""
+        if self._retention_forbidden is None:
+            rows: dict[str, list[bool]] = {}
+            for e in self.by_id.values():
+                rows.setdefault(e["provider"], []).append(e.get("response_retention") == "forbidden")
+            object.__setattr__(self, "_retention_forbidden",
+                               frozenset(p for p, flags in rows.items() if all(flags)))
+        return bool(service) and service in self._retention_forbidden
 
     def platform_accounts(self) -> dict[str, frozenset[str]]:
         """provider -> the treg accounts its rows name (`platform_account`). A provider listed here
@@ -1163,7 +1183,15 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         # also carries what the input spec can't: a bare body vs an ARRAY of tasks (dataforseo)
         "test_request": ep.get("test_request") or None,
         **({"routed_children": list(ep.get("routed_children") or [])} if ep.get("kind") == "routed" else {}),
+        **({"miss_billed_by": _charging_on_miss(ep, cat)} if detail and cat and ep.get("kind") == "routed" else {}),
     }
+
+
+def _charging_on_miss(ep: dict, cat: Catalog) -> list[str]:
+    """The children of a routed `ep` that charge for an answer counted as a miss: the ones its
+    price note counts, so a child priced at $0 is left out."""
+    return [i for i in ep.get("miss_billed_by") or ()
+            if i in cat.by_id and (cat.cost_view(cat.by_id[i].get("cost"), cat.by_id[i]["provider"]) or {}).get("usd")]
 
 
 MAX_ROUTED_CHILDREN = 5  # children shown under a routed parent in discovery; the rest are in `catalog get`
@@ -1180,7 +1208,16 @@ def routed_discovery_on() -> bool:
 def routed_parent(cat: Catalog, capability: str | None) -> dict | None:
     """The routed row (`treg.<capability>`) a job leads with, or None where the job has none."""
     parent = cat.by_id.get(f"treg.{capability}") if capability else None
-    return parent if parent is not None and parent.get("kind") == "routed" else None
+    return parent if parent is not None and parent.get("kind") == "routed" and routed_live(parent, cat) else None
+
+
+def routed_live(ep: dict, cat: Catalog) -> bool:
+    """Whether a routed row has a child this deployment can still offer: one that is neither
+    marked nor paused. A row with none would answer every call with no provider to ask."""
+    if not paused_providers():
+        return True
+    return any((child := cat.by_id.get(cid)) is not None and not child.get("status") and not paused(child)
+               for cid in ep.get("routed_children") or ())
 
 
 def group_routed(rows: list[dict], key=lambda r: r, max_children: int | None = None) -> list[dict]:
@@ -1524,7 +1561,8 @@ def _match(query: str, cat: Catalog, stems: bool = False):
     boost = [2 if tok in cat.platforms else 1 for tok in tokens]
     rows = _search_fields(cat)
     if hidden := paused_providers():
-        rows = [row for row in rows if row[0]["provider"] not in hidden]
+        rows = [row for row in rows if row[0]["provider"] not in hidden
+                and (row[0].get("kind") != "routed" or routed_live(row[0], cat))]
     total = len(rows)
     best: list[list[int]] = []
     df = [0] * len(tokens)

@@ -71,7 +71,7 @@ def test_treg_starts_with_a_shipped_endpoint_the_provider_reports_its_charge_for
     platform_keys("serpapi", "cloro", "crawl4ai")
     installs(_listing(["serpapi.google.serp.organic", *listed]))
     create_app("all")
-    assert all(policy.registry.is_sponsored_endpoint(i) for i in listed)
+    assert all(policy.registry.sponsor_pool_for(i, source="") is not None for i in listed)
 
 
 def _listing(*pools):
@@ -141,8 +141,8 @@ def test_closing_endpoints_takes_them_out_of_their_pools_and_keeps_the_rest():
     registry.close_sponsored_endpoints(["a.y", "b.z"])
     assert [(p.id, p.label, p.endpoints) for p in registry.sponsor_pools] == [
         ("house", None, frozenset({"a.x"})), ("acme", "Acme", frozenset())]
-    assert registry.is_sponsored_endpoint("a.x") and registry.sponsor_pool("a.x").id == "house"
-    assert not registry.is_sponsored_endpoint("a.y") and not registry.is_sponsored_endpoint("b.z")
+    assert registry.sponsor_pool_for("a.x", source="").id == "house"
+    assert registry.sponsor_pool_for("a.y", source="") is None and registry.sponsor_pool_for("b.z", source="") is None
 
 
 def test_the_sponsored_service_routes_exactly_the_methods_the_check_allows(forwarding_secret):
@@ -175,8 +175,8 @@ def test_a_listed_endpoint_without_a_platform_key_is_closed_with_one_error_and_t
     platform_keys("serpapi")
     installs(_listing(["serpapi.google.serp.organic", NO_KEY]))
     _start(factory)
-    assert policy.registry.is_sponsored_endpoint("serpapi.google.serp.organic") is True
-    assert policy.registry.is_sponsored_endpoint(NO_KEY) is False
+    assert policy.registry.sponsor_pool_for("serpapi.google.serp.organic", source="") is not None
+    assert policy.registry.sponsor_pool_for(NO_KEY, source="") is None
     [line] = [r for r in caplog.records if "sponsored_endpoints_closed" in r.getMessage()]
     assert line.levelname == "ERROR" and f"{NO_KEY} (airscale)" in line.getMessage()
 
@@ -220,8 +220,8 @@ def test_treg_does_not_start_when_a_listed_endpoint_cannot_be_opened(installs, p
     assert str(refused.value).count(" (") == 2, "the open endpoint is not named"
     installs(_listing([open_id], []))
     create_app("all")
-    assert policy.registry.is_sponsored_endpoint(open_id) is True
-    assert policy.registry.sponsor_pool(open_id).id == "pool0"
+    assert policy.registry.sponsor_pool_for(open_id, source="") is not None
+    assert policy.registry.sponsor_pool_for(open_id, source="").id == "pool0"
 
 
 @pytest.mark.parametrize("pools", [(), ([],)])

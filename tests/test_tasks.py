@@ -650,9 +650,9 @@ async def test_team_mcp_omits_async_receipt_on_failed_submission(
     assert "async_task" not in result
 
 
-async def test_v2_deferred_call_keeps_its_wire_contract(clients, monkeypatch, bounceban_on):
+async def test_alias_returns_the_team_deferred_receipt(clients, monkeypatch, bounceban_on):
     import jsonschema
-    from test_mcp_directory import _rpc, directory_session
+    from test_mcp_directory import _rpc, paired_mcp_session
 
     monkeypatch.setattr(call_service, "relay", Upstream(VERIFYING))
     endpoint_id = "bounceban.people.email.verify"
@@ -660,18 +660,18 @@ async def test_v2_deferred_call_keeps_its_wire_contract(clients, monkeypatch, bo
     http = await clients.get(f"/call/{endpoint_id}", params=params)
     assert http.headers["X-Treg-Async"] and http.headers["X-Treg-Reserved-Micro"]
     token = clients.headers["X-Treg-Token"]
-    async with directory_session() as client:
+    async with paired_mcp_session() as client:
         tools = (await _rpc(client, "tools/list", token=token)).json()["result"]["tools"]
-        schema = next(tool["outputSchema"] for tool in tools if tool["name"] == "catalog_call_read")
+        schema = next(tool["outputSchema"] for tool in tools if tool["name"] == "call")
         response = await _rpc(client, "tools/call", {
-            "name": "catalog_call_read", "arguments": {"endpoint_id": endpoint_id, "params": params},
+            "name": "call", "arguments": {"endpoint_id": endpoint_id, "params": params},
         }, token)
     receipt = response.json()["result"]["structuredContent"]
     jsonschema.validate(receipt, schema)
     assert receipt["status"] == 200 and receipt["body"] == VERIFYING
-    assert receipt["cost_usd"] == int(http.headers["X-Treg-Cost-Micro"]) / 1_000_000
-    assert {"async_task", "reserved_usd"}.isdisjoint(receipt)
-    assert {"async_task", "reserved_usd"}.isdisjoint(schema["properties"])
+    assert receipt["reserved_usd"] == int(http.headers["X-Treg-Reserved-Micro"]) / 1_000_000
+    assert receipt["async_task"]["state"] == "pending" and receipt.get("cost_usd") is None
+    assert {"async_task", "reserved_usd"} <= schema["properties"].keys()
 
 
 async def test_team_mcp_keeps_cost_usd_on_terminal_submission(clients, monkeypatch, bounceban_on):

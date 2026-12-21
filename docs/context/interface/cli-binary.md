@@ -134,6 +134,9 @@ again, on the channel its config names, and never falls back to the Python CLI.
   JSON and shows `daily_free` only under `--json`.
 - **GitHub device sign-in (binary only).** `treg login --github [--source NAME]` exists only in the
   binary; it prints GitHub's code, opens `github.com/login/device` and polls at GitHub's interval.
+  With `--source`, a person still without a team gets a first one, named after their email, or "My
+  team" when the registry refuses that name as reserved: the tool that started the sign-in copies
+  the saved token, and a token without a team cannot call.
 - **Requests.** `api/url.go` reproduces httpx's encoding, the only one the registry and every
   upstream behind `/call/` have seen: dot segments resolved after the path joins the base URL,
   existing `%XX` kept, everything outside httpx's `PATH_SAFE` percent-encoded; the query is
@@ -160,8 +163,12 @@ again, on the channel its config names, and never falls back to the Python CLI.
   tests and the call parity suite check both forms.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
-  views gets its JSON printed and one stderr line saying so. The client prints only what the
+  views gets its JSON printed and one stderr line saying so. Catalog search sends
+  `X-Treg-Catalog-Output` (`text` or `json`) to distinguish which half it will print. The client prints only what the
   registry cannot know: the `treg:` line (version and path) and a `registry:` line off treg.to.
+  The `balance` view prints `signup_credit_note` when the registry sends it (an owner whose account
+  was left without signup credit, on a team with nothing to spend); the frozen Python CLI builds its own text
+  and shows that member only under `--json`.
 - **`call --await`** follows the registry's task (`/tasks/{call_id}`, [tasks](../architecture/tasks.md))
   and never reads `X-Treg-Async` itself; a registry without the task endpoint gets exit 1 naming it and the registry release that has it.
 - **Bodies and files.** JSON is `encoding/json/v2`, and `internal/ojson` the values whose member
@@ -379,8 +386,9 @@ claim files of earlier releases (`telemetry-*.sending`) are deleted unread, and
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each
-address has an in-memory window, and a well-formed batch is always a 204. A successful `call`
-command is relayed at `TREG_CLI_CALL_EVENT_SAMPLE_PERCENT` (default 10), every other
+address has an in-memory window, and a well-formed batch is always a 204. A session's first successful
+`call` command is relayed in full, so every session that reached a working call shows one; later
+successful calls are relayed at `TREG_CLI_CALL_EVENT_SAMPLE_PERCENT` (default 10), every other
 `cli_command_completed` in full, each with its `sample_weight`. A registry without a
 PostHog key drops them, so a self-hosted CLI reports nowhere else. `install-bin.sh` and
 `install.ps1` send `cli_install_step` the same way (`started`, then `installed` or `failed` with a

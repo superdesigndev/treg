@@ -39,11 +39,6 @@
           "url": "https://www.etsy.com/search?q=ceramic+mug"
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 188,
-        "search": 3000
-      },
       "units": 2
     },
     "version": 2

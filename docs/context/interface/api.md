@@ -292,12 +292,10 @@ says `byok` or `platform`. The raw `/call/fishaudio.voices.list` remains a faith
 `* /call/{rest}` captures a framework-neutral `CallInput` for `application.call.service.execute_call`
 ([proxy-model](../architecture/proxy-model.md)). `_execute_call` tries an own tool, a catalog
 endpoint (by id, or by vendor path `<provider>/<path>`), then only when both miss a hub tool (`<team-slug>.<name>`, 429 `hub_busy` over the
-per-team slot; [hub](../architecture/hub.md)). `* /catalog/call/{rest}` (hidden from public
-OpenAPI) requires an exact catalog id and skips own-tool resolution, so a same-named team tool
-cannot shadow the catalog endpoint; from the credential ladder on it is the same call.
+per-team slot; [hub](../architecture/hub.md)).
 `/call/<endpoint_id>:free` (or `%3Afree`) does not reach this route: the main service
 forwards it before authentication ([policy-extensions](../architecture/policy-extensions.md),
-"Forwarding"), unless the endpoint is already priced at $0. That one and the route variant `:max` reach it as `/call/<endpoint_id>` with
+"Forwarding"), unless the endpoint is already priced at $0. That one and the route variants `:pro` and `:flash` reach it as `/call/<endpoint_id>` with
 `X-Treg-Route` set ([route-rules](../architecture/route-rules.md), "Route variants" and "Free only"). The internal sponsored outcome header never reaches HTTP or MCP callers.
 
 A pool with no slot within 5 s, or a database that refuses a new connection (`DB_BUSY_ERRORS`),
@@ -315,7 +313,7 @@ the provider.
 | `X-Treg-Call-Id` | On every relayed response and every refusal treg raises before the relay, including the saturation 503 (`application.call.run`'s exit record, or `routers.call._stamp_call_exit` before the call starts); the audit row's join key. An unexpected fault is Starlette's bare 500 with no id, but the row and `tool_called` are still recorded. A sponsored call's id is `sf1_...`; the main service's own refusals of a call variant carry none. |
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
 | `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
-| `X-Treg-Error: 1` | treg's own refusal on `/call/`, `/catalog/call/`, `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
+| `X-Treg-Error: 1` | treg's own refusal on `/call/` and `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
 | `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`) or an `/end-users/*` error. The body is unchanged. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
 | `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
@@ -331,7 +329,7 @@ the provider.
 | Status, `detail.error` | Contract |
 |---|---|
 | 503 `provider_capacity_unavailable` | treg's own account cannot serve now; refused before any hold, names `alternatives` and `resets_at`, never calls one for the caller. Also replaces, uncharged, a platform answer the capacity table reads as treg's account out (any status, a 2xx included) that overflow did not serve. Both carry `Retry-After`: the seconds until `resets_at` when known, else 60. A team's own key is unaffected. `platform_overflow: false` in team settings opts into this instead of an overflow relay. |
-| 503 `provider_paused` | `TREG_PAUSED_PROVIDERS` lists the provider; refused before any hold, token refresh or upstream request, on catalog ids, connection tools and URL passthrough alike. Discovery leaves its endpoints out, connect routes refuse, existing connections are never changed (listed with `paused: true`), and `GET /meta` carries `paused_providers`. |
+| 503 `provider_paused` | `TREG_PAUSED_PROVIDERS` lists the provider; refused before any hold, token refresh or upstream request, on catalog ids, connection tools and URL passthrough alike. A catalog id's refusal carries `replacement`, the routed tool of the same capability, when treg's key can serve one of that tool's unpaused providers (also in `X-Treg-Routed-Tool` and in `message`), and `alternatives`, other providers' tools for the capability, when there are any. Discovery leaves its endpoints out, connect routes refuse, existing connections are never changed (listed with `paused: true`), and `GET /meta` carries `paused_providers`. |
 | 429 `org_traffic_paused`, `org_concurrency_limit`, `org_rate_limit` | Org flow-control refusals, from a published snapshot or the default limits (`config_version` 0) ([org-flow-control](../architecture/org-flow-control.md)); nothing sent, not charged, `Retry-After` and `retry_after_s` set. |
 | 402 `own_key_out_of_credit` | Off by default (`TREG_OWN_KEY_CREDIT_HOLD_S`). The team's own key drew a streak of out-of-credit answers on this endpoint, so treg answered the call itself, before sending it: `X-Treg-Error: 1`, `Retry-After` (seconds left in the hold), `provider`, `endpoint_id`, `provider_last_answer` (status, time, the start of the answer the caller already received). Not sent, not charged, `refused_by=own_credit`; a new key or a success ends it ([proxy model](../architecture/proxy-model.md) "An own key out of credit"). |
 | 429 `share_busy` | Waited too long for a fair-share place, or the team holds its ceiling of the account's places (its own message); not charged. |
@@ -342,20 +340,21 @@ the provider.
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable`, `trial_allowance_unavailable` | A spend limit that applies to the call could not be read (the database pool timed out, a statement was cancelled, any other error): fail-closed, so no hold and no upstream request, and `Retry-After` jittered like `money_admission_timeout`. treg's own capacity, not the caller's limit: recorded `refused_by=capacity`, never `cap`, and logged once per call as `limit_check_unavailable check=<name> org_id=<id> cause=<db_busy|statement_timeout|error>`. A holdless $0 call is admitted instead (`limit_check_unavailable_admitted`). Not stored under `Idempotency-Key`. |
 | 499 `client_disconnected` | The caller closed its connection before treg read the request body; nothing held, nothing sent upstream. The answer reaches no one; it is logged as the caller-side `caller_disconnected` class, never as a 500. The same holds on the keyless payment road, before any payment is opened. A caller that hangs up while its body is already streaming to the provider is not this refusal. |
 | 429 `member_spend_cap_reached` | The caller's own daily spend limit on treg's keys is reached ([money](../architecture/money.md)); refused before it is sent, not charged. `detail` carries `spent_today_micro`, `daily_spend_cap_micro`, `resets_at` (the next 00:00 UTC) and `retry_after_s`, with `Retry-After` the same. `member_spend_cap_unavailable` (503) when the limit cannot be checked. |
-| 402 `free_credit_excludes_video` | The endpoint's platform is `purchased_credit_only` (no platform sets it today) and the team's purchased credit, less its open purchased-only holds, cannot cover the reserve; free credit (promotional, referral, bonus, earned) never pays for it. Refused before any upstream request, nothing held; `detail` carries `purchased_balance_micro`, `balance_micro`, `estimated_cost_micro`, `topup_url`. A routed job stops on it. |
+| 402 `insufficient_balance` | The team's balance cannot cover the reserve on treg's key; refused before any upstream request, nothing held, `Retry-After` set. `detail` carries `balance_micro` (the balance the dashboard and `GET /orgs/{id}/balance` show, the part in the team's allowance included), `estimated_cost_micro`, `topup_url`, `autotopup_enabled`, `provider`, `endpoint_id` and `recovery`. `recovery` is `{"action": "topup", "command": "treg topup"}`, or, for a team with a saved card and auto top-up off, `{"action": "enable_autotopup", "needs": "team_admin", "topup_url", "how"}`: information for a person, with no command, because turning it on takes a team admin and consent given in the dashboard or at a terminal. A hub tool's price refusal (`hub_price_unaffordable`) uses the same error with `tool_id`, `price_micro`, the same `balance_micro` and the same `recovery`, and no `Retry-After` ([money](../architecture/money.md) "The balance-empty mark"). |
+| 402 `free_credit_excludes_video` | The endpoint's platform is `purchased_credit_only` (no platform sets it today) and the team's purchased credit, less its open purchased-only holds, cannot cover the reserve; free credit (promotional, referral, bonus, earned) never pays for it, nor `campaign` credit unless its promo campaign allows video. Refused before any upstream request, nothing held; `detail` carries `purchased_balance_micro`, `balance_micro`, `estimated_cost_micro`, `topup_url`. A routed job stops on it. |
 | 403 `funds_required`, `own_key_required` | An installed policy extension's `call_admission` point refused treg's money for this call ([policy extensions](../architecture/policy-extensions.md)); refused before any hold or provider request, never naming the rule. `funds_required` (a team that never bought credit) names `topup_url` and the own-key alternative, `own_key_required` only the own-key alternative. Not charged; `refused_by=policy`; MCP strips the top-up link. |
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
 | 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
 | 400 `sponsored_not_offered`, `sponsored_unsupported`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Each message says to call the endpoint without the variant to pay its normal price. |
 | 503 `sponsored_interrupted`; 504 `sponsored_timeout` | A sponsored call that may have run, so neither message suggests paying for it instead; both carry `Retry-After: 5`. `sponsored_interrupted`: the forward reached the sponsored service, then timed out or broke. `sponsored_timeout`: the call ran past its deadline and was stopped; it is not counted. |
-| 400 `unknown_call_variant` | A variant other than `free` or `max` after an endpoint id, or more than one; the message names the supported variants. Nothing is looked up. |
+| 400 `unknown_call_variant` | A variant other than `free`, `pro` or `flash` after an endpoint id, or more than one; the message names the supported variants. Nothing is looked up. |
 | 400 `unrecognized_call_path` | A path routed as `/call/` whose raw form does not start with a literal `/call/` (`/%63all/`, `/call%2F`) and holds a `:` or `%3A`, which could carry a variant the forward never reads. Nothing is looked up. Without one, such a path is the paid call it always was. |
 
 The MCP call result mirrors these as fields (`result_state` and `call_template` on the team
 `/mcp/` surface, `routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`,
-`retry_after`, and on the team `/mcp/` surface `route_variant` from `X-Treg-Route-Variant` when
-a route variant was asked).
+`retry_after`, and on the team `/mcp/` surface `route_variant` from `X-Treg-Route-Variant` on
+a routed call: `pro`, the default, or `flash` for the rules without a variant).
 An empty provider 4xx still carries `whose_error: provider`. Only treg's own
 `insufficient_balance` is described as the team's balance.
 
@@ -572,11 +571,9 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 
 ## OAuth and MCP
 
-treg is the OAuth authorization server for its MCP endpoints
-([mcp-oauth](../architecture/mcp-oauth.md)). Claude.ai custom connectors use `/mcp/`. The deprecated
-`/mcp/v2/` endpoint is kept in maintenance-only compatibility mode during migration. Its mount
-and protected-resource metadata exist only when `TREG_CLAUDE_CONNECTOR_ENABLED=true` (otherwise 404,
-and new V2 grants are refused).
+treg issues OAuth tokens for [`/mcp/`](../architecture/mcp-oauth.md). The retired `/mcp/v2/`
+path reaches the same transport without a redirect. Both forms of its protected-resource
+metadata URL return the `/mcp/` document. Reconnect at `/mcp/` to replace a legacy grant.
 Approval at `/oauth/authorize` is a POST, never a GET.
 
 ## Referrals
@@ -600,28 +597,37 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
-**Team `/mcp/` offers the caller's own link when the team is out of credit.** A 402
-`insufficient_balance` from `call`/`call_media` (not while auto top-up is on) and a `balance` at zero
-carry `referral` (`link`, `message`) from
-`referrals.share_offer`: the live `referral_*` settings, never a figure in code. The link adds
-`utm_source=mcp` and each offer queues `mcp_referral_offer_shown`
+**Out of credit, the answer offers the caller's own link as `user_notice`.** One line written for
+the person (`user_notice.referral`), from `referrals.share_offer` and the live `referral_*` settings,
+never a figure in code. Team `/mcp/`: the first field of a 402 `insufficient_balance` from
+`call`/`call_media` and of a `balance` at zero, with `referral` (`link`, `*_micro`) as data. The treg
+CLI (`treg/` User-Agent only, so SDKs and backends see the 402 unchanged): the first key of that 402's
+`detail` on `/call/`, and the last line of `treg balance`. Never while auto top-up is on. Agents relay
+it because of one sentence, `user_notice.RULE`, in the team server's instructions, the three tool
+descriptions and the skill: a line inside a tool result alone is not relayed. The link adds
+`utm_source=mcp` or `cli`, and each offer queues `referral_offer_shown`
 ([analytics fields](../architecture/data-model.md#product-analytics-writer-analyticspy)). Absent for an end
-user's session, a person with no owned team, a non-affiliate at `referral_cap`, any lookup failure,
-and on the directory surface (`/mcp/v2/`). A team MCP 402 keeps a URL only on treg's own host
+user's session, a person with no owned team, a non-affiliate at `referral_cap` and any lookup
+failure. An MCP 402 keeps a URL only on treg's own host
 (`public_url`, `public_host_aliases`) and never a page to buy credit (`mcp._allowed_link`); the line
 carrying any other URL and `topup_url` are removed. This is the ChatGPT listing's "no link out to buy
-a digital good" answer. The directory surface keeps no URL at all.
+a digital good" answer.
 
 **`GET /referrals` returns the referred person's full email**, so it is scoped in the query itself
 (`referrer_user_id == caller.id`), never filtered afterwards, and pinned by a test. `privacy.html`
 discloses this.
 
-**`/?ref=CODE` and `/?dub_id=CLICK` are the query strings the landing route serves.** `GET /`
-otherwise treats any query string as the SPA's. A `ref` and/or `dub_id`, alone or with only `utm_*`
+**`/?ref=CODE`, `/?promo=CODE` and `/?dub_id=CLICK` are the query strings the landing route
+serves.** `GET /` otherwise treats any query string as the SPA's. A `ref`, `promo` and/or `dub_id`, alone or with only `utm_*`
 tags and the tracking-only parameters in `web._SHARE_LINK_PARAMS` (Dub's `via`, ad-click ids),
 counts as parameterless. The code is parked in `treg_ref` (httponly, lax, 30 days), revalidated
 on read because a cookie is attacker-supplied and reaches a query; an affiliate's Dub click id is
 parked in `treg_dub` the same way ([affiliates](../architecture/affiliates.md)).
+A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
+signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
+cookie is parked), and every team-creation door drops the cookie once it has read it; a team the
+campaign funded gets `campaign_credit_micro` in the `POST /orgs` and `POST /onboard/team` reply
+([promo campaigns](../architecture/money.md#promo-campaigns)).
 A terminal signup can name an affiliate partner instead: `POST /orgs` and `POST /onboard/team` take an
 optional `ref` body field, a Dub partner's link key only (allowlisted; ignored when it is a treg
 friend-referral code or Dub is off), and `/login?cli=…&ref=CODE` parks it in its own `treg_partner`

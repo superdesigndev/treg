@@ -710,7 +710,8 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         return found
     # GENERIC miss rule: a `per_success` endpoint bills only when it found something, and the
     # routing adapter (catalog/adapters.yaml, fixture-verified at load) already knows what "nothing"
-    # looks like in this provider's body.
+    # looks like in this provider's body. A miss its `billed_miss` names is one the provider charged
+    # for, so it settles as a success does.
     if mk.cost_type == "per_success" and isinstance(doc, dict):
         cat = catalog_store.load()
         if (rule := (cat.by_id.get(mk.endpoint_id) or {}).get("expect")):
@@ -722,7 +723,7 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         adapter = cat.adapters.get(mk.endpoint_id)
         if adapter is not None and adapter.verified:
             try:
-                if adapter.is_miss(doc):
+                if adapter.is_miss(doc) and not adapter.is_billed_miss(doc):
                     return 0
             except Exception:  # noqa: BLE001 — a predicate that cannot decide settles at the estimate
                 pass

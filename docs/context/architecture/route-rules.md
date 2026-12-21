@@ -118,10 +118,19 @@ So:
 
 ## Route variants
 
-A caller may ask for another published order than the default: the route variant `max`,
-written after the endpoint id (`/call/treg.people.email.find:max`, the MCP `call` tool's
-`endpoint_id` the same way, `treg call treg.people.email.find:max`) or sent as the header
-`X-Treg-Route: max` (`/catalog/call/` takes only the header). The `/call/` middleware and the MCP
+A caller may name the published order it wants: the route variant `pro` or `flash`, written
+after the endpoint id (`/call/treg.people.email.find:pro`, the MCP `call` tool's `endpoint_id` the
+same way, `treg call treg.people.email.find:pro`) or sent as the header `X-Treg-Route: pro`.
+`pro` is the default (`call_variant.DEFAULT_ROUTE`): a
+paid call that names no variant runs it, as if it sent `X-Treg-Route: pro` (`route._default_route`).
+`flash` names the rules without a variant (`call_variant.BASE_ROUTE`): `:flash` runs them, and so
+does a free call (`:free`, `X-Treg-Route: free`), which names no variant and does not get the
+default's, since its check could not run there. Nor does a routed call's own follow-up lookup
+(`X-Treg-Route-Upgrade`, a check, a name lookup): the call it serves runs the checks, once per
+value. A call that names no variant and sends
+`X-Treg-Route-Prefer` runs its own order and gets no Pro check either, so it is billed for none
+it did not ask for. `max` was `pro`'s old name: as a
+suffix or header it is refused like any unknown variant. The `/call/` middleware and the MCP
 tools turn the suffix into the header before the call goes on ([policy-extensions](policy-extensions.md),
 "Forwarding"); a suffix and a different header together are the 400 `route_variant_conflict`, and
 any other header value but `free` ("Free only", below) is a 400 on a routed call. treg computes no variant order itself: its orders are rules the operator
@@ -133,10 +142,47 @@ publishes with `variant` set, in the same set and version as the default rules.
   replaces them.
 - A variant rule's `verify` runs the contract's check as `X-Treg-Route-Verify` with that value
   would (`_variant_verify`), when the caller sent no `X-Treg-Route-Verify` of its own and the walk
-  is on. The check bills as that header's check does.
-- The answer carries `X-Treg-Route-Variant`: the asked variant when its rule ordered the call, else
-  `default`. The parent's event records `route_variant` (asked) and, when its rules did not order
-  the call, `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
+  is on. The check bills as that header's check does. One difference: a rule's `strict` passes a
+  hit only on a word in the contract's `check.accept` where it lists one (an email: `valid`), so a
+  completed `catch_all`, `risky` or `unknown` is a miss there too and the walk goes on, within the
+  header's bounds; no passing hit is a miss. A check that could not run or is still pending keeps
+  the hit, as under the header. The same verdict rule applies to a replacement found by
+  `X-Treg-Route-Upgrade`. A rejected replacement leaves the first answer in place.
+- A phone name check treats a ten-digit US national number and its +1 spelling as the same
+  number throughout the walk. A live line check still requires an explicit country code.
+- The answer of every routed call carries `X-Treg-Route-Variant`: the variant whose rule ordered
+  the call (asked, or the default's), else `flash`, the rules without a variant (a free call, no
+  rule of the variant matched, or `X-Treg-Route-Prefer` replaced it). A routed call that fails after its plan was
+  made (`route_failed`, `route_caller_fault`, a refusal of the plan) carries it too, as does the MCP
+  receipt's `route_variant`; one refused before routing does not. The parent's event records `route_variant` (asked, or the default's, then
+  with `route_variant_default: true`) and, when its rules did not order the call,
+  `route_variant_fallback`: `default`, or `header` under `X-Treg-Route-Prefer`.
+
+- Where the capability has a published rule of the default variant (`route_rules.default_text`),
+  `GET /catalog/endpoints/<id>` adds `endpoint.route_default` (`variant`, `note`) and a hint that a
+  call with no suffix runs Pro, the MCP `catalog_get` that hint, and `treg catalog get` a
+  `call_note` line under `call` (not while `call` is the sponsored `:free` one, which runs no check).
+- The catalog offers every route variant but `call_variant.DEFAULT_ROUTE` (today `:flash`) on a
+  routed endpoint whose capability has a published rule of that variant or of the default
+  (`route_rules.offered`; with neither, both run the rules without a variant):
+  `GET /catalog/endpoints/<id>` adds `endpoint.route_variants.<variant>` with its `call_template`,
+  a `note` and a hint, the MCP `catalog_get` the hint (naming the receipt's
+  `route_variant`), and `treg catalog get` a verbatim `call_<variant>` line with
+  `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default).
+- Every note and hint is written from the capability's published `pro` rules
+  (`route_rules.offer_text`), since what they add is what tells the variants apart. The Flash note
+  says it is the same lookup tuned for price, without the check (or with cheaper providers first;
+  where a published `flash` rule runs a check of its own, checked only on some inputs), and when to
+  use it. The Pro `note` (`call_variant.route_note`) is one line: what the
+  capability's users ask for (`_PRO_GETS`: "a verified work email (only addresses the check calls
+  valid)", "the person's own number") for the input types its pro rules cover whole ("on the inputs
+  its rules cover" when a rule is narrower), and when to use it. "Verified" only when every pro rule
+  drops what the check rejects (`strict`, `name`); `verify: true` checks and still returns an
+  invalid answer, so it reads as "most likely to be right". The hints add `route_details`: the check
+  those rules run (from `verify` and `max_hops`, with what happens when it cannot run) or the
+  provider order, that other inputs run Flash unchecked, and billing. An offered variant's hint
+  also says what a call with no suffix runs. The `call_template` itself stays the default call.
+  Off, unread or disabled rules offer and describe nothing.
 
 ## Free only
 
@@ -162,8 +208,8 @@ envelope:
       {"id": "find-fr", "capability": "people.email.find", "match": {"tld": "fr"},
        "order": ["provider-a", "provider-b"], "max_hops": 5,
        "reason": "optional, at most 500 characters"},
-      {"id": "find-fr-max", "capability": "people.email.find", "match": {"tld": "fr"},
-       "order": ["provider-b", "provider-a"], "variant": "max", "verify": "strict"}
+      {"id": "find-fr-pro", "capability": "people.email.find", "match": {"tld": "fr"},
+       "order": ["provider-b", "provider-a"], "variant": "pro", "verify": "strict"}
     ]
   }
 }
@@ -172,8 +218,9 @@ envelope:
 - `id`, `capability` and providers are lowercase names; ids are unique; `order` lists distinct
   providers; `match` maps segment keys to non-empty exact strings. No wildcards or negation.
   `max_hops` is optional, an integer from 1 to 50 (a boolean, float or string is refused).
-- `variant` is optional: `max`. A rule with one is used only by calls that ask
+- `variant` is optional: `pro` or `flash`. A rule with one is used only by calls that ask
   for that route variant ("Route variants", below); a rule without one is the default order.
+  `max`, `pro`'s old name, is read as `pro`, so a set published before the rename keeps working.
   `verify` is optional: `true`, `strict` or `name`, the `X-Treg-Route-Verify` value the rule
   applies, only on a rule with a `variant` (a default call never runs a rule's check), and only
   where the contract has that check (`check`; `strict` also needs its `reject`;

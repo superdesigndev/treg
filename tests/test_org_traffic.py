@@ -19,6 +19,9 @@ from test_marketplace_call import EP, platform_on  # noqa: F401
 from test_org_concurrency import _configure_org, _gated, _upstream, gate, own_key  # noqa: F401
 from test_routing import enrichment_on  # noqa: F401
 
+# A fresh interpreter imports the whole app; on a loaded parallel run that alone can pass 20s.
+SUBPROCESS_TIMEOUT_S = 120
+
 
 @pytest.fixture(autouse=True)
 def capture_traffic_logs(caplog):
@@ -129,7 +132,7 @@ assert not root_stream.getvalue()  # No duplicate propagation to the root sink.
 assert root.level == baseline[0] and root.handlers == baseline[1]
 '''
     result = subprocess.run([sys.executable, "-c", script],
-                            capture_output=True, text=True, timeout=20)
+                            capture_output=True, text=True, timeout=SUBPROCESS_TIMEOUT_S)
     assert result.returncode == 0, result.stderr
 
 
@@ -171,7 +174,7 @@ for logger in (org_flow_control.log, org_traffic.log):
 assert not logging.getLogger("unrelated.library").isEnabledFor(logging.INFO)
 '''
     result = subprocess.run([sys.executable, "-c", script], capture_output=True,
-                            text=True, timeout=20)
+                            text=True, timeout=SUBPROCESS_TIMEOUT_S)
     assert result.returncode == 0, result.stderr
 
 
@@ -561,7 +564,7 @@ def test_for_each_hub_item_is_a_child(caplog):
 
 @pytest.mark.parametrize("path,tool,args", [
     ("/mcp/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}),
-    ("/mcp/v2/", "catalog_call_read", {"endpoint_id": "tikhub.tiktok.video.comments"}),
+    ("/mcp/v2/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}),
     ("/mcp/", "call_media", {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {"text": "test"}}),
 ])
 async def test_mcp_logs_and_counts_one_root(
@@ -587,8 +590,7 @@ async def test_mcp_logs_and_counts_one_root(
 
 
 async def test_mcp_preflight_has_null_identity(counter, caplog):
-    out = await mcp._call_impl("example/path", ctx=SimpleNamespace(headers={}), catalog_only=False,
-                               allowed_methods=None, surface=mcp._TEAM_SURFACE)
+    out = await mcp._call_impl("example/path", ctx=SimpleNamespace(headers={}))
     assert out["error"] == "not authenticated"
     [row] = logs(caplog)
     assert row["org_id"] is None and row["api_key_id"] is None and row["call_ref"] is None
@@ -608,12 +610,11 @@ async def test_mcp_eager_auth_challenge_logs_null(clients, counter, caplog, path
     assert counter.snapshot()["top"] == []
 
 
-@pytest.mark.parametrize("path", ["/table/", "/catalog/call/"])
-async def test_disabled_surface_logs_resolved_org_without_handler_arrival(
-    clients, counter, caller_key_id, monkeypatch, caplog, path,
+async def test_disabled_table_logs_resolved_org_without_handler_arrival(
+    clients, counter, caller_key_id, monkeypatch, caplog,
 ):
+    path = "/table/"
     monkeypatch.setattr(get_settings(), "table_enabled", False)
-    monkeypatch.setattr(get_settings(), "claude_connector_enabled", False)
     org = (await clients.get("/orgs")).json()[0]["org_id"]
     response = await clients.get(path + "example/path")
     assert response.status_code == 404
@@ -705,7 +706,6 @@ async def test_catalog_identity_survives_success_and_parameter_refusal(
 
     endpoint = "tikhub.tiktok.video.comments"
     monkeypatch.setattr(get_settings(), "table_enabled", True)
-    monkeypatch.setattr(get_settings(), "claude_connector_enabled", True)
     seen = []
     monkeypatch.setattr(service, "relay", _relay_by_provider(
         {"tikhub": [(200, {"comments": []})]}, seen))

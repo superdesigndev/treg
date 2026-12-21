@@ -75,7 +75,7 @@ async def _answers(clients, account, *, query: str = QUERY, endpoint_id: str = R
     """What one caller reads: the CLI search and get pages and the MCP search and get results (the
     text block and structuredContent), after the observation caches have settled."""
     token = session.make_identity(account["id"])
-    cli = CLI | {"X-Treg-Token": token, "X-Treg-Org": account["org"], "X-Treg-View": "1"}
+    cli = CLI | {"X-Treg-Catalog-Output": "text", "X-Treg-Token": token, "X-Treg-Org": account["org"], "X-Treg-View": "1"}
 
     async def once() -> dict:
         search = await clients.get("/catalog/search", params={"q": query}, headers=cli)
@@ -250,8 +250,9 @@ def test_a_routed_row_keeps_the_units_of_a_page_of_mostly_large_prices():
     def shown(*usd: float) -> dict[str, str]:
         rows = [row(ROUTED, 0.00099, kind="routed", daily_free={"left": 5, "limit": 10}),
                 *(row(f"p{i}.x", u) for i, u in enumerate(usd))]
+        page = catalog_views.search_prices(rows, BOTH, {ROUTED: _routed_cost(10_000, 14_000)})
         view, _ = catalog_views.search({"results": rows, "total": len(rows)}, query="x", days=None, sort="best",
-                                       connected=set, arms=BOTH, routed_costs={ROUTED: _routed_cost(10_000, 14_000)})
+                                       connected=set, shown=page)
         return {r["id"]: r["price"] for r in view["results"]}
 
     assert shown(0.02, 0.2, 0.3) == {
@@ -400,7 +401,7 @@ def test_a_get_counts_the_prices_it_shows():
 async def test_a_daily_free_row_names_the_same_price_on_both_surfaces(caller, clients, monkeypatch, sponsor):
     monkeypatch.setattr(get_settings(), "output_experiments", _arms(units="per_1k"))
     token = session.make_identity(caller["id"])
-    cli = CLI | {"X-Treg-Token": token, "X-Treg-Org": caller["org"], "X-Treg-View": "1"}
+    cli = CLI | {"X-Treg-Catalog-Output": "text", "X-Treg-Token": token, "X-Treg-Org": caller["org"], "X-Treg-View": "1"}
     query = "fetchinio linkedin profile"
     page = (await clients.get("/catalog/search", params={"q": query}, headers=cli)).json()["text"]
     async with paired_mcp_session() as client:
@@ -410,19 +411,104 @@ async def test_a_daily_free_row_names_the_same_price_on_both_surfaces(caller, cl
     assert row["daily_free"] == _cli_prices(page)[FETCHIN] == "99/100 daily free left (sponsored by Acme), then $1.5/1K calls"
 
 
-async def test_the_frozen_v2_connector_never_shows_a_price_arm(caller, clients, monkeypatch):
+async def test_alias_shows_the_same_price_arm(caller, clients, monkeypatch):
     await _seed_costs()
     token = session.make_identity(caller["id"])
 
-    async def v2() -> list:
-        async with paired_mcp_session() as client:
-            return [await _tool(client, "/mcp/v2/", token, "catalog_search", {"query": QUERY}),
-                    await _get(client, token, ROUTED, path="/mcp/v2/")]
+    monkeypatch.setattr(get_settings(), "output_experiments", _arms("typical_p90", "per_1k"))
+    async with paired_mcp_session() as client:
+        await _tool(client, "/mcp/", token, "catalog_search", {"query": QUERY}, modern=True)
+        await app.state.endpoint_observation_reader.wait_for_idle()
+        for path in ("/mcp/", "/mcp/v2/"):
+            search = await _tool(client, path, token, "catalog_search", {"query": QUERY}, modern=True)
+            detail = await _get(client, token, ROUTED, path=path, modern=True)
+            for body in search:
+                assert next(row for row in body["results"] if row["endpoint_id"] == ROUTED)["price"] == P90
+            for body in detail:
+                assert body["endpoint"]["price"] == P90
 
-    await v2()
-    await app.state.endpoint_observation_reader.wait_for_idle()
-    seen = []
-    for config in ("", _arms("typical_p90", "per_1k")):
-        monkeypatch.setattr(get_settings(), "output_experiments", config)
-        seen.append(await v2())
-    assert seen[0] == seen[1]
+
+def _trial(arm, units="control"):
+    weights = {a: 100 if a == arm else 0 for a in ("control", "typical", "typical_p90")}
+    return json.dumps({**json.loads(_arms(units=units)), "routed_price_v2": {"arms": weights, "salt": "trial"}})
+
+
+@pytest.mark.parametrize("units,full", [("control", TYPICAL), ("per_1k", P90)])
+async def test_three_price_arms_compare_the_same_page(caller, clients, monkeypatch, posthog_events, units, full):
+    await _seed_costs()
+    seen = {}
+    for arm in ("control", "typical", "typical_p90"):
+        monkeypatch.setattr(get_settings(), "output_experiments", _trial(arm, units))
+        answer = seen[arm] = await _answers(clients, caller)
+        _same_text_on_both_surfaces(answer)
+        assert "price" in answer["mcp_get"][0]["endpoint"]
+        for body in answer["mcp_get"]:
+            if arm != "control":
+                assert body["endpoint"]["price"] == full
+        if arm != "control":
+            assert f"price: {full}\n" in answer["cli_get"]
+        expected = {"control": "$0.99/1K successes" if units == "per_1k" else "$0.00099/success",
+                    "typical": full.split(" (")[0], "typical_p90": full}[arm]
+        assert _cli_prices(answer["cli_search"])[ROUTED] == _row(answer, ROUTED)["price"] == expected
+        assert _without_price(answer) == _without_price(seen["control"])
+    events = [e["properties"] for e in await posthog_events("catalog_search_called")]
+    for source in ("cli", "mcp"):
+        for arm in seen:
+            rows = [e for e in events if e["source"] == source and e.get("exp_routed_price_v2") == arm]
+            assert len(rows) == 2
+            last = rows[-1]
+            assert last["routed_price_eligible"] == 1
+            assert last["routed_price_shown"] == int(arm != "control")
+            assert last["price_per_1k"] == (units == "per_1k")
+
+
+async def test_unavailable_estimates_never_count_as_exposure(caller, clients, monkeypatch, posthog_events):
+    await _seed_costs(reaches_back=False)
+    monkeypatch.setattr(get_settings(), "output_experiments", _trial("typical"))
+    page = await _answers(clients, caller)
+    _same_text_on_both_surfaces(page)
+    assert "~$" not in page["cli_search"]
+    rows = [e["properties"] for e in await posthog_events("catalog_search_called")]
+    assert {e["source"] for e in rows} == {"cli", "mcp"}
+    assert all(e["routed_price_shown"] == e["routed_price_eligible"] == 0 for e in rows)
+
+
+@pytest.mark.parametrize("mode", ["json", None])
+async def test_no_exposure_when_cli_output_is_json_or_unknown(caller, clients, monkeypatch, posthog_events, mode):
+    monkeypatch.setattr(get_settings(), "output_experiments", _trial("typical"))
+    headers = CLI | {"X-Treg-View": "1", "X-Treg-Token": session.make_identity(caller["id"])}
+    if mode:
+        headers["X-Treg-Catalog-Output"] = mode
+    result = await clients.get("/catalog/search", params={"q": QUERY}, headers=headers)
+    assert result.status_code == 200
+    event, = await posthog_events("catalog_search_called")
+    props = event["properties"]
+    assert props["exp_routed_price_v2"] == "typical"
+    assert props["catalog_output"] == (mode or "unknown")
+    assert "routed_price_shown" not in props and "routed_price_eligible" not in props
+
+
+async def test_failed_cli_render_keeps_assignment_without_exposure(caller, clients, monkeypatch, posthog_events):
+    monkeypatch.setattr(get_settings(), "output_experiments", _trial("typical"))
+
+    def fail(*args, **kwargs):
+        raise ValueError("broken view")
+
+    monkeypatch.setattr(catalog_views, "search", fail)
+    headers = CLI | {"X-Treg-View": "1", "X-Treg-Token": session.make_identity(caller["id"]),
+                     "X-Treg-Catalog-Output": "text"}
+    result = await clients.get("/catalog/search", params={"q": QUERY}, headers=headers)
+    assert result.status_code == 200 and "results" in result.json()
+    event, = await posthog_events("catalog_search_called")
+    props = event["properties"]
+    assert props["exp_routed_price_v2"] == "typical"
+    assert "routed_price_shown" not in props and "routed_price_eligible" not in props
+
+
+def test_only_one_active_routed_price_factor(monkeypatch):
+    both = {**json.loads(_arms("control")), **json.loads(_trial("typical"))}
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(both))
+    assert not ox.running()
+    both["routed_price"]["enabled"] = False
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(both))
+    assert ox.arms("test") == {"routed_price_v2": "typical", "price_units": "control"}
