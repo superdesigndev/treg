@@ -1,0 +1,338 @@
+provider: shelfdepth
+source:
+  docs: https://shelfdepth.com/docs
+  openapi: null
+  curated: '2026-12-11'
+limits: "Per account: 30 requests a minute and 500 per 5 hours on Free, 300 a minute and 10,000 per 5 hours on Solo, 1,200 a minute and 75,000 per 5 hours on Scale. Paid data allowances refill on rolling 5-hour and 7-day windows; a 429 pace_limit_reached answer carries Retry-After and resets_at."
+pricing_url: https://shelfdepth.com/pricing
+
+# Prices are the Solo & Agents plan ($79 a month), divided by each bucket's 7-day allowance over a
+# four-week month: catalog records 100,000 a week ($79 / 400,000 = $0.0001975 a record), change
+# events 200,000 a week ($79 / 800,000 = $0.00009875 an event), live verifications 1,000 a week
+# ($79 / 4,000 = $0.01975 each). Each rate charges the whole fee to one bucket. The plan has no
+# per-call price; the pull request asks maintainers where it sits on the fx.yaml pricing ladder.
+defaults:
+  provenance: {source: docs, source_url: 'https://shelfdepth.com/pricing', checked: '2026-12-11', confidence: documented}
+
+proposed_capabilities:
+  shopify.search.products: "Search products by keyword across stores"
+  shopify.store.products: Products of a Shopify store
+  shopify.search.count: "Count the products a search would return, before paying for rows"
+  shopify.product.detail: "Get a product's detail by ID"
+  shopify.product.history: "List a product's price and stock changes"
+  shopify.product.verify: "Check a product's live price and stock on its store"
+  shopify.product.sellers: "List the stores selling a product, with prices"
+  shopify.price.benchmark: "Price range for a product type across stores"
+  shopify.changes.list: "List recent price and stock changes across stores"
+  shopify.store_events.list: "List store-wide sales, reprices and stockout waves"
+  shopify.search.stores: "Search stores by name or domain"
+  shopify.store.profile: "Get a store's catalog, pricing and markdown profile"
+
+endpoints:
+  # --- Products ---------------------------------------------------------------------------------
+  - id: shelfdepth.shopify.search.products
+    added: '2026-12-11'
+    capability: shopify.search.products
+    platform: shopify
+    scope: any_account
+    method: POST
+    path: /v1/products/search
+    name: "Search products across stores"
+    summary: "Search products across indexed Shopify and WooCommerce stores by keyword, store, brand, price, discount, size or color and stock, with USD prices, variant stock, 90-day lows and facets"
+    note: "Keywords match whole words, singular and plural alike: `shirt` does not match `sweatshirt`. A page holds fewer rows than `limit` when the account's allowance has less headroom. Size a query first with the free shelfdepth.shopify.search.count."
+    input:
+      body:
+        q: {type: string, required: false, note: "keywords, matched as whole words in title, brand, category, store domain and SKU; the first 8 words are used", example: "tree runner"}
+        platform: {type: string, required: false, enum: [shopify, woocommerce], example: shopify}
+        domain: {type: string, required: false, note: "one store's bare domain, matched exactly", example: "allbirds.com"}
+        brand: {type: string, required: false, note: "case-insensitive part of the brand", example: "Allbirds"}
+        category: {type: string, required: false, note: "case-insensitive part of the category", example: "Shoes"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, note: "ISO 3166-1 alpha-2 country of the store", example: "US"}
+        currency: {type: string, required: false, minLength: 3, maxLength: 3, note: "ISO 4217 code of the store's prices", example: "USD"}
+        in_stock: {type: boolean, required: false, example: true}
+        option: {type: string, required: false, note: "an in-stock variant's size or color value", example: "10"}
+        at_90d_low: {type: boolean, required: false, note: "only products at or below their 90-day low price", example: true}
+        min_true_discount_pct: {type: integer, required: false, min: 0, max: 100, note: "minimum drop below the product's tracked price baseline, ignoring compare-at prices", example: 20}
+        min_price_usd: {type: number, required: false, min: 0, note: "0 also includes products priced at $0", example: 50}
+        max_price_usd: {type: number, required: false, min: 0, example: 150}
+        min_discount_pct: {type: integer, required: false, min: 0, max: 100, note: "minimum advertised discount off the compare-at price", example: 20}
+        price_dropped_only: {type: boolean, required: false, note: "only products whose last price change was a drop", example: true}
+        include_free: {type: boolean, required: false, default: false, note: "include products priced at $0, which are left out by default", example: false}
+        diversify_stores: {type: boolean, required: false, default: false, note: "on the first page with no domain filter, at most 2 products per store, 4 when q is set", example: true}
+        sort: {type: string, required: false, enum: [relevance, fastest_selling, recently_changed, price_asc, price_desc, discount_desc, drop_desc, newest, variants_desc], note: "default relevance with q, recently_changed without", example: relevance}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 24, note: "products to return", example: 1}
+        offset: {type: integer, required: false, min: 0, max: 10000, default: 0, example: 0}
+    test_request:
+      body: {q: "tree runner", limit: 1}
+    price: {value: '0.1975', currency: USD, per: 1000, unit: record, note: "per product returned, from the catalog allowance; an empty page is free"}
+    reserve: {rows: {param: body.limit, default: {value: 24, source: docs}, max: 100}}
+    settle: {count: {path: response.products}}
+    miss: {when: {path: response.products, op: empty}}
+    docs_url: https://shelfdepth.com/docs#post-v1-products-search
+
+  - id: shelfdepth.shopify.store.products
+    added: '2026-12-11'
+    capability: shopify.store.products
+    platform: shopify
+    scope: any_account
+    method: POST
+    path: /v1/products/search
+    name: "Products of an indexed store"
+    summary: "List the products of one indexed Shopify or WooCommerce store, with prices, compare-at prices, USD prices, variant stock, sizes and colors, and recent price changes"
+    note: "Reads ShelfDepth's index, resynced daily, not the live storefront. A store outside the index answers an empty page: find indexed stores with shelfdepth.shopify.search.stores."
+    input:
+      body:
+        domain: {type: string, required: true, note: "the store's bare domain, matched exactly", example: "allbirds.com"}
+        q: {type: string, required: false, note: "keywords, matched as whole words; the first 8 words are used", example: "runner"}
+        in_stock: {type: boolean, required: false, example: true}
+        include_free: {type: boolean, required: false, default: false, note: "include products priced at $0, which are left out by default", example: false}
+        sort: {type: string, required: false, enum: [relevance, fastest_selling, recently_changed, price_asc, price_desc, discount_desc, drop_desc, newest, variants_desc], note: "default relevance with q, recently_changed without", example: price_asc}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 24, note: "products to return", example: 1}
+        offset: {type: integer, required: false, min: 0, max: 10000, default: 0, example: 0}
+    test_request:
+      body: {domain: "allbirds.com", limit: 1}
+    price: {value: '0.1975', currency: USD, per: 1000, unit: record, note: "per product returned, from the catalog allowance; an empty page is free"}
+    reserve: {rows: {param: body.limit, default: {value: 24, source: docs}, max: 100}}
+    settle: {count: {path: response.products}}
+    miss: {when: {path: response.products, op: empty}}
+    docs_url: https://shelfdepth.com/docs#post-v1-products-search
+
+  - id: shelfdepth.shopify.search.count
+    added: '2026-12-11'
+    capability: shopify.search.count
+    platform: shopify
+    scope: any_account
+    method: POST
+    path: /v1/products/count
+    name: "Count products matching a search (free)"
+    summary: "Count the products a search would return, with in-stock, discounted and price-dropped counts, USD price quartiles and the top platforms, stores, brands and categories"
+    note: "Takes the filters of shelfdepth.shopify.search.products. Above about 50,000 matches the facet counts are estimates and `facets_estimated` is true."
+    input:
+      body:
+        q: {type: string, required: false, note: "keywords, matched as whole words in title, brand, category, store domain and SKU; the first 8 words are used", example: "tree runner"}
+        platform: {type: string, required: false, enum: [shopify, woocommerce], example: shopify}
+        domain: {type: string, required: false, note: "one store's bare domain, matched exactly", example: "allbirds.com"}
+        brand: {type: string, required: false, note: "case-insensitive part of the brand", example: "Allbirds"}
+        category: {type: string, required: false, note: "case-insensitive part of the category", example: "Shoes"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, note: "ISO 3166-1 alpha-2 country of the store", example: "US"}
+        currency: {type: string, required: false, minLength: 3, maxLength: 3, note: "ISO 4217 code of the store's prices", example: "USD"}
+        in_stock: {type: boolean, required: false, example: true}
+        option: {type: string, required: false, note: "an in-stock variant's size or color value", example: "10"}
+        at_90d_low: {type: boolean, required: false, note: "only products at or below their 90-day low price", example: true}
+        min_true_discount_pct: {type: integer, required: false, min: 0, max: 100, note: "minimum drop below the product's tracked price baseline, ignoring compare-at prices", example: 20}
+        min_price_usd: {type: number, required: false, min: 0, note: "0 also includes products priced at $0", example: 50}
+        max_price_usd: {type: number, required: false, min: 0, example: 150}
+        min_discount_pct: {type: integer, required: false, min: 0, max: 100, note: "minimum advertised discount off the compare-at price", example: 20}
+        price_dropped_only: {type: boolean, required: false, note: "only products whose last price change was a drop", example: true}
+        include_free: {type: boolean, required: false, default: false, note: "include products priced at $0, which are left out by default", example: false}
+    test_request:
+      body: {q: "tree runner", domain: "allbirds.com"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://shelfdepth.com/docs#post-v1-products-count
+
+  - id: shelfdepth.shopify.product.sellers
+    added: '2026-12-11'
+    capability: shopify.product.sellers
+    platform: shopify
+    scope: any_account
+    method: POST
+    path: /v1/products/compare
+    name: "Compare a product across stores"
+    summary: "Compare one product across stores by product id, URL, SKU or name: each store's offer with USD price, stock, sizes and spread against the median, plus a minimum advertised price check"
+    note: "Send product_id, url, sku or q; product_id takes precedence over url. A url outside the index is matched by the words of its last path segment. A call with none of them, or with nothing usable left to match, such as an unknown product_id sent without q or sku, answers 400 invalid_comparison."
+    input:
+      body:
+        product_id: {type: string, required: false, note: "a ShelfDepth product id from search, as a string; its title, SKU and brand become the match", example: "4327449874897005006"}
+        url: {type: string, required: false, note: "a product page URL; a page in the index supplies its title, SKU and brand, any other page is matched by the words of its last path segment", example: "https://www.allbirds.com/products/womens-tree-runner-nz"}
+        sku: {type: string, required: false, minLength: 4, note: "the SKU, matched exactly and case-insensitively; sent alone, the match is by SKU only", example: "A11940W050"}
+        q: {type: string, required: false, note: "the product's name, matched as words; the first 5 words are used", example: "Women's Tree Runner NZ"}
+        brand: {type: string, required: false, note: "keeps a name match to products whose brand or title contains this", example: "Allbirds"}
+        map_price_usd: {type: number, required: false, min: 0, note: "flags each offer priced below this minimum advertised price", example: 100}
+        in_stock_only: {type: boolean, required: false, default: false, note: "only offers with a variant in stock", example: true}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 25, note: "offers to return", example: 1}
+    test_request:
+      body: {product_id: "4327449874897005006", limit: 1}
+    price: {value: '0.1975', currency: USD, per: 1000, unit: record, note: "per offer returned, from the catalog allowance; no offers is free"}
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 50}}
+    settle: {count: {path: response.offers}}
+    miss: {when: {path: response.offers, op: empty}}
+    docs_url: https://shelfdepth.com/docs#post-v1-products-compare
+
+  - id: shelfdepth.shopify.product.detail
+    added: '2026-12-11'
+    capability: shopify.product.detail
+    platform: shopify
+    scope: any_account
+    method: GET
+    path: /v1/products/{product_id}
+    name: "Get a product"
+    summary: "Get one product by its ShelfDepth id: title, brand, category, store and USD prices, discount, 90-day low, every variant with SKU, options, stock and checkout URL, and recent price and stock events"
+    input:
+      pathParams:
+        product_id: {type: string, required: true, note: "a ShelfDepth product id from search, a 64-bit number sent as a string", example: "4327449874897005006"}
+    test_request:
+      pathParams: {product_id: "4327449874897005006"}
+    price: {value: '0.0001975', currency: USD, per: 1, unit: record, note: "one catalog record when found"}
+    miss: {status: [404], means: "No product in the index has that id"}
+    docs_url: https://shelfdepth.com/docs#get-v1-products-product-id
+
+  - id: shelfdepth.shopify.product.history
+    added: '2026-12-11'
+    capability: shopify.product.history
+    platform: shopify
+    scope: any_account
+    method: GET
+    path: /v1/products/{product_id}/history
+    name: "A product's price and stock history"
+    summary: "List a product's price drops, price increases, restocks and sell-outs over recent days, each with its time and old and new price"
+    note: "Returns at most 500 events, oldest first. The response echoes the days it applied after the plan cap."
+    input:
+      pathParams:
+        product_id: {type: string, required: true, note: "a ShelfDepth product id from search, a 64-bit number sent as a string", example: "4327449874897005006"}
+      queryParams:
+        days: {type: integer, required: false, min: 1, max: 365, default: 30, note: "days to look back; capped at 30 on Free, 90 on Solo and 365 on Scale", example: 30}
+    test_request:
+      pathParams: {product_id: "4327449874897005006"}
+      queryParams: {days: 30}
+    price: {value: '0.0001975', currency: USD, per: 1, unit: record, note: "one catalog record when any event comes back"}
+    miss: {when: {path: response.events, op: empty}}
+    docs_url: https://shelfdepth.com/docs#get-v1-products-product-id-history
+
+  - id: shelfdepth.shopify.product.verify
+    added: '2026-12-11'
+    capability: shopify.product.verify
+    platform: shopify
+    scope: any_account
+    method: POST
+    path: /v1/products/{product_id}/verify
+    name: "Check a product's live price and stock"
+    summary: "Fetch a product's live price and per-variant stock from its store, compared with the indexed values, with a checkout URL for each variant"
+    note: "Reads the storefront at call time, so it is slower than an index read. A store that refuses the fetch answers 502 live_verify_failed."
+    input:
+      pathParams:
+        product_id: {type: string, required: true, note: "a ShelfDepth product id from search, a 64-bit number sent as a string", example: "4327449874897005006"}
+    test_request:
+      pathParams: {product_id: "4327449874897005006"}
+    price: {value: '0.01975', currency: USD, per: 1, unit: call, note: "one live verification, its own allowance; a 404 or a failed fetch is free"}
+    miss: {status: [404], means: "No product in the index has that id"}
+    docs_url: https://shelfdepth.com/docs#post-v1-products-product-id-verify
+
+  # --- Markets and changes ----------------------------------------------------------------------
+  - id: shelfdepth.shopify.price.benchmark
+    added: '2026-12-11'
+    capability: shopify.price.benchmark
+    platform: shopify
+    scope: any_account
+    method: POST
+    path: /v1/market/benchmark
+    name: "Benchmark prices across stores"
+    summary: "Benchmark prices for a product type across stores: USD percentiles p10 to p90, where a target price falls, advertised versus real markdown rates, top brands and countries, and the closest competing products"
+    note: "Filter with q, category or brand: a call without one benchmarks the whole index. Each call counts one catalog record, also when nothing matches."
+    input:
+      body:
+        q: {type: string, required: false, note: "keywords for the product type; the first 6 words are used", example: "espresso tamper"}
+        category: {type: string, required: false, note: "case-insensitive part of the category or normalised category", example: "Shoes"}
+        brand: {type: string, required: false, note: "case-insensitive part of the brand or normalised brand", example: "Allbirds"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, note: "ISO 3166-1 alpha-2 country of the store", example: "US"}
+        platform: {type: string, required: false, enum: [shopify, woocommerce], example: shopify}
+        target_price_usd: {type: number, required: false, min: 0, note: "a price to place on the curve", example: 40}
+    test_request:
+      body: {q: "espresso tamper", target_price_usd: 40}
+    price: {value: '0.0001975', currency: USD, per: 1, unit: record, note: "one catalog record per call"}
+    docs_url: https://shelfdepth.com/docs#post-v1-market-benchmark
+
+  - id: shelfdepth.shopify.changes.list
+    added: '2026-12-11'
+    capability: shopify.changes.list
+    platform: shopify
+    scope: any_account
+    method: GET
+    path: /v1/changes
+    name: "Recent price and stock changes"
+    summary: "List recent product changes across stores: price drops and increases with old and new prices, restocks, sell-outs, size or color sell-outs and removals, filtered by type, store, brand or drop size"
+    note: "Covers the last 30 days unless `hours` says otherwise. Without event_type, product launches (`created`) are left out."
+    input:
+      queryParams:
+        event_type: {type: string, required: false, enum: [price_drop, price_up, restock, out_of_stock, variant_stockout, variant_restock, created, removed, all], note: "one event type; all, like the default, returns every type except created", example: price_drop}
+        domain: {type: string, required: false, note: "one store's bare domain, matched exactly", example: "allbirds.com"}
+        platform: {type: string, required: false, enum: [shopify, woocommerce], example: shopify}
+        brand: {type: string, required: false, note: "case-insensitive part of the brand", example: "Allbirds"}
+        min_drop_pct: {type: integer, required: false, min: 0, max: 100, note: "only price changes at least this many percent down; 0 turns the filter off", example: 20}
+        hours: {type: integer, required: false, min: 1, max: 8760, default: 720, note: "hours to look back", example: 168}
+        diversify_stores: {type: boolean, required: false, default: false, note: "on the first page with no domain filter, at most 3 events per store", example: true}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 40, note: "events to return", example: 1}
+        offset: {type: integer, required: false, min: 0, max: 5000, default: 0, example: 0}
+    test_request:
+      queryParams: {domain: "allbirds.com", limit: 1}
+    price: {value: '0.09875', currency: USD, per: 1000, unit: record, note: "per event returned, from the change-event allowance; an empty page is free"}
+    reserve: {rows: {param: query.limit, default: {value: 40, source: docs}, max: 100}}
+    settle: {count: {path: response.events}}
+    miss: {when: {path: response.events, op: empty}}
+    docs_url: https://shelfdepth.com/docs#get-v1-changes
+
+  - id: shelfdepth.shopify.store_events.list
+    added: '2026-12-11'
+    capability: shopify.store_events.list
+    platform: shopify
+    scope: any_account
+    method: GET
+    path: /v1/store-events
+    name: "Store-wide sales and stock moves"
+    summary: "List store-wide moves across stores: sitewide sales, bulk price increases, new collection drops and stockout waves, with the products affected, their share of the catalog, the median change and sample titles"
+    note: "Covers the last 30 days unless `hours` says otherwise."
+    input:
+      queryParams:
+        event_type: {type: string, required: false, enum: [store_sale_started, store_reprice_up, new_collection_drop, stockout_wave, all], note: "one store event type; default every type", example: store_sale_started}
+        domain: {type: string, required: false, note: "one store's bare domain, matched exactly", example: "allbirds.com"}
+        platform: {type: string, required: false, enum: [shopify, woocommerce], example: shopify}
+        hours: {type: integer, required: false, min: 1, max: 8760, default: 720, note: "hours to look back", example: 168}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "events to return", example: 1}
+        offset: {type: integer, required: false, min: 0, max: 2000, default: 0, example: 0}
+    test_request:
+      queryParams: {limit: 1}
+    price: {value: '0.09875', currency: USD, per: 1000, unit: record, note: "per event returned, from the change-event allowance; an empty page is free"}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.events}}
+    miss: {when: {path: response.events, op: empty}}
+    docs_url: https://shelfdepth.com/docs#get-v1-store-events
+
+  # --- Stores -----------------------------------------------------------------------------------
+  - id: shelfdepth.shopify.search.stores
+    added: '2026-12-11'
+    capability: shopify.search.stores
+    platform: shopify
+    scope: any_account
+    method: GET
+    path: /v1/stores
+    name: "Search indexed stores (free)"
+    summary: "Search the indexed Shopify and WooCommerce stores by name or domain, platform and country, with product and variant counts, currency, rank and last resync time, largest catalogs first"
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "case-insensitive part of the store's domain or name", example: "allbirds"}
+        platform: {type: string, required: false, enum: [shopify, woocommerce], example: shopify}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, note: "ISO 3166-1 alpha-2 country", example: "US"}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 100, note: "stores to return", example: 1}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      queryParams: {q: "allbirds", limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.stores, op: empty}}
+    docs_url: https://shelfdepth.com/docs#get-v1-stores
+
+  - id: shelfdepth.shopify.store.profile
+    added: '2026-12-11'
+    capability: shopify.store.profile
+    platform: shopify
+    scope: any_account
+    method: GET
+    path: /v1/stores/{domain}/profile
+    name: "Profile a store"
+    summary: "Profile one indexed store: catalog size, in-stock share, USD price curve, advertised versus real markdowns, sell-through, launches in the last 30 days, top categories and brands, and recent store-wide events and changes"
+    input:
+      pathParams:
+        domain: {type: string, required: true, note: "the store's domain; it is lowercased and a leading www. is dropped", example: "allbirds.com"}
+    test_request:
+      pathParams: {domain: "allbirds.com"}
+    price: {value: '0.0001975', currency: USD, per: 1, unit: record, note: "one catalog record when found"}
+    miss: {status: [404], means: "The store is not in the index (store_not_found)"}
+    docs_url: https://shelfdepth.com/docs#get-v1-stores-domain-profile
