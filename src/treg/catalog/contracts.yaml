@@ -457,6 +457,7 @@ contracts:
     # {company_domain, q} by company alone and is dropped; icypeas answers {q, title}.
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
+    split: [title]   # 'CEO, Founder' is two titles; a provider matches the whole string as one
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
     stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country_code(country)))"}
     stand_in_carries: {q: [full_name, title, company_domain, location, country]}

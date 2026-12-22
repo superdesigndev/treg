@@ -1268,6 +1268,10 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
 - **A provider with its own closed list** (`closed: [industry]` on the adapter) is dropped from the
   plan when nothing the caller sent is on it. Without the declaration the value is only an ignored
   filter, and the provider would answer for the country alone.
+- **Several titles in one string** (`split` on the contract) become a list only when each part is a
+  title by itself; 'Marketing Manager, EMEA' stays whole, because `EMEA` alone matches strangers.
+  Only the providers are asked the list: route rules and call events keep the string, since a list has
+  no `input_type` and no published rule would match it.
 - **A people search's `platform`** (creators who post there) is the caller's choice from the brief;
   treg never guesses it from `q`.
 - **Row text is cut** (`ROW_TEXT_MAX`) because an agent pays tokens for every row it reads; a URL is

@@ -101,7 +101,7 @@ from .domain.catalog import params as catalog_params
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
 from .domain.catalog.routing import paths as routing_paths
-from .domain.catalog.routing.contracts import adapter_accepts, canonical_identity, invalid_identity
+from .domain.catalog.routing.contracts import adapter_accepts, canonical_identity, split_values, invalid_identity
 from .routers.views import catalog as catalog_views
 from .routers.views import prices as price_arms
 from .capacity_notice import is_admission_refusal, is_balance_refusal
@@ -4488,7 +4488,7 @@ def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_s
                 return
         identity, supplied = canonical_identity(contract, given)
         variant = supplied if supplied in adapter.accepts else adapter_accepts(adapter, identity)
-        if supplied is None or variant is None:
+        if supplied is None or variant is None or split_values(contract, identity) != identity:
             return
         mapped_query, mapped_body = adapter.to_upstream(identity, variant)
 

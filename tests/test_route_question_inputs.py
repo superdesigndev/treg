@@ -1,9 +1,10 @@
 """What a routed call sends for the words a caller really writes: an industry in another LinkedIn
-spelling."""
+spelling, several titles in one string."""
 
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import httpx
@@ -12,10 +13,11 @@ from httpx import AsyncClient
 
 from treg import mcp
 from treg.application.call import service as call_service
+from treg.application.call_events import segment
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import paths as P
-from treg.domain.catalog.routing.contracts import canonical_identity
+from treg.domain.catalog.routing.contracts import canonical_identity, split_values
 from treg.domain.catalog.routing.plan import candidates_for
 
 from test_marketplace_call import platform_on  # noqa: F401
@@ -99,3 +101,80 @@ def _retry_template(endpoint_id, query=(), body=None):
 def test_a_direct_industry_search_can_still_be_retried_through_the_route():
     assert _retry_template("leadocean.companies.search", [("industry", "Education"), ("limit", "3")]) == {
         "industry": "Education", "limit": 3}
+
+
+@pytest.mark.parametrize("title, sent", [
+    ("Museum Director,Gallery Manager,Archive Technician", ["Museum Director", "Gallery Manager", "Archive Technician"]),
+    ("Bibliotecário,Arquivo,Curador de Arte,Restaurador,Museólogo", ["Bibliotecário", "Arquivo", "Curador de Arte", "Restaurador", "Museólogo"]),
+    ("Treasurer, Co-Founder, Head of Exhibits, School Principal", ["Treasurer", "Co-Founder", "Head of Exhibits", "School Principal"]),
+    ("Lighting Designer or Producer", ["Lighting Designer", "Producer"]),
+    ("CEO; CTO | Founder", ["CEO", "CTO", "Founder"]),
+    (["CEO,Owner,Founder", "CTO", "ceo"], ["CEO", "Owner", "Founder", "CTO"]),
+    ("Regional Catering Manager, EMEA", "Regional Catering Manager, EMEA"),
+    ("VP, Customer Success", "VP, Customer Success"),
+    ("Director of Sales, Marketing, Operations", "Director of Sales, Marketing, Operations"),
+    ("Director of Sales or Marketing", "Director of Sales or Marketing"),
+    ("Sales or Marketing Director", "Sales or Marketing Director"),
+    ("Director or above", "Director or above"),
+    ("Chief Product and Technology Officer", "Chief Product and Technology Officer"),
+    ("People & Culture", "People & Culture"),
+    ("CEO/Partner", "CEO/Partner"),
+    ("CEO, CFO, and CTO", ["CEO", "CFO", "CTO"]),
+    ("CEO, CFO and CTO", ["CEO", "CFO", "CTO"]),
+    ("Chief Safety and Risk Officer,Head of Rides,Ride Engineer", ["Chief Safety and Risk Officer", "Head of Rides", "Ride Engineer"]),
+    ("CEO, Founder, and VP of Sales", ["CEO", "Founder", "VP of Sales"]),
+    ("Senior Vice President, General Counsel", "Senior Vice President, General Counsel"),
+    ("Director of Sales,Marketing,Operations", "Director of Sales,Marketing,Operations"),
+    ("Marketing Manager | London", "Marketing Manager | London"),
+    ("Executive Assistant to the CEO, CFO and COO", "Executive Assistant to the CEO, CFO and COO"),
+    ("Executive Assistant to the CEO or Founder", "Executive Assistant to the CEO or Founder"),
+    ("Software Engineer (Python,Java,Go,C++,Rust)", "Software Engineer (Python,Java,Go,C++,Rust)"),
+    ("Vice President or Director of Sales", "Vice President or Director of Sales"),
+    ("Marketing Manager,EMEA,APAC", "Marketing Manager,EMEA,APAC"),
+    ("Marketing Manager | EMEA", "Marketing Manager | EMEA"),
+    ("Sales Manager; Germany", "Sales Manager; Germany"),
+    ("VP,Sales,Marketing", "VP,Sales,Marketing"),
+    ("Assistant or Associate Professor", "Assistant or Associate Professor"),
+    ("Head or Director of Sales", "Head or Director of Sales"),
+    (["CEO"], ["CEO"]),
+])
+def test_several_titles_in_one_string_are_read_as_a_list(title, sent):
+    """A part is split off only when it is a title by itself: `EMEA` or `Marketing` alone would
+    match people the caller never asked for."""
+    contract = catalog_store.load().contracts["people.search"]
+    assert split_values(contract, canonical_identity(contract, {"title": title})[0])["title"] == sent
+
+
+def test_a_joined_title_keeps_its_route_segment():
+    """A list has no `input_type`, so no published `input_type: title` rule would match it."""
+    contract = catalog_store.load().contracts["people.search"]
+    input_type, meta, norm = segment(contract, {"title": "CEO,Founder,Owner"})
+    assert input_type == "title" and meta["title_class"] == "multi" and "title" in norm
+
+
+def test_a_retry_is_not_offered_when_it_would_split_the_title_asked():
+    body = lambda *t: {"query": {"currentJobTitle": {"include": list(t)}}, "pagination": {"size": 1}}  # noqa: E731
+    assert _retry_template("icypeas.people.search", body=body("CEO")) == {"title": "CEO", "limit": 1} or \
+        _retry_template("icypeas.people.search", body=body("CEO")) == {"title": ["CEO"], "limit": 1}
+    assert _retry_template("icypeas.people.search", body=body("CEO,Founder,Owner")) is None
+
+
+def test_a_long_title_is_read_in_one_pass():
+    """A scan that restarts at every character took 10 s on this text."""
+    started = time.perf_counter()
+    text = "Senior Business Development " * 1200
+    assert P.titles(text) == text
+    assert time.perf_counter() - started < 1
+
+
+async def test_a_joined_title_reaches_the_provider_as_a_list(clients: AsyncClient, platform_on, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "PLATFORM-LUSHA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "lusha")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "lusha": [(200, {"results": [{"firstName": "Ann"}], "pagination": {"total": 1}})]}, seen))
+    r = await clients.post("/call/treg.people.search", json={"title": "CEO, Owner, Founder"})
+    assert r.status_code == 200, r.text
+    assert seen[0][3]["filters"]["contacts"]["include"]["jobTitles"] == ["CEO", "Owner", "Founder"]
+    get_settings.cache_clear()

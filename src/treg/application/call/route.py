@@ -147,7 +147,7 @@ from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
 from ...domain.catalog.schema import is_v2
 from ...domain.money import with_margin
-from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found,
+from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found, split_values,
                                                  flags_off, invalid_identity, miss_status)
 from ...domain.catalog.routing.plan import (
     MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
@@ -1260,6 +1260,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             "message": f"{ep['id']} needs exactly one identity variant in the JSON body: "
                        + " | ".join("{" + ", ".join(v) + "}" for v in contract.identity),
             "variants": [list(v) for v in contract.identity]})
+    identity = split_values(contract, identity)
     raw, dropped = candidates_for(contract, cat.for_capability(ep["capability"]), cat.adapters, identity)
     if sponsored is not None:
         raw = [(e, ad, v) for e, ad, v in raw if e["id"] in sponsored]

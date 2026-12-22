@@ -892,6 +892,79 @@ def leadocean_industry_all(v: Any) -> list | None:
     return _whole("leadocean_industries.json", v)
 
 
+# Words that make a phrase a job title by itself: its head noun, or a rank it opens with.
+_ROLE_NOUNS = frozenset("""
+    accountant administrator advisor adviser agent agronomist analyst architect assistant associate attorney
+    banker broker buyer ceo cfo chairman chairperson chief chro cio ciso cmo cofounder consultant controller coo
+    coordinator counsel cpo cro cto cdo designer developer director editor engineer executive foreman founder head
+    intern lawyer lead leader manager nurse officer operator owner partner physician planner president principal
+    producer professor programmer recruiter representative researcher scientist secretary specialist strategist
+    superintendent supervisor teacher technician trader treasurer writer""".split())
+_ROLE_RANKS = frozenset({"vp", "svp", "evp", "avp", "head", "chief", "director", "vice president"})
+
+
+def _is_title(part: str) -> bool:
+    text = part.lower().replace("co-founder", "cofounder")
+    head = re.split(r"\s+(?:of|for|in|at)\s+", text)[0].split()
+    return bool(head) and (head[-1] in _ROLE_NOUNS or head[-1].removesuffix("s") in _ROLE_NOUNS
+                           or head[0] in _ROLE_RANKS or " ".join(head[:2]) in _ROLE_RANKS)
+
+
+# A part that says where a role is, not what it is.
+_TITLE_PLACES = frozenset("""
+    africa amer americas anz apac apj asia benelux dach emea eu europe global international latam mea mena na
+    nordics remote uk us usa worldwide""".split()) | {"asia pacific", "latin america", "middle east", "north america"}
+
+
+# A rank that borrows what follows the next one: 'Assistant or Associate Professor', 'Head or Director of Sales'.
+_TITLE_BORROWS = _ROLE_RANKS | {"assistant", "associate", "deputy", "executive", "lead", "manager", "principal"}
+_TITLE_LINK = re.compile(r"(,(?:\s*(?:and|or)\s)?|\sor\s)", re.I)
+
+
+def _title_parts(piece: str) -> list[str]:
+    """The titles in one text without `;` or `|`: one item when it is one title."""
+    text = " ".join(piece.split())
+    # One title that lists skills or bosses: 'Executive Assistant to the CEO, CFO and COO'.
+    if re.search(r"[()\[\]]|\b(?:to|for)\b", text, flags=re.I):
+        return [text]
+    split = _TITLE_LINK.split(text)
+    parts, links = [p.strip() for p in split[::2]], [x.strip(", ").lower() for x in split[1::2]]
+    if not all(parts):
+        kept = [i for i, p in enumerate(parts) if p]
+        parts, links = [parts[i] for i in kept], [links[i - 1] for i in kept[1:]]
+    if len(parts) > 1 and (last := re.fullmatch(r"(\S+) and (\S+)", parts[-1], flags=re.I)) and all(map(_is_title, last.groups())):
+        parts[-1:] = last.groups()
+        links.append("and")
+    if len(parts) < 2 or any(_is_place(p) for p in parts):
+        return [text]
+    if all(map(_is_title, parts)):
+        borrowed = any(link and a.lower() in _TITLE_BORROWS and " " in b for a, b, link in zip(parts, parts[1:], links, strict=False))
+        # 'Senior Vice President, General Counsel' is how one person's title is written.
+        one = len(parts) == 2 and not links[0] and any(" " in p for p in parts)
+        return [text] if borrowed or one else parts
+    # Five or more bare commas in a row are a list a program joined; 'Director of Sales,Marketing' is a title.
+    return parts if len(parts) > 4 and not any(links) and ", " not in text else [text]
+
+
+def _is_place(part: str) -> bool:
+    return part.lower() in _TITLE_PLACES or part.lower() in country_names()
+
+
+def titles(v: Any) -> Any:
+    """`titles('CEO, Founder')` → ['CEO', 'Founder']: several job titles written in one string, as a
+    list. Split only where each part stands by itself: 'Marketing Manager, EMEA' and 'Director of
+    Sales or Marketing' are one title, and half of one matches strangers. One title is returned as sent."""
+    out: dict[str, str] = {}
+    for text in _labels(v):
+        pieces = [p.strip() for p in re.split(r"[;|]", text) if p.strip()]
+        parts = [t for p in pieces for t in _title_parts(p)]
+        if len(pieces) > 1 and not all(map(_is_title, parts)):
+            parts = [text]
+        for t in parts:
+            out.setdefault(t.lower(), t)
+    return list(out.values()) if len(out) > 1 else v
+
+
 def places(city: Any, state: Any, countries: Any) -> list | None:
     """`places('London', None, ['CA', 'GB'])` → ['London, CA', 'London, GB']: a city or state with
     each country asked, in turn; with no country, the city and state alone. None when no part is sent."""

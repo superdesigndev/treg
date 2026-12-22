@@ -68,6 +68,7 @@ class Contract:
     # MAX_WEAK_FALLBACKS more providers. False = the walk goes on to the end, as for a search
     # across different engines where the next one may hold the site.
     question_miss_bound: bool = False
+    split: tuple[str, ...] = ()               # identity keys whose one string may name several titles (`split_values`)
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
     # true — a found contact the provider did not confirm deliverable, which an agent should verify
@@ -442,7 +443,7 @@ CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
     "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
-    "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
+    "stand_in_carries", "split", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
 # providers by the keys a caller sent; an order for one kind of request is now a published route
 # rule, reviewed by a person and observed after it goes live (docs/context/architecture/route-rules.md).
@@ -561,6 +562,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             miss=str(c.get("miss") or ""), idempotent=bool(c.get("idempotent", True)),
             question_miss=str(c.get("question_miss") or ""),
             question_miss_bound=bool(c.get("question_miss_bound")),
+            split=_parse_split(cap, c.get("split"), types),
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
@@ -590,6 +592,13 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             **_parse_row(cap, c.get("row"), c.get("output") or {}, types),
             **_parse_verdict(cap, c.get("verdict")))
     return out
+
+
+def _parse_split(cap: str, raw, types: dict) -> tuple[str, ...]:
+    """`split: [title]`, each an identity key that also takes a list."""
+    if not isinstance(raw or [], list) or any("array" not in (types.get(k) or {}).get("type", ()) for k in raw or []):
+        raise ValueError(f"contract {cap}: split lists identity keys that take an array, got {raw!r}")
+    return tuple(raw or ())
 
 
 def _parse_segments(cap: str, raw) -> str:
@@ -1058,6 +1067,12 @@ def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[
             v = int(v.strip())  # the parameter check accepts ASCII digits for an integer; transforms read numbers
         ident[k] = v if _sent(v) else (spec or {}).get("default")
     return ident, supplied
+
+
+def split_values(contract: Contract, identity: dict[str, Any]) -> dict[str, Any]:
+    """The identity as providers are asked it: a `split` key's joined string as a list. Not part of
+    `canonical_identity`: route rules and call events match the value the caller wrote."""
+    return {k: P.titles(v) if k in contract.split else v for k, v in identity.items()}
 
 
 def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ...] | None:
