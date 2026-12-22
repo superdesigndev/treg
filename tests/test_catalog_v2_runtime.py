@@ -805,3 +805,24 @@ def test_platform_query_declared_takes_only_the_declared_names():
                                             call_resolution.QueryValues((("token", "x"),)))
     with pytest.raises(ValueError):
         row(platform_query="all")
+
+
+@pytest.mark.parametrize("ok_only,status,charged", [
+    ({}, 422, 60_000), ({"ok_only": True}, 422, 0), ({"ok_only": True}, 200, 60_000), ({"ok_only": True}, 404, 0),
+])
+def test_ok_only_reads_a_reported_charge_on_a_2xx_alone(ok_only, status, charged):
+    ep = row(settle={"reported": {"header": "x-cost", "unit": "credit", **ok_only}})
+    _, decision = call(ep, status=status, answer={"error": "budget"}, headers={"x-cost": "3"})
+    assert (decision.charged_micro or 0) == charged
+
+
+def test_a_submission_charge_adds_to_the_finished_jobs_meter():
+    ep = row(settle={"usage": {"path": "response.used", "unit": "credit",
+                               "submission": {"path": "response.email", "value": "1"}}})
+    hold, _, _, terms = cost.price(ep, Rates(), {})
+    basis = cost.basis(Rates(), ep, hold, terminal=True)
+    for email, submitted in (("a@example.com", 20_000), ("", 0), (None, 0)):
+        assert settlement.non_deferred_charge_micro(basis, {"email": email}) == submitted
+        frozen = {**basis, "submission_charge_micro": submitted, "terms": terms}
+        assert cost.settle_terminal(frozen, "success", {"used": 2}) == 40_000 + submitted
+        assert cost.settle_terminal(frozen, "success", {}) == hold

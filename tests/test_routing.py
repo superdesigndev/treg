@@ -19,7 +19,7 @@ from httpx import AsyncClient
 from pydantic import ValidationError
 from sqlmodel import select
 
-from treg import audit
+from treg import audit, page_text
 from treg.domain import money as ledger
 from treg.domain.catalog.schema import is_v2
 from treg.application.call import overflow as call_overflow
@@ -916,8 +916,10 @@ def test_a_zero_table_match_is_a_price_and_invalid_or_excluded_tables_use_the_ca
     assert quote(ep, {**given, "limit": 21}) == fallback
     assert quote({**ep, "reserve": {"money": {}}}) == fallback
     assert quote({**ep, "settle": {"worst_case": "1"}}) == fallback
-    ep["price"]["table"][0]["times"] = "body.limit"
+    ep["price"]["table"][0]["times"] = "body.max_depth"
     assert quote(ep) == fallback
+    ep["price"]["table"][0] |= {"value": "0.001", "times": "body.limit"}   # the field `limit` fills
+    assert 0 < quote(ep, {**given, "limit": 5}) < quote(ep) < fallback
 
 
 def test_phrase_leaves_out_what_the_text_already_says():
@@ -3256,7 +3258,7 @@ def test_wall_page_stops_after_a_bounded_number_of_values():
     nested = [{"text": wall, "a": Counted([Counted([0] * 40)] * 40_000)}]
     assert P.wall_page(flat) is False
     assert P.wall_page(nested) is False
-    assert read[0] <= P._WALL_NODES_MAX
+    assert read[0] <= page_text.WALL_NODES_MAX
     read[0] = 0
     assert P.wall_page([{"text": wall, "a": Counted([0] * 100)}]) is True
     assert read[0] == 100, "every value read is counted"
@@ -3469,14 +3471,14 @@ def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
 
 def test_choose_short_circuits_and_avoids_duplicate_wall_page_scans(monkeypatch):
     calls = 0
-    orig_wall_one = P._wall_page_one
+    orig_wall_one = page_text.wall_page_one
 
     def counted_wall(item, budget):
         nonlocal calls
         calls += 1
         return orig_wall_one(item, budget)
 
-    monkeypatch.setattr(P, "_wall_page_one", counted_wall)
+    monkeypatch.setattr(page_text, "wall_page_one", counted_wall)
     single_expr = (
         "choose([1] == null, "
         "choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), "

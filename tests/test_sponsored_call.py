@@ -424,7 +424,7 @@ async def test_a_caller_read_that_fails_is_a_503_with_one_call_error(
     monkeypatch.setattr("treg.routers.sponsored.read_sponsored_call", refused)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 503, r.text
-    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "2"
+    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "5"
     [line] = call_error_lines()
     assert (line["call_ref"], line["status"]) == (r.headers["X-Treg-Call-Id"], 503)
     assert SPONSORED_ID.match(line["call_ref"]) and sponsor["asked"] == []
@@ -498,8 +498,8 @@ async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_spons
     detail = r.json()["detail"]
     assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
     assert (detail["estimated_cost_usd"], detail["free_call_max_usd"]) == (0.015, 0.014999)
-    assert detail["message"] == ("This request can cost $0.015, more than a free call covers ($0.014999). "
-                                 f"Call {EP} without :free at its listed price."), "a flat price has no fewer rows"
+    assert detail["message"] == ("This request can cost $0.015; a free call covers up to $0.014999. "
+                                 f"Paid call: `{EP}` without `:free`."), "a flat price has no fewer rows"
     assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
     [event] = await posthog_events()
     assert event["properties"]["failure_kind"] == "sponsored_over_cap"
@@ -548,6 +548,7 @@ async def test_a_failing_extension_refuses_with_503(clients, free, platform_on, 
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 503, r.text
     assert r.json()["detail"]["message"] == policy.SPONSOR_UNAVAILABLE.message
+    assert r.headers["Retry-After"] == "5"
     assert "private-rule" not in r.text and sponsor["finished"] == []
 
 
@@ -555,7 +556,8 @@ async def test_an_endpoint_that_is_not_sponsored_is_a_400(clients, free, platfor
     r = await free.get(f"/call/{NOT_SPONSORED}", params=QUERY)
     assert r.status_code == 400, r.text
     d = r.json()["detail"]
-    assert d["error"] == "sponsored_not_offered" and "without :free" in d["message"]
+    assert d["error"] == "sponsored_not_offered"
+    assert d["message"] == f"`{NOT_SPONSORED}` has no free calls. Paid call: `{NOT_SPONSORED}` without `:free`."
     assert sponsor["asked"] == []
     await _nothing_recorded(await _org_id(clients))
 

@@ -65,7 +65,7 @@ async def sponsored_call(rest: str, request: Request):
             raise
         if not isinstance(exc, TimeoutError):
             _log.warning("event=sponsored_caller_unread error=%s", type(exc).__name__)
-        raise HTTPException(status_code=503, headers={"Retry-After": "2"}, detail={
+        raise HTTPException(status_code=503, headers={"Retry-After": str(policy.SPONSOR_UNAVAILABLE.retry_after_s)}, detail={
             "error": "sponsored_unavailable", "message": policy.SPONSOR_UNAVAILABLE.message}) from None
     return await run_sponsored_call(rest, request, caller, sponsored,
                                     client_ip=client_ip, client_asn=client_asn)

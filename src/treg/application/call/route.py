@@ -339,21 +339,21 @@ def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[At
     """What a free routed call that stopped at a dearer provider tells its caller: that provider, its
     price, and the paid call that goes on from there without asking again whom it already asked."""
     cand, exc = over_cap
-    detail = exc.detail if isinstance(exc.detail, dict) else {}
-    price = detail.get("estimated_cost_usd")
+    detail = exc.detail
+    price, cap = detail["estimated_cost_usd"], detail["free_call_max_usd"]
     asked = list(dict.fromkeys(t.provider for t in tried if t.outcome != "skipped"))
-    head = "Free providers found nothing." if asked else "No free provider can take this request."
-    cost = f" costs about ${price:g}" if isinstance(price, (int, float)) else " is available"
-    skips = " and skips the providers already tried" if asked else ""
-    cap = detail.get("free_call_max_usd")
+    head = (f"No free provider had an answer. The next one costs about ${price:g}" if asked
+            else f"This request can cost ${price:g}")
+    paid = (f"Paid call: `{ep['id']}` without `:free`, with the headers in `paid_retry` to skip providers already asked."
+            if asked else sponsored_call.paid_call(ep["id"]))
     fewer = (" Asking for fewer results may keep it free."
-             if isinstance(cap, (int, float)) and sponsored_call.fewer_rows_fit(cand.endpoint, round(cap * 1_000_000))
+             if sponsored_call.fewer_rows_fit(cand.endpoint, round(cap * 1_000_000))
              else "")
     return {"stopped_before": {"provider": cand.endpoint["provider"], "estimated_cost_usd": price,
-                               "free_call_max_usd": detail.get("free_call_max_usd")},
+                               "free_call_max_usd": cap},
             "paid_retry": {"endpoint_id": ep["id"],
                            **({"headers": {"X-Treg-Route-Exclude": ",".join(asked)}} if asked else {})},
-            "message": f"{head} A paid retry{cost}{skips}.{fewer}"}
+            "message": f"{head}; a free call covers up to ${cap:g}. {paid}{fewer}"}
 
 
 def _free_on_failure(cand: Candidate) -> bool:
@@ -1189,10 +1189,19 @@ def _declaration_refusal(e: dict, adapter, identity: dict, variant) -> tuple[str
     return _query_refusal(e, QueryValues(tuple(query.items()))) or _body_refusal(e, _child_body(e, body))
 
 
+def _priced_by_limit(adapter, table: list) -> bool:
+    """Whether a price table multiplies the field this adapter fills from `limit`: the hold grows
+    with the rows asked for. Other multiplied tables keep their ceiling price, and their routing order."""
+    sized = {path for path, expr in (adapter.in_expr or {}).items() if re.search(r"\blimit\b", expr)}
+    sized |= {path for key, path in (adapter.in_map or {}).items() if key == "limit"}
+    sized |= {f"query.{path.removeprefix('queryParams.')}" for path in sized if path.startswith("queryParams.")}
+    return any(isinstance(row, dict) and row.get("times") in sized for row in table)
+
+
 def _mapped_table_price(cat, ep: dict, adapter, variant, identity: dict | None) -> tuple[int | None, int | None]:
     """The v2 hold and any numeric miss minimum at the rate the mapped request selects."""
     table = (ep.get("price") or {}).get("table")
-    if (not table or any(row.get("times") for row in table)
+    if (not table or (any(row.get("times") for row in table) and not _priced_by_limit(adapter, table))
             or "money" in (ep.get("reserve") or {}) or "worst_case" in (ep.get("settle") or {})):
         return None, None
     if identity is None:
@@ -1235,11 +1244,7 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
     raw = ep.get("cost") or {}
     if not isinstance(raw.get("table"), list):
         return None
-    # Only a table that multiplies the field this adapter fills from `limit`: the hold grows with
-    # the rows asked for. Other tables keep their ceiling price, and their routing order.
-    sized = {path for path, expr in (adapter.in_expr or {}).items() if re.search(r"\blimit\b", expr)}
-    sized |= {path for key, path in (adapter.in_map or {}).items() if key == "limit"}
-    if not any(isinstance(row, dict) and row.get("times") in sized for row in raw["table"]):
+    if not _priced_by_limit(adapter, raw["table"]):
         return None
     try:
         query, body = adapter.to_upstream(identity, variant)

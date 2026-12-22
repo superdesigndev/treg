@@ -16,12 +16,13 @@ import logging
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, column, func, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infra.db import session_maker
 from ..models import CallRecord
 from ..timeutil import utcnow_naive
+from . import call_record_partitions
 
 ERROR_EVIDENCE_TTL_DAYS = 14
 ERROR_EVIDENCE_EXPIRED = "<expired>"
@@ -37,37 +38,60 @@ async def purge(batch_size: int = 5000, session_factory=session_maker) -> dict:
 
     Each batch is its own short transaction on a bounded id set, so no run holds a lock over the
     whole backlog, and a failure keeps the batches already committed (the next run resumes, because
-    purged rows no longer match). Overlapping runs are harmless: the UPDATE is idempotent."""
+    purged rows no longer match). Overlapping runs are harmless: the UPDATE is idempotent.
+
+    A copy of `callrecord` (`call_record_partitions.copies`) is blanked with the same cutoff, always
+    after the table a backfill copies from: a batch that read a row before it was blanked there
+    has committed by then (`wait_for_copy_batches`), and a later one reads it blanked. `purged`
+    counts the live table's rows, `batches` every transaction."""
     if batch_size < 1:
         raise ValueError("batch_size must be >= 1")
     limit = cutoff()
+    out = {"purged": 0, "batches": 0, "error": None}
+    try:
+        async with session_factory() as db:
+            others = await call_record_partitions.copies(db)
+        # The replaced table is copied into `callrecord`, `callrecord` into the staged one.
+        order = [name for name in (call_record_partitions.LEGACY, call_record_partitions.TABLE,
+                                   call_record_partitions.STAGED)
+                 if name == call_record_partitions.TABLE or name in others]
+        for position, name in enumerate(order):
+            if position:
+                async with session_factory() as db:
+                    await call_record_partitions.wait_for_copy_batches(db)
+                    await db.commit()
+            await _purge_table(name, limit, batch_size, session_factory, out)
+    except Exception as exc:  # noqa: BLE001 — reported, and the worker exits non-zero on it
+        logging.getLogger("treg").warning("error-evidence purge failed: %s", exc)
+        out["error"] = str(exc)
+    return out
+
+
+async def _purge_table(name: str, limit, batch_size: int, session_factory, out: dict) -> None:
+    calls = table(name, *(column(c) for c in ("id", "created_at", "error_request", "error_response")))
+    c = calls.c
     # `coalesce`, not a bare `!=`: SQL three-valued logic makes `error_response != '<expired>'`
     # UNKNOWN when that column is NULL, so a row carrying request-only evidence would never age
     # out — excluded by the very predicate meant only to skip rows already purged.
-    pending = (CallRecord.created_at < limit,
-               or_(CallRecord.error_request.is_not(None), CallRecord.error_response.is_not(None)),
-               or_(func.coalesce(CallRecord.error_request, "") != ERROR_EVIDENCE_EXPIRED,
-                   func.coalesce(CallRecord.error_response, "") != ERROR_EVIDENCE_EXPIRED))
-    purged = batches = 0
-    try:
-        while True:
-            async with session_factory() as db:
-                ids = (select(CallRecord.id).where(*pending)
-                       .order_by(CallRecord.id).limit(batch_size).scalar_subquery())
-                result = await db.execute(
-                    update(CallRecord).where(CallRecord.id.in_(ids))
-                    .values(error_request=ERROR_EVIDENCE_EXPIRED, error_response=ERROR_EVIDENCE_EXPIRED)
-                    .execution_options(synchronize_session=False))
-                await db.commit()
-            count = int(result.rowcount or 0)
-            purged += count
-            batches += 1
-            if count < batch_size:
-                break
-    except Exception as exc:  # noqa: BLE001 — reported, and the worker exits non-zero on it
-        logging.getLogger("treg").warning("error-evidence purge failed: %s", exc)
-        return {"purged": purged, "batches": batches, "error": str(exc)}
-    return {"purged": purged, "batches": batches, "error": None}
+    pending = (c.created_at < limit,
+               or_(c.error_request.is_not(None), c.error_response.is_not(None)),
+               or_(func.coalesce(c.error_request, "") != ERROR_EVIDENCE_EXPIRED,
+                   func.coalesce(c.error_response, "") != ERROR_EVIDENCE_EXPIRED))
+    while True:
+        async with session_factory() as db:
+            ids = select(c.id).where(*pending).order_by(c.id).limit(batch_size).scalar_subquery()
+            # `created_at` again: on a partitioned table it leaves out the weeks still kept.
+            result = await db.execute(
+                update(calls).where(c.id.in_(ids), c.created_at < limit)
+                .values(error_request=ERROR_EVIDENCE_EXPIRED, error_response=ERROR_EVIDENCE_EXPIRED)
+                .execution_options(synchronize_session=False))
+            await db.commit()
+        count = int(result.rowcount or 0)
+        if name == call_record_partitions.TABLE:
+            out["purged"] += count
+        out["batches"] += 1
+        if count < batch_size:
+            return
 
 
 def _erased(column):
@@ -77,6 +101,12 @@ def _erased(column):
 def _origin(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
+
+
+# What an erasure rewrites, and what names the rows: enough to address a copy of `callrecord`.
+_ERASURE_COLUMNS = ("id", "org_id", "call_ref", "path", "params_hash", "error_request",
+                    "error_response", "archive_key_hash", "archive_content_hash",
+                    "served_content_hash")
 
 
 async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
@@ -89,35 +119,52 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     so a successful call does not start to look like a failure. The archive pointers go, so
     `/calls/{id}/result` answers expired. The stored upstream URL keeps only its origin and the
     params hash goes, as on a call recorded with `forget_request`. The rest of the row is the
-    audit trail and stays."""
+    audit trail and stays.
+
+    A copy of `callrecord` (`call_record_partitions.copies`) gets the same statements in the same
+    transaction, or the erased values would come back when the copy becomes the table readers
+    read. The counts are the live table's."""
+    if not (evidence or unlink or trim):
+        return 0, 0, 0
+    await call_record_partitions.wait_for_copy_batches(db)
+    counts = await _erase_in(db, CallRecord.__table__, org_id, evidence, unlink, trim)
+    # Read after the statements above took their lock on `callrecord`: the tables cannot trade
+    # names between them and the ones below.
+    for name in await call_record_partitions.copies(db):
+        await _erase_in(db, table(name, *(column(c) for c in _ERASURE_COLUMNS)),
+                        org_id, evidence, unlink, trim)
+    return counts
+
+
+async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
+                    unlink: list[str], trim: list[str]) -> tuple[int, int, int]:
+    c = calls.c
+
     def mine(refs: list[str]):
-        return CallRecord.org_id == org_id, CallRecord.call_ref.in_(refs)
+        return c.org_id == org_id, c.call_ref.in_(refs)
 
     scrubbed = unlinked = trimmed = 0
     if evidence:
         scrubbed = int((await db.execute(
-            update(CallRecord)
-            .where(*mine(evidence), or_(CallRecord.error_request.is_not(None),
-                                        CallRecord.error_response.is_not(None)))
-            .values(error_request=_erased(CallRecord.error_request),
-                    error_response=_erased(CallRecord.error_response))
+            update(calls)
+            .where(*mine(evidence), or_(c.error_request.is_not(None), c.error_response.is_not(None)))
+            .values(error_request=_erased(c.error_request), error_response=_erased(c.error_response))
             .execution_options(synchronize_session=False))).rowcount or 0)
     if unlink:
         unlinked = int((await db.execute(
-            update(CallRecord)
-            .where(*mine(unlink), or_(CallRecord.archive_key_hash.is_not(None),
-                                      CallRecord.archive_content_hash.is_not(None),
-                                      CallRecord.served_content_hash.is_not(None)))
+            update(calls)
+            .where(*mine(unlink), or_(c.archive_key_hash.is_not(None),
+                                      c.archive_content_hash.is_not(None),
+                                      c.served_content_hash.is_not(None)))
             .values(archive_key_hash=None, archive_content_hash=None, served_content_hash=None)
             .execution_options(synchronize_session=False))).rowcount or 0)
     if trim:
-        rows = (await db.execute(select(CallRecord.id, CallRecord.path, CallRecord.params_hash)
-                                 .where(*mine(trim)))).all()
+        rows = (await db.execute(select(c.id, c.path, c.params_hash).where(*mine(trim)))).all()
         for row_id, path, params_hash in rows:
             cut = _origin(path or "")
             if cut == (path or "") and params_hash is None:
                 continue
-            await db.execute(update(CallRecord).where(CallRecord.id == row_id)
+            await db.execute(update(calls).where(c.id == row_id, c.org_id == org_id)
                              .values(path=cut, params_hash=None)
                              .execution_options(synchronize_session=False))
             trimmed += 1

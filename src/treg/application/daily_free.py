@@ -144,8 +144,7 @@ def available_now(offer: dict) -> bool:
 
 
 def not_offered_hint(endpoint_id: str) -> str:
-    return (f"{endpoint_id} is not offered with :free on this deployment for this request. "
-            f"Call {endpoint_id} without :free at its listed price.")
+    return f"`{endpoint_id}` has no free calls for this request. {sponsored_call.paid_call(endpoint_id)}"
 
 
 def zero_price_hint(endpoint: dict) -> str:

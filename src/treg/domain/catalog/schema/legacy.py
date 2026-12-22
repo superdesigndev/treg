@@ -71,6 +71,8 @@ class ReportedCharge(Model):
     unit: str
 
 
+# No row uses the next two models, nor `settle: quantity`; they stay one release so the loader still
+# reads the previous catalog (docs/context/architecture/replay.md).
 class NonDeferredCharge(Model):
     path: Annotated[str, Field(min_length=1)]
     value: Annotated[Number, Field(gt=0)]

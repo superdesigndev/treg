@@ -3200,7 +3200,7 @@ async def test_provider_failure_suggests_two_distinct_providers_in_observation_o
 @pytest.mark.parametrize(("status", "code", "reason"), [
     (503, "provider_capacity_unavailable", "treg's shared account for this provider is temporarily out of capacity"),
     (429, "provider_rate_limited", "treg's shared account for this provider is temporarily rate-limited"),
-    (503, "sponsored_unavailable", "The daily free pool for this provider is temporarily unavailable"),
+    (503, "sponsored_unavailable", "Free calls are temporarily unavailable"),
 ])
 @pytest.mark.parametrize("nested", [True, False])
 async def test_treg_capacity_refusal_suggests_other_providers_before_egress(

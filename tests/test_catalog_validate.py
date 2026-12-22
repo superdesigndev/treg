@@ -673,7 +673,7 @@ def test_a_usage_row_declares_the_worst_case_its_hold_covers(mutate, error, warn
     assert any("worst_case" in w for w in warnings) is warned
 
 
-@pytest.mark.parametrize(("provider", "accepted"), [("crawl4ai", True), ("openrouter", False)])
+@pytest.mark.parametrize(("provider", "accepted"), [("crustdata", True), ("openrouter", False)])
 def test_a_worst_case_stands_on_a_provider_whose_charge_rides_a_header(provider, accepted):
     cost = {"type": "per_success", "value": 1.76, "worst_case": 50, "currency": "credit", "per": 1,
             "unit": "call", "source": "observed", "source_url": "https://example.com/pricing",
@@ -701,7 +701,7 @@ def test_flat_price_usage_settlement_is_accepted():
     (lambda c: c.update(usage={"path": "usage.cost", "unit": "tokens"}),
      "needs a numeric fx.yaml unit_rates_usd entry"),
     (lambda c: c.update(settle="base"), "usage is only valid with settle: usage"),
-    (lambda c: c.update(settle="later"), "supports only 'base', 'modifiers', 'usage', 'quantity' or 'terminal_presence'"),
+    (lambda c: c.update(settle="later"), "supports only 'base', 'modifiers', 'usage' or 'terminal_presence'"),
 ])
 def test_flat_price_usage_settlement_rejects_bad_shapes(mutate, message):
     cost = _flat_usage_cost()
@@ -859,28 +859,6 @@ def test_caller_email_names_declared_text_fields(rule, valid):
     errors = []
     validator.check_caller_email(rule, {**_LABEL_INPUT, 'body': {**_LABEL_INPUT['body'], 'notify': {
         'type': 'object', 'properties': {'email': {'type': 'string'}}}}}, 'test', errors)
-    assert (not errors) is valid
-
-
-_QTY = {'type': 'per_success', 'value': 1, 'currency': 'credit', 'per': 1, 'unit': 'credit',
-        'quantity': {'field': 'body.credits', 'max': 100000}, 'settle': 'quantity'}
-
-
-@pytest.mark.parametrize('patch,valid', [
-    ({}, True),
-    ({'quantity': {'field': 'body.agent', 'max': 10}}, False),        # not an integer field
-    ({'quantity': {'field': 'body.credits'}}, False),                  # no maximum
-    ({'quantity': {'field': 'body.credits', 'max': 0}}, False),
-    ({'settle': None}, False),                                         # must settle at what was bought
-    ({'type': 'per_call'}, False),
-    ({'quantity': {'field': 'body.credits', 'max': 10, 'applied': 'added'}}, True),
-    ({'quantity': {'field': 'body.credits', 'max': 10, 'applied': 5}}, False),
-    ({'reported_charge': {'path': 'cost', 'unit': 'credit'}}, False),  # a report must not change it
-])
-def test_a_quantity_price_is_bounded_and_settles_at_what_was_bought(patch, valid):
-    cost = {k: v for k, v in {**_QTY, **patch}.items() if v is not None}
-    errors = []
-    validator.check_cost_quantity(cost, _LABEL_INPUT, 'test', errors)
     assert (not errors) is valid
 
 

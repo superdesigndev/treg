@@ -43,7 +43,7 @@ BRANCH_SOURCES = (ROOT / "src/treg/application/call/settle.py", ROOT / "src/treg
                   ROOT / "src/treg/domain/catalog/results.py")
 PROVIDER_KEYS = ("call_fee", "contactout", "enrichlayer", "octen_rates",
                  "bills_miss", "miss_units", "ceiling_param")
-PLUGIN_SETTLES = ("quantity", "base", "modifiers", "terminal_presence")
+PLUGIN_SETTLES = ("base", "modifiers", "terminal_presence")
 # The 2xx error envelope today's result judge reads on every result-aware row (`results.classify`).
 ENVELOPE = {"any": [{"path": "response.error", "op": "present"}, {"path": "response.errors", "op": "present"}]}
 OUTCOME_KEYS = ("expect", "error", "miss", "not_found")

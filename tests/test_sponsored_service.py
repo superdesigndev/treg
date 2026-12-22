@@ -326,8 +326,8 @@ async def test_a_slow_read_is_a_503_and_keeps_nothing(clients, free, platform_on
     monkeypatch.setattr(sponsored_routes, "read_sponsored_call", slow)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 503, r.text
-    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "2"
-    assert "without :free" in r.json()["detail"]["message"]
+    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "5"
+    assert r.json()["detail"]["message"].endswith("Try again in 5 seconds.")
     assert sponsor["asked"] == [] and not free.app.state.sponsored_callers._known
     await _no_call_record()
 
