@@ -865,7 +865,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     cancels one of them to keep replaying, or closes the connection between two, gets the page again,
     still there and never on the primary, after each of `_CONFLICT_WAITS_S`, with no page session
     open meanwhile. Cancelled once more, or with too little budget left to wait, the walk ends before
-    that page (`stopped="conflict"`); a connection still lost by then fails the run.
+    that page (`stopped="conflict"`); a connection still lost after every wait fails the run.
     """
     if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
         raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
@@ -965,9 +965,10 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                         log.info("idempotency trim: the replica %s, trying again in %ds: cursor=%d",
                                  "closed the connection" if lost else "cancelled a read", wait_s, cursor)
                         continue
-                    if lost:
+                    if lost and conflicts >= len(_CONFLICT_WAITS_S):
                         raise       # still gone after every wait: a replica that is down, not busy
-                    log.warning("idempotency trim: the replica cancelled a read, stopping: cursor=%d", cursor)
+                    log.warning("idempotency trim: the replica %s, stopping: cursor=%d",
+                                "closed the connection" if lost else "cancelled a read", cursor)
                     stopped = "conflict"
                     break
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}

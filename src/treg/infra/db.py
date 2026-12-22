@@ -10,7 +10,8 @@ from contextlib import asynccontextmanager
 from functools import cache
 from importlib import import_module
 
-from asyncpg.exceptions import (CannotConnectNowError, PostgresConnectionError, PostgresError,
+from asyncpg.exceptions import (CannotConnectNowError, ConnectionDoesNotExistError, ConnectionFailureError,
+                                PostgresConnectionError, PostgresError,
                                TooManyConnectionsError)
 from asyncpg.exceptions import InterfaceError as AsyncpgInterfaceError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
@@ -155,8 +156,8 @@ def is_connection_lost(exc: BaseException) -> bool:
     log, and the client only learns the connection is closed."""
     seen: set[int] = set()
     while exc is not None and id(exc) not in seen:
-        if isinstance(exc, PostgresConnectionError) or (
-                isinstance(exc, AsyncpgInterfaceError) and "closed" in str(exc).lower()):
+        if isinstance(exc, (ConnectionDoesNotExistError, ConnectionFailureError)) or (
+                isinstance(exc, AsyncpgInterfaceError) and "connection is closed" in str(exc).lower()):
             return True
         seen.add(id(exc))
         exc = getattr(exc, "orig", None) or exc.__cause__

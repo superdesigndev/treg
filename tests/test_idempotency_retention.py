@@ -2,7 +2,9 @@
 from contextlib import asynccontextmanager
 
 import pytest
-from asyncpg.exceptions import SerializationError
+from asyncpg.exceptions import (
+    ConnectionDoesNotExistError, ConnectionRejectionError, InterfaceError, ProtocolViolationError, SerializationError,
+)
 from sqlalchemy import delete, event, func, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
@@ -830,11 +832,13 @@ async def test_a_replica_conflict_that_passes_gets_the_page_again_with_no_sessio
     assert result.complete
 
 
-async def test_a_replica_conflict_does_not_wait_past_the_time_budget(clients, platform_on):
+@pytest.mark.parametrize("error", [
+    _wrapped("canceling statement due to conflict with recovery"), InterfaceError("connection is closed")])
+async def test_a_replica_conflict_does_not_wait_past_the_time_budget(clients, platform_on, error):
     ids = await _linked_answers(clients, "no-time", 2)
     result = await idempotency.trim_archived_answers(
         pause_s=0, batch_size=1, max_seconds=idempotency._CONFLICT_WAITS_S[0], clock=_Clock(),
-        make_read_session=_replica_failing_on(2, _wrapped("canceling statement due to conflict with recovery")))
+        make_read_session=_replica_failing_on(2, error))
     assert (result.stopped, result.trimmed, result.resume_after) == ("conflict", 1, ids[0])
 
 
@@ -887,6 +891,18 @@ async def test_a_connection_the_replica_closed_mid_page_gets_the_page_again(
         return
     result = await run
     assert (result.trimmed, result.resume_after, result.complete) == (2, ids[1], True)
+
+
+@pytest.mark.parametrize("error, lost", [
+    (ConnectionDoesNotExistError("connection was closed in the middle of operation"), True),
+    (InterfaceError("cannot perform operation: connection is closed"), True),
+    (InterfaceError("cannot call PreparedStatement.fetch(): the prepared statement is closed"), False),
+    (ProtocolViolationError("bad message"), False),
+    (ConnectionRejectionError("rejected"), False),
+    (SerializationError("canceling statement due to conflict with recovery"), False)])
+def test_only_a_connection_that_went_away_counts_as_lost(error, lost):
+    assert infra_db.is_connection_lost(error) is lost
+    assert infra_db.is_connection_lost(DBAPIError("SELECT 1", {}, error)) is lost
 
 
 async def test_any_other_replica_failure_still_fails_the_trim(clients, platform_on):
