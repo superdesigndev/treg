@@ -10,11 +10,12 @@ from datetime import timedelta
 import pytest
 
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 
 from conftest import verified_signup
 from treg import archive, archive_bodies, audit, worker
 from treg.application import call_data_erasure, evidence_retention
+from treg.application.call import idempotency
 from treg.infra.db import session_maker
 from treg.timeutil import utcnow_naive
 from treg.models import (
@@ -279,6 +280,139 @@ async def test_an_idempotent_retry_gets_410_not_the_erased_answer(clients, serve
     gone = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k1"})
     assert gone.status_code == 410
     assert gone.json()["detail"]["error"] == "erased"
+
+
+async def _same_question_twice(clients, monkeypatch, *, trimmed: bool = True) -> tuple[str, str]:
+    """Two separate calls asking one question, the first with a retry key; `trimmed`: that retry's
+    answer is only in the archive."""
+    kept = await _call(clients, monkeypatch, "7", headers={"Idempotency-Key": "k-kept"})
+    named = await _call(clients, monkeypatch, "7", headers={"Cache-Control": "no-cache"})
+    assert await _key_hash(kept) == await _key_hash(named)
+    if trimmed:
+        await _trim(kept)
+    return kept, named
+
+
+async def _trim(ref: str) -> None:
+    async with session_maker() as s:
+        row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == ref))).scalar_one()
+        call = (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        row.response_body, row.archive_key_hash = None, call.archive_key_hash
+        row.archive_content_hash = call.archive_content_hash
+        await s.commit()
+
+
+async def _retry(clients):
+    return await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k-kept"})
+
+
+async def test_a_call_that_replays_the_same_answer_must_be_named_too(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch)
+    plan = await call_data_erasure.dry_run(org_id, [named])
+    assert plan.calls_to_name_too == [kept] and len(plan.errors) == 1 and kept in plan.errors[0]
+    refused = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
+    assert refused.errors == plan.errors and refused.archive_keys_deleted == 0
+    assert (await _retry(clients)).status_code == 200
+
+    result = await _erase(org_id, [kept, named])
+    assert (result.archive_keys_deleted, result.replays_erased) == (1, 1)
+    gone = await _retry(clients)
+    assert gone.status_code == 410 and gone.json()["detail"]["error"] == "erased"
+
+
+@pytest.mark.parametrize("case", ["own_copy", "expired"])
+async def test_a_call_that_does_not_need_the_archive_does_not_block(clients, serve, monkeypatch, case):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch, trimmed=case == "expired")
+    if case == "expired":
+        async with session_maker() as s:
+            row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == kept))).scalar_one()
+            row.expires_at = utcnow_naive() - timedelta(minutes=1)
+            await s.commit()
+    assert (await _erase(org_id, [named])).archive_keys_deleted == 1
+    if case == "own_copy":
+        assert (await _retry(clients)).status_code == 200
+
+
+async def test_the_retry_window_does_not_depend_on_the_sessions_time_zone(clients, serve, monkeypatch):
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("SQLite sessions have no time zone")
+    org_id = await _org_id(clients)
+    kept, _ = await _same_question_twice(clients, monkeypatch)
+    async with session_maker() as s:
+        row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == kept))).scalar_one()
+        row.expires_at = utcnow_naive() + timedelta(hours=1)
+        await s.commit()
+        for zone in ("Asia/Shanghai", "UTC", "America/New_York"):
+            await s.execute(text(f"SET LOCAL TIME ZONE '{zone}'"))
+            assert await idempotency.replaying_from(s, org_id, [await _key_hash(kept)], []) == [kept]
+
+
+async def test_a_key_already_gone_does_not_ask_for_the_other_call(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch)
+    async with session_maker() as s:
+        await call_data_erasure.erase_archive_keys(s, (await s.execute(select(ArchiveKey.id))).scalars().all())
+        await s.commit()
+    assert (await _erase(org_id, [named])).archive_keys_deleted == 0
+
+
+@pytest.mark.parametrize("storage", ["both", None, "mixed"])
+async def test_a_late_retry_with_an_object_store_on(clients, serve, monkeypatch, storage):
+    """An object-stored body is already deleted: rolling back would leave a snapshot naming it, for
+    the trim to trust, so the erasure finishes and reports the retry. With every body in the
+    database nothing is lost yet, so it rolls back as without an object store; so too when the only
+    object-stored version (`mixed`) shares its object with another key, which keeps the object."""
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch, trimmed=False)
+    async with session_maker() as s:
+        if storage == "mixed":
+            mine = (await s.execute(select(ArchiveKey.id))).scalar_one()
+            other = ArchiveKey(key_hash="other", endpoint_id=EP, provider="tikhub", policy="transient")
+            s.add(other)
+            await s.flush()
+            for key_id in (mine, other.id):
+                s.add(ArchiveSnapshot(key_id=key_id, version=90, content_hash="shared", size_bytes=1,
+                                      body_storage="r2"))
+        else:
+            await s.execute(update(ArchiveSnapshot).values(body_storage=storage))
+        await s.commit()
+    await _bodies_in_r2(monkeypatch, _Store())
+    plan = await call_data_erasure.dry_run(org_id, [named])
+    assert plan.errors == [] and plan.archive_objects
+    real = call_data_erasure.still_unshared
+
+    async def trimmed_meanwhile(db, *args):
+        await _trim(kept)
+        return await real(db, *args)
+    monkeypatch.setattr(call_data_erasure, "still_unshared", trimmed_meanwhile)
+    result = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
+    if storage != "both":
+        assert len(result.errors) == 1 and kept in result.errors[0] and result.archive_keys_deleted == 0
+        assert (await _retry(clients)).status_code == 200
+        return
+    assert result.errors == [] and result.replays_lost == [kept] and result.archive_keys_deleted == 1
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveSnapshot.id))).all() == []
+    assert (await _retry(clients)).status_code == 410
+
+
+async def test_a_retry_trimmed_after_the_plan_rolls_the_erasure_back(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch, trimmed=False)
+    plan = await call_data_erasure.dry_run(org_id, [named])
+    assert plan.errors == []
+    real = call_data_erasure.still_unshared
+
+    async def trimmed_meanwhile(db, *args):
+        await _trim(kept)
+        return await real(db, *args)
+    monkeypatch.setattr(call_data_erasure, "still_unshared", trimmed_meanwhile)
+    result = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
+    assert len(result.errors) == 1 and kept in result.errors[0] and result.archive_keys_deleted == 0
+    assert (await _row(named)).archive_key_hash is not None      # nothing was changed
+    assert (await _retry(clients)).status_code == 200
 
 
 async def test_child_calls_come_with_their_parent(clients, serve, monkeypatch):
