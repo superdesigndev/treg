@@ -63,6 +63,24 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
 - `catalog_get` (`treg catalog get`) on a routed id shows its price, the first few providers and the
   options only that job has; `limit` (`--limit`) lists more providers.
 
+## Pro and Flash
+
+Some routed tools, such as those that find a person's email, phone or profile, have two routes, and
+`catalog_get` says so. Every other id has one.
+
+- `treg.<capability>` with no suffix runs Treg Router Pro, the default: providers that answer best
+  first and, on the jobs `catalog_get` says so, each answer checked before it comes back. The check
+  and any further find are billed at their own price.
+- `treg.<capability>:flash` runs Treg Router Flash: the same lookup tuned for price, without that
+  check. Use it for a rough list or a first look; keep Pro, however long the list, when
+  someone will be emailed, called or judged on the answer. `:pro` names the default.
+- Over raw HTTP, `X-Treg-Route: pro` or `flash` does the same as the suffix. Send one of the two: a
+  suffix and a different header is a 400 `route_variant_conflict`, nothing charged.
+- Pro covers some jobs, and on them some inputs; anything else runs Flash even when you ask for Pro.
+  `X-Treg-Route-Variant` on the answer (`route_variant` in the MCP receipt) names the one that ran,
+  and `catalog_get` names the inputs Pro covers.
+- `X-Treg-Route-Prefer` replaces either one's provider order.
+
 ## Checking a found contact
 
 - Send `X-Treg-Route-Verify: true` on `treg.people.email.find`, `treg.people.email.find.personal` or

@@ -145,6 +145,14 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   treg picks the provider, falls back when one fails or misses, and bills only the answer it
   returns. Name a provider only when you need fields only it has. To page a list, send
   `output.next_cursor` back as `cursor` with the same body; `_treg.paging` says when to ask another provider.
+- Some routed tools, such as those that find a person's email, phone or profile, have two routes;
+  every other id has one. The id alone runs Treg Router Pro, the default: it goes for the best
+  answer, checking a found email or phone number at the check's own price. Keep it, however long the
+  list, when someone will be emailed, called or judged on the answer. For a rough list or a first look
+  at who is out there, add `:flash` to the id (`treg.people.email.find:flash`) or send
+  `X-Treg-Route: flash`: Treg Router Flash is the same lookup tuned for price, without that check.
+  `:pro` names the default. `X-Treg-Route-Variant` (`route_variant` over MCP) says which one ran: an
+  input Pro does not cover runs Flash.
 - Provider search filters and operators (a place, a domain list, `site:`, quoted phrases) are
   best-effort: check the rows against your filters, or send `X-Treg-Route-Strict-Filters: 1`. It
   skips providers known to take a sent filter only as a hint, and on people search (place, company

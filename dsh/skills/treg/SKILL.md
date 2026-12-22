@@ -137,8 +137,9 @@ fuzzy niche, run one filter-based tool and one semantic tool, then merge the res
 (`treg.web.extract`), web search (`treg.web.search`), Google results (`treg.google.serp.organic`,
 `treg.google.serp.maps`), finding or verifying an email (`treg.people.email.find`,
 `treg.people.email.verify`) and most social profiles have a `treg.<capability>` tool. treg picks the
-provider (the team's own key first, then the cheapest per hit), moves on when one fails or misses,
-and returns one answer. Name a provider only when you need fields or options only it has.
+provider (the team's own key first), moves on when one fails or misses, and returns one answer. To
+find people or contacts, the bare id runs Pro: keep it for anyone you will contact; add `:flash`
+(cheaper-first) for rough lists. Name a provider only for fields only it has.
 
 - POST what you know about the subject, e.g. `{full_name, domain}` or `{linkedin_url}`. The answer is
   `{output, raw, _treg: {served_by, tried, charged_micro}}`.
