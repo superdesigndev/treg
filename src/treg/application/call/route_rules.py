@@ -223,17 +223,41 @@ def offered(capability: str) -> tuple[str, ...]:
     `call_variant.offered_routes()` that run differently from it. A call with no suffix reads the
     default variant's rules and `:<variant>` its own, each falling back to the rules without a
     variant (`route.resolve_rules`), so they differ where either has a rule of its own."""
-    default_reads_own = (call_variant.DEFAULT_ROUTE != call_variant.BASE_ROUTE
-                         and has_variant(capability, call_variant.DEFAULT_ROUTE))
+    default_reads_own = runs_own_default(capability)
     return tuple(v for v in call_variant.offered_routes() if has_variant(capability, v) or default_reads_own)
+
+
+def runs_own_default(capability: str) -> bool:
+    """Whether a call with no suffix on `capability` runs the default variant's own published rules,
+    not the base rules."""
+    return call_variant.DEFAULT_ROUTE != call_variant.BASE_ROUTE and has_variant(capability, call_variant.DEFAULT_ROUTE)
 
 
 def default_text(capability: str) -> tuple[str, str] | None:
     """What a catalog entry says a call with no suffix runs on `capability` (note, details), where
     the default variant has published rules of its own; None where it runs the base rules."""
-    if call_variant.DEFAULT_ROUTE == call_variant.BASE_ROUTE or not has_variant(capability, call_variant.DEFAULT_ROUTE):
-        return None
-    return offer_text(capability, call_variant.DEFAULT_ROUTE)
+    return offer_text(capability, call_variant.DEFAULT_ROUTE) if runs_own_default(capability) else None
+
+
+def search_notes(capability: str) -> dict:
+    """What a search row of a routed `capability` says of its route variants: `route_default`
+    (`variant`, `note`) where a call with no suffix runs the default's own rules, and
+    `route_variants.<variant>.note` for each one offered, each note the short line
+    `call_variant.search_line` writes from the same published `pro` rules as `offer_text`.
+    Empty when the rules offer and describe nothing."""
+    rules = variant_rules(capability, "pro")
+    facts = {"verifies": [r.verify for r in rules], "inputs": _covered_inputs(rules),
+             "flash_checks": any(r.verify for r in variant_rules(capability, "flash"))}
+
+    def note(variant: str) -> dict:
+        return {"note": call_variant.search_line(variant, capability, **facts)}
+
+    out: dict = {}
+    if runs_own_default(capability):
+        out["route_default"] = {"variant": call_variant.DEFAULT_ROUTE, **note(call_variant.DEFAULT_ROUTE)}
+    if variants := offered(capability):
+        out["route_variants"] = {v: note(v) for v in variants}
+    return out
 
 
 def decide(capability: str, segment: dict, variant: str | None = None) -> Decision | None:

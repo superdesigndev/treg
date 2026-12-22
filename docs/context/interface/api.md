@@ -545,6 +545,10 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   line, and `catalog get`'s
   `daily_free`, `access` and `call` lines
   ([policy-extensions](../architecture/policy-extensions.md) "In the catalog").
+- A search page with routed rows whose route variants differ prints a `routes_note` and a `routes`
+  table (one short line for the bare id, one for `<id>:flash`) from the rows' `route_default` and
+  `route_variants` notes; a free page prints neither
+  ([route-rules](../architecture/route-rules.md) "Route variants").
 - What the CLI asked for in a second request, a view asks the router for in process (`view.get`:
   same headers, no view). `catalog get <job>` 404s as an endpoint; with the header it answers 200,
   as the job's routed endpoint (that route's body is `data`) or as every provider of the job

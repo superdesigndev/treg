@@ -601,6 +601,7 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             out = await _keyword_search(who_reads, q, limit, cat, observations, db)
         offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
                                          callers)
+        _mark_routes(out["results"], cat)
         if offered.unsupported:
             return out, private
     for row in out["results"]:
@@ -609,6 +610,19 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             if free and not daily_free.available_now(row["daily_free"]):
                 row.pop("call_template", None)
     return out, private
+
+
+def _mark_routes(rows: list[dict], cat) -> None:
+    """`route_default` and `route_variants` on each routed row whose rules make its variants differ
+    (`route_rules.search_notes`). Not on a free page: a `:free` call runs the base rules."""
+    notes: dict[str, dict] = {}
+    for row in rows:
+        ep = None if row.get("kind") == "hub" else cat.by_id.get(row["id"])
+        if ep is None or ep.get("kind") != "routed" or not (cap := ep.get("capability")):
+            continue
+        if cap not in notes:
+            notes[cap] = route_rules_app.search_notes(cap)
+        row.update(notes[cap])
 
 
 async def _offers(who_reads: CatalogReader, db: AsyncSession, endpoint_ids: list[str],

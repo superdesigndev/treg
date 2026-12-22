@@ -935,6 +935,7 @@ class TeamSearchResult(SearchResult, total=False):
     usd_range: list[float] | None
     price_varies: bool | None
     daily_free: str | None       # a tool the team may try at no cost: its numbers, then the price
+    routes: dict[str, str] | None  # a routed row: what each endpoint_id spelling runs (plain, `<id>:<variant>`)
     price: str | None            # in a price output experiment: the price as the CLI prints it
 
 
@@ -942,6 +943,7 @@ class TeamSearchOut(SearchOut, total=False):
     results: list[TeamSearchResult] | None
     daily_free_only: bool | None  # free=true: only tools the team may try at no cost
     daily_free_note: str | None   # how to call a row marked daily_free
+    routes_note: str | None       # how to read a row's routes
 
 
 class RequestOut(TypedDict, total=False):
@@ -2313,6 +2315,25 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
     return sponsored_templates
 
 
+def _mark_routes(out: TeamSearchOut) -> None:
+    """`routes` on each routed row whose rules make its variants differ, in the short lines the CLI
+    search page prints (`route_rules.search_notes`). Not on a free page: a `:free` call runs the base rules."""
+    cat = catalog_store.load()
+    notes: dict[str, dict] = {}
+    shown: list[dict] = []
+    for row in out.get("results") or ():
+        ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
+        if ep is None or ep.get("kind") != "routed" or not (cap := ep.get("capability")):
+            continue
+        if cap not in notes:
+            notes[cap] = route_rules_app.search_notes(cap)
+        if routes := catalog_views.search_routes([{"id": ep["id"], "kind": "routed", **notes[cap]}]):
+            row["routes"] = {r["id"]: r["runs"] for r in routes}
+            shown += routes
+    if shown:
+        out["routes_note"] = catalog_views.routes_note(shown)
+
+
 async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) -> dict:
     """The routed costs a price arm shows, from the cache only, or `{}`."""
     reader = _endpoint_observation_reader
@@ -2427,6 +2448,8 @@ async def _run_catalog_search(
             result = _not_offered(result, offered.unsupported)
         elif not result.get("error") and result.get("results"):
             _attach_search_templates(result, end_user=end_user is not None)
+            if not free:
+                _mark_routes(result)
             if end_user is None:
                 access_status, access_slug, looked = await _mark_connected_rows(
                     result, token, _inbound_meta(ctx), offers=free_page is None)
