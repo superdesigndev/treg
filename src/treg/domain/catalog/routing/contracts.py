@@ -254,6 +254,7 @@ class Adapter:
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
     work_email: bool = False                  # the provider refuses a personal `email` (gmail.com); one counts as not given
     single: tuple[str, ...] = ()              # identity keys the provider takes one value of; a list of several counts as not given
+    closed: tuple[str, ...] = ()              # keys the provider takes from its own list only; one that maps to nothing skips the provider
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
     # Caller keys the provider takes only as a hint (a place folded into a semantic query, a domain
@@ -458,7 +459,7 @@ def retired_contract_keys(doc: dict) -> list[str]:
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
     "additional_capabilities", "route", "const", "out", "miss", "billed_miss", "verdict", "verdicts", "row",
-    "paging", "position", "soft", "work_email", "single"})
+    "paging", "position", "soft", "work_email", "single", "closed"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -823,6 +824,15 @@ def _single(eid: str, a: dict) -> tuple[str, ...]:
     return tuple(raw)
 
 
+def _closed(eid: str, a: dict) -> tuple[str, ...]:
+    """`closed: [industry]`, each a key an `in_expr` translates into the provider's own list."""
+    raw = a.get("closed") or []
+    read = {n for e in (a.get("in_expr") or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
+    if not isinstance(raw, list) or any(k not in read or k in (a.get("in") or {}) for k in raw):
+        raise ValueError(f"adapter {eid}: closed lists keys in_expr translates, got {raw!r}")
+    return tuple(raw)
+
+
 def parse_adapters(doc: dict) -> dict[str, Adapter]:
     out = {}
     for eid, a in (doc.get("adapters") or {}).items():
@@ -839,6 +849,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             filter_max={str(k): int(v) for k, v in (a.get("max") or {}).items()},
             work_email=_work_email(eid, a),
             single=_single(eid, a),
+            closed=_closed(eid, a),
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
             soft=_soft(eid, a.get("soft")),

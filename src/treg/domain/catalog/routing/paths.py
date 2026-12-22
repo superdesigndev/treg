@@ -3,6 +3,7 @@ named transforms. Small on purpose — anything that needs code is a named trans
 
 from __future__ import annotations
 
+import functools
 import json
 
 import re
@@ -834,6 +835,61 @@ def industry_v1_all(v: Any) -> list | None:
     if not labels or any(m is None for m in mapped):
         return None
     return industry_v1(labels)
+
+
+def _industry_key(label: str) -> str:
+    """One key for the spellings of an industry label: case, `&`, and the commas (LeadOcean:
+    semicolons) of a list are not part of the name."""
+    key = re.sub(r"[,;]?\s*(?:&|\band\b)\s*", " and ", label.lower().replace(";", ","))
+    return re.sub(r"\s+", " ", key).strip()
+
+
+def _labels(v: Any) -> list[str]:
+    return [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+
+
+@functools.lru_cache(maxsize=4)
+def _closed_industries(name: str) -> dict[str, str]:
+    """`_industry_key` -> the value on one provider's list. A legacy LinkedIn label the list lacks
+    points at the name it has now (`linkedin_industries_renamed.json`). The nearest-ancestor table
+    behind `industry_v1` is no use backwards: it files Fire Protection under Judiciary."""
+    listed = {_industry_key(x): x for x in _table(name)}
+    renamed = {_industry_key(legacy): next((listed[k] for x in now if (k := _industry_key(x)) in listed), None)
+               for legacy, now in _table("linkedin_industries_renamed.json").items()}
+    return {**{k: v for k, v in renamed.items() if v}, **listed}
+
+
+def _industry_on(name: str, v: Any) -> list | None:
+    """Industry labels as the values of one provider's closed list, in any case and with `&` or `and`.
+    A word on no list is left out; None when nothing is left."""
+    listed = _closed_industries(name)
+    return list(dict.fromkeys(listed[k] for x in _labels(v) if (k := _industry_key(x)) in listed)) or None
+
+
+def _whole(name: str, v: Any) -> list | None:
+    """`_industry_on` for a list that must arrive whole (an exclusion): None unless every label is on
+    the provider's list, so it is never sent part of what the caller excluded."""
+    labels = _labels(v)
+    return _industry_on(name, labels) if labels and all(_industry_on(name, x) for x in labels) else None
+
+
+def hunter_industry(v: Any) -> list | None:
+    """`hunter_industry('airlines/aviation')` → ['Airlines and Aviation'] (https://hunter.io/files/industries.json)."""
+    return _industry_on("hunter_industries.json", v)
+
+
+def hunter_industry_all(v: Any) -> list | None:
+    return _whole("hunter_industries.json", v)
+
+
+def leadocean_industry(v: Any) -> list | None:
+    """`leadocean_industry('Technology, Information and Internet')` → ['Technology; Information and
+    Internet'] (the `industry` enum of https://api.leadocean.io/openapi.json)."""
+    return _industry_on("leadocean_industries.json", v)
+
+
+def leadocean_industry_all(v: Any) -> list | None:
+    return _whole("leadocean_industries.json", v)
 
 
 def places(city: Any, state: Any, countries: Any) -> list | None:
@@ -1675,7 +1731,8 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
-              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
+              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "hunter_industry": hunter_industry, "hunter_industry_all": hunter_industry_all,
+              "leadocean_industry": leadocean_industry, "leadocean_industry_all": leadocean_industry_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "instagram_post_url": instagram_post_url,
