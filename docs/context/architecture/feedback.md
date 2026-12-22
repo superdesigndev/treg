@@ -262,8 +262,16 @@ no-match guidance ahead of the rendered invitation text.
   every matching call; `repeat_capability` keeps the team's days on that capability inside the
   window in the store (`hint-campaign-seen:`) and fires on a later day within `window_days`. Its text
   may name `{days}` (how many earlier days) and `{last_day}` (the latest, like `Dec 8`); startup
-  refuses them on any other trigger, and `hint_eligible` records the count as `earlier_days`. A fired trigger takes
-  the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>`, then
+  refuses them on any other trigger, and `hint_eligible` records the count as `earlier_days`. `repeat_weeks` takes
+  `work` instead of `capabilities`: kinds of work, each a name and its capabilities, and the name stands for the capability
+  everywhere below. It fires on a day's first call of a kind of work the team also did in two of the three seven-day
+  spans before this one, unless that call starts when the earlier days' did (a scheduled job). Its text may name `{weeks}`
+  and `{work}`, `hint_eligible` records `earlier_weeks`, and nothing fires in a campaign's first two weeks, while the store
+  fills. `exclude_agents` skips calls whose MCP user agent contains one of its strings, before any day is recorded. `audience: "user"` sends words written for the person: `X-Treg-Hint-Audience: user` makes the
+  team MCP `call` return them as `user_notice` ([api](../interface/api.md)) instead of `hint`, where agents often report
+  an instruction as an injection and drop it. Such words state facts and order nothing. A fired trigger takes
+  the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>` (`repeat_weeks`:
+  `hint-campaign-budget:<campaign>:<org_id>`, one ask per team whatever the work), then
   the team's arm, `hints.campaign_treated` (a draw on the org id salted by the campaign, fixed per
   team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`, `answer_state`) and spend
   the budget, so control and treatment are the same population; only a treated team gets
@@ -271,7 +279,7 @@ no-match guidance ahead of the rendered invitation text.
   `hint_attached` adds `campaign`, `host` and `capability`. A control call falls through to the
   other kinds. Team MCP renders the words like a mark's; the Go CLI ignores the kind.
 
-Before deciding, the router removes any `X-Treg-Hint`, `X-Treg-Hint-Text` or `X-Treg-Review` the
+Before deciding, the router removes any `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Hint-Audience` or `X-Treg-Review` the
 upstream sent (an own tool included): clients render that text as treg's, so it must be treg's.
 The hook is best-effort: no database or body access, no change to the call service's exits or
 writes; a fault can only lose the header. Sampling rates default to 0.

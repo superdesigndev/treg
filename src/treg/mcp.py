@@ -4017,7 +4017,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 invite_hint = hints.HINT
             else:
                 reason = "unknown_kind"
-            if invite_hint:
+            if invite_hint and r.headers.get("X-Treg-Hint-Audience") == "user":
+                out["user_notice"] = invite_hint
+                rendered = True
+            elif invite_hint:
                 out["hint"] = f"{out['hint']} {invite_hint}" if out.get("hint") else invite_hint
                 rendered = True
         finally:

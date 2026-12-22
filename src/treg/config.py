@@ -69,19 +69,47 @@ class HintCampaign(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     clients: tuple[str, ...] = ("mcp",)
     hosts: dict[str, HintCampaignHost] = Field(min_length=1)
-    capabilities: tuple[str, ...] = Field(min_length=1)
-    trigger: Literal["any", "repeat_capability"]
+    capabilities: tuple[str, ...] = ()
+    work: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    trigger: Literal["any", "repeat_capability", "repeat_weeks"]
     team_rate: float = Field(ge=0, le=1)
     orgs: tuple[int, ...] = ()
     window_days: int = Field(default=30, ge=1, le=90)
     require_answer: bool = False
+    exclude_agents: tuple[str, ...] = ()
+    audience: Literal["agent", "user"] = "agent"
 
     @model_validator(mode="after")
     def _repeat_facts(self) -> "HintCampaign":
         texts = [t for host in self.hosts.values() for t in host.texts]
-        if self.trigger != "repeat_capability" and any("{days}" in t or "{last_day}" in t for t in texts):
-            raise ValueError("{days} and {last_day} need trigger repeat_capability")
+        for trigger, facts in {"repeat_capability": ("{days}", "{last_day}"),
+                               "repeat_weeks": ("{weeks}", "{work}")}.items():
+            if self.trigger != trigger and any(fact in t for fact in facts for t in texts):
+                raise ValueError(f"{' and '.join(facts)} need trigger {trigger}")
         return self
+
+    @model_validator(mode="after")
+    def _one_scope(self) -> "HintCampaign":
+        weekly = self.trigger == "repeat_weeks"
+        if bool(self.work) != weekly or bool(self.capabilities) == weekly:
+            raise ValueError("trigger repeat_weeks names its work, any other its capabilities")
+        return self
+
+    @field_validator("work")
+    @classmethod
+    def _work(cls, work: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        for label, capabilities in work.items():
+            if not re.fullmatch(r"[A-Za-z][A-Za-z ]{0,39}", label) or not capabilities:
+                raise ValueError("a kind of work is a short plain name with at least one capability")
+        return {label: cls._capabilities(capabilities) for label, capabilities in work.items()}
+
+    @field_validator("exclude_agents")
+    @classmethod
+    def _agents(cls, agents: tuple[str, ...]) -> tuple[str, ...]:
+        agents = tuple(agent.strip().lower() for agent in agents)
+        if not all(agents):
+            raise ValueError("an excluded agent is never empty")
+        return agents
 
     @field_validator("capabilities")
     @classmethod

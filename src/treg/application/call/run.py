@@ -107,6 +107,7 @@ class CallResult:
 class Hint:
     kind: str
     text: str | None
+    for_user: bool = False
 
 
 async def run_call(call: CallInput, upstream_client: httpx.AsyncClient, *, exit_path: str,
@@ -335,7 +336,7 @@ def async_descriptor(context: CallContext) -> bytes | None:
     return json.dumps(descriptor, ensure_ascii=True, separators=(",", ":")).encode("ascii")
 
 
-_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-review", b"x-treg-routed-tool",
+_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-hint-audience", b"x-treg-review", b"x-treg-routed-tool",
                        call_variant.SPONSORED_OUTCOME.encode()})
 
 
@@ -355,6 +356,8 @@ async def answer_headers(result: CallResult, *, guidance: bool = True) -> tuple[
             headers.append((b"x-treg-review", b"requested"))  # read by CLI <= 0.18
         if hint.text is not None:
             headers.append((b"x-treg-hint-text", hint.text.encode("latin-1", "replace")))
+        if hint.for_user:
+            headers.append((b"x-treg-hint-audience", b"user"))
     if result.routed_tool:
         headers.append((b"x-treg-routed-tool", result.routed_tool.encode()))
     return tuple(headers)
@@ -429,14 +432,15 @@ async def offer_hint(result: CallResult) -> Hint | None:
         if kind is None:
             return None
         text = variant = None
+        for_user = False
         if kind == "custom":
-            variant, text = campaign_words(context)
+            variant, text, for_user = campaign_words(context)
         # Words only for a client that declared what it shows: an older one prints its own line,
         # and these name flags (`--rows`) its release may not have.
         elif kind == "mark" or client.hints is not None:
             variant, text = hints.header_text(kind, context.call_ref)
         _capture_hint(context, kind, variant)
-        return Hint(kind, text)
+        return Hint(kind, text, for_user)
     except Exception:  # noqa: BLE001 - a fault here can only lose the invitation
         return None
 
