@@ -511,20 +511,23 @@ async def test_a_mark_a_settle_holds_is_skipped_not_waited_for(clients: AsyncCli
 async def test_a_rolled_back_batch_deletes_no_object(clients: AsyncClient, retention_on, store,
                                                      monkeypatch):
     """The reviewer's lock-timeout case: another key records X after the candidate read and a
-    session holds rows the batch needs, so the batch rolls back. Nothing in object storage was
+    session holds the running-total row the batch needs, so the batch rolls back. Nothing in object storage was
     touched before the rows committed, so X stays and every snapshot naming it stays honest."""
     if session_maker.kw["bind"].dialect.name != "postgresql":
         pytest.skip("row locks are PostgreSQL's")
     store.objects[_h("x")] = b"x"
     await _key("dormant-a", age_days=40, bodies=(("x", "r2"),))
+    async with session_maker() as s:
+        s.add(ArchiveEndpointStat(endpoint_id=EP))
+        await s.commit()
     real_erase, held = archive_retention.erase_archive_keys, {}
 
     async def record_lock_then_erase(db, key_ids, **options):
         await _key("young-b", age_days=0.01, bodies=(("x", "r2"),))
         lock = session_maker()
         await lock.__aenter__()
-        await lock.execute(text("SELECT id FROM archivesnapshot WHERE key_id = ANY(:ids) FOR UPDATE"),
-                           {"ids": key_ids})
+        await lock.execute(select(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
+                           .with_for_update())
         held["lock"] = lock
         return await real_erase(db, key_ids, **options)
     monkeypatch.setattr(archive_retention, "erase_archive_keys", record_lock_then_erase)
@@ -580,6 +583,54 @@ async def test_a_recorder_that_saw_the_object_and_commits_later_keeps_its_bytes(
         on_file = await archive.bytes_on_file(s, {(_h("young-b"), _h("x"))})
         assert (await s.execute(select(ArchiveObjectPending))).scalars().all() == []
     assert _h("x") in store.objects and set(on_file) == {(_h("young-b"), _h("x"))}
+
+
+async def test_retention_leaves_a_key_to_the_erasure_that_holds_its_snapshots(
+        clients: AsyncClient, retention_on, monkeypatch):
+    """An erasure deleted a key's snapshots and waits for the key, which retention just locked.
+    Retention leaves that key alone and takes the rest of the batch, so neither is aborted."""
+    from contextlib import asynccontextmanager
+
+    from sqlalchemy.dialects import postgresql
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    erased_id = await _key("being-erased", age_days=40)
+    await _key("dormant", age_days=40, bodies=(("b", None),))
+    erasing_pid, erasures = asyncio.get_running_loop().create_future(), []
+
+    async def erase():
+        async with session_maker() as db:
+            erasing_pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+            erased = await archive_retention.erase_archive_keys(db, [erased_id])
+            await db.commit()
+            return erased
+
+    @asynccontextmanager
+    async def erase_meanwhile():
+        async with session_maker() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                result = await execute(statement, *args, **kwargs)
+                if not erasures and "FOR UPDATE OF archivekey" in str(
+                        statement.compile(dialect=postgresql.dialect())):
+                    pid = (await execute(text("SELECT pg_backend_pid()"))).scalar_one()
+                    erasures.append(asyncio.create_task(erase()))
+                    async with asyncio.timeout(5):        # until it waits for the key held here
+                        waiting = {"pid": await erasing_pid}
+                        while pid not in (await execute(
+                                text("SELECT pg_blocking_pids(:pid)"), waiting)).scalar_one():
+                            await asyncio.sleep(0.02)
+                return result
+            db.execute = watched
+            yield db
+
+    result = await archive_retention.run(session_factory=erase_meanwhile)
+    assert (result["keys"], result["snapshots"], result["skipped_batches"]) == (1, 1, 0)
+    assert await erasures[0] == 1
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey.id))).all() == []
 
 
 async def _pending_hashes() -> set[str]:

@@ -693,8 +693,9 @@ keeps the position between runs (a pass reaching the end starts from 0).
 
 **Rows before objects.** A batch reads its candidates, then in a fresh transaction under
 `statement_timeout` and `lock_timeout` locks the keys `FOR UPDATE SKIP LOCKED`, repeating the
-candidate predicate, and deletes snapshots and keys, moving the running totals. In the same
-transaction it records in `archiveobjectpending` each object-stored body hash (`r2`, `both`) that
+candidate predicate, leaves out a key with a snapshot someone else holds (an erasure takes the
+snapshots before the key, so waiting for one would deadlock), and deletes snapshots and keys,
+moving the running totals. In the same transaction it records in `archiveobjectpending` each object-stored body hash (`r2`, `both`) that
 no snapshot references any more, with the time. Nothing in object storage is touched before that
 commit, so a batch that rolls back deletes no object.
 

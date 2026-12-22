@@ -11,9 +11,9 @@ current), it is not async terminal evidence (`treg://` request URL, read back by
 unexpired idempotent retry row replays from it.
 
 Rows before objects. A batch reads its candidates, then in a fresh, capped transaction locks the
-keys (skipping any a recorder holds), repeats the candidate predicate, deletes the rows and, in
-the same transaction, records in `archiveobjectpending` each object-stored body hash that lost its
-last snapshot. Nothing in object storage is touched before that commit, so a batch that rolls back
+keys (skipping any a recorder holds, or whose snapshots an erasure holds), repeats the candidate
+predicate, deletes the rows and, in the same transaction, records in `archiveobjectpending` each
+object-stored body hash that lost its last snapshot. Nothing in object storage is touched before that commit, so a batch that rolls back
 deletes nothing. A later run deletes a pending object only once it was recorded more than
 `archive_retention_object_grace_s` ago (longer than a recorder's check-that-the-object-exists to
 commit window and its upload budget) and re-checks, right before each delete, that no snapshot
@@ -155,6 +155,17 @@ async def objects_only_under(db, key_ids: list[int]) -> set[str]:
         .where(ArchiveSnapshot.key_id.in_(key_ids),
                ArchiveSnapshot.body_storage.in_(("r2", "both")), ~shared))
     return set(rows.scalars().all())
+
+
+async def _keys_with_a_busy_snapshot(db, key_ids: list[int]) -> set[int]:
+    """Lock the snapshots of the given (locked) keys -> the keys with one somebody else holds. An
+    erasure deletes a key's snapshots before the key, so it can hold them while it waits for the
+    key held here: waiting for a snapshot would deadlock. Such a key is left to the erasure."""
+    if not key_ids:
+        return set()
+    of_key = select(ArchiveSnapshot.id, ArchiveSnapshot.key_id).where(ArchiveSnapshot.key_id.in_(key_ids))
+    free = {int(r.id) for r in (await db.execute(of_key.with_for_update(skip_locked=True))).all()}
+    return {int(r.key_id) for r in (await db.execute(of_key)).all() if int(r.id) not in free}
 
 
 async def _snapshot_count(db, key_ids: list[int]) -> int:
@@ -467,6 +478,8 @@ async def _batch(result: RetentionResult, *, after: int, upto: int, cutoff: date
             .where(ArchiveKey.id.in_(ids), *dormant(cutoff, now))
             .order_by(ArchiveKey.id)
             .with_for_update(skip_locked=True, of=ArchiveKey))).all()
+        busy = await _keys_with_a_busy_snapshot(db, [int(i) for i, _ in locked])
+        locked = [(i, h) for i, h in locked if int(i) not in busy]
         key_ids, key_hashes = [int(i) for i, _ in locked], [str(h) for _, h in locked]
         keys = snapshots = marks = pending = 0
         if locked:
