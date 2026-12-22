@@ -84,7 +84,7 @@ from treg.domain.asynctasks import json_path  # noqa: E402
 from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
-from treg.domain.catalog import params, schema, store  # noqa: E402
+from treg.domain.catalog import outcome, params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
 from treg.domain.catalog.schema.paths import Leaf, leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import _legacy_location  # noqa: E402
@@ -590,25 +590,6 @@ def check_caller_email(rule: object, input_schema: object, where: str, errors: l
                 or not path.startswith(("body.", "headers.", "queryParams."))
                 or spec.get("type") != "string"):
             fail(errors, where, "caller_email must name declared string body, header or query fields")
-
-
-def check_cost_quantity(cost: dict, input_schema: object, where: str, errors: list[str]) -> None:
-    """A price by a quantity the caller chooses: a declared integer field with a maximum, settled
-    exactly at what was bought."""
-    rule = cost.get("quantity")
-    fields = _input_fields(input_schema)
-    field = rule.get("field") if isinstance(rule, dict) else None
-    spec = fields.get(field) if isinstance(field, str) else None
-    top = rule.get("max") if isinstance(rule, dict) else None
-    applied = rule.get("applied") if isinstance(rule, dict) else None
-    if (not isinstance(rule, dict) or not {"field", "max"} <= set(rule) <= {"field", "max", "applied"}
-            or (applied is not None and (not isinstance(applied, str) or not JSON_PATH.fullmatch(applied)))
-            or spec is None
-            or not str(field).startswith(("body.", "queryParams.")) or spec.get("type") != "integer"
-            or type(top) is not int or top < 1):
-        fail(errors, where, "cost.quantity requires {field: a declared integer body or query field, max: a positive integer, applied?: a JSON path}")
-    if cost.get("settle") != "quantity" or cost.get("type") != "per_success" or "reported_charge" in cost:
-        fail(errors, where, "cost.quantity requires settle: quantity on a per_success price with no reported_charge")
 
 
 RESERVE_DEFAULT_SOURCES = {"docs", "observed"}
@@ -1423,8 +1404,8 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
     if not has_table:
         settle = cost.get("settle")
         if settle is not None and not isinstance(settle, dict) \
-                and settle not in ("base", "modifiers", "usage", "quantity", "terminal_presence"):
-            fail(errors, where, "cost.settle currently supports only 'base', 'modifiers', 'usage', 'quantity' or "
+                and settle not in ("base", "modifiers", "usage", "terminal_presence"):
+            fail(errors, where, "cost.settle currently supports only 'base', 'modifiers', 'usage' or "
                                 "'terminal_presence', or {count: {path}}")
         presence = cost.get("presence")
         if settle == "terminal_presence":
@@ -1436,8 +1417,6 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
                 fail(errors, where, "cost.settle terminal_presence requires a per_success price and presence.field JSON path (optional row)")
         elif presence is not None:
             fail(errors, where, "cost.presence requires settle: terminal_presence")
-        if settle == "quantity" or "quantity" in cost:
-            check_cost_quantity(cost, input_schema, where, errors)
         if settle == "usage":
             # A flat rate-card price with the provider's reported charge settling: the fallback is
             # the reserve, the reply's `usage.path` the charge (sync body or async terminal document).
@@ -1777,6 +1756,21 @@ def people_answer_errors(row: dict) -> list[str]:
             "ANSWER_PEOPLE_EXCEPTIONS with a reason"]
 
 
+def finished_job_errors(row: dict, by_id: dict) -> list[str]:
+    """An async v2 row whose `expect` refuses its job's poll answer: every finished job would settle
+    at 0. A `reported` settle is read off the submission, before `expect`."""
+    if not (row.get("async") and row.get("expect") and "bill" in row) or "reported" in (row.get("settle") or {}):
+        return []
+    poll = by_id.get((row["async"].get("poll") or {}).get("endpoint")) or {}
+    answers = _example_answers({"example_file": row.get("terminal_example_file") or poll.get("example_file")})
+    if not answers:
+        return [f"{row['id']}: its expect also judges the finished job; declare terminal_example_response"]
+    refused = outcome.expect_failure(row, answers[0])
+    return [] if refused is None else [
+        f"{row['id']}: its expect refuses the finished job ({refused}), which would settle at 0; "
+        "accept both answers with `any`"]
+
+
 def stale_answer_exceptions(cat) -> list[str]:
     return [f"ANSWER_PEOPLE_EXCEPTIONS {eid}: no longer needed (not in the catalog, labelled, or no person "
             "in its example answer); remove it"
@@ -1928,7 +1922,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
                  errors: list[str]) -> None:
     """A core v2 row is priced, its miss lives on the row (its adapter only maps fields), its
     plugins import from its own provider's module, each function has a unit test
-    (`tests/plugins/test_<module>.py` names it), and the row has an example response."""
+    (`tests/plugins/test_<module>.py` names it), and a plugin that prices or judges a call has an
+    example response to read."""
     if tier == "core" and ep.get("price") is None:
         fail(errors, where, "a core row needs a price")
     if ep.get("ceiling_param") is not None:
@@ -1950,7 +1945,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
         test = PLUGIN_TESTS / f"test_{module}.py"
         if not test.is_file() or function not in test.read_text(encoding="utf-8"):
             fail(errors, where, f"plugin {name} has no unit test in tests/plugins/test_{module}.py")
-    if names and not (ep.get("example_response") and (CATALOG / str(ep["example_response"])).is_file()):
+    judges = any(name != (ep.get("platform_check") or {}).get("plugin") for name in names)
+    if judges and not (ep.get("example_response") and (CATALOG / str(ep["example_response"])).is_file()):
         fail(errors, where, "a row that names a plugin needs an example_response")
 
 
@@ -2240,6 +2236,7 @@ def main(argv: list[str]) -> int:
             if loaded is not None and str(eid) in loaded.by_id:
                 errors += people_data_errors(loaded.by_id[str(eid)])
                 errors += people_answer_errors(loaded.by_id[str(eid)])
+                errors += finished_job_errors(loaded.by_id[str(eid)], loaded.by_id)
                 errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")

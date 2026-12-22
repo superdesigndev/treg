@@ -210,19 +210,18 @@ endpoints:
       note: "The shared-key route is deliberately fixed to one Markdown page: two startup credits plus one page credit. Larger, multi-format and proxied crawls remain available through a raw BYOK tool."
     test_request:
       body: {url: "https://example.com", formats: [{type: markdown}], maxPages: 1, maxDepth: 0, maxLinksPerPage: 1}
-    cost:
-      type: per_success
-      table:
-        - {when: {body.maxPages: 1}, value: 3}
-      fallback: {value: 3, note: "The request schema fixes shared-key crawls to one Markdown page."}
+    price:
+      table: [{when: [{path: body.maxPages, op: equals, value: 1}], value: '3'}]
+      fallback: {value: '3', note: The request schema fixes shared-key crawls to one Markdown page.}
       currency: credit
       per: 1
       unit: call
+      note: A crawl costs two startup credits plus the selected scrape-format cost for each page. A completed one-page Markdown crawl reduced the balance by exactly three credits.
+    provenance:
       source: observed
       source_url: https://scrapegraphai.com/pricing
       checked: '2026-09-24'
       confidence: verified
-      note: "A crawl costs two startup credits plus the selected scrape-format cost for each page. A completed one-page Markdown crawl reduced the balance by exactly three credits."
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/crawl/start

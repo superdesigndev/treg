@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, exists, func, tuple_, update
+from sqlalchemy import delete, exists, func, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlmodel import select
@@ -371,6 +371,14 @@ ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, Led
 # the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
 # would take the two locks in the opposite order and could deadlock with them.
 ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
+# Tables with copies of `callrecord` rows while its partitioned replacement is prepared and just
+# after it took the name (`application/call_record_partitions.py`). They have no model.
+CALL_RECORD_COPIES = ("callrecord_partitioned", "callrecord_legacy")
+# A team deletion holds this transaction advisory lock shared from before its last delete of call
+# records to its commit; a copy batch holds it exclusive. So a batch commits before those deletes
+# read the copies, or reads the call records after the deletion committed. A constant no other
+# advisory lock uses.
+CALL_RECORD_COPY_LOCK_KEY = 0x63726564
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")
@@ -744,8 +752,23 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     # waited likewise for every settle or fold that had claimed one. A row such a transaction
     # wrote after the walk read its table committed before this point, and none can come after
     # it, so one more pass leaves nothing of the team behind.
+    copies = []
+    if db.get_bind().dialect.name == "postgresql":
+        copies = [name for name in CALL_RECORD_COPIES if (await db.execute(
+            text("SELECT to_regclass(:name)"), {"name": name})).scalar() is not None]
+    if copies:
+        # Before the last delete of call records, whichever table a batch copies into. Waits for the
+        # batch in flight, whose rows the deletes below then see; until this transaction ends
+        # another batch only tries the lock and lets go of everything it holds, so no cycle.
+        await db.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"),
+                         {"key": CALL_RECORD_COPY_LOCK_KEY})
     for model in ORG_ROWS_WITHOUT_FOREIGN_KEY:
         await db.execute(delete(model).where(model.org_id == org.id))
+    # While they exist, the partitioned table the backfill fills (alembic 0165) and the plain table
+    # it replaces hold copies of the team's calls, and nothing else removes them. Here, after the
+    # guard, with the call records they copy.
+    for name in copies:
+        await db.execute(text(f"DELETE FROM {name} WHERE org_id = :org_id"), {"org_id": org.id})
     if erased is None:
         await finish_archive_erasure(db, owed)
 

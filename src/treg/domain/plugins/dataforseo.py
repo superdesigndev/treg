@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from . import Request
 
@@ -14,6 +15,7 @@ _OPERATOR_TIMES = 5
 _SERP_RESULTS, _SERP_DEPTH_MAX, _CRAWL_PAGES_MAX = 10, 200, 100
 _SERP_EXTRAS = ("calculate_rectangles", "load_async_ai_overview", "resolve_poisoned_results",
                 "people_also_ask_click_depth")
+_WEB_MODE = re.compile(r"\budm=(?:web|14)\b")
 
 
 def _tasks(request: Request) -> list[dict]:
@@ -101,6 +103,20 @@ def serp_held(request: Request) -> int:
         extras = sum(task.get(name) not in (None, False, "false", 0) for name in _SERP_EXTRAS)
         held += (pages + extras) * _priority_times(task)
     return held
+
+
+def _restores(task: dict) -> bool:
+    """Whether the vendor restores poisoned results, on unless the task opts out or asks for Web mode."""
+    if _WEB_MODE.search(f"{task.get('url') or ''} {task.get('search_param') or ''}"):
+        return False
+    return task.get("resolve_poisoned_results", True) not in (False, "false")
+
+
+def organic_held(request: Request) -> dict[str, int]:
+    """`serp_held` for Google organic, with the page that restores poisoned results as the base."""
+    tasks = _tasks(request) or [{}]
+    plain = [{k: v for k, v in task.items() if k != "resolve_poisoned_results"} for task in tasks]
+    return {"units": serp_held(replace(request, body=plain)), "base": sum(_restores(task) * _priority_times(task) for task in tasks)}
 
 
 def ads_held(request: Request) -> int:

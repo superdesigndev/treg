@@ -1421,7 +1421,7 @@ stay in catalog YAML. `table_amount_micro` bounds a `times` multiplier by the fi
   The validator warns on a usage row with no worst case. The unit's
   micro-USD worth is frozen as `amount.unit_micro` at reserve, so a later rate edit never re-prices a
   task in flight; a non-USD basis without a frozen rate settles at the reserve.
-  A row may declare `cost.non_deferred_charge: {path, value}` for data present in a 2xx
+  A row may declare `settle.usage.submission: {path, value}` for data present in a 2xx
   submission. A truthy response path settles that frozen charge immediately when no task starts;
   for a deferred usage task it is frozen in `submission_charge_micro` and added to an observed
   terminal meter. An unobserved terminal meter still settles at the reserve, which already
@@ -1996,7 +1996,7 @@ Two pure functions hold the arithmetic: `resolve.price_call` (estimate, units, f
 Settlement prefers response evidence through `_observed_cost_micro` and falls back to the estimate
 only when evidence is unavailable; **the estimate is never a substitute for an available
 response-derived charge.** Generic evidence is declared on the catalog row (`reported_charge`, charge
-headers, `settle: usage | count | quantity | modifiers | terminal_presence`, an `expect` rule,
+headers, `settle: usage | count | modifiers | terminal_presence`, an `expect` rule,
 a declared `miss`; [catalog](catalog.md#request--and-response-derived-billing-declarations)).
 Provider-specific readers in `settle.py` and `resolve.py` (row counts, result presence, credit fields
 in the body) exist only where the generic declarations cannot express the provider's bill; each such
@@ -2107,8 +2107,9 @@ row.
   type is not an array (an undeclared one is not judged), and a `reserve.rows` count the request
   carries that is not a whole number from 1 to `max` (a JSON integer or ASCII digits; an absent one
   takes the default). The refusal names the parameter, never its value.
-- **The order.** No answer, a 3xx and a 5xx release. A 4xx releases unless `settle.reported` reads
-  a charge above zero and the status is not one of `_NOT_THE_CALLERS_FAULT`; then that is the bill.
+- **The order.** No answer, a 3xx and a 5xx release. A 4xx releases unless `settle.reported`
+  (without `ok_only`) reads a charge above zero and the status is not one of
+  `_NOT_THE_CALLERS_FAULT`; then that is the bill.
   On a 2xx, `bill.free_when` makes the call free; a readable `settle.reported` (after `scale`,
   zero included) is the charge, uncapped, and with `missing: 0` an absent figure (header or path
   missing, or null) is a charge of 0. An archive hit carries no provider header: it reads the

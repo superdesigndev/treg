@@ -49,7 +49,6 @@ def test_search_rejects_invalid_quote_bounds(bounds):
     ({}, {"unit": "character"}),
     ({}, {"unit": "utf8_byte"}),
     ({}, {"usage": {"unit": "token"}}),
-    ({}, {"quantity": {"param": "count"}}),
     ({}, {"reported_charge": {"path": "total"}}),
     ({}, {"settle": "modifiers"}),
     ({}, {"contactout": {"job": "enrich"}}),

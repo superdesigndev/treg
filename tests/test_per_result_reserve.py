@@ -31,7 +31,11 @@ def platform(monkeypatch):
 
 
 def _declare(monkeypatch, endpoint_id: str, **fields) -> None:
-    cost = catalog_store.load().by_id[endpoint_id]["cost"]
+    """Price the row in today's spelling, whatever spelling its file is in."""
+    row = catalog_store.load().by_id[endpoint_id]
+    for key in ("price", "provenance", "reserve", "settle", "bill"):
+        monkeypatch.delitem(row, key, raising=False)
+    cost = row["cost"]
     for key, value in fields.items():
         monkeypatch.setitem(cost, key, value)
 
@@ -88,7 +92,7 @@ async def test_an_undeclared_entity_unit_row_keeps_its_one_entity_hold(
     assert await _hold_and_charge(clients, before) == (15 * 179, 15 * 179)
 
 
-@pytest.mark.parametrize(("limit", "hold"), [(15, 2 * 19_800), (20, 2 * 19_800), (21, 3 * 19_800)])
+@pytest.mark.parametrize(("limit", "hold"), [(15, 2 * 49_000), (20, 2 * 49_000), (21, 3 * 49_000)])
 async def test_a_block_priced_row_holds_whole_blocks(
     clients: AsyncClient, monkeypatch, platform, limit, hold,
 ):
@@ -107,7 +111,7 @@ async def test_a_block_priced_row_holds_whole_blocks(
         before = len(await _entries(clients))
         r = await clients.post(f"/call/{LOOKALIKE}", json={"seed": "stripe.com", "limit": limit})
     assert r.status_code == 200, r.text
-    assert await _hold_and_charge(clients, before) == (hold, credits * 19_800)
+    assert await _hold_and_charge(clients, before) == (hold, credits * 49_000)
 
 
 @pytest.mark.parametrize(("returned", "charge"), [(0, 0), (1, 179), (5, 179)])

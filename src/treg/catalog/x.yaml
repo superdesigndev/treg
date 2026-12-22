@@ -129,7 +129,18 @@ endpoints:
         geo: {type: object, required: false, note: "{\"place_id\": \"…\"}"}
       bodyType: json
       note: "needs the `write` capability (tweet.write); a connection made with `read` answers 403. Success is HTTP 201 with {data: {id, text}} — the public URL is https://x.com/<handle>/status/<data.id>, which the API does not return"
-    cost: {type: per_call, value: 0.015, currency: USD, per: 1, unit: call, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.015 per post created — $0.20 when the text carries a URL (the proxy prices the call at the higher rate when it sees one)'}
+    price:
+      value: '0.015'
+      currency: USD
+      per: 1
+      unit: call
+      note: X bills the app owner $0.015 per post created — $0.20 when the text carries a URL (the proxy prices the call at the higher rate when it sees one)
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-08-18'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://docs.x.com/x-api/posts/creation-of-a-post
 
@@ -152,7 +163,18 @@ endpoints:
         quote_tweet_id: {type: string, required: false, note: "quote-posts the given id instead of replying to it — use INSTEAD of `reply`, not alongside"}
       bodyType: json
       note: "to build a thread, feed each response's data.id into the next call's reply.in_reply_to_tweet_id. Replying to a post whose author restricted replies, or that was deleted, answers 403/404 — each call is all-or-nothing, so a half-posted thread stays half-posted"
-    cost: {type: per_call, value: 0.015, currency: USD, per: 1, unit: call, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'a reply is a post creation: $0.015 to the app owner, $0.20 when the text carries a URL'}
+    price:
+      value: '0.015'
+      currency: USD
+      per: 1
+      unit: call
+      note: 'a reply is a post creation: $0.015 to the app owner, $0.20 when the text carries a URL'
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-08-18'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://docs.x.com/x-api/posts/creation-of-a-post
 

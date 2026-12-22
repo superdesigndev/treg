@@ -164,12 +164,6 @@ def derive_basis(
             amount = {"kind": "table", "cost": cost, "input": input_schema,
                       "request": request, "unit_micro": unit_micro}
             reserve = table_amount_micro(cost, request, input_schema, unit_micro)
-        if cost.get("non_deferred_charge"):
-            rule = cost["non_deferred_charge"]
-            amount["non_deferred_charge"] = {
-                "path": rule["path"],
-                "micro": ceil_micro(float(rule["value"]), unit_micro),
-            }
         return {"when": "terminal" if terminal else "response", "amount": amount,
                 "fallback_micro": fallback,
                 "reserve_micro": reserve}

@@ -99,7 +99,7 @@ async def test_no_number_of_this_person_is_a_miss(clients: AsyncClient, name_on,
     assert d["_treg"]["verification"]["verdict"] == "mismatch"
 
 
-@pytest.mark.parametrize("ceiling", ["0.08", "1"])
+@pytest.mark.parametrize("ceiling", ["0.09", "1"])
 async def test_a_rejected_national_number_stays_rejected_with_its_country_code(clients, name_on, monkeypatch, ceiling):
     r, seen = await _ask(clients, monkeypatch, {
         "quickenrich": [_quickenrich("(415) 555-0142", "FR")], "tomba": [_tomba("+14155550142")],

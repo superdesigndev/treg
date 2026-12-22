@@ -47,7 +47,12 @@ endpoints:
         limit: {type: integer, required: false, default: 24, max: 100}
       note: "Each result carries `price` in credits, already discounted for the caller's plan. Free to call."
     test_request: {queryParams: {search: "surprised", limit: 1}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://dansugc.com/docs, checked: '2026-10-08', confidence: documented, note: "Searching and browsing never spend credits"}
+    price: {value: '0', currency: USD, unit: call, note: Searching and browsing never spend credits}
+    provenance:
+      source: docs
+      source_url: https://dansugc.com/docs
+      checked: '2026-10-08'
+      confidence: documented
     docs_url: https://dansugc.com/docs#tag/b-roll/GET/broll
 
   - id: dansugc.ugc.clips.filters
@@ -65,7 +70,12 @@ endpoints:
     summary: Get Available Filter Values
     input: {}
     test_request: {queryParams: {}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://dansugc.com/docs, checked: '2026-10-08', confidence: documented}
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
+      source: docs
+      source_url: https://dansugc.com/docs
+      checked: '2026-10-08'
+      confidence: documented
     docs_url: https://dansugc.com/docs#tag/b-roll/GET/broll/filters
 
   - id: dansugc.ugc.clip.detail
@@ -85,7 +95,12 @@ endpoints:
         videoId: {type: string, required: true, note: "clip UUID from dansugc.ugc.clips.search", example: "7c7059f5-980b-4d73-a601-4d61d001dfed"}
       note: "download_url is present only when the caller already owns the clip."
     test_request: {pathParams: {videoId: "7c7059f5-980b-4d73-a601-4d61d001dfed"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://dansugc.com/docs, checked: '2026-10-08', confidence: documented}
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
+      source: docs
+      source_url: https://dansugc.com/docs
+      checked: '2026-10-08'
+      confidence: documented
     docs_url: https://dansugc.com/docs#tag/b-roll/GET/broll/{videoId}
 
   - id: dansugc.ugc.clips.purchase
@@ -146,5 +161,10 @@ endpoints:
         page: {type: integer, required: false, default: 1}
         limit: {type: integer, required: false, default: 100, max: 500}
     test_request: {queryParams: {limit: 1}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://dansugc.com/docs, checked: '2026-10-08', confidence: documented}
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
+      source: docs
+      source_url: https://dansugc.com/docs
+      checked: '2026-10-08'
+      confidence: documented
     docs_url: https://dansugc.com/docs#tag/b-roll/GET/broll/purchases

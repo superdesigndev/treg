@@ -1206,6 +1206,10 @@ class Settings(BaseSettings):
     # check-that-the-object-exists to commit window and its upload budget.
     archive_retention_object_grace_s: int = 900
 
+    # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week.
+    callrecord_retention_days: int = 0
+
     # The tool hub (docs/context/architecture/hub.md): tools a maker publishes, made of other tools.
     hub_enabled: bool = False
     # Web Arena is shown only after reviewed tests exist for all live tasks.
@@ -1309,6 +1313,10 @@ class Settings(BaseSettings):
     # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
     # called through, whatever the team's own list says. Teams' own connections are unaffected.
     end_user_paused_providers: str = ""
+    # A team created from now on starts with Managed Auth on and these providers allowed; a team
+    # that existed before keeps what it had. Empty: new teams start with it off.
+    end_user_default_providers: str = (
+        "google-search-console,google-analytics,google-tag-manager,google-business-profile")
     end_users_max_per_team: int = Field(default=10_000, ge=1)
     end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
@@ -1941,6 +1949,10 @@ class Settings(BaseSettings):
     @property
     def end_user_paused_set(self) -> frozenset[str]:
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
+
+    @property
+    def end_user_default_list(self) -> list[str]:
+        return sorted({p.strip().lower() for p in self.end_user_default_providers.split(",") if p.strip()})
 
     @property
     def oauth_review_pending_set(self) -> frozenset[str]:

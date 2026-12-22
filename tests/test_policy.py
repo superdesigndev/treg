@@ -322,7 +322,7 @@ async def test_count_use_is_none_when_the_store_cannot_answer(monkeypatch):
 
 
 @pytest.mark.skipif(not os.environ.get("TREG_TEST_KV_URL"), reason="set TREG_TEST_KV_URL to a scratch Redis")
-async def test_count_use_on_a_real_store(monkeypatch):
+async def test_count_use_on_a_real_store(monkeypatch, redis_stall_proof):
     store = kv.RedisStore(os.environ["TREG_TEST_KV_URL"])
     monkeypatch.setattr(kv, "store", lambda: store)
     key = f"test-{os.urandom(6).hex()}"
