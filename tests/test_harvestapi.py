@@ -108,9 +108,9 @@ async def test_harvest_balance_reads_remaining_not_total(value, expected):
 COMPANY = 'harvestapi.linkedin.company.profile'
 
 
-async def _company(clients, monkeypatch, *, headers=None):
+async def _company(clients, monkeypatch, *, headers=None, body=None):
     def serve(request):
-        return response(200, json={'element': {'id': '1441'}, 'status': 200, 'cost': 0.004})
+        return response(200, json=body or {'element': {'id': '1441'}, 'status': 200, 'cost': 0.004})
     async with AsyncClient(transport=httpx.MockTransport(serve)) as upstream:
         monkeypatch.setattr(app.state, 'http', upstream)
         return await clients.get(f'/call/{COMPANY}?universalName=google', headers=headers)
@@ -138,3 +138,37 @@ async def test_a_teams_own_key_still_sees_what_its_provider_charged(clients, mon
     answer = await _company(clients, monkeypatch)
     assert answer.status_code == 200, answer.text
     assert answer.json()['cost'] == 0.004
+
+
+@pytest.mark.parametrize('body,charge,recorded', [
+    ({'element': {'id': '1441'}, 'status': 200, 'cost': 0.003}, 4000, 3000),
+    ({'element': {'id': '1441'}, 'status': 200, 'cost': 0.009}, 4000, 9000),
+    ({'element': None, 'status': 404, 'error': 'Company not found', 'cost': 0.003}, 4000, 3000),
+    ({'element': {'id': '1441'}, 'status': 200}, 4000, None),
+    ({'element': None, 'status': 404, 'error': 'Company not found', 'cost': 0}, 0, 0),
+    ({'element': None, 'status': 429, 'error': 'Queue is full'}, 0, 0),
+    ({'element': None, 'status': 503, 'error': 'No backend'}, 0, 0),
+])
+async def test_a_flat_row_bills_its_catalog_price_and_records_the_provider_cost(
+        clients, monkeypatch, harvest_on, body, charge, recorded):
+    before = (await balance(clients))['balance_micro']
+    answer = await _company(clients, monkeypatch, body=body)
+    assert answer.status_code == 200, answer.text
+    assert answer.headers['x-treg-cost-micro'] == str(charge)
+    assert (await balance(clients))['balance_micro'] == before - charge
+    await audit.drain()
+    async with session_maker() as db:
+        row = (await db.execute(select(CallRecord).where(CallRecord.endpoint_id == COMPANY))).scalars().one()
+    assert (row.cost_charged_micro, row.cost_observed_micro) == (charge, recorded)
+
+
+async def test_drift_flags_a_provider_cost_only_above_the_price(clients, monkeypatch, harvest_on):
+    from datetime import datetime
+    from treg import reconcile
+    for cost, flagged in ((0.002, False), (0.02, True)):
+        for _ in range(5):
+            await _company(clients, monkeypatch, body={'element': {'id': '1441'}, 'status': 200, 'cost': cost})
+        await audit.drain()
+        async with session_maker() as db:
+            report = await reconcile.price_drift(db, datetime(2020, 1, 1), min_calls=5)
+        assert [r['flagged'] for r in report if r['endpoint_id'] == COMPANY] == [flagged]

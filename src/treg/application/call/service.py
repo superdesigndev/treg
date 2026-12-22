@@ -2825,6 +2825,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             cache_result_policy="hit_miss" if result_aware else "legacy",
             cache_admission=("eligible" if result_state == "found" else result_state)
             if result_aware else "not_applicable")
+        if observed is None and mk.metered and spooled_bytes is None and not served_hit \
+                and 200 <= response.status < 300:
+            observed = reported_charge.provider_cost_micro(
+                catalog_store.load().by_id.get(mk.endpoint_id), body)
         pending = _audit(response.status, observed_micro=observed,
                          charged_micro=None if deferred else charged,
                          duration_ms=duration_ms,

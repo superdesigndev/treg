@@ -4,9 +4,10 @@ answer without that member. Pure: no session, no network; reads only the row it 
 from __future__ import annotations
 
 import json
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from ...jsonspans import elements, members, skip
-from .schema.paths import Path, parse_path
+from .schema.paths import Path, parse_path, select
 from .schema.v2 import is_v2
 
 
@@ -27,6 +28,24 @@ def private_path_of(endpoint: dict | None) -> str | None:
     """The answer path of what the provider charges treg (`provider_cost`), which no caller on
     treg's key is shown; None when the row declares none."""
     return ((endpoint or {}).get("provider_cost") or {}).get("path")
+
+
+def provider_cost_micro(endpoint: dict | None, body: bytes) -> int | None:
+    """What the answer says the provider charges treg, in micro-USD: recorded, never billed. None
+    when the row declares no `provider_cost` or the answer carries no readable one."""
+    path = private_path_of(endpoint)
+    if not path or not body:
+        return None
+    try:
+        found = select(path, {"response": json.loads(body)})
+        value = found[0] if found else None
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            return None
+        amount = Decimal(str(value))
+        return int((amount * 1_000_000).quantize(Decimal(1), rounding=ROUND_HALF_UP)) \
+            if amount.is_finite() and amount >= 0 else None
+    except (ValueError, RecursionError, InvalidOperation):
+        return None
 
 
 def shown_micro(endpoint: dict | None, observed_micro: int | None) -> int | None:
