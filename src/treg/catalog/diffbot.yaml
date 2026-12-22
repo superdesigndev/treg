@@ -260,7 +260,16 @@ endpoints:
       note: "llm.diffbot.com requires Bearer authorization instead of Diffbot's usual query token; the approved catalog target applies that profile"
     test_request:
       queryParams: {text: "knowledge graph AI", size: 3}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: "https://www.diffbot.com/pricing", checked: '2026-10-02', confidence: documented, note: "One Diffbot credit per web search."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: One Diffbot credit per web search.}
+    provenance:
+      source: docs
+      source_url: https://www.diffbot.com/pricing
+      checked: '2026-10-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss:
+      when: {any: [{path: response.search_results, op: absent}, {path: response.search_results, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.web-search.json

@@ -35,7 +35,8 @@ async def test_a_routed_call_result_names_its_child_calls(clients: AsyncClient, 
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
         {"tomba": [(503, {"error": "down"})],
          "findymail": [(200, {"contact": {"name": "Ada Example", "email": "ada@example.com"}})]}, seen))
-    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Ada Example", "domain": "example.com"})
+    r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Ada Example", "domain": "example.com"},
+                           headers={"X-Treg-Route-Prefer": "tomba,findymail"})
     assert r.status_code == 200, r.text
     await audit.drain()
     ref = r.headers["X-Treg-Call-Id"]

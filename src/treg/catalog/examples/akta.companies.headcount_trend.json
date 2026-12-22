@@ -1,0 +1,33 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "linkedin_username": "canva",
+    "linkedin_official_name": "Canva",
+    "linkedin_id": "2850862",
+    "total_employees": 19847,
+    "growth_periods": [
+      {
+        "month_difference": 1,
+        "change_percentage": -0.14
+      },
+      {
+        "month_difference": 3,
+        "change_percentage": 4.57
+      },
+      "… 2 more item(s) truncated"
+    ],
+    "headcount_monthly": [
+      {
+        "employee_count": 12438,
+        "date": "2025-12-01"
+      },
+      {
+        "employee_count": 16838,
+        "date": "2026-06-01"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "date": "2026-12-19"
+  },
+  "credits_consumed": 2.5
+}

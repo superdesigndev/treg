@@ -30,7 +30,6 @@ adapters:
     const: {body.timeout: 30}
     out: {email: email, first_name: first_name, last_name: last_name,
           verified: "status == 'safe'", confidence: "confidence / 100"}
-    miss: "email == null"
   anymailfinder.people.email.find:
     # With both, it tries the name and company first and falls back to the profile.
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
@@ -79,7 +78,6 @@ adapters:
     # On a catch-all domain the address is resolved against the mail server instead of returned as
     # a guess; one the resolution could not settle still comes back with catchall_unverified: true.
     out: {email: found_email, confidence: "confidence / 100"}
-    miss: "found_email == null"
   filtrat-finder.companies.enrich:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.url}
@@ -157,13 +155,11 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_url}
     out: {email: contact.email, first_name: "split_first(contact.name)", last_name: "split_last(contact.name)"}
-    miss: "contact.email == null"
   tomba.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
     in:  {full_name: queryParams.full_name, domain: queryParams.domain}
     out: {email: data.email, confidence: "data.score / 100", first_name: data.first_name,
           last_name: data.last_name, verified: "data.verification.status == 'valid'"}
-    miss: "data.email == null"
   tomba.people.email.find.linkedin:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
@@ -509,7 +505,6 @@ adapters:
     accepts: [[first_name, last_name, domain], [linkedin_url]]
     in:  {first_name: body.firstName, last_name: body.lastName, domain: body.companyDomain, linkedin_url: body.linkedinURL}
     out: {phone: phoneNumber}
-    miss: "phoneNumber == null"
   icypeas.people.phone.find:
     accepts: [[linkedin_url], [email]]
     in: {linkedin_url: body.profileUrl, email: body.email}
@@ -526,7 +521,6 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_url}
     out: {phone: phone, line_type: lower(line_type)}
-    miss: "phone == null"
   aviato.people.phone.find:
     accepts: [[linkedin_url], [email]]
     in:  {linkedin_url: queryParams.linkedinURL, email: queryParams.email}
@@ -622,7 +616,6 @@ adapters:
     const: {queryParams.reveal_phone_number: true, queryParams.poll_only: true}
     out: {phone: "coalesce(webhook_result.people[0].phone_numbers[0].sanitized_number, webhook_result.people[0].phone_numbers[0].raw_number)",
           line_type: "webhook_result.people[0].phone_numbers[0].type_cd"}
-    miss: "coalesce(webhook_result.people[0].phone_numbers[0].sanitized_number, webhook_result.people[0].phone_numbers[0].raw_number) == null"
   sixtyfour.people.phone.find:
     accepts: [[linkedin_url], [email], [full_name, domain], [first_name, last_name, domain]]
     in: {linkedin_url: body.lead.linkedin_url, email: body.lead.email,
@@ -635,7 +628,6 @@ adapters:
     accepts: [[phone]]
     in: {phone: queryParams.phone, country_code: queryParams.country_code}
     out: {valid: data.valid, phone: data.e164_format, country_code: data.country_code, line_type: data.line_type, carrier: data.carrier}
-    miss: "data.valid == null"
 
   # ---- people.phone.live --------------------------------------------------------------------
   hlrlookup.people.phone.verify:
@@ -678,7 +670,6 @@ adapters:
     # Trestle reads it). A hint outside the North American plan leaves it unread: no key.
     in_read: {phone: "with_country_code(queryParams.phone, coalesce(key(queryParams, 'phone.country_hint'), 'US'))"}
     out: {valid: is_valid, phone: phone_number, country_code: country_code, line_type: line_type, carrier: carrier}
-    miss: "is_valid == null"
 
   # ---- people.contact.verify ----------------------------------------------------------------
   trestleiq.people.contact.verify:
@@ -688,7 +679,6 @@ adapters:
     in_read: {phone: "with_country_code(queryParams.phone, 'US')"}
     out: {name_match: phone.name_match, contact_grade: phone.contact_grade, phone_valid: phone.is_valid,
           line_type: phone.line_type, activity_score: phone.activity_score}
-    miss: "phone.name_match == null"
 
   # ---- people.email.verify ------------------------------------------------------------------
   orbisearch.people.email.verify:
@@ -696,14 +686,12 @@ adapters:
     in: {email: queryParams.email}
     const: {queryParams.timeout: 20}
     out: {valid: "status == 'safe'", status: status, score: confidence}
-    miss: "status == null"
     verdict: "choose(is_domain_catch_all == true, choose(status == 'risky', 'catch_all', status), status)"
     verdicts: {safe: valid}
   enrow.people.email.verify:
     accepts: [[email]]
     in: {email: body.email}
     out: {valid: "qualification == 'valid'", status: qualification}
-    miss: "qualification == null"
   # The general route uses the catch-all-resolving row: on a catch-all domain the address comes
   # back verified or invalid (catchall_resolved: true) instead of catchall.
   filtrat.people.email.verify.resolve_catchall:
@@ -725,7 +713,6 @@ adapters:
     in_expr: {body.data: "list(obj('email', email))"}
     out: {valid: "choose(starts_with(data[0].email[0].qualification, 'nominat'), true, starts_with(data[0].email[0].qualification, 'gener'))",
           status: "coalesce(data[0].email[0].qualification, 'unknown')"}
-    miss: "success == false"
     verdicts: {"nominative@pro": valid, "generic@pro": valid, "catch_all@pro": catch_all,
                "invalid@pro": invalid, "invalid@invalid": invalid, "invalide@pro": invalid,
                "invalide@perso": invalid, "invalide@invalid": invalid, "nominative@perso": valid,
@@ -761,7 +748,6 @@ adapters:
     in: {email: body.email}
     const: {body.realtime: true}
     out: {valid: "validity == 'valid'", status: validity}
-    miss: "validity == null"
     verdicts: {catchall: catch_all}
   contactout.people.email.verify:
     accepts: [[email]]
@@ -775,7 +761,6 @@ adapters:
     accepts: [[email]]
     in: {email: queryParams.email}
     out: {valid: "rows[0].status == 'valid'", status: "rows[0].status"}
-    miss: "rows[0].status == null"
     verdicts: {accept_all: catch_all}
   millionverifier.people.email.verify:
     accepts: [[email]]
@@ -802,12 +787,10 @@ adapters:
     accepts: [[email]]
     in: {email: body.email}
     out: {valid: "status == 'VALID'", status: status}
-    miss: "status == 'UNKNOWN'"
   tomba.people.email.verify:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {valid: "data.email.status == 'valid'", status: data.email.status, score: data.email.score}
-    miss: "data.email.status == null"
     verdicts: {accept_all: catch_all}
   hunter.people.email.verify:
     accepts: [[email]]
@@ -818,7 +801,6 @@ adapters:
     accepts: [[email]]
     in: {email: body.email}
     out: {valid: "result == 'Valid'", status: result, score: score}
-    miss: "result == null"
     # LimaData reports a catch-all domain as a flag next to `Risky`.
     verdict: "choose(is_catch_all == true, choose(result == 'Risky', 'catch_all', result), result)"
 
@@ -928,7 +910,6 @@ adapters:
     in:  {email: queryParams.email}
     out: {full_name: data.full_name, first_name: data.first_name, last_name: data.last_name, title: data.position,
           company: data.company, company_domain: data.website_url, linkedin_url: data.linkedin, location: data.country}
-    miss: "data.full_name == null"
   oceanio.people.enrich:
     accepts: [[linkedin_url], [full_name, domain]]
     in: {linkedin_url: body.person.linkedin, full_name: body.person.name, domain: body.company.domain}
@@ -1098,8 +1079,8 @@ adapters:
     accepts: [[keyword]]
     in:  {keyword: queryParams.keyword}
     in_expr: {queryParams.source: "seranking_source(country)", queryParams.limit: limit}
+    max: {limit: 1000}
     out: {keywords: keywords, count: total}
-    miss: "keywords == []"
   serpapi.google.keywords.ideas:
     accepts: [[keyword]]
     in:  {keyword: queryParams.q}
@@ -1144,7 +1125,6 @@ adapters:
     accepts: [[domain]]
     in: {domain: queryParams.domain}
     out: {companies: data, count: "len(data)"}
-    miss: "data == []"
   companyenrich.companies.similar:
     accepts: [[domain]]
     in: {domain: body.lookalike.domains}
@@ -1203,8 +1183,8 @@ adapters:
     # Only contacts with a checked email: a search row an agent cannot reach is not a lead.
     const: {body.offset: 0, body.filters.email_status: [VALID]}
     test_identity: {company_domain: treg-nonexistent-20260916.invalid}
+    max: {limit: 5000}
     out: {people: contacts, count: total_available}
-    miss: "contacts == []"
     row: {name: "coalesce(full_name, join(first_name, last_name))", title: current_title,
           company: company_name, company_domain: company_domain,
           location: "coalesce(contact_location, place(contact_city, contact_state, contact_country))",
@@ -1234,7 +1214,6 @@ adapters:
     const: {body.size: 1}
     test_identity: {title: Founder}
     out: {people: data.profiles, count: data.total, next_cursor: data.next_page_token}
-    miss: "data.profiles == []"
     row: {name: full_name, title: job_title, company: job_company_name, company_domain: "host(job_company_website)", location: location_name, profile_url: "linkedin_url(linkedin_url)"}
   aiark.people.search:
     accepts: [[title, company_domain], [company_domain], [title]]
@@ -1273,7 +1252,6 @@ adapters:
     soft: [company_domain, location, country]
     # A platform search answers posts as well as accounts: one row per account (`platform_profiles`).
     out: {people: "platform_profiles(results)", count: "len(platform_profiles(results))"}
-    miss: "results == []"
     # The current role is the undated-end one, not the history's first item: Exa sometimes lists an
     # ended role first. An open-web result that is no one person's page (a creator list, an article)
     # is a `page_url` row: its title is no name.
@@ -1292,7 +1270,6 @@ adapters:
     # The company and place reach the objective as words (the place through treg's stand-in text).
     soft: [company_domain, location, country]
     out: {people: entities, count: "len(entities)"}
-    miss: "coalesce(entities, []) == []"
     row: {name: name, profile_url: url, summary: description}
   icypeas.people.search:
     accepts: [[company_domain, title], [company_domain], [title]]
@@ -1363,7 +1340,6 @@ adapters:
           company: person.organization.name, company_domain: person.organization.primary_domain,
           linkedin_url: person.linkedin_url, location: "place(person.city, person.state, person.country)"}
     # a no-match is a 200 stub echoing the input with match_confidence "none"; Apollo draws no credit
-    miss: "coalesce(null_if(person.match_confidence, 'none'), person.email, null) == null"
 
   # ---- Bright Data datasets: a URL-array body built from the identity (routing debt, 2026-08-28)
   brightdata.instagram.user.profile:
@@ -1429,7 +1405,6 @@ adapters:
           location: "coalesce(choose(headquarters.city, join(headquarters.city, headquarters.country), null), headquarters.text, headquarters.country)", linkedin_url: linkedin_url,
           company_type: company_type,
           country: "country_alpha2(headquarters.country)"}
-    miss: "result == 'not_found'"
   crustdata.companies.identify:
     # Identity resolution, not enrichment: evidence only, not a routed companies.enrich child.
     route: false
@@ -1566,7 +1541,6 @@ adapters:
           phone: "data.phones[0]",
           website: "fmt('https://{}', data.domain)",
           country: "country_alpha2(data.country)", founded: data.founded}
-    miss: "data.name == null"
   hunter.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
@@ -1602,7 +1576,6 @@ adapters:
           phone: "data.site.phoneNumbers[0]", company_type: data.type,
           website: "fmt('https://{}', data.domain)",
           country: "coalesce(country_alpha2(data.geo.countryCode), country_alpha2(data.geo.country))"}
-    miss: "data.name == null"
   companyenrich.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
@@ -1653,7 +1626,6 @@ adapters:
           phone: "coalesce(organization.primary_phone.number, organization.phone)",
           funding_total: "usd(organization.total_funding)",
           country: "country_alpha2(organization.country)"}
-    miss: "organization.name == null"
   leadmagic.companies.enrich:
     accepts: [[domain], [linkedin_url], [name]]
     in:  {domain: body.company_domain, linkedin_url: body.profile_url, name: body.company_name}
@@ -1689,7 +1661,6 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-    miss: "brand.title == null"
   branddev.brand.retrieve-by-name:
     accepts: [[name]]
     in:  {name: queryParams.name}
@@ -1717,7 +1688,6 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-    miss: "brand.title == null"
   datalegion.companies.enrich:
     accepts: [[domain], [name], [linkedin_url]]
     in: {domain: body.domain, name: body.name, linkedin_url: body.social_url}
@@ -1914,7 +1884,6 @@ adapters:
     const: {body.size: 1}
     test_identity: {industry: Computer Software}
     out: {companies: data.companies, count: data.total}
-    miss: "data.companies == []"
   aiark.companies.search:
     # Industries are lower-case LinkedIn labels; places are plain names.
     accepts: [[domain], [industry], [keywords], [country]]
@@ -1938,7 +1907,6 @@ adapters:
     # The conditions reach it only as words in the sentence, so none is enforced.
     soft: [industry, keywords, country, state, city, employees_min, employees_max]
     out: {companies: results, count: "len(results)"}
-    miss: "results == []"
   parallel.companies.search:
     accepts: [[q]]
     in: {q: body.objective}
@@ -1947,7 +1915,6 @@ adapters:
     # The conditions reach it only as words in the sentence, so none is enforced.
     soft: [industry, keywords, country, state, city, employees_min, employees_max]
     out: {companies: entities, count: "len(entities)"}
-    miss: "coalesce(entities, []) == []"
   oceanio.companies.search:
     # Industries go to `linkedinIndustries`, which takes LinkedIn's own labels; Ocean.io's
     # `industries` field is its own vocabulary. Countries are lower-case ISO codes.
@@ -2093,7 +2060,6 @@ adapters:
     test_identity: {industry: financial services, country: IE}
     in_expr: {body.filters: "obj('industry', obj('include', union(list(industry), industry_v1(industry)), 'exclude', union(list(exclude_industry), industry_v1(exclude_industry))), 'location_country', choose(country, obj('include', upper(country_code(list(country)))), null), 'location_state', choose(state, obj('include', list(state)), null), 'location_city', choose(city, obj('include', list(city)), null), 'size', choose(coalesce(employees_min, employees_max), obj('include', size_bands(employees_min, employees_max, 'tomba')), null), 'keywords', obj('include', list(keywords), 'exclude', list(exclude_keywords)))", body.page: "1"}
     out: {companies: data.companies, count: meta.total}
-    miss: "data.companies == []"
   thecompaniesapi.companies.search:
     # Industries are lower-case hyphenated tags; keywords go to its topic search.
     accepts: [[industry], [keywords], [country]]
@@ -2243,7 +2209,6 @@ adapters:
     in: {q: body.q}
     in_expr: {body.gl: "lower(country)", body.hl: language, body.num: limit}
     out: {results: news, count: "len(news)"}
-    miss: "coalesce(news, []) == []"
   cloro.google.serp.news:
     accepts: [[q]]
     in: {q: body.query}
@@ -2383,7 +2348,6 @@ adapters:
               body.contents.highlights.maxCharacters: "2000", body.numResults: "10"}
     test_identity: {q: "specialty coffee Melbourne"}
     out: {users: "instagram_handles(results)", count: "len(instagram_handles(results))"}
-    miss: "coalesce(instagram_handles(results), []) == []"
     row: {username: username, url: url, biography: biography, matched_from: matched_from}
   scrapecreators.v1-instagram-search-profiles:
     accepts: [[q]]
@@ -2795,8 +2759,8 @@ adapters:
     in:  {target: queryParams.target}
     in_expr: {queryParams.limit: limit}
     const: {queryParams.mode: domain}
+    max: {limit: 10000}
     out: {backlinks: backlinks}
-    miss: "backlinks == []"
 
   dataforseo.web.url.metrics:
     accepts: [[target]]
@@ -3196,8 +3160,8 @@ adapters:
     in:  {target: queryParams.target}
     in_expr: {queryParams.limit: limit}
     const: {queryParams.mode: domain}
+    max: {limit: 10000}
     out: {anchors: anchors}
-    miss: "anchors == []"
 
   eodhd.eod:
     accepts: [[symbol]]
@@ -3245,7 +3209,6 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {linkedin_url: "matches[0].data.linkedin_url", full_name: "matches[0].data.full_name"}
-    miss: "matches == []"
   descovo.people.identity.resolve:
     # Standard mode: the 2-credit lookup.
     accepts: [[email]]
@@ -3360,7 +3323,6 @@ adapters:
     in_expr: {body.companyDomains.include: "list(company_domain)", body.limit: limit, body.keywords.include: "list(keywords)"}
     out: {people: leads, next_cursor: cursor}
     paging: {cursor: queryParams.cursor}
-    miss: "leads == []"
     row: {name: "join(firstName, lastName)", title: jobTitle, company_domain: company.domain, location: "place(location.city, location.state, location.country)"}
   findymail.search.employees:
     accepts: [[company_domain, title]]
@@ -3406,14 +3368,12 @@ adapters:
     out: {full_name: data.name.fullName, first_name: data.name.givenName, last_name: data.name.familyName,
           title: data.employment.title, company: data.employment.name, company_domain: data.employment.domain,
           linkedin_url: "linkedin_url(data.linkedin.handle)", location: data.location}
-    miss: "data.name.fullName == null"
   tomba.people.enrich.combined:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {full_name: data.person.name.fullName, first_name: data.person.name.givenName, last_name: data.person.name.familyName,
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
           linkedin_url: "linkedin_url(data.person.linkedin.handle)", location: data.person.location}
-    miss: "data.person.name.fullName == null"
   hunter.combined-find:
     accepts: [[email]]
     work_email: true  # Hunter answers 400 invalid_email for a webmail address
@@ -3490,7 +3450,6 @@ adapters:
       body.person_titles: "list(title)"
       body.per_page: limit
     out: {people: people, count: total_entries}
-    miss: "coalesce(people, []) == []"
   crawl4ai.people.search:
     # `where` combines person and company filters; `q` replaces `where`, so it stays alone.
     accepts: [[full_name, title, company_domain], [full_name, company_domain], [full_name, title],
@@ -3503,7 +3462,6 @@ adapters:
       body.limit: limit
     max: {limit: 100}
     out: {people: data, count: "len(data)"}
-    miss: "coalesce(data, []) == []"
     row: {name: name, title: title, company: company.name, company_domain: company.domain, location: "coalesce(place(location.city, location.country_code), insight.location)", profile_url: "coalesce(linkedin, source_url)", email: email.value, email_status: email.status, summary: insight.summary}
   quickenrich.people.search:
     accepts: [[title, company_domain], [company_domain], [title]]
@@ -3781,7 +3739,6 @@ adapters:
     in_expr: {queryParams.country: "lower(country)", queryParams.language: "lower(language)", queryParams.num: "at_most(ceil_to(limit, 10), 100)",
               queryParams.source: "choose(ai_overview, 'google', null)"}
     out: {results: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   anyapi.google.serp.organic:
     accepts: [[q]]
     in:  {q: body.query}
@@ -3820,7 +3777,6 @@ adapters:
     in: {q: body.query}
     in_expr: {body.max_results: limit}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   tinyfish.web.search.news:
     accepts: [[q]]
     in: {q: queryParams.query}
@@ -3833,14 +3789,12 @@ adapters:
     in_expr: {body.numResults: limit}
     const: {body.category: news}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   exa.web.search.publications:
     accepts: [[q]]
     in: {q: body.query}
     in_expr: {body.numResults: limit}
     const: {body.category: publication}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   tinyfish.web.search.publications:
     accepts: [[q]]
     in: {q: queryParams.query}
@@ -3851,7 +3805,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.q}
     out: {results: organic, count: "len(organic)"}
-    miss: "coalesce(organic, []) == []"
   # The same Google Scholar paper rows, under AnyAPI's output envelope.
   anyapi.google.scholar:
     accepts: [[q]]
@@ -3870,7 +3823,6 @@ adapters:
     in_expr: {queryParams.size: limit}
     test_identity: {q: "knowledge graph AI"}
     out: {results: search_results, count: "len(search_results)"}
-    miss: "coalesce(search_results, []) == []"
   # ---- ai-search.perplexity.answer: the source is said in `source_kind` ------------------------
   dataforseo.ai-optimization-perplexity-llm-responses-live:
     accepts: [[prompt]]
@@ -3919,13 +3871,11 @@ adapters:
     in_expr: {body.max_results: limit}
     const: {body.search_type: fast}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   you.web.search:
     accepts: [[q]]
     in: {q: body.query}
     in_expr: {body.count: limit}
     out: {results: results.web, count: "len(results.web)"}
-    miss: "coalesce(results.web, []) == []"
   # Out of routing: priced per result, a call at the contract's default limit costs more than most rows here.
   valyu.web.search:
     route: false
@@ -3979,7 +3929,6 @@ adapters:
               body.contents.highlights.maxCharacters: "choose(contents, 2000, null)"}
     const: {body.type: auto}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   olostep.web.search:
     accepts: [[q]]
     max: {limit: 25}
@@ -4011,7 +3960,6 @@ adapters:
     in_expr: {body.search_limit: limit}
     const: {body.fetch_page_content: false}
     out: {results: content, count: "len(content)"}
-    miss: "coalesce(content, []) == []"
   octen.web.search:
     accepts: [[q]]
     in: {q: body.query}
@@ -4024,12 +3972,10 @@ adapters:
     test_identity: {q: "python requests library", limit: 2}
     const: {body.mode: fast}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   crawl4ai.web.search:
     accepts: [[q]]
     in: {q: queryParams.q}
     out: {results: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   firecrawl.web.search:
     accepts: [[q]]
     max: {limit: 10}
@@ -4042,7 +3988,6 @@ adapters:
     in: {q: body.query}
     const: {body.numResults: 10}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
 
   search1api.web.crawl:
     accepts: [[url]]
@@ -4070,7 +4015,6 @@ adapters:
     test_identity: {url: "https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world"}
     const: {body.text: true}
     out: {pages: results, count: "len(results)"}
-    miss: "pages_miss(results, 'text', 'highlights', 'summary')"
   parallel.web.extract:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -4134,7 +4078,6 @@ adapters:
     in_expr: {body.instructions: instruction}
     const: {body.mode: standard, body.renderJs: false}
     out: {data: data}
-    miss: "data == null"
   search1api.web.extract.structured:
     accepts: [[url, schema, instruction], [url, schema]]
     in: {url: body.url}
@@ -4142,13 +4085,11 @@ adapters:
     test_identity: {url: "https://example.com", instruction: "Extract the page title.",
                     schema: {type: object, properties: {title: {type: string}}, required: [title]}}
     out: {data: results}
-    miss: "results == null"
   crawl4ai.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
     const: {body.format: md}
     out: {pages: "list(data)", count: "len(list(data))"}
-    miss: "choose(wall_page(data.markdown), true, coalesce(data.text_len, data.markdown, 0) == 0)"
   firecrawl.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -4167,7 +4108,6 @@ adapters:
     in: {url: body.url}
     const: {body.type: sitemap}
     out: {results: links, count: "len(links)"}
-    miss: "coalesce(links, []) == []"
   anyapi.web.map:
     accepts: [[url], [url, q]]
     in: {url: body.url, q: body.search}
@@ -4193,14 +4133,12 @@ adapters:
     in: {url: body.url, q: body.search}
     in_expr: {body.limit: limit}
     out: {results: links, count: "len(links)"}
-    miss: "success == false"
   branddev.web.map:
     accepts: [[url]]
     in_expr: {queryParams.domain: "host(url)"}
     test_identity: {url: "https://docs.context.dev"}
     in: {limit: queryParams.maxLinks}
     out: {results: urls, count: "len(urls)"}
-    miss: "coalesce(urls, []) == []"
 
   # The endpoint returns at most 10 pages.
   anyapi.web.crawl:
@@ -4321,7 +4259,6 @@ adapters:
     accepts: [[domain]]
     in: {domain: body.domain}
     out: {technologies: technologies, count: "len(coalesce(technologies, []))"}
-    miss: "coalesce(technologies, []) == []"
 
   # Judge-only: per_success settle zeros on an empty emails list (Aviato bills only a hit).
   aviato.people.contact.get:
@@ -4427,20 +4364,17 @@ adapters:
     accepts: [[q]]
     in: {q: queryParams.q}
     out: {results: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   parallel.web.search.advanced:
     route: false
     accepts: [[q]]
     in_expr: {body.search_queries: "list(q)"}
     test_identity: {q: "python requests library"}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   perplexity.web.search:
     route: false
     accepts: [[q]]
     in: {q: body.query}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   exa.web.search.lite:
     route: false
     accepts: [[q]]
@@ -4448,7 +4382,6 @@ adapters:
     in_expr: {body.numResults: limit}
     const: {body.type: lite}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   scrapegraphai.web.search.extract:
     route: false
     accepts: [[q]]
@@ -4460,13 +4393,11 @@ adapters:
     accepts: [[q]]
     in: {q: body.query}
     out: {results: results.web, count: "len(results.web)"}
-    miss: "coalesce(results.web, []) == []"
   you.web.search.full_page.cache:
     route: false
     accepts: [[q]]
     in: {q: body.query}
     out: {results: results.web, count: "len(results.web)"}
-    miss: "coalesce(results.web, []) == []"
   cloro.google.serp.organic:
     route: false
     accepts: [[q]]
@@ -4478,7 +4409,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.query}
     out: {results: organic, count: "len(organic)"}
-    miss: "coalesce(organic, []) == []"
   litescrape.google.serp.organic:
     route: false
     accepts: [[q]]
@@ -4503,25 +4433,21 @@ adapters:
     accepts: [[q]]
     in: {q: body.query}
     out: {places: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.instagram.user.profile:
     accepts: [[username]]
     in: {username: body.username}
     out: {username: "rows[0].username", user_id: "rows[0].user_id", full_name: "rows[0].full_name",
           followers: "rows[0].followers", following: "rows[0].following", posts_count: "rows[0].posts",
           is_verified: "rows[0].is_verified", is_private: "rows[0].is_private", biography: "rows[0].biography"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.instagram.user.posts:
     accepts: [[username]]
     in: {username: body.username}
     out: {posts: rows}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.instagram.user.reels:
     accepts: [[username], [user_id]]
     in: {username: body.username, user_id: body.user_id}
     max: {limit: 12}
     out: {reels: rows}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the post's URL or its short code in one field.
   crawl4ai.instagram.post.comments:
     accepts: [[shortcode], [url]]
@@ -4529,7 +4455,6 @@ adapters:
     test_identity: {url: "https://www.instagram.com/p/DcOX3hWFiey/"}
     out: {comments: rows, count: "len(rows)", next_cursor: next_cursor}
     paging: {cursor: body.cursor}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.tiktok.user.profile:
     accepts: [[username]]
     in: {username: body.username}
@@ -4537,26 +4462,22 @@ adapters:
           nickname: "rows[0].nickname", followers: "rows[0].followers", following: "rows[0].following",
           likes: "rows[0].likes", videos_count: "rows[0].videos", is_verified: "rows[0].verified",
           biography: "rows[0].bio"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.tiktok.user.videos:
     accepts: [[sec_uid]]
     in: {sec_uid: body.account}
     out: {videos: rows}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.x.user.profile:
     accepts: [[username]]
     in: {username: body.username}
     out: {username: "rows[0].username", user_id: "rows[0].user_id", name: "rows[0].name",
           followers: "rows[0].followers", following: "rows[0].following", posts_count: "rows[0].tweets",
           is_verified: "rows[0].verified", description: "rows[0].bio"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.google.maps.reviews:
     accepts: [[place_id]]
     in: {place_id: body.place}
     in_expr: {body.limit: limit, body.sort: sort}
     max: {limit: 100}
     out: {reviews: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   anyapi.google.maps.reviews:
     accepts: [[place_id]]
     in: {place_id: body.placeId}
@@ -4605,7 +4526,6 @@ adapters:
     const: {body.order: most_recent}
     max: {limit: 50}
     out: {reviews: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.capterra.product.reviews:
     accepts: [[url]]
     in: {url: body.product}
@@ -4613,7 +4533,6 @@ adapters:
     const: {body.order: most_recent}
     max: {limit: 100}
     out: {reviews: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   apify.capterra.product.reviews:
     # the actor returns at least 10 reviews a run and bills each one
     accepts: [[url]]
@@ -4629,7 +4548,6 @@ adapters:
     in_expr: {body.page: "coalesce(page_id, company_name, company_domain, facebook_url)"}
     test_identity: {page_id: "15087023444"}
     out: {ads: rows, page_id: "rows[0].page_id", page_name: "rows[0].page_name", count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   anyapi.facebook.company_ads:
     accepts: [[page_id], [company_name]]
     in: {page_id: body.pageId, company_name: body.companyName}
@@ -4664,32 +4582,27 @@ adapters:
     accepts: [[url]]
     in: {url: body.page}
     out: {posts: rows}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the profile's URL, its numeric id or the name after facebook.com/ in one field.
   crawl4ai.facebook.user.profile:
     accepts: [[url], [profile_id]]
     in: {url: body.profile, profile_id: body.profile}
     test_identity: {profile_id: nasa}
     out: {name: "rows[0].name", id: "rows[0].profile_id", url: "rows[0].url"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.channel.profile:
     accepts: [[channel_id]]
     in: {channel_id: body.channel}
     out: {name: "rows[0].title", channel_id: "rows[0].channel_id", handle: "rows[0].handle",
           description: "rows[0].description", subscribers: "rows[0].subscribers",
           videos_count: "rows[0].videos", country: "rows[0].country"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.video.comments:
     accepts: [[video_id]]
     in: {video_id: body.video}
     out: {comments: rows}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the channel id as the routed contract carries it.
   crawl4ai.youtube.channel.videos:
     accepts: [[channel_id]]
     in: {channel_id: body.channel}
     out: {videos: rows}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the post's feed URL, the form its live request sends.
   crawl4ai.linkedin.post.comments:
     accepts: [[post_urn], [post_id]]
@@ -4697,7 +4610,6 @@ adapters:
               body.limit: limit}
     test_identity: {post_id: "7502080571335155713"}
     out: {comments: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes a comma list of tickers; one symbol is a list of one. It has no opening price.
   crawl4ai.stocks.quote.live:
     accepts: [[symbol]]
@@ -4705,19 +4617,16 @@ adapters:
     in_expr: {body.symbols: "upper(symbol)"}
     out: {price: "rows[0].price", high: "rows[0].day_high", low: "rows[0].day_low",
           previous_close: "rows[0].previous_close", quote: "rows[0]"}
-    miss: "rows[0].price == null"
   crawl4ai.amazon.product.detail:
     accepts: [[asin]]
     in: {asin: body.product}
     in_expr: {body.country: "lower(country)"}
     out: {product: "rows[0]"}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the ASIN or the product URL in one field.
   crawl4ai.amazon.product.reviews:
     accepts: [[asin], [url]]
     in: {asin: body.product, url: body.product, limit: body.limit}
     out: {reviews: rows}
-    miss: "coalesce(rows, []) == []"
     row: {title: title, text: text, rating: rating, date: date, author: author, country: country,
           verified: verified, vine: vine, helpful_votes: helpful_votes, variant: variant}
   crawl4ai.amazon.search.products:
@@ -4725,14 +4634,12 @@ adapters:
     in: {q: body.keywords}
     in_expr: {body.country: "lower(country)"}
     out: {products: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the post's URL or its id in one field.
   crawl4ai.tiktok.video.detail:
     accepts: [[video_id], [url]]
     in: {video_id: body.post, url: body.post}
     test_identity: {video_id: "7654036719242726670"}
     out: {video: "rows[0]"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.tiktok.video.comments:
     accepts: [[video_id], [url]]
     in: {video_id: body.post, url: body.post}
@@ -4740,7 +4647,6 @@ adapters:
     max: {limit: 500}
     test_identity: {video_id: "7654036719242726670"}
     out: {comments: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   # Above 20 videos the row's second source can take minutes.
   crawl4ai.tiktok.search.videos:
     accepts: [[q]]
@@ -4748,12 +4654,10 @@ adapters:
     in_expr: {body.limit: limit}
     max: {limit: 20}
     out: {videos: rows}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.search.videos:
     accepts: [[q]]
     in: {q: body.query}
     out: {videos: rows}
-    miss: "coalesce(rows, []) == []"
   # The edition's language takes a locale (en-US), which the contract's two-letter language is not.
   crawl4ai.google.serp.news:
     accepts: [[q]]
@@ -4761,27 +4665,23 @@ adapters:
     in_expr: {body.country: "upper(country)", body.limit: limit}
     max: {limit: 100}
     out: {results: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the handle or X's numeric user id in one field.
   crawl4ai.x.user.posts:
     accepts: [[username], [user_id]]
     in: {username: body.username, user_id: body.username}
     test_identity: {username: nasa}
     out: {posts: rows}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.x.search.posts:
     accepts: [[q]]
     in: {q: body.query}
     out: {posts: rows, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
-    miss: "coalesce(rows, []) == []"
   # Not a router candidate: an answer holds at most the 3 top replies of the post.
   crawl4ai.x.post.comments:
     route: false
     accepts: [[tweet_id]]
     in: {tweet_id: body.tweet}
     out: {comments: rows}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the slug or the company page URL in one field.
   crawl4ai.linkedin.company.profile:
     accepts: [[linkedin_url], [linkedin_handle]]
@@ -4790,7 +4690,6 @@ adapters:
     out: {name: "rows[0].name", description: "rows[0].about", website: "rows[0].website",
           followers: "rows[0].followers", employees: "rows[0].size", location: "rows[0].headquarters",
           linkedin_url: "rows[0].url"}
-    miss: "rows[0].name == null"
   # The scan takes the site's host.
   crawl4ai.web.map:
     accepts: [[url]]
@@ -4798,7 +4697,6 @@ adapters:
     max: {limit: 100}
     test_identity: {url: "https://docs.crawl4ai.com"}
     out: {results: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   # The recipe takes the id or the watch URL in one field.
   # The recipe takes the profile slug or the profile URL in one field.
   crawl4ai.linkedin.user.profile:
@@ -4808,14 +4706,12 @@ adapters:
     out: {full_name: "rows[0].name", headline: "rows[0].headline", location: "rows[0].location",
           followers: "rows[0].followers", about: "rows[0].about", linkedin_url: "rows[0].url",
           company: "rows[0].current_company", title: "rows[0].current_title"}
-    miss: "rows[0].name == null"
   crawl4ai.linkedin.user.posts:
     accepts: [[linkedin_url], [linkedin_handle]]
     in: {linkedin_url: body.profile, linkedin_handle: body.profile}
     in_expr: {body.limit: limit}
     test_identity: {linkedin_handle: williamhgates}
     out: {posts: rows}
-    miss: "coalesce(rows, []) == []"
   # `company` takes a page URL or slug, never LinkedIn's number for the page. It is filled by
   # expression, as a company's page is no person's profile field.
   crawl4ai.linkedin.company.posts:
@@ -4825,25 +4721,21 @@ adapters:
     test_identity: {linkedin_url: "https://www.linkedin.com/company/microsoft"}
     max: {limit: 70}
     out: {posts: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.linkedin.search.ads:
     accepts: [[linkedin_page_id], [keyword]]
     in: {linkedin_page_id: body.company_id, keyword: body.keyword}
     test_identity: {keyword: crm}
     out: {ads: rows, count: "len(rows)", next_cursor: next_cursor}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.reddit.subreddit.posts:
     accepts: [[subreddit]]
     in: {subreddit: body.subreddit}
     out: {posts: rows}
-    miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.video.detail:
     accepts: [[video_id], [url]]
     in: {video_id: body.video, url: body.video}
     out: {video_id: "rows[0].video_id", title: "rows[0].title", channel: "rows[0].channel",
           channel_id: "rows[0].channel_id", description: "rows[0].description", views: "rows[0].views",
           duration_seconds: "rows[0].length_s", published: "rows[0].published"}
-    miss: "coalesce(rows, []) == []"
 
   # BlitzAPI shares these lookup and search contracts. Its other routes need a company LinkedIn
   # URL, a provider-specific cascade, or a result shape that no current contract accepts.
@@ -4852,13 +4744,11 @@ adapters:
     in: {linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, full_name: queryParams.name,
          domain: queryParams.domain}
     out: {email: data.email.value, verified: "data.email.status == 'valid'"}
-    miss: "data.email.value == null"
   blitzapi.people.email.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.person_linkedin_url}
     # `found` reports a hit, not a deliverability check; the body carries no verification status.
     out: {email: email}
-    miss: "found == false"
   crawl4ai.people.phone.find:
     # evidence only: Lead holds a phone for very few of the people routed here, so as a routed step it
     # spends time and finds nothing; the direct endpoint stays callable
@@ -4867,12 +4757,10 @@ adapters:
     in: {linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, email: queryParams.email,
          full_name: queryParams.name, domain: queryParams.domain}
     out: {phone: data.phone.value, line_type: data.phone.line}
-    miss: "data.phone.value == null"
   blitzapi.people.phone.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.person_linkedin_url}
     out: {phone: phone}
-    miss: "found == false"
   crawl4ai.people.enrich:
     accepts: [[email], [linkedin_url], [linkedin_handle], [full_name, domain]]
     in: {email: queryParams.email, linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin,
@@ -4880,7 +4768,6 @@ adapters:
     out: {full_name: data.name, first_name: data.first_name, last_name: data.last_name, title: data.title,
           company: data.company.name, company_domain: data.company.domain, linkedin_url: data.linkedin_url,
           location: "place(null_if(data.location.city, 'n/a'), null_if(data.location.country_code, 'n/a'))"}
-    miss: "data == null"
   blitzapi.people.enrich:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.person_linkedin_url}
@@ -4888,7 +4775,6 @@ adapters:
           title: "get(flagged(person.experiences, 'job_is_current'), 'job_title')", company: "get(flagged(person.experiences, 'job_is_current'), 'company_name')",
           company_domain: "get(flagged(person.experiences, 'job_is_current'), 'company_domain')", linkedin_url: person.linkedin_url,
           location: "place(person.location.city, person.location.state_code, person.location.country_code)"}
-    miss: "found == false"
   blitzapi.people.email.reverse:
     accepts: [[email]]
     in: {email: body.email}
@@ -4896,7 +4782,6 @@ adapters:
           title: "get(flagged(person.experiences, 'job_is_current'), 'job_title')", company: "get(flagged(person.experiences, 'job_is_current'), 'company_name')",
           company_domain: "get(flagged(person.experiences, 'job_is_current'), 'company_domain')", linkedin_url: person.linkedin_url,
           location: "place(person.location.city, person.location.state_code, person.location.country_code)"}
-    miss: "found == false"
   blitzapi.companies.enrich:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.company_linkedin_url}
@@ -4907,7 +4792,6 @@ adapters:
           founded: company.founded_year, location: "join(company.hq.city, company.hq.country_code)",
           linkedin_url: company.linkedin_url,
           country: "country_alpha2(company.hq.country_code)"}
-    miss: "found == false"
   blitzapi.people.search:
     accepts: [[title]]
     in: {title: body.people.job_title.include}
@@ -4916,7 +4800,6 @@ adapters:
               body.max_results: "at_most(limit, 50)"}
     out: {people: results, count: total_results, next_cursor: cursor}
     paging: {cursor: body.cursor}
-    miss: "results == []"
     row: {name: full_name, title: "coalesce(experiences[0].job_title, headline)", company: "experiences[0].company_name", company_domain: "experiences[0].company_domain", location: "place(location.city, location.country_code)", profile_url: linkedin_url, summary: headline}
   blitzapi.companies.search:
     accepts: [[name], [industry], [keywords], [country]]
@@ -4931,7 +4814,6 @@ adapters:
               body.max_results: "at_most(limit, 50)"}
     out: {companies: results, count: total_results, next_cursor: cursor}
     paging: {cursor: body.cursor}
-    miss: "results == []"
 
   # Only vendor-verified work emails stop the routed waterfall.
   leadocean.people.email.find.work:
@@ -5022,7 +4904,6 @@ adapters:
               queryParams.maxEmployees: employees_max}
     out: {companies: data, count: meta.total, next_cursor: meta.nextCursor}
     paging: {cursor: queryParams.cursor}
-    miss: "data == []"
 
   # ---- jobs.salary.benchmark --------------------------------------------------------------------
   # Both over a 90-day window of posted pay. JobsPipe stops at the country (USD); Hirebase also
@@ -5048,7 +4929,6 @@ adapters:
     accepts: [[first_name, last_name]]
     in: {first_name: body.first_name, last_name: body.last_name}
     out: {people: rows}
-    miss: "rows == []"
     row: {name: name, headline: headline, location: location, profile_url: profile_url}
   harvestapi.linkedin.profile.search:
     # `search` is documented as a name search; firstName/lastName are its split form.
@@ -5099,7 +4979,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.query, location: body.location}
     out: {jobs: rows}
-    miss: "rows == []"
   harvestapi.linkedin.search.jobs:
     route: false
     accepts: [[q]]
@@ -5122,7 +5001,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.query, country: body.country}
     out: {ads: rows}
-    miss: "coalesce(rows, []) == []"
 
   # ---- google.serp.ai_mode (call events only) ----
   cloro.google.serp.ai_mode:
@@ -5137,7 +5015,6 @@ adapters:
     in: {q: queryParams.q, country: queryParams.gl}
     const: {queryParams.deep: "0"}
     out: {answer: data.answer.text}
-    miss: "coalesce(data.answer.text, null) == null"
   serpapi.google-ai-mode:
     route: false
     accepts: [[q]]
@@ -5158,13 +5035,11 @@ adapters:
     accepts: [[q]]
     in: {q: queryParams.q}
     out: {answer: data.answer.text, sources: data.answer.sources}
-    miss: "coalesce(data.answer.text, null) == null"
   exa.web.answer:
     route: false
     accepts: [[q]]
     in: {q: body.query}
     out: {answer: answer, sources: citations}
-    miss: "coalesce(answer, null) == null"
   olostep.web.answer:
     route: false
     accepts: [[q]]
@@ -5206,14 +5081,12 @@ adapters:
     in: {company_domain: queryParams.domain, title: queryParams.title}
     const: {queryParams.count: true, queryParams.limit: 1}
     out: {count: meta.total}
-    miss: "meta.total == 0"
   leadsforge.people.search.count:
     route: false
     accepts: [[company_domain, title], [company_domain], [title]]
     in: {company_domain: body.companyDomains.include, title: body.leadJobTitles.include}
     in_expr: {body.companyDomains.include: "list(company_domain)", body.leadJobTitles.include: "list(title)"}
     out: {count: totalCount}
-    miss: "totalCount == 0"
 
   # ---- companies.emails.list (call events only) ----
   anymailfinder.companies.emails.list:
@@ -5242,7 +5115,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.query, sort: body.sort}
     out: {posts: rows}
-    miss: "coalesce(rows, []) == []"
   scrapecreators.reddit.search.posts:
     accepts: [[q]]
     in: {q: queryParams.query, sort: queryParams.sort}
@@ -5264,7 +5136,6 @@ adapters:
     # body.url takes the post's page or its bare id.
     in_read: {post_id: "reddit_post_id(body.url)"}
     out: {comments: rows}
-    miss: "coalesce(rows, []) == []"
   tikhub.reddit-app-fetch-post-comments:
     route: false
     accepts: [[post_id]]

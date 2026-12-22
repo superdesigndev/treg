@@ -78,20 +78,23 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive in images."
     test_request: {body: {q: "golden retriever", gl: us, hl: en, num: 10}}
-    cost:
-      type: per_call
+    price:
       table:
-        - {when: {body.num: 10}, value: 1}
-        - {when: {body.num: 100}, value: 2}
-      fallback: {value: 2, note: "The catalog schema permits only Serper's 10-result and 100-result image pages; 100 results cost two credits."}
+        - {when: [{path: body.num, op: equals, value: 10}], value: '1'}
+        - {when: [{path: body.num, op: equals, value: 100}], value: '2'}
+      fallback:
+        value: '2'
+        note: The catalog schema permits only Serper's 10-result and 100-result image pages; 100 results cost two credits.
       currency: credit
       unit: call
+      note: Serper reports the exact credits in every successful response; treg reserves from num and settles that value.
+    provenance:
       source: observed
       source_url: https://serper.dev/playground
       checked: '2026-09-24'
       confidence: verified
-      note: "Serper reports the exact credits in every successful response; treg reserves from num and settles that value."
-      reported_charge: *reported_credits
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.images.json
@@ -119,7 +122,19 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive in videos."
     test_request: {body: {q: "OpenAI developer keynote", gl: us, hl: en}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.videos.json
@@ -146,7 +161,19 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive in places. The returned cid can be used with serper.google.serp.reviews."
     test_request: {body: {q: "coffee near Times Square", location: "New York, New York, United States", gl: us, hl: en}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.places.json
@@ -175,7 +202,21 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive in news."
     test_request: {body: {q: "OpenAI", gl: us, hl: en}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.news, op: absent}, {path: response.news, op: empty}]}}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.news.json
@@ -204,10 +245,19 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive in shopping. Serper's current playground fixes a shopping page at 40 results and charges two credits."
     test_request: {body: {q: "wireless headphones", gl: us, hl: en, num: 40}}
-    cost:
-      <<: *one_credit
-      value: 2
-      note: "Two credits per successful 40-result Shopping response, confirmed by response.credits and the account balance delta."
+    price:
+      value: '2'
+      currency: credit
+      per: 1
+      unit: call
+      note: Two credits per successful 40-result Shopping response, confirmed by response.credits and the account balance delta.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.shopping.json
@@ -234,7 +284,21 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive in organic; num is not accepted by Serper's current Scholar playground."
     test_request: {body: {q: "attention is all you need", gl: us, hl: en}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.organic, op: absent}, {path: response.organic, op: empty}]}}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.scholar.json
@@ -258,7 +322,19 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive in organic. Serper's current Patents playground does not offer country or language parameters."
     test_request: {body: {q: "transformer neural network"}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.patents.json
@@ -283,7 +359,19 @@ endpoints:
         hl: {type: string, required: false, default: en, example: en}
       note: "Answers arrive in suggestions as objects with a value field."
     test_request: {body: {q: "how to build an ai", gl: us, hl: en}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.autocomplete.json
@@ -310,10 +398,19 @@ endpoints:
         page: {type: integer, required: false, default: 1, min: 1}
       note: "Answers arrive in places. Keyword calls may return cid, fid, and placeId values suitable for the Reviews endpoint."
     test_request: {body: {q: "OpenAI San Francisco", ll: "@37.7749,-122.4194,12z", hl: en}}
-    cost:
-      <<: *one_credit
-      value: 3
-      note: "Three credits per successful Maps response, confirmed by response.credits and the account balance delta."
+    price:
+      value: '3'
+      currency: credit
+      per: 1
+      unit: call
+      note: Three credits per successful Maps response, confirmed by response.credits and the account balance delta.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.maps.json
@@ -342,7 +439,19 @@ endpoints:
         nextPageToken: {type: string, required: false, note: "Opaque cursor from the preceding response."}
       note: "This is Serper's only cursor-paginated stable endpoint and does not support mini-batch. The catalog schema cannot express one-of-required, so callers must supply cid, fid, or placeId; omitting all three produces an unbilled upstream error."
     test_request: {body: {cid: "855637193957362546", hl: en}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.reviews.json
@@ -368,10 +477,19 @@ endpoints:
         tbs: {type: string, required: false}
       note: "Answers arrive in organic. Two valid public-image probes returned HTTP 200 with an empty organic array and credits: 3; an empty match set is therefore a paid, valid answer, not an error."
     test_request: {body: {url: "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fronalpstock_big.jpg", gl: us, hl: en}}
-    cost:
-      <<: *one_credit
-      value: 3
-      note: "Three credits per successful Lens response, including an empty match set; confirmed by response.credits and the account balance delta."
+    price:
+      value: '3'
+      currency: credit
+      per: 1
+      unit: call
+      note: Three credits per successful Lens response, including an empty match set; confirmed by response.credits and the account balance delta.
+    provenance:
+      source: observed
+      source_url: https://serper.dev/playground
+      checked: '2026-09-24'
+      confidence: verified
+    settle: {reported: {path: response.credits, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.google.serp.lens.json

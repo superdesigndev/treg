@@ -601,7 +601,7 @@ async def test_an_end_user_reads_the_child_calls_of_their_own_routed_call(
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
         {"tomba": [(503, {"error": "down"})],
          "findymail": [(200, {"contact": {"name": "Ada Example", "email": "ada@example.com"}})]}, []))
-    r = await clients.post(f"/call/{ROUTED}", headers=_as("cust_a"),
+    r = await clients.post(f"/call/{ROUTED}", headers={**_as("cust_a"), "X-Treg-Route-Prefer": "tomba,findymail"},
                            json={"full_name": "Ada Example", "domain": "example.com"})
     assert r.status_code == 200, r.text
     await audit.drain()

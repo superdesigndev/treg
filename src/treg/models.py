@@ -172,10 +172,10 @@ class Org(SQLModel, table=True):
     own_key_fallback_disabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
     # Whether the team may connect its own customers and call as them (end-user-connections.md).
-    # Only a super-admin sets it: those customers consent to treg's own apps. Appended last.
+    # Only a super-admin changes it: those customers consent to treg's own apps. Appended last.
     end_users_enabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
-    # The providers those customers may connect. Null or empty: none. Only a super-admin sets it.
+    # The providers those customers may connect. Null or empty: none. Only a super-admin changes it.
     end_user_providers: list | None = Field(
         default=None, sa_column=Column("end_user_providers", JSON, nullable=True))
     # Of those, the ones the team turned off itself.
@@ -2783,7 +2783,7 @@ class WebArenaCallDayStat(SQLModel, table=True):
 class WebArenaCallCursor(SQLModel, table=True):
     """Last audited call folded into Web Arena's traffic observations."""
     id: str = Field(primary_key=True)
-    call_id: int = 0
+    call_id: int = Field(default=0, sa_type=BigInteger)
     updated_at: NaiveUTC = Field(default_factory=_now)
     observed_since: NaiveUTC | None = None  # start of the one-time shortened observation seed
 
@@ -2793,10 +2793,10 @@ class WebArenaSeedProgress(SQLModel, table=True):
     id: str = Field(primary_key=True)
     observed_since: NaiveUTC
     lagged_until: NaiveUTC
-    first_id: int
-    highwater_id: int
+    first_id: int = Field(sa_type=BigInteger)
+    highwater_id: int = Field(sa_type=BigInteger)
     endpoints: list[str] = Field(sa_type=JSON)
-    last_id: int
+    last_id: int = Field(sa_type=BigInteger)
     endpoint_index: int = 0
     scanned: int = 0
     eligible_calls: int = 0
@@ -2916,10 +2916,10 @@ class ArenaObservationDay(SQLModel, table=True):
 class ArenaInsightState(SQLModel, table=True):
     """Persistent collection cursor and public aggregate, never raw request/response content."""
     id: str = Field(primary_key=True)
-    cursor: int = 0
+    cursor: int = Field(default=0, sa_type=BigInteger)
     # Where the next cycle starts when the rewind finds no recent row: the cycle's starting
     # cursor, moved up only to rows it collected. None (rows from before it existed): `cursor`.
-    resume_cursor: int | None = None
+    resume_cursor: int | None = Field(default=None, sa_type=BigInteger)
     scan_until: NaiveUTC
     updated_at: NaiveUTC | None = None
     # Facts up to here (`created_at`) are in `ArenaObservationDay`. None: none is yet;
@@ -3031,7 +3031,7 @@ class EndpointStatCursor(SQLModel, table=True):
     """
 
     id: str = Field(primary_key=True)
-    cursor_id: int = Field(default=0)             # last consumed CallRecord.id
+    cursor_id: int = Field(default=0, sa_type=BigInteger)  # last consumed CallRecord.id
     watermark: NaiveUTC | None = Field(default=None)  # created_at of the last consumed row
     caught_up_at: NaiveUTC | None = Field(default=None)
     updated_at: NaiveUTC = Field(default_factory=_now)
@@ -3131,7 +3131,7 @@ class CallUsageCursor(SQLModel, table=True):
     """
 
     id: str = Field(primary_key=True)
-    cursor_id: int = Field(default=0)
+    cursor_id: int = Field(default=0, sa_type=BigInteger)
     watermark: NaiveUTC | None = Field(default=None)  # created_at of the last folded row
     history_from: str  # YYYY-MM-DD
     caught_up_at: NaiveUTC | None = Field(default=None)
@@ -3338,7 +3338,7 @@ class ShadowCursor(SQLModel, table=True):
     first run starts at the newest call, so the shadow never reads history."""
 
     id: str = Field(primary_key=True)
-    cursor_id: int = Field(default=0)             # last consumed CallRecord.id
+    cursor_id: int = Field(default=0, sa_type=BigInteger)  # last consumed CallRecord.id
     updated_at: NaiveUTC = Field(default_factory=_now)
 
 
@@ -3350,7 +3350,7 @@ class ShadowPair(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     created_at: NaiveUTC = Field(default_factory=_now, index=True)
-    call_id: int = Field(default=0)
+    call_id: int = Field(default=0, sa_type=BigInteger)
     capability: str = Field(index=True)
     endpoint_id: str = Field(default="")          # the served provider's endpoint
     subject: str = Field(default="")              # salted hash of the normalized identity

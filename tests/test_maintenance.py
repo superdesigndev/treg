@@ -186,14 +186,15 @@ def _companion_count(database: Path) -> int:
         ).fetchone()[0]
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+def _listener() -> socket.socket:
+    """A listening socket the server inherits. A port number handed over instead can be taken by
+    another process before the server binds it."""
+    return socket.create_server(("127.0.0.1", 0))
 
 
 def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
-    port = _free_port()
+    listener = _listener()
+    port = listener.getsockname()[1]
     base_url = f"http://127.0.0.1:{port}"
     env = {**env, "PORT": str(port), "TREG_PUBLIC_URL": base_url, "NO_COLOR": "1"}
     # The assertions read the server's log text. Rich honours FORCE_COLOR even into a file and
@@ -212,17 +213,17 @@ def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
                 "-m",
                 "uvicorn",
                 "treg.api:app",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(port),
+                "--fd",
+                str(listener.fileno()),
             ],
             cwd=ROOT,
             env=env,
             text=True,
             stdout=stdout,
             stderr=stderr,
+            pass_fds=(listener.fileno(),),
         )
+        listener.close()
         try:
             deadline = time.monotonic() + 30
             while time.monotonic() < deadline:
@@ -250,9 +251,11 @@ def _boot_raw_asgi(env: dict[str, str], tmp_path: Path) -> tuple[bool, str]:
 
 def test_real_serve_path_can_query_database_after_pre_serve_maintenance(tmp_path):
     env, _, token_file = _env(tmp_path, single_user=True)
-    port = _free_port()
+    listener = _listener()
+    port = listener.getsockname()[1]
     base_url = f"http://127.0.0.1:{port}"
-    env.update({"PORT": str(port), "TREG_PUBLIC_URL": base_url})
+    env.update({"PORT": str(port), "TREG_PUBLIC_URL": base_url,
+                "TREG_TEST_LISTEN_FD": str(listener.fileno())})
     stdout_path = tmp_path / "server.stdout"
     stderr_path = tmp_path / "server.stderr"
     ready = False
@@ -261,13 +264,16 @@ def test_real_serve_path_can_query_database_after_pre_serve_maintenance(tmp_path
 
     with stdout_path.open("w") as stdout, stderr_path.open("w") as stderr:
         process = subprocess.Popen(
-            [sys.executable, "-m", "treg"],
+            # `python -m treg`, serving on the inherited socket.
+            [sys.executable, str(ROOT / "tests" / "cli_go" / "cli_go_boot.py")],
             cwd=ROOT,
             env=env,
             text=True,
             stdout=stdout,
             stderr=stderr,
+            pass_fds=(listener.fileno(),),
         )
+        listener.close()
         try:
             deadline = time.monotonic() + 30
             while time.monotonic() < deadline:

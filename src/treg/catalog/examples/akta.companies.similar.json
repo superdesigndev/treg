@@ -1,0 +1,27 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "peers": [
+      {
+        "name": "Microsoft Designer",
+        "type": {
+          "code": "direct_peer",
+          "label": "Direct Peer"
+        },
+        "uuid": "000026e",
+        "description": "Microsoft Designer is a free AI-powered design tool bundled into Microsoft 365, directly competing with Canva for individual, SMB, and enterprise users. Its distribution through the Microsoft 365 stack makes it one of Canva's most strategically dangerous competitors despite a narrower feature set."
+      },
+      {
+        "name": "Figma",
+        "type": {
+          "code": "direct_peer",
+          "label": "Direct Peer"
+        },
+        "uuid": "00000im",
+        "description": "Figma is a collaborative interface design platform competing for design-team mindshare, particularly with product designers and UI/UX workflows. While Canva targets broader marketing/content creation, Figma pushes into enterprise design workflows Canva is trying to expand into via Visual Suite."
+      },
+      "… 8 more item(s) truncated"
+    ]
+  },
+  "credits_consumed": 0.5
+}

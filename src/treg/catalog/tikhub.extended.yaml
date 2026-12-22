@@ -8619,7 +8619,8 @@ endpoints:
   path: /api/v1/douyin/xingtu_v2/get_author_base_info
   name: "Douyin Xingtu creator base info by creator id"
   summary: 'Douyin: get author base info (xingtu_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.002', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       o_author_id:
@@ -8669,7 +8670,8 @@ endpoints:
   path: /api/v1/douyin/xingtu_v2/get_author_business_card_info
   name: "Douyin Xingtu creator business card by creator id"
   summary: 'Douyin: get author business card info (xingtu_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.01', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       o_author_id:
@@ -8897,7 +8899,8 @@ endpoints:
   path: /api/v1/douyin/xingtu_v2/get_author_spread_info
   name: "Douyin Xingtu creator spread info by creator id"
   summary: 'Douyin: get author spread info (xingtu_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.002', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       o_author_id:
@@ -9411,7 +9414,8 @@ endpoints:
   path: /api/v1/douyin/xingtu_v2/search_creator
   name: "Search Douyin Xingtu creators by keyword and filters"
   summary: 'Douyin: search creator (xingtu_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.002', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       keyword:
@@ -9806,7 +9810,8 @@ endpoints:
   path: /api/v1/douyin/xingtu_v2/get_author_cp_info
   name: "Douyin Xingtu creator CP info by creator id"
   summary: 'Douyin: get author cp info (xingtu_v2)'
-  price: {value: '0.002', currency: USD, per: 1, unit: call}
+  price: {value: '0.004', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       o_author_id:
@@ -9872,7 +9877,8 @@ endpoints:
   path: /api/v1/douyin/xingtu_v2/get_author_link_info
   name: "Douyin Xingtu creator link info by creator id"
   summary: 'Douyin: get author link info (xingtu_v2)'
-  price: {value: '0.002', currency: USD, per: 1, unit: call}
+  price: {value: '0.004', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       o_author_id:
@@ -9971,7 +9977,8 @@ endpoints:
   path: /api/v1/douyin/xingtu_v2/get_author_show_items
   name: "Douyin Xingtu creator showcase videos by creator id"
   summary: 'Douyin: get author show items (xingtu_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.0035', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       o_author_id:
@@ -15288,7 +15295,8 @@ endpoints:
   path: /api/v1/linkedin/web_v2/get_company_posts
   name: "LinkedIn company posts by URL or slug"
   summary: 'Linkedin: get company posts (web_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.05', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       url:
@@ -15315,7 +15323,8 @@ endpoints:
   path: /api/v1/linkedin/web_v2/get_company_profile
   name: "LinkedIn company profile by URL or slug"
   summary: 'Linkedin: get company profile (web_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.008', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.data.name, op: absent}}
   input:
@@ -15338,7 +15347,8 @@ endpoints:
   path: /api/v1/linkedin/web_v2/get_job_detail
   name: "LinkedIn job posting details by URL or job id"
   summary: 'Linkedin: get job detail (web_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.05', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       url:
@@ -15359,7 +15369,8 @@ endpoints:
   path: /api/v1/linkedin/web_v2/get_post_detail
   name: "LinkedIn post details by post URL"
   summary: 'Linkedin: get post detail (web_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.008', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.data.id, op: absent}}
   input:
@@ -15423,7 +15434,8 @@ endpoints:
   path: /api/v1/linkedin/web_v2/get_user_posts
   name: "LinkedIn person's posts by profile URL or slug"
   summary: 'Linkedin: get user posts (web_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.05', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       url:
@@ -15447,7 +15459,8 @@ endpoints:
   path: /api/v1/linkedin/web_v2/get_user_profile
   name: "LinkedIn person profile by URL or slug"
   summary: 'Linkedin: get user profile (web_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.008', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       url:
@@ -15471,7 +15484,8 @@ endpoints:
   path: /api/v1/linkedin/web_v2/search_jobs
   name: "Search LinkedIn job postings by location and keyword"
   summary: 'Linkedin: search jobs (web_v2)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.05', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       location:
@@ -24653,7 +24667,8 @@ endpoints:
   path: /api/v1/twitter/web/fetch_search_timeline
   name: "Search X (Twitter) posts by keyword"
   summary: 'Twitter: fetch search timeline (web)'
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  price: {value: '0.003', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.data.timeline, op: empty}}
   input:
@@ -27297,7 +27312,8 @@ endpoints:
   path: /api/v1/youtube/web_v2/get_video_streams_v2
   name: "YouTube video stream formats by video id or URL"
   summary: 'Youtube: get video streams v2 (web_v2)'
-  price: {value: '0.003', currency: USD, per: 1, unit: call}
+  price: {value: '0.004', currency: USD, per: 1, unit: call}
+  provenance: {source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-12-22', confidence: verified}
   input:
     queryParams:
       video_id:

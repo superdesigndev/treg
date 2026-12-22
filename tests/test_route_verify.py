@@ -30,7 +30,7 @@ VERIFY = "treg.people.email.verify"
 ASK = {"full_name": "Patrick Collison", "domain": "stripe.com"}
 ON = {"X-Treg-Route-Verify": "true"}
 TOMBA_HIT = (200, {"data": {"email": "patrick@stripe.com", "score": 99, "verification": {"status": "valid"}}})
-TOMBA_FIND_PRICE = 8_900
+TOMBA_FIND_PRICE = 9_800
 NO_HIT = {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "no_hit"}
 
 
@@ -214,7 +214,7 @@ async def test_a_check_over_the_cost_limit_does_not_run_and_the_find_stands(
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay({"tomba": [TOMBA_HIT]}, seen))
     before = await _balance(clients)
-    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**ON, "X-Treg-Route-Max-Cost": "0.0095"})
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**ON, "X-Treg-Route-Max-Cost": "0.0105"})
     assert r.status_code == 200, r.text
     assert r.json()["_treg"]["verification"] == {
         "verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "over_cost_limit"}

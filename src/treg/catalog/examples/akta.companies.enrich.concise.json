@@ -1,0 +1,211 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "firmographic": {
+      "name": "Canva",
+      "legal_name": "Canva",
+      "website": "canva.com",
+      "company_type": "Private",
+      "founded_year": 2013,
+      "company_description_short": "Canva is a cloud-based visual communication platform serving individuals, SMBs, enterprises, educators, and nonprofits with an integrated design, document, video, and AI workspace used by 265 million people monthly.",
+      "operating_status": "Operating",
+      "ownership_category": "Venture Growth Investor Backed",
+      "headcount_range": "10001+",
+      "akta_rank": 701
+    },
+    "business_model": {
+      "gtm_motion": [
+        {
+          "type": "Product Led Growth"
+        },
+        {
+          "type": "Enterprise Field Sales"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "cost_components": [
+        "Personnel",
+        "Technology or R&D",
+        "… 3 more item(s) truncated"
+      ],
+      "gtm_type": "B2B and B2C",
+      "offering_type": "Software"
+    },
+    "digital_presence": {
+      "social_media_profiles": [
+        {
+          "url": "https://x.com/canva",
+          "platform": "x"
+        },
+        {
+          "url": "https://www.youtube.com/@canva",
+          "platform": "youtube"
+        },
+        "… 5 more item(s) truncated"
+      ]
+    },
+    "financial_estimate": {
+      "revenue_estimate": "$1B-$5B",
+      "valuation_estimate": "$25B+"
+    },
+    "funding_detail": {
+      "funding_overview": {
+        "funding_stage": "Private Equity",
+        "last_funding_date": {
+          "day": 24,
+          "year": 2026,
+          "month": 6
+        },
+        "total_funding_usd": 2533450682
+      }
+    },
+    "location": {
+      "hq": {
+        "city": "Surry Hills",
+        "country": "AUS",
+        "region": "Oceania"
+      },
+      "market_served": {
+        "is_global": true
+      }
+    },
+    "mna_and_investment": {
+      "mna": [
+        {
+          "id": "mna_0002wxa_2026-04-08_ccc0c8",
+          "acquiree": {
+            "name": "Simtheory",
+            "uuid": "0002wxa",
+            "website": "https://simtheory.ai"
+          },
+          "announced_date": {
+            "day": 15,
+            "year": 2026,
+            "month": 4
+          }
+        },
+        {
+          "id": "mna_0000uvx_2026-04-09_2b7f30",
+          "acquiree": {
+            "name": "Ortto",
+            "uuid": "0000uvx",
+            "website": "https://ortto.com/"
+          },
+          "announced_date": {
+            "day": 8,
+            "year": 2026,
+            "month": 4
+          }
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "investment": [
+        {
+          "id": 2082429,
+          "investee": {
+            "name": "Black Forest Labs",
+            "uuid": "00000hy"
+          }
+        },
+        {
+          "id": 1979159,
+          "investee": {
+            "name": "Clove",
+            "uuid": "0007j4z"
+          }
+        },
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "management_profile": {
+      "number_of_profiles": 10,
+      "profiles": [
+        {
+          "name": "Melanie Perkins",
+          "designation": "Co-founder & CEO"
+        },
+        {
+          "name": "Cliff Obrecht",
+          "designation": "Co-founder & COO"
+        },
+        "… 8 more item(s) truncated"
+      ]
+    },
+    "product_offering": {
+      "brand": [
+        {
+          "name": "Affinity"
+        },
+        {
+          "name": "Flourish"
+        },
+        "… 7 more item(s) truncated"
+      ],
+      "core_offering": "Canva operates a cloud-based visual communication platform that enables individuals and organizations to create professional-grade graphics, presentations, videos, documents, spreadsheets, whiteboards, websites, and print materials without design expertise. The platform is anchored by Magic Studio, an AI-powered suite including generative image, text, video, and audio tools, plus the integrated Visual Suite workspace. It operates on a freemium SaaS model spanning Free, Pro, Teams, Business, and … [530 chars total]",
+      "problem_solved": "Organizations and individuals lack the design skills, time, or resources to create professional visual content at scale. Marketing teams need to produce high volumes of on-brand content across multiple channels and formats quickly. Collaboration on visual content across distributed teams is difficult with traditional design tools. Brand consistency is hard to maintain when multiple stakeholders create marketing materials.",
+      "product_and_service": [
+        {
+          "url": "https://www.canva.com/visual-suite/",
+          "name": "Canva Visual Suite",
+          "category": "Visual Design Platform"
+        },
+        {
+          "url": "https://www.canva.com/canva-ai/",
+          "name": "Magic Studio",
+          "category": "AI Creative Suite"
+        },
+        "… 23 more item(s) truncated"
+      ]
+    },
+    "customer_profile": {
+      "segment": [
+        {
+          "title": "Individual Consumers"
+        },
+        {
+          "title": "Small and Medium Businesses (SMBs)"
+        },
+        "… 6 more item(s) truncated"
+      ],
+      "icp": [
+        {
+          "target_buyer": "Individual consumers, freelancers, creators, students"
+        },
+        {
+          "target_buyer": "Small and medium-sized businesses needing collaborative design capabilities"
+        },
+        "… 3 more item(s) truncated"
+      ]
+    },
+    "industry": {
+      "keyword": [
+        "visual design platform",
+        "graphic design software",
+        "… 3 more item(s) truncated"
+      ],
+      "industry": [
+        {
+          "code": "BPAMAMAI",
+          "label": "Whiteboarding & Visual Collaboration",
+          "is_primary": true
+        },
+        {
+          "code": "BPAMAMAD",
+          "label": "Document Creation & Office Suites",
+          "is_primary": false
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "product_category": "Visual Design Software"
+    },
+    "technology": {
+      "is_technology_focussed": true,
+      "api_detail": {
+        "has_api": true,
+        "has_mcp": true
+      },
+      "core_technology": "Cloud-based visual design platform with AI-powered creation tools, supporting web, mobile, and desktop access with real-time collaboration."
+    }
+  },
+  "credits_consumed": 3.0
+}

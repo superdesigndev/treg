@@ -123,7 +123,7 @@ async def test_a_failed_or_unaffordable_check_keeps_the_hit(clients: AsyncClient
                                              "hunter-verify": [down]})
     assert r.json()["output"]["email"] == "patrick@stripe.com"
     assert r.json()["_treg"]["verification"]["reason"] == "checker_failed"
-    r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT]}, **{"X-Treg-Route-Max-Cost": "0.0095"})
+    r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT]}, **{"X-Treg-Route-Max-Cost": "0.0105"})
     assert seen == ["tomba"] and r.json()["output"]["email"] == "patrick@stripe.com"
     assert r.json()["_treg"]["verification"]["reason"] == "over_cost_limit", "no second check is tried"
 

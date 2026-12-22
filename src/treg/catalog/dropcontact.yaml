@@ -101,17 +101,20 @@ endpoints:
         language: {type: string, required: false, enum: [en, fr]}
       note: Dropcontact says its catch-all checks may disagree with other verifiers (https://www.dropcontact.com/help/types-of-email-addresses). It may identify or correct a wrong address; inspect the returned email and qualification. A completed result can have an empty email, an invalide@pro qualification, or no qualification. A supplied email costs one credit even when invalid or unknown.
     test_request: {body: {data: [{email: support@dropcontact.com}]}}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One supplied email used one credit and returned a generic professional verdict; the hold settles on a finished task.
+    provenance:
       source: observed
       source_url: https://developer.dropcontact.com/#credits-count
       checked: '2026-10-27'
       confidence: verified
-      note: One supplied email used one credit and returned a generic professional verdict; the hold settles on a finished task.
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.success, op: equals, value: false}}
     verified: '2026-10-28'
     example_response: examples/dropcontact.people.email.verify.submit.json
     terminal_example_response: examples/dropcontact.people.email.verify.result.json
@@ -194,7 +197,12 @@ endpoints:
       pathParams:
         request_id: {type: string, required: true}
       note: A pending response has success=false. Wait for success=true and data; early forceResults is excluded because it can affect refunds.
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: observed, source_url: https://developer.dropcontact.com/#get-request, checked: '2026-10-27', confidence: verified}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    provenance:
+      source: observed
+      source_url: https://developer.dropcontact.com/#get-request
+      checked: '2026-10-27'
+      confidence: verified
     docs_url: https://developer.dropcontact.com/#get-request
     untestable: Requires a request_id from a submitted job.
     cache: forbidden
@@ -211,7 +219,12 @@ endpoints:
     name: Get your default webhook URL
     summary: Read the default callback URL on your own Dropcontact account.
     input: {note: No parameters.}
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: observed, source_url: https://developer.dropcontact.com/#default-webhook-url, checked: '2026-10-27', confidence: verified}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    provenance:
+      source: observed
+      source_url: https://developer.dropcontact.com/#default-webhook-url
+      checked: '2026-10-27'
+      confidence: verified
     platform_blocked: The default callback belongs to the shared account; use your own key.
     docs_url: https://developer.dropcontact.com/#default-webhook-url
     cache: forbidden
@@ -232,7 +245,12 @@ endpoints:
       bodyType: json
       body:
         callback_url: {type: string, required: true}
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: observed, source_url: https://developer.dropcontact.com/#default-webhook-url, checked: '2026-10-27', confidence: verified}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    provenance:
+      source: observed
+      source_url: https://developer.dropcontact.com/#default-webhook-url
+      checked: '2026-10-27'
+      confidence: verified
     platform_blocked: The default callback belongs to the shared account; use your own key.
     docs_url: https://developer.dropcontact.com/#default-webhook-url
     cache: forbidden
@@ -249,7 +267,12 @@ endpoints:
     name: Delete your default webhook URL
     summary: Remove the default callback URL from your own Dropcontact account.
     input: {note: No parameters.}
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: observed, source_url: https://developer.dropcontact.com/#default-webhook-url, checked: '2026-10-27', confidence: verified}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    provenance:
+      source: observed
+      source_url: https://developer.dropcontact.com/#default-webhook-url
+      checked: '2026-10-27'
+      confidence: verified
     platform_blocked: The default callback belongs to the shared account; use your own key.
     docs_url: https://developer.dropcontact.com/#default-webhook-url
     cache: forbidden

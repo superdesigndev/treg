@@ -229,7 +229,11 @@ endpoints:
       note: "doubles as the free key-health check (it is the registry's probe) and as the way to discover the exact filter values the search endpoints expect. Rate-limited to 60/min and 1,000/day, and a zero-result call still counts against that daily cap"
     test_request:
       queryParams: {field: "title", text: "data", size: 5}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — PDL states all active keys have free access to Autocomplete, and a live call 2026-07-31 returned no x-call-credits-spent header at all, only the rate-limit ones. Rate-limited to 60/min and 1,000/day. The Cleaner APIs (/company/clean, /location/clean, /school/clean) are likewise free, 10,000/month'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free — PDL states all active keys have free access to Autocomplete, and a live call 2026-07-31 returned no x-call-credits-spent header at all, only the rate-limit ones. Rate-limited to 60/min and 1,000/day. The Cleaner APIs (/company/clean, /location/clean, /school/clean) are likewise free, 10,000/month
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.account.usage.json

@@ -32,20 +32,18 @@ endpoints:
         resolve_catchall: {type: boolean, required: true, enum: [false], example: false, note: "Fixed to false on this tool; filtrat.people.email.verify.resolve_catchall resolves catch-alls."}
       note: "Returns status verified, invalid, catchall, risky or unknown. Verified and invalid cost one credit; catchall, risky and unknown are free. Idempotency-Key is honoured: a retry gets the first answer and is not charged twice."
     test_request: {body: {email: "user@example.com", resolve_catchall: false}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: result
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 1, note: "One credit is the most a plain verification costs."}
+      note: credits_used settles the call. A verified and an invalid address each reduced the balance by exactly one credit; catchall, risky and unknown answers report 0. One credit is the most a plain verification costs.
+    provenance:
       source: observed
       source_url: https://filtrat.io/v1/credits/rate-card
       checked: '2026-10-29'
       confidence: verified
-      note: "credits_used settles the call. A verified and an invalid address each reduced the balance by exactly one credit; catchall, risky and unknown answers report 0."
+    settle: {usage: {unit: credit, path: response.credits_used}}
     verified: '2026-11-02'
     example_response: examples/filtrat.people.email.verify.json
     docs_url: https://filtrat.io/v1/docs
@@ -115,20 +113,18 @@ endpoints:
         resolve_catchall: {type: boolean, required: true, enum: [false], example: false, note: "Fixed to false on this tool; on a catch-all domain the most likely address comes back with catchall_unverified: true."}
       note: "status found (20 credits) or not_found (free). A miss answers 200 with found_email null. Idempotency-Key is honoured. filtrat.people.email.find.resolve_catchall finds more addresses: on a catch-all domain it confirms the address instead of returning a guess."
     test_request: {body: {first_name: Jane, last_name: Doe, domain: example.com, resolve_catchall: false}}
-    cost:
-      type: per_success
-      value: 20
+    price:
+      value: '20'
       currency: credit
       per: 1
       unit: result
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 20, note: "Twenty credits is the most a find without catch-all resolution costs."}
+      note: credits_used settles the call. A found address reduced the balance by exactly twenty credits; a deliberate miss (a person who doesn't exist) answered not_found in 3.7 s and reduced it by nothing. Twenty credits is the most a find without catch-all resolution costs.
+    provenance:
       source: observed
       source_url: https://filtrat.io/v1/credits/rate-card
       checked: '2026-10-29'
       confidence: verified
-      note: "credits_used settles the call. A found address reduced the balance by exactly twenty credits; a deliberate miss (a person who doesn't exist) answered not_found in 3.7 s and reduced it by nothing."
+    settle: {usage: {unit: credit, path: response.credits_used}}
     verified: '2026-11-02'
     example_response: examples/filtrat.people.email.find.json
     docs_url: https://filtrat.io/v1/docs
@@ -160,20 +156,18 @@ endpoints:
         resolve_catchall: {type: boolean, required: true, enum: [true], example: true, note: "Fixed to true on this tool."}
       note: "status found or not_found (free). Found costs 25 credits when the address needed catch-all resolution and 20 when it didn't; credits_used says which."
     test_request: {body: {first_name: Jane, last_name: Doe, domain: example.com, resolve_catchall: true}}
-    cost:
-      type: per_success
-      value: 25
+    price:
+      value: '25'
       currency: credit
       per: 1
       unit: result
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 25, note: "Twenty-five credits is the most a find with catch-all resolution costs."}
+      note: credits_used settles the call. A find that needed catch-all resolution reduced the balance by 25 credits; the same person found again without needing it reduced it by 20. Misses are free. Twenty-five credits is the most a find with catch-all resolution costs.
+    provenance:
       source: observed
       source_url: https://filtrat.io/v1/credits/rate-card
       checked: '2026-10-29'
       confidence: verified
-      note: "credits_used settles the call. A find that needed catch-all resolution reduced the balance by 25 credits; the same person found again without needing it reduced it by 20. Misses are free."
+    settle: {usage: {unit: credit, path: response.credits_used}}
     verified: '2026-11-02'
     example_response: examples/filtrat.people.email.find.resolve_catchall.json
     docs_url: https://filtrat.io/v1/docs

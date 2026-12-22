@@ -992,22 +992,34 @@ def _require_ranges(ep: dict, filters: dict, given: dict) -> None:
             raise call_cost._invalid(ep, f"body.{name}", "range", f"{ep['id']} needs {name}: a whole number {bound}")
 
 
+def _caps_count(expr: str, top: int) -> bool:
+    found = re.fullmatch(r"at_most\(\s*[A-Za-z_]\w*\s*,\s*(\d+)\s*\)", expr.strip())
+    return found is not None and int(found[1]) <= top
+
+
 def _require_counts(ep: dict, candidates: list, filters: dict, given: dict) -> None:
     """A routed call's own filter that a v2 candidate maps into its `reserve.rows` count is a whole
     number from 1 to that row's max when the caller sends it, or the routed call is refused before
-    any candidate is held. Neither the child nor the value is named."""
+    any candidate is held. A mapping that caps the count itself (`at_most(limit, 50)`) takes any whole
+    number of at least 1. Neither the child nor the value is named."""
+    tops: dict[str, int | None] = {}
     for e, ad, _v in candidates:
         rule = (e.get("reserve") or {}).get("rows") or {}
         if not is_v2(e) or not rule.get("param"):
             continue
-        param = rule["param"]
+        param, top = rule["param"], int(rule["max"])
         target = "queryParams." + param.removeprefix("query.") if param.startswith("query.") else param
-        names = {k for k, t in ad.in_map.items() if t == target} | {
-            n for t, expr in (ad.in_expr or {}).items() if t == target for n in re.findall(r"[A-Za-z_]\w*", expr)}
-        for name in sorted(names & set(filters or {})):
-            value = (given or {}).get(name)
-            if value not in (None, "") and not call_cost._whole(value, int(rule["max"])):
-                raise call_cost._invalid(ep, name, "range", f"{ep['id']} needs {name}: a whole number from 1 to {rule['max']}")
+        expr = (ad.in_expr or {}).get(target)
+        names = {k for k, t in ad.in_map.items() if t == target} | set(re.findall(r"[A-Za-z_]\w*", expr or ""))
+        for name in names & set(filters or {}):
+            tops.setdefault(name, None)
+            if not (expr and _caps_count(expr, top)):
+                tops[name] = top if tops[name] is None else min(top, tops[name])
+    for name, top in sorted(tops.items()):
+        value = (given or {}).get(name)
+        if value not in (None, "") and not call_cost._whole(value, top):
+            allowed = "of at least 1" if top is None else f"from 1 to {top}"
+            raise call_cost._invalid(ep, name, "range", f"{ep['id']} needs {name}: a whole number {allowed}")
 
 
 def _rows_left_out(contract, adapter, doc) -> bool:
@@ -1177,10 +1189,19 @@ def _declaration_refusal(e: dict, adapter, identity: dict, variant) -> tuple[str
     return _query_refusal(e, QueryValues(tuple(query.items()))) or _body_refusal(e, _child_body(e, body))
 
 
+def _priced_by_limit(adapter, table: list) -> bool:
+    """Whether a price table multiplies the field this adapter fills from `limit`: the hold grows
+    with the rows asked for. Other multiplied tables keep their ceiling price, and their routing order."""
+    sized = {path for path, expr in (adapter.in_expr or {}).items() if re.search(r"\blimit\b", expr)}
+    sized |= {path for key, path in (adapter.in_map or {}).items() if key == "limit"}
+    sized |= {f"query.{path.removeprefix('queryParams.')}" for path in sized if path.startswith("queryParams.")}
+    return any(isinstance(row, dict) and row.get("times") in sized for row in table)
+
+
 def _mapped_table_price(cat, ep: dict, adapter, variant, identity: dict | None) -> tuple[int | None, int | None]:
     """The v2 hold and any numeric miss minimum at the rate the mapped request selects."""
     table = (ep.get("price") or {}).get("table")
-    if (not table or any(row.get("times") for row in table)
+    if (not table or (any(row.get("times") for row in table) and not _priced_by_limit(adapter, table))
             or "money" in (ep.get("reserve") or {}) or "worst_case" in (ep.get("settle") or {})):
         return None, None
     if identity is None:
@@ -1223,11 +1244,7 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
     raw = ep.get("cost") or {}
     if not isinstance(raw.get("table"), list):
         return None
-    # Only a table that multiplies the field this adapter fills from `limit`: the hold grows with
-    # the rows asked for. Other tables keep their ceiling price, and their routing order.
-    sized = {path for path, expr in (adapter.in_expr or {}).items() if re.search(r"\blimit\b", expr)}
-    sized |= {path for key, path in (adapter.in_map or {}).items() if key == "limit"}
-    if not any(isinstance(row, dict) and row.get("times") in sized for row in raw["table"]):
+    if not _priced_by_limit(adapter, raw["table"]):
         return None
     try:
         query, body = adapter.to_upstream(identity, variant)
