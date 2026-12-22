@@ -145,6 +145,65 @@ async def test_a_team_deletion_takes_what_the_copy_batch_in_flight_commits(befor
     assert await _scalar("SELECT count(*) FROM callrecord") == 0
 
 
+async def _expire(ref: str) -> None:
+    """Give a call old failure evidence, just past its retention, and its week a partition."""
+    at = evidence_retention.cutoff() - timedelta(minutes=1)
+    async with db.session_maker() as session:
+        await session.execute(text("UPDATE callrecord SET created_at = :at, error_request = 'request', "
+                                   "error_response = 'aged data' WHERE call_ref = :ref"),
+                              {"at": at, "ref": ref})
+        await session.commit()
+    await partitions.ensure([at.date()], parent=partitions.STAGED)
+
+
+async def _evidence(table: str, ref: str) -> tuple:
+    async with db.session_maker() as session:
+        return tuple((await session.execute(text(
+            f"SELECT error_request, error_response FROM {table} WHERE call_ref = :ref"), {"ref": ref})).one())
+
+
+_EXPIRED = (evidence_retention.ERROR_EVIDENCE_EXPIRED,) * 2
+
+
+async def test_the_evidence_purge_blanks_the_copies(before_swap):
+    await _expire("ref-1")
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    assert await _evidence("callrecord_partitioned", "ref-1") == ("request", "aged data")
+    out = await evidence_retention.purge()
+    assert (out["purged"], out["error"]) == (1, None)
+    assert await _evidence("callrecord", "ref-1") == _EXPIRED
+    assert await _evidence("callrecord_partitioned", "ref-1") == _EXPIRED
+
+
+async def test_the_evidence_purge_blanks_the_replaced_table(before_swap):
+    await _expire("ref-1")
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    await _trade_names()
+    assert (await evidence_retention.purge())["error"] is None
+    assert await _evidence("callrecord_legacy", "ref-1") == _EXPIRED
+    assert await _evidence("callrecord", "ref-1") == _EXPIRED
+
+
+async def test_the_evidence_purge_reaches_a_row_the_batch_in_flight_read_before_it(before_swap):
+    """The batch read the row before it was blanked and commits after the live table is done: the
+    purge waits for it before it blanks the copy, so no unblanked copy is left."""
+    await _expire("ref-1")
+    async with db.session_maker() as batch:
+        assert await partitions.lock_copy_batch(batch)
+        await batch.execute(text("INSERT INTO callrecord_partitioned SELECT * FROM callrecord "
+                                 "WHERE call_ref = 'ref-1'"))
+        purge = asyncio.create_task(evidence_retention.purge())
+        for _ in range(50):
+            if await _evidence("callrecord", "ref-1") == _EXPIRED:
+                break
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(0.3)
+        assert not purge.done()
+        await batch.commit()
+    assert (await purge)["error"] is None
+    assert await _evidence("callrecord_partitioned", "ref-1") == _EXPIRED
+
+
 async def _trade_names() -> None:
     """The two tables as the swap leaves them: the partitioned one is `callrecord`."""
     async with db.session_maker() as session:

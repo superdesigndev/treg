@@ -38,37 +38,60 @@ async def purge(batch_size: int = 5000, session_factory=session_maker) -> dict:
 
     Each batch is its own short transaction on a bounded id set, so no run holds a lock over the
     whole backlog, and a failure keeps the batches already committed (the next run resumes, because
-    purged rows no longer match). Overlapping runs are harmless: the UPDATE is idempotent."""
+    purged rows no longer match). Overlapping runs are harmless: the UPDATE is idempotent.
+
+    A copy of `callrecord` (`call_record_partitions.copies`) is blanked with the same cutoff, always
+    after the table a backfill copies from: a batch that read a row before it was blanked there
+    has committed by then (`wait_for_copy_batches`), and a later one reads it blanked. `purged`
+    counts the live table's rows, `batches` every transaction."""
     if batch_size < 1:
         raise ValueError("batch_size must be >= 1")
     limit = cutoff()
+    out = {"purged": 0, "batches": 0, "error": None}
+    try:
+        async with session_factory() as db:
+            others = await call_record_partitions.copies(db)
+        # The replaced table is copied into `callrecord`, `callrecord` into the staged one.
+        order = [name for name in (call_record_partitions.LEGACY, call_record_partitions.TABLE,
+                                   call_record_partitions.STAGED)
+                 if name == call_record_partitions.TABLE or name in others]
+        for position, name in enumerate(order):
+            if position:
+                async with session_factory() as db:
+                    await call_record_partitions.wait_for_copy_batches(db)
+                    await db.commit()
+            await _purge_table(name, limit, batch_size, session_factory, out)
+    except Exception as exc:  # noqa: BLE001 — reported, and the worker exits non-zero on it
+        logging.getLogger("treg").warning("error-evidence purge failed: %s", exc)
+        out["error"] = str(exc)
+    return out
+
+
+async def _purge_table(name: str, limit, batch_size: int, session_factory, out: dict) -> None:
+    calls = table(name, *(column(c) for c in ("id", "created_at", "error_request", "error_response")))
+    c = calls.c
     # `coalesce`, not a bare `!=`: SQL three-valued logic makes `error_response != '<expired>'`
     # UNKNOWN when that column is NULL, so a row carrying request-only evidence would never age
     # out — excluded by the very predicate meant only to skip rows already purged.
-    pending = (CallRecord.created_at < limit,
-               or_(CallRecord.error_request.is_not(None), CallRecord.error_response.is_not(None)),
-               or_(func.coalesce(CallRecord.error_request, "") != ERROR_EVIDENCE_EXPIRED,
-                   func.coalesce(CallRecord.error_response, "") != ERROR_EVIDENCE_EXPIRED))
-    purged = batches = 0
-    try:
-        while True:
-            async with session_factory() as db:
-                ids = (select(CallRecord.id).where(*pending)
-                       .order_by(CallRecord.id).limit(batch_size).scalar_subquery())
-                result = await db.execute(
-                    update(CallRecord).where(CallRecord.id.in_(ids))
-                    .values(error_request=ERROR_EVIDENCE_EXPIRED, error_response=ERROR_EVIDENCE_EXPIRED)
-                    .execution_options(synchronize_session=False))
-                await db.commit()
-            count = int(result.rowcount or 0)
-            purged += count
-            batches += 1
-            if count < batch_size:
-                break
-    except Exception as exc:  # noqa: BLE001 — reported, and the worker exits non-zero on it
-        logging.getLogger("treg").warning("error-evidence purge failed: %s", exc)
-        return {"purged": purged, "batches": batches, "error": str(exc)}
-    return {"purged": purged, "batches": batches, "error": None}
+    pending = (c.created_at < limit,
+               or_(c.error_request.is_not(None), c.error_response.is_not(None)),
+               or_(func.coalesce(c.error_request, "") != ERROR_EVIDENCE_EXPIRED,
+                   func.coalesce(c.error_response, "") != ERROR_EVIDENCE_EXPIRED))
+    while True:
+        async with session_factory() as db:
+            ids = select(c.id).where(*pending).order_by(c.id).limit(batch_size).scalar_subquery()
+            # `created_at` again: on a partitioned table it leaves out the weeks still kept.
+            result = await db.execute(
+                update(calls).where(c.id.in_(ids), c.created_at < limit)
+                .values(error_request=ERROR_EVIDENCE_EXPIRED, error_response=ERROR_EVIDENCE_EXPIRED)
+                .execution_options(synchronize_session=False))
+            await db.commit()
+        count = int(result.rowcount or 0)
+        if name == call_record_partitions.TABLE:
+            out["purged"] += count
+        out["batches"] += 1
+        if count < batch_size:
+            return
 
 
 def _erased(column):

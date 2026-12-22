@@ -561,6 +561,12 @@ The batch takes the lock in its own statement before the `INSERT ... SELECT`, so
 snapshot is taken after the erasure committed. A new writer that rewrites old `callrecord` rows
 needs the same treatment.
 
+The purge of expired evidence (`evidence_retention.purge`) covers the copies too, with one cutoff
+for the whole run and no lock held while it scans: it blanks the table a backfill copies from,
+in committed batches, then takes and releases the erasure lock once, then blanks the copy. A
+batch that read a row before it was blanked has committed by then, and a later one reads it
+blanked.
+
 **The readers of `callrecord.id` stay on direct connections until the swap is done.** A statement
 that returns the id is prepared with its type; when the type changes, a direct connection fails
 that statement once and prepares it again, but a transaction pooler keeps the server statement
