@@ -12,6 +12,7 @@ from test_marketplace_call import _balance, _dropleads_response
 
 CREDIT = 20_000   # one Village credit in micro-USD (fx.yaml)
 PERSON = {"linkedin_url": "https://www.linkedin.com/in/satyanadella"}
+PAIR = {"person_a_linkedin_url": PERSON["linkedin_url"], "person_b_linkedin_url": PERSON["linkedin_url"]}
 OWN_NETWORK = {
     "village.people.intro_paths", "village.companies.intro_paths", "village.companies.intro_paths.check",
     "village.people.connection_rank", "village.companies.connection_rank", "village.account.identity",
@@ -51,6 +52,10 @@ def test_only_the_network_and_account_rows_stay_off_tregs_key():
     ("village.people.search", {"prompt": "CEO of Microsoft", "scope": "global"}, {"credits_used": 5}, [{}] * 25, 5),
     ("village.people.search", {"prompt": "nobody"}, {}, [], 0),   # Village leaves credits_used out at 0
     ("village.companies.search", {"prompt": "Stripe", "limit": 1}, {"credits_used": 1}, [{}], 1),
+    ("village.companies.employees", {"company_domain": "stripe.com", "limit": 7}, {"credits_used": 2}, [{}] * 7, 2),
+    ("village.people.alumni", {"school": "MIT", "company_domain": "google.com"}, {}, [], 0),
+    ("village.people.overlap", PAIR, {"credits_used": 1}, {"overlapped": True}, 1),
+    ("village.people.overlap", PAIR, {}, {"overlapped": False}, 0),
     ("village.people.email.find", PERSON, {"credits_used": 1}, {"email": "a@example.com"}, 1),
     ("village.people.email.find", PERSON, {}, {"email": None, "emails": []}, 0),
     ("village.people.posts", PERSON, {"credits_used": 1}, [{}], 1),
