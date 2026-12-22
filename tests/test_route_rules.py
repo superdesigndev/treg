@@ -1270,8 +1270,8 @@ def _search_routes(text: str) -> list[str]:
     return [line for line in text.splitlines() if ROUTED in line and "Treg Router" in line]
 
 
-PRO_LINE = "Treg Router Pro (default): a verified work email; before you send"
-FLASH_LINE = "Treg Router Flash: the same lookup for less, no email check; for bulk or exploring"
+PRO_LINE = "Treg Router Pro (default): a verified work email on some inputs; before you send"
+FLASH_LINE = "Treg Router Flash: the same lookup tuned for price, no email check; for bulk or exploring"
 
 
 @pytest.mark.parametrize("pro_rule", [True, False])
@@ -1314,12 +1314,35 @@ def test_a_free_page_says_nothing_of_routes():
     assert "routes" not in view and "routes_note" not in view
 
 
-@pytest.mark.parametrize(("capability", "pro", "flash"), [
-    ("companies.enrich", "the most complete, correct company profile; accounts you will score or act on",
+@pytest.mark.parametrize(("capability", "facts", "pro", "flash"), [
+    ("companies.enrich", {"verifies": [None], "inputs": ["domain"]},
+     "the most complete, correct company profile for domain inputs; accounts you will score or act on",
      "cheaper providers first"),
-    ("jobs.search", "the best answer; when it must be right", "cheaper providers first"),
+    ("jobs.search", {"verifies": [None], "inputs": [None]}, "the best answer on some inputs; when it must be right",
+     "cheaper providers first"),
+    # "verified" holds only on the input types the pro rules cover whole
+    ("people.email.find", {"verifies": ["strict", "strict"], "inputs": ["domain+full_name", "linkedin_url"]},
+     "a verified work email for domain + full_name and linkedin_url inputs; before you send", "no email check"),
+    ("people.email.find", {"verifies": ["strict", "strict"], "inputs": ["linkedin_url", None]},
+     "a verified work email on some inputs; before you send", "no email check"),
+    # `verify: true` checks and still returns an invalid answer: not "verified"
+    ("people.email.find", {"verifies": [True], "inputs": ["linkedin_url"]},
+     "the work email most likely to be right for linkedin_url inputs; before you send", "no email check"),
+    ("people.email.find", {"verifies": ["strict"], "inputs": ["linkedin_url"], "flash_checks": True},
+     "a verified work email for linkedin_url inputs; before you send", "the email checked only on some inputs"),
 ])
-def test_a_search_line_names_what_pro_gets_and_when_on_every_capability(capability, pro, flash):
-    assert call_variant.search_line("pro", capability, verifies=[None]) == f"Treg Router Pro (default): {pro}"
-    assert call_variant.search_line("flash", capability, verifies=[None]) == (
-        f"Treg Router Flash: the same lookup for less, {flash}; for bulk or exploring")
+def test_a_search_line_says_only_what_the_rules_do(capability, facts, pro, flash):
+    assert call_variant.search_line("pro", capability, **facts) == f"Treg Router Pro (default): {pro}"
+    assert call_variant.search_line("flash", capability, **facts) == (
+        f"Treg Router Flash: the same lookup tuned for price, {flash}; for bulk or exploring")
+
+
+async def test_a_search_row_with_only_flash_rules_does_not_say_the_bare_id_runs_pro(clients, enrichment_on, published):
+    from treg.routers.views import catalog as catalog_views
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="f", order=["tomba"], variant="flash")]))
+    [row] = [r for r in (await clients.get("/catalog/search", params={"q": "find work email"})).json()["results"]
+             if r["id"] == ROUTED]
+    assert "route_default" not in row and set(row["route_variants"]) == {"flash"}
+    text = (await clients.get("/catalog/search", params={"q": "find work email"},
+                              headers={"X-Treg-View": "1"})).json()["text"]
+    assert f'routes_note: "{catalog_views.ROUTES_FLASH_NOTE}"' in text and "runs Pro" not in text, text

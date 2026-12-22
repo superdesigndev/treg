@@ -2320,6 +2320,7 @@ def _mark_routes(out: TeamSearchOut) -> None:
     search page prints (`route_rules.search_notes`). Not on a free page: a `:free` call runs the base rules."""
     cat = catalog_store.load()
     notes: dict[str, dict] = {}
+    shown: list[dict] = []
     for row in out.get("results") or ():
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["endpoint_id"])
         if ep is None or ep.get("kind") != "routed" or not (cap := ep.get("capability")):
@@ -2328,7 +2329,9 @@ def _mark_routes(out: TeamSearchOut) -> None:
             notes[cap] = route_rules_app.search_notes(cap)
         if routes := catalog_views.search_routes([{"id": ep["id"], "kind": "routed", **notes[cap]}]):
             row["routes"] = {r["id"]: r["runs"] for r in routes}
-            out["routes_note"] = catalog_views.ROUTES_NOTE
+            shown += routes
+    if shown:
+        out["routes_note"] = catalog_views.routes_note(shown)
 
 
 async def _routed_costs(arms: output_experiments.Arms, endpoint_ids: list[str]) -> dict:

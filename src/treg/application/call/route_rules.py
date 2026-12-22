@@ -245,11 +245,12 @@ def search_notes(capability: str) -> dict:
     `route_variants.<variant>.note` for each one offered, each note the short line
     `call_variant.search_line` writes from the same published `pro` rules as `offer_text`.
     Empty when the rules offer and describe nothing."""
-    verifies = [r.verify for r in variant_rules(capability, "pro")]
-    flash_checks = any(r.verify for r in variant_rules(capability, "flash"))
+    rules = variant_rules(capability, "pro")
+    facts = {"verifies": [r.verify for r in rules], "inputs": _covered_inputs(rules),
+             "flash_checks": any(r.verify for r in variant_rules(capability, "flash"))}
 
     def note(variant: str) -> dict:
-        return {"note": call_variant.search_line(variant, capability, verifies=verifies, flash_checks=flash_checks)}
+        return {"note": call_variant.search_line(variant, capability, **facts)}
 
     out: dict = {}
     if runs_own_default(capability):

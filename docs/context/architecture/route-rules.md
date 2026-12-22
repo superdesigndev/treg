@@ -190,11 +190,14 @@ publishes with `variant` set, in the same set and version as the default rules.
   page prints a `routes` table (`id`, `runs`: the bare id, then `<id>:flash`) after one
   `routes_note`, and each MCP `catalog_search` row carries `routes` (`{endpoint_id: line}`) with
   `routes_note` on the page. The Pro line names what it gets ("a verified work email" only where
-  every pro rule drops what the check rejects) and when it is worth it (`_PRO_WHEN`: "before you
-  send", "numbers you will call"). The Flash line says it is the same lookup for less, without the
+  every pro rule drops what the check rejects), for the input types its pro rules cover whole ("on
+  some inputs" when a rule is narrower), and when it is worth it (`_PRO_WHEN`: "before you send",
+  "numbers you will call"). The Flash line says it is the same lookup tuned for price, without the
   check (or with cheaper providers first, or checked only on some inputs), "for bulk or
-  exploring". A free page (`free`, `--free`) names no route, since a `:free` call runs the rules
-  without a variant.
+  exploring"; it never promises a call costs less, since the rules order providers, not prices.
+  `routes_note` says the bare id runs Pro only when every row offering `:flash` has a Pro line; a
+  row whose rules set only Flash runs the base rules bare. A free page (`free`, `--free`) names no
+  route, since a `:free` call runs the rules without a variant.
 
 ## Free only
 
