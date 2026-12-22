@@ -15,7 +15,7 @@ from treg.api import app
 from treg.domain.identity import api_keys as managed_keys
 from treg.infra.db import reset_db, session_maker
 from treg.models import ApiKey, ApiKeyEvent, Membership, Org, User
-from conftest import accept_with_code
+from conftest import accept_with_code, statements_seen
 
 
 def _h(token: str) -> dict[str, str]:
@@ -40,6 +40,22 @@ def sent_otps(monkeypatch):
 async def _start_code(client: AsyncClient, email: str, sent_otps: dict[str, str]) -> str:
     started = await client.post("/auth/email/start", json={"email": email})
     return started.json().get("dev_code") or sent_otps[email]
+
+
+async def test_a_key_reads_its_own_row_and_its_user_once(clients):
+    from treg.domain.identity.access import identify
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    secret = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "agent"})).json()["secret"]
+    with statements_seen() as as_member:
+        r = await clients.get("/tools", headers=_h(secret))
+    assert r.status_code == 200, r.text
+    with statements_seen() as as_person:
+        async with session_maker() as db:
+            await identify(secret, "", "", db, scope_allows=lambda _: True)
+    for seen in as_member, as_person:
+        assert len([s for s in seen if "from apikey where apikey.key_hash" in s]) == 1
+        assert len([s for s in seen if "from user where user.id" in s.replace('"', "")]) == 1
 
 
 async def test_new_human_team_has_only_default_key_with_visible_prefix(sent_otps):
