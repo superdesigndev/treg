@@ -943,9 +943,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                 except Exception as exc:
                     if not is_recovery_conflict(exc):
                         raise
-                    # Nothing on this page was written, and `resume_after` is not past it, so a later
-                    # pass reads it again. Reading it on the primary instead is the load the replica
-                    # is there to take.
+                    # Nothing on this page was written. Leave the saved place as it is, and never retry
+                    # the read on the primary: that is the load the replica is there to take.
                     log.warning("idempotency trim: the replica cancelled a read, stopping: cursor=%d", cursor)
                     stopped = "conflict"
                     break
