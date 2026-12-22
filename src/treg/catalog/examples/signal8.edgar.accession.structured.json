@@ -1,0 +1,103 @@
+{
+  "data": {
+    "accessionNumber": "0001707744-26-000028",
+    "cik": "1943896",
+    "formType": "4",
+    "filingDate": "2026-12-04",
+    "kind": "ownership",
+    "sourceDocument": "form4-12042026_041211.xml",
+    "parsed": {
+      "formType": "4",
+      "accessionNumber": "0001707744-26-000028",
+      "reportingOwners": [
+        {
+          "name": "Wassenaar Yvonne",
+          "cik": "0001707744",
+          "title": "",
+          "isOfficer": false,
+          "isDirector": true,
+          "isTenPercentOwner": false,
+          "isOther": false,
+          "otherText": ""
+        }
+      ],
+      "reportingOwnerName": "Wassenaar Yvonne",
+      "reportingOwnerCik": "0001707744",
+      "officerTitle": "",
+      "isOfficer": false,
+      "isDirector": true,
+      "isTenPercentOwner": false,
+      "issuerCik": "0001943896",
+      "issuerName": "Rubrik, Inc.",
+      "issuerTradingSymbol": "RBRK",
+      "periodOfReport": "2026-12-03",
+      "directShares": 2782,
+      "indirectHoldings": [],
+      "latestTransactionDate": "2026-12-03",
+      "hasNonDerivativeData": true,
+      "nonDerivativeTotals": [
+        {
+          "code": "C",
+          "lines": 1,
+          "shares": 514,
+          "valueUsd": 0,
+          "unpricedLines": 1,
+          "lineShares": [
+            514
+          ],
+          "lineValuesUsd": []
+        },
+        {
+          "code": "S",
+          "lines": 1,
+          "shares": 720,
+          "valueUsd": 76680,
+          "unpricedLines": 0,
+          "lineShares": [
+            720
+          ],
+          "lineValuesUsd": [
+            76680
+          ]
+        }
+      ],
+      "transactions": [
+        {
+          "table": "nonDerivative",
+          "securityTitle": "Class A Common Stock",
+          "transactionDate": "2026-12-03",
+          "code": "C",
+          "acquiredDisposed": "A",
+          "shares": 514,
+          "pricePerShare": 0,
+          "sharesOwnedAfter": 3502,
+          "ownership": "D",
+          "natureOfIndirectOwnership": null,
+          "exercisePrice": null,
+          "exerciseDate": null,
+          "expirationDate": null,
+          "underlyingTitle": null,
+          "underlyingShares": null
+        },
+        {
+          "table": "nonDerivative",
+          "securityTitle": "Class A Common Stock",
+          "transactionDate": "2026-12-03",
+          "code": "S",
+          "acquiredDisposed": "D",
+          "shares": 720,
+          "pricePerShare": 106.5,
+          "sharesOwnedAfter": 2782,
+          "ownership": "D",
+          "natureOfIndirectOwnership": null,
+          "exercisePrice": null,
+          "exerciseDate": null,
+          "expirationDate": null,
+          "underlyingTitle": null,
+          "underlyingShares": null
+        },
+        "… 1 more item(s) truncated"
+      ]
+    }
+  }
+}

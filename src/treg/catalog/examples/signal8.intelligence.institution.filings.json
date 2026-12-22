@@ -1,0 +1,34 @@
+{
+  "success": true,
+  "data": {
+    "cik": "0002012383",
+    "filings": [
+      {
+        "accessionNumber": "0002012383-26-003985",
+        "formType": "13F-HR",
+        "filedAt": "2026-11-13T20:52:08.000Z",
+        "periodOfReport": "2026-09-30",
+        "holdingsCount": 5771,
+        "totalValue": 6775532247325,
+        "holdingsStatus": "reported",
+        "secUrl": "https://www.sec.gov/Archives/edgar/data/2012383/000201238326003985/"
+      },
+      {
+        "accessionNumber": "0002012383-26-003238",
+        "formType": "13F-HR",
+        "filedAt": "2026-08-07T18:29:42.000Z",
+        "periodOfReport": "2026-06-30",
+        "holdingsCount": 5652,
+        "totalValue": 6712575664618,
+        "holdingsStatus": "reported",
+        "secUrl": "https://www.sec.gov/Archives/edgar/data/2012383/000201238326003238/"
+      }
+    ],
+    "pagination": {
+      "total": 9,
+      "limit": 2,
+      "offset": 0,
+      "hasMore": true
+    }
+  }
+}

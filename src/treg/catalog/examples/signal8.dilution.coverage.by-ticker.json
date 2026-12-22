@@ -1,0 +1,23 @@
+{
+  "data": {
+    "ticker": "BINI",
+    "coverage": {
+      "available": true,
+      "unavailableReason": null,
+      "status": "verified",
+      "statusDetail": "verified",
+      "unreadFilings": [],
+      "delistingFiled": null,
+      "extraction": "complete",
+      "lastAttemptAt": "2026-11-02T01:26:38.631Z",
+      "lastSuccessAt": "2026-11-02T01:26:38.631Z",
+      "tier": null,
+      "reason": null,
+      "supersededBy": null,
+      "pendingReview": false,
+      "failureClass": null,
+      "outOfScope": null,
+      "stale": false
+    }
+  }
+}

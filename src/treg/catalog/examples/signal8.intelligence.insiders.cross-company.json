@@ -1,0 +1,68 @@
+{
+  "data": {
+    "transactions": [
+      {
+        "insiderName": "GLOBAL VALUE INVESTMENT CORP.",
+        "insiderCik": "0001569866",
+        "reportingOwnerIsIssuer": false,
+        "reportingOwnerNote": null,
+        "issuerTicker": "RMCF",
+        "issuerCik": "1616262",
+        "roles": [
+          "10% Owner"
+        ],
+        "officerTitle": null,
+        "transactionDate": "2027-07-27",
+        "shares": "7400.000000",
+        "pricePerShare": "5.751600",
+        "formType": "4",
+        "filedAt": "2023-07-28 20:09:12+00"
+      },
+      {
+        "insiderName": "Endeavor Blockchain, LLC",
+        "insiderCik": "0002101945",
+        "reportingOwnerIsIssuer": false,
+        "reportingOwnerNote": null,
+        "issuerTicker": "BGDE",
+        "issuerCik": "1218683",
+        "roles": [
+          "10% Owner"
+        ],
+        "officerTitle": null,
+        "transactionDate": "2026-12-24",
+        "shares": "5000.000000",
+        "pricePerShare": "2.010000",
+        "formType": "4",
+        "filedAt": "2026-11-25 21:24:21+00"
+      }
+    ],
+    "clusterBuying": [
+      {
+        "ticker": "ADC",
+        "issuerCik": "917251",
+        "distinctInsiders": 3,
+        "windowStart": "2026-09-16",
+        "windowEnd": "2026-09-21"
+      },
+      {
+        "ticker": "ADIG",
+        "issuerCik": "2105139",
+        "distinctInsiders": 6,
+        "windowStart": "2026-11-13",
+        "windowEnd": "2026-11-16"
+      },
+      "… 141 more item(s) truncated"
+    ],
+    "clusterBuyingCount": 143,
+    "lookbackDays": 90,
+    "dateRange": {
+      "startDate": null,
+      "endDate": null
+    },
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 5138
+    }
+  }
+}

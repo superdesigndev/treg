@@ -1,0 +1,62 @@
+{
+  "data": {
+    "count": 11,
+    "sectors": [
+      {
+        "ticker": "XLB",
+        "dayOpen": 52.45,
+        "dayHigh": 52.96,
+        "dayLow": 52.33,
+        "dayClose": 52.59,
+        "dayVolume": 11789727,
+        "dayVwap": 52.5955,
+        "prevClose": 52.2,
+        "change": 0.39,
+        "changePercent": 0.7471,
+        "preMarketPrice": 52.75,
+        "preMarketChange": 0.55,
+        "preMarketChangePercent": 1.0536,
+        "afterHoursPrice": 52.59,
+        "afterHoursChange": 0,
+        "afterHoursChangePercent": 0,
+        "updatedAt": "2026-12-05T00:59:07.017Z",
+        "accumVolume": 11789222,
+        "snapshotAgeMs": 25259179,
+        "dayCloseDate": "2026-12-04",
+        "dayCloseSource": null,
+        "officialCloseDate": null,
+        "lastTradePrice": 52.59,
+        "lastTradeTime": "2026-12-04T23:30:00.004Z",
+        "sector": "Materials"
+      },
+      {
+        "ticker": "XLC",
+        "dayOpen": 109.04,
+        "dayHigh": 110.61,
+        "dayLow": 107.7,
+        "dayClose": 108.03,
+        "dayVolume": 5795107,
+        "dayVwap": 108.5392,
+        "prevClose": 108.63,
+        "change": -0.6,
+        "changePercent": -0.5523,
+        "preMarketPrice": 109.2612,
+        "preMarketChange": 0.6312,
+        "preMarketChangePercent": 0.5811,
+        "afterHoursPrice": 108.03,
+        "afterHoursChange": 0,
+        "afterHoursChangePercent": 0,
+        "updatedAt": "2026-12-05T00:59:07.017Z",
+        "accumVolume": 5795017,
+        "snapshotAgeMs": 25259179,
+        "dayCloseDate": "2026-12-04",
+        "dayCloseSource": null,
+        "officialCloseDate": null,
+        "lastTradePrice": 108.03,
+        "lastTradeTime": "2026-12-04T23:30:00.003Z",
+        "sector": "Communication Services"
+      },
+      "… 9 more item(s) truncated"
+    ]
+  }
+}

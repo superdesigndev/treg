@@ -1,0 +1,28 @@
+{
+  "data": {
+    "query": "Apple",
+    "institutions": [
+      {
+        "cik": "1454759",
+        "companyName": "APPLETON GROUP, LLC",
+        "lastFiledAt": "2023-11-08 13:51:19+00",
+        "periodOfReport": "2023-09-30",
+        "holdingsCount": 27,
+        "totalAum": 28634342
+      },
+      {
+        "cik": "1055290",
+        "companyName": "APPLETON PARTNERS INC/MA",
+        "lastFiledAt": "2026-10-30 12:52:58+00",
+        "periodOfReport": "2026-09-30",
+        "holdingsCount": 269,
+        "totalAum": 1628949
+      }
+    ],
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "total": 2
+    }
+  }
+}

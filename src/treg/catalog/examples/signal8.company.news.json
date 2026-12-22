@@ -1,0 +1,33 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "news": [
+      {
+        "id": 14117046,
+        "title": "Warren Buffett Said He Didn't Understand Tech. Here's How Apple Became Berkshire Hathaway's Biggest Winner of All Time.",
+        "summary": "In 1999, Buffett wrote that Berkshire skipped tech because he couldn't spot which companies had lasting advantages. He bought Apple for the loyalty of its customers, a trait he had judged in other businesses for decades.",
+        "url": "https://www.fool.com/investing/2026/12/04/warren-buffett-said-he-didn-t-understand-tech-here-s-how-apple-became-berkshire-hathaway-s-biggest-winner-of-all-time/",
+        "ticker": "BRK-B",
+        "category": "other",
+        "newsCategory": "market",
+        "publisher": "fool.com",
+        "published_at": "2026-12-05T00:22:01.000Z",
+        "significance": "minor",
+        "is_wire_service": false
+      },
+      {
+        "id": 14116370,
+        "title": "Looking back at Apple's 2026 and ahead at CES 2027 with Brian Tong",
+        "summary": "We're joined by creator and CES host Brian Tong to reflect on the year Apple has had under Tim Cook and John Ternus, as well as predict what might be coming in 2027 for both Apple and the tech industry at large. #CES #Apple2026 #TechTalk Guest: Brian Tong Youtube: https://www.youtube.com/briantong X: https://x.com/briantong Instagram: https://www.instagram.com/nostratongus/?hl=en Thanks to our friends at Coffee Check NYC for use of the podcast studio.",
+        "url": "https://www.youtube.com/watch?v=ONU5RJcQlLc",
+        "ticker": "AAPL",
+        "category": "other",
+        "newsCategory": "market",
+        "publisher": "youtube.com",
+        "published_at": "2026-12-04T22:40:20.000Z",
+        "significance": "minor",
+        "is_wire_service": false
+      }
+    ]
+  }
+}

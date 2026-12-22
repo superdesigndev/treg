@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "data": {
+    "halts": [
+      {
+        "ticker": "OPTT",
+        "market": "AMEX",
+        "haltCode": "H11",
+        "reason": "Regulatory concern",
+        "haltedAt": "2026-12-02T15:09:00.000Z",
+        "resumptionAt": null,
+        "resumptionQuoteAt": null,
+        "resumptionTradeAt": null
+      },
+      {
+        "ticker": "BBAI.W",
+        "market": "NYSE",
+        "haltCode": "H11",
+        "reason": "Regulatory concern",
+        "haltedAt": "2026-11-24T18:03:13.000Z",
+        "resumptionAt": null,
+        "resumptionQuoteAt": null,
+        "resumptionTradeAt": null
+      },
+      "… 10 more item(s) truncated"
+    ],
+    "count": 12
+  }
+}

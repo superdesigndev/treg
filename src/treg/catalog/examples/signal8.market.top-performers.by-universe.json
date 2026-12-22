@@ -1,0 +1,18 @@
+{
+  "data": {
+    "universe": "sp500",
+    "period": "1D",
+    "direction": "gainers",
+    "count": 2,
+    "performers": [
+      {
+        "ticker": "BIIB",
+        "changePercent": 18.708360611545416
+      },
+      {
+        "ticker": "FFIV",
+        "changePercent": 18.141806342698644
+      }
+    ]
+  }
+}

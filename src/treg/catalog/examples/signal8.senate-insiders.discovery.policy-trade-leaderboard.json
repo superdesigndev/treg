@@ -1,0 +1,65 @@
+{
+  "success": true,
+  "data": {
+    "rows": [
+      {
+        "slug": "donald-j-trump",
+        "name": "Donald J. Trump",
+        "party": "R",
+        "state": null,
+        "chamber": "executive",
+        "photoUrl": null,
+        "flaggedTradeCount": 3251,
+        "totalEstimatedUsd": 494191813,
+        "topSector": "Technology",
+        "exampleEvent": {
+          "externalId": "2026-06601",
+          "title": "Ensuring Citizenship Verification and Integrity in Federal Elections",
+          "eventDate": "2026-03-31",
+          "daysDelta": -1
+        }
+      },
+      {
+        "slug": "nancy-pelosi",
+        "name": "Nancy Pelosi",
+        "party": "D",
+        "state": "CA",
+        "chamber": "House",
+        "photoUrl": "https://www.congress.gov/img/member/p000197_200.jpg",
+        "flaggedTradeCount": 20,
+        "totalEstimatedUsd": 47550000,
+        "topSector": "Technology",
+        "exampleEvent": {
+          "externalId": "2026-11415",
+          "title": "Promoting Advanced Artificial Intelligence Innovation and Security",
+          "eventDate": "2026-06-02",
+          "daysDelta": -4
+        }
+      }
+    ],
+    "sort": "usd",
+    "window": 14,
+    "direction": "before",
+    "freshness": {
+      "eoDataThrough": "2026-11-20",
+      "mirror": {
+        "cursorValue": "2026-11-20T00:00:00.000Z",
+        "lastTickAt": "2026-12-04T15:09:09.178Z",
+        "fetchedAt": "2026-12-05T06:37:02.912Z"
+      },
+      "sectorTagging": {
+        "lastSectorTaggedEventDate": "2026-11-20",
+        "windowDays": 30,
+        "recentEventCount": 1,
+        "recentUntaggedEventCount": 0,
+        "status": "complete"
+      }
+    },
+    "pagination": {
+      "total": 130,
+      "limit": 2,
+      "offset": 0
+    },
+    "elapsedMs": 195
+  }
+}

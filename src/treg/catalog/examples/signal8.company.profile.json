@@ -1,0 +1,48 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "cik": "0000320193",
+    "companyName": "Apple Inc.",
+    "sector": "Technology",
+    "industry": "Consumer Electronics",
+    "website": "https://www.apple.com",
+    "description": "Apple Inc. is a global technology corporation that specializes in the conceptualization, production, and sale of a diverse suite of electronic devices. Its comprehensive hardware lineup features the well-known iPhone smartphones, Mac personal computers, and versatile iPad tablets. The company also supplies a range of wearables, smart home products, and accessories, including AirPods, Apple TV, Apple Watch, items from the Beats brand, and HomePod speakers. Beyond its device offerings, Apple deliv… [2106 chars total]",
+    "marketCap": 5026245788340,
+    "exchange": "NASDAQ",
+    "country": "US",
+    "fullTimeEmployees": 166000,
+    "identityCik": "0000320193",
+    "fetchedAt": "2026-12-05T06:00:04.110Z",
+    "businessCountry": {
+      "code": "US",
+      "label": "United States",
+      "source": "company_profile"
+    },
+    "incorporation": {
+      "code": "CA",
+      "label": "California",
+      "group": "other",
+      "offshore": false,
+      "usState": true,
+      "source": "edgar_submissions"
+    },
+    "marketCapAsOf": "2026-12-05 00:58:21.031+00",
+    "marketCapEstimated": false,
+    "marketCapWithheldReason": null,
+    "sharesOutstanding": 14532182000,
+    "sharesOutstandingEstimated": false,
+    "sharesOutstandingEstimateKind": null,
+    "sharesOutstandingAsOf": "2026-10-23",
+    "sharesOutstandingAsOfKind": "stated",
+    "sharesOutstandingSource": "xbrl-cover",
+    "sharesOutstandingAccession": null,
+    "ipoDate": "1980-12-12",
+    "listingStatus": null,
+    "delisted": false,
+    "halted": false,
+    "haltCode": null,
+    "haltedAt": null,
+    "haltReason": null,
+    "resumptionAt": null
+  }
+}

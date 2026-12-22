@@ -1,0 +1,37 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "float": {
+      "floatShares": 14585423492,
+      "asOfDate": "2026-10-17",
+      "splitAdjustment": {
+        "multiplier": 1,
+        "from": "2026-10-17",
+        "through": "2026-12-05"
+      },
+      "floatEstimated": false,
+      "floatDefinition": "free_float",
+      "sharesOutstandingEstimated": false,
+      "sharesOutstandingEstimateKind": null,
+      "sharesOutstandingAsOf": null,
+      "sharesOutstandingAsOfKind": "none",
+      "sharesOutstandingSource": null,
+      "sharesOutstandingAccession": null,
+      "sharesOutstandingFilingDate": null,
+      "sharesOutstandingFilingForm": null,
+      "sharesOutstandingAccessionStatus": "not_a_filing",
+      "sharesOutstandingAccessionNote": "This count is not read from a single SEC filing.",
+      "otherShareClasses": null,
+      "asOfDateKind": "vendor_effective_date",
+      "asOfDateForm": null,
+      "listedSecurity": "shares",
+      "adsRatio": null,
+      "adsRatioReason": "not_a_depositary_listing",
+      "floatUnit": "shares",
+      "floatUnitReason": "ordinary_listing",
+      "filingShareCount": null,
+      "filingShareCountReason": "not_held",
+      "filingShareCountNote": "We hold no cover-page share count from this issuer’s XBRL filings. Issuers that report the count per share class, and issuers that do not file XBRL, are not covered."
+    }
+  }
+}

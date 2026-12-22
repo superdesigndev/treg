@@ -1,0 +1,105 @@
+{
+  "data": {
+    "companies": [
+      {
+        "ticker": "NVDA",
+        "company_name": "NVIDIA Corporation",
+        "price": "138.8100",
+        "change_percent": "-11.2572",
+        "volume": "345838374",
+        "industry": "Semiconductors",
+        "cash_runway_months": null,
+        "cashRunwayReason": "operating_cash_flow_positive",
+        "cashRunwayAsOf": "2026-07-26",
+        "cashRunwaySource": "sec_xbrl",
+        "estimatedCurrentCash": null,
+        "estimatedCashAsOf": null,
+        "listingMarket": "exchange",
+        "shares_outstanding": "24147000000",
+        "float": "23150460000",
+        "floatEstimate": null,
+        "floatEstimateBound": null,
+        "floatEstimateBasis": null,
+        "market_cap_computed": "3635813790000",
+        "updated_at": "2026-12-05T07:30:13.144Z",
+        "dividendYield": 0.5475,
+        "nextExDate": null,
+        "lastExDate": "2026-12-02",
+        "businessCountry": {
+          "code": "US",
+          "label": "United States",
+          "source": "company_profile"
+        },
+        "sharesOutstandingEstimated": false,
+        "sharesOutstandingEstimateKind": null,
+        "sharesOutstandingAsOf": "2026-12-04",
+        "sharesOutstandingAsOfKind": "checked",
+        "sharesOutstandingSource": "market-data",
+        "sharesOutstandingAccession": null,
+        "incorporation": {
+          "code": "DE",
+          "label": "Delaware",
+          "group": "delaware",
+          "offshore": false,
+          "usState": true,
+          "source": "edgar_submissions"
+        },
+        "halted": false,
+        "haltCode": null,
+        "haltedAt": null
+      },
+      {
+        "ticker": "POLA",
+        "company_name": "Polar Power, Inc.",
+        "price": "0.3707",
+        "change_percent": "64.6310",
+        "volume": "323984338",
+        "industry": "Electrical Equipment & Parts",
+        "cash_runway_months": null,
+        "cashRunwayReason": "estimate_would_be_negative",
+        "cashRunwayAsOf": "2026-11-23",
+        "cashRunwaySource": "snapshot",
+        "estimatedCurrentCash": 57196,
+        "estimatedCashAsOf": "2026-11-23",
+        "listingMarket": "exchange",
+        "shares_outstanding": "8243654",
+        "float": "7128945",
+        "floatEstimate": null,
+        "floatEstimateBound": null,
+        "floatEstimateBasis": null,
+        "market_cap_computed": "3055923",
+        "updated_at": "2026-12-05T07:30:08.151Z",
+        "dividendYield": null,
+        "nextExDate": null,
+        "lastExDate": null,
+        "businessCountry": {
+          "code": "US",
+          "label": "United States",
+          "source": "company_profile"
+        },
+        "sharesOutstandingEstimated": false,
+        "sharesOutstandingEstimateKind": null,
+        "sharesOutstandingAsOf": "2026-11-23",
+        "sharesOutstandingAsOfKind": "stated",
+        "sharesOutstandingSource": "dilution-snapshot",
+        "sharesOutstandingAccession": null,
+        "incorporation": {
+          "code": "DE",
+          "label": "Delaware",
+          "group": "delaware",
+          "offshore": false,
+          "usState": true,
+          "source": "edgar_submissions"
+        },
+        "halted": false,
+        "haltCode": null,
+        "haltedAt": null
+      }
+    ],
+    "pagination": {
+      "total": 8981,
+      "limit": 2,
+      "offset": 0
+    }
+  }
+}

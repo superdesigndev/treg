@@ -1,0 +1,66 @@
+{
+  "success": true,
+  "data": {
+    "votes": [
+      {
+        "rollCallNumber": 314,
+        "congress": 119,
+        "session": 2,
+        "chamber": "House",
+        "billTitle": "S. 2403: Retire through Ownership Act",
+        "billNumber": "S. 2403",
+        "voteDate": "2026-09-16",
+        "position": "Yea",
+        "result": "Passed",
+        "voteQuestion": "S. 2403: Retire through Ownership Act"
+      },
+      {
+        "rollCallNumber": 313,
+        "congress": 119,
+        "session": 2,
+        "chamber": "House",
+        "billTitle": "H.R. 9497: Water Resources Development Act of 2026",
+        "billNumber": "H.R. 9497",
+        "voteDate": "2026-09-16",
+        "position": "Yea",
+        "result": "Passed",
+        "voteQuestion": "H.R. 9497: Water Resources Development Act of 2026"
+      }
+    ],
+    "total": 676,
+    "bioguideId": "T000490",
+    "memberName": "David J. Taylor",
+    "coverage": {
+      "sessions": [
+        {
+          "congress": 119,
+          "chamber": "House",
+          "session": 2,
+          "year": 2026,
+          "storedRollCalls": 314,
+          "expectedRollCalls": 314,
+          "expectedSource": "govtrack",
+          "earliestVoteDate": "2026-01-06",
+          "complete": true
+        },
+        {
+          "congress": 119,
+          "chamber": "House",
+          "session": 1,
+          "year": 2025,
+          "storedRollCalls": 362,
+          "expectedRollCalls": 362,
+          "expectedSource": "govtrack",
+          "earliestVoteDate": "2025-01-03",
+          "complete": true
+        }
+      ],
+      "complete": true
+    },
+    "pagination": {
+      "limit": 2,
+      "offset": 0,
+      "hasMore": true
+    }
+  }
+}

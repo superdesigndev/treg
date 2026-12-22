@@ -1,0 +1,43 @@
+{
+  "data": {
+    "direction": "active",
+    "session": "regular",
+    "count": 2,
+    "movers": [
+      {
+        "rank": 1,
+        "ticker": "NVDA",
+        "name": "NVIDIA Corporation",
+        "exchange": "NASDAQ",
+        "price": 138.81,
+        "prevClose": 150.57,
+        "change": -11.76,
+        "changePercent": -7.8103,
+        "volume": 345682849,
+        "accumVolume": 345682802,
+        "dayHigh": 141.18,
+        "dayLow": 136.51,
+        "marketCap": 3351845070000,
+        "isETF": false
+      },
+      {
+        "rank": 2,
+        "ticker": "ANT",
+        "name": "Anthropic PBC",
+        "exchange": "NASDAQ",
+        "price": 126,
+        "prevClose": 121.04,
+        "change": 4.96,
+        "changePercent": 4.0978,
+        "volume": 189537700,
+        "accumVolume": 189537700,
+        "dayHigh": 128.27,
+        "dayLow": 111.52,
+        "marketCap": 1684196926524,
+        "isETF": false
+      }
+    ],
+    "asOf": null,
+    "stale": false
+  }
+}

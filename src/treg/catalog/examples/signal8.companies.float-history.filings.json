@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "data": {
+    "ticker": "AAPL",
+    "basis": "filing_reconstructed",
+    "splitBasis": "as_of_each_date",
+    "points": [],
+    "coverage": {
+      "points": 0,
+      "firstDate": null,
+      "lastDate": null,
+      "bySource": {
+        "snapshot": 0,
+        "ownership_table": 0,
+        "rolled": 0
+      },
+      "snapshotPointsWithheld": false
+    },
+    "detailsIncluded": true
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "data": {
+    "direction": "gainers",
+    "session": "regular",
+    "count": 2,
+    "movers": [
+      {
+        "rank": 1,
+        "ticker": "EHGO",
+        "name": "Eshallgo Inc. Class A Ordinary Shares",
+        "exchange": "NASDAQ",
+        "price": 3.45,
+        "prevClose": 1.95,
+        "change": 1.5,
+        "changePercent": 76.9231,
+        "volume": 37281088,
+        "accumVolume": 37280101,
+        "dayHigh": 4.4699,
+        "dayLow": 2.72,
+        "marketCap": 3820237,
+        "isETF": false
+      },
+      {
+        "rank": 2,
+        "ticker": "FGL",
+        "name": "Founder Group Limited",
+        "exchange": "NASDAQ",
+        "price": 1.93,
+        "prevClose": 1.17,
+        "change": 0.76,
+        "changePercent": 64.9573,
+        "volume": 12800186,
+        "accumVolume": 12800162,
+        "dayHigh": 2.16,
+        "dayLow": 0.73,
+        "marketCap": 1045657,
+        "isETF": false
+      }
+    ],
+    "asOf": null,
+    "stale": false
+  }
+}

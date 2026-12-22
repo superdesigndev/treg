@@ -1,0 +1,101 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "days": 30,
+    "sessions": [
+      "premarket",
+      "regular",
+      "… 2 more item(s) truncated"
+    ],
+    "series": {
+      "premarket": [
+        {
+          "date": "2026-11-05",
+          "sessionVolume": 1521792.342624,
+          "baseline90d": 930527.4105091667,
+          "rvol": 1.6354,
+          "baselineState": "ready",
+          "advRatio": 0.0467,
+          "advDays": 30
+        },
+        {
+          "date": "2026-11-06",
+          "sessionVolume": 1371256.786343,
+          "baseline90d": 961608.3419419334,
+          "rvol": 1.426,
+          "baselineState": "ready",
+          "advRatio": 0.0404,
+          "advDays": 30
+        },
+        "… 18 more item(s) truncated"
+      ],
+      "regular": [
+        {
+          "date": "2026-11-05",
+          "sessionVolume": 57838778.815538,
+          "baseline90d": 29480191.087648932,
+          "rvol": 1.962,
+          "baselineState": "ready",
+          "advRatio": 1.7763,
+          "advDays": 30
+        },
+        {
+          "date": "2026-11-06",
+          "sessionVolume": 28452282.998591,
+          "baseline90d": 30794712.973809533,
+          "rvol": 0.9239,
+          "baselineState": "ready",
+          "advRatio": 0.8381,
+          "advDays": 30
+        },
+        "… 18 more item(s) truncated"
+      ],
+      "afterhours": [
+        {
+          "date": "2026-11-05",
+          "sessionVolume": 1624644.231448,
+          "baseline90d": 2150743.293234267,
+          "rvol": 0.7554,
+          "baselineState": "ready",
+          "advRatio": 0.0499,
+          "advDays": 30
+        },
+        {
+          "date": "2026-11-06",
+          "sessionVolume": 2726400.892125,
+          "baseline90d": 2192973.675218167,
+          "rvol": 1.2432,
+          "baselineState": "ready",
+          "advRatio": 0.0803,
+          "advDays": 30
+        },
+        "… 18 more item(s) truncated"
+      ],
+      "all": [
+        {
+          "date": "2026-11-05",
+          "sessionVolume": 60985215.38961,
+          "baseline90d": 32561461.791392367,
+          "rvol": 1.8729,
+          "baselineState": "ready",
+          "advRatio": 1.8729,
+          "advDays": 30
+        },
+        {
+          "date": "2026-11-06",
+          "sessionVolume": 32549940.677059,
+          "baseline90d": 33949294.990969636,
+          "rvol": 0.9588,
+          "baselineState": "ready",
+          "advRatio": 0.9588,
+          "advDays": 30
+        },
+        "… 18 more item(s) truncated"
+      ]
+    }
+  },
+  "meta": {
+    "backfillTriggered": false,
+    "empty": false
+  }
+}
