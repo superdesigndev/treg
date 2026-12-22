@@ -69,10 +69,10 @@ endpoints:
       body:
         company_linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/company/blitz-api"}
         country_code: {type: array, items: {type: string}, required: false, note: "ISO two-letter codes or WORLD."}
-        continent: {type: array, items: {type: string}, required: false}
-        sales_region: {type: array, items: {type: string}, required: false}
-        job_level: {type: array, items: {type: string}, required: false}
-        job_function: {type: array, items: {type: string}, required: false}
+        continent: {type: array, items: {type: string}, required: false, note: "Africa, Antarctica, Asia, Europe, North America, Oceania, South America"}
+        sales_region: {type: array, items: {type: string}, required: false, note: "NORAM, LATAM, EMEA, APAC"}
+        job_level: {type: array, items: {type: string}, required: false, note: "C-Team, Director, Manager, Other, Staff, VP"}
+        job_function: {type: array, items: {type: string}, required: false, note: "Advertising & Marketing | Art, Culture and Creative Professionals | Construction | Customer/Client Service | Education | Engineering | Finance & Accounting | General Business & Management | Healthcare & Human Services | Human Resources | Information Technology | Legal | Manufacturing & Production | Operations | Other | Public Administration & Safety | Purchasing | Research & Development | Sales & Business Development | Science | Supply Chain & Logistics | Writing/Editing"}
         min_connections_count: {type: integer, required: false}
         is_recent_hire: {type: boolean, required: false}
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
