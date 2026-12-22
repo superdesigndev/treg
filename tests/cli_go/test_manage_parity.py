@@ -70,6 +70,19 @@ CASES: dict[str, Case] = {
     "health": Case(["health"], {"/health": [Canned(200, {}, b'[{"secret_id": 1, "status": "ok"}]')]}),
     "health_run": Case(["health", "--run"], {"/health/run": [Canned(200, {}, b'{"checked": 2, "failed": 0}')]}),
     "health_refused": Case(["health"], {"/health": [Canned(401, {}, b'{"detail": "invalid token"}')]}),
+    # whoami
+    "whoami": Case(["whoami"], {
+        "/auth/me": [Canned(200, {}, b'{"email": "a@b.c"}')],
+        "/orgs": [Canned(200, {}, ORGS)]}),
+    "whoami_json": Case(["--json", "whoami"], {
+        "/auth/me": [Canned(200, {}, b'{"email": "a@b.c"}')],
+        "/orgs": [Canned(200, {}, ORGS)]}),
+    "whoami_agent_key": Case(["whoami"], {
+        "/auth/me": [Canned(200, {}, b'{"email": "bot@x", "org_id": 7, "org": "acme", "role": "member"}')],
+        "/orgs": [Canned(403, {}, b'{"detail": "agent keys cannot list teams"}')]}),
+    "whoami_agent_key_json": Case(["--json", "whoami"], {
+        "/auth/me": [Canned(200, {}, b'{"email": "bot@x", "org_id": 7, "org": "acme", "role": "member"}')],
+        "/orgs": [Canned(403, {}, b'{"detail": "agent keys cannot list teams"}')]}),
     # org
     "org_ls": Case(["org", "ls"], {"/orgs": [Canned(200, {}, ORGS)]}),
     "org_ls_override": Case(["--org", "beta-team", "org", "ls"], {"/orgs": [Canned(200, {}, ORGS)]}),
