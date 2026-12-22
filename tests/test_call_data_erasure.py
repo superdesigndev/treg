@@ -349,13 +349,24 @@ async def test_the_retry_window_does_not_depend_on_the_sessions_time_zone(client
             assert await idempotency.replaying_from(s, org_id, [await _key_hash(kept)], []) == [kept]
 
 
-async def test_with_the_object_gone_a_late_retry_is_reported_and_the_erasure_finishes(
-        clients, serve, monkeypatch):
-    """Rolling back would leave a snapshot naming the deleted object, for the trim to trust."""
+async def test_a_key_already_gone_does_not_ask_for_the_other_call(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch)
+    async with session_maker() as s:
+        await call_data_erasure.erase_archive_keys(s, (await s.execute(select(ArchiveKey.id))).scalars().all())
+        await s.commit()
+    assert (await _erase(org_id, [named])).archive_keys_deleted == 0
+
+
+@pytest.mark.parametrize("storage", ["both", None])
+async def test_a_late_retry_with_an_object_store_on(clients, serve, monkeypatch, storage):
+    """An object-stored body is already deleted: rolling back would leave a snapshot naming it, for
+    the trim to trust, so the erasure finishes and reports the retry. With every body in the
+    database nothing is lost yet, so it rolls back as without an object store."""
     org_id = await _org_id(clients)
     kept, named = await _same_question_twice(clients, monkeypatch, trimmed=False)
     async with session_maker() as s:
-        await s.execute(update(ArchiveSnapshot).values(body_storage="both"))
+        await s.execute(update(ArchiveSnapshot).values(body_storage=storage))
         await s.commit()
     await _bodies_in_r2(monkeypatch, _Store())
     plan = await call_data_erasure.dry_run(org_id, [named])
@@ -367,6 +378,10 @@ async def test_with_the_object_gone_a_late_retry_is_reported_and_the_erasure_fin
         return await real(db, *args)
     monkeypatch.setattr(call_data_erasure, "still_unshared", trimmed_meanwhile)
     result = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
+    if storage is None:
+        assert len(result.errors) == 1 and kept in result.errors[0] and result.archive_keys_deleted == 0
+        assert (await _retry(clients)).status_code == 200
+        return
     assert result.errors == [] and result.replays_lost == [kept] and result.archive_keys_deleted == 1
     async with session_maker() as s:
         assert (await s.execute(select(ArchiveSnapshot.id))).all() == []
