@@ -634,6 +634,41 @@ async def test_a_first_pass_split_over_two_runs_resyncs_from_the_first_run(befor
     assert await _scalar("SELECT hit FROM callrecord_partitioned WHERE id = 38") is True
 
 
+async def test_a_resumed_resync_takes_what_landed_behind_its_cursor(before_swap, monkeypatch):
+    """A pass is stopped, and a value lands on a row it had already read. Finishing the pass alone
+    would report done without it; until the pass that follows is through, the note says unfinished."""
+    async def note() -> dict:
+        async with db.session_maker() as session:
+            return await partitions.staged_note(session)
+
+    async def killed(db_, written) -> None:
+        await real_note(db_, written)
+        if written.get(partitions.NOTE_RESYNC_PASS, {}).get("cursor", 0) >= stop_at:
+            raise RuntimeError("killed")
+    real_note = partitions._write_note
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    monkeypatch.setattr(partitions, "_write_note", killed)
+    stop_at = 25
+    with pytest.raises(RuntimeError, match="killed"):
+        await partitions.backfill(31, batch_rows=10, pause=0)
+    behind = (await note())[partitions.NOTE_RESYNC_PASS]["cursor"]
+    assert 20 < behind < 40
+    async with db.session_maker() as session:
+        await session.execute(text("UPDATE callrecord SET hit = true, verdict = 'valid', "
+                                   "cost_charged_micro = 1234 WHERE id = 20"))
+        await session.commit()
+
+    stop_at = 40       # killed again, where the resumed pass ends and the next would begin
+    with pytest.raises(RuntimeError, match="killed"):
+        await partitions.backfill(31, batch_rows=10, pause=0)
+    assert partitions.NOTE_RESYNC_PASS in await note()
+    monkeypatch.setattr(partitions, "_write_note", real_note)
+    out = await partitions.backfill(31, batch_rows=10, pause=0)
+    assert (out["done"], out["resynced"]) == (True, 1)
+    assert await _scalar("SELECT cost_charged_micro FROM callrecord_partitioned WHERE id = 20") == 1234
+    assert partitions.NOTE_RESYNC_PASS not in await note()
+
+
 async def test_a_second_backfill_while_one_runs_does_nothing(before_swap):
     async with db._engine.connect() as other:
         assert (await other.execute(text("SELECT pg_try_advisory_lock(:k)"),

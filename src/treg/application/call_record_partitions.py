@@ -488,12 +488,17 @@ async def _resync_late_verdicts(db, out: dict, *, run_started: datetime, batch_r
     A pass covers the rows created from `RESYNC_LOOK_BACK` before the previous pass began (before
     this run, for the first) up to the top copied id, then one short pass up to the top id copied
     meanwhile. It notes its cursor after each batch (`resync_pass`), and on completion
-    `resynced_upto` and `resynced_at` (when it began), which the swap reads."""
+    `resynced_upto` and `resynced_at` (when it began), which the swap reads.
+
+    A value may have landed behind the cursor of a pass that was stopped, on a row it had read. So
+    a resumed pass is followed by one from `RESYNC_LOOK_BACK` before it began, and the note says
+    unfinished until that one is through."""
     note = await staged_note(db)
     top = int((await db.execute(text(f"SELECT max(id) FROM {STAGED}"))).scalar() or 0)
     await db.commit()
     unfinished = note.get(NOTE_RESYNC_PASS)
-    if isinstance(unfinished, dict):
+    resumed = isinstance(unfinished, dict)
+    if resumed:
         began, after = unfinished["began"], int(unfinished["cursor"])
     else:
         began = run_started.isoformat()
@@ -502,7 +507,12 @@ async def _resync_late_verdicts(db, out: dict, *, run_started: datetime, batch_r
         since = datetime.fromisoformat(
             note.get(NOTE_RESYNCED_AT) or note.get(NOTE_BACKFILL_STARTED) or began)
         after = max(await _first_id_at(db, since - RESYNC_LOOK_BACK, top) - 1, 0)
-    while after < top:
+    while after < top or resumed:
+        if after >= top:
+            resumed, since = False, datetime.fromisoformat(began)
+            began = run_started.isoformat()
+            after = max(await _first_id_at(db, since - RESYNC_LOOK_BACK, top) - 1, 0)
+            continue
         upto = min(after + batch_rows, top)
         result = await db.execute(_RESYNC, {"after": after, "upto": upto})
         out["resynced"] += int(result.rowcount or 0)
@@ -510,7 +520,7 @@ async def _resync_late_verdicts(db, out: dict, *, run_started: datetime, batch_r
         after = upto
         note[NOTE_RESYNC_PASS] = {"began": began, "cursor": after}
         await _write_note(db, note)
-        if spent() and after < top:
+        if spent() and (after < top or resumed):
             return False
         await between_batches()
     # One short pass up to what is copied now: rows another run copied while this pass ran.

@@ -533,7 +533,9 @@ the plain `callrecord`; this section is the preparation only.
      to the top copied id, then
      one short pass up to the top id copied meanwhile. It writes its cursor (`resync_pass`) to the
      note after each batch, so a stopped run resumes, and on completion `resynced_upto` and
-     `resynced_at` (when the pass began), which the swap reads.
+     `resynced_at` (when the pass began), which the swap reads. A resumed pass is followed by one
+     from 25 hours before it began, for the values that landed behind its cursor while it was
+     stopped; `resync_pass` stays until that one is through.
 
 **Columns and indexes move together.** The copy names the live table's columns and the swap
 gives the staged table the live table's index names, so until the swap any migration that adds a
