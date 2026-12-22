@@ -1,0 +1,6 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Airspace &amp; GNSS">
+  <!-- Generic aircraft-over-signal mark: airspace has no brand of its own. -->
+  <g fill="none" stroke="#3E7CB1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3l1.6 6.4L21 13v2l-7.4-1.6L13 19l2 1.5V22l-3-.8-3 .8v-1.5l2-1.5-.6-5.6L3 15v-2l7.4-3.6z"/>
+  </g>
+</svg>

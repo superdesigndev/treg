@@ -4978,6 +4978,152 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+PULSEWATCH = OAuthProvider(
+    service="pulsewatch",
+    display_name="PulseWatch",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your PulseWatch API key",
+    # The key rides in the X-API-Key header, never in the URL.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://api.pulsewatch.us/llms.txt",
+    setup_action_label="Get your PulseWatch API key",
+    setup_steps=(
+        "Request a PulseWatch API key from support@orioncmd.com (keys are issued by the vendor for now).",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Priced per call. Unknown vendors answer 404 and invalid input answers 400; neither is billed. "
+        "The key check on GET /v1/auth/check is free and answers 401 to an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Check whether SaaS and cloud vendors are down right now and list their recent incidents.",
+    base_url="https://api.pulsewatch.us",
+    docs_url="https://api.pulsewatch.us/llms.txt",
+    probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
+)
+
+ORIONCMD = OAuthProvider(
+    service="orioncmd",
+    display_name="OrionCMD",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your OrionCMD API key",
+    # The key rides in the X-API-Key header, never in the URL.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://api.orioncmd.com/llms.txt",
+    setup_action_label="Get your OrionCMD API key",
+    setup_steps=(
+        "Request a OrionCMD API key from support@orioncmd.com (keys are issued by the vendor for now).",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Priced per call. A call where every check fails and invalid input are not billed. "
+        "The key check on GET /v1/auth/check is free and answers 401 to an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Decide whether to trust a domain and grade its security from A to F.",
+    base_url="https://api.orioncmd.com",
+    docs_url="https://api.orioncmd.com/llms.txt",
+    probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
+)
+
+VENDORSAFETY = OAuthProvider(
+    service="vendorsafety",
+    display_name="Vendor Safety",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Vendor Safety API key",
+    # The key rides in the X-API-Key header, never in the URL. This host has its own key,
+    # separate from the OrionCMD key.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://vendor-safety.orioncmd.com/llms.txt",
+    setup_action_label="Get your Vendor Safety API key",
+    setup_steps=(
+        "Request a Vendor Safety API key from support@orioncmd.com (keys are issued by the vendor for now).",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Priced per call. A call where every check fails and invalid input are not billed. "
+        "The key check on GET /v1/auth/check is free and answers 401 to an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Get one safe, caution, risk or incomplete verdict for a vendor or its domain.",
+    base_url="https://vendor-safety.orioncmd.com",
+    docs_url="https://vendor-safety.orioncmd.com/llms.txt",
+    probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
+)
+
+WORLDEYE = OAuthProvider(
+    service="worldeye",
+    display_name="WorldEye",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your WorldEye API key",
+    # The key rides in the X-API-Key header, never in the URL.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://api.worldeyeview.com/llms.txt",
+    setup_action_label="Get your WorldEye API key",
+    setup_steps=(
+        "Request a WorldEye API key from dario@inboxguards.com (keys are issued by the vendor for now).",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Priced per call. Invalid input answers 400 and is not billed. "
+        "The key check on GET /v1/auth/check is free and answers 401 to an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Check for GPS jamming over an airspace corridor and for travel disruption in a country, airport or area.",
+    base_url="https://api.worldeyeview.com",
+    docs_url="https://api.worldeyeview.com/llms.txt",
+    probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
+)
+
+MAILSECURITYTOOLS = OAuthProvider(
+    service="mailsecuritytools",
+    display_name="Mail Security Tools",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Mail Security Tools API key",
+    # The key rides in the X-API-Key header, never in the URL.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://api.mailsecuritytools.com/llms.txt",
+    setup_action_label="Get your Mail Security Tools API key",
+    setup_steps=(
+        "Request a Mail Security Tools API key from support@orioncmd.com (keys are issued by the vendor for now).",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Priced per call. Unknown domains answer 404 and invalid input answers 400; neither is billed. "
+        "The key check on GET /v1/auth/check is free and answers 401 to an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Score a domain's SPF, DKIM and DMARC and get the exact DNS records that fix it.",
+    base_url="https://api.mailsecuritytools.com",
+    docs_url="https://api.mailsecuritytools.com/llms.txt",
+    probe_path="/v1/auth/check",  # free; an invalid key gets a 401 here
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5008,6 +5154,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
+        PULSEWATCH, ORIONCMD, VENDORSAFETY, MAILSECURITYTOOLS, WORLDEYE,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
         AGENTLINE,

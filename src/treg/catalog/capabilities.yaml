@@ -160,6 +160,8 @@ platforms:
   substack: {label: "Substack", category: "Research & public data", summary: "Latest posts of a Substack publication."}
   wikipedia: {label: "Wikipedia", category: "Research & public data", summary: "Article summaries, sections and search from Wikipedia."}
   weather: {label: "Weather", category: "Research & public data", summary: "Daily weather forecasts for a place."}
+  airspace: {label: "Airspace & GNSS", category: "Research & public data", summary: "Live GPS/GNSS interference indicators for airspace corridors from ADS-B data."}
+  travel: {label: "Travel risk", category: "Research & public data", summary: "Travel disruption verdicts for countries, airports and areas from public advisories, airport status and hazard feeds."}
   account: {label: "The provider account itself — usage, quota, balance (not a content platform)", category: "Other"}
 
   # --- Market data: prices & financial markets --------------------------------------------------

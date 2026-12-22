@@ -1,0 +1,120 @@
+{
+  "query": {
+    "lat": 56,
+    "lon": 20,
+    "radius_nm": 250,
+    "corridor": "baltic",
+    "corridor_label": "Southern Baltic Sea / Kaliningrad"
+  },
+  "checked_at": "2026-12-13T07:29:20.259Z",
+  "data_time": "2026-12-13T07:29:20.016Z",
+  "verdict": "possible_interference",
+  "severity": "low",
+  "metrics": {
+    "aircraft_total": 90,
+    "aircraft_self_reported_integrity": 84,
+    "aircraft_mlat_or_tisb": 6,
+    "gps_lost_count": 3,
+    "low_nic_count": 3,
+    "low_nac_p_count": 0,
+    "degraded_count": 3,
+    "affected_count": 6,
+    "sample_size": 87,
+    "affected_ratio": 0.069,
+    "sil_zero_count": 0,
+    "gva_zero_count": 0,
+    "nic_distribution": {
+      "0": 1,
+      "2": 1,
+      "6": 1,
+      "7": 4,
+      "8": 61,
+      "9": 1,
+      "10": 1,
+      "11": 14
+    },
+    "nac_p_distribution": {
+      "8": 9,
+      "9": 31,
+      "10": 8,
+      "11": 35,
+      "missing": 1
+    }
+  },
+  "thresholds": {
+    "nic_degraded_below": 7,
+    "nac_p_degraded_below": 8,
+    "min_sample": 5,
+    "severity_ratio": {
+      "none": "<0.02",
+      "low": "0.02-0.10",
+      "moderate": "0.10-0.30",
+      "high": ">=0.30"
+    }
+  },
+  "affected_aircraft_sample": [
+    {
+      "hex": "48af02",
+      "flight": "LOT6YB",
+      "registration": "SP-LVC",
+      "aircraft_type": "B38M",
+      "position_source": "mlat",
+      "alt_baro": 33775,
+      "lat": 53.088308,
+      "lon": 19.996476,
+      "nic": 0,
+      "nac_p": 0,
+      "sil": 0,
+      "gva": 0,
+      "nic_from_mlat": true,
+      "gps_lost": true,
+      "gps_ok_before": "2026-12-13T07:25:40.500Z",
+      "last_good_gps_fix": {
+        "lat": 52.814631,
+        "lon": 20.276367
+      },
+      "distance_nm": 175.015
+    },
+    {
+      "hex": "7824fa",
+      "flight": "HLF8867",
+      "registration": null,
+      "aircraft_type": null,
+      "position_source": "mlat",
+      "alt_baro": 34000,
+      "lat": 56.884109,
+      "lon": 21.761865,
+      "nic": 0,
+      "nac_p": 0,
+      "sil": 3,
+      "gva": 0,
+      "nic_from_mlat": true,
+      "gps_lost": true,
+      "gps_ok_before": "2026-12-13T07:28:22.800Z",
+      "last_good_gps_fix": {
+        "lat": 56.960527,
+        "lon": 21.945013
+      },
+      "distance_nm": 78.918
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "sources": {
+    "adsb_lol": {
+      "status": "ok",
+      "url": "https://api.adsb.lol/v2/point/56/20/250",
+      "fetched_at": "2026-12-13T07:29:20.259Z",
+      "elapsed_ms": 477,
+      "cached": false
+    }
+  },
+  "attribution": {
+    "source": "adsb.lol",
+    "source_url": "https://www.adsb.lol/",
+    "api": "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius_nm}",
+    "license": "Open Database License (ODbL) v1.0",
+    "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "notice": "Contains information from adsb.lol, which is made available here under the Open Database License (ODbL) v1.0. Derived indicators in this response are a Produced Work based on that database."
+  },
+  "note": "Indicators, not proof of jamming or spoofing. Low NIC/NACp can also come from avionics faults or reception edges; coverage depends on adsb.lol community feeders."
+}
