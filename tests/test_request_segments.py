@@ -403,6 +403,10 @@ def test_a_title_list_asks_the_same_question_as_the_title():
         # Beside another field the call is recorded as it always was, the list left out.
         name, value = next(iter(other.items()))
         assert seg(title=["CTO"], **other)[0] == name and seg(title=["CTO"], **other)[2] == {name: value.lower()}
+    unread = {"company_domain": ["acme.com", "globex.com"]}
+    assert seg(title=["CTO"], **unread)[0] is None and seg(title=["CTO"], **unread)[2] == {}, \
+        "a company that cannot be read does not make this a title-only search"
+    assert seg(title=["CTO"], q=" ", full_name="")[0] == "title", "a blank field is not sent"
     assert seg(title=[" "])[0] is None and seg(title=[])[0] is None
     # Another contract's list keeps the segment its published rules were written against.
     assert ev.segment(catalog_store.load().contracts["companies.search"], {"industry": ["Software"]})[0] is None
