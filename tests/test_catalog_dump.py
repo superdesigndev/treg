@@ -186,3 +186,24 @@ def test_only_new_view_ids_pass_without_a_declaration(tmp_path, capsys):
     body.write_text("```views-declared\n*\n```\n")
     assert catalog_dump.main(["--compare", str(base), str(candidate), "--declared-in", str(body)]) == 1
     assert "first difference: by_id.demo.y" in capsys.readouterr().out
+
+
+def test_another_checkouts_catalog_is_read_with_its_own_violation_list(tmp_path, monkeypatch):
+    from treg.domain.catalog.schema import violations
+
+    monkeypatch.setattr(violations, "VIOLATIONS_FILE", violations.VIOLATIONS_FILE)
+    catalog = tmp_path / "catalog"
+    catalog.mkdir()
+    (catalog / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
+    (catalog / "demo.yaml").write_text(
+        "provider: demo\nendpoints:\n  - {id: demo.x, platform: web, input: {body: {q: {bogus: 1}}}}\n")
+    try:
+        with pytest.raises(ValueError, match="bogus"):
+            catalog_dump.dump(catalog)
+        listed = tmp_path / "domain/catalog/schema"
+        listed.mkdir(parents=True)
+        (listed / "violations.yaml").write_text(
+            "rejected:\n  - {at: demo.x, path: input.body, reason: kept by that checkout}\n")
+        assert "demo.x" in json.loads(catalog_dump.dump(catalog))["by_id"]
+    finally:
+        violations.load.cache_clear()
