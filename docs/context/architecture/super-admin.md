@@ -59,7 +59,8 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   redacted capture of customer request content ([data-model](data-model.md)). It is super-admin, not
   org-admin, for that reason, and `GET /calls` deliberately neither exposes nor fetches those columns.
   Past `ERROR_EVIDENCE_TTL_DAYS` a row is listed as `expired` even before `treg-worker admin
-  purge-evidence` (`application/evidence_retention.py`) blanks it.
+  purge-evidence` (`application/evidence_retention.py`) blanks it, and `/admin/calls` leaves its
+  `error_reason` null.
 - **Org and user lists** (`GET /admin/orgs`, `/admin/users`) page newest first: `limit` (default 50,
   at most 200) rows with ids below `before`, the last id received. `q` matches an id exactly or a
   case-insensitive part of the name or slug (orgs) or the email (users), `%` and `_` as plain text.

@@ -356,6 +356,23 @@ async def test_admin_calls_reads_new_rows_after_a_cursor_by_provider(c):
     assert (await c.get("/admin/calls?provider=crawl4ai", headers=_a())).status_code == 422
 
 
+async def test_admin_calls_hides_an_error_reason_past_its_retention(c):
+    """`/admin/errors` hides expired evidence before the purge blanks it; so does this view."""
+    from datetime import timedelta
+
+    from treg.application import evidence_retention
+    from treg.models import CallRecord
+    await seed_teams(1)
+    async with session_maker() as s:
+        for ref, age in (("aged", -timedelta(minutes=1)), ("kept", timedelta(minutes=1))):
+            s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="echo", method="GET", path="/",
+                             status_code=502, call_ref=ref, error_response="[502] upstream said no",
+                             created_at=evidence_retention.cutoff() + age))
+        await s.commit()
+    rows = (await c.get("/admin/calls", headers=_a())).json()
+    assert {r["call_ref"]: r["error_reason"] for r in rows} == {"aged": None, "kept": "upstream said no"}
+
+
 async def test_admin_share_counts_requests_per_job_and_answers_per_provider(c):
     """A routed call counts once as a request, and its successful attempt credits the provider that
     answered; a direct call credits its own provider; a failed attempt, a 200 its adapter judged

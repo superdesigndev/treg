@@ -4534,15 +4534,6 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
         review = r.headers.get("X-Treg-Review-Pending-Text")
         if review:
             out["hint"] = review
-    if (r.status_code == 429 and r.headers.get("X-Treg-Error-Code") == "sponsored_refused"
-            and not r.headers.get("X-Treg-Idempotent-Replay")):
-        retry = r.headers.get("Retry-After", "")
-        if retry.isdecimal() and int(retry) <= 30:
-            out["hint"] = f"Wait {retry} seconds before retrying this :free call."
-        else:
-            out["hint"] = ("Do not retry :free or switch to another :free endpoint before reset. "
-                           "Free allowances are shared across endpoints. If the user allows paid spend, "
-                           "call the same endpoint without :free at its listed price.")
     if r.status_code in (402, 403):
         out["body"], hint = _payment_refusal(r.status_code, r.headers, out.get("body"))
         if hint:
@@ -4679,7 +4670,7 @@ def _credential_missing_hint(ep: dict, own_tool_names: frozenset[str]) -> str:
 _CAPACITY_REASONS = {
     (503, "provider_capacity_unavailable"): "treg's shared account for this provider is temporarily out of capacity",
     (429, "provider_rate_limited"): "treg's shared account for this provider is temporarily rate-limited",
-    (503, "sponsored_unavailable"): "The daily free pool for this provider is temporarily unavailable",
+    (503, "sponsored_unavailable"): "Free calls are temporarily unavailable",
 }
 
 

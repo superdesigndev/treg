@@ -329,8 +329,7 @@ and dashboard action; `call` preserves it so the agent
 can tell the human what to authorize and retry. No MCP response includes a credential. MCP
 preserves HTTP `Retry-After` as `retry_after` on transient refusals such as
 [org admission](org-flow-control.md) limits and database saturation.
-For a fresh 429 `sponsored_refused`, short waits get a retry delay. Otherwise the hint says to
-wait for reset across endpoints and use the paid call only with the user's permission.
+A 429 `sponsored_refused` gets no hint: its message already says when to retry and what the limit covers.
 
 **When to stop retrying.** Team `call` and `call_media` omit `retry_after` on a fresh treg 402
 `insufficient_balance` when auto top-up is off. Their `hint` tells the agent to pause paid catalog
