@@ -1,0 +1,25 @@
+{
+  "found": true,
+  "tested_on": "2026-12-09",
+  "tranco_list": "GQ5JK",
+  "tranco_date": "2026-12-08",
+  "license": "CC BY 4.0",
+  "zenodo_doi": "10.5281/zenodo.25065465",
+  "site": {
+    "domain": "barclays.co.uk",
+    "host": "www.barclays.co.uk",
+    "name": "Barclays",
+    "sectors": [
+      "uk-banks"
+    ],
+    "status": "pq",
+    "tls": "TLS 1.3",
+    "group": "X25519MLKEM768",
+    "grade": "A",
+    "score": 94,
+    "certKey": "RSA 2048",
+    "issuer": "DigiCert Inc"
+  },
+  "page_url": "https://postquantumtest.io/site/barclays.co.uk",
+  "dataset_url": "https://postquantumtest.io/study/data.json"
+}
