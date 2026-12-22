@@ -3985,7 +3985,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         if not out.get("hint"):
             out["hint"] = (f"the provider answered 2xx but reported this request as failed "
                            f"({upstream_failed}); there is no result in the body, and cost_usd is "
-                           f"what the provider billed for the attempt")
+                           f"what the attempt was charged")
     if raw_kind := r.headers.get("X-Treg-Hint"):
         # /call/ decides whether to invite (application/call/invite.py) and records that it did;
         # this surface renders the header, appending after any 2xx empty-result guidance.
