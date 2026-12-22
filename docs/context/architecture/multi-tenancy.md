@@ -252,7 +252,7 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
   those committed while the walk ran are taken too.
   While `callrecord_partitioned` exists (the table the backfill fills), that last pass deletes the
-  team's rows there too ([data-model](data-model.md), "preparing monthly partitions and a 64-bit id").
+  team's rows there too ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
   409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
   neither view nor accept.

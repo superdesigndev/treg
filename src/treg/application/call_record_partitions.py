@@ -1,9 +1,9 @@
-"""The month partitions of a partitioned `callrecord`: create the coming ones, drop the expired
+"""The week partitions of a partitioned `callrecord`: create the coming ones, drop the expired
 ones; and copy history from the plain `callrecord` into `callrecord_partitioned`, the partitioned
 table alembic 0165 builds beside it (docs/context/architecture/data-model.md).
 
-A row whose month has no partition cannot be inserted, so once `callrecord` is partitioned the
-coming months must exist before they start: `maintain()` runs at every release
+A row whose week has no partition cannot be inserted, so once `callrecord` is partitioned the
+coming weeks must exist before they start: `maintain()` runs at every release
 (`maintenance.RELEASE_TASKS`) and on the `treg-worker usage rollup` cron.
 
 A partition is created as a plain table and attached, never with `CREATE TABLE ... PARTITION OF`:
@@ -11,8 +11,9 @@ attaching takes SHARE UPDATE EXCLUSIVE on `callrecord`, which audit inserts and 
 wait for, where `PARTITION OF` takes ACCESS EXCLUSIVE. For the same reason there is no default
 partition: with one, every attach locks and scans it, and `DETACH ... CONCURRENTLY` is refused.
 
-Retention is `callrecord_retention_months` (0, the default, keeps everything): a month older than
-that is detached with `DETACH PARTITION ... CONCURRENTLY` and dropped, which returns its space to
+A partition holds one week, Monday to Monday, so what retention keeps past its limit is at most a
+week of rows. Retention is `callrecord_retention_days` (0, the default, keeps everything): a week
+whose last day is older than that is detached with `DETACH PARTITION ... CONCURRENTLY` and dropped, which returns its space to
 the operating system at once and writes almost no WAL. A `DELETE` of the same rows would do neither.
 
 Every function here is a no-op on a database where `callrecord` is not partitioned (SQLite, or a
@@ -36,7 +37,7 @@ from ..timeutil import utcnow_naive
 
 TABLE = "callrecord"
 STAGED = "callrecord_partitioned"   # the partitioned table alembic 0165 builds, filled by `backfill`
-MONTHS_AHEAD = 3
+WEEKS_AHEAD = 4
 LOCK_TIMEOUT = "3s"
 DETACH_TIMEOUT = "60s"
 # Ids are handed out before their rows commit, so a copy that continues above the last copied id
@@ -66,20 +67,20 @@ DELETED_TEAM_BATCH = 10_000
 # batch either commits before the erasure reads the copies or reads its rows after the erasure
 # committed. A constant no other advisory lock uses.
 ERASURE_LOCK_KEY = 0x63726572
-_NAME = re.compile(rf"^{TABLE}_y(\d{{4}})m(\d{{2}})$")
+_NAME = re.compile(rf"^{TABLE}_w(\d{{4}})(\d{{2}})(\d{{2}})$")
 _ADVISORY_KEY = 0x63726563  # one creator at a time; any constant no other advisory lock uses
 _NO_BOUND = 2**62
 
 log = logging.getLogger("treg.call_record_partitions")
 
 
-def _month(day: date, offset: int = 0) -> date:
-    index = day.year * 12 + day.month - 1 + offset
-    return date(index // 12, index % 12 + 1, 1)
+def _week(day: date, offset: int = 0) -> date:
+    """The Monday of `day`'s week, `offset` weeks later."""
+    return day - timedelta(days=day.weekday()) + timedelta(weeks=offset)
 
 
-def _name(month: date) -> str:
-    return f"{TABLE}_y{month:%Y}m{month:%m}"
+def _name(week: date) -> str:
+    return f"{TABLE}_w{week:%Y%m%d}"
 
 
 async def _relkind(db, table: str) -> str | None:
@@ -89,8 +90,8 @@ async def _relkind(db, table: str) -> str | None:
         "SELECT relkind::text FROM pg_class WHERE oid = to_regclass(:name)"), {"name": table})).scalar()
 
 
-async def _month_tables(db, parent: str = TABLE) -> dict[date, tuple[str, bool, bool]]:
-    """month -> (table name, attached, detach left unfinished), for the tables this module named.
+async def _week_tables(db, parent: str = TABLE) -> dict[date, tuple[str, bool, bool]]:
+    """week -> (table name, attached, detach left unfinished), for the tables this module named.
     A table that is not attached was detached by a run that stopped before dropping it."""
     rows = (await db.execute(text(
         "SELECT c.relname, i.inhrelid IS NOT NULL, coalesce(i.inhdetachpending, false) "
@@ -98,61 +99,61 @@ async def _month_tables(db, parent: str = TABLE) -> dict[date, tuple[str, bool, 
         "ON i.inhrelid = c.oid AND i.inhparent = to_regclass(:name) "
         "WHERE c.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = to_regclass(:name)) "
         "AND c.relkind = 'r' AND c.relname LIKE :pattern"),
-        {"name": parent, "pattern": f"{TABLE}\\_y%"})).all()
+        {"name": parent, "pattern": f"{TABLE}\\_w%"})).all()
     found = {}
     for name, attached, pending in rows:
         if match := _NAME.match(name):
-            found[date(int(match[1]), int(match[2]), 1)] = (name, bool(attached), bool(pending))
+            found[date(int(match[1]), int(match[2]), int(match[3]))] = (name, bool(attached), bool(pending))
     return found
 
 
 async def _attached(db, parent: str) -> set[date]:
-    return {month for month, (_, attached, _) in (await _month_tables(db, parent)).items() if attached}
+    return {week for week, (_, attached, _) in (await _week_tables(db, parent)).items() if attached}
 
 
-async def _attach(db, month: date, parent: str) -> None:
-    name, end = _name(month), _month(month, 1)
+async def _attach(db, week: date, parent: str) -> None:
+    name, end = _name(week), _week(week, 1)
     await db.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ADVISORY_KEY})
-    if month in await _attached(db, parent):
+    if week in await _attached(db, parent):
         return
     await db.execute(text(f"CREATE TABLE IF NOT EXISTS {name} (LIKE {parent} INCLUDING DEFAULTS)"))
     await db.execute(text(
-        f"ALTER TABLE {parent} ATTACH PARTITION {name} FOR VALUES FROM ('{month}') TO ('{end}')"))
+        f"ALTER TABLE {parent} ATTACH PARTITION {name} FOR VALUES FROM ('{week}') TO ('{end}')"))
 
 
-async def ensure(months: list[date] | None = None, *, parent: str = TABLE,
+async def ensure(weeks: list[date] | None = None, *, parent: str = TABLE,
                  session_factory=session_maker) -> list[str]:
-    """Create the missing partitions among `months` (default: this month and the next
-    `MONTHS_AHEAD`), each in its own transaction, and return their names."""
+    """Create the missing partitions among `weeks` (any day of each; default: this week
+    and the next `WEEKS_AHEAD`), each in its own transaction, and return their names."""
     created = []
     async with session_factory() as db:
         if await _relkind(db, parent) != "p":
             return created
-        if months is None:
+        if weeks is None:
             today = utcnow_naive().date()
-            months = [_month(today, offset) for offset in range(MONTHS_AHEAD + 1)]
-        missing = sorted(set(months) - await _attached(db, parent))
+            weeks = [_week(today, offset) for offset in range(WEEKS_AHEAD + 1)]
+        missing = sorted({_week(day) for day in weeks} - await _attached(db, parent))
         await db.commit()
-        for month in missing:
-            await _attach(db, month, parent)
+        for week in missing:
+            await _attach(db, week, parent)
             await db.commit()
-            created.append(_name(month))
+            created.append(_name(week))
     return created
 
 
-async def drop_expired(retention_months: int, *, session_factory=session_maker) -> list[str]:
-    """Detach and drop every partition older than `retention_months` full months before the
-    current one. A detach that was interrupted is finished first."""
+async def drop_expired(retention_days: int, *, session_factory=session_maker) -> list[str]:
+    """Detach and drop every partition whose rows are all older than `retention_days` days, so
+    the last `retention_days` days are always whole. A detach that was interrupted is finished first."""
     dropped = []
-    if retention_months < 1:
+    if retention_days < 1:
         return dropped
     async with session_factory() as db:
         if await _relkind(db, TABLE) != "p":
             return dropped
-        cutoff = _month(utcnow_naive().date(), -retention_months)
-        expired = sorted((month, *state) for month, state in (await _month_tables(db)).items()
-                         if month < cutoff)
+        oldest_kept = utcnow_naive().date() - timedelta(days=retention_days)
+        expired = sorted((week, *state) for week, state in (await _week_tables(db)).items()
+                         if _week(week, 1) <= oldest_kept)
         await db.commit()
         if not expired:
             return dropped
@@ -171,7 +172,7 @@ async def drop_expired(retention_months: int, *, session_factory=session_maker) 
 async def maintain(*, session_factory=session_maker) -> dict:
     """One pass: the coming partitions exist, and with retention on, the expired ones are gone."""
     created = await ensure(session_factory=session_factory)
-    dropped = await drop_expired(get_settings().callrecord_retention_months,
+    dropped = await drop_expired(get_settings().callrecord_retention_days,
                                  session_factory=session_factory)
     if created or dropped:
         log.info("callrecord partitions: created %s, dropped %s", created, dropped)
@@ -205,7 +206,7 @@ async def _columns(db, table: str) -> str:
 
 
 async def _copy_ids(db, source: str, target: str, first: int, below: int, session_factory) -> int:
-    """Copy the rows with `first <= id < below`, after creating the partitions their months need.
+    """Copy the rows with `first <= id < below`, after creating the partitions their weeks need.
     The column list is read again for every batch, so a column added meanwhile is copied too."""
     columns = await _columns(db, source)
     oldest, newest = (await db.execute(text(
@@ -214,9 +215,9 @@ async def _copy_ids(db, source: str, target: str, first: int, below: int, sessio
     await db.commit()
     if oldest is None:
         return 0
-    span = (newest.year - oldest.year) * 12 + newest.month - oldest.month + 1
-    await ensure([_month(oldest.date(), offset) for offset in range(span)], parent=target,
-                 session_factory=session_factory)
+    first_week, last_week = _week(oldest.date()), _week(newest.date())
+    await ensure([_week(first_week, offset) for offset in range((last_week - first_week).days // 7 + 1)],
+                 parent=target, session_factory=session_factory)
     # In its own statement, before the INSERT takes its snapshot: see ERASURE_LOCK_KEY.
     await wait_for_copy_batches(db)
     result = await db.execute(text(

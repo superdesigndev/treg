@@ -485,13 +485,14 @@ statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class
 value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
 place before it.
 
-## `CallRecord`: preparing monthly partitions and a 64-bit id
+## `CallRecord`: preparing weekly partitions and a 64-bit id
 
 `callrecord` is a plain table with a 32-bit id. Two limits of that shape show on a large table: a
 32-bit id ends at 2,147,483,647, and changing its type in place rewrites the table under an ACCESS
 EXCLUSIVE lock; and a plain table gives space back only through `DELETE`, which leaves the files
-as large as they were. The replacement is a table partitioned by month on `created_at` with a
-`bigint` id, built beside the live one and filled before anything reads it. Readers still read
+as large as they were. The replacement is a table partitioned by week (Monday to Monday, UTC) on `created_at` with a
+`bigint` id, built beside the live one and filled before anything reads it. A week partition is
+dropped whole, so a short retention keeps at most one week more than it names. Readers still read
 the plain `callrecord`; this section is the preparation only.
 
 1. `0164` widens the columns that store a call record id to `bigint`: the rollup cursors
@@ -505,7 +506,7 @@ the plain `callrecord`; this section is the preparation only.
    the `org` row on every audit insert). It has no partition yet. PostgreSQL 14 or newer.
 3. `treg-worker admin callrecord-backfill --days N` copies the last `N` days into it, newest
    first, in bounded transactions beside live traffic, for as long as that takes; run again, it
-   resumes, and first copies what was written since. Each batch creates the month partitions its
+   resumes, and first copies what was written since. Each batch creates the week partitions its
    rows need and reads the column list again, so a column added meanwhile is copied from the next
    batch on. By default a batch is 5,000 rows followed by a 0.5 s pause (`--batch-rows`,
    `--pause-seconds`; `--max-replica-lag S` also waits while the read replica is more than `S`
@@ -560,9 +561,10 @@ and refuses every later run. The audit writer returns no id for that reason ("Au
 `TREG_API_DATABASE_URL` must stay unset until the swap has run.
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions):
-`maintain()` creates the current month and the next `MONTHS_AHEAD` of a partitioned
-`callrecord`, and with `TREG_CALLRECORD_RETENTION_MONTHS` (0 by default, keeping every month)
-detaches and drops older months. It runs at every release (`maintenance.RELEASE_TASKS`), in the
+`maintain()` creates the current week and the next `WEEKS_AHEAD` of a partitioned
+`callrecord`, and with `TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week)
+detaches and drops the weeks whose rows are all older than that. Neither touches the partitions of
+`callrecord_partitioned`, which only the backfill creates. It runs at every release (`maintenance.RELEASE_TASKS`), in the
 `treg-worker usage rollup` cron and as `treg-worker admin callrecord-partitions`, and is a no-op
 while `callrecord` is the plain table, as it is on SQLite. A partition is created as a plain table
 and attached, which takes SHARE UPDATE EXCLUSIVE on its parent, so inserts and reads do not wait;

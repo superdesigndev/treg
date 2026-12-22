@@ -623,7 +623,7 @@ async def _usage_rollup(args) -> int:
     from .application.call_usage_rollup import refresh
 
     await verify_db()
-    # This cron reads `callrecord` every few minutes, so it also keeps the table's coming month
+    # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
     # partitions in place. A failure here (a lock timeout) must not stop the fold; the next run
     # tries again, and the run exits 1 so a scheduler's failure alert names it.
     upkeep_failed = False
@@ -669,7 +669,7 @@ async def _admin_purge_evidence(args) -> int:
 
 
 async def _admin_callrecord_partitions(args) -> int:
-    """Create the coming month partitions of `callrecord`; with retention on, drop the expired."""
+    """Create the coming week partitions of `callrecord`; with retention on, drop the expired."""
     from .application import call_record_partitions
     from .infra.db import verify_db
 
@@ -1268,7 +1268,7 @@ def main(argv: list[str] | None = None) -> int:
     clicks = adminsub.add_parser("purge-ad-clicks", help="delete email-to-click stash rows past 90 days")
     clicks.set_defaults(fn=_admin_purge_ad_clicks)
     parts = adminsub.add_parser("callrecord-partitions",
-                                help="create the coming month partitions of callrecord; drop the expired when retention is on")
+                                help="create the coming week partitions of callrecord; drop the expired when retention is on")
     parts.set_defaults(fn=_admin_callrecord_partitions)
     backfill = adminsub.add_parser("callrecord-backfill",
                                    help="copy recent call records into callrecord_partitioned; run again to resume")

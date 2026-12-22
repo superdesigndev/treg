@@ -1,4 +1,4 @@
-"""an empty call record table, partitioned by month, with a 64-bit id
+"""an empty call record table, partitioned by week, with a 64-bit id
 
 Revision ID: 0165
 Revises: 0164
@@ -11,7 +11,7 @@ swaps the two.
 
 `callrecord_partitioned` has the columns of `callrecord` (`LIKE`, so a database whose column
 order differs from the baseline gets its own order back), with `id` as `bigint`, and is
-partitioned by month on `created_at`. It has no partition yet; the backfill creates the ones it needs.
+partitioned by week on `created_at`. It has no partition yet; the backfill creates the ones it needs.
 
 - **Primary key (id, created_at).** A unique constraint on a partitioned table must include the
   partition column. `id` alone still names one row, because every id comes from one sequence.
@@ -29,7 +29,7 @@ callrecord)` takes ACCESS SHARE on `callrecord`, which blocks no reader and no w
 statement works on the new, empty table. No row of `callrecord` is read or written.
 
 Other databases are left alone: SQLite's `INTEGER PRIMARY KEY` is 64-bit already and it has no
-partitions. PostgreSQL older than 14 is refused, because dropping a month without blocking readers
+partitions. PostgreSQL older than 14 is refused, because dropping a week without blocking readers
 needs `DETACH PARTITION ... CONCURRENTLY`.
 
 Rollback floor (pro forma): nothing reads or writes the new table before the swap, so older code runs

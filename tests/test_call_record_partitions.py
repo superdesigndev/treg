@@ -172,7 +172,7 @@ async def test_an_erasure_waits_for_the_copy_batch_in_flight(before_swap):
             await session.commit()
 
     async with db.session_maker() as batch:
-        await partitions.ensure([utcnow_naive().date().replace(day=1)], parent=partitions.STAGED)
+        await partitions.ensure([utcnow_naive().date()], parent=partitions.STAGED)
         await partitions.wait_for_copy_batches(batch)
         await batch.execute(text("INSERT INTO callrecord_partitioned SELECT * FROM callrecord "
                                  "WHERE call_ref = 'ref-40'"))
@@ -214,7 +214,7 @@ def test_the_backfill_paces_itself_by_default(monkeypatch):
 
 
 async def test_a_failed_partition_upkeep_fails_the_rollup_run_after_the_fold(monkeypatch, caplog):
-    """A missing month refuses every audit row, so an upkeep failure must reach an alert: the
+    """A missing week refuses every audit row, so an upkeep failure must reach an alert: the
     run logs it as an error and exits 1, and the fold still runs."""
     import treg.infra.db as infra_db
     from treg.application import call_usage_rollup
@@ -455,7 +455,7 @@ async def test_a_resync_batch_reads_only_its_id_range_of_the_staged_table(before
             text("EXPLAIN " + compiled.replace(":after", "10").replace(":upto", "20")))).scalars().all())
     lines = plan.splitlines()
     staged_conditions = [lines[i + 1] for i, line in enumerate(lines[:-1])
-                         if "Scan" in line and " on callrecord_y" in line]
+                         if "Scan" in line and " on callrecord_w" in line]
     assert staged_conditions and all("id > 10" in c for c in staged_conditions), plan
 
 
