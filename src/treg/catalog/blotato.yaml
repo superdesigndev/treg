@@ -1,0 +1,235 @@
+# Every endpoint acts on the connected Blotato account, so it needs the user's own API key.
+# The usual flow: list accounts, read subaccounts or Pinterest boards where the platform needs
+# them, create the post, then check its status.
+#
+# DELIBERATELY ABSENT: DMs, comments, analytics, DM automations, schedule management, video
+# creation, source resolution, credits and page-discovery routes (follow-up pull request).
+provider: blotato
+source:
+  docs: https://help.blotato.com/rest-api-reference/publish-post
+  openapi: https://backend.blotato.com/openapi.json
+  curated: 2026-12-17
+
+limits: "per user, a minute: 30 posts created, 60 post status or post list reads, 30 media uploads by URL, 120 upload links"
+pricing_url: https://www.blotato.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.blotato.com/pricing', checked: '2026-12-17', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "requires a paid Blotato subscription; no per-call charge"}
+  people_data: false
+
+proposed_capabilities:
+  blotato.accounts.list: "List your connected social accounts"
+  blotato.account.subaccounts: "List a connected account's pages, channels and playlists"
+  blotato.pinterest.boards: "List a connected Pinterest account's boards"
+  blotato.media.upload: "Copy media from a URL into Blotato for your posts"
+  blotato.media.upload.create: "Get an upload link for a local media file"
+  blotato.post.create: "Schedule or publish a post to one of your accounts"
+  blotato.post.status: "Check whether a submitted post was published"
+  blotato.posts.list: "List your scheduled, published and failed posts"
+  blotato.published.posts.search: "Search your published posts with their latest metrics"
+  blotato.published.post.detail: "Get one of your published posts"
+
+endpoints:
+  - id: blotato.account.identity
+    added: '2026-12-16'
+    capability: account.identity
+    platform: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /users/me
+    name: "Your Blotato user: id, plan, subscription status"
+    summary: "Get the Blotato user this key belongs to, with plan, subscription status and paid account slots"
+    echoes_credential: true
+    note: "The answer's `apiKey` field is masked."
+    test_request: {queryParams: {}}
+    docs_url: https://help.blotato.com/rest-api-reference/accounts/users
+
+  - id: blotato.account.usage
+    added: '2026-12-16'
+    capability: account.usage
+    platform: account
+    kind: account
+    scope: own_account
+    method: GET
+    path: /users/me/usage
+    name: "Your Blotato usage: accounts, contacts, DM accounts"
+    summary: "Get connected account, messaged contact and DM account counts with the contact limit"
+    test_request: {queryParams: {}}
+    docs_url: https://help.blotato.com/rest-api-reference/accounts/users
+
+  - id: blotato.blotato.accounts.list
+    added: '2026-12-16'
+    capability: blotato.accounts.list
+    platform: blotato
+    scope: own_account
+    method: GET
+    path: /users/me/accounts
+    name: "Your Blotato social accounts: id, platform, username"
+    summary: "List your connected social accounts with the id that posting takes, platform, name and username"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [twitter, instagram, linkedin, facebook, tiktok, pinterest, threads, bluesky, youtube, slack, discord, googlebusiness, telegram], example: "linkedin"}
+    test_request: {queryParams: {}}
+    docs_url: https://help.blotato.com/rest-api-reference/accounts
+
+  - id: blotato.blotato.account.subaccounts
+    added: '2026-12-16'
+    capability: blotato.account.subaccounts
+    platform: blotato
+    scope: own_account
+    method: GET
+    path: /users/me/accounts/{accountId}/subaccounts
+    name: "Blotato pages, channels and playlists by account id"
+    summary: "List an account's Facebook or LinkedIn pages, YouTube playlists, Slack or Discord channels, or Google Business locations"
+    input:
+      pathParams:
+        accountId: {type: string, required: true, note: "an id from blotato.blotato.accounts.list", example: "98433"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/accounts
+
+  - id: blotato.blotato.pinterest.boards
+    added: '2026-12-16'
+    capability: blotato.pinterest.boards
+    platform: blotato
+    scope: own_account
+    method: GET
+    path: /social/pinterest/boards
+    name: "Blotato Pinterest boards by account id"
+    summary: "List a connected Pinterest account's boards, for the boardId a pin needs"
+    input:
+      queryParams:
+        accountId: {type: string, required: true, note: "a Pinterest account id from blotato.blotato.accounts.list", example: "98436"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/accounts
+
+  - id: blotato.blotato.media.upload
+    added: '2026-12-16'
+    capability: blotato.media.upload
+    platform: blotato
+    kind: action
+    scope: own_account
+    method: POST
+    path: /media
+    name: "Upload media to Blotato by URL"
+    summary: "Copy an image or video from a public URL to Blotato and get its hosted URL"
+    note: "Optional before posting: a post's mediaUrls also accept any public URL."
+    input:
+      body:
+        url: {type: string, required: true, note: "a media URL that downloads without signing in", example: "https://example.com/image.jpg"}
+    unverified: "write action: stores a file in the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/upload-media-v2-media
+
+  - id: blotato.blotato.media.upload.create
+    added: '2026-12-16'
+    capability: blotato.media.upload.create
+    platform: blotato
+    kind: action
+    scope: own_account
+    method: POST
+    path: /media/uploads
+    name: "Blotato upload link for a local media file"
+    summary: "Create a presigned URL to PUT a local file to, and get the public URL a post takes"
+    input:
+      body:
+        filename: {type: string, required: true, note: "with its extension, which sets the content type", example: "photo.jpg"}
+    unverified: "write action: creates an upload slot in the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/upload-media-v2-media
+
+  - id: blotato.blotato.post.create
+    added: '2026-12-16'
+    capability: blotato.post.create
+    platform: blotato
+    kind: action
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule or publish a Blotato social post"
+    summary: "Publish now or schedule one post to a connected account and get its postSubmissionId"
+    note: "Publishes immediately unless scheduledTime or useNextFreeSlot is set beside post, not inside it."
+    input:
+      body:
+        post:
+          type: object
+          required: true
+          note: "{accountId, content: {text, mediaUrls (public URLs, [] for text only), platform, additionalPosts}, target: {targetType, same as platform}}. target also needs: facebook pageId; pinterest boardId; slack and discord channelId; googlebusiness locationId; youtube title, privacyStatus, shouldNotifySubscribers; tiktok privacyLevel, disabledComments, disabledDuet, disabledStitch, isBrandedContent, isYourBrand, isAiGenerated"
+          example: {accountId: "98432", content: {text: "Hello from treg", mediaUrls: [], platform: "twitter"}, target: {targetType: "twitter"}}
+        scheduledTime: {type: string, required: false, note: "ISO 8601 with timezone offset", example: "2026-12-20T10:00:00Z"}
+        useNextFreeSlot: {type: boolean, required: false, default: false, note: "schedule at the next free calendar slot; leave scheduledTime out", example: false}
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "requires a paid Blotato subscription; no per-call charge"}
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post
+
+  - id: blotato.blotato.post.status
+    added: '2026-12-16'
+    capability: blotato.post.status
+    platform: blotato
+    scope: own_account
+    method: GET
+    path: /posts/{postSubmissionId}
+    name: "Blotato post status by postSubmissionId"
+    summary: "Get whether a submitted post is in progress, scheduled, published with its public URL, or failed"
+    note: "An unknown id also answers in-progress: use only an id that post creation returned."
+    input:
+      pathParams:
+        postSubmissionId: {type: string, required: true, note: "from blotato.blotato.post.create", example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"}
+    unverified: "takes an id from a post the connected account created"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/get-post
+
+  - id: blotato.blotato.posts.list
+    added: '2026-12-16'
+    capability: blotato.posts.list
+    platform: blotato
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your Blotato posts: scheduled, published, failed"
+    summary: "List your posts in a time window, newest first, with platform, text, media, account and state"
+    input:
+      queryParams:
+        since: {type: string, required: false, note: "ISO 8601; default 7 days ago", example: "2026-12-10T00:00:00Z"}
+        until: {type: string, required: false, note: "ISO 8601; default 7 days from now", example: "2026-12-24T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        status: {type: array, items: {type: string}, required: false, note: "scheduled, published, failed; repeated in the query", example: ["scheduled"]}
+        platform: {type: array, items: {type: string}, required: false, note: "platform names; repeated in the query", example: ["twitter"]}
+        source: {type: string, required: false, enum: [blotato, all], default: blotato, note: "all also returns posts published outside Blotato", example: "blotato"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/list-posts
+
+  - id: blotato.blotato.published.posts.search
+    added: '2026-12-16'
+    capability: blotato.published.posts.search
+    platform: blotato
+    scope: own_account
+    method: GET
+    path: /published-posts
+    name: "Search your Blotato published posts"
+    summary: "Search your published posts by text, platform or account, with post URL and latest metrics"
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "full-text search over post content", example: "summer"}
+        platform: {type: string, required: false, example: "instagram"}
+        accountId: {type: string, required: false, note: "an id from blotato.blotato.accounts.list", example: "98432"}
+        sortBy: {type: string, required: false, enum: [newest, oldest], default: newest, example: "newest"}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 10}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/list-published-posts
+
+  - id: blotato.blotato.published.post.detail
+    added: '2026-12-16'
+    capability: blotato.published.post.detail
+    platform: blotato
+    scope: own_account
+    method: GET
+    path: /published-posts/{id}
+    name: "Blotato published post by id"
+    summary: "Get one published post's content, media, platform, post URL and original publish payload"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a published post id from blotato.blotato.published.posts.search", example: "98431"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/list-published-posts
