@@ -27,7 +27,6 @@ sources:
   - src/treg/alembic/versions/0120_archivekeyorg_natural_key_index.py
   - src/treg/alembic/versions/0121_archivekeyorg_natural_primary_key.py
   - tests/test_archivekeyorg_natural_key_migration.py
-  - scripts/backfill_call_archive_links.py
   - src/treg/api.py
   - src/treg/application/call_history.py
   - src/treg/bootstrap.py
@@ -595,8 +594,8 @@ archived by another poller can fail that check. Never substitute another attempt
 a receipt and points to task progress even after settlement. Only an explicit false
 `route_cost_hit` identifies a miss on an unlinked successful parent.
 
-Failure evidence (`error_*`) stays admin-only. `scripts/backfill_call_archive_links.py` links
-older rows best effort (dry run unless `--apply`).
+Failure evidence (`error_*`) stays admin-only. Rows without a link stay that way: matching them to
+answers by size and time could show a team another team's answer, or undo an erasure.
 
 ## Body storage and R2 double writing
 
