@@ -411,8 +411,10 @@ def _listed(contract: Contract, field: str) -> bool:
 
 def _normalize_field(contract: Contract, field: str, value: Any) -> str | None:
     """`normalize`, except that a listed field is its values' set: each normalized, sorted and
-    joined, so `[b.com, a.com]` and `[A.com, b.com]` are one question and `[a.com]` another."""
-    if not _listed(contract, field):
+    joined, so `[b.com, a.com]` and `[A.com, b.com]` are one question and `[a.com]` another. So is a
+    list in a `split` field, where a string is the same question: `["CTO"]` asks what `"CTO"` does,
+    and unread it matched no route rule for a title."""
+    if not _listed(contract, field) and not (field in contract.split and isinstance(value, list)):
         return normalize(field, value)
     items = value if isinstance(value, list) else [value]
     parts = sorted({n for v in items if (n := normalize(field, v)) is not None})

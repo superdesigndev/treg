@@ -394,6 +394,18 @@ def test_a_name_sent_in_halves_reads_back_whole_and_never_as_one_word():
     assert len(ids) == 2
 
 
+def test_a_title_list_asks_the_same_question_as_the_title():
+    """A list was recorded with no input type, so a published rule for title searches skipped it."""
+    seg = lambda **given: ev.segment(_contract(), given)  # noqa: E731
+    assert seg(title=["VP Sales"]) == seg(title="VP Sales") and seg(title=["VP Sales"])[0] == "title"
+    assert seg(title=["VP Sales", "CTO"])[2] == seg(title=["cto", "VP Sales"])[2] != seg(title=["CTO"])[2]
+    assert seg(title=["CTO"], company_domain="acme.com")[0] == "company_domain"
+    assert seg(title=["CTO"], q="founders")[0] == "q"
+    assert seg(title=[" "])[0] is None and seg(title=[])[0] is None
+    # Another contract's list keeps the segment its published rules were written against.
+    assert ev.segment(catalog_store.load().contracts["companies.search"], {"industry": ["Software"]})[0] is None
+
+
 def test_a_title_list_is_a_complete_request_and_records_its_categories():
     _, meta, _ = ev.segment(_contract(), {"title": ["VP Sales", "Head of Sales"], "country": "US", "limit": 40})
     assert meta["title_class"] == "multi" and meta["title_function"] == "sales"
