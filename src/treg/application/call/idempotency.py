@@ -26,6 +26,7 @@ from ...infra import kv
 from ...infra.db import is_db_busy, is_recovery_conflict, read_session_maker, session_maker
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
+from ...timeutil import utcnow_naive
 from .types import IdempotencyFailed, IdempotentReplay
 
 if TYPE_CHECKING:
@@ -1024,7 +1025,7 @@ async def replaying_from(db: AsyncSession, org_id: int, key_hashes: list[str],
     refs = (await db.execute(select(IdempotentCall.call_ref).where(
         IdempotentCall.archive_key_hash.in_(key_hashes), IdempotentCall.archive_content_hash.is_not(None),
         IdempotentCall.org_id == org_id, IdempotentCall.status == "done",
-        IdempotentCall.expires_at > func.current_timestamp()))).scalars().all()
+        IdempotentCall.expires_at > utcnow_naive()))).scalars().all()
     return sorted(set(refs) - set(besides))
 
 

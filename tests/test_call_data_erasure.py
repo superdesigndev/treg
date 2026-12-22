@@ -10,11 +10,12 @@ from datetime import timedelta
 import pytest
 
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from conftest import verified_signup
 from treg import archive, archive_bodies, audit, worker
 from treg.application import call_data_erasure, evidence_retention
+from treg.application.call import idempotency
 from treg.infra.db import session_maker
 from treg.timeutil import utcnow_naive
 from treg.models import (
@@ -332,6 +333,20 @@ async def test_a_call_that_does_not_need_the_archive_does_not_block(clients, ser
     assert (await _erase(org_id, [named])).archive_keys_deleted == 1
     if case == "own_copy":
         assert (await _retry(clients)).status_code == 200
+
+
+async def test_the_retry_window_does_not_depend_on_the_sessions_time_zone(clients, serve, monkeypatch):
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("SQLite sessions have no time zone")
+    org_id = await _org_id(clients)
+    kept, _ = await _same_question_twice(clients, monkeypatch)
+    async with session_maker() as s:
+        row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == kept))).scalar_one()
+        row.expires_at = utcnow_naive() + timedelta(hours=1)
+        await s.commit()
+        for zone in ("Asia/Shanghai", "UTC", "America/New_York"):
+            await s.execute(text(f"SET LOCAL TIME ZONE '{zone}'"))
+            assert await idempotency.replaying_from(s, org_id, [await _key_hash(kept)], []) == [kept]
 
 
 async def test_a_retry_trimmed_after_the_plan_rolls_the_erasure_back(clients, serve, monkeypatch):
