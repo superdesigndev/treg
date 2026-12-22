@@ -388,6 +388,8 @@ capabilities:
   # merged from seo-tool + enrichment proposed_capabilities (2026-07-28)
   app-store.search.apps: "Search apps by keyword"
   companies.email_pattern: "Find a company's work-email format"
+  companies.employees: "List a company's employees"
+  companies.founders: "List a company's founders"
   companies.headcount_trend: "Headcount growth over time & by department"
   companies.industry.resolve: "Map free text to industry codes"
   companies.jobs: "A company's open job postings"
@@ -1421,6 +1423,8 @@ capability_people_data:
   companies.jobs: false
   companies.jobs.search: false
   companies.email_pattern: false
+  companies.employees: true
+  companies.founders: true
   companies.tech_stack: false
   linkedin.search.ads: false
   linkedin.company.posts: false
