@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 # `auth` is the provider's DEFAULT shape; a per-variable form (CLIENT_ID/SECRET → oauth2) can override
 # it. Served at GET /providers.json so the CLI can refresh centrally (bundled copy = offline fallback);
 # bump CATALOG_VERSION whenever entries change so a cache can tell it's stale.
-CATALOG_VERSION = 29  # v29: Airscale
+CATALOG_VERSION = 30  # v30: Entergram
 # `skills` (optional) matches a SKILL FOLDER name for file-credential skills that have no env var to
 # key on (OAuth token files etc.) — see `match_skill`. Such providers carry `tokens: []` so the env
 # scanner never mis-detects them as a simple bearer key (their real auth is OAuth + extra headers).
@@ -209,6 +209,8 @@ CATALOG: list[dict] = [
     {"provider": "Brave Search","tokens": ["BRAVE"],               "base_url": "https://api.search.brave.com/res/v1",             "auth": {"shape": "api_key_header", "header": "X-Subscription-Token"}},
     {"provider": "ScrapingBee", "tokens": ["SCRAPINGBEE"],         "base_url": "https://app.scrapingbee.com/api/v1",              "auth": {"shape": "query", "param": "api_key"}},
     {"provider": "NewsAPI",     "tokens": ["NEWSAPI"],             "base_url": "https://newsapi.org/v2",                          "auth": {"shape": "api_key_header", "header": "X-Api-Key"}},
+    # Telegram CRM
+    {"provider": "Entergram",   "tokens": ["ENTERGRAM"],           "base_url": "https://api.entergram.com",                       "auth": {"shape": "api_key_header", "header": "X-API-Key"}},
     # Market data
     {"provider": "CoinGecko",   "tokens": ["COINGECKO"],           "base_url": "https://pro-api.coingecko.com/api/v3",            "auth": {"shape": "api_key_header", "header": "x-cg-pro-api-key"}},
     {"provider": "Polygon.io",  "tokens": ["POLYGON", "MASSIVE"],  "base_url": "https://api.polygon.io",                          "auth": {"shape": "bearer"}},
