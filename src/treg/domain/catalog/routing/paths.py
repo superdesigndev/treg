@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import unquote, unquote_plus
 
-from ....page_text import (error_page, fold, instagram_mentions, lost_path, pages_miss, wall_page)
+from ....page_text import (assistant_text_block, error_page, fold, http_error, instagram_mentions, lost_path,
+                          pages_miss, wall_page)
 from ....phones import drop_trunk_zero, e164_digits, first_usable, off_plan, with_country_code
 
 _MISSING = object()
@@ -300,25 +301,6 @@ def of_type(items: Any, kind: Any) -> dict | None:
     if not isinstance(items, list):
         return None
     return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
-
-
-def assistant_text_block(output: Any) -> dict | None:
-    """The first nonblank `output_text` block in the last assistant message with text."""
-    if not isinstance(output, list):
-        return None
-    for message in reversed(output):
-        if not isinstance(message, dict) or message.get("type") != "message":
-            continue
-        content = message.get("content")
-        if message.get("role") not in (None, "assistant") or not isinstance(content, list):
-            continue
-        for block in content:
-            if not isinstance(block, dict) or block.get("type") != "output_text":
-                continue
-            text = block.get("text")
-            if isinstance(text, str) and text.strip():
-                return block
-    return None
 
 
 def year(v: Any) -> int | None:
@@ -1412,16 +1394,6 @@ def quoted_absent(q: Any, rows: Any) -> bool:
     return not any(" " + p + " " in t for p in phrases for t in texts)
 
 
-
-
-def http_error(v: Any) -> bool:
-    """True when `v` is an HTTP error status, 400 to 599 (an int or a numeric string). A provider that
-    answers 200 while reporting the TARGET's own status in the body names that field in its miss rule,
-    so the target's error page is not an extracted page."""
-    try:
-        return 400 <= int(v) <= 599
-    except (TypeError, ValueError):
-        return False
 
 
 def x_post_id(v: Any) -> str | None:
