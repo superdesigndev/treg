@@ -1,0 +1,45 @@
+{
+  "job_id": "01a26497-dbad-70df-9788-26b2a6d05c0c",
+  "url": "https://example.com/",
+  "status": "completed",
+  "crawl_config": {
+    "render_js": false,
+    "formats": [
+      "markdown"
+    ],
+    "same_domain_only": true,
+    "include_subdomains": false,
+    "wait_config": null
+  },
+  "token_summary": {
+    "tokens_charged_total": 1,
+    "tokens_reserved": 0
+  },
+  "total_pages": 1,
+  "completed_pages": 1,
+  "failed_pages": 0,
+  "cancelled_pages": 0,
+  "stop_reason": null,
+  "created_at": "2026-12-11T10:13:23.567185Z",
+  "completed_at": "2026-12-11T10:13:28.230008Z",
+  "results": [
+    {
+      "url": "https://example.com/",
+      "parent_url": null,
+      "depth": 0,
+      "status": "completed",
+      "error_code": null,
+      "error_message": null,
+      "links": [],
+      "data": {
+        "markdown": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.",
+        "html": null
+      },
+      "metadata": {
+        "http_status": 200,
+        "duration_ms": 3991,
+        "tokens_charged": 1
+      }
+    }
+  ]
+}

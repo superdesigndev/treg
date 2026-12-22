@@ -1,0 +1,20 @@
+{
+  "data": {
+    "html": null,
+    "markdown": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+  },
+  "metadata": {
+    "url": "https://example.com/",
+    "render_js": false,
+    "http_status": 200,
+    "duration_ms": 1206,
+    "formats": [
+      "markdown"
+    ],
+    "processing_mode": "sync",
+    "headers": {},
+    "wait_config": null
+  },
+  "tokens_charged": 1,
+  "job_id": "01a26497-b88c-77db-86d5-7d98c0450adf"
+}
