@@ -142,7 +142,8 @@ def is_db_busy(exc: BaseException) -> bool:
 
 def is_recovery_conflict(exc: BaseException) -> bool:
     """True when a replica cancelled the statement because it held up replaying the primary's WAL.
-    `exc` is the SQLAlchemy wrapper, or a bare asyncpg error: connect-time errors arrive unwrapped."""
+    `exc` is the SQLAlchemy wrapper, or a bare asyncpg error: one raised while connecting or while
+    a stream is read arrives unwrapped."""
     driver = exc.orig if isinstance(exc, DBAPIError) else exc
     return (getattr(driver, "sqlstate", None) == _SERIALIZATION_FAILURE
             and "conflict with recovery" in str(driver).lower())
