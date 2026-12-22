@@ -962,8 +962,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                         trimmed, freed = trimmed + 1, freed + size
                         continue
                     key_hash, body_hash = wanted[row_id]
+                    # The 2xx is checked again: an erasure since the page was read left a 410 body
+                    # here, and replacing it with the archive pointer would replay the erased answer.
                     done = (await db.execute(update(IdempotentCall).where(
                         IdempotentCall.id == row_id, IdempotentCall.status == "done",
+                        IdempotentCall.response_status >= 200, IdempotentCall.response_status < 300,
                         IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
                         archive.answer_on_file(key_hash, body_hash),
                     ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
