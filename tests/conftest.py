@@ -81,6 +81,7 @@ if (_test_db_url or "").startswith("postgresql"):
 # Replica tests opt in explicitly; never inherit a real replica from the shell or .env.
 os.environ["TREG_READ_DATABASE_URL"] = ""
 # The background pool goes through a pooler only when TREG_TEST_POOLER_URL names one (CONTRIBUTING.md).
+# The API pool stays direct: tests that stage lock waits read real backend pids through it.
 _test_pooler_url = (os.environ.get("TREG_TEST_POOLER_URL", "")
                     if (_test_db_url or "").startswith("postgresql") else "")
 if _test_pooler_url:
@@ -88,6 +89,7 @@ if _test_pooler_url:
 
     _test_pooler_url = make_url(_test_pooler_url).set(
         database=make_url(_test_db_url).database).render_as_string(hide_password=False)
+os.environ["TREG_API_DATABASE_URL"] = ""
 os.environ["TREG_BACKGROUND_DATABASE_URL"] = _test_pooler_url
 os.environ["TREG_WORKOS_API_KEY"] = ""
 os.environ["TREG_WORKOS_CLIENT_ID"] = ""
@@ -120,9 +122,10 @@ os.environ["TREG_ORG_FLOW_CONTROL_ENABLED"] = "false"
 os.environ["TREG_EMAIL_DEV_MODE"] = "true"  # tests need the returned OTP code (prod default is now False)
 os.environ["TREG_RESEND_API_KEY"] = ""  # never fire a real Resend send from the test suite (send_otp/send_invite skip when empty)
 os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
-# The production default is OFF. The established connector tests and committed route snapshots test
-# the enabled product surface; dedicated tests below also prove the disabled deployment shape.
-os.environ["TREG_CLAUDE_CONNECTOR_ENABLED"] = "true"
+for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT",
+           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT",
+           "MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
+    os.environ[f"TREG_{_k}"] = "100"
 # Blank every registry credential so the suite NEVER inherits a developer's real .env. Settings
 # reads .env, and a real env var beats it — so without this, a machine with Google/X/LinkedIn
 # credentials configured runs a different suite than CI, and provider tests pass or fail depending
@@ -148,7 +151,7 @@ for _k in (
     "PLATFORM_KEY_FINANCIALDATASETS",
     "PLATFORM_KEY_ADYNTEL", "PLATFORM_EMAIL_ADYNTEL",
     "PLATFORM_KEY_KEENABLE", "PLATFORM_KEY_OLOSTEP",
-    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH",
+    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH", "PLATFORM_KEY_UPSPRING",
 ):
     os.environ[f"TREG_{_k}"] = ""  # the test upstream is an in-process ASGI transport, not real DNS
 
@@ -283,7 +286,10 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
         return {"access_token": "META-TOKEN", "token_type": "bearer", "expires_in": 5183944}
 
     @up.post("/oauth/access_token")
-    async def instagram_short_token() -> dict:
+    async def instagram_short_token(request: Request) -> dict:
+        if hook_hits is not None:
+            form = await request.form()
+            hook_hits.append({"instagram_code_exchange": {k: form.get(k) for k in ("client_id", "client_secret")}})
         return {"access_token": "IG-SHORT-TOKEN", "user_id": 17841400000000000}
 
     @up.get("/access_token")
@@ -515,6 +521,7 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
             "query_multi": request.query_params.multi_items(),  # preserves duplicate keys
             "body": body,
             "raw_path": request.scope.get("raw_path", b"").decode(),  # pre-decode bytes, for %2f fidelity asserts
+            "raw_query": request.scope.get("query_string", b"").decode("latin-1"),
         }
 
     return up
@@ -568,6 +575,10 @@ async def verified_identity(client, email):
         return proof.json()["token"]
     finally:
         client.cookies = previous_cookies
+
+
+# The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
+OUTPUT_AA = '{"aa": {"arms": {"a": 50, "b": 50}, "salt": "aa-test"}}'
 
 
 async def verified_signup(client, *, json, headers=None, cookies=None):
@@ -670,6 +681,18 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And overflow's budget corrections: one still being retried belongs to the test that made it.
+    from treg.application.call import overflow_budget
+    await overflow_budget.drain()
+    writers = list(overflow_budget._writers.values())
+    overflow_budget._writers.clear()
+    for writer in writers:
+        if writer.flusher is not None and not writer.flusher.done():
+            writer.flusher.cancel()
+            try:
+                await writer.flusher
+            except asyncio.CancelledError:
+                pass
 
 
 @pytest.fixture
@@ -753,6 +776,9 @@ def _reset_call_path_caches():
     the tables, not process memory — so a test that relays a vendor 402 would otherwise leave the
     NEXT test's tier-4 call refused with a 503 it never asked for (CI, xdist worker gw3, 2026-08-28)."""
     def _clear() -> None:
+        from treg.application import billing
+        billing._above_until.clear()
+        billing._refused_pending.clear()
         from treg.domain.capacity.view import view as capacity_view
         capacity_view.invalidate()
         capacity_view._states = {}
@@ -778,12 +804,20 @@ def _reset_call_path_caches():
         # child in the NEXT test's routed call.
         from treg.application.call import route_health
         route_health.reset()
+        # Paid teams' admission facts: kept a minute, and org ids restart with every reset_db().
+        from treg.application.call import admission
+        admission.reset()
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
-        # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
+        # The catalog's agent verdicts: a cached fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
+        # Who a credential is, for the catalog's daily free numbers: kept a minute on the app. A test
+        # may have put a bare ASGI function in `treg.api.app`, which has no state.
+        from treg.api import app as registry_app
+        if (state := getattr(registry_app, "state", None)) is not None:
+            state._state.pop("sponsored_callers", None)
     _clear()
     yield
     _clear()
@@ -810,6 +844,7 @@ def posthog_events(monkeypatch):
     test can assert on the product-analytics shape of a call without the two-second flush timer."""
     from treg import analytics
     from treg.config import get_settings
+    from treg.infra import provider_call_minutes
 
     monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
     sent: list[dict] = []
@@ -819,6 +854,7 @@ def posthog_events(monkeypatch):
 
     monkeypatch.setattr(analytics, "_post", _keep)
     analytics._queue.clear()
+    provider_call_minutes._minutes.clear()
 
     async def collect(event: str = "tool_called") -> list[dict]:
         await analytics.drain()
@@ -826,6 +862,7 @@ def posthog_events(monkeypatch):
 
     yield collect
     analytics._queue.clear()
+    provider_call_minutes._minutes.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -852,9 +889,21 @@ def kitt_on(monkeypatch):
 @pytest.fixture
 def contactout_platform(monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_CONTACTOUT", "PLATFORM-TEST")
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"contactout": {
+        "work-email": {"platform_key_contactout": "PLATFORM-WORK-TEST"},
+        "hashed": {"platform_key_contactout": "PLATFORM-HASHED-TEST"}}}))
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "contactout")
     get_settings.cache_clear()
     yield
+    get_settings.cache_clear()
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    """Every test starts from settings read from the environment as it is now. `get_settings` is
+    cached for the process, and `monkeypatch` restores a test's environment only after its other
+    fixtures tore down, so settings a test cached under its own variables (`TREG_HUB_ENABLED=1`)
+    would otherwise serve the next test in the same worker."""
     get_settings.cache_clear()
 
 
@@ -894,3 +943,28 @@ def pytest_collection_modifyitems(config, items):
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = kept
+
+
+def stub_mcp_calls(monkeypatch, respond) -> list:
+    """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
+    a tool built and returns the `httpx.Response` the road would have answered, or a
+    `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
+    attribution it ran with, its `slug` and the call `variant`."""
+    import inspect
+    from types import SimpleNamespace
+
+    from treg import mcp, mcp_calls
+
+    seen = []
+
+    async def run(token, grant, request, *, client_name, invites=False, variant=None):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, variant=variant,
+                                    client=mcp._client_info(token, client_name=client_name, invites=invites)))
+        answer = respond(request)
+        if inspect.isawaitable(answer):
+            answer = await answer
+        response, outcome = answer if isinstance(answer, tuple) else (answer, {})
+        return mcp_calls.Reply(response, outcome)
+
+    monkeypatch.setattr(mcp, "_run_call", run)
+    return seen

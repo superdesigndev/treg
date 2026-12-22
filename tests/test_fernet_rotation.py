@@ -10,7 +10,7 @@ from treg import crypto
 from treg.application import fernet_rotation
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
-from treg.models import ArenaRun, Org, Secret, WebArenaRun
+from treg.models import ArenaRun, Org, Secret, TeamAccount, WebArenaRun
 from treg.timeutil import utcnow_naive
 
 OLD, NEW = Fernet.generate_key().decode(), Fernet.generate_key().decode()
@@ -141,3 +141,26 @@ async def test_without_kms_every_real_credential_survives_dropping_the_old_key(s
     assert sealed.value == "kms1:wrapped.body"
     with pytest.raises(InvalidToken):
         crypto.decrypt(seed.value)
+
+
+async def test_a_team_accounts_key_survives_dropping_the_old_key(secret_key):
+    secret_key(OLD)
+    async with session_maker() as db:
+        row = TeamAccount(org_id=1, provider="agentline", external_id="treg-1-1", account_ref="sub-1",
+                          sealed_key=crypto.encrypt("team-key"), status="active")
+        closed = TeamAccount(org_id=1, provider="agentline", external_id="treg-1-0", status="closed")
+        db.add_all([row, closed])
+        await db.commit()
+        row_id = row.id
+    secret_key(f"{NEW},{OLD}")
+
+    preview = await fernet_rotation.rotate(dry_run=True)
+    result = await fernet_rotation.rotate()
+
+    assert result["error"] is None
+    assert result["teamaccount"]["rotated"] == preview["teamaccount"]["rotated"] == 1
+    assert result["teamaccount"]["scanned"] == 1, "a closed account holds no key"
+    secret_key(NEW)
+    async with session_maker() as db:
+        assert crypto.decrypt((await db.get(TeamAccount, row_id)).sealed_key) == "team-key"
+    assert (await fernet_rotation.rotate())["teamaccount"]["current"] == 1

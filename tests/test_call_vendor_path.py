@@ -13,7 +13,7 @@ from treg.application.call.types import ResolutionFailed
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 
-SERP = "dataforseo.x.serp-google-organic-live-advanced"
+SERP = "dataforseo.serp-google-organic-live-advanced"
 ANSWER = b'{"status_code":20000,"cost":0.002,"tasks":[{"status_code":20000,"result":[{"items":[{"t":1}]}]}]}'
 
 
@@ -64,8 +64,9 @@ async def test_a_path_segment_fills_the_rows_parameter(clients, dfs, monkeypatch
     assert r.status_code == 200, r.text
     assert str(seen[0].url) == "https://api.dataforseo.com/v3/serp/google/locations/us"
     # The path already names the parameter; a second value is refused, not chosen between.
-    r = await clients.get("/call/dataforseo/serp/google/locations/us", params={"country": "gb"})
+    r = await clients.get("/call/dataforseo/serp/google/locations/private-path", params={"country": "private-query"})
     assert r.status_code == 400 and len(seen) == 1
+    assert "country" in r.json()["detail"] and "private-" not in r.text
 
 
 async def test_no_match_is_a_404_and_reaches_no_vendor(clients, dfs, monkeypatch):

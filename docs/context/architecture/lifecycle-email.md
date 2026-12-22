@@ -15,17 +15,19 @@ sources:
 
 Email a person gets because of their team's state, not because they asked for something (a sign-in
 code, an invitation, a receipt). One module sends it, `application/lifecycle_email.py`, run by
-`treg-worker lifecycle <flow>`; one table records it, `LifecycleEmail`. The auto top-up owner email
+`treg-worker lifecycle <flow>`; one table records it, `LifecycleEmail`. That module is the only
+writer of `LifecycleEmail` and `user.lifecycle_email_off_at`. The auto top-up owner email
 (money.md, "An operator hears when a team's own settings refuse it") predates this and keeps its own
 mark.
 
 ## Words
 
-- **Free credit**: credit blocks of kind `promotional`, `referral` or `bonus`. Spent before purchased
+- **Free credit**: credit blocks of kind `promotional`, `referral`, `bonus` or `campaign`. Spent before purchased
   credit and never refunded.
 - **Never paid**: the team has no `purchased` credit block.
 - **Out of free credit**: never paid, had free credit, balance under `EMPTY_BELOW_MICRO`, not
-  suspended, not a demo team.
+  suspended, not a demo team. The balance is `org.balance_micro` plus the team's allowance hold
+  ([money](money.md), "Allowance"): an active team's credit sits in that hold, not in the column.
 - **Refused for balance**: an audit row with status 402 and `refused_by = 'balance'`.
 
 ## `free_credit_used_up`

@@ -776,6 +776,36 @@
         "title": "FeedbackIn",
         "type": "object"
       },
+      "GitHubDevicePollIn": {
+        "properties": {
+          "login_id": {
+            "title": "Login Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login_id"
+        ],
+        "title": "GitHubDevicePollIn",
+        "type": "object"
+      },
+      "GitHubDeviceStartIn": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "title": "GitHubDeviceStartIn",
+        "type": "object"
+      },
       "GrantIn": {
         "properties": {
           "argv": {
@@ -1418,6 +1448,219 @@
           "name"
         ],
         "title": "ProjectIn",
+        "type": "object"
+      },
+      "PromoCampaignChange": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "cap": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap"
+          },
+          "clear_ends_at": {
+            "default": false,
+            "title": "Clear Ends At",
+            "type": "boolean"
+          },
+          "clear_tiers": {
+            "default": false,
+            "title": "Clear Tiers",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
+          },
+          "video_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Allowed"
+          }
+        },
+        "title": "PromoCampaignChange",
+        "type": "object"
+      },
+      "PromoCampaignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "cap": {
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Cap",
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
+          },
+          "video_allowed": {
+            "default": false,
+            "title": "Video Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "amount_usd",
+          "cap"
+        ],
+        "title": "PromoCampaignIn",
+        "type": "object"
+      },
+      "PromoCampaignTier": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "spots": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Spots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spots",
+          "amount_usd"
+        ],
+        "title": "PromoCampaignTier",
         "type": "object"
       },
       "PublishIn": {
@@ -3527,6 +3770,162 @@
         "summary": "Admin Suspend Org"
       }
     },
+    "/admin/promo-campaigns": {
+      "get": {
+        "description": "Every campaign with its settings, spots taken and left, and the teams still holding its credit.",
+        "operationId": "admin_promo_campaigns_admin_promo_campaigns_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Promo Campaigns Admin Promo Campaigns Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Promo Campaigns"
+      },
+      "post": {
+        "description": "Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets\n`amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`\nprice the first spots in order (`[{\"spots\": 500, \"amount_usd\": 40}]`); `amount_usd` pays the rest.",
+        "operationId": "admin_create_promo_campaign_admin_promo_campaigns_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCampaignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Create Promo Campaign Admin Promo Campaigns Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Create Promo Campaign"
+      }
+    },
+    "/admin/promo-campaigns/{code}": {
+      "patch": {
+        "description": "Change a campaign's settings. `video_allowed` and `active` act at once, also on credit\nalready granted (video) or on the next signup (active).",
+        "operationId": "admin_change_promo_campaign_admin_promo_campaigns__code__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCampaignChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Change Promo Campaign Admin Promo Campaigns  Code  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Change Promo Campaign"
+      }
+    },
     "/admin/reconcile/asynctasks": {
       "get": {
         "description": "Deferred holds, absorbed timeouts, usage overruns (team paid more than reserved), block\nshortfalls (platform absorbed), and provider task outcomes.",
@@ -4915,6 +5314,95 @@
           }
         },
         "summary": "Auth Github Callback"
+      }
+    },
+    "/auth/github/device/poll": {
+      "post": {
+        "description": "Pending until the person approves on GitHub, then the identity token and a session cookie,\nexactly once. The cookie is what lets the CLI fetch an existing team's key, as after\n/auth/email/verify; a bootstrap token alone cannot.",
+        "operationId": "auth_github_device_poll_auth_github_device_poll_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubDevicePollIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Github Device Poll Auth Github Device Poll Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Github Device Poll"
+      }
+    },
+    "/auth/github/device/start": {
+      "post": {
+        "description": "`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with\nno treg web page. Returns the code the person types at github.com/login/device and an opaque\nlogin_id to poll with; the GitHub device code never leaves the server.",
+        "operationId": "auth_github_device_start_auth_github_device_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GitHubDeviceStartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Github Device Start Auth Github Device Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Github Device Start"
       }
     },
     "/auth/google": {
@@ -6759,7 +7247,7 @@
     },
     "/calls/{call_id}/result": {
       "get": {
-        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nA 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered\nplatform call, or an own-key call whose answer fit the size cap while recording was on. The\naudit row keeps the identities of the stored bytes; an answer is returned with treg's own\ncredentials for its provider masked, and a metered one as its caller received it: where treg\nremoves the provider's reported charge, without it unless this request sends\n`X-Treg-Keep-Reported-Charge: true`. Own-tool calls are\nrelayed without being stored, a failed call never is, and the redacted failure evidence stays admin-only — `stored` is false\nwith a `note` saying which. A routed call's answer is its children's: its row lists them in\n`children`, each readable here by its call ref. The request shape is the vendor-facing one\nBEFORE credential injection, so no secret can appear in it.\n\nThe answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the\nanswer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in\n`response`. Pages are cut after masking, so they join back into the whole answer; past the\nfirst page the request is left out.",
+        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nA 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered\nplatform call, or an own-key call whose answer fit the size cap while recording was on. The\naudit row keeps the identities of the stored bytes; an answer is returned with treg's own\ncredentials for its provider masked, and a metered one as its caller received it: where treg\nremoves the provider's reported charge, without it unless this request sends\n`X-Treg-Keep-Reported-Charge: true`. Own-tool calls are\nrelayed without being stored. Failure evidence stays admin-only. When `stored` is false,\n`note` explains why. A routed call lists its `children` and returns the verified raw provider\nanswer when available. `served_call_ref`, `served_endpoint_id` and `served_provider` identify\nthe child that supplied it. A pending 202 stays a receipt even after the task finishes.\nThe request shape is the vendor-facing one\nBEFORE credential injection, so no secret can appear in it.\n\nA settled async submission can return its terminal JSON from the archive without an audit\npointer. While settlement is pending, the receipt says so.\n\nThe answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the\nanswer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in\n`response`. Pages are cut after masking, so they join back into the whole answer; past the\nfirst page the request is left out.",
         "operationId": "get_call_result_calls__call_id__result_get",
         "parameters": [
           {
@@ -7050,7 +7538,7 @@
     },
     "/catalog/platforms/{slug}": {
       "get": {
-        "description": "Open: one platform's operations, grouped by capability so the same job across providers sits\non one row — that grouping is what makes comparison (and a future failover router) possible.\n\nBy default the account/utility (\"management\") endpoints are dropped from every shape below — the\nbrowse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still\ncarries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always\nreports how many were set aside so a caller can label that expander without a second request.\nEach endpoint carries `observed`, what its served calls say, so the shelf can lead with what\nagents actually use; `observations=None` (the server-rendered page) leaves it out.",
+        "description": "Open: one platform's operations, grouped by capability so the same job across providers sits\non one row — that grouping is what makes comparison (and a future failover router) possible.\n\nBy default the account/utility (\"management\") endpoints are dropped from every shape below — the\nbrowse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still\ncarries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always\nreports how many were set aside so a caller can label that expander without a second request.\nEach endpoint carries `observed`, what its served calls say, so the shelf can lead with what\nagents actually use. A row the caller may call with `:free` carries `daily_free`, with the\npaste-ready `:free` line while available; its numbers make the answer the reader's own,\nnever kept by a shared cache, and without them it is the same for every reader.",
         "operationId": "catalog_platform_catalog_platforms__slug__get",
         "parameters": [
           {
@@ -7144,7 +7632,7 @@
     },
     "/catalog/search": {
       "get": {
-        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.",
+        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.\n\n`free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or\nwithout words. Whatever the page, a row the caller may call with `:free` carries `daily_free`\n(`daily_free.offers`).",
         "operationId": "catalog_search_catalog_search_get",
         "parameters": [
           {
@@ -7201,6 +7689,16 @@
               "default": "",
               "title": "Engine",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "free",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Free",
+              "type": "boolean"
             }
           }
         ],
@@ -7403,7 +7901,7 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -7413,7 +7911,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Comparison not found in this team."
           },
           "422": {
             "content": {
@@ -7431,7 +7929,7 @@
     },
     "/comparisons/next": {
       "get": {
-        "description": "The team's newest comparison waiting for a verdict, blinded: answer 1 and 2, no vendor.\n`compact`: the pair as a CLI prints it beside a call (`compare_app.compact_pair`), with the\nwords that ask for the verdict (`how_to_vote`), so they change without a CLI release.\nNone with `X-Treg-End-User`: a comparison holds the team's past input and answers.",
+        "description": "Compatibility endpoint for older clients. Always returns an empty 204 response.",
         "operationId": "next_comparison_comparisons_next_get",
         "parameters": [
           {
@@ -7476,12 +7974,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {
@@ -14527,10 +15020,10 @@
         "summary": "List Provider Resources"
       }
     },
-    "/orgs/{org_id}/public-token": {
-      "delete": {
-        "description": "Revoke the publishable token and lift the org's public_demo lockdown.",
-        "operationId": "delete_public_token_orgs__org_id__public_token_delete",
+    "/orgs/{org_id}/provider-resources/status": {
+      "get": {
+        "description": "What each provider says now about the team's resources that lapse or spend a prepaid balance:\nrenewal date, balance left, and warnings. Resources whose provider reports none are absent.",
+        "operationId": "provider_resource_statuses_orgs__org_id__provider_resources_status_get",
         "parameters": [
           {
             "in": "path",
@@ -14577,9 +15070,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Delete Public Token Orgs  Org Id  Public Token Delete",
-                  "type": "object"
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Provider Resource Statuses Orgs  Org Id  Provider Resources Status Get",
+                  "type": "array"
                 }
               }
             },
@@ -14596,77 +15092,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Public Token"
-      },
-      "post": {
-        "description": "Mint (or ROTATE) the org's publishable token: flips the org to `public_demo` and returns a\nviewer-role token bound to a dedicated can't-log-in identity. Safe to print on a web page:\nthe lockdown in require_member/require_identity limits it to /call + reads, /call is per-IP\nrate-limited, and calling this endpoint again replaces the token (instant revocation of the\nold one). Owner-only — publishing a credential is an org-level decision.",
-        "operationId": "create_public_token_orgs__org_id__public_token_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "title": "Org Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-token",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-org",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Org",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Public Token Orgs  Org Id  Public Token Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Public Token"
+        "summary": "Provider Resource Statuses"
       }
     },
     "/orgs/{org_id}/settings": {

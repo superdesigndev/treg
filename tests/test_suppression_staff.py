@@ -27,11 +27,11 @@ def staff(monkeypatch):
 async def test_add_check_list_remove(clients, staff):
     add = await clients.post("/admin/suppression", headers=staff, json={
         "kind": "email", "value": "Jane.Doe+news@Acme.com", "note": "email request",
-        "request_received_at": "2026-11-27T09:00:00Z", "actor": "shirley@superdesign.dev"})
+        "request_received_at": "2026-11-27T09:00:00Z", "actor": "staff@example.com"})
     assert add.status_code == 200, add.text
     entry = add.json()
     assert entry["created"] is True and entry["ref"].startswith("SUP-")
-    assert entry["added_by"] == "admin:shirley@superdesign.dev"
+    assert entry["added_by"] == "admin:staff@example.com"
     assert entry["request_received_at"] == "2026-11-27T09:00:00"
     assert "acme" not in add.text.lower()
 
@@ -544,3 +544,156 @@ async def test_every_add_takes_the_list_lock_before_it_reads_the_key_state(clien
     r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "ann@acme.com"})
     assert r.status_code == 503, r.text
     assert order == ["lock", "state"] * 4
+
+
+# --- one opt-out request: its values share a random request id ---
+
+async def _request(clients, staff, *values, note="opt-out form"):
+    return await clients.post("/admin/suppression/request", headers=staff, json={
+        "values": [{"kind": kind, "value": value} for kind, value in values], "note": note,
+        "actor": "staff@ops.invalid"})
+
+
+async def _blocked(kind: str, value: str) -> bool:
+    call_suppression.reset()
+    await call_suppression.warm()
+    try:
+        await call_suppression.check_request(PEOPLE, [(kind, value)], "", b"", "")
+    except CallFailure as exc:
+        assert exc.status_code == 451
+        return True
+    return False
+
+
+JANE_VALUES = (("email", "jane@example.com"), ("email", "jane.work@example.com"),
+               ("phone", "+1 415 555 0100"), ("linkedin", "https://www.linkedin.com/in/jane-example"))
+
+
+async def test_a_request_adds_every_value_under_one_id_and_removes_them_together(clients, staff):
+    r = await _request(clients, staff, *JANE_VALUES, ("email", "Jane@Example.com"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    request_id = body["request_id"]
+    assert len(request_id) >= 32 and len(body["entries"]) == 4
+    assert {e["request_id"] for e in body["entries"]} == {request_id}
+    assert "example" not in r.text.lower().replace(request_id.lower(), "")
+    assert all([await _blocked(kind, value) for kind, value in JANE_VALUES])
+
+    hit = (await clients.post("/admin/suppression/check", headers=staff,
+                              json={"kind": "email", "value": "jane.work@example.com"})).json()
+    assert hit["entry"]["request_id"] == request_id
+
+    gone = await clients.delete(f"/admin/suppression/request/{request_id}", headers=staff)
+    assert gone.status_code == 200 and len(gone.json()["entries"]) == 4
+    assert not any([await _blocked(kind, value) for kind, value in JANE_VALUES])
+    assert len(await _keycheck_rows()) == 1
+    again = await clients.delete(f"/admin/suppression/request/{request_id}", headers=staff)
+    assert again.status_code == 404
+
+
+async def test_each_request_gets_its_own_id(clients, staff):
+    first = (await _request(clients, staff, ("email", "jane@example.com"))).json()["request_id"]
+    second = (await _request(clients, staff, ("email", "omar@example.com"))).json()["request_id"]
+    assert first != second
+
+
+async def test_a_value_two_requests_listed_stays_blocked_until_both_are_removed(clients, staff):
+    jane = (await _request(clients, staff, ("email", "desk@example.com"), ("email", "jane@example.com"))).json()
+    omar = (await _request(clients, staff, ("email", "desk@example.com"), ("email", "omar@example.com"))).json()
+    hit = (await clients.post("/admin/suppression/check", headers=staff,
+                              json={"kind": "email", "value": "desk@example.com"})).json()
+    assert {e["request_id"] for e in hit["entries"]} == {jane["request_id"], omar["request_id"]}
+
+    await clients.delete(f"/admin/suppression/request/{jane['request_id']}", headers=staff)
+    assert await _blocked("email", "desk@example.com")
+    assert not await _blocked("email", "jane@example.com")
+    await clients.delete(f"/admin/suppression/request/{omar['request_id']}", headers=staff)
+    assert not await _blocked("email", "desk@example.com")
+
+
+async def test_a_value_added_alone_and_by_a_request_is_two_entries(clients, staff):
+    alone = (await clients.post("/admin/suppression", headers=staff,
+                                json={"kind": "email", "value": "jane@example.com"})).json()
+    request = (await _request(clients, staff, ("email", "jane@example.com"))).json()
+    hit = (await clients.post("/admin/suppression/check", headers=staff,
+                              json={"kind": "email", "value": "jane@example.com"})).json()
+    assert [e["id"] for e in hit["entries"]] == [alone["id"], request["entries"][0]["id"]]
+    assert hit["entry"]["request_id"] == ""
+    await clients.delete(f"/admin/suppression/request/{request['request_id']}", headers=staff)
+    assert await _blocked("email", "jane@example.com")
+    twice = (await clients.post("/admin/suppression", headers=staff,
+                                json={"kind": "email", "value": "jane@example.com"})).json()
+    assert twice["created"] is False and twice["id"] == alone["id"]
+
+
+@pytest.mark.parametrize("values, note", [
+    ((("email", "jane@example.com"), ("email", "nope")), "opt-out form"),
+    ((("email", "jane@example.com"),), "for jane@example.com"),
+    ((), "opt-out form"),
+    (tuple(("email", f"p{n}@example.com") for n in range(listing.REQUEST_MAX + 1)), "opt-out form"),
+])
+async def test_a_bad_request_adds_nothing(clients, staff, values, note):
+    r = await _request(clients, staff, *values, note=note)
+    assert r.status_code == 422, r.text
+    assert not await _blocked("email", "jane@example.com")
+
+
+async def test_a_request_id_never_reaches_entries_added_alone_or_the_key_check_row(clients, staff):
+    await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@example.com"})
+    with pytest.raises(listing.SuppressionError):
+        await listing.remove_request("")
+    assert await _blocked("email", "jane@example.com") and len(await _keycheck_rows()) == 1
+
+
+@pytest.mark.parametrize("listed, written", [
+    ("jane.doe@example.com", "jane.doe%40example.com"),
+    ("jane.doe@example.com", "jane.doe&#64;example.com"),
+    ("jane.doe@example.com", "jane.doe%2Bwork@example.com"),
+    ("jane.doe@example.com", "jane.doe&amp;#64;example.com"),
+    ("jané@exämple.com", "jané@xn--exmple-cua.com"),
+    ("jané@exämple.com", "JANÉ@EXÄMPLE.COM"),
+])
+async def test_a_listed_email_is_refused_in_every_spelling(clients, staff, listed, written):
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": listed})
+    assert r.status_code == 200, r.text
+    assert await _blocked("email", written)
+
+
+async def test_a_listed_profile_is_refused_when_its_url_is_percent_encoded(clients, staff):
+    r = await clients.post("/admin/suppression", headers=staff,
+                           json={"kind": "linkedin", "value": "https://www.linkedin.com/in/jane-example"})
+    assert r.status_code == 200, r.text
+    assert await _blocked("linkedin_url", "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example%2F")
+
+
+async def _old_form_row(value: str, request_id: str = ""):
+    old = listing._digests("email", (value,))  # the only form stored before NFC and punycode
+    [(row, _)] = await listing._write([("email", old)], request_id, note="", added_by="staff@example.com",
+                                      request_received_at=None)
+    return row
+
+
+async def test_an_email_outside_ascii_stored_in_its_old_form_is_blocked_again_after_one_add(clients, staff):
+    row = await _old_form_row("jo@exämple.test")
+    assert not (await listing.check("email", "jo@exämple.test"))["blocked"]
+    assert not await _blocked("email", "jo@exämple.test")
+    again = await listing.add("email", "JO@EXÄMPLE.TEST", note="", added_by="staff@example.com")
+    assert again["id"] == row.id and again["created"] is False
+    found = await listing.check("email", "jo@exämple.test")
+    assert found["blocked"] and found["entry"]["id"] == row.id
+    assert await _blocked("email", "jo@exämple.test")
+    assert await _blocked("email", "jo@xn--exmple-cua.test")
+    found = await listing.check("email", "jo@xn--exmple-cua.test")
+    assert found["blocked"] and [e["id"] for e in found["entries"]] == [row.id]
+    again = await listing.add("email", "jo@xn--exmple-cua.test", note="", added_by="staff@example.com")
+    assert again["id"] == row.id and again["created"] is False
+    assert len(listing.keys("email", "jane.doe@example.com")) == 1
+
+
+async def test_a_request_with_an_old_form_email_blocks_it_again(clients, staff):
+    row = await _old_form_row("jo@exämple.test", request_id="an-older-request-id-0123456789")
+    added = await listing.add_request([("email", "jo@exämple.test")], note="", added_by="staff@example.com")
+    assert added["entries"][0]["id"] != row.id
+    assert await _blocked("email", "jo@exämple.test")
+    found = await listing.check("email", "jo@exämple.test")
+    assert {e["id"] for e in found["entries"]} == {row.id, added["entries"][0]["id"]}

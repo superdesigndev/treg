@@ -78,7 +78,7 @@ func status(err error, ran *cobra.Command, stderr io.Writer) int {
 	if ran != nil {
 		path = ran.CommandPath()
 	}
-	fmt.Fprintf(stderr, "treg: error: %v\nRun '%s --help' for usage.\n", err, path)
+	fmt.Fprintf(stderr, "treg: error: %v\nRun '%s --help' for usage, or 'treg --skill' for the current agent guide.\n", err, path)
 	return usageError
 }
 

@@ -277,3 +277,49 @@ def test_an_end_user_reads_their_own_calls():
     client.for_end_user("cust_42").calls.result("c_1")
     client.calls.result("c_1")
     assert seen == ["cust_42", "cust_42", None]
+
+
+async def test_search_asks_for_free_tools_only_when_told_and_a_call_variant_stays_in_the_path():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    treg = _client(handler)
+    treg.catalog.search("serp", limit=5)
+    treg.catalog.search("serp", free=True)
+    await _client(handler, cls=AsyncTreg).catalog.search("serp", free=True)
+    treg.call("acme.search:free", params={"q": "x"})
+    assert [dict(r.url.params) for r in seen[:3]] == [
+        {"q": "serp", "limit": "5"}, {"q": "serp", "free": "true"}, {"q": "serp", "free": "true"}]
+    assert seen[3].url.raw_path.startswith(b"/call/acme.search:free?")
+    treg.catalog.get("acme.search:free")
+    await _client(handler, cls=AsyncTreg).catalog.get("acme.search:free")
+    assert seen[4].url.raw_path == seen[5].url.raw_path == b"/catalog/endpoints/acme.search%3Afree"
+
+
+async def test_catalog_get_preserves_a_paused_offer_without_a_template():
+    answer = {"endpoint": {"id": "acme.search", "daily_free": {
+        "left": 1, "limit": 2, "sponsored_by": None, "unavailable_until": "2030-01-01T15:00:00Z"}}}
+
+    def handler(request):
+        return httpx.Response(200, json=answer)
+
+    assert _client(handler).catalog.get("acme.search:free") == answer
+    assert await _client(handler, AsyncTreg).catalog.get("acme.search:free") == answer
+
+
+async def test_a_routed_result_keeps_the_served_answer_and_its_source_on_one_read():
+    saved = {"stored": True, "note": "raw provider answer", "request": None, "response": {"body_text": '{"hit":true}'},
+             "served_call_ref": "c:r1", "served_endpoint_id": "example.find", "served_provider": "example",
+             "children": [{"call_ref": "c:r0"}, {"call_ref": "c:r1"}]}
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        return httpx.Response(200, json=saved)
+
+    assert _client(handler).calls.result("c") == saved
+    assert await _client(handler, AsyncTreg).calls.result("c") == saved
+    assert paths == ["/calls/c/result", "/calls/c/result"]

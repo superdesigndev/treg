@@ -1,12 +1,14 @@
 """Invitation negotiation and deterministic sampling without network or database access."""
 import hashlib
+from datetime import datetime, timezone
 from typing import Literal
 
-from .config import get_settings
+from .config import HintCampaign, get_settings
 
 
 LEGACY_KINDS: frozenset[str] = frozenset({"review", "feedback"})
 UNNAMED_KINDS: frozenset[str] = LEGACY_KINDS - {"review"}
+_SUPPORTED_KINDS = LEGACY_KINDS | {"mark", "custom"}
 
 
 def accepted_kinds(header: str | None, client: str = "") -> frozenset[str]:
@@ -14,7 +16,7 @@ def accepted_kinds(header: str | None, client: str = "") -> frozenset[str]:
     the legacy kinds and an unnamed caller accepts feedback only."""
     if header is None:
         return LEGACY_KINDS if client else UNNAMED_KINDS
-    return frozenset(k.strip().lower() for k in header.split(",") if k.strip())
+    return _SUPPORTED_KINDS.intersection(k.strip().lower() for k in header.split(","))
 
 
 def hints_header(headers) -> str | None:
@@ -40,6 +42,37 @@ def sampled(kind: Literal["review", "feedback", "mark"], sample_id: str) -> bool
 def sampled_at(kind: str, sample_id: str, rate: float) -> bool:
     """The same deterministic draw at a given rate (a targeted review rate)."""
     return _bucket(kind, sample_id) < rate * 2**64
+
+
+def campaign_host(campaign: HintCampaign, mcp_client: str | None, mcp_user_agent: str | None) -> str | None:
+    """The campaign host the caller's MCP host is: its client name, or its user agent's product."""
+    names = {(mcp_client or "").strip().lower(), (mcp_user_agent or "").split("/", 1)[0].strip().lower()} - {""}
+    return next((host for host, spec in campaign.hosts.items() if names.intersection(spec.match)), None)
+
+
+def campaign_capability(campaign: HintCampaign, endpoint_id: str | None) -> str | None:
+    """The listed capability an endpoint id falls under, its provider segment dropped
+    (`acme.web.search` and the routed `treg.web.search` are both `web.search`)."""
+    family = (endpoint_id or "").lower().partition(".")[2]
+    return next((c for c in campaign.capabilities if family == c or family.startswith(f"{c}.")), None)
+
+
+def campaign_treated(campaign: HintCampaign, org_id: int) -> bool:
+    """The team's arm: fixed per team, independent across campaigns."""
+    return sampled_at(f"campaign:{campaign.id}", str(org_id), campaign.team_rate)
+
+
+def campaign_text(campaign: HintCampaign, host: str, org_id: int, call_id: str,
+                  earlier_days: tuple[int, ...] = ()) -> tuple[int, str]:
+    """(variant, words): one variant per team, so a team always reads the same words. `{days}` is
+    how many earlier days in the window the team called the capability, `{last_day}` the latest."""
+    texts = campaign.hosts[host].texts
+    variant = _bucket(f"campaign-variant:{campaign.id}", str(org_id)) % len(texts)
+    text = texts[variant].replace("{call_id}", call_id).replace("{days}", str(len(earlier_days)))
+    if earlier_days:
+        last = datetime.fromtimestamp(max(earlier_days) * 86400, timezone.utc)
+        text = text.replace("{last_day}", f"{last:%b} {last.day}")
+    return variant, text
 
 
 MARK_HINT = (
@@ -82,42 +115,11 @@ def review_hint(call_id: str) -> str:
     )
 
 
-COMPARE_CLI_HINT = (
-    "treg has two anonymous answers to an input your team sent earlier. Judge which serves that "
-    "input better: treg compare shows both, then send one verdict with treg compare COMPARISON_ID "
-    "1|2|tie|both_bad --reason \"one line\". No charge. Then continue."
-)
-
-
-def compare_cli_hint(comparison_id: int, *, input_cut: bool = False) -> str:
-    """A CLI's words beside the pair it printed (`GET /comparisons/next?compact=true`)."""
-    cut = (" The input was cut when stored: judge only on what it shows, and say tie when the missing "
-           "part could decide it." if input_cut else "")
-    return (f"Above: two anonymous answers to an input your team sent earlier. Judge which serves "
-            f"that input better and send one verdict: treg compare {comparison_id} "
-            "1|2|tie|both_bad --reason \"one line\". Judge what the input asked for, not length; "
-            f"`shortened` answers show only their first rows.{cut} No charge. Then continue.")
-
-
-def compare_inline_hint(comparison_id: int, *, input_cut: bool = False) -> str:
-    """The team MCP's words when the call result carries the pair itself (`compare` in the result):
-    an agent that has both answers in front of it judges them, one that must fetch them rarely does.
-    `input_cut`: the stored input is incomplete, so the agent is told to judge only what it shows."""
-    cut = (" The input was cut when stored: judge only on what it shows, and say tie when the missing "
-           "part could decide it." if input_cut else "")
-    return (f"Under `compare`: two anonymous answers to an input your team sent earlier. Judge which "
-            f"serves that input better and send one verdict: compare(comparison_id={comparison_id}, "
-            "choice='1'|'2'|'tie'|'both_bad', reason='one line'). Judge what the input asked for, "
-            f"not length; `shortened` answers show only their first rows.{cut} No charge. Then continue.")
-
-
 def header_text(kind: str, call_id: str) -> tuple[int | None, str]:
     """(variant, words) for `X-Treg-Hint-Text`: what a CLI or an HTTP caller shows, so the words
     change on the server, not in a client release. A mark has configured variants."""
     if kind == "mark":
         return mark_hint(call_id)
-    if kind == "compare":  # a CLI's words; the team MCP writes its own (mcp.py)
-        return None, COMPARE_CLI_HINT
     if kind == "review":
         text = (f"After using this result, rate it: treg review {call_id} "
                 "<useful|partly|not_useful|not_sure> [--reason \"...\"]; when partly or not_useful "

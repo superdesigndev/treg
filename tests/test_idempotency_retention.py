@@ -1,9 +1,17 @@
 """Global retention without breaking live paid-response replay."""
+from contextlib import asynccontextmanager
+
 import pytest
-from sqlalchemy import delete, event, func
+from asyncpg.exceptions import (
+    ConnectionDoesNotExistError, ConnectionRejectionError, InterfaceError, ProtocolViolationError, SerializationError,
+)
+from sqlalchemy import delete, event, func, text
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
 from treg.application.call import idempotency
+from treg.infra import db as infra_db
 from treg.infra.db import session_maker
 from treg.models import IdempotentCall
 from test_marketplace_call import EP, _balance, _seed_answer, platform_on  # noqa: F401
@@ -335,7 +343,7 @@ async def test_bytes_on_file_reads_snapshots_by_key_never_by_a_shared_answer_has
     finally:
         event.remove(engine, "before_cursor_execute", record)
 
-    assert on_file == {("k0", shared), ("k1", shared), ("k2", shared), ("k3", shared), ("k1", "own-1")}
+    assert set(on_file) == {("k0", shared), ("k1", shared), ("k2", shared), ("k3", shared), ("k1", "own-1")}
     assert seen and not any("content_hash in" in sql for sql in seen)
 
 
@@ -381,9 +389,43 @@ async def test_bytes_on_file_binds_each_chunk_of_keys_and_only_those(clients, mo
     finally:
         event.remove(engine, "before_cursor_execute", record)
 
-    assert on_file == {(f"c{n}", f"hc{n}") for n in range(5)} | {("c4", "carried")}
+    assert set(on_file) == {(f"c{n}", f"hc{n}") for n in range(5)} | {("c4", "carried")}
     assert key_hash_batches == [{"c0", "c1"}, {"c2", "c3"}, {"c4", "missing"}]
     assert key_id_batches == [{ids["c0"], ids["c1"]}, {ids["c2"], ids["c3"]}, {ids["c4"]}]
+
+
+async def test_the_trim_rechecks_the_one_snapshot_it_found(clients, platform_on, monkeypatch):
+    """A key can have a long history, so the update re-checks the newest matching snapshot by id
+    instead of searching every version. If that one goes meanwhile the row keeps its copy, even
+    with the same answer in an older version; a trim that looks at the row again uses that one."""
+    from treg import archive
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    body = b'{"asked":"often"}'
+    row_id = await _seed_answer(clients, "long-history", body=body)
+    body_hash = await _link(row_id, call_ref="call-history", archived=body)
+    async with session_maker() as db:
+        key_id = (await db.execute(select(ArchiveKey.id).where(ArchiveKey.key_hash == "key-call-history"))).scalar_one()
+        newest = ArchiveSnapshot(key_id=key_id, version=2, content_hash=body_hash, size_bytes=len(body), body=body)
+        db.add(newest)
+        await db.commit()
+        newest_id = newest.id
+    real = archive.bytes_on_file
+
+    async def newest_goes_after_the_check(db_, pairs):
+        found = await real(db_, pairs)
+        assert found == {("key-call-history", body_hash): newest_id}
+        async with session_maker() as other:
+            await other.delete(await other.get(ArchiveSnapshot, newest_id))
+            await other.commit()
+        return found
+
+    monkeypatch.setattr(archive, "bytes_on_file", newest_goes_after_the_check)
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 0
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, row_id)).response_body == body
+    monkeypatch.setattr(archive, "bytes_on_file", real)
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
 
 
 async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_again(clients, platform_on):
@@ -400,6 +442,132 @@ async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_agai
     replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "lost-later"})
     assert replay.status_code == 410 and replay.json()["detail"]["error"] == "idempotency_response_lost"
     assert replay.json()["detail"]["call_id"] == "call-lost" and await _balance(clients) == before
+
+
+@pytest.mark.parametrize("trim_before, trimmed", [
+    ("FROM archivesnapshot", 1), ("FOR UPDATE", 1), ("UPDATE archivesnapshot", 0)])
+async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
+        clients, platform_on, monkeypatch, trim_before, trimmed):
+    """The trim runs inside a body prune: after the prune chose its keys, or after its look without
+    locks, so the prune must see the answer the retry row now needs; or as the prune strips, holding the key, so the trim must leave
+    the row its own copy. Either way the replay still answers."""
+    from contextlib import asynccontextmanager
+
+    from treg import archive
+    from treg.config import get_settings
+    from treg.infra import db as infra_db
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    if trim_before != "FROM archivesnapshot" and session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
+    body = b'{"paid":"once"}'
+    row_id = await _seed_answer(clients, "only-copy", body=body)
+    await _link(row_id, call_ref="call-only", archived=body)
+    async with session_maker() as db:
+        key = (await db.execute(select(ArchiveKey).where(ArchiveKey.key_hash == "key-call-only"))).scalar_one()
+        key.ttl_s = archive.TTL_NEVER                    # every body but the newest may go
+        for version in (2, 3):
+            newer = b'{"v":%d}' % version
+            db.add(ArchiveSnapshot(key_id=key.id, version=version, content_hash=archive.content_hash(newer),
+                                   size_bytes=len(newer), body=newer, body_storage="db"))
+        await db.commit()
+    real, trims = infra_db.background_session_maker, []
+
+    @asynccontextmanager
+    async def trim_meanwhile():
+        async with real() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                if not trims and trim_before in str(statement.compile(dialect=postgresql.dialect())):
+                    trims.append(None)
+                    trims[0] = await idempotency.trim_archived_answers(pause_s=0)
+                return await execute(statement, *args, **kwargs)
+            db.execute = watched
+            yield db
+    monkeypatch.setattr(infra_db, "background_session_maker", trim_meanwhile)
+
+    assert await archive.prune_once() == (1 if trimmed else 2)      # version 1 stays when it is needed
+    assert trims[0].trimmed == trimmed
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "only-copy"})
+    assert (replay.status_code, replay.content) == (200, body)
+
+
+async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clients, platform_on, monkeypatch):
+    """The prune holds the key when an erasure of it starts: the erasure deletes the snapshots and
+    waits for the key. The prune leaves those snapshots alone, so the erasure goes through."""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg import archive
+    from treg.config import get_settings
+    from treg.domain.governance.teams import erase_archive_keys
+    from treg.infra import db as infra_db
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
+    async with session_maker() as db:
+        key = ArchiveKey(key_hash="key-erased", endpoint_id=EP, ttl_s=archive.TTL_NEVER)
+        db.add(key)
+        await db.flush()
+        key_id = key.id
+        for version in (1, 2):
+            db.add(ArchiveSnapshot(key_id=key_id, version=version, content_hash=f"h{version}", size_bytes=1,
+                                   body=b"x", body_storage="db"))
+        await db.commit()
+
+    erasing_pid = asyncio.get_running_loop().create_future()
+
+    async def erase():
+        async with session_maker() as db:
+            erasing_pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+            erased = await erase_archive_keys(db, [key_id])
+            await db.commit()
+            return erased
+    real, erasures = infra_db.background_session_maker, []
+
+    @asynccontextmanager
+    async def erase_meanwhile():
+        async with real() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                result = await execute(statement, *args, **kwargs)
+                if not erasures and "FOR UPDATE" in str(statement.compile(dialect=postgresql.dialect())):
+                    pid = (await execute(text("SELECT pg_backend_pid()"))).scalar_one()
+                    erasures.append(asyncio.create_task(erase()))
+                    async with asyncio.timeout(5):        # until it waits for the key held here
+                        waiting = {"pid": await erasing_pid}
+                        while pid not in (await execute(
+                                text("SELECT pg_blocking_pids(:pid)"), waiting)).scalar_one():
+                            await asyncio.sleep(0.02)
+                return result
+            db.execute = watched
+            yield db
+    monkeypatch.setattr(infra_db, "background_session_maker", erase_meanwhile)
+
+    assert await archive.prune_once() == 0
+    assert await erasures[0] == 1
+
+
+async def test_a_replay_reads_the_version_that_kept_the_bytes(clients, platform_on):
+    """The endpoint stopped keeping bodies, so a newer version of the same answer is hash-only: the
+    trim relied on the older version's bytes, and the replay reads those."""
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    body = b'{"kept":"in v1"}'
+    row_id = await _seed_answer(clients, "older-bytes", body=body)
+    body_hash = await _link(row_id, call_ref="call-older", archived=body)
+    async with session_maker() as db:
+        key_id = (await db.execute(select(ArchiveKey.id).where(ArchiveKey.key_hash == "key-call-older"))).scalar_one()
+        db.add(ArchiveSnapshot(key_id=key_id, version=2, content_hash=body_hash, size_bytes=len(body)))
+        await db.commit()
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "older-bytes"})
+    assert (replay.status_code, replay.content) == (200, body)
 
 
 async def test_a_trimmed_replay_reads_the_archive_with_no_db_connection_held(
@@ -492,6 +660,45 @@ async def test_a_dead_pending_claim_does_not_hold_the_trim_place(clients, platfo
         assert (await db.get(IdempotentCall, claim)).status == "pending"   # passed over, not removed
 
 
+def _watch_body_reads(on_read):
+    """Call `on_read(row_ids)` after every query that fetches response bodies."""
+    def after(conn, cursor, statement, params, context, executemany):
+        head = statement.upper().split("FROM", 1)[0]
+        if head.split() == ["SELECT", "IDEMPOTENTCALL.ID,", "IDEMPOTENTCALL.RESPONSE_BODY"]:
+            on_read(list(params))
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "after_cursor_execute", after)
+    return lambda: event.remove(engine, "after_cursor_execute", after)
+
+
+async def _sized_answers(clients, sizes) -> dict[int, int]:
+    """Archived retry rows with bodies of the given sizes -> {row id: size}."""
+    seeded = {}
+    for n, size in enumerate(sizes):
+        body = bytes([65 + n]) * size
+        row_id = await _seed_answer(clients, f"sized-{n}", body=body)
+        await _link(row_id, call_ref=f"call-sized-{n}", archived=body)
+        seeded[row_id] = size
+    return seeded
+
+
+@pytest.mark.parametrize("room, reads", [(1, 5), (40, 3), (10_000, 1)])
+async def test_the_trim_reads_a_pages_bodies_in_groups_bounded_by_size(
+        clients, platform_on, monkeypatch, room, reads):
+    seeded = await _sized_answers(clients, (20, 20, 20, 15, 100))      # at 40: 20+20, 20+15, 100
+    monkeypatch.setattr(idempotency, "_TRIM_READ_BYTES", room)
+    groups = []
+    stop = _watch_body_reads(groups.append)
+    try:
+        result = await idempotency.trim_archived_answers(pause_s=0)
+    finally:
+        stop()
+    assert sorted(i for ids in groups for i in ids) == sorted(seeded) and len(groups) == reads
+    for ids in groups:
+        assert len(ids) == 1 or sum(seeded[i] for i in ids) <= room
+    assert (result.trimmed, result.bytes_freed, result.resume_after) == (5, 175, max(seeded))
+
+
 async def _linked_answers(clients, prefix: str, count: int) -> list[int]:
     ids = []
     for n in range(count):
@@ -500,6 +707,29 @@ async def _linked_answers(clients, prefix: str, count: int) -> list[int]:
         await _link(row_id, call_ref=f"call-{prefix}-{n}", archived=body)
         ids.append(row_id)
     return ids
+
+
+async def test_an_erasure_while_the_trim_runs_is_never_undone(clients, platform_on, monkeypatch):
+    """The erasure commits after the trim hashed the answer and before its UPDATE, and the archive
+    keeps the bytes. The row must keep saying "erased", never point at the archived answer."""
+    from treg import archive
+
+    [row_id] = await _linked_answers(clients, "erased", 1)
+    real = archive.lock_keys_for_share
+
+    async def erase_then_lock(db, hashes):
+        async with session_maker() as other:
+            row = await other.get(IdempotentCall, row_id)
+            assert await idempotency.erase_replays(other, row.org_id, [row.call_ref]) == 1
+            await other.commit()
+        return await real(db, hashes)
+    monkeypatch.setattr(archive, "lock_keys_for_share", erase_then_lock)
+    result = await idempotency.trim_archived_answers(pause_s=0)
+    assert result.trimmed == 0
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, row_id)).archive_content_hash is None
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "erased-0"})
+    assert replay.status_code == 410 and replay.json()["detail"]["error"] == "erased"
 
 
 class _Clock:
@@ -534,6 +764,154 @@ async def test_the_trim_stops_at_its_time_budget_between_pages_and_keeps_its_pla
     assert (rest.trimmed, rest.resume_after) == (1, ids[2])
 
 
+def _wrapped(message: str) -> DBAPIError:
+    return DBAPIError("SELECT 1", {}, SerializationError(message))
+
+
+def _replica_failing_on(read: int, error: Exception, times: int = 1):
+    """A read session whose `read`-th opening, and the `times` - 1 after it, fail with `error`."""
+    opened = 0
+
+    @asynccontextmanager
+    async def read_session():
+        nonlocal opened
+        opened += 1
+        async with session_maker() as db:
+            if read <= opened < read + times:
+                raise error
+            yield db
+    return read_session
+
+
+# A statement's error arrives wrapped by SQLAlchemy; one raised while a stream is read arrives bare.
+@pytest.mark.parametrize("wrap", [_wrapped, SerializationError])
+async def test_a_replica_conflict_that_lasts_ends_the_trim_and_the_next_run_resumes(
+        clients, platform_on, monkeypatch, wrap):
+    monkeypatch.setattr(idempotency, "_CONFLICT_WAITS_S", (0.01, 0.01))
+    ids = await _linked_answers(clients, "conflict", 3)
+    saved = []
+
+    async def save(resume_after):
+        saved.append(resume_after)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, batch_size=1, on_progress=save,
+        make_read_session=_replica_failing_on(
+            2, wrap("canceling statement due to conflict with recovery"), times=3))
+    assert (result.stopped, result.complete, result.trimmed, result.resume_after) == ("conflict", False, 1, ids[0])
+    assert saved == [ids[0]]
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, ids[1])).response_body is not None
+    rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
+    assert (rest.trimmed, rest.resume_after) == (2, ids[2])
+
+
+async def test_a_replica_conflict_that_passes_gets_the_page_again_with_no_session_open(
+        clients, platform_on, monkeypatch):
+    ids = await _linked_answers(clients, "passing", 3)
+    waits, open_sessions = [], 0
+
+    @asynccontextmanager
+    async def counted():
+        nonlocal open_sessions
+        async with session_maker() as db:
+            open_sessions += 1
+            try:
+                yield db
+            finally:
+                open_sessions -= 1
+
+    async def sleep(seconds):
+        if seconds:
+            waits.append((seconds, open_sessions))
+    monkeypatch.setattr(idempotency.asyncio, "sleep", sleep)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, batch_size=1, make_session=counted, make_read_session=_replica_failing_on(
+            2, _wrapped("canceling statement due to conflict with recovery"), times=3))
+    assert waits == [(s, 0) for s in idempotency._CONFLICT_WAITS_S]
+    assert (result.trimmed, result.examined, result.batches, result.resume_after) == (3, 3, 3, ids[2])
+    assert result.complete
+
+
+@pytest.mark.parametrize("error", [
+    _wrapped("canceling statement due to conflict with recovery"), InterfaceError("connection is closed")])
+async def test_a_replica_conflict_does_not_wait_past_the_time_budget(clients, platform_on, error):
+    ids = await _linked_answers(clients, "no-time", 2)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, batch_size=1, max_seconds=idempotency._CONFLICT_WAITS_S[0], clock=_Clock(),
+        make_read_session=_replica_failing_on(2, error))
+    assert (result.stopped, result.trimmed, result.resume_after) == ("conflict", 1, ids[0])
+
+
+async def test_a_wait_that_overruns_the_budget_ends_the_run_before_the_first_page(
+        clients, platform_on, monkeypatch):
+    await _linked_answers(clients, "overrun", 1)
+    clock = _Clock()
+
+    async def sleep(seconds):
+        clock.now += seconds + 1
+    monkeypatch.setattr(idempotency.asyncio, "sleep", sleep)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, max_seconds=idempotency._CONFLICT_WAITS_S[0] + 0.5, clock=clock,
+        make_read_session=_replica_failing_on(1, _wrapped("canceling statement due to conflict with recovery")))
+    assert (result.stopped, result.examined, result.trimmed, result.resume_after) == ("budget", 0, 0, 0)
+
+
+@pytest.mark.parametrize("times", [1, 3])
+async def test_a_connection_the_replica_closed_mid_page_gets_the_page_again(
+        clients, platform_on, monkeypatch, times):
+    """A replica ends a session it catches between two fetches; the client sees a closed connection."""
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("needs a server that can end a connection")
+    monkeypatch.setattr(idempotency, "_CONFLICT_WAITS_S", (0.01, 0.01))
+    ids = await _linked_answers(clients, "closed", 2)
+    ended = 0
+
+    @asynccontextmanager
+    async def read_session():
+        async with session_maker() as db:
+            real = db.stream
+
+            async def stream(*args, **kwargs):
+                nonlocal ended
+                rows = await real(*args, **kwargs)
+                if ended < times:
+                    ended += 1
+                    pid = (await (await db.connection()).get_raw_connection()).driver_connection.get_server_pid()
+                    async with session_maker() as other:
+                        await other.execute(text("SELECT pg_terminate_backend(:pid, 5000)"), {"pid": pid})
+                return rows
+            db.stream = stream
+            yield db
+
+    run = idempotency.trim_archived_answers(pause_s=0, make_read_session=read_session)
+    if times > 2:
+        with pytest.raises(Exception) as failed:
+            await run
+        assert infra_db.is_connection_lost(failed.value)
+        return
+    result = await run
+    assert (result.trimmed, result.resume_after, result.complete) == (2, ids[1], True)
+
+
+@pytest.mark.parametrize("error, lost", [
+    (ConnectionDoesNotExistError("connection was closed in the middle of operation"), True),
+    (InterfaceError("cannot perform operation: connection is closed"), True),
+    (InterfaceError("cannot call PreparedStatement.fetch(): the prepared statement is closed"), False),
+    (ProtocolViolationError("bad message"), False),
+    (ConnectionRejectionError("rejected"), False),
+    (SerializationError("canceling statement due to conflict with recovery"), False)])
+def test_only_a_connection_that_went_away_counts_as_lost(error, lost):
+    assert infra_db.is_connection_lost(error) is lost
+    assert infra_db.is_connection_lost(DBAPIError("SELECT 1", {}, error)) is lost
+
+
+async def test_any_other_replica_failure_still_fails_the_trim(clients, platform_on):
+    await _linked_answers(clients, "broken", 1)
+    with pytest.raises(DBAPIError):
+        await idempotency.trim_archived_answers(
+            pause_s=0, make_read_session=_replica_failing_on(1, _wrapped("could not serialize access")))
+
+
 async def test_the_time_budget_stops_inside_a_slow_page_and_resumes_at_the_first_row_left(clients, platform_on):
     ids = await _linked_answers(clients, "slow-page", 3)
     clock = _Clock()
@@ -547,6 +925,34 @@ async def test_the_time_budget_stops_inside_a_slow_page_and_resumes_at_the_first
         assert (await db.get(IdempotentCall, ids[2])).response_body is not None   # committed up to the stop
     rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
     assert (rest.trimmed, rest.resume_after) == (1, ids[2])
+
+
+@pytest.mark.parametrize("spent_on_read", [1, 2])
+async def test_the_time_budget_stops_between_body_reads_and_resumes_at_the_first_row_undecided(
+        clients, platform_on, monkeypatch, spent_on_read):
+    seeded = await _sized_answers(clients, (20, 20, 20))
+    different = min(seeded)                        # its bytes differ from the archive's: decided once read
+    async with session_maker() as db:
+        (await db.get(IdempotentCall, different)).response_body = b"changed"
+        await db.commit()
+    monkeypatch.setattr(idempotency, "_TRIM_READ_BYTES", 1)
+    clock, reads = _Clock(), []
+
+    def on_read(ids):
+        reads.append(ids)
+        if len(reads) == spent_on_read:
+            clock.now += 11
+
+    stop = _watch_body_reads(on_read)
+    try:
+        result = await idempotency.trim_archived_answers(pause_s=0, max_seconds=10, clock=clock)
+    finally:
+        stop()
+    assert len(reads) == spent_on_read
+    assert (result.stopped, result.complete, result.trimmed) == ("budget", False, 0)
+    assert result.resume_after == different
+    rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
+    assert (rest.trimmed, rest.resume_after) == (2, max(seeded))
 
 
 async def test_a_renewed_pending_claim_neither_ends_the_trim_nor_is_passed_over(clients, platform_on):

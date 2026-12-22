@@ -15,7 +15,7 @@ from treg.domain.money import settlement as settlement_basis
 
 def _mk(endpoint_id: str, unit_micro: int = 2_000) -> MarketplaceCall:
     return MarketplaceCall(
-        tool=None, upstream="https://api.crawl4ai.com/scrape", consumed=set(), provider="crawl4ai",
+        tool=None, upstream="https://api.crawl4ai.com/tools/scrape", consumed=set(), provider="crawl4ai",
         endpoint_id=endpoint_id, tier="platform", estimate_micro=unit_micro, cost_type="per_success",
         unit_micro=unit_micro, reported_charge_unit_micro=1_000, request_data={},
     )

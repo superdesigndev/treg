@@ -6,20 +6,20 @@ Runs in the sqlite suite and in CI's serial Postgres job like test_archive.py.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
-
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from conftest import verified_signup, accept_with_code
 from treg import archive, archive_bodies, audit, bootstrap
-from treg.application import archive_erasure, compare
+from treg.application import archive_erasure
 from treg.application.call import service as call_service
-from treg.domain.feedback import comparisons
-from treg.infra import kv
+from treg.config import get_settings
+from treg.domain.governance import archive_objects, teams
 from treg.infra.db import session_maker
-from treg.models import ArchiveEndpointStat, ArchiveKeyOrg, ArchiveSnapshot, CallComparison, Org
+from treg.models import (
+    ArchiveEndpointStat, ArchiveKeyOrg, ArchiveObjectPending, ArchiveSnapshot, CallComparison, Membership, Org,
+)
 from tests.fake_object_store import MemoryObjectStore
 from tests.test_archive import (  # noqa: F401 - fixtures
     EP, OWN, PLAT, _own_key, _rows, _spend_entries, _vendor_says, own_key_serve, platform_on, serve,
@@ -56,40 +56,57 @@ async def _record_own_answer(org_id: int, body: bytes, question: str = "aweme_id
         origin_org_id=org_id, scope=f"org:{org_id}")
 
 
-@pytest.mark.parametrize("redis_down", [False, True])
-async def test_erasure_removes_only_the_teams_comparisons(clients, monkeypatch, redis_down):
+async def test_deleting_several_teams_records_their_objects_after_the_last_archive_row(clients, monkeypatch):
+    """A recorder locks its key, then reads the pending rows. A transaction that held one of those
+    while it still needed the next team's keys could deadlock with it."""
+    first = await _org_id(clients)
+    second = (await clients.post("/orgs", json={"name": "Second team"})).json()["org_id"]
+    for org_id in (first, second):
+        await _record_own_answer(org_id, b"same answer")
+    async with session_maker() as db:
+        await db.execute(update(ArchiveSnapshot).values(body_storage="r2"))
+        user_id = (await db.execute(select(Membership.user_id).where(Membership.org_id == first))).scalar_one()
+        await db.commit()
+    real, rows_left = archive_objects.record, []
+
+    async def record(db, hashes):
+        rows_left.append(len((await db.execute(select(ArchiveSnapshot.id))).all()))
+        await real(db, hashes)
+    monkeypatch.setattr(archive_objects, "record", record)
+    monkeypatch.setattr(get_settings(), "admin_token", "sa-token")
+    r = await clients.delete(f"/admin/users/{user_id}", headers={"X-Treg-Token": "sa-token"})
+    assert r.status_code == 200 and sorted(r.json()["deleted_empty_orgs"]) == sorted([first, second])
+    assert rows_left == [0]
+    async with session_maker() as db:
+        assert len((await db.execute(select(ArchiveObjectPending))).scalars().all()) == 1
+
+
+@pytest.mark.parametrize("delete_team", [False, True], ids=["archive", "team"])
+async def test_erasure_removes_only_the_teams_historical_comparisons(clients, delete_team):
     org_id = await _org_id(clients)
     other = await clients.post("/orgs", json={"name": "Other comparison team"})
     assert other.status_code == 200, other.text
     other_id = other.json()["org_id"]
-    key, other_key = compare.ready_key(org_id), compare.ready_key(other_id)
-    store = kv.LocalStore()
-    monkeypatch.setattr(kv, "_store", store)
-    for ready_key in (key, other_key):
-        await store.set_flag(ready_key, compare.READY_TTL_S)
-    pairs = [(org_id, comparisons.PENDING), (org_id, comparisons.READY),
-             (org_id, comparisons.FAILED), (org_id, comparisons.DECIDED),
-             (other_id, comparisons.READY)]
+    pairs = [(org_id, status) for status in ("pending", "ready", "failed", "decided")]
+    pairs.append((other_id, "ready"))
     async with session_maker() as db:
-        for team, status in pairs:
-            comparisons.add(db, org_id=team, user_email="reviewer@example.test", call_ref=f"{team}-{status}",
-                            capability="web.search", a_endpoint="vendor-a.web.search",
-                            a_provider="vendor-a", b_provider="vendor-b", status=status)
+        db.add_all([
+            CallComparison(
+                org_id=team, user_email="reviewer@example.test", call_ref=f"{team}-{status}",
+                capability="web.search", a_endpoint="vendor-a.web.search", a_provider="vendor-a",
+                b_provider="vendor-b", status=status,
+            ) for team, status in pairs
+        ])
         await db.commit()
-    await _opt_out(clients, org_id)
-
-    if redis_down:
-        redis = kv.RedisStore("redis://localhost")
-        remove = AsyncMock(side_effect=ConnectionError("Redis unavailable"))
-        monkeypatch.setattr(redis._client, "delete", remove)
-        monkeypatch.setattr(kv, "_store", redis)
-        await archive_erasure.erase_org(org_id)
-        remove.assert_awaited_once_with(key)
+    if delete_team:
+        async with session_maker() as db:
+            await teams.cascade_delete_org(await db.get(Org, org_id), db)
+            await db.commit()
     else:
+        await _opt_out(clients, org_id)
         await archive_erasure.erase_org(org_id)
-        assert not await store.has_flag(key)
-    assert await store.has_flag(other_key)
     async with session_maker() as db:
+        assert (await db.get(Org, org_id) is None) is delete_team
         assert (await db.execute(select(CallComparison.org_id))).scalars().all() == [other_id]
 
 

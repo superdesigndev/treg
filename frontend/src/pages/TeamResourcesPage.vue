@@ -9,6 +9,7 @@ const COLUMNS = [
   { key: 'name', header: 'Name', mobile: 'primary', wrap: true },
   { key: 'kind', header: 'Type' },
   { key: 'provider', header: 'Provider' },
+  { key: 'state', header: 'Status', wrap: true },
   { key: 'by', header: 'Added by' },
   { key: 'created', header: 'Created' },
   { key: 'acts', header: '', align: 'right', mobile: 'wide' },
@@ -39,9 +40,14 @@ export default { components: { OwnToolsHeader, ProviderLogo, FilterBox, DataTabl
   <section v-else-if="pagedTeamResources.length" class="pl-sec">
     <h2 class="pl-h"><span>Resources</span><i></i><em>{{filteredTeamResources.length}}</em></h2>
     <DataTable :columns="columns" :rows="pagedTeamResources" :row-key="r => String(r.id)" surface>
-      <template #cell-name="{ row: r }"><b>{{r.display_name||'Untitled resource'}}</b><span class="pl-sub mono" :title="r.upstream_id">{{r.upstream_id}}</span></template>
+      <template #cell-name="{ row: r }"><b>{{r.display_name||(teamResourceStatus[r.id]||{}).name||'Untitled resource'}}</b><span class="pl-sub mono" :title="r.upstream_id">{{r.upstream_id}}</span></template>
       <template #cell-kind="{ row: r }"><span class="muted">{{r.kind}}</span></template>
       <template #cell-provider="{ row: r }"><span class="pl-by"><ProviderLogo :service="r.provider" />{{r.provider}}</span></template>
+      <template #cell-state="{ row: r }"><span v-if="teamResourceStatus[r.id]" class="tr-state">
+        <span v-if="teamResourceStatus[r.id].error" class="muted">Status unavailable: {{teamResourceStatus[r.id].error}}</span>
+        <span v-for="line in teamResourceStatusLines(teamResourceStatus[r.id])" :key="line" class="muted">{{line}}</span>
+        <span v-for="a in teamResourceStatus[r.id].alerts||[]" :key="a.text" :class="['badge', a.level==='danger'?'invalid':'warn']">{{a.text}}</span>
+      </span><span v-else class="muted">-</span></template>
       <template #cell-by="{ row: r }"><span class="muted">{{r.created_by ? short(r.created_by) : '-'}}</span></template>
       <template #cell-created="{ row: r }"><span class="muted">{{r.created_at ? when(r.created_at) : '-'}}</span></template>
       <template #cell-acts="{ row: r }"><span class="cn-links">

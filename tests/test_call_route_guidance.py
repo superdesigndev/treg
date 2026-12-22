@@ -11,7 +11,7 @@ from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.infra.db import session_maker
 from treg.models import IdempotentCall
-from treg.routers import call
+from treg.application.call import run as call
 
 from test_marketplace_call import EP, _fake_relay, _seed_answer, platform_on  # noqa: F401
 
@@ -134,7 +134,7 @@ async def test_relay_only_sends_its_own_route_when_discovery_is_on(
     ("share_busy", 429, None, True),
     ("provider_rate_limited", 429, None, True),
     ("provider_capacity", 503, "provider_capacity_unavailable", True),
-    ("provider_paused", 503, None, True),
+    ("provider_paused", 503, None, False),
     ("upstream_busy", 503, None, True),
     ("connect_failed", 502, None, True),
     ("read_timeout", 502, None, True),

@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from treg.domain import plugins
 from treg.domain.catalog import store
 from treg.domain.catalog.routing import paths as expressions
-from treg.domain.catalog.schema import CatalogSchemaError, Manifest, V2Row, is_v2, violations
+from treg.domain.catalog.schema import CatalogSchemaError, V2Row, is_v2, violations
 from treg.domain.catalog.schema.base import KINDS
 from treg.domain.catalog.schema.common import Input
 from treg.domain.catalog.schema.export import json_schemas
@@ -309,6 +309,8 @@ def test_provider_defaults_reach_both_files_and_refuse_a_legacy_row(tmp_path):
      r"demo.yaml: cache is declared both in the header and in defaults \(demo.extended.yaml\)"),
     ({"demo.yaml": "provider: demo\ndefaults:\n  host: api.example.com\nendpoints:\n" + ROW.format(name="a")},
      "defaults may not hold host"),
+    ({"demo.yaml": "provider: demo\ndefaults:\n  credential: {in: query}\nendpoints:\n" + ROW.format(name="a")},
+     "placement is provider-only"),
     ({"demo.yaml": "provider: demo\ndefaults:\n  bill: null\nendpoints:\n" + ROW.format(name="a")},
      "defaults may not hold null"),
     ({"demo.yaml": "provider: demo\nexpect: {json_path: code, equals: 0}\nendpoints:\n"
@@ -359,49 +361,18 @@ def test_the_shrink_only_check_refuses_a_new_entry():
     assert grown(base, "rejected: [{at: a.b, path: input, reason: r}, {at: a.c, path: input, reason: r}]\n") \
         == [("rejected", "a.c", "input")]
     assert grown(base, "rejected: []\n") == []
+    renamed = "rejected: [{at: a.new, path: input, reason: r}]\n"
+    assert grown(base, renamed) == [("rejected", "a.new", "input")]
+    assert grown(base, renamed, lambda part: {"a.b": "a.new"}.get(part, part)) == []
 
 
-def test_every_exported_field_carries_a_kind_and_credential_placement_is_gated():
+def test_every_exported_field_carries_a_kind():
     schemas = json_schemas()
     for schema in schemas.values():
         for name, model in {**schema.get("$defs", {}), "": schema}.items():
             for prop, spec in model.get("properties", {}).items():
                 assert spec.get("x-kind") in KINDS, f"{name}.{prop}"
-    manifest = schemas["manifest.schema.json"]["$defs"]
-    gated = {f"{m}.{p}" for m, spec in manifest.items() for p, s in spec.get("properties", {}).items()
-             if s.get("x-gated")}
-    assert {"Auth.kind", "Auth.base_url", "Auth.legacy_base_urls", "Auth.hosts", "Auth.required_headers",
-            "Credential.in", "Credential.name", "Credential.format", "Credential.encode", "Pair.part",
-            "Host.base_url", "Host.credential"} <= gated
-    assert not any(f"{m}.label" in gated or f"{m}.placeholder" in gated for m in manifest)
     json.dumps(schemas)
-
-
-MANIFEST = {
-    "provider": "demo",
-    "display": {"name": "Demo", "category": "SEO", "summary": "s", "docs_url": "https://docs.example.com"},
-    "connect": {"setup_url": "https://example.com", "action": "Get a key", "steps": ["Copy it."]},
-    "auth": {"kind": "key", "base_url": "https://api.example.com",
-             "credential": {"in": "header", "name": "Authorization", "format": "Bearer {secret}"},
-             "hosts": [{"base_url": "https://llm.example.com"}]},
-    "probe": {"request": {"path": "/usage", "host": "llm.example.com"}},
-}
-
-
-@pytest.mark.parametrize("change,message", [
-    ({"probe": {"request": {"path": "/usage", "host": "evil.example.com"}}}, "not an approved host"),
-    ({"auth": MANIFEST["auth"] | {"base_url": "https://user@api.example.com"}}, "plain https"),
-    ({"auth": MANIFEST["auth"] | {"credential": {"in": "header", "name": "X", "format": "Bearer"}}}, "{secret}"),
-    ({"pricing": {"credit": {"usd": "0.01", "kind": "treg_trial", "basis": "b", "source": "s",
-                             "checked": "2026-10-01"}}}, "trial_calls_per_team_day"),
-    ({"capacity": {"seed": {"meter": "credits", "funding": "manual", "observed_by": "api"},
-                   "balance": {"none": "no api", "read": {"path": "response.b", "unit": "USD"}}}}, "exactly one"),
-    ({"defaults": {"credential": {"in": "query"}}}, "placement is provider-only"),
-])
-def test_the_manifest_refuses_each_invalid_shape(change, message):
-    Manifest.model_validate(MANIFEST)
-    with pytest.raises(ValidationError, match=message):
-        Manifest.model_validate(MANIFEST | change)
 
 
 def test_a_plugin_resolves_by_import_from_its_own_providers_module_only():

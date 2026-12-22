@@ -1,7 +1,7 @@
 """Credential connection HTTP routes and presentation translation."""
 
 from html import escape
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -11,8 +11,9 @@ from .. import oauth_providers
 from ..application import connect as connect_use_cases
 from ..application import end_users as end_user_use_cases
 from ..domain.governance import access as access_policy
-from ..domain.identity.access import Caller, _require_can_register, require_member
+from ..domain.identity.access import Caller, require_can_register, require_member
 from .auth import _AUTH_HEAD, _BRAND, _auth_page
+from .auth_helpers import trusted_public_base
 from .orgs import _require_admin_of
 from .resources import _visible_secret_ids
 
@@ -101,6 +102,10 @@ def _connect_http_error(exc: connect_use_cases.ConnectError) -> HTTPException:
 oauth_router = APIRouter()
 
 
+def _request_host(request: Request) -> str:
+    return urlsplit(trusted_public_base(request)).hostname or ""
+
+
 @oauth_router.get("/oauth/providers")
 async def oauth_providers_list() -> list[dict]:
     """Providers treg holds its own approved app for. `configured` is false when this deployment
@@ -110,9 +115,9 @@ async def oauth_providers_list() -> list[dict]:
 
 @oauth_router.post("/oauth/start")
 async def oauth_start(
-    body: OAuthStartIn, caller: Caller = Depends(require_member),
+    body: OAuthStartIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.start_oauth_connection(
             name=body.name,
@@ -127,6 +132,7 @@ async def oauth_start(
             redirect_uri=body.redirect_uri,
             org_id=caller.org_id,
             owner=caller.email,
+            host=_request_host(request),
         )
     except connect_use_cases.ConnectError as exc:
         raise _connect_http_error(exc) from exc
@@ -136,18 +142,18 @@ def _require_end_user(caller: Caller, provider: str = "") -> None:
     try:
         access_policy.require_end_user(caller)
         if provider:
-            access_policy._require_tool_access(caller, provider)
+            access_policy.require_tool_access(caller, provider)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
 
 @oauth_router.post("/end-users/{external_id}/connect")
 async def end_user_connect(
-    external_id: str, body: EndUserConnectIn, caller: Caller = Depends(require_member),
+    external_id: str, body: EndUserConnectIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
     """A consent link for one of the team's end users to connect their own account through treg's
     app. Give `consent_url` to that end user; it works once, for a limited time."""
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_end_user(caller, body.provider)
     try:
         return await connect_use_cases.start_oauth_connection(
@@ -155,6 +161,7 @@ async def end_user_connect(
             connection_id=None, client_id="", client_secret="", auth_uri="", token_uri="",
             scopes=[], redirect_uri=None, org_id=caller.org_id, owner=caller.email,
             end_user_external_id=external_id, return_url=body.return_url, end_user_label=body.label,
+            host=_request_host(request),
         )
     except connect_use_cases.ConnectError as exc:
         raise HTTPException(status_code=_CONNECT_HTTP_ERRORS[exc.kind], detail={
@@ -215,7 +222,7 @@ async def end_user_limits(
 async def end_user_connection_remove(
     external_id: str, provider: str, caller: Caller = Depends(require_member),
 ) -> dict:
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_end_user(caller, provider)
     try:
         return await end_user_use_cases.remove_end_user_connection(
@@ -227,7 +234,7 @@ async def end_user_connection_remove(
 @oauth_router.delete("/end-users/{external_id}")
 async def end_user_remove(external_id: str, caller: Caller = Depends(require_member)) -> dict:
     """Forget the end user and every connection they made."""
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_end_user(caller)
     try:
         held = await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
@@ -358,7 +365,7 @@ async def connect_with_token(
     The credential is VERIFIED against the provider's probe before anything is stored. Saving an
     unverified credential just moves the failure to the first real call, by which point the user
     has left the setup screen and has no idea which of the steps they got wrong."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.connect_with_pasted_secret(
             provider_name=body.provider,
@@ -445,7 +452,7 @@ async def set_extra_credential(
     account. treg can't invent the latter, so the connect deliberately stops short of a tool. This
     is the other half: store the extra credential and provision the tool with BOTH bindings, so the
     connection goes from "connected but uncallable" to actually usable."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.supply_extra_credential(
             secret_id=secret_id,
@@ -464,7 +471,7 @@ async def rename_connection(
 ) -> dict:
     """Rename a connected account. The name is the tool name an agent calls, so with several
     accounts on one provider this is how `instagram-2` becomes `instagram-acme`."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.rename_connection(
             secret_id=secret_id, name=body.name, org_id=caller.org_id,
@@ -483,7 +490,7 @@ async def revoke_connection(
     only at call time with "a bound secret is missing". We remove the tool treg auto-provisioned for
     this provider (that's treg's creation, not the user's) and drop the dead binding from any tool
     the user built themselves, leaving their other bindings intact."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.revoke_connection(
             secret_id=secret_id, org_id=caller.org_id,

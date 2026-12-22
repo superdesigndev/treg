@@ -12,6 +12,5 @@
   "smtp_provider": "Google",
   "mode": "regular",
   "verify_at": "2026-09-16T00:00:00.000Z",
-  "credits_consumed": 1,
-  "credits_remaining": 9999
+  "credits_consumed": 1
 }

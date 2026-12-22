@@ -127,7 +127,7 @@ async def attribute(db: AsyncSession, *, user: User, org: Org, code: str) -> Ref
     is a signup and a referral must never be able to fail one.
     """
     code = normalize_code(code)
-    if not code or org is None or org.id is None or org.demo or org.public_demo:
+    if not code or org is None or org.id is None or org.demo:
         return None
     referrer = await user_by_code(db, code)
     if referrer is None or referrer.id is None or user.id is None:
@@ -438,7 +438,7 @@ async def credit_org_for(db: AsyncSession, user_id: int) -> Org | None:
     )).scalars().all()
     for m in memberships:
         org = await db.get(Org, m.org_id)
-        if org is not None and not org.demo and not org.public_demo and not org.suspended:
+        if org is not None and not org.demo and not org.suspended:
             return org
     return None
 
@@ -672,6 +672,32 @@ async def offer_for_org(db: AsyncSession, org_id: int | None) -> dict | None:
         # Kept in the payload because the note names what each side gets and when.
         "hold_days": int(s.referral_hold_days),
         "referrer_masked": mask_email(referrer.email if referrer else ""),
+    }
+
+
+async def share_offer(db: AsyncSession, user: User) -> dict | None:
+    """This person's referral link and what sharing it earns. Mints the code on first ask (commits).
+
+    None when a referral would pay them nothing: no owned team for the credit to land in
+    (`credit_org_for`), or a non-affiliate already at `referral_cap`. Every amount is the live
+    setting, so the offer never promises a figure `qualify` would not pay.
+    """
+    s = get_settings()
+    if user.id is None or await credit_org_for(db, user.id) is None:
+        return None
+    if not user.referral_affiliate:
+        paid = (await db.execute(select(func.count()).select_from(Referral).where(
+            Referral.referrer_user_id == user.id,
+            Referral.status.in_(("qualified", "paid")),  # type: ignore[attr-defined]
+        ))).scalar_one()
+        if paid >= int(s.referral_cap):
+            return None
+    code = await ensure_code(db, user)
+    return {
+        "link": f"{s.public_url.rstrip('/')}/?ref={code}",
+        "referrer_micro": int(s.referral_referrer_micro),
+        "referred_micro": int(s.referral_referred_micro),
+        "min_topup_micro": int(s.referral_min_topup_micro),
     }
 
 

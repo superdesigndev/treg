@@ -7,6 +7,7 @@ round-trips the archive tables on both engines.
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from httpx import AsyncClient
@@ -776,6 +777,67 @@ async def test_a_touch_that_timed_out_is_tried_again_by_the_next_hit(monkeypatch
         assert attempts == ["write"] * tries and "slow" not in archive._touched
 
 
+async def test_a_touch_whose_slot_frees_after_the_waits_share_of_the_budget_opens_no_session(
+        monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    opened: list[str] = []
+
+    @asynccontextmanager
+    async def session():
+        opened.append("session")
+        yield None
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", session)
+    sem = archive._get_sem()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        await sem.acquire()
+    loop = asyncio.get_running_loop()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        loop.call_later(1.0, sem.release)
+    archive._touch("late")
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    assert opened == [] and "late" not in archive._touched
+
+
+async def test_a_touch_admitted_at_once_may_use_the_whole_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.last_requested_at = None
+        s.add(key)
+        await s.commit()
+        key_hash = key.key_hash
+
+    real_session = infra_db.background_session_maker
+
+    @asynccontextmanager
+    async def slow_session():
+        await asyncio.sleep(0.6)
+        async with real_session() as s:
+            yield s
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", slow_session)
+    archive._touch(key_hash)
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    keys, _ = await _rows()
+    assert keys[0].last_requested_at is not None
+
+
 async def test_forced_touches_of_one_key_keep_one_in_flight(monkeypatch):
     """Failed recordings of one key each force a touch; while one waits on the key's row the
     rest are dropped, so they cannot take every write slot. One that finished lets the next in."""
@@ -1103,6 +1165,94 @@ async def test_an_mcp_agent_reads_a_large_answer_page_by_page(clients: AsyncClie
     assert "offset=6000" in small["page"]["note"]
 
 
+@pytest.mark.parametrize("ua", ["openai-mcp/1.0.0", "Claude-User", "Claude-User/1.0"])
+async def test_hosted_chat_call_result_fits_escaped_pages_losslessly(
+        clients: AsyncClient, shadow, monkeypatch, ua):
+    from test_mcp import _rpc, mcp_session
+    from tests.test_marketplace_call import _fake_relay
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
+
+    source = ("\x01" * 79 + "漢") * 525
+    assert len(json.dumps(source[:MCP_RESULT_PAGE_CHARS], ensure_ascii=False).encode()) > _CHAT_RESULT_ENVELOPE_BYTES
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, source.encode()))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    call_id = r.headers["X-Treg-Call-Id"]
+    await archive.drain()
+    await audit.drain()
+
+    token = clients.headers["X-Treg-Token"]
+    parts = []
+    offset = 0
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = ua
+        while offset is not None:
+            reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, "offset": offset,
+            }}, token)
+            result = reply.json()["result"]
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+            out = json.loads(result["content"][0]["text"])
+            assert list(out)[:2] == ["team", "page"]
+            response = out["result"]["response"]
+            part = response["body_text"]
+            assert 0 < len(part) < MCP_RESULT_PAGE_CHARS or offset + len(part) == len(source)
+            end = offset + len(part)
+            next_offset = end if end < len(source) else None
+            assert {k: response[k] for k in ("offset", "total_chars", "next_offset")} == {
+                "offset": offset, "total_chars": len(source), "next_offset": next_offset,
+            }
+            assert {k: out["page"][k] for k in ("offset", "total_chars", "next_offset")} == {
+                k: response[k] for k in ("offset", "total_chars", "next_offset")
+            }
+            parts.append(part)
+            offset = next_offset
+    assert len(parts) > 1 and "".join(parts) == source
+
+
+async def test_hosted_chat_call_result_truncates_large_saved_request_within_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _rpc, mcp_session
+    from tests.test_marketplace_call import _fake_relay
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES
+
+    source = ("\x01" * 79 + "漢") * 525
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, source.encode()))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    call_id = r.headers["X-Treg-Call-Id"]
+    await archive.drain()
+    await audit.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.req_body = json.dumps({"q": "r" * 20_000}).encode()
+        key.req_url = "https://example.test/search?q=" + ("u" * 3000)
+        await s.commit()
+
+    token = clients.headers["X-Treg-Token"]
+    parts = []
+    offset = 0
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = "Claude-User"
+        while offset is not None:
+            reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, "offset": offset,
+            }}, token)
+            result = reply.json()["result"]
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+            out = json.loads(result["content"][0]["text"])
+            if offset == 0:
+                req = out["result"]["request"]
+                assert req["truncated"] is True
+                assert len(req["body_text"]) == 4096 and len(req["url"]) == 2048
+            response = out["result"]["response"]
+            assert len(response["body_text"]) > 0
+            assert out["page"]["next_offset"] == response["next_offset"]
+            parts.append(response["body_text"])
+            offset = response["next_offset"]
+    assert "".join(parts) == source
+
+
 async def test_an_mcp_page_shows_the_answer_before_a_large_saved_request(
         clients: AsyncClient, shadow, monkeypatch):
     from test_mcp import _rpc, mcp_session
@@ -1120,11 +1270,14 @@ async def test_an_mcp_page_shows_the_answer_before_a_large_saved_request(
                                          "arguments": {"call_id": row["call_ref"]}}, token)
     text = r.json()["result"]["content"][0]["text"]
     assert text.count("r" * 20_000) == 1
-    assert text.index('{\\"rows\\"') < 1024 < text.index("r" * 100)
+    outline_at = text.index('"outline":')
+    response_at = text.index('{\\"rows\\"')
+    assert text.index('"page":') < outline_at < 1024
+    assert outline_at < response_at < 8_192 < text.index("r" * 100)
 
 
 async def test_the_smaller_page_hint_fits_8_kb_for_non_latin_text(clients: AsyncClient, shadow, monkeypatch):
-    from test_mcp import _call_tool, mcp_session
+    from test_mcp import _call_tool, _rpc, mcp_session
     from tests.test_marketplace_call import _fake_relay
 
     wide = json.dumps({"t": "漢字😀" * 5000}, ensure_ascii=False).encode()
@@ -1137,10 +1290,163 @@ async def test_the_smaller_page_hint_fits_8_kb_for_non_latin_text(clients: Async
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as c:
         first = await _call_tool(c, "call_result", {"call_id": ref, "max_chars": 4000}, token=token)
-        fits = int(first["page"]["note"].split("max_chars=")[1].split(" ")[0])
-        small = await _call_tool(c, "call_result", {"call_id": ref, "max_chars": fits}, token=token)
+        fits = int(re.search(r"max_chars=(\d+)", first["page"]["note"])[1])
+        reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+            "call_id": ref, "max_chars": fits,
+        }}, token)
     assert fits < 4000
-    assert len(json.dumps(small["result"]["response"]["body_text"], ensure_ascii=False).encode()) <= 6_000
+    text = reply.json()["result"]["content"][0]["text"]
+    body_start = text.index('"body_text": ') + len('"body_text": ')
+    body, body_end = json.JSONDecoder().raw_decode(text, body_start)
+    assert body == wide.decode()[:fits] and len(text[:body_end].encode()) <= 8_192
+
+
+async def test_the_smaller_page_hint_keeps_the_body_after_a_large_outline(clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+
+    source = json.dumps({f"report_field_{i:02d}_" + "x" * 20: '漢"\\' * 750 for i in range(40)}, ensure_ascii=False)
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        arguments = {"call_id": call_id}
+        first = await _rpc(client, "tools/call", {"name": "call_result", "arguments": arguments}, token)
+        first_text = first.json()["result"]["content"][0]["text"]
+        first_out = json.loads(first_text)
+        assert 2_800 <= len(json.dumps(first_out["outline"], separators=(",", ":")).encode()) <= 3_072
+        assert first_text.index('"outline":') < first_text.index('"body_text":') < 8_192
+        fits = int(re.search(r"max_chars=(\d+)", first_out["page"]["note"])[1])
+        retry = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+            **arguments, "max_chars": fits,
+        }}, token)
+    text = retry.json()["result"]["content"][0]["text"]
+    assert '\n  "page": {' in text and "outline" not in json.loads(text)
+    body_start = text.index('"body_text": ') + len('"body_text": ')
+    body, body_end = json.JSONDecoder().raw_decode(text, body_start)
+    assert body == source[:fits] and len(text[:body_end].encode()) <= 8_192
+
+
+@pytest.mark.parametrize("emoji_count", [30_000, 28_375])
+async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
+        clients: AsyncClient, shadow, monkeypatch, emoji_count):
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+    from treg.application import call_history
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
+
+    source = '{"text":"' + "😀" * emoji_count + '"}'
+    assert len(source) < MCP_RESULT_PAGE_CHARS
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    result_limits: list[int] = []
+    real_result = call_history.result
+
+    async def recording_result(*args, limit=None, **kwargs):
+        result_limits.append(limit)
+        return await real_result(*args, limit=limit, **kwargs)
+
+    monkeypatch.setattr(call_history, "result", recording_result)
+    async with mcp_session(clients) as client:
+        client.headers["User-Agent"] = "Claude-User"
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
+    rendered = rpc.json()["result"]
+    assert result_limits == [MCP_RESULT_PAGE_CHARS]
+    assert len(json.dumps(rendered, ensure_ascii=False, separators=(",", ":")).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+    out = json.loads(rendered["content"][0]["text"])
+    assert out["outline"]["entries"] == [{"path": "text", "type": "string", "bytes": emoji_count * 4 + 2}]
+    first = out["result"]["response"]
+    assert first["total_chars"] == len(source) and 0 < first["next_offset"] < len(source)
+    assert first["body_text"] == source[:first["next_offset"]]
+
+
+async def test_optional_outline_refetch_failure_keeps_first_page(clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+    from treg.application import call_history
+    from treg.mcp import MCP_RESULT_PAGE_CHARS
+
+    source = json.dumps({"items": [{"title": f"row-{i}", "body": "x" * 200} for i in range(250)]}, separators=(",", ":"))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    real_result = call_history.result
+    calls = 0
+
+    async def failing_second_read(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("transient archive failure")
+        return await real_result(*args, **kwargs)
+
+    monkeypatch.setattr(call_history, "result", failing_second_read)
+    async with mcp_session(clients) as client:
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
+    rendered = rpc.json()["result"]
+    assert rendered.get("isError") is not True
+    out = json.loads(rendered["content"][0]["text"])
+    assert calls == 2 and "outline" not in out
+    assert out["result"]["response"]["body_text"] == source[:MCP_RESULT_PAGE_CHARS]
+    assert out["page"]["next_offset"] == MCP_RESULT_PAGE_CHARS
+
+
+async def test_toml_starting_with_bracket_skips_full_outline_read(clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+    from treg.application import call_history
+
+    source = '[project]\nname = "treg"\ndescription = "' + ("x" * 12_000) + '"\n'
+    call_id = await _record_mcp_result(clients, monkeypatch, source, media_type=b"application/toml")
+    token = clients.headers["X-Treg-Token"]
+    result_limits: list[int] = []
+    real_result = call_history.result
+
+    async def recording_result(*args, limit=None, **kwargs):
+        result_limits.append(limit)
+        return await real_result(*args, limit=limit, **kwargs)
+
+    monkeypatch.setattr(call_history, "result", recording_result)
+    async with mcp_session(clients) as client:
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+            "call_id": call_id, "max_chars": 8_000,
+        }}, token)
+    out = json.loads(rpc.json()["result"]["content"][0]["text"])
+    assert result_limits == [8_000]
+    assert "outline" not in out
+    assert out["result"]["response"]["body_text"] == source[:8_000]
+
+
+async def test_projection_metadata_budget_keeps_body_within_small_client_window(
+        clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _record_mcp_result, _rpc, mcp_session
+
+    parent = "中" * 104
+    source = json.dumps({parent: {f"a{i}": [1, 2] for i in range(20)}}, ensure_ascii=False, separators=(",", ":"))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+            "call_id": call_id, "max_items": 1,
+        }}, token)
+    text = rpc.json()["result"]["content"][0]["text"]
+    out = json.loads(text)
+    assert out["page"]["truncated_arrays_omitted"] > 0
+    assert len(out["page"]["truncated_arrays"]) + out["page"]["truncated_arrays_omitted"] == 20
+    body_start = text.index('"body_text": ') + len('"body_text": ')
+    _, body_end = json.JSONDecoder().raw_decode(text, body_start)
+    assert len(text[:body_end].encode()) <= 8_192
+
+
+async def test_projecting_a_stored_png_reports_the_media_type(clients: AsyncClient, shadow, monkeypatch):
+    from test_images import picture
+    from test_mcp import _call_tool, _record_mcp_result, mcp_session
+
+    call_id = await _record_mcp_result(clients, monkeypatch, picture(10, 10), media_type=b"image/png")
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        raw = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+        projected = await _call_tool(client, "call_result", {"call_id": call_id, "max_items": 1}, token)
+    assert raw["result"]["stored"] and raw["result"]["response"]["body_text"] is None
+    assert raw["page"] is None and "outline" not in raw
+    assert projected == {
+        "error": "fields_need_json",
+        "detail": "Stored response is not UTF-8 JSON (image/png); omit fields and max_items.",
+    }
 
 
 async def test_a_call_with_no_stored_answer_reads_as_before_when_paged(
@@ -2280,9 +2586,8 @@ async def test_cache_reports_miss_hit_bypass_and_lookup_failure(clients, serve, 
     assert props[1]["cache_window_s"] == 3600
     for p in props:
         assert p["cache_lookup_ms"] >= 0
-        assert p["cache_comparison_mode"] == "json"
-        assert p["cache_ttl_policy"] == "adaptive"
-        assert not any(k in p for k in ("key_hash", "volatile_paths", "body", "request_headers"))
+        assert not any(k in p for k in ("key_hash", "volatile_paths", "body", "request_headers",
+                                        "cache_comparison_mode", "cache_ttl_policy", "cache_rollout_percent"))
 
 
 @pytest.mark.parametrize("learned,cap,wanted,age,window,outcome", [
@@ -2368,8 +2673,37 @@ async def test_change_observation_is_read_only(clients, shadow, monkeypatch):
     props = [p for name, p in events if name == "archive_change_observed"]
     assert props == [dict(endpoint_id=EP, provider="tikhub", changed_paths=["request_id"],
                           path_count=1, leaf_count=2, sole_path="request_id", truncated=False,
-                          masked_by_ignore=False)]
+                          masked_by_ignore=False, sample_weight=1.0)]
     assert "secret" not in json.dumps(props) and "call_ref" not in props[0]
+
+
+async def test_change_observation_is_sampled_before_any_body_is_read(clients, shadow, monkeypatch):
+    from treg import analytics
+    from tests.test_marketplace_call import _fake_relay
+    events = []
+    monkeypatch.setattr(analytics, "capture", lambda who, name, props, **kw: events.append((name, props)))
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":1}'))
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    monkeypatch.setattr(get_settings(), "archive_change_observation_percent", 10.0)
+
+    async def forbidden(*args):
+        pytest.fail("a sampled-out observation must not read the previous body")
+    with monkeypatch.context() as out:
+        out.setattr(analytics.random, "random", lambda: 0.5)
+        out.setattr(archive, "_read_change_body", forbidden)
+        before = archive.change_outcomes["sampled_out"]
+        monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":2}'))
+        await clients.get(f"/call/{EP}?aweme_id=7")
+        await archive.drain()
+        assert archive.change_outcomes["sampled_out"] == before + 1
+
+    monkeypatch.setattr(analytics.random, "random", lambda: 0.05)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":3}'))
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    observed = [p for name, p in events if name == "archive_change_observed"]
+    assert len(observed) == 1 and observed[0]["sample_weight"] == 10.0
 
 
 @pytest.mark.parametrize("failure", ["missing", "exception", "timeout"])
@@ -2509,10 +2843,11 @@ async def test_missing_ignore_baseline_falls_back_to_bytes(clients, shadow, monk
     assert len(snaps) == 2 and (keys[0].stable_seen, keys[0].change_seen) == (0, 1)
 
 
-async def test_ignore_rechecks_baseline_after_concurrent_recording(clients, shadow, monkeypatch):
+async def test_ignore_rechecks_baseline_after_another_process_records(clients, shadow, monkeypatch):
     import asyncio
     monkeypatch.setitem(catalog_store.load().by_id[EP], 'cache',
                         {'mode': 'transient', 'ignore_paths': ['id']})
+    monkeypatch.setattr(archive, '_get_key_lock', lambda key: asyncio.Lock())
     common = dict(method='GET', endpoint_id=EP, provider='tikhub', url='https://example.com/race',
                   caller_body=b'', headers={}, status_code=200, media_type='application/json')
     await archive._store(**common, body=b'{"id":1,"value":1}')

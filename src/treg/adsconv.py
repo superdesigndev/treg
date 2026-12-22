@@ -21,7 +21,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .config import get_settings
-from .domain.identity.access import AGENT_DOMAIN
+from .domain.identity.emails import AGENT_DOMAIN
 from .models import AdConversion, Membership, Org, User
 
 # Fixed FX: 1 AUD = 0.70 USD. Deliberately a constant rather than a live
@@ -133,7 +133,7 @@ async def queue(db: AsyncSession, org: Org, action: str, *,
     unique constraint rather than checked for first — the check-then-insert race is real under
     concurrent webhook redelivery.
     """
-    if not enabled() or org.id is None or org.demo or org.public_demo:
+    if not enabled() or org.id is None or org.demo:
         return False
     if not org.ad_gclid:
         if not user_data_enabled():

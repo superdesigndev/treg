@@ -25,6 +25,12 @@ source:
 
 limits: "10,000 quota units/day by default; raises require a review"
 pricing_url: https://developers.google.com/youtube/v3/determine_quota_cost  # A SEARCH costs 100 units; a list costs 1. Search burns the daily budget ~100x faster — prefer list when you already hold ids.; free tier: 10000 quota units/day
+defaults:
+  cache:
+    mode: forbidden
+    license_quote: "for no longer than 30 calendar days"
+    source_url: https://developers.google.com/youtube/terms/developer-policies
+    checked: '2026-12-19'
 endpoints:
   - id: youtube.youtube.channel.profile
     capability: youtube.channel.profile

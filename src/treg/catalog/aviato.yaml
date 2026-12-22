@@ -213,6 +213,7 @@ endpoints:
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-founders
 
   - id: aviato.companies.funding_rounds
+    people_data: true
     domain: funding
     capability: companies.funding_rounds
     platform: companies
@@ -611,7 +612,7 @@ endpoints:
     capability: people.phone.find
     miss:
       status: [404]
-      ok_when: [{path: response.phones, op: present}, {path: response.phones, op: empty}]
+      ok_plugin: aviato.no_usable_phone
       means: "no person matched the identifier — an expected outcome and free (per_success); do not retry the same identifier"
     platform: people
     scope: any_account
@@ -644,7 +645,6 @@ endpoints:
       unit: call
       note: "8 credits per successful hit, confirmed by a live two-phone response and an 8-credit balance delta. Three live misses each cost 0. Current route limit: 100 requests/5 seconds and 72,000/hour."
     provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
-    bill: {error: charged}
     error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.phones, op: absent}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/get-phone
 

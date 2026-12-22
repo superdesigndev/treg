@@ -78,7 +78,7 @@ async def test_disk_judge_serves_a_stored_answer_and_never_stores_an_abstention(
     again = await disk("q", cands, model="m", criteria={"true": "x"})
     assert calls == ["q"] and again.probs == first.probs and again.ms == 640 and again.cached
     await disk("q", cands, model="m", criteria={"true": "changed"})   # a new question is a new key
-    await disk("q", cands, model="m", criteria={"true": "changed"}, job_criteria={"true": "a job"})
+    await disk("q", [{"id": "a.b", "name": "reworded"}], model="m", criteria={"true": "changed"})   # and so is a new view
     await disk("down", cands, model="m")
     await disk("down", cands, model="m")
     assert calls == ["q", "q", "q", "down", "down"] and (disk.hits, disk.misses) == (1, 5)

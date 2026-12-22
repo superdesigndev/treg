@@ -236,15 +236,15 @@ endpoints:
     body:
       query: travel
   price:
-    value: '0.0015'
+    value: '0.00186'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.reels_search
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-20'
+    confidence: documented
   bill:
     error: charged
     miss: charged
@@ -364,6 +364,7 @@ endpoints:
   verified: '2026-09-19'
   added: '2026-09-19'
   docs_url: https://getanyapi.com/api/google/search
+  note: "When an organic item's link is a google.com/goto URL, the token is not the destination, and the row has no other URL field. Title and snippet still describe the page."
 - id: anyapi.linkedin.search.posts
   capability: linkedin.search.posts
   platform: linkedin
@@ -405,6 +406,14 @@ endpoints:
     source_url: https://api.getanyapi.com/v1/apis/linkedin.search_posts
     checked: '2026-09-11'
     confidence: verified
+  bill:
+    error: charged
+    miss: charged
+    free_when:
+      - {path: response.costUsd, op: absent}
+      - any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.output.data.posts, op: absent}, {path: response.output.data.posts, op: empty}]}}
   example_response: examples/anyapi.linkedin.search.posts.json
   verified: '2026-09-19'
   added: '2026-09-19'
@@ -1843,6 +1852,7 @@ endpoints:
     body:
       profileUrl:
         type: string
+        linkedin: true
         required: true
         note: LinkedIn profile URL or public identifier (the last part of the URL) to find the deliverability-validated
           work email for.
@@ -1850,15 +1860,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.011'
+    value: '0.012'
     currency: USD
     unit: call
-    note: 'One source serves this, at up to $0.011 a call. The charge follows the answer''s `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A profile with no work email is charged in full.'
+    note: 'One source serves this, at up to $0.012 a call. The charge follows the answer''s `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A profile with no work email is charged in full.'
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.email
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-20'
+    confidence: documented
   note: 'A profile with no work email answers 200 with `output.found: false`; it is not an API failure.'
   docs_url: https://getanyapi.com/api/linkedin/email
   untestable: Returns a named individual's work email; no automated verification request or stored
@@ -2019,15 +2029,15 @@ endpoints:
       query: software engineer
       workplaceType: remote
   price:
-    value: '0.0286'
+    value: '0.0312'
     currency: USD
     unit: call
-    note: 'One source serves this, at up to $0.0286 a call. The charge follows the answer''s `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.'
+    note: 'One source serves this, at up to $0.0312 a call. The charge follows the answer''s `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.'
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.jobs
-    checked: '2026-10-06'
-    confidence: verified
+    checked: '2026-12-20'
+    confidence: documented
   example_response: examples/anyapi.linkedin.search.jobs.full.json
   verified: '2026-09-19'
   added: '2026-09-19'

@@ -39,29 +39,14 @@ func orgCreateCmd(env *Env) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		code = cmp.Or(code, pendingRef())
-		body := ojson.Ordered("name", args[0])
-		if code != "" {
-			body = ojson.Ordered("name", args[0], "ref", code)
-		}
-		c := env.Client()
-		r, err := env.do(c, api.Request{Method: "POST", Path: "/orgs", Body: ojson.Compact(body), Header: jsonHeader})
+		r, err := env.createTeam(args[0], code)
 		if err != nil {
 			return err
 		}
-		if r.Status == 200 {
-			forgetRef()
-			d := responseObject(r)
-			cfg := env.Cfg
-			cfg.Token, cfg.ActiveOrg, cfg.Identity = ojson.Text(d.Value("token")), ojson.Text(d.Value("org")), true
-			if err := env.Save(); err != nil {
-				return err
-			}
-			if !env.JSON {
-				p := env.Colors()
-				fmt.Fprintf(os.Stderr, "  %sactive team is now%s %s   %s(switch back: treg org use <slug>)%s\n",
-					p.Muted, p.Reset, ojson.Text(d.Value("org")), p.Muted, p.Reset)
-			}
+		if r.Status == 200 && !env.JSON {
+			p := env.Colors()
+			fmt.Fprintf(os.Stderr, "  %sactive team is now%s %s   %s(switch back: treg org use <slug>)%s\n",
+				p.Muted, p.Reset, env.Cfg.ActiveOrg, p.Muted, p.Reset)
 		}
 		return env.Out.Show(r)
 	}
@@ -406,4 +391,23 @@ func responseList(r *api.Response) []any {
 		return l
 	}
 	return nil
+}
+
+// createTeam creates a team the signed-in person owns and makes it active, saving its Default key.
+// The affiliate code is the one given, else the one `treg login --ref` saved, else TREG_REF.
+func (e *Env) createTeam(name, ref string) (*api.Response, error) {
+	code := cmp.Or(ref, pendingRef())
+	body := ojson.Ordered("name", name)
+	if code != "" {
+		body = ojson.Ordered("name", name, "ref", code)
+	}
+	r, err := e.do(e.Client(), api.Request{Method: "POST", Path: "/orgs", Body: ojson.Compact(body), Header: jsonHeader})
+	if err != nil || r.Status != 200 {
+		return r, err
+	}
+	forgetRef()
+	d := responseObject(r)
+	cfg := e.Cfg
+	cfg.Token, cfg.ActiveOrg, cfg.Identity = ojson.Text(d.Value("token")), ojson.Text(d.Value("org")), true
+	return r, e.Save()
 }

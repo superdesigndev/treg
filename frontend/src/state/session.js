@@ -73,7 +73,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
         const invites=this.sessionMode ? this.api('/invites/mine').catch(()=>[]) : null;
         const orgs=await this.api('/orgs'); if(!live()) return;
         this.myOrgs=orgs;
-        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.meAvatar=who.avatar_url||null; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email (isPersonal / join-by-code)
+        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.signupCredit=who.signup_credit||''; this.meAvatar=who.avatar_url||null; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email (isPersonal / join-by-code)
         if(this.sessionMode && (!this.activeSlug || !this.myOrgs.some(o=>o.slug===this.activeSlug)) && this.myOrgs.length){
           // Land on the org that actually has tools (most first). Tie / all-empty -> prefer a TEAM over
           // the personal org.
@@ -82,6 +82,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
           this.activeSlug=byTools[0].slug; storageSet('treg-active',this.activeSlug);
         }
         this.probeHub();   // the Hub entry follows the active team (TREG_HUB_TEAMS), so it asks once that team is settled; not awaited
+        this.refreshPlatformOffers();   // a shelf on screen shows this team's daily free calls; not awaited
         // Re-mint the bearer whenever the ACTIVE org changes: the token bakes the org slug in
         // (so it works as a bare MCP Authorization bearer), and a stale one would name the old team.
         // Signed derivation — cheap; the selected Default row contributes its team-local generation.

@@ -27,7 +27,9 @@ The server files in `sources` serve these routes: a change there asks whether bo
 Only the public HTTP API, never server code: `/call/<target>` with the request headers
 (`X-Treg-Token`, `X-Treg-Org`, `X-Treg-End-User`, `X-Treg-Meta`, `X-Treg-Route-Max-Cost`,
 `Idempotency-Key`), `/end-users` (connect, list with filters and paging, read, limits, disconnect, remove),
-`/catalog/search`, `/catalog/endpoints/<id>`, `/calls/<id>` and its `/result`. Each call result
+`/catalog/search` (with `free` for the tools a team may call with the `:free` variant),
+`/catalog/endpoints/<id>` (both clients encode `<id>:free` as one path segment),
+`/calls/<id>` and its `/result`. Each call result
 carries the parsed body, `X-Treg-Call-Id` and `X-Treg-Cost-Micro`. A non-2xx answer raises
 `TregError` with treg's error kind (`error` or `detail.error` when it is one word, else
 `X-Treg-Error-Code`: some refusals put a sentence there) or none for a provider's own error. The body comes
@@ -54,6 +56,7 @@ Python client against the real app through the test client, over the end-user fl
 
 Separate from the CLI and the server. A tag `sdk-ts-v<version>` or `sdk-py-v<version>` runs
 `.github/workflows/sdk-release.yml`, which checks the tag against the package version, tests, then
-publishes: npm with the `NPM_TOKEN` secret and provenance, PyPI by trusted publishing (no stored
-token; the PyPI project names this workflow and the `pypi` environment). The TypeScript version is
+publishes. Both registries use trusted publishing with no stored token: the npm package and the
+PyPI project each name this workflow and one environment (`npm`, `pypi`), which needs a maintainer's
+approval and deploys only its own tags. npm adds provenance on its own. The TypeScript version is
 in `package.json` and `SDK_VERSION`; the Python version in `_version.py`.

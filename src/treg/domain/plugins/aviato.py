@@ -3,6 +3,7 @@ and the bill a found answer settles at. Each row's credits are its `price.rates`
 
 from __future__ import annotations
 
+from ..catalog.routing.paths import first_on_plan
 from . import Answer, Request
 
 
@@ -115,3 +116,9 @@ def people_billed(request: Request, answer: Answer) -> dict[str, int] | None:
         return None
     found = _successful(answer.body)
     return {"lookup": found, **({"rescrape": found} if _truthy(body.get("rescrape")) else {})}
+
+
+def no_usable_phone(request: Request | None, answer: Answer) -> bool:
+    """A phone answer with no number that can be a real one."""
+    phones = answer.body.get("phones") if isinstance(answer.body, dict) else None
+    return first_on_plan(phones, "phoneNumber") is None

@@ -42,6 +42,11 @@ from urllib.parse import urlsplit
 import httpx
 import yaml
 
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
+
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
 sys.path.insert(0, str(ROOT / "src"))
@@ -229,7 +234,7 @@ def main() -> int:
                     ex_rel = ep.get("example_response") or f"examples/{eid}.json"
                     out = CATALOG / ex_rel
                     out.parent.mkdir(parents=True, exist_ok=True)
-                    out.write_text(render_example(doc))
+                    out.write_text(render_example(scrub(eid, doc)))
                     note = f" -> {ex_rel}"
                 print(f"PASS {eid} ({detail}){note}  [stamp verified: {today}]")
             else:

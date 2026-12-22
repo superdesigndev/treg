@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select, text, update
+from sqlalchemy import event, func, select, text, update
 
 from treg.application import tag_spend_rollup as rollup
 from treg.domain import money
@@ -176,22 +176,43 @@ async def test_a_deletion_after_the_rollup_wrote_waits_for_it_and_leaves_no_row(
     assert await _rollup_rows(org_id) == 0
 
 
-async def test_a_settle_stamps_its_tag_rows_after_its_transaction_began(postgres):
-    """The rule the open-transaction wait rests on."""
+async def test_a_settle_stamps_its_tag_rows_after_its_transaction_began(postgres, monkeypatch):
+    """The rule the open-transaction wait rests on, checked by order rather than by reading two
+    clocks: the stamp comes from the app host's clock and the transaction's start from the
+    database's, and those drift apart (a host clock stepped back 90 ms trails the server), which is
+    what `rollup.SKEW` allows for."""
     org_id = await _team()
     async with session_maker() as db:
         await money.grant(db, org_id, amount_micro=1_000_000)
         await db.commit()
         call_id = await money.reserve(db, org_id, "test.rollup", 1_000, tags={"customer": "c1"})
-    async with session_maker() as db:
-        await money.settle_in_transaction(db, call_id, 1_000)
-        await db.flush()
-        began = (await db.execute(text(
-            "SELECT (xact_start AT TIME ZONE 'UTC') FROM pg_stat_activity "
-            "WHERE pid = pg_backend_pid()"))).scalar_one()
-        stamp = (await db.execute(select(TagSpend.created_at).where(TagSpend.hold_id == call_id))).scalar_one()
-        await db.commit()
-    assert stamp >= began
+    seen: list[tuple[str, datetime | None]] = []
+    host_now = money._now
+
+    def stamped() -> datetime:
+        seen.append(("now", at := host_now()))
+        return at
+
+    def statement_ran(*_) -> None:
+        seen.append(("sql", None))
+
+    monkeypatch.setattr(money, "_now", stamped)
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "after_cursor_execute", statement_ran)
+    try:
+        async with session_maker() as db:
+            await money.settle_in_transaction(db, call_id, 1_000)
+            await db.flush()
+            began = (await db.execute(text(
+                "SELECT (xact_start AT TIME ZONE 'UTC') FROM pg_stat_activity "
+                "WHERE pid = pg_backend_pid()"))).scalar_one()
+            stamp = (await db.execute(select(TagSpend.created_at).where(TagSpend.hold_id == call_id))).scalar_one()
+            await db.commit()
+    finally:
+        event.remove(engine, "after_cursor_execute", statement_ran)
+    first_statement = seen.index(("sql", None))
+    assert ("now", stamp) in seen[first_statement:], "stamped before the transaction's first statement"
+    assert stamp >= began - rollup.SKEW
 
 
 async def test_a_transaction_the_rollups_role_cannot_see_counts_as_open(postgres):
@@ -223,3 +244,65 @@ async def test_a_transaction_the_rollups_role_cannot_see_counts_as_open(postgres
                 await db.execute(text(f'REVOKE CONNECT ON DATABASE "{url.database}" FROM {role}'))
                 await db.execute(text(f"DROP ROLE {role}"))
             await db.commit()
+
+
+async def test_the_cap_read_finds_open_holds_by_hold_id_not_by_the_tags_rolled_days(postgres):
+    """Each open hold of the team is one lookup of its own rows by `hold_id`. On a large table the
+    statistics undercount distinct `hold_id`s and overcount how selective one tag's rolled days are,
+    so with `org_id` or the date range in that lookup's WHERE the planner scanned the tag's rolled
+    days, or every team's rows of those days, once per hold (the team's allowance hold included):
+    a busy tag's month times the team's open holds, on every capped call. The statistics below make
+    those plans the cheaper-looking ones; they are set inside a transaction that is rolled back."""
+    from sqlalchemy import event
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from treg.models import Hold
+
+    org_id = await _team()
+    held_at = MONTH + timedelta(hours=12)
+    async with session_maker() as db:
+        db.add_all([_row(org_id, MONTH + timedelta(minutes=m), 1) for m in range(0, 1440, 3)])
+        db.add_all([Hold(id=f"open-{i}", org_id=org_id, amount_micro=1, created_at=held_at)
+                    for i in range(20)])
+        db.add_all([TagSpend(org_id=org_id, dim="customer", val="c1", hold_id=f"open-{i}",
+                             amount_micro=3, settled=False, created_at=held_at) for i in range(20)])
+        # Other teams and values, so the planner's estimate for one tag's rows is as small as
+        # production's.
+        await db.execute(text(
+            "INSERT INTO tagspend (org_id, dim, val, hold_id, amount_micro, settled, created_at) "
+            "SELECT -1 - g % 500, 'customer', 'v' || g % 97, md5(g::text), 1, true, "
+            "CAST(:month AS timestamp) + g * interval '9 second' FROM generate_series(1, 100000) g"),
+            {"month": MONTH})
+        await db.commit()
+    await rollup.refresh(session_maker, now=MONTH + timedelta(days=1, hours=2), wait_s=0)
+    seen: list[tuple[str, tuple]] = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if "tagspendday" in statement:
+            seen.append((statement, parameters))
+
+    engine = session_maker.kw["bind"]
+    async with engine.connect() as conn:
+        trans = await conn.begin()
+        try:
+            await conn.execute(text("ALTER TABLE tagspend ALTER hold_id SET (n_distinct = 300)"))
+            await conn.execute(text("ANALYZE tagspend"))
+            event.listen(engine.sync_engine, "before_cursor_execute", capture)
+            try:
+                db = AsyncSession(bind=conn)
+                spent = await money.tag_spent_since(db, org_id, "customer", "c1", MONTH)
+            finally:
+                event.remove(engine.sync_engine, "before_cursor_execute", capture)
+            statement, parameters = seen[-1]
+            plan = "\n".join(row[0] for row in (await conn.exec_driver_sql(
+                "EXPLAIN " + statement, parameters)).all())
+        finally:
+            await trans.rollback()
+    assert spent == 480 + 20 * 3
+    start = plan.index("SubPlan")
+    end = plan.find("InitPlan", start)
+    per_hold = plan[start:end if end != -1 else None]
+    assert "ix_tagspend_hold_id" in per_hold, plan
+    assert "ix_tagspend_org_dim_val_created" not in per_hold, plan
+    assert "ix_tagspend_created_at" not in per_hold, plan
+    assert "BitmapAnd" not in per_hold, plan

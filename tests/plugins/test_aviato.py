@@ -98,3 +98,14 @@ def test_people_held_holds_every_lookup_with_its_riders(body, held):
 ])
 def test_people_billed_counts_found_rows_never_the_email_rider(body, doc, billed):
     assert aviato.people_billed(_post(body), _answer(doc)) == billed
+
+
+@pytest.mark.parametrize(("doc", "none"), [
+    ({"phones": [{"phoneNumber": "+1 415 200 1234"}]}, False),
+    ({"phones": [{"phoneNumber": "+1 123 456 7890"}, {"phoneNumber": "+1 415 200 1234"}]}, False),
+    ({"phones": [{"phoneNumber": "+1 123 456 7890"}]}, True),
+    ({"phones": []}, True),
+    ({"error": "x"}, True),
+])
+def test_a_phone_answer_with_no_number_anyone_can_dial_is_a_miss(doc, none):
+    assert aviato.no_usable_phone(None, _answer(doc)) is none

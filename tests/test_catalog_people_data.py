@@ -116,7 +116,7 @@ def test_a_non_boolean_row_value_is_refused(tmp_path):
 
 
 async def test_people_data_is_never_in_a_public_view(clients: AsyncClient, monkeypatch, tmp_path):
-    """Every catalog route, the catalog HTML pages, llms.txt and both MCP surfaces pick the fields
+    """Every catalog route, the catalog HTML pages, llms.txt and both MCP paths pick the fields
     they serve; neither key may appear."""
     (tmp_path / "other.yaml").write_text(
         "provider: other\nendpoints:\n" + _row("email", "people.email.find", V2).replace("demo.email", "other.email"))
@@ -307,3 +307,122 @@ def test_a_catalog_that_fails_to_load_reports_the_skipped_checks(tmp_path, monke
     monkeypatch.setattr(validator.store, "load", broken)
     assert validator.main([]) != 0
     assert "people_data checks skipped, the catalog does not load: boom" in capsys.readouterr().out
+
+
+def _routed(capability: str = "people.plain") -> dict:
+    return {"id": f"treg.{capability}", "capability": capability, "routed_children": ["demo.a", "demo.b"]}
+
+
+@pytest.mark.parametrize(("decided", "children", "expected"), [
+    (None, (False, False), (False, False)),
+    (False, (False, False), (False, True)),
+    (False, (False, True), (True, True)),
+    (None, (True, False), (True, True)),
+    (True, (False, False), (True, True)),
+])
+def test_a_routed_row_holds_people_data_when_its_capability_or_a_child_does(decided, children, expected):
+    by_id = {"demo.a": {"people_data": children[0]}, "demo.b": {"people_data": children[1]}}
+    row = _routed()
+    cs._resolve_routed_people_data(row, by_id, {} if decided is None else {"people.plain": decided})
+    assert (row["people_data"], row["people_data_set"]) == expected
+    assert [by_id[c]["people_data"] for c in ("demo.a", "demo.b")] == list(children)
+
+
+def test_every_shipped_routed_row_follows_its_capability_or_children():
+    cat = cs.load()
+    for row in (e for e in cat.endpoints if e["provider"] == "treg"):
+        expected = (cat.capability_people_data.get(row["capability"]) is True
+                    or any(cat.by_id[c]["people_data"] for c in row["routed_children"]))
+        assert row["people_data"] is expected, row["id"]
+
+
+@pytest.mark.parametrize(("answer", "sign"), [
+    ({"results": [{"url": "https://www.linkedin.com/in/jane-example"}]}, "a LinkedIn profile URL"),
+    ({"data": {"first_name": "[redacted]", "last_name": "[redacted]", "work_email": None}},
+     "a person's name beside a contact field"),
+    ({"company": {"name": "Acme", "founders": [{"full_name": "Jane Example"}]}},
+     "a list of named people under 'founders'"),
+    ({"company": {"name": "Acme", "email": "info@acme.example", "linkedin_url": "https://www.linkedin.com/company/acme"}},
+     None),
+    ({"posts": [{"author": {"name": "Jane"}, "text": "hello"}]}, None),
+])
+def test_an_answer_that_returns_a_person_is_seen(answer, sign):
+    assert validator.answer_person_sign(answer) == sign
+
+
+def test_an_unlabelled_row_whose_example_returns_a_person_is_flagged(tmp_path, monkeypatch):
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "demo.x.json").write_text('{"people": [{"full_name": "Jane Example"}]}')
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    row = {"id": "demo.x", "people_data": False, "example_file": "demo.x.json"}
+    assert validator.people_answer_errors(row) == [
+        "demo.x: its example answer holds a list of named people under 'people'; set people_data: true, "
+        "or add the row to ANSWER_PEOPLE_EXCEPTIONS with a reason"]
+    assert validator.people_answer_errors({**row, "people_data": True}) == []
+    monkeypatch.setitem(validator.ANSWER_PEOPLE_EXCEPTIONS, "demo.x", "reviewed")
+    assert validator.people_answer_errors(row) == []
+
+
+def test_every_answer_exception_is_still_needed():
+    assert validator.stale_answer_exceptions(cs.load()) == []
+
+
+@pytest.mark.parametrize(("spec", "platform", "flagged"), [
+    ({"type": "string", "note": "the LinkedIn slug, the part after linkedin.com/in/"}, "people", True),
+    ({"type": "string", "note": "Public identifier of the LinkedIn profile"}, "people", True),
+    ({"type": "string", "note": "LinkedIn profile URL or slug", "linkedin": True}, "people", False),
+    ({"type": "string", "note": "Public identifier of the LinkedIn profile"}, "linkedin", False),
+    ({"type": "string", "note": "a LinkedIn company URL or slug"}, "companies", False),
+    ({"type": "string", "note": "LinkedIn article URL, e.g. linkedin.com/pulse/your-article-slug"}, "people", False),
+    ({"type": "object", "note": "a LinkedIn URL or slug",
+      "properties": {"value": {"type": "string", "linkedin": True}}}, "people", False),
+])
+def test_a_bare_linkedin_slug_input_must_be_marked(spec, platform, flagged):
+    row = {"id": "demo.x", "platform": platform, "input": {"body": {"identifier": spec}}}
+    expected = ["demo.x: parameter identifier takes a bare LinkedIn profile slug; mark it linkedin: true"]
+    assert validator.linkedin_mark_errors(row) == (expected if flagged else [])
+
+
+def test_an_async_people_rows_poll_and_result_rows_are_people_rows_too():
+    cat = cs.load()
+    assert validator.people_job_errors(cat) == []
+    submit = next(e for e in cat.by_id.values()
+                  if e["people_data"] and (e.get("async") or {}).get("poll", {}).get("endpoint"))
+    poll_id = submit["async"]["poll"]["endpoint"]
+    by_id = {**cat.by_id, poll_id: {**cat.by_id[poll_id], "people_data": False}}
+    assert f"{poll_id}: the poll row of people_data row {submit['id']} must be people_data: true" in \
+        validator.people_job_errors(dataclasses.replace(cat, by_id=by_id))
+
+
+def test_a_people_row_may_not_be_relayed_from_disk():
+    cat = cs.load()
+    row = next(e for e in cat.by_id.values() if e["people_data"] and not e.get("async"))
+    by_id = {**cat.by_id, row["id"]: {**row, "spooled_response": True}}
+    assert validator.people_job_errors(dataclasses.replace(cat, by_id=by_id)) == [
+        f"{row['id']}: a people_data row cannot declare spooled_response"]
+
+
+def test_result_links_are_read_only_on_a_people_row_and_name_a_people_reader():
+    cat = cs.load()
+    jobs = cat.by_id["companyenrich.jobs.get"]
+    rule = {"paths": ["resultsUrl"], "read_with": "companyenrich.people.search.async.results"}
+    by_id = {**cat.by_id, jobs["id"]: {**jobs, "result_links": rule}}
+    assert validator.result_link_errors(dataclasses.replace(cat, by_id=by_id)) == []
+    wrong = {**rule, "read_with": "companyenrich.companies.enrich.bulk.results"}
+    by_id = {**cat.by_id, jobs["id"]: {**jobs, "people_data": False, "result_links": wrong}}
+    assert validator.result_link_errors(dataclasses.replace(cat, by_id=by_id)) == [
+        f"{jobs['id']}: result_links is read only on a people_data row",
+        f"{jobs['id']}: result_links.read_with must name a people_data row of companyenrich, "
+        "not companyenrich.companies.enrich.bulk.results"]
+
+
+@pytest.mark.parametrize("rule, error", [
+    ({"paths": ["resultsUrl", "rawResultsUrl"]}, None),
+    ({"paths": ["missingUrl"]}, "result_links path 'missingUrl' holds no text in the example answer"),
+    ({"paths": []}, "result_links needs paths"),
+    ({"paths": ["resultsUrl"], "other": 1}, "result_links needs paths"),
+])
+def test_result_links_paths_must_hold_text_in_the_example(rule, error):
+    errors: list[str] = []
+    validator.check_result_links(rule, "row", "examples/companyenrich.jobs.get.json", errors)
+    assert (errors == []) if error is None else any(error in e for e in errors)

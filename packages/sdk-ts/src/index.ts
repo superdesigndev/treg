@@ -4,7 +4,7 @@
  */
 
 export const DEFAULT_BASE_URL = "https://treg.to";
-export const SDK_VERSION = "0.1.2";
+export const SDK_VERSION = "0.1.3";
 
 export type Query = Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>;
 
@@ -487,9 +487,14 @@ export class EndUsers {
 export class Catalog {
   constructor(private readonly client: Treg) {}
 
-  /** Find tools by the job they do. Each result has an id and a price. */
-  search(q: string, options: { limit?: number } = {}): Promise<Record<string, unknown>> {
-    return this.client.request("GET", "/catalog/search", { params: { q, limit: options.limit } });
+  /**
+   * Find tools by the job they do. Each result has an id and a price. `free: true` lists only the
+   * tools this team may call with the `:free` variant.
+   */
+  search(q: string, options: { limit?: number; free?: boolean } = {}): Promise<Record<string, unknown>> {
+    return this.client.request("GET", "/catalog/search", {
+      params: { q, limit: options.limit, free: options.free ? true : undefined },
+    });
   }
 
   /** One tool: its parameters, method and an example. */
@@ -501,8 +506,13 @@ export class Catalog {
 /** What treg kept of one call. An answer on your end user's own account is never stored. */
 export interface StoredCall {
   stored: boolean;
-  /** Why there is no stored answer. */
+  /** Identifies a routed answer's source or explains why an answer is unavailable. */
   note: string | null;
+  /** Set when a routed call returns the served child's raw provider answer. */
+  served_call_ref?: string;
+  served_endpoint_id?: string | null;
+  served_provider?: string | null;
+  children?: Record<string, unknown>[];
   request: Record<string, unknown> | null;
   /** The stored answer, its text in `body_text`. */
   response: Record<string, unknown> | null;
