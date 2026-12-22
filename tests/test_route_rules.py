@@ -1040,6 +1040,32 @@ async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(publishe
     assert sent.verify_sent and not sent.verify
 
 
+@pytest.mark.parametrize(("rule", "sent", "flags"), [
+    # flags: verify, verify_strict, verify_name, verify_accept
+    ("strict", "true", (True, True, False, True)), ("strict", "strict", (True, True, False, False)),
+    ("strict", "false", (False, False, False, False)), ("strict", "name", (True, True, True, False)),
+    ("true", "strict", (True, True, False, False)), ("true", "false", (False, False, False, False)),
+    ("name", "true", (True, False, False, False)), ("name", "strict", (True, True, False, False)),
+])
+async def test_a_callers_true_keeps_a_strict_rules_bar(published, rule, sent, flags):
+    """`true` names no bar, so it keeps the bar of a rule that runs the same check. Any other value is the caller's."""
+    from treg.application.call import route as route_app
+    phone = rule == "name"
+    capability, order = ("people.phone.find", ["leadmagic"]) if phone else ("people.email.find", ["tomba"])
+    given = {"full_name": "Jean Dupont", "domain": "acme.fr"}
+    await published(envelope(version=2, rules=[
+        _rule(capability=capability, order=order, variant="pro", verify=rule,
+              **({"match": {"input_type": "linkedin_url"}} if phone else {}))]))
+    if phone:
+        given = {"linkedin_url": "https://www.linkedin.com/in/jean-dupont"}
+    options = route_app.RouteOptions.from_headers({"x-treg-route-verify": sent}.get)
+    route_app._default_route(options, sponsored=False)
+    decision = route_app.resolve_rules(catalog_store.load().contracts[capability], given, options)
+    assert decision[0] and not decision[1], "the Pro rule orders this call"
+    route_app._variant_verify(decision, options)
+    assert (options.verify, options.verify_strict, options.verify_name, options.verify_accept) == flags
+
+
 @pytest.mark.parametrize("before, after", [("pro", "none"), ("none", "pro")])
 async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolved(
         clients, enrichment_on, events_on, monkeypatch, published, before, after):

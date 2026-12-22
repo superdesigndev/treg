@@ -66,7 +66,7 @@ Install only if the human asked you to; otherwise tell them how and stop.
    ```
 
    Both are routed, and most misses are free. The email find checks the mailbox itself and drops an
-   address that fails: a verify header there would loosen it. When its answer has no `valid` verdict in
+   address that fails, so it needs no verify header. When its answer has no `valid` verdict in
    `_treg.verification`, call `treg.people.email.verify`. On the phone find the header checks that the
    line is live.
    Send only the LinkedIn URL: it is what every provider takes. Never re-send a lookup for the same

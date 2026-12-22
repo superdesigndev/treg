@@ -307,8 +307,8 @@ find plus check. The answer adds `_treg.verification: {verdict, checked, served_
 (`no_hit`, `over_cost_limit`, `checker_failed`, `no_checker`, `not_allowed`, `spend_limit`) mean
 no check ran and it cost nothing. A miss is never checked: its reason is `no_hit`. Other routed tools refuse the header (422, unbilled).
 The id with no suffix runs Pro, which checks the inputs it covers without the header and returns only an
-address the check calls `valid` (or one it could not check). Sending the header replaces that check with the
-looser one you named, so on an email find send it with `:flash`.
+address the check calls `valid` (or one it could not check). There `true` changes nothing,
+`strict` also lets `catch_all`, `risky` and `unknown` through, and `false` turns the check off.
 
 `X-Treg-Route-Verify: strict` checks each hit before it counts. One the check calls `invalid` (on a
 phone find, `dead`) is not returned: its attempt is a `miss` with its own `verification`, and the

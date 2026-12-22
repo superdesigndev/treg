@@ -297,7 +297,8 @@ def _job_options(contract: Contract | None) -> dict[str, str]:
                         if by_name.name_from else "."))
         out["X-Treg-Route-Verify"] = (
             f"{strict}true = check it and report _treg.verification.verdict. Each check ({check.endpoint}) and "
-            f"each further find has its own price.{named}")
+            f"each further find has its own price.{named}"
+            + (f" Where Pro runs its own stricter {check.field} check, true keeps it." if check.accept else ""))
     if contract.ad_hashes:
         out["X-Treg-Route-Ad-Hashes"] = (f"true = add the {contract.ad_hashes}'s LinkedIn, Meta and Google "
                                          "audience-upload hashes as _treg.ad_hashes, free")
