@@ -1,4 +1,4 @@
-"""Harvest's API-key-only catalog, shared opt-in constraints and reported-charge settlement."""
+"""Harvest's API-key-only catalog, shared opt-in constraints and list-price settlement."""
 
 import httpx
 import pytest
@@ -68,14 +68,25 @@ async def test_harvest_get_body_is_rejected(clients, harvest_on):
     assert await balance(clients) == before
 
 
-@pytest.mark.parametrize('body,charge', [
-    ({'element': {'id': 'example'}, 'status': 200, 'cost': 0.0064}, 6400),
-    ({'element': None, 'status': 404, 'error': 'Profile not found', 'cost': 0.004}, 4000),
-    ({'element': None, 'status': 400, 'cost': 0}, 0),
-    ({'element': {}, 'cost': None}, 6400),
-    ({'element': {}, 'cost': 'NaN'}, 6400),
+EMAIL = 'harvestapi.linkedin.user.profile.email'
+FOUND = {'element': {'id': 'example'}, 'status': 200, 'cost': 0.003}
+NOT_FOUND = {'element': None, 'status': 404, 'error': 'Profile not found', 'cost': 0.003,
+             'payments': ['linkedinProfileShort']}
+
+
+@pytest.mark.parametrize('endpoint,query,body,charge', [
+    (PROFILE, '', {**FOUND, 'payments': ['linkedinProfile']}, 6400),
+    (PROFILE, '', NOT_FOUND, 4000),
+    (PROFILE, '', {**FOUND, 'cost': None}, 6400),
+    (PROFILE, '', {**FOUND, 'payments': ['unknown'], 'cost': 'NaN'}, 6400),
+    (PROFILE, '', {'element': None, 'status': 400, 'cost': 0, 'payments': []}, 0),
+    (PROFILE, '', {'error': 'Too many queued requests', 'status': 429}, 0),
+    (EMAIL, '&findEmail=true', {**FOUND, 'payments': ['linkedinProfileWithEmail']}, 20000),
+    (EMAIL, '&findEmail=true', {**FOUND, 'payments': ['linkedinProfile']}, 6400),
+    (EMAIL, '&findEmail=true', NOT_FOUND, 4000),
 ])
-async def test_harvest_settles_reported_cost_including_billed_misses(clients, monkeypatch, harvest_on, body, charge):
+async def test_a_tiered_row_bills_the_catalog_price_of_what_was_served(
+        clients, monkeypatch, harvest_on, endpoint, query, body, charge):
     def serve(request):
         assert request.headers['x-api-key'] == 'TEST-PLATFORM-HARVEST'
         assert request.url.path == '/linkedin/profile'
@@ -83,7 +94,7 @@ async def test_harvest_settles_reported_cost_including_billed_misses(clients, mo
     before = await balance(clients)
     async with AsyncClient(transport=httpx.MockTransport(serve)) as upstream:
         monkeypatch.setattr(app.state, 'http', upstream)
-        r = await clients.get(f'/call/{PROFILE}?publicIdentifier=example')
+        r = await clients.get(f'/call/{endpoint}?publicIdentifier=example{query}')
     assert r.status_code == 200, r.text
     assert r.json() == {k: v for k, v in body.items() if k != 'cost'}
     assert r.headers['x-treg-cost-micro'] == str(charge)

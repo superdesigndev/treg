@@ -3622,8 +3622,8 @@ async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provid
     from treg.infra.db import session_maker
 
     case = catalog_provider_failure
-    monkeypatch.setattr(case.settings, "platform_providers", "harvestapi,scrapecreators")
-    monkeypatch.setattr(case.settings, "platform_key_harvestapi", "test-key")
+    monkeypatch.setattr(case.settings, "platform_providers", "anyapi,scrapecreators")
+    monkeypatch.setattr(case.settings, "platform_key_anyapi", "test-key")
     monkeypatch.setattr(case.settings, "platform_key_scrapecreators", "test-key")
 
     if lost_receipt:
@@ -3645,8 +3645,8 @@ async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provid
     async with session_maker() as db:
         before = await money.balance_of(db, case.org_id)
 
-    body = {"error": "dependency failed", "cost": 0.00125}
-    result = await case.call(endpoint_id="harvestapi.linkedin.user.profile",
+    body = {"error": "dependency failed", "costUsd": 0.00125}
+    result = await case.call(endpoint_id="anyapi.linkedin.user.profile",
                              query={"publicIdentifier": "example"}, status=424, body=body)
 
     async with session_maker() as db:

@@ -390,6 +390,27 @@ def test_a_declared_worst_case_is_held_while_a_missing_meter_settles_at_the_esti
         row(settle={"count": {"path": "response.items"}, "worst_case": "15"})
 
 
+TIERS = [{"when": {"path": "response.kind", "op": "equals", "value": "short"}, "value": "0.5"},
+         {"when": {"path": "response.kind", "op": "present"}, "value": "0.75"}]
+
+
+@pytest.mark.parametrize("answer,actual", [
+    ({"kind": "short"}, 10000), ({"kind": "other"}, 15000), ({}, 20000), (b"not json", 20000)])
+def test_a_tiered_settle_bills_the_first_tier_that_holds_else_the_hold(answer, actual):
+    ep = row(settle={"tiers": TIERS}, bill={"miss": "charged", "error": "charged"})
+    assert ep["cost"]["type"] == "per_call"
+    assert "kind" in cost.evidence_paths(ep)
+    hold, decision = call(ep, answer=answer)
+    assert (hold, decision.actual_micro) == (20000, actual)
+
+
+def test_a_tier_is_never_above_the_price_the_row_holds():
+    with pytest.raises(ValueError, match="settle.tiers"):
+        row(settle={"tiers": [{**TIERS[0], "value": "2"}]})
+    with pytest.raises(ValueError, match="settle.tiers"):
+        row(price={"value": "1", "base": "1", "currency": "credit"}, settle={"tiers": TIERS})
+
+
 def test_a_header_report_is_scaled_and_a_settle_plugin_without_evidence_is_the_hold(monkeypatch):
     module = types.ModuleType("treg.domain.plugins.demo")
     module.rows = lambda request, answer: len(answer.body["rows"]) if "rows" in answer.body else None

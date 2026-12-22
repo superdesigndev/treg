@@ -2681,7 +2681,7 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
         or contactout.get("job") not in (None, "reverse")
         or bool(price.get("rates"))
         or bool(ep.get("reserve"))
-        or bool(settle.keys() & {"count", "reported", "usage", "plugin"})
+        or bool(settle.keys() & {"count", "reported", "usage", "plugin", "tiers"})
         or any(row.get("times") for row in table)
     )
     if (usd_range or cost.get("varies") or ep.get("miss_billed_by")
