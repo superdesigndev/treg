@@ -390,6 +390,55 @@ async def test_bytes_on_file_binds_each_chunk_of_keys_and_only_those(clients, mo
     assert key_id_batches == [{ids["c0"], ids["c1"]}, {ids["c2"], ids["c3"]}, {ids["c4"]}]
 
 
+@pytest.mark.parametrize("trim_before, trimmed", [("FROM archivesnapshot", 1), ("UPDATE archivesnapshot", 0)])
+async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
+        clients, platform_on, monkeypatch, trim_before, trimmed):
+    """The trim runs inside a body prune: after the prune chose its keys, so the prune must see the
+    answer the retry row now needs; or as the prune strips, holding the key, so the trim must leave
+    the row its own copy. Either way the replay still answers."""
+    from contextlib import asynccontextmanager
+
+    from treg import archive
+    from treg.config import get_settings
+    from treg.infra import db as infra_db
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    if not trimmed and session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
+    body = b'{"paid":"once"}'
+    row_id = await _seed_answer(clients, "only-copy", body=body)
+    await _link(row_id, call_ref="call-only", archived=body)
+    async with session_maker() as db:
+        key = (await db.execute(select(ArchiveKey).where(ArchiveKey.key_hash == "key-call-only"))).scalar_one()
+        key.ttl_s = archive.TTL_NEVER                    # every body but the newest may go
+        for version in (2, 3):
+            newer = b'{"v":%d}' % version
+            db.add(ArchiveSnapshot(key_id=key.id, version=version, content_hash=archive.content_hash(newer),
+                                   size_bytes=len(newer), body=newer, body_storage="db"))
+        await db.commit()
+    real, trims = infra_db.background_session_maker, []
+
+    @asynccontextmanager
+    async def trim_meanwhile():
+        async with real() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                if not trims and trim_before in str(statement):
+                    trims.append(None)
+                    trims[0] = await idempotency.trim_archived_answers(pause_s=0)
+                return await execute(statement, *args, **kwargs)
+            db.execute = watched
+            yield db
+    monkeypatch.setattr(infra_db, "background_session_maker", trim_meanwhile)
+
+    assert await archive.prune_once() == (1 if trimmed else 2)      # version 1 stays when it is needed
+    assert trims[0].trimmed == trimmed
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "only-copy"})
+    assert (replay.status_code, replay.content) == (200, body)
+
+
 async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_again(clients, platform_on):
     from treg.models import ArchiveSnapshot
 

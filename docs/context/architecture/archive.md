@@ -662,8 +662,10 @@ one body; then versions older than `archive_prune_min_age_days` beyond the newes
 `archive_prune_keep_versions` on keys undemanded for 14 days. `archive`-policy endpoints are
 exempt. Batch 0 disables. Stripped `both` rows become `r2` and keep their logical counts; only
 erasure deletes objects.
-Versions whose `content_hash` an unexpired trimmed `IdempotentCall` row names are protected too
-(read once per pass over Alembic 0100's partial index): that row replays from them.
+Versions an unexpired trimmed `IdempotentCall` row names are protected too: that row replays from
+them. Each key is decided again under its row lock (`FOR UPDATE SKIP LOCKED`) and committed before
+the next: the trim holds the key `FOR SHARE` until it commits, so neither can miss the other and
+strip or drop the last copy.
 It skips `r2` rows on purpose: they hold no Postgres bytes to strip, and their objects go only with
 their rows (erasure, row retention).
 
