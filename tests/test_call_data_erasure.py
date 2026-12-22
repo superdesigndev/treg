@@ -22,6 +22,7 @@ from treg.models import (
     ArchiveEndpointStat,
     ArchiveKey,
     ArchiveKeyOrg,
+    ArchiveObjectPending,
     ArchiveSnapshot,
     AsyncTaskRecord,
     CallComparison,
@@ -250,6 +251,8 @@ async def test_a_body_another_key_shares_is_not_deleted(clients, serve, monkeypa
     assert "own-body" in plan.archive_objects and "shared-body" not in plan.archive_objects
     await _erase(org_id, [ref])
     assert "own-body" in store.deleted and "shared-body" not in store.deleted
+    async with session_maker() as s:       # left to the other key, so checked again later
+        assert (await s.execute(select(ArchiveObjectPending.content_hash))).scalars().all() == ["shared-body"]
 
 
 async def test_a_failed_object_delete_changes_no_row(clients, serve, monkeypatch):
@@ -353,7 +356,8 @@ async def test_a_key_already_gone_does_not_ask_for_the_other_call(clients, serve
     org_id = await _org_id(clients)
     kept, named = await _same_question_twice(clients, monkeypatch)
     async with session_maker() as s:
-        await call_data_erasure.erase_archive_keys(s, (await s.execute(select(ArchiveKey.id))).scalars().all())
+        await call_data_erasure.erase_archive_keys(s, (await s.execute(select(ArchiveKey.id))).scalars().all(),
+                                                   objects_deleted=())
         await s.commit()
     assert (await _erase(org_id, [named])).archive_keys_deleted == 0
 

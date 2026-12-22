@@ -4,7 +4,7 @@ import logging
 import re
 import secrets
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, exists, func, tuple_, update
@@ -31,7 +31,7 @@ from ...models import (
     RoutedCostDay,
     ArchiveEndpointStat,
     ArchiveKey,
-    ArchiveKeyOrg,
+    ArchiveKeyOrg, ArchiveObjectPending,
     ArchiveSnapshot,
     ArenaEvaluation,
     ArenaRun,
@@ -87,6 +87,7 @@ from ...models import (
     User,
     WebArenaRun,
 )
+from ...timeutil import utcnow_naive
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
 from ..identity.access import membership_by_token, resolve_org, lock_user
@@ -507,7 +508,8 @@ async def archive_bodies_only_under(db: AsyncSession, key_ids: list[int]) -> set
     return set(rows.scalars().all())
 
 
-async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] | None = None) -> int:
+async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] | None = None, *,
+                             objects_deleted: Collection[str] = ()) -> int:
     """Delete the team's archive rows in `db` (no commit) -> keys deleted.
 
     The `ArchiveKeyOrg` marks tying the team to questions it paid for go in one idempotent
@@ -518,11 +520,12 @@ async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] |
     rolling deploy) would otherwise both subtract, and only one of them deleted. The bytes an
     object store holds for those snapshots are the application's to remove BEFORE this
     (application/archive_erasure.py): a row that outlives a failed object delete is what lets the
-    next pass retry, a deleted row would leave the object behind for good."""
+    next pass retry, a deleted row would leave the object behind for good. `objects_deleted`: those
+    it removed (`erase_archive_keys`)."""
     await db.execute(delete(ArchiveKeyOrg).where(ArchiveKeyOrg.org_id == org_id))
     if key_ids is None:
         key_ids = await private_archive_key_ids(db, org_id)
-    return await erase_archive_keys(db, key_ids)
+    return await erase_archive_keys(db, key_ids, objects_deleted=objects_deleted)
 
 
 # Marks per locking read and delete in `erase_archive_marks`.
@@ -559,16 +562,45 @@ async def erase_archive_marks(db: AsyncSession, key_hashes: list[str], *,
     return deleted
 
 
-async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
+# Hashes per statement when recording pending objects.
+_HASH_CHUNK = 5_000
+
+
+async def record_pending_objects(db: AsyncSession, hashes: Collection[str]) -> None:
+    """Record stored bodies for a later delete in `db` (no commit), if by then no object-stored
+    snapshot references them (`application.archive_retention`)."""
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    now, ordered = utcnow_naive(), sorted(hashes)       # one order, so two writers cannot deadlock
+    for start in range(0, len(ordered), _HASH_CHUNK):
+        statement = insert(ArchiveObjectPending).values(
+            [{"content_hash": h, "recorded_at": now} for h in ordered[start:start + _HASH_CHUNK]])
+        # Recorded again: a new grace period. `deleting` stays as it was: once a delete was
+        # attempted the object may be gone, and a recorder that sees the mark keeps its own copy.
+        await db.execute(statement.on_conflict_do_update(
+            index_elements=[ArchiveObjectPending.content_hash],
+            set_={"recorded_at": statement.excluded.recorded_at, "deleted_at": None, "attempts": 0}))
+
+
+async def erase_archive_keys(db: AsyncSession, key_ids: list[int], *,
+                             objects_deleted: Collection[str] | None) -> int:
     """Delete the given keys with their snapshots in `db` (no commit), moving the endpoint
-    running totals by what the statements returned -> keys deleted. Marks are untouched."""
+    running totals by what the statements returned -> keys deleted. Marks are untouched.
+
+    `objects_deleted`: the bodies the caller already removed from the object store. Every other one
+    these snapshots kept there was left because another key used it when the caller looked; that key
+    may be going at the same moment, its own deleter still seeing these rows, so it is recorded for
+    a later check. None: the caller records what it orphans itself."""
     if not key_ids:
         return 0
     # Snapshots first (they reference the key and, through `body_of`, each other within a key).
     gone = (await db.execute(
         delete(ArchiveSnapshot).where(ArchiveSnapshot.key_id.in_(key_ids))
         .returning(ArchiveSnapshot.key_id, ArchiveSnapshot.body_storage,
-                   ArchiveSnapshot.body.is_not(None), ArchiveSnapshot.size_bytes))).all()
+                   ArchiveSnapshot.body.is_not(None), ArchiveSnapshot.size_bytes,
+                   ArchiveSnapshot.content_hash))).all()
     keys_gone = (await db.execute(
         delete(ArchiveKey).where(ArchiveKey.id.in_(key_ids))
         .returning(ArchiveKey.id, ArchiveKey.endpoint_id))).all()
@@ -577,7 +609,7 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
     per_endpoint: dict[str, list[int]] = {}
     for endpoint_id in endpoint_of.values():
         per_endpoint.setdefault(endpoint_id, [0, 0, 0, 0])[3] += 1
-    for key_id, storage, has_body, size in gone:
+    for key_id, storage, has_body, size, _ in gone:
         endpoint_id = endpoint_of.get(int(key_id))
         if endpoint_id is None:          # its key went in another eraser's statement
             continue
@@ -594,6 +626,10 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
                     bodies_kept=ArchiveEndpointStat.bodies_kept - n_bodies,
                     kept_bytes=ArchiveEndpointStat.kept_bytes - n_bytes,
                     keys=ArchiveEndpointStat.keys - n_keys))
+    if objects_deleted is not None:
+        # Last, with every key already locked: a recorder locks its key, then reads this table.
+        await record_pending_objects(
+            db, {r.content_hash for r in gone if r.body_storage in ("r2", "both")} - set(objects_deleted))
     return len(keys_gone)
 
 

@@ -368,7 +368,8 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
             (await db.execute(select(ArchiveSnapshot.content_hash).distinct().where(
                 ArchiveSnapshot.key_id.in_(plan.archive_key_ids),
                 ArchiveSnapshot.body_storage.in_(("r2", "both"))))).scalars())
-        result.archive_keys_deleted = await erase_archive_keys(db, key_ids)
+        result.archive_keys_deleted = await erase_archive_keys(
+            db, key_ids, objects_deleted=plan.archive_objects)
         # The trim holds a key while it points a retry at it, so with the keys deleted here none can
         # be added: this sees every one the plan was too early for. If snapshots here name an object
         # that is already deleted, a rollback would bring them back, and the trim would trust those and drop more

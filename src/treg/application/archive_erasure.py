@@ -109,7 +109,8 @@ async def erase_org(org_id: int, *, include_sole_public: bool = False,
         result["public_keys"], public_objects = await _erase_sole_public(
             org_id, session_factory, progress)
     result["keys"], result["objects"] = await _erase_passes(
-        org_id, private_archive_key_ids, lambda db, ids: erase_archive_rows(db, org_id, ids),
+        org_id, private_archive_key_ids,
+        lambda db, ids, gone: erase_archive_rows(db, org_id, ids, objects_deleted=gone),
         session_factory, progress)
     async with session_factory() as db:
         await _bounded(db)
@@ -140,7 +141,7 @@ async def _erase_passes(org_id: int, find, erase, session_factory,
         objects += len(orphans)
         async with session_factory() as db:
             await _bounded(db)
-            keys += await erase(db, key_ids)
+            keys += await erase(db, key_ids, orphans)
             await db.commit()
         after = key_ids[-1]
         if progress:
@@ -190,7 +191,7 @@ async def _erase_sole_public(org_id: int, session_factory,
         objects += len(orphans)
         async with session_factory() as db:
             await _bounded(db)
-            keys += await erase_archive_keys(db, key_ids)
+            keys += await erase_archive_keys(db, key_ids, objects_deleted=orphans)
             await db.commit()
         if progress:
             progress({"phase": "public", "keys": keys, "objects": objects,

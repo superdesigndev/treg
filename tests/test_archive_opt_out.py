@@ -645,7 +645,7 @@ async def test_erasure_moves_endpoint_totals_in_endpoint_order(monkeypatch):
     event.listen(engine, "before_cursor_execute", record)
     try:
         async with session_maker() as s:
-            assert await erase_archive_keys(s, ids) == 3
+            assert await erase_archive_keys(s, ids, objects_deleted=()) == 3
             await s.commit()
     finally:
         event.remove(engine, "before_cursor_execute", record)

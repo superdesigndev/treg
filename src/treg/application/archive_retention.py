@@ -39,7 +39,7 @@ from sqlalchemy.orm import aliased
 
 from .. import archive, archive_bodies
 from ..config import get_settings
-from ..domain.governance.teams import erase_archive_keys, erase_archive_marks
+from ..domain.governance.teams import erase_archive_keys, erase_archive_marks, record_pending_objects
 from ..infra.db import only_one_run, session_maker
 from ..models import (
     ArchiveKey, ArchiveKeyOrg, ArchiveObjectPending, ArchiveRetentionCursor, ArchiveSnapshot,
@@ -62,7 +62,7 @@ RUN_LOCK_KEY = 0x61726574
 # Pending object deletes: rows read per page, and object-store calls in flight at once.
 OBJECT_PAGE = 500
 OBJECT_CONCURRENCY = 4
-# Hashes per statement when recording pending objects.
+# Hashes per statement when looking for references.
 _HASH_CHUNK = 5_000
 # The grace period must outlast a recorder's whole store (`archive._STORE_TIMEOUT_S`): between
 # confirming an object exists and committing its snapshot. Plus a margin.
@@ -184,7 +184,7 @@ async def _mark_count(db, key_hashes: list[str]) -> int:
 _OBJECT_STORED = ("r2", "both")
 
 
-async def _record_unreferenced(db, hashes: set[str], now: datetime, *, skipped: list[int]) -> int:
+async def _record_unreferenced(db, hashes: set[str], *, skipped: list[int]) -> int:
     """In the caller's transaction: record the hashes among `hashes` no snapshot references any
     more as pending object deletes (`recorded_at` now, also for one already pending) -> how many.
 
@@ -204,19 +204,7 @@ async def _record_unreferenced(db, hashes: set[str], now: datetime, *, skipped: 
     gone = [h for h in ordered if h not in still]
     if not gone:
         return 0
-    dialect = db.get_bind().dialect.name
-    if dialect == "postgresql":
-        from sqlalchemy.dialects.postgresql import insert
-    else:
-        from sqlalchemy.dialects.sqlite import insert
-    for start in range(0, len(gone), _HASH_CHUNK):
-        statement = insert(ArchiveObjectPending).values(
-            [{"content_hash": h, "recorded_at": now} for h in gone[start:start + _HASH_CHUNK]])
-        # Recorded again: a new grace period. `deleting` stays as it was: once a delete was
-        # attempted the object may be gone, and a recorder that sees the mark keeps its own copy.
-        await db.execute(statement.on_conflict_do_update(
-            index_elements=[ArchiveObjectPending.content_hash],
-            set_={"recorded_at": statement.excluded.recorded_at, "deleted_at": None, "attempts": 0}))
+    await record_pending_objects(db, gone)
     return len(gone)
 
 
@@ -496,10 +484,9 @@ async def _batch(result: RetentionResult, *, after: int, upto: int, cutoff: date
                 select(ArchiveSnapshot.content_hash).distinct()
                 .where(ArchiveSnapshot.key_id.in_(key_ids),
                        ArchiveSnapshot.body_storage.in_(_OBJECT_STORED)))).scalars().all())
-            keys = await erase_archive_keys(db, key_ids)
+            keys = await erase_archive_keys(db, key_ids, objects_deleted=None)
             # Same transaction: a body hash goes on the pending list only if this commit lands.
-            pending = await _record_unreferenced(db, stored, utcnow_naive(),
-                                                 skipped=sorted(set(ids) - set(key_ids)))
+            pending = await _record_unreferenced(db, stored, skipped=sorted(set(ids) - set(key_ids)))
         await _save_cursor(db, upto)
         # Last, just before the commit: a settle locks its team's org row and then upserts this
         # mark, so a mark lock held across the slow deletes above would queue that team's

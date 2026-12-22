@@ -23,6 +23,7 @@ from treg import archive, archive_bodies, bootstrap, worker
 from treg.application import archive_retention
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
+from treg.domain.governance import teams
 from treg.infra.db import session_maker
 from treg.models import (
     ArchiveEndpointStat, ArchiveKey, ArchiveKeyOrg, ArchiveObjectPending, ArchiveRetentionCursor,
@@ -292,7 +293,7 @@ async def test_a_recording_whose_key_went_meanwhile_records_it_again(clients: As
         if len(calls) == 1:
             async with session_maker() as other:
                 from treg.domain.governance.teams import erase_archive_keys
-                await erase_archive_keys(other, [key_id])
+                await erase_archive_keys(other, [key_id], objects_deleted=None)
                 await other.commit()
             raise NoResultFound()
         return await real(s, key_id)
@@ -597,7 +598,7 @@ async def _run_while_erasing(erased_id: int) -> dict:
     async def erase():
         async with session_maker() as db:
             erasing_pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
-            erased = await archive_retention.erase_archive_keys(db, [erased_id])
+            erased = await archive_retention.erase_archive_keys(db, [erased_id], objects_deleted=None)
             await db.commit()
             return erased
 
@@ -657,10 +658,32 @@ async def test_an_object_shared_with_a_key_being_erased_is_not_orphaned(
         first = await _run_while_erasing(erased_id)
     else:
         async with session_maker() as erasure:
-            await archive_retention.erase_archive_keys(erasure, [erased_id])
+            await archive_retention.erase_archive_keys(erasure, [erased_id], objects_deleted=None)
             first = await archive_retention.run()
             await erasure.commit()
     assert first["keys"] == 1 and _h("x") in store.objects
+    await archive_retention.run(object_grace_s=0)
+    assert (_h("x") in store.objects) == in_use and await _pending_hashes() == set()
+
+
+@pytest.mark.parametrize("in_use", [False, True])
+@pytest.mark.parametrize("other_storage", ["r2", "db"])
+async def test_an_erasure_records_the_object_it_left_to_another_key(
+        clients: AsyncClient, retention_on, store, other_storage, in_use):
+    """The erasure kept X because another key had the same answer; retention deletes that key before
+    the erasure's rows go. `db`: the other key never needed the object, so its delete tells nothing."""
+    store.objects[_h("x")] = b"x"
+    erased_id = await _key("being-erased", age_days=1, bodies=(("x", "both"),))
+    await _key("dormant", age_days=40, bodies=(("x", other_storage),))
+    if in_use:
+        await _key("young", age_days=1, bodies=(("x", "r2"),))
+    async with session_maker() as s:
+        assert (left := await teams.archive_bodies_only_under(s, [erased_id])) == set()
+    assert (await archive_retention.run())["keys"] == 1
+    async with session_maker() as s:
+        await teams.erase_archive_keys(s, [erased_id], objects_deleted=left)
+        await s.commit()
+    assert await _pending_hashes() == {_h("x")}
     await archive_retention.run(object_grace_s=0)
     assert (_h("x") in store.objects) == in_use and await _pending_hashes() == set()
 
