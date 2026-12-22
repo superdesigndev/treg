@@ -220,25 +220,35 @@ def test_request_identifiers_is_bounded_at_the_body_cap():
 
 
 SLOW_AT_THE_CAP = {
-    "tagged form emails": ("&".join(f"e=a+b{n}@d.co" for n in range(8 * MB // 14)),
+    "tagged form emails": (lambda size: "&".join(f"e=a+b{n}@d.co" for n in range(size // 14)),
                            "application/x-www-form-urlencoded"),
-    "bracketed zero phones": ("".join(f"+33 (0)6 {n:08d} 12 " for n in range(8 * MB // 20)), "text/plain"),
-    "short json strings": (json.dumps({"e": [f"a{n}@d.co" for n in range(8 * MB // 12)]}), "application/json"),
+    "bracketed zero phones": (lambda size: "".join(f"+33 (0)6 {n:08d} 12 " for n in range(size // 20)),
+                              "text/plain"),
+    "short json strings": (lambda size: json.dumps({"e": [f"a{n}@d.co" for n in range(size // 17)]}),
+                           "application/json"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(SLOW_AT_THE_CAP))
 def test_the_slowest_bodies_at_the_cap_scan_and_digest_in_time(name):
     """The scan and one digest per identifier found, as the call path does, on 8 MiB of distinct
-    identifiers. CI runners are two to three times slower than a laptop."""
-    text, content_type = SLOW_AT_THE_CAP[name]
-    sup._run_phones.cache_clear()
-    started = time.thread_time()
-    found = request_identifiers([], "", text.encode()[:8 * MB], content_type)
-    for kind, norm in found:
-        sup.digest(KEY, kind, norm)
-    elapsed = time.thread_time() - started
-    assert elapsed < 8.0, elapsed
+    identifiers: eight times the body takes about eight times as long, on a fast machine or a slow
+    one, where a quadratic scan takes 64. The one-megabyte tests above bound the time itself."""
+    make, content_type = SLOW_AT_THE_CAP[name]
+
+    def scan(size: int) -> float:
+        body = make(size).encode()[:size]
+        sup._run_phones.cache_clear()
+        started = time.thread_time()
+        found = request_identifiers([], "", body, content_type)
+        for kind, norm in found:
+            sup.digest(KEY, kind, norm)
+        elapsed = time.thread_time() - started
+        assert len(found) > size // 32, "the body was read"
+        return elapsed
+
+    part, whole = min(scan(MB) for _ in range(3)), scan(8 * MB)
+    assert whole < 24 * part, (part, whole)
 
 
 def test_the_digest_is_hmac_sha256():
