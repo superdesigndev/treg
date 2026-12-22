@@ -50,7 +50,13 @@ endpoints:
       checked: '2026-09-24'
       confidence: verified
     settle: {reported: {path: response.credits, unit: credit}}
-    bill: {miss: charged, error: charged}
+    # A failure sent as a 200 carries a `status` and no `credits`: nothing was billed.
+    bill:
+      miss: charged
+      error: charged
+      free_when:
+        - {path: response.status, op: present}
+        - {path: response.credits, op: absent}
     error:
       when:
         - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
@@ -538,7 +544,13 @@ endpoints:
       checked: '2026-09-24'
       confidence: verified
     settle: {reported: {path: response.credits, unit: credit}}
-    bill: {miss: charged, error: charged}
+    # A failure sent as a 200 carries a `status` and no `credits`: nothing was billed.
+    bill:
+      miss: charged
+      error: charged
+      free_when:
+        - {path: response.status, op: present}
+        - {path: response.credits, op: absent}
     error:
       when:
         - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}

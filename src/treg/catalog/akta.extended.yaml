@@ -51,7 +51,7 @@ endpoints:
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-  reserve: {rows: {param: query.limit, default: {value: 1, source: docs}, max: 50}}
+  reserve: {plugin: akta.product_reviews_held, max: '1.5'}
   bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/product-reviews
   verified: '2026-12-22'
@@ -98,7 +98,7 @@ endpoints:
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-  reserve: {rows: {param: query.limit, default: {value: 10, source: docs}, max: 100}}
+  reserve: {plugin: akta.listings_held, max: '40'}
   bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/job-posts
   verified: '2026-12-22'
@@ -145,7 +145,7 @@ endpoints:
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-  reserve: {rows: {param: query.limit, default: {value: 10, source: docs}, max: 100}}
+  reserve: {plugin: akta.listings_held, max: '10'}
   bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/social-posts
   verified: '2026-12-22'

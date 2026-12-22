@@ -213,7 +213,7 @@ endpoints:
       source_url: https://you.com/docs/administration/billing
       checked: '2026-09-29'
       confidence: documented
-    reserve: {entities: {from: body.urls, max: 10}}
+    reserve: {entities: {from: body.urls}}
     settle: {count: {path: response}}
     bill: {miss: charged, error: charged}
     bills_miss: true
