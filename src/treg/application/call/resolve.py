@@ -817,38 +817,6 @@ def _enforce_caller_email(ep: dict, email: str, body: bytes, headers=None, query
             )
 
 
-def _request_quantity(cost: dict, body: bytes, query) -> int | None:
-    """The quantity a `cost.quantity` row prices by: a positive integer the caller chose, at most
-    the declared maximum. None when absent or not a whole number in range."""
-    rule = cost.get("quantity") if isinstance(cost.get("quantity"), dict) else None
-    if not rule:
-        return None
-    values = _request_value(str(rule.get("field")), body, None, query)
-    top = int(rule.get("max") or 0)
-    # Longer than the maximum's digits is out of range, and checked before int(): Python refuses
-    # to convert a very long digit string, which would answer 500 instead of this 400.
-    if (len(values) != 1 or not str(values[0]).strip().isdigit()
-            or len(str(values[0]).strip()) > len(str(top))):
-        return None
-    n = int(str(values[0]).strip())
-    return n if 1 <= n <= top else None
-
-
-def _enforce_request_quantity(ep: dict, cost: dict, body: bytes, query) -> None:
-    """A row priced by a quantity the caller chooses refuses a missing or out-of-range one before
-    anything is held, so the hold and the charge are exactly what the caller asked for."""
-    rule = cost.get("quantity") if isinstance(cost.get("quantity"), dict) else None
-    if rule and _request_quantity(cost, body, query) is None:
-        raise ResolutionFailed(
-            "catalog_parameter_invalid", status_code=400, rule="range", detail={
-                "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                "parameter": rule.get("field"),
-                "message": f"{ep['id']} needs {rule.get('field')}: a whole number from 1 to "
-                           f"{rule.get('max')}",
-            },
-        )
-
-
 def _asked_rows(raw: str, top: int) -> int | None:
     """The row count one request value asks for, from 1 to `top`. `100.0` and `1e2` count as the whole
     number they equal, since a provider may read them so; None when it names no count."""
@@ -882,10 +850,7 @@ def _platform_estimate_micro(cost: dict, query, body: bytes = b"") -> int:
     if usd is None:
         return 0
     n = 1
-    if isinstance(cost.get("quantity"), dict):
-        # A quantity the caller chose (a budget): validated before reserve, so the hold is exact.
-        n = _request_quantity(cost, body, query) or 1
-    elif cost.get("unit") == "character":
+    if cost.get("unit") == "character":
         n = _body_text_characters(body)
     elif cost.get("unit") == "utf8_byte":
         n = _body_text_utf8_bytes(body)
@@ -2002,12 +1967,6 @@ def _request_body_document(ep: dict, body: bytes, headers) -> dict:
     return _strict_json_object(body, ep["id"])
 
 
-_APOLLO_WEBHOOK_PARAMS = frozenset({
-    "reveal_phone_number", "webhook_url", "poll_only", "run_waterfall_email", "run_waterfall_phone",
-})
-# Boolean switches whose exact `false` asks for the documented default (no phone, no waterfall, no
-# webhook), so it reaches Apollo unchanged; any other spelling stays refused.
-_APOLLO_FALSE_ALLOWED = _APOLLO_WEBHOOK_PARAMS - {"webhook_url"}
 _ASCII_INT = re.compile(r"[0-9]+")
 _ASCII_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
@@ -2108,22 +2067,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                                "connect your own key for larger searches",
                 },
             )
-
-    if ep.get("id") in {"apollo.people.enrich", "apollo.people.bulk_enrich"} and query is not None:
-        # These answer later at the caller's webhook, outside the response settlement reads, and
-        # the phone and waterfall reveals draw credits the 1-credit hold never covered.
-        for name, raw in query.multi_items():
-            if name in _APOLLO_FALSE_ALLOWED and _query_value(raw, False) is False:
-                continue
-            if name in _APOLLO_WEBHOOK_PARAMS:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                        "parameter": f"queryParams.{name}",
-                        "message": "Apollo phone, waterfall and webhook options are not available on "
-                                   "the shared key; connect your own key for them",
-                    },
-                )
 
     if ep.get("provider") == "octen" and ep.get("id") in _OCTEN_ENDPOINTS:
         from . import octen
@@ -3011,7 +2954,6 @@ async def _resolve_catalog_tier(
         _enforce_platform_request(ep, body, request_headers, query)
         _enforce_team_label(ep, caller.org_id, body, request_headers, query)
         _enforce_caller_email(ep, caller.email, body, request_headers, query)
-        _enforce_request_quantity(ep, cost, body, query)
         if schema.is_v2(ep):
             call_cost.require_rates(ep, catalog_store.load())
             call_cost.require_rows(ep, pricing.request_data, body)

@@ -1177,10 +1177,19 @@ def _declaration_refusal(e: dict, adapter, identity: dict, variant) -> tuple[str
     return _query_refusal(e, QueryValues(tuple(query.items()))) or _body_refusal(e, _child_body(e, body))
 
 
+def _priced_by_limit(adapter, table: list) -> bool:
+    """Whether a price table multiplies the field this adapter fills from `limit`: the hold grows
+    with the rows asked for. Other multiplied tables keep their ceiling price, and their routing order."""
+    sized = {path for path, expr in (adapter.in_expr or {}).items() if re.search(r"\blimit\b", expr)}
+    sized |= {path for key, path in (adapter.in_map or {}).items() if key == "limit"}
+    sized |= {f"query.{path.removeprefix('queryParams.')}" for path in sized if path.startswith("queryParams.")}
+    return any(isinstance(row, dict) and row.get("times") in sized for row in table)
+
+
 def _mapped_table_price(cat, ep: dict, adapter, variant, identity: dict | None) -> tuple[int | None, int | None]:
     """The v2 hold and any numeric miss minimum at the rate the mapped request selects."""
     table = (ep.get("price") or {}).get("table")
-    if (not table or any(row.get("times") for row in table)
+    if (not table or (any(row.get("times") for row in table) and not _priced_by_limit(adapter, table))
             or "money" in (ep.get("reserve") or {}) or "worst_case" in (ep.get("settle") or {})):
         return None, None
     if identity is None:
@@ -1223,11 +1232,7 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
     raw = ep.get("cost") or {}
     if not isinstance(raw.get("table"), list):
         return None
-    # Only a table that multiplies the field this adapter fills from `limit`: the hold grows with
-    # the rows asked for. Other tables keep their ceiling price, and their routing order.
-    sized = {path for path, expr in (adapter.in_expr or {}).items() if re.search(r"\blimit\b", expr)}
-    sized |= {path for key, path in (adapter.in_map or {}).items() if key == "limit"}
-    if not any(isinstance(row, dict) and row.get("times") in sized for row in raw["table"]):
+    if not _priced_by_limit(adapter, raw["table"]):
         return None
     try:
         query, body = adapter.to_upstream(identity, variant)

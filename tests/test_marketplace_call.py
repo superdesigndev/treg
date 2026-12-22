@@ -1235,15 +1235,6 @@ def test_observed_cost_only_trusts_a_real_number():
     """A missing, non-numeric or negative charge means "we never learned it" — settle at the estimate.
     A reported ZERO is different: the provider is saying it did not charge, and is honoured."""
     assert call_settle._observed_cost_micro(_mk("tikhub"), b'{"cost": 0.5}') is None, "tikhub doesn't report a charge"
-    # exa reports dollars one level down; a 20-result search is the base plus ten $0.001 riders
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": 0.016, "search": {"neural": 0.016}}}') == 16_000
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": 0}}') == 0
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": "0.007"}}') is None
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": 0.007}') is None
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"results": []}') is None
-    # an agent run's submission shows the running total the terminal answer settles; never a separate charge
-    assert call_settle._observed_cost_micro(
-        _mk("exa", async_descriptor={"id_from": "id"}), b'{"status": "running", "costDollars": {"total": 0.012}}') is None
     # akta reports `credits_consumed` — the field that makes its per-section enrich billable at
     # actuals rather than the catalog's upper-bound estimate. $0.05/credit (fx.yaml).
     assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0.5}') == 25_000
@@ -1329,39 +1320,6 @@ def test_observed_cost_counts_resources_for_billed_oauth_reads():
     assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 1}') == 25_000
     assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0}') == 0, "a 2xx miss is free"
     assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0.25}') == 6_250
-
-
-def test_apollo_settles_a_2xx_miss_at_zero():
-    """Apollo answers a no-match with 2xx and charges nothing for it — `organization: null` or a
-    bare `{}` on enrich (the live unmatched-domain shape), an empty `organizations` page on
-    search. Status-based billing would charge the caller the full credit for a response Apollo
-    gave away; the body is what decides. A people-enrichment body carrying neither organization
-    key stays at the estimate — deriving is only safe where the rule is flat."""
-    credit = 26_000  # $0.026/credit (fx.yaml, Basic $65/mo / 2,500 credits)
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organization": {"name": "Apple"}}') == credit
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organization": null}') == 0, "a 2xx miss is free"
-    enrich = _mk("apollo", endpoint_id="apollo.companies.enrich", cost_type="per_success")
-    assert call_settle._observed_cost_micro(enrich, b'{}') == 0, "live bare {} miss is free via adapter"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organizations": [{"name": "Apple"}], "pagination": {}}') == credit
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organizations": [], "pagination": {}}') == 0, "an empty page is free"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"person": {"id": "x"}}') is None, "1-9 credit range: estimate, not a guess"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b"not json") is None
-
-
-def test_apollo_people_enrich_stub_is_a_free_miss():
-    """A people/match no-match is a 200 whose `person` echoes what was sent, with
-    `match_confidence: "none"`; Apollo drew no credit for it on the live meter. The rule is
-    Monid's: bill when the confidence is not `none` or the person carries an email."""
-    enrich = _mk("apollo", endpoint_id="apollo.people.enrich", cost_type="per_success")
-    stub = b'{"person": {"id": "x", "name": "Qwvx Brindlemoor", "match_confidence": "none", "email": null, "employment_history": []}}'
-    assert call_settle._observed_cost_micro(enrich, stub) == 0
-    assert call_settle._observed_cost_micro(enrich, b'{"person": null}') == 0
-    assert call_settle._observed_cost_micro(enrich, b'{"person": {"id": "x", "email": ""}}') == 0
-    for hit in (b'{"person": {"id": "x", "match_confidence": "high"}}',
-                b'{"person": {"id": "x", "match_confidence": "low", "email": null}}',
-                b'{"person": {"id": "x", "match_confidence": "none", "email": "a@stripe.com"}}',
-                b'{"person": {"id": "x", "email": "a@stripe.com"}}'):
-        assert call_settle._observed_cost_micro(enrich, hit) is None, hit
 
 
 @pytest.fixture

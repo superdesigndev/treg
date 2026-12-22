@@ -592,25 +592,6 @@ def check_caller_email(rule: object, input_schema: object, where: str, errors: l
             fail(errors, where, "caller_email must name declared string body, header or query fields")
 
 
-def check_cost_quantity(cost: dict, input_schema: object, where: str, errors: list[str]) -> None:
-    """A price by a quantity the caller chooses: a declared integer field with a maximum, settled
-    exactly at what was bought."""
-    rule = cost.get("quantity")
-    fields = _input_fields(input_schema)
-    field = rule.get("field") if isinstance(rule, dict) else None
-    spec = fields.get(field) if isinstance(field, str) else None
-    top = rule.get("max") if isinstance(rule, dict) else None
-    applied = rule.get("applied") if isinstance(rule, dict) else None
-    if (not isinstance(rule, dict) or not {"field", "max"} <= set(rule) <= {"field", "max", "applied"}
-            or (applied is not None and (not isinstance(applied, str) or not JSON_PATH.fullmatch(applied)))
-            or spec is None
-            or not str(field).startswith(("body.", "queryParams.")) or spec.get("type") != "integer"
-            or type(top) is not int or top < 1):
-        fail(errors, where, "cost.quantity requires {field: a declared integer body or query field, max: a positive integer, applied?: a JSON path}")
-    if cost.get("settle") != "quantity" or cost.get("type") != "per_success" or "reported_charge" in cost:
-        fail(errors, where, "cost.quantity requires settle: quantity on a per_success price with no reported_charge")
-
-
 RESERVE_DEFAULT_SOURCES = {"docs", "observed"}
 UNDECLARED_RESERVE = frozenset({
     "findymail.intellimatch.search",
@@ -1423,8 +1404,8 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
     if not has_table:
         settle = cost.get("settle")
         if settle is not None and not isinstance(settle, dict) \
-                and settle not in ("base", "modifiers", "usage", "quantity", "terminal_presence"):
-            fail(errors, where, "cost.settle currently supports only 'base', 'modifiers', 'usage', 'quantity' or "
+                and settle not in ("base", "modifiers", "usage", "terminal_presence"):
+            fail(errors, where, "cost.settle currently supports only 'base', 'modifiers', 'usage' or "
                                 "'terminal_presence', or {count: {path}}")
         presence = cost.get("presence")
         if settle == "terminal_presence":
@@ -1436,8 +1417,6 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
                 fail(errors, where, "cost.settle terminal_presence requires a per_success price and presence.field JSON path (optional row)")
         elif presence is not None:
             fail(errors, where, "cost.presence requires settle: terminal_presence")
-        if settle == "quantity" or "quantity" in cost:
-            check_cost_quantity(cost, input_schema, where, errors)
         if settle == "usage":
             # A flat rate-card price with the provider's reported charge settling: the fallback is
             # the reserve, the reply's `usage.path` the charge (sync body or async terminal document).
@@ -1928,7 +1907,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
                  errors: list[str]) -> None:
     """A core v2 row is priced, its miss lives on the row (its adapter only maps fields), its
     plugins import from its own provider's module, each function has a unit test
-    (`tests/plugins/test_<module>.py` names it), and the row has an example response."""
+    (`tests/plugins/test_<module>.py` names it), and a plugin that prices or judges a call has an
+    example response to read."""
     if tier == "core" and ep.get("price") is None:
         fail(errors, where, "a core row needs a price")
     if ep.get("ceiling_param") is not None:
@@ -1950,7 +1930,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
         test = PLUGIN_TESTS / f"test_{module}.py"
         if not test.is_file() or function not in test.read_text(encoding="utf-8"):
             fail(errors, where, f"plugin {name} has no unit test in tests/plugins/test_{module}.py")
-    if names and not (ep.get("example_response") and (CATALOG / str(ep["example_response"])).is_file()):
+    judges = any(name != (ep.get("platform_check") or {}).get("plugin") for name in names)
+    if judges and not (ep.get("example_response") and (CATALOG / str(ep["example_response"])).is_file()):
         fail(errors, where, "a row that names a plugin needs an example_response")
 
 

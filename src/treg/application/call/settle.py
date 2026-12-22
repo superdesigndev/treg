@@ -212,7 +212,6 @@ _CREDIT_HEADERS = {
     "crustdata": ("x-credits-used", 1),
     "cloro": ("x-credits-charged", 1),
     "aiark": ("x-credit", -1),
-    "crawl4ai": ("x-c4-cost", 1),
 }
 
 
@@ -378,21 +377,6 @@ def _millionverifier_verify_charge(mk: MarketplaceCall, ep: dict | None, cost: d
     return _NEXT
 
 
-def _exa_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: dict):
-    # REPORTED in dollars: every Exa response carries `costDollars.total` - the search base,
-    # the per-result rider beyond 10, deep-mode uplifts and each contents type summed. The
-    # catalog holds the base price; this is what makes a 20-result search settle at what Exa
-    # actually charged. An agent run's submission carries the same meter mid-run, a running total
-    # the terminal answer repeats, so it is no separate charge.
-    if mk.async_descriptor:
-        return None
-    reported = doc.get("costDollars")
-    total = reported.get("total") if isinstance(reported, dict) else None
-    if isinstance(total, (int, float)) and not isinstance(total, bool) and total >= 0:
-        return int(total * 1_000_000 + 0.5)
-    return None
-
-
 def _credits_consumed_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: dict):
     credits = doc.get("credits_consumed")
     rate = catalog_store.load().credit_rates.get(mk.provider)
@@ -432,22 +416,6 @@ def _tomba_emails_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None
     return None
 
 
-def _apollo_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: dict):
-    # Only the shapes whose billing rule is documented and body-decidable: company enrichment
-    # (1 credit per organization returned, null on a miss) and company search (1 credit per
-    # non-empty PAGE). When those keys are present, decide here. When they are absent — a
-    # live companies.enrich miss is bare `{}`, and people enrichment's 1-9 credit range has
-    # neither key — do not return None: fall through so the GENERIC miss / adapter rule can
-    # zero a verified companies.enrich miss, while people enrichment still settles at the
-    # estimate (no organization keys, adapter miss is on `person`).
-    rate = catalog_store.load().credit_rates.get("apollo")
-    if rate:
-        for key in ("organization", "organizations"):
-            if key in doc:
-                return int(rate * 1_000_000 + 0.5) if doc[key] else 0
-    return _NEXT
-
-
 # The provider rules of the settle for a row in today's spelling, each reading the provider's own
 # answer for a charge, a count of billed rows, or a free verdict, keyed by the one endpoint it
 # decides for, else by the provider whose rows it decides for. A reader answers the charge in
@@ -471,12 +439,10 @@ _READ_LATER = {
     "dropleads": _dropleads_charge,
     "influencersclub": _influencersclub_charge,
     "millionverifier.people.email.verify": _millionverifier_verify_charge,
-    "exa": _exa_charge,
     "akta": _credits_consumed_charge,
     "leadmagic": _credits_consumed_charge,
     "fiber-ai": _fiber_charge,
     "tomba.companies.emails.list": _tomba_emails_charge,
-    "apollo": _apollo_charge,
 }
 
 
@@ -518,19 +484,11 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
       - Dropleads: REPORTED in provider credits through `credits_charged` for finder/verifier,
         `credits_consumed` for people enrichment, or `credits.creditsDeducted` for company calls.
         Each field uses the same Dropleads credit rate from fx.yaml.
-      - apollo: DERIVED, not reported. Apollo answers a miss with 2xx (`organization: null` or a
-        bare `{}` on enrich, an empty `organizations` page on search) and charges nothing for it, so
-        status-based billing alone would bill the caller for a response Apollo gave away. The body
-        says whether the charged thing came back; when it didn't, the call settles at 0.
-
       - crustdata / cloro / aiark: REPORTED in credits in a response HEADER (`_CREDIT_HEADERS`),
         the only place the charge exists. AI Ark reports debits as negative `X-Credit` values; its
         explicit -1 multiplier converts that convention to a nonnegative charge. cloro's
         ChatGPT/Google routes price their include flags and US state targeting per request, so the
         catalog value is an upper bound and the header is the bill.
-      - exa: REPORTED in dollars, `costDollars.total` on every 2xx body — the only place the
-        per-result and per-content riders exist. An async agent run's submission is not read:
-        its figure is the running total the terminal answer settles.
       - fiber-ai: REPORTED in credits, `chargeInfo.creditsCharged` on every envelope, honoured
         for `method: charged-now` only (a poll repeats its job's charge). Error bodies carry no
         `chargeInfo`, which is what keeps a 400/404 on a `per_call` profile fetch unbilled.
@@ -546,16 +504,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
     catalog = catalog_store.load()
     ep = catalog.by_id.get(mk.endpoint_id)
     cost = catalog.cost_view(ep.get("cost"), provider) if ep else None
-    if cost and cost.get("settle") == "quantity":
-        # The caller bought `quantity` units (a budget, a block of checks): the charge is what
-        # was bought, held exactly at reserve. A provider's own report for the call (often 0, as
-        # adding room is free on its side) must not turn a purchase into a free one. When the row
-        # names `quantity.applied`, the provider's answer must say the units were added: a retry
-        # it recognised (same purchase id, nothing added) settles at 0.
-        applied = (cost.get("quantity") or {}).get("applied")
-        if applied and _dig(_usage_document(body), applied) is not True:
-            return 0
-        return mk.estimate_micro
     header_spec = _CREDIT_HEADERS.get(provider)
     if header_spec and headers is not None:
         header_name, charge_multiplier = header_spec
@@ -1012,15 +960,17 @@ def _decide_v2(mk: MarketplaceCall, status_code: int | None, body: bytes, header
                observed_override: int | None,
                cached_hit: bool = False) -> tuple[bool, str, int | None, int | None]:
     """The v2 settlement order (`call.cost`): no answer and a 3xx or 5xx release; a 4xx releases
-    unless it reports a charge and is the caller's fault; a 2xx is billed by `free_when`, the
-    reported charge, the outcome and `bill`, then the `settle` form; and an answer that would be
-    billed is released when it carries a capacity signature. A `cached_hit` has no provider
-    headers, so a header-reported charge is unknown on it."""
+    unless it reports a charge the row reads (`settle.reported.ok_only`) and is the caller's fault;
+    a 2xx is billed by `free_when`, the reported charge, the outcome and `bill`, then the `settle`
+    form; and an answer that would be billed is released when it carries a capacity signature. A
+    `cached_hit` has no provider headers, so a header-reported charge is unknown on it."""
     if status_code is None or not (200 <= status_code < 300 or 400 <= status_code < 500):
         return False, reason, None, None
     doc = call_cost.document(body)
     if 400 <= status_code < 500:
+        rule = (mk.cost_terms.get("settle") or {}).get("reported") or {}
         figure = (observed_override if observed_override is not None
+                  else None if rule.get("ok_only")
                   else call_cost.reported(mk.cost_terms, doc, headers, archived=cached_hit))
         billable = bool(figure) and status_code not in _NOT_THE_CALLERS_FAULT
         observed = actual = figure if billable else None
@@ -1425,13 +1375,13 @@ async def _finish_cancelled_call(
 ) -> None:
     """Finish compensation before propagating cancellation from a call that may have reserved.
 
-    A cancel normally returns the hold. A `settle: quantity` row (a budget bought from the provider)
+    A cancel normally returns the hold. A `bill.cancelled: charged` row (a budget bought from the provider)
     is the exception once the request has `sent`: the provider may already have added the units,
     and a retry with the same purchase id would then settle at 0, so the hold is charged instead."""
     charge_hold = False
     if sent and mk is not None and mk.metered:
         ep = catalog_store.load().by_id.get(mk.endpoint_id) or {}
-        charge_hold = (ep.get("cost") or {}).get("settle") == "quantity"
+        charge_hold = (ep.get("bill") or {}).get("cancelled") == "charged"
     # A cancelled request cannot own this cleanup: another cancellation while it is returning the
     # first one would strand the upstream response, hold, or idempotency label halfway through.
     async def _cleanup() -> None:

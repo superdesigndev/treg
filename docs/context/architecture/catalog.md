@@ -12,6 +12,7 @@ sources:
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
   - src/treg/phones.py
+  - src/treg/page_text.py
   - src/treg/catalog/linkedin_industries_v1.json
   - src/treg/domain/catalog/routing/plan.py
   - src/treg/domain/catalog/routing/quality.py
@@ -497,13 +498,12 @@ cost:
   response list's length capped at the hold. A `per_result` cost in an entity unit
   (`resolve._ENTITY_UNITS`) must declare `reserve`; `catalog_validate.UNDECLARED_RESERVE` lists the
   rows that still infer it, and only shrinks.
-- **`cost.quantity: {field, max, applied?}`** prices a call by a whole number the caller chooses (a
-  budget of provider credits). Out of range is a 400 before reserve; the hold is `quantity x price`
-  and `settle: quantity` settles exactly that, ignoring provider-reported charges (often 0 for added
-  room). When `applied` is present and not `true` (the provider recognised a repeated purchase id)
-  the call settles at 0. A cancel after the request left (`settle._finish_cancelled_call` with
-  `sent`) charges the hold, because the units may already be added; the retry with the same purchase
-  id then settles at 0. Required on a `per_success` price with no `reported_charge`.
+- **A budget the caller buys** (a whole number of provider credits) is `reserve: {rows: {param, max}}`
+  with no `settle`: out of range is a 400 before reserve, and the hold, `count x price`, is the
+  charge, ignoring provider-reported figures (often 0 for added room). A `miss` rule on the field
+  that says a repeated purchase id was recognised makes the retry free. `bill.cancelled: charged`
+  charges the hold when the caller cancels after the request left (`settle._finish_cancelled_call`
+  with `sent`), because the units may already be added.
 - **Terminal presence**: an async single-record `per_success` row with no per-job charge may use
   `settle: terminal_presence` with `presence: {row: data.0, field: email}` or `{field: number}`. An
   absent or empty field settles zero, a nonempty one the held price, a missing or malformed result
@@ -760,8 +760,8 @@ the caller ([tasks](tasks.md)).
 - `answered_on_submission: {path, in}`: the provider started no job when the submission's value at
   `path` is one of `in`, whatever id stands beside it (Apollo's phone lookup: `not_attempted`,
   `skipped`). The submission is the terminal answer, through the same `finished_on_submission`: it
-  settles now at the row's `non_deferred_charge`, names no task, and nothing polls the id. Pair it
-  with `expect.misses` so the adapter judges the answer (a miss) instead of `expect_failed`.
+  settles now at the row's `settle.usage.submission`, names no task, and nothing polls the id. Pair
+  it with a `miss` rule on the same words, and let `expect` accept them.
 - `max_age` (seconds, at most a day) is the provider's polling window: the worker times the task out
   there and no waiter waits past it. `interval` also paces the CLI awaiter; treg does not count
   polls across pollers.

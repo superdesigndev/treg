@@ -174,7 +174,7 @@ def test_a_row_with_no_zero_diff_rewrite_stays_as_it_is(row, reason):
 
 def test_a_provider_decided_in_python_waits_for_its_batch():
     with pytest.raises(codemod.Refused, match="settle.py"):
-        codemod.rewrite({"id": "apollo.x", "cost": {"type": "per_success", "value": 1}}, provider="apollo")
+        codemod.rewrite({"id": "akta.x", "cost": {"type": "per_success", "value": 1}}, provider="akta")
 
 
 
