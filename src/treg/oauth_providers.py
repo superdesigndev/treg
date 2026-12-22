@@ -4978,6 +4978,39 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+GREIP = OAuthProvider(
+    service="greip",
+    display_name="Greip",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Greip API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://dashboard.greip.io/home",
+    setup_action_label="Get your Greip API key",
+    setup_steps=(
+        "Create a Greip account at dashboard.greip.io; an API key is generated automatically.",
+        "Copy the API key shown in the dashboard header.",
+        "If your key has an Authorized hosts list, leave it empty or add treg's outbound host/IP.",
+    ),
+    setup_note=(
+        "Requests draw on the plan's monthly quota (Standard $29/mo for 170,000 requests; "
+        "Premium $89/mo for 400,000). The connect check calls GET /lookup/countries/US and uses "
+        "one request. An invalid key returns HTTP 200 with success:false; a key restricted by "
+        "Authorized hosts answers domain_not_whitelisted (113) without deducting quota."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Fraud prevention data: IP geolocation and risk scoring, email/phone validation, BIN, IBAN, ASN, domain and country lookups.",
+    base_url="https://v2.greipapi.com",
+    docs_url="https://docs.greip.io",
+    probe_path="/lookup/countries/US",
+    token_verify_field="success",
+    probe_cost_micro=171,
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5000,7 +5033,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
-        INFLUENCERSCLUB, LEEWOU, VILLAGE,
+        INFLUENCERSCLUB, LEEWOU, VILLAGE, GREIP,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
