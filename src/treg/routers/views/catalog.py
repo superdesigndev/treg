@@ -26,8 +26,8 @@ URL_NOTE = "leave out a URL you don't have; a placeholder such as N/A is refused
 EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
                    "Used up: call it without :free.")
-DAILY_FREE_PAUSED_NOTE = ("Use :free only on rows with calls left that are available now. "
-                          "For paused rows, wait until the UTC time shown.")
+DAILY_FREE_PAUSED_NOTE = ("Add :free to a marked id to call it at no cost while calls are left. For a paused row, "
+                          "wait until the UTC time shown or, with user approval, call it without :free.")
 ROUTES_NOTE = "the bare id runs Pro, the default; add :flash to the id for the route tuned for price"
 ROUTES_FLASH_NOTE = "add :flash to the id for the route tuned for price"
 
@@ -113,20 +113,20 @@ def cost_usd(cost: dict | None) -> str:
     return f"${usd:.3g}/{unit}"
 
 
-def pause_hint(offer: dict, price: str = "the listed price") -> str:
+def pause_hint(offer: dict) -> str:
     return (f":free is paused until {offer['unavailable_until'][11:16]} UTC. "
-            f"With user approval, call without :free at {price}.")
+            "With user approval, call without :free at the listed price.")
 
 
 def daily_free(offer: dict, price: str) -> str:
     """A sponsored endpoint's price for this team: `221/300 daily free left (sponsored by X), then
-    $0.002/call`, or `daily free, then ...` when there are no numbers."""
+    $0.002/call`, or `daily free, then ...` when there are no numbers. A paused one says until when."""
     left, limit, sponsor = offer.get("left"), offer.get("limit"), offer.get("sponsored_by")
     head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "daily free"
     if sponsor:
         head += f" (sponsored by {sponsor})"
-    if offer.get("unavailable_until"):
-        return f"{head}. {pause_hint(offer, price)}"
+    if until := offer.get("unavailable_until"):
+        head += f" (paused until {until[11:16]} UTC)"
     return f"{head}, then {price}"
 
 
@@ -139,7 +139,7 @@ def daily_free_terms(offer: dict, price: str) -> str:
         return (f"0/{limit} daily free left{by}, none available right now: try :free again later, "
                 f"or call it without :free at {price}")
     if offer.get("unavailable_until"):
-        return daily_free(offer, price)
+        return f"{daily_free(offer, price)}. With user approval, call it now without :free"
     head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "a few calls a day at no cost"
     cap = offer.get("call_max_usd")
     over = (f". A request that would cost more than ${cap:g} stops there and offers the paid call"

@@ -678,13 +678,13 @@ async def test_search_keeps_paused_rows_and_only_offers_paid_templates_outside_f
     viewed = (await clients.get("/catalog/search", params={"q": QUERY, "free": free}, headers=VIEW)).json()
     row = _rows(viewed["data"])[JOB]
     assert row["daily_free"]["unavailable_until"] == "2030-01-01T15:00:00Z"
-    assert "221/300 daily free left. :free is paused until 15:00 UTC" in viewed["text"]
-    assert "without :free at" in viewed["text"]
+    assert "221/300 daily free left (paused until 15:00 UTC), then " in viewed["text"]
+    assert viewed["text"].count("with user approval, call it without :free") == 1
     async with paired_mcp_session() as client:
         page = await _call_tool(client, "catalog_search", {"query": QUERY, "free": free},
                                 clients.headers["X-Treg-Token"], path="/mcp/")
     result = next(r for r in page["results"] if r["endpoint_id"] == JOB)
-    assert "221/300 daily free left. :free is paused until 15:00 UTC" in result["daily_free"]
+    assert result["daily_free"].startswith("221/300 daily free left (paused until 15:00 UTC), then ")
     assert "paused" in page["daily_free_note"] and "used up" not in page["daily_free_note"]
     if free:
         assert all("call_template" not in r for r in viewed["data"]["results"] + page["results"])
@@ -710,7 +710,8 @@ async def test_paused_get_shows_the_balance_and_reset_without_switching_a_free_r
     assert data["endpoint"]["daily_free"] == out["endpoint"]["daily_free"] == {
         "left": 221, "limit": 300, "sponsored_by": None, "unavailable_until": "2030-01-01T15:00:00Z"}
     for line in (text, out["daily_free"]):
-        assert "221/300 daily free left" in line and "paused until 15:00 UTC" in line and "without :free" in line
+        assert "221/300 daily free left (paused until 15:00 UTC), then " in line
+        assert "With user approval, call it now without :free" in line
     if explicit:
         for answer in (data, out):
             assert "call_template" not in answer and "call_template" not in answer["endpoint"]
