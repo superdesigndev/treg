@@ -672,15 +672,19 @@ def _tool_reads(seen: list[str]) -> list[str]:
     ("https://api-node-enterprise.tikhub.io", "tool"),
     ("https://api.tikhub.io", "tool"),  # the provider's old host
 ])
-async def test_a_catalog_call_reads_the_teams_tools_once(clients: AsyncClient, platform_on, base_url, tier):
+async def test_a_catalog_call_reads_the_teams_tools_twice_at_most(clients: AsyncClient, platform_on, base_url, tier):
+    """Once for the name, and once, after the body, for all of the provider's hosts."""
     await clients.post("/tools", json={"name": "unrelated", "base_url": "https://api.example.com"})
     if base_url:
-        await clients.post("/tools", json={"name": "own", "base_url": base_url})
+        sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
+        await clients.post("/tools", json={"name": "own", "base_url": base_url, "secret_id": sid})
     with statements_seen() as seen:
         r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 200, r.text
-    assert (await _telemetry(clients))["credential_tier"] == tier
-    assert len(_tool_reads(seen)) == 1
+    served = await _telemetry(clients)
+    assert (served["credential_tier"], served["tool_name"]) == (tier, "own" if base_url else EP)
+    assert (r.json()["auth"] == "Bearer OWN") is bool(base_url)
+    assert len(_tool_reads(seen)) == 2
 
 
 async def test_a_call_to_a_named_tool_reads_only_that_tool(clients: AsyncClient):

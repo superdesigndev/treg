@@ -82,7 +82,7 @@ class CatalogCredentials:
 
     @classmethod
     async def load(cls, db: AsyncSession, org_id: int) -> CatalogCredentials:
-        tools = await _team_tools(org_id, db)
+        tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
         secrets = (await db.execute(select_team_secrets().where(Secret.org_id == org_id)
                                     .order_by(Secret.id.desc()))).scalars().all()
         pin_rows = (await db.execute(select(CapabilityPin).where(CapabilityPin.org_id == org_id)
@@ -93,13 +93,9 @@ class CatalogCredentials:
         return cls(list(tools), {secret.id: secret for secret in secrets}, pins)
 
 
-async def _team_tools(org_id: int, db: AsyncSession) -> Sequence[Tool]:
-    return (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
-
-
 async def _resolve_call(
     rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
-    own_tools: Sequence[Tool] | None = None,
+    host_tools: Sequence[Tool] | None = None,
 ) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
 
@@ -116,12 +112,12 @@ async def _resolve_call(
     even see it in `list_tools`. This narrows the candidate set, so it can never grant access: whatever
     resolves still passes the access-policy gate. The named shape needs no filter (it resolves one tool).
 
-    `own_tools`, when given, are all of the team's tools, already read for this call. A miss that had
-    to read them hands them on (`ResolutionFailed.own_tools`).
+    `host_tools`, when given, are the team's tools on the URL's host (others are ignored), read just
+    before: a credential read later must not meet an older list of the tools that restrict it.
     """
     org_id = caller.org_id
     if credentials is not None:
-        own_tools = credentials.tools
+        host_tools = credentials.tools
     norm = _normalize_scheme(rest)
     if norm.startswith("http://") or norm.startswith("https://"):
         try:
@@ -129,8 +125,8 @@ async def _resolve_call(
         except ValueError as exc:  # malformed passthrough URL (e.g. unbalanced IPv6 brackets) → 400, not 500
             raise ResolutionFailed(
                 "invalid_target", status_code=400, detail="malformed upstream URL") from exc
-        if own_tools is not None:
-            on_host = [t for t in own_tools if t.host == host]
+        if host_tools is not None:
+            on_host = [t for t in host_tools if t.host == host]
         else:
             on_host = (await db.execute(
                 select(Tool).where(Tool.host == host, Tool.org_id == org_id)
@@ -186,10 +182,10 @@ async def _resolve_call(
 
     name, _, path = rest.partition("/")
     cat = catalog_store.load()
-    if own_tools is None and not path and name in cat.by_id:
+    own_tools: Sequence[Tool] | None = None
+    if not path and name in cat.by_id:
         # A catalog id is almost never a tool's name too, and the miss needs every tool anyway.
-        own_tools = await _team_tools(org_id, db)
-    if own_tools is not None:
+        own_tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
         tool = next((t for t in own_tools if t.name == name), None)
     else:
         tool = (
@@ -230,7 +226,9 @@ async def _resolve_call(
         # suffixes also count, so an org whose surviving account is `google-analytics-2` still gets
         # an actionable route. Keep catalog_store.near_ids above provider-local and unchanged.
         if own_tools is None:
-            own_tools = await _team_tools(org_id, db)
+            own_tools = (await db.execute(
+                select(Tool).where(Tool.org_id == org_id)
+            )).scalars().all()
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
@@ -248,13 +246,14 @@ async def _resolve_call(
                     "hint": (f"your org has tool {suggested!r} — call "
                              f"/call/{suggested}/<path>"),
                     "did_you_mean": own_near,
-                }, own_tools=own_tools)
+                }, own_tool_names=frozenset(t.name for t in own_tools))
         # A bare provider name (`treg call tikhub /path`) stays a miss, but points at the
         # marketplace form instead of dead-ending — its endpoints are callable without a tool.
         if oauth_providers.get(name) is not None or name in cat.provider_meta:
             detail += (f" — but {name!r} is a marketplace provider; call its endpoints directly: "
                        f"treg catalog search <what you need> → treg call <endpoint-id>")
-        raise ResolutionFailed("target_not_found", status_code=404, detail=detail, own_tools=own_tools)
+        raise ResolutionFailed("target_not_found", status_code=404, detail=detail,
+                               own_tool_names=frozenset(t.name for t in own_tools))
     base = tool.base_url.rstrip("/")
     # No path → the base URL itself, WITHOUT a trailing slash: a base pinned to a full resource
     # (e.g. .../v1/charges) must relay as-is — Stripe 404s `/v1/charges/`.
@@ -2589,7 +2588,6 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
 async def _provider_tool_grant(
     service: str, methods: tuple[str, ...], caller: Caller, db: AsyncSession,
     endpoint: dict | None = None, *, credentials: CatalogCredentials | None = None,
-    own_tools: Sequence[Tool] | None = None,
 ) -> tuple[Tool, Secret, str] | None:
     """Resolve a named catalog endpoint by provider and grant identity, not only by host.
 
@@ -2600,7 +2598,7 @@ async def _provider_tool_grant(
         tools = credentials.tools
         secrets = [secret for secret in credentials.secrets.values() if secret.provider == service]
     else:
-        tools = own_tools if own_tools is not None else await _team_tools(caller.org_id, db)
+        tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
         secrets = (await db.execute(select_team_secrets().where(
             Secret.org_id == caller.org_id, Secret.provider == service,
         ))).scalars().all()
@@ -2840,15 +2838,13 @@ async def _resolve_catalog_tier(
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
     sponsor_source: str = "",
-    own_tools: Sequence[Tool] | None = None,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
     `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
     connections: a sponsored call never runs on the team's own credential. `capability_pin` is
     whether the team's pins apply (`controls.TABLE`); `capability_pins`, when given, are those pins
-    already read, and `sponsor_source` the source of the sponsored call's team. `own_tools`, when
-    given, are the team's tools as this call already read them.
+    already read, and `sponsor_source` the source of the sponsored call's team.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2920,7 +2916,7 @@ async def _resolve_catalog_tier(
         provider = provider.profile_for_authorization(chosen_method)
     elif methods:
         authorization = None
-        grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep, own_tools=own_tools)
+        grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep)
         if grant is not None:
             chosen_tool, chosen_secret, chosen_method = grant
         else:
@@ -2979,9 +2975,13 @@ async def _resolve_catalog_tier(
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
     if not methods and not skip_own_key and not as_end_user and not sponsored:
-        for candidate in provider.tool_lookup_urls(written):
+        candidates = provider.tool_lookup_urls(written)
+        host_tools = (await db.execute(select(Tool).where(
+            Tool.org_id == caller.org_id, Tool.host.in_({_host_of(url) for url in candidates}),
+        ))).scalars().all()
+        for candidate in candidates:
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
-                target = await resolve_call(candidate, caller, db, own_tools=own_tools)
+                target = await resolve_call(candidate, caller, db, host_tools=host_tools)
                 return MarketplaceCall(tool=target.tool, tier="tool", **{
                     **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
             except ResolutionFailed as exc:
@@ -3225,7 +3225,6 @@ async def resolve_marketplace_target(
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
     sponsor_source: str = "",
-    own_tools: Sequence[Tool] | None = None,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -3254,7 +3253,6 @@ async def resolve_marketplace_target(
             capability_pin=capability_pin,
             capability_pins=capability_pins,
             sponsor_source=sponsor_source,
-            own_tools=own_tools,
         )
 
 
