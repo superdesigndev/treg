@@ -1,0 +1,460 @@
+provider: wondercraft
+source:
+  docs: https://docs.wondercraft.ai/api-reference/introduction
+  openapi: https://api.wondercraft.ai/v1/wondercraft-public-api.json
+  curated: 2026-12-11
+limits: "A workspace runs a limited number of jobs at once; one more answers 429 until a job finishes."
+pricing_url: https://www.wondercraft.ai/pricing
+proposed_capabilities:
+  image-gen.gemini-nano-banana-3.generate: "Nano Banana 3"
+  video-gen.wan-3-0.from_text: "Generate a Wan 3.0 video from a text prompt"
+  video-gen.models.list: "List available video generation models"
+  music-gen.lyria-3-5.generate: "Lyria 3.5 (full song)"
+  music-gen.lyria-3-clip.generate: "Lyria 3 Clip (30-second clip)"
+  image-gen.task.status: "Check an async image generation task"
+  image-gen.models.list: "List available image generation models"
+  music-gen.task.status: "Check an async music or sound effect generation task"
+  music-gen.stable-audio-3.generate: "Stable Audio 3 (instrumental track)"
+  music-gen.stable-audio-3-sfx.generate: "Stable Audio 3 (sound effect)"
+endpoints:
+  # --- Images: one row per model, all on POST /image -------------------------------------------
+  - id: wondercraft.image-gen.gemini-nano-banana-3
+    added: '2026-12-11'
+    capability: image-gen.gemini-nano-banana-3.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /image
+    platform_request: {body.model_id: nano-banana-3}
+    name: "Wondercraft: Nano Banana 3"
+    summary: "Start a Nano Banana 3 job that generates up to four images from a text prompt at 1080p, 2K or 4K; poll wondercraft.image-gen.task.status with the job_id for the image URLs."
+    async: &image_async
+      id_from: job_id
+      poll:
+        endpoint: wondercraft.image-gen.task.status
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [succeeded]
+        failure: [failed]
+      result:
+        path: images.0.url
+        ttl_note: "24h; poll the job again for a fresh URL"
+      interval: 5
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [nano-banana-3], example: nano-banana-3}
+        prompt: {type: string, required: true, minLength: 1, example: "A clean editorial illustration of a paper airplane."}
+        resolution: {type: string, required: false, default: 2k, enum: [1080p, 2k, 4k], example: 1080p}
+        aspect_ratio: {type: string, required: false, default: "1:1", enum: ["16:9", "9:16", "1:1"], example: "1:1"}
+        number_of_images: {type: integer, required: false, default: 1, min: 1, max: 4, example: 1}
+    test_request:
+      body: {model_id: nano-banana-3, prompt: "A clean editorial illustration of a paper airplane.", resolution: 1080p, aspect_ratio: "1:1", number_of_images: 1}
+    price:
+      table:
+        - {when: [{path: body.resolution, op: equals, value: 1080p}], value: '7', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 2k}], value: '9', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 4k}], value: '13', times: body.number_of_images}
+      fallback: {value: '52', note: "four 4K images"}
+      currency: credit
+      note: "Per image, by resolution, charged once the job succeeds; a failed job is free."
+    provenance: &image_rates {source: rate_card_api, source_url: 'https://api.wondercraft.ai/v1/image/models', checked: '2026-12-11', confidence: documented}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_image
+
+  - id: wondercraft.image-gen.gemini-nano-banana-2-1
+    added: '2026-12-11'
+    capability: image-gen.gemini-nano-banana-2-1.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /image
+    platform_request: {body.model_id: nano-banana-2.1}
+    name: "Wondercraft: Nano Banana 2.1"
+    summary: "Start a Nano Banana 2.1 job that generates up to four images from a text prompt at 1080p, 2K or 4K; poll wondercraft.image-gen.task.status with the job_id for the image URLs."
+    async: *image_async
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [nano-banana-2.1], example: nano-banana-2.1}
+        prompt: {type: string, required: true, minLength: 1, example: "A clean editorial illustration of a paper airplane."}
+        resolution: {type: string, required: false, default: 2k, enum: [1080p, 2k, 4k], example: 1080p}
+        aspect_ratio: {type: string, required: false, default: "1:1", enum: ["16:9", "9:16", "1:1"], example: "1:1"}
+        number_of_images: {type: integer, required: false, default: 1, min: 1, max: 4, example: 1}
+    test_request:
+      body: {model_id: nano-banana-2.1, prompt: "A clean editorial illustration of a paper airplane.", resolution: 1080p, aspect_ratio: "1:1", number_of_images: 1}
+    price:
+      table:
+        - {when: [{path: body.resolution, op: equals, value: 1080p}], value: '6', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 2k}], value: '9', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 4k}], value: '12', times: body.number_of_images}
+      fallback: {value: '48', note: "four 4K images"}
+      currency: credit
+      note: "Per image, by resolution, charged once the job succeeds; a failed job is free."
+    provenance: *image_rates
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_image
+
+  - id: wondercraft.image-gen.gemini-3-pro-image
+    added: '2026-12-11'
+    capability: image-gen.gemini-3-pro-image.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /image
+    platform_request: {body.model_id: nano-banana-pro}
+    name: "Wondercraft: Nano Banana Pro (Gemini 3 Pro Image)"
+    summary: "Start a Nano Banana Pro (Gemini 3 Pro Image) job that generates up to four images from a text prompt at 1080p, 2K or 4K; poll wondercraft.image-gen.task.status with the job_id for the image URLs."
+    async: *image_async
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [nano-banana-pro], example: nano-banana-pro}
+        prompt: {type: string, required: true, minLength: 1, example: "A clean editorial illustration of a paper airplane."}
+        resolution: {type: string, required: false, default: 4k, enum: [1080p, 2k, 4k], example: 1080p}
+        aspect_ratio: {type: string, required: false, default: "1:1", enum: ["16:9", "9:16", "1:1"], example: "1:1"}
+        number_of_images: {type: integer, required: false, default: 1, min: 1, max: 4, example: 1}
+    test_request:
+      body: {model_id: nano-banana-pro, prompt: "A clean editorial illustration of a paper airplane.", resolution: 1080p, aspect_ratio: "1:1", number_of_images: 1}
+    price:
+      table:
+        - {when: [{path: body.resolution, op: equals, value: 1080p}], value: '9', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 2k}], value: '13.5', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 4k}], value: '18', times: body.number_of_images}
+      fallback: {value: '72', note: "four 4K images"}
+      currency: credit
+      note: "Per image, by resolution, charged once the job succeeds; a failed job is free."
+    provenance: *image_rates
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_image
+
+  - id: wondercraft.image-gen.gpt-image-2-5
+    added: '2026-12-11'
+    capability: image-gen.gpt-image-2-5.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /image
+    platform_request: {body.model_id: gpt-image-2.5}
+    name: "Wondercraft: GPT Image 2.5"
+    summary: "Start a GPT Image 2.5 job that generates up to four images from a text prompt at 720p, 1080p, 2K or 4K; poll wondercraft.image-gen.task.status with the job_id for the image URLs."
+    async: *image_async
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [gpt-image-2.5], example: gpt-image-2.5}
+        prompt: {type: string, required: true, minLength: 1, example: "A clean editorial illustration of a paper airplane."}
+        resolution: {type: string, required: false, default: 2k, enum: [720p, 1080p, 2k, 4k], example: 720p}
+        aspect_ratio: {type: string, required: false, default: "1:1", enum: ["16:9", "9:16", "1:1"], example: "1:1"}
+        number_of_images: {type: integer, required: false, default: 1, min: 1, max: 4, example: 1}
+    test_request:
+      body: {model_id: gpt-image-2.5, prompt: "A clean editorial illustration of a paper airplane.", resolution: 720p, aspect_ratio: "1:1", number_of_images: 1}
+    price:
+      table:
+        - {when: [{path: body.resolution, op: equals, value: 720p}], value: '6', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 1080p}], value: '7', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 2k}], value: '8', times: body.number_of_images}
+        - {when: [{path: body.resolution, op: equals, value: 4k}], value: '12', times: body.number_of_images}
+      fallback: {value: '48', note: "four 4K images"}
+      currency: credit
+      note: "Per image, by resolution, charged once the job succeeds; a failed job is free."
+    provenance: *image_rates
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_image
+
+  - id: wondercraft.image-gen.task.status
+    added: '2026-12-11'
+    kind: utility
+    capability: image-gen.task.status
+    platform: image-gen
+    scope: any_account
+    method: GET
+    path: /image/{job_id}
+    name: "Wondercraft: check an image job"
+    summary: "Read an image job's status (queued, processing, succeeded or failed); a succeeded job lists each image's id, width, height and download URL."
+    resource_ownership:
+      requires: {kind: "poll:wondercraft.image-gen.task.status", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id from a Wondercraft image row", example: "665ae913-137a-4abf-a395-c0b66a60eba3"}
+    test_request: {pathParams: {job_id: "665ae913-137a-4abf-a395-c0b66a60eba3"}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/get_image_job
+
+  - id: wondercraft.image-gen.models.list
+    added: '2026-12-11'
+    kind: utility
+    capability: image-gen.models.list
+    platform: image-gen
+    scope: any_account
+    method: GET
+    path: /image/models
+    name: "Wondercraft: list image models"
+    summary: "List Wondercraft's image models with their resolutions, aspect ratios, reference-image limits and credits per image at each resolution."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/list_image_models
+
+  # --- Video: one row per model, all on POST /video --------------------------------------------
+  - id: wondercraft.video-gen.seedance-2-5
+    added: '2026-12-11'
+    capability: video-gen.seedance-2-5.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /video
+    platform_request: {body.model_id: seedance-2.5}
+    name: "Wondercraft: Seedance 2.5"
+    summary: "Start a Seedance 2.5 job that generates a 4-30 second video with native audio from a text prompt at 480p, 720p or 1080p; poll wondercraft.video-gen.task.status with the job_id for the video URL."
+    async: &video_async
+      id_from: job_id
+      poll:
+        endpoint: wondercraft.video-gen.task.status
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [succeeded]
+        failure: [failed]
+      result:
+        path: url
+        ttl_note: "24h; poll the job again for a fresh URL"
+      interval: 10
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [seedance-2.5], example: seedance-2.5}
+        prompt: {type: string, required: true, minLength: 1, example: "A paper boat drifts across a quiet pond at sunrise."}
+        resolution: {type: string, required: false, default: 720p, enum: [480p, 720p, 1080p], example: 480p}
+        aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "9:16", "1:1"], example: "16:9"}
+        duration: {type: integer, required: false, default: 5, min: 4, max: 30, note: "seconds", example: 4}
+    test_request:
+      body: {model_id: seedance-2.5, prompt: "A paper boat drifts across a quiet pond at sunrise.", resolution: 480p, aspect_ratio: "16:9", duration: 4}
+    price:
+      table:
+        - {when: [{path: body.resolution, op: equals, value: 480p}], value: '14', times: body.duration}
+        - {when: [{path: body.resolution, op: equals, value: 720p}], value: '30', times: body.duration}
+        - {when: [{path: body.resolution, op: equals, value: 1080p}], value: '74', times: body.duration}
+      fallback: {value: '2220', note: "30 seconds at 1080p"}
+      currency: credit
+      note: "Per second of video, by resolution, charged once the job succeeds on the finished video's length, which can run a few hundredths of a second past duration; a failed job is free."
+    provenance: &video_rates {source: rate_card_api, source_url: 'https://api.wondercraft.ai/v1/video/models', checked: '2026-12-11', confidence: documented}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_video
+
+  - id: wondercraft.video-gen.wan-3-0
+    added: '2026-12-11'
+    capability: video-gen.wan-3-0.from_text
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /video
+    platform_request: {body.model_id: wan-3.0}
+    name: "Wondercraft: Wan 3.0 (text-to-video)"
+    summary: "Start a Wan 3.0 job that generates a 2-30 second video with audio from a text prompt at 480p, 720p or 1080p; poll wondercraft.video-gen.task.status with the job_id for the video URL."
+    async: *video_async
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [wan-3.0], example: wan-3.0}
+        prompt: {type: string, required: true, minLength: 1, example: "A paper boat drifts across a quiet pond at sunrise."}
+        resolution: {type: string, required: false, default: 1080p, enum: [480p, 720p, 1080p], example: 480p}
+        aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "9:16", "1:1"], example: "16:9"}
+        duration: {type: integer, required: false, default: 5, min: 2, max: 30, note: "seconds", example: 2}
+    test_request:
+      body: {model_id: wan-3.0, prompt: "A paper boat drifts across a quiet pond at sunrise.", resolution: 480p, aspect_ratio: "16:9", duration: 2}
+    price:
+      table:
+        - {when: [{path: body.resolution, op: equals, value: 480p}], value: '4', times: body.duration}
+        - {when: [{path: body.resolution, op: equals, value: 720p}], value: '8', times: body.duration}
+        - {when: [{path: body.resolution, op: equals, value: 1080p}], value: '14', times: body.duration}
+      fallback: {value: '420', note: "30 seconds at 1080p"}
+      currency: credit
+      note: "Per second of video, by resolution, charged once the job succeeds on the finished video's length, which can run a few hundredths of a second past duration; a failed job is free."
+    provenance: *video_rates
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_video
+
+  - id: wondercraft.video-gen.task.status
+    added: '2026-12-11'
+    kind: utility
+    capability: video-gen.task.status
+    platform: video-gen
+    scope: any_account
+    method: GET
+    path: /video/{job_id}
+    name: "Wondercraft: check a video job"
+    summary: "Read a video job's status (queued, processing, succeeded or failed); a succeeded job carries the video's download URL, length, width, height and model."
+    resource_ownership:
+      requires: {kind: "poll:wondercraft.video-gen.task.status", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id from a Wondercraft video row", example: "9ab4b24e-83db-4ff1-901c-793fe3d3ab06"}
+    test_request: {pathParams: {job_id: "9ab4b24e-83db-4ff1-901c-793fe3d3ab06"}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/get_video_job
+
+  - id: wondercraft.video-gen.models.list
+    added: '2026-12-11'
+    kind: utility
+    capability: video-gen.models.list
+    platform: video-gen
+    scope: any_account
+    method: GET
+    path: /video/models
+    name: "Wondercraft: list video models"
+    summary: "List Wondercraft's video models with their modes, durations, aspect ratios, audio support and credits per second at each resolution."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/list_video_models
+
+  # --- Music and sound effects ------------------------------------------------------------------
+  - id: wondercraft.music-gen.stable-audio-3
+    added: '2026-12-11'
+    capability: music-gen.stable-audio-3.generate
+    platform: music-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /music
+    platform_request: {body.model_id: fal_stable_audio_3}
+    name: "Wondercraft: Stable Audio 3 (instrumental)"
+    summary: "Start a Stable Audio 3 job that composes an instrumental track of 10-300 seconds from a text prompt; poll wondercraft.music-gen.task.status with the job_id for the audio URL."
+    async: &music_async
+      id_from: job_id
+      poll:
+        endpoint: wondercraft.music-gen.task.status
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [succeeded]
+        failure: [failed]
+      result:
+        path: url
+        ttl_note: "24h; poll the job again for a fresh URL"
+      interval: 5
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [fal_stable_audio_3], example: fal_stable_audio_3}
+        prompt: {type: string, required: true, minLength: 1, maxLength: 2000, note: "genre, mood, instruments and tempo; the track has no vocals", example: "A calm ambient piano loop with soft pads."}
+        duration_seconds: {type: integer, required: false, min: 10, max: 300, note: "omitted, the model chooses the length", example: 10}
+    test_request:
+      body: {model_id: fal_stable_audio_3, prompt: "A calm ambient piano loop with soft pads.", duration_seconds: 10}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Flat per track, whatever its length; a failed job is free."}
+    provenance: &music_rates {source: observed, checked: '2026-12-11', confidence: verified}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_music
+
+  - id: wondercraft.music-gen.lyria-3-5
+    added: '2026-12-11'
+    capability: music-gen.lyria-3-5.generate
+    platform: music-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /music
+    platform_request: {body.model_id: lyria_3_5}
+    name: "Wondercraft: Lyria 3.5"
+    summary: "Start a Lyria 3.5 job that composes a full song with verses, choruses and bridges from a text prompt, sung or instrumental; poll wondercraft.music-gen.task.status with the job_id for the audio URL and lyrics."
+    async: *music_async
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [lyria_3_5], example: lyria_3_5}
+        prompt: {type: string, required: true, minLength: 1, maxLength: 2000, note: "genre, mood, instruments, tempo, and lyrics if any", example: "An upbeat lo-fi hip hop instrumental with warm piano chords."}
+    test_request:
+      body: {model_id: lyria_3_5, prompt: "An upbeat lo-fi hip hop instrumental with warm piano chords."}
+    price: {value: '7', currency: credit, per: 1, unit: call, note: "Flat per song; a failed job is free."}
+    provenance: *music_rates
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_music
+
+  - id: wondercraft.music-gen.lyria-3-clip
+    added: '2026-12-11'
+    capability: music-gen.lyria-3-clip.generate
+    platform: music-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /music
+    platform_request: {body.model_id: lyria_3_clip}
+    name: "Wondercraft: Lyria 3 Clip"
+    summary: "Start a Lyria 3 Clip job that composes a 30-second stereo clip from a text prompt, sung or instrumental; poll wondercraft.music-gen.task.status with the job_id for the audio URL."
+    async: *music_async
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [lyria_3_clip], example: lyria_3_clip}
+        prompt: {type: string, required: true, minLength: 1, maxLength: 2000, note: "genre, mood, instruments, tempo, and lyrics if any", example: "A bright acoustic guitar jingle for a coffee brand."}
+    test_request:
+      body: {model_id: lyria_3_clip, prompt: "A bright acoustic guitar jingle for a coffee brand."}
+    price: {value: '4', currency: credit, per: 1, unit: call, note: "Flat per clip; a failed job is free."}
+    provenance: *music_rates
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_music
+
+  - id: wondercraft.music-gen.task.status
+    added: '2026-12-11'
+    kind: utility
+    capability: music-gen.task.status
+    platform: music-gen
+    scope: any_account
+    method: GET
+    path: /music/{job_id}
+    name: "Wondercraft: check a music job"
+    summary: "Read a music job's status (queued, processing, succeeded or failed); a succeeded job carries the track's download URL, title, length and sung lyrics."
+    resource_ownership:
+      requires: {kind: "poll:wondercraft.music-gen.task.status", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id from a Wondercraft music row", example: "c7b76df6-6d58-4fba-b634-4688468abfd1"}
+    test_request: {pathParams: {job_id: "c7b76df6-6d58-4fba-b634-4688468abfd1"}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/get_music_job
+
+  - id: wondercraft.music-gen.stable-audio-3-sfx
+    added: '2026-12-11'
+    capability: music-gen.stable-audio-3-sfx.generate
+    platform: music-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /sound-effect
+    platform_request: {body.model_id: stable_audio_3}
+    name: "Wondercraft: Stable Audio 3 sound effect"
+    summary: "Start a Stable Audio 3 job that generates a 1-10 second sound effect from a text description; poll wondercraft.music-gen.task.status.sound-effect with the job_id for the audio URL."
+    async:
+      id_from: job_id
+      poll:
+        endpoint: wondercraft.music-gen.task.status.sound-effect
+        param: {in: pathParams, name: job_id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [succeeded]
+        failure: [failed]
+      result:
+        path: url
+        ttl_note: "24h; poll the job again for a fresh URL"
+      interval: 3
+    input:
+      body:
+        model_id: {type: string, required: true, enum: [stable_audio_3], example: stable_audio_3}
+        prompt: {type: string, required: true, minLength: 1, example: "A heavy wooden door creaking open."}
+        duration_seconds: {type: number, required: false, min: 1, max: 10, note: "omitted, the model chooses the length", example: 2}
+    test_request:
+      body: {model_id: stable_audio_3, prompt: "A heavy wooden door creaking open.", duration_seconds: 2}
+    price: {value: '1.5', currency: credit, per: 1, unit: call, note: "Flat per sound, whatever its length; a failed job is free."}
+    provenance: {source: observed, checked: '2026-12-11', confidence: verified}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/generate_sound_effect
+
+  - id: wondercraft.music-gen.task.status.sound-effect
+    added: '2026-12-11'
+    kind: utility
+    capability: music-gen.task.status
+    platform: music-gen
+    scope: any_account
+    method: GET
+    path: /sound-effect/{job_id}
+    name: "Wondercraft: check a sound effect job"
+    summary: "Read a sound effect job's status (queued, processing, succeeded or failed); a succeeded job carries the sound's download URL and length."
+    resource_ownership:
+      requires: {kind: "poll:wondercraft.music-gen.task.status.sound-effect", param: job_id}
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "the job_id from wondercraft.music-gen.stable-audio-3-sfx", example: "7e7f3b14-c645-47e2-8021-b91753968278"}
+    test_request: {pathParams: {job_id: "7e7f3b14-c645-47e2-8021-b91753968278"}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.wondercraft.ai/api-reference/endpoint/get_sound_effect_job
