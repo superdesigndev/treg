@@ -439,6 +439,23 @@ async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
     assert (replay.status_code, replay.content) == (200, body)
 
 
+async def test_a_replay_reads_the_version_that_kept_the_bytes(clients, platform_on):
+    """The endpoint stopped keeping bodies, so a newer version of the same answer is hash-only: the
+    trim relied on the older version's bytes, and the replay reads those."""
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    body = b'{"kept":"in v1"}'
+    row_id = await _seed_answer(clients, "older-bytes", body=body)
+    body_hash = await _link(row_id, call_ref="call-older", archived=body)
+    async with session_maker() as db:
+        key_id = (await db.execute(select(ArchiveKey.id).where(ArchiveKey.key_hash == "key-call-older"))).scalar_one()
+        db.add(ArchiveSnapshot(key_id=key_id, version=2, content_hash=body_hash, size_bytes=len(body)))
+        await db.commit()
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "older-bytes"})
+    assert (replay.status_code, replay.content) == (200, body)
+
+
 async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_again(clients, platform_on):
     from treg.models import ArchiveSnapshot
 

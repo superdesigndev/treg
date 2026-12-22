@@ -1702,17 +1702,22 @@ async def lock_keys_for_share(session, key_hashes: set[str]) -> set[str]:
 async def answer_bytes(key_hash: str, body_hash: str) -> bytes | None:
     """The exact bytes of one archived answer, or None when they are gone or do not match the hash.
     No DB connection is held while object storage is read."""
-    from sqlalchemy import select
+    from sqlalchemy import or_, select
 
     from .infra.db import session_maker
     from .models import ArchiveKey, ArchiveSnapshot
 
+    newest = (select(ArchiveSnapshot).options(*archive_bodies.read_options("result"))
+              .join(ArchiveKey, ArchiveKey.id == ArchiveSnapshot.key_id)
+              .where(ArchiveKey.key_hash == key_hash, ArchiveSnapshot.content_hash == body_hash)
+              .order_by(ArchiveSnapshot.version.desc()).limit(1))
+    # The versions with this hash are the same bytes, but a newer one can be hash-only (the endpoint
+    # stopped keeping bodies). One without bytes is still tried last: its object may exist.
+    kept = or_(ArchiveSnapshot.body.is_not(None), ArchiveSnapshot.body_of.is_not(None),
+               ArchiveSnapshot.body_storage.in_(("r2", "both")))
     async with session_maker() as session:
-        snap = (await session.execute(
-            select(ArchiveSnapshot).options(*archive_bodies.read_options("result"))
-            .join(ArchiveKey, ArchiveKey.id == ArchiveSnapshot.key_id)
-            .where(ArchiveKey.key_hash == key_hash, ArchiveSnapshot.content_hash == body_hash)
-            .order_by(ArchiveSnapshot.version.desc()).limit(1))).scalars().first()
+        snap = ((await session.execute(newest.where(kept))).scalars().first()
+                or (await session.execute(newest)).scalars().first())
         if snap is None:
             return None
         pointer = await archive_bodies.pointer(session, snap, "result")
