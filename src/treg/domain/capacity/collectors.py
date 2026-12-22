@@ -985,13 +985,32 @@ async def _filtrat(c, key):
 
 
 async def _branddev(c, key):
-    # No free account route exists — but a deliberate no-param call is a FREE validation error
-    # (400, credits_consumed 0) whose body still carries key_metadata.credits_remaining.
-    r = await c.get("https://api.context.dev/v1/brand/retrieve",
-                    headers={"Authorization": f"Bearer {key}"})
-    meta = (r.json() or {}).get("key_metadata", {}) if r.status_code < 500 else {}
-    return {"value": meta.get("credits_remaining"), "unit": "credits",
-            "note": "read from the free validation-error response (no account endpoint exists)"}
+    headers = {"Authorization": f"Bearer {key}"}
+    r = await c.get("https://api.context.dev/v1/org/usage", headers=headers)
+    if r.status_code == 403:
+        # A data-only key lacks logs:read. A missing brand identifier costs no credits.
+        r = await c.get("https://api.context.dev/v1/brand/retrieve", headers=headers)
+        if r.status_code != 400:
+            raise ValueError("Context.dev did not return a validation response")
+        body = r.json()
+        meta = body.get("key_metadata") if isinstance(body, dict) else None
+        if (not isinstance(meta, dict) or body.get("error_code") != "INPUT_VALIDATION_ERROR"
+                or _finite(meta.get("credits_consumed")) != 0):
+            raise ValueError("Context.dev did not confirm a free validation response")
+        balance = meta.get("credits_remaining")
+        plan = None
+    else:
+        r.raise_for_status()
+        body = r.json()
+        balance = body.get("credits_remaining") if isinstance(body, dict) else None
+        plan = body.get("plan") if isinstance(body, dict) else None
+    if type(balance) is not int or balance < 0:
+        raise ValueError("Context.dev returned no valid credit balance")
+    row = {"value": balance, "unit": "credits", "note": ""}
+    limit = plan.get("concurrent_requests") if isinstance(plan, dict) else None
+    if type(limit) is int and limit > 0:
+        row["concurrency"] = limit
+    return row
 
 
 async def _leadsforge(c, key):

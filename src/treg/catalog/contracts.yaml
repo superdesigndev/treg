@@ -520,6 +520,8 @@ contracts:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
       - {email: string}
+      - {ticker: string}
+      - {isin: string}
     derive:
       domain: "coalesce(email_domain(email), host(website))"
       linkedin_url: "linkedin_url(linkedin_handle, 'company')"
@@ -2021,4 +2023,94 @@ contracts:
     output:
       comments: {type: array, items: {type: object}, required: true}
     miss: "comments == []"
+    idempotent: true
+
+  companies.autocomplete:
+    summary: "Autocomplete company names or domains"
+    routed: false
+    identity: [{q: string}]
+    filters: {}
+    output:
+      companies: {type: array, items: {type: object}, required: true}
+    miss: "companies == []"
+    idempotent: true
+
+  companies.brand.assets:
+    summary: "Look up visual assets for a domain"
+    routed: false
+    identity: [{domain: string}]
+    filters: {}
+    output:
+      brand: {type: object, required: true}
+    miss: "brand == null"
+    idempotent: true
+
+  companies.brand.styleguide:
+    summary: "Read a website design system"
+    routed: false
+    identity: [{domain: string}]
+    filters: {}
+    output:
+      styleguide: {type: object, required: true}
+    miss: "styleguide == null"
+    idempotent: true
+
+  companies.brand.fonts:
+    summary: "Identify the fonts used on a site"
+    routed: false
+    identity: [{domain: string}]
+    filters: {}
+    output:
+      fonts: {type: array, items: {type: object}, required: true}
+    miss: "fonts == []"
+    idempotent: true
+
+  companies.website.screenshot:
+    summary: "Capture a website screenshot"
+    routed: false
+    identity: [{domain: string}]
+    filters: {}
+    output:
+      url: {type: string, required: true}
+    miss: "url == null"
+    idempotent: true
+
+  companies.website.extract:
+    summary: "Extract fields from a company website"
+    routed: false
+    identity: [{domain: string}]
+    filters: {}
+    output:
+      fields: {type: array, items: {type: object}, required: true}
+    miss: "fields == []"
+    idempotent: true
+
+  companies.products:
+    summary: "Extract products and plans from a website"
+    routed: false
+    identity: [{domain: string}]
+    filters: {}
+    output:
+      products: {type: array, items: {type: object}, required: true}
+    miss: "products == []"
+    idempotent: true
+
+  companies.industry.resolve:
+    summary: "Resolve industry codes from a domain or description"
+    routed: false
+    identity: [{q: string}]
+    filters: {}
+    output:
+      codes: {type: array, items: {type: object}, required: true}
+    miss: "codes == []"
+    idempotent: true
+
+  companies.transaction.identify:
+    summary: "Identify the company behind a payment descriptor"
+    routed: false
+    identity: [{descriptor: string}]
+    filters: {}
+    output:
+      name: {type: string, required: true}
+    miss: "name == null"
     idempotent: true

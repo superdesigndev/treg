@@ -1,0 +1,14 @@
+{
+  "results": [
+    {
+      "name": "Example Person",
+      "description": "Chief executive officer",
+      "location": {"city": "Redmond", "region": "Washington", "country_code": "US"},
+      "profiles": ["https://example.com/profile"],
+      "role": {"title": "Chief Executive Officer", "company": {"name": "Example", "domain": "example.com"}},
+      "skills": [],
+      "schools": []
+    }
+  ],
+  "next_cursor": null
+}
