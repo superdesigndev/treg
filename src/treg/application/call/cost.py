@@ -441,6 +441,9 @@ def basis(cat, ep: dict, hold: int, *, terminal: bool) -> dict:
     price_ = ep.get("price") or {}
     fallback = (price_.get("fallback") or {}).get("value")
     rate = _rate(cat, ep["provider"], price_.get("currency", "USD"), price_.get("unit"))
+    if (submission := usage.get("submission")) is not None:
+        amount_["non_deferred_charge"] = {"path": relative(submission["path"]), "micro": _micro_up(
+            Decimal(submission["value"]) * Decimal(str(rate or 0)) * _MICRO)}
     fallback_micro = hold if fallback is None or rate is None else settlement_basis.ceil_micro(
         float(fallback), settlement_basis.ceil_micro(rate, 1_000_000))
     return {"when": when, "amount": amount_, "fallback_micro": fallback_micro, "reserve_micro": hold}
@@ -559,7 +562,7 @@ def _usage(basis_: dict, doc: object) -> int | None:
     per_unit = (basis_.get("amount") or {}).get("unit_micro")
     if value is None or not isinstance(per_unit, int) or per_unit <= 0:
         return None
-    return settlement_basis.ceil_micro(value, per_unit)
+    return settlement_basis.ceil_micro(value, per_unit) + int(basis_.get("submission_charge_micro") or 0)
 
 
 def _settled(terms: dict, basis_: dict, hold: int, doc: object, raw: bytes, evidence: int | None) -> int:

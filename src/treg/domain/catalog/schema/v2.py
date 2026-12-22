@@ -168,13 +168,15 @@ class Count(Model):
 
 class Reported(Model):
     """`missing: 0` settles an answer whose figure is absent at 0; without it, an absent figure
-    falls to the outcome rules and the hold."""
+    falls to the outcome rules and the hold. `ok_only` reads the figure on a 2xx alone: a 4xx is
+    free even when the provider reports a charge for it."""
 
     path: ResponsePath | None = None
     header: str | None = Field(default=None, min_length=1)
     unit: str = Field(min_length=1)
     scale: int | float = 1
     missing: Literal[0] | None = None
+    ok_only: Literal[True] | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> Reported:
@@ -198,10 +200,19 @@ class UsageTerm(Model):
     rate: Money
 
 
+class SubmissionCharge(Model):
+    """What an async row's submission answer bills by itself, in the price's currency, when `path`
+    holds a value: alone when no job starts, else on top of the finished job's meter."""
+
+    path: MeterPath
+    value: Money
+
+
 class Usage(Model):
     path: MeterPath | None = None
     terms: list[UsageTerm] | None = Field(default=None, min_length=1)
     unit: str = Field(min_length=1)
+    submission: SubmissionCharge | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> Usage:
@@ -241,10 +252,13 @@ class Settle(Model):
 
 
 class Bill(Model):
-    """Absent: a hit is charged, a miss and an error are free."""
+    """Absent: a hit is charged, a miss and an error are free, and a call its caller cancels gives
+    the hold back. `cancelled: charged` keeps it once the request was sent: a purchase the provider
+    may have completed, whose retry comes back free."""
 
     miss: Literal["free", "charged"] | Annotated[int, Field(ge=1)] = "free"
     error: Literal["free", "charged"] = "free"
+    cancelled: Literal["charged"] | None = None
     free_when: AnswerOrRequestPredicate | None = None
 
 
@@ -492,6 +506,7 @@ def served(row: V2Row, input_schema: dict) -> dict:
         del out["bills_miss"]
     bill = row.bill or Bill()
     out["bill"] = {"miss": bill.miss, "error": bill.error,
+                   **({"cancelled": bill.cancelled} if bill.cancelled is not None else {}),
                    **({"free_when": _plain(bill.free_when)} if bill.free_when is not None else {})}
     return {**out, "cost": served_cost(out, input_schema)}
 
