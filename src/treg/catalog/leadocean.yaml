@@ -116,7 +116,22 @@ endpoints:
       queryArrayEncoding: comma
     test_request: {queryParams: {domain: stripe.com, limit: 1}}
     example_response: examples/leadocean.companies.search.json
-    cost: *search_cost
+    price:
+      value: '0.001'
+      currency: USD
+      per: 1
+      unit: record
+      note: Treg-set price per returned search record, derived from the published monthly plan; empty pages are free. LeadOcean does not charge per record.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/search
@@ -141,7 +156,22 @@ endpoints:
       note: Pass count=true; the count is in meta.total.
     test_request: {queryParams: {domain: stripe.com, count: true, limit: 1}}
     example_response: examples/leadocean.people.search.count.json
-    cost: &count_cost {type: per_success, value: 0.0001, currency: USD, unit: call, source: inferred, source_url: 'https://leadocean.io/pricing', checked: '2026-11-05', confidence: documented, note: 'Treg-set price per successful count; LeadOcean does not count these against its record allowance.'}
+    price:
+      value: '0.0001'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful count; LeadOcean does not count these against its record allowance.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.meta.total, op: absent}
+    miss: {when: {path: response.meta.total, op: equals, value: 0}}
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/search
@@ -164,7 +194,16 @@ endpoints:
       queryArrayEncoding: comma
     test_request: {queryParams: {domain: stripe.com}}
     example_response: examples/leadocean.companies.count.json
-    cost: *count_cost
+    price:
+      value: '0.0001'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful count; LeadOcean does not count these against its record allowance.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/search
@@ -249,8 +288,17 @@ endpoints:
       note: Supply an email or phone, not both. This direct tool returns identity matching rather than a full enrichment profile.
     test_request: {queryParams: {email: jane@example.com}}
     example_response: examples/leadocean.people.reverse.json
-    miss: {status: 404, means: 'No matching record; live verification observed no record use.'}
-    cost: *enrich_cost
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful enrichment call, derived from the published monthly plan; LeadOcean does not charge per call. A 404 is free.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    miss: {status: [404], means: No matching record; live verification observed no record use.}
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/contact
@@ -271,8 +319,21 @@ endpoints:
         limit: {type: integer, required: false, default: 25, min: 1, max: 100}
     test_request: {pathParams: {domain: stripe.com}, queryParams: {limit: 1}}
     example_response: examples/leadocean.companies.people.json
-    miss: {status: 404, means: 'No matching record; live verification observed no record use.'}
-    cost: *search_cost
+    price:
+      value: '0.001'
+      currency: USD
+      per: 1
+      unit: record
+      note: Treg-set price per returned search record, derived from the published monthly plan; empty pages are free. LeadOcean does not charge per record.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
+    miss: {status: [404], means: No matching record; live verification observed no record use.}
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/company

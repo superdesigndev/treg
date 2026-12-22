@@ -122,21 +122,34 @@ endpoints:
         renderJs: {type: boolean, required: false, default: false}
         extractImages: {type: boolean, required: false, default: false}
     test_request: {body: {url: "https://example.com", mode: standard, renderJs: false, schema: {type: object, properties: {title: {type: string}}}}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.mode: standard, body.renderJs: false}, value: 0.002}
-        - {when: {body.mode: standard, body.renderJs: true}, value: 0.006}
-        - {when: {body.mode: pro, body.renderJs: false}, value: 0.006}
-        - {when: {body.mode: pro, body.renderJs: true}, value: 0.011}
-      fallback: {value: 0.011, note: "Maximum structured Fetch price."}
+        - when:
+            - {path: body.mode, op: equals, value: standard}
+            - {path: body.renderJs, op: equals, value: false}
+          value: '0.002'
+        - when:
+            - {path: body.mode, op: equals, value: standard}
+            - {path: body.renderJs, op: equals, value: true}
+          value: '0.006'
+        - when: [{path: body.mode, op: equals, value: pro}, {path: body.renderJs, op: equals, value: false}]
+          value: '0.006'
+        - when: [{path: body.mode, op: equals, value: pro}, {path: body.renderJs, op: equals, value: true}]
+          value: '0.011'
+      fallback: {value: '0.011', note: Maximum structured Fetch price.}
       currency: USD
       unit: call
+      note: A supplied schema adds $0.001 to the mode and JavaScript rendering price.
+    provenance:
       source: docs
       source_url: https://docs.linkup.so/pages/documentation/platform/pricing
       checked: '2026-09-29'
       confidence: documented
-      note: "A supplied schema adds $0.001 to the mode and JavaScript rendering price."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data, op: absent}
+    miss: {when: {path: response.data, op: absent}}
     verified: '2026-09-29'
     added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/fetch/reference
@@ -166,21 +179,21 @@ endpoints:
         structuredOutputSchema: {type: string, required: false, note: "JSON Schema encoded as a string; required for structured output."}
       note: "Research can take minutes. A failed task consumes no Linkup credit; poll the returned id."
     test_request: {body: {q: "What is example.com used for?", outputType: sourcedAnswer, reasoningDepth: S, mode: answer}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.reasoningDepth: S}, value: 0.25}
-        - {when: {body.reasoningDepth: M}, value: 0.5}
-        - {when: {body.reasoningDepth: L}, value: 1.5}
-        - {when: {body.reasoningDepth: XL}, value: 2.5}
-      fallback: {value: 2.5, note: "Maximum documented Research price."}
+        - {when: [{path: body.reasoningDepth, op: equals, value: S}], value: '0.25'}
+        - {when: [{path: body.reasoningDepth, op: equals, value: M}], value: '0.5'}
+        - {when: [{path: body.reasoningDepth, op: equals, value: L}], value: '1.5'}
+        - {when: [{path: body.reasoningDepth, op: equals, value: XL}], value: '2.5'}
+      fallback: {value: '2.5', note: Maximum documented Research price.}
       currency: USD
       unit: call
+      note: Research price depends on reasoningDepth, not mode. Linkup documents that errors deduct no credit; treg releases a failed task's hold.
+    provenance:
       source: docs
       source_url: https://docs.linkup.so/pages/documentation/platform/pricing
       checked: '2026-09-29'
       confidence: documented
-      note: "Research price depends on reasoningDepth, not mode. Linkup documents that errors deduct no credit; treg releases a failed task's hold."
     verified: '2026-09-29'
     added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/research/post
@@ -199,7 +212,6 @@ endpoints:
       interval: 5
 
   - id: linkup.web.answer.status
-    async: false
     kind: utility
     capability: web.answer.status
     platform: web
@@ -215,7 +227,7 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "00000000-0000-4000-8000-000000000001"}
     test_request: {pathParams: {id: "499df310-0eab-4b2d-97f6-fa79a6d66d86"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling does not consume Linkup credit."}
+    price: {value: '0', currency: USD, unit: call, note: Polling does not consume Linkup credit.}
     verified: '2026-09-29'
     added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/research/get

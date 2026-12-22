@@ -31,7 +31,11 @@ def platform(monkeypatch):
 
 
 def _declare(monkeypatch, endpoint_id: str, **fields) -> None:
-    cost = catalog_store.load().by_id[endpoint_id]["cost"]
+    """Price the row in today's spelling, whatever spelling its file is in."""
+    row = catalog_store.load().by_id[endpoint_id]
+    for key in ("price", "provenance", "reserve", "settle", "bill"):
+        monkeypatch.delitem(row, key, raising=False)
+    cost = row["cost"]
     for key, value in fields.items():
         monkeypatch.setitem(cost, key, value)
 

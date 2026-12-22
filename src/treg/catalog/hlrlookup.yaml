@@ -79,19 +79,19 @@ endpoints:
         cache_days_private: {type: integer, required: true, enum: [0], note: "0 never reads this account's cache, so the lookup is live."}
       note: "Answers arrive in results[0]: current_network_details and is_ported. live_status is NOT_AVAILABLE_NETWORK_ONLY because this route does not check the line; use hlrlookup.people.phone.verify for that. For +1 numbers telephone_number_type is omitted. NO_COVERAGE, BAD_FORMAT and per-result errors are free."
     test_request: {body: {telephone_number: '447540822872', save_to_cache: PRIVATE, cache_days_global: 0, cache_days_private: 0}}
-    expect: {json_path: results.0.error, equals: NONE}
-    cost:
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
+      note: Half the price of an HLR lookup. A live mobile lookup reported credits_spent 0.5 and lowered the balance by half a credit. NO_COVERAGE, NOT_APPLICABLE and per-result errors are free. treg settles results[0].credits_spent.
+    provenance:
       source: observed
       source_url: https://www.hlrlookup.com/knowledge/charging
       checked: '2026-10-08'
       confidence: verified
-      note: "Half the price of an HLR lookup. A live mobile lookup reported credits_spent 0.5 and lowered the balance by half a credit. NO_COVERAGE, NOT_APPLICABLE and per-result errors are free. treg settles results[0].credits_spent."
-      reported_charge: *reported_credits
+    settle: {reported: {path: response.results.0.credits_spent, unit: credit, ok_only: true}}
+    expect: {path: response.results.0.error, op: equals, value: NONE}
     verified: '2026-10-08'
     added: '2026-10-07'
     example_response: examples/hlrlookup.people.phone.network.json

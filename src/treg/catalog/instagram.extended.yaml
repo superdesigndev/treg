@@ -38,7 +38,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /ig_hashtag_search
@@ -48,9 +47,8 @@ endpoints:
       q: {type: string, required: true, note: "hashtag text without the # prefix", example: "coffee"}
   summary: Resolve a hashtag name to its id — the first call of any hashtag lookup
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -65,7 +63,6 @@ endpoints:
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: DELETE
   path: /{ig_comment_id}
@@ -74,9 +71,8 @@ endpoints:
       ig_comment_id: {type: string, required: true, note: "comment id from the media comments edge", example: "17900000000000000"}
   summary: Delete a comment on the account's own media
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -91,7 +87,6 @@ endpoints:
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_comment_id}
@@ -102,9 +97,8 @@ endpoints:
       fields: {type: string, required: false, note: "comma-separated comment fields", example: "id,text,username,timestamp,like_count"}
   summary: A single comment — text, username, timestamp and like count
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -118,7 +112,6 @@ endpoints:
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_comment_id}/replies
@@ -130,9 +123,8 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: The replies under a comment
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -146,7 +138,6 @@ endpoints:
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: POST
   path: /{ig_comment_id}/replies
@@ -157,9 +148,8 @@ endpoints:
       message: {type: string, required: true, note: "reply text", example: "Thanks for your comment."}
   summary: Reply to a comment as the account
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -174,7 +164,6 @@ endpoints:
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: POST
   path: /{ig_comment_id}
@@ -185,9 +174,8 @@ endpoints:
       hide: {type: boolean, required: true, note: "true hides the comment; false unhides it", example: true}
   summary: Hide or unhide a comment on the account's own media
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -201,7 +189,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_hashtag_id}
@@ -212,9 +199,8 @@ endpoints:
       fields: {type: string, required: false, example: "id,name"}
   summary: A hashtag's id and name
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -227,7 +213,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_hashtag_id}/recent_media
@@ -240,9 +225,8 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: The most recent public posts carrying a hashtag
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -255,7 +239,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_hashtag_id}/top_media
@@ -268,9 +251,8 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: The most popular public posts carrying a hashtag
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -283,7 +265,6 @@ endpoints:
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_media_id}
@@ -294,9 +275,8 @@ endpoints:
       fields: {type: string, required: false, note: "comma-separated media fields", example: "id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count"}
   summary: A single post — caption, media_type, media_url, permalink, timestamp, like and comment counts
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -309,7 +289,6 @@ endpoints:
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_media_id}/children
@@ -321,9 +300,8 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: The individual images or videos inside a carousel post
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -337,7 +315,6 @@ endpoints:
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: POST
   path: /{ig_media_id}/comments
@@ -348,9 +325,8 @@ endpoints:
       message: {type: string, required: true, note: "comment text", example: "Posted through treg."}
   summary: Comment on the account's own media
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -364,7 +340,6 @@ endpoints:
   required_scopes: [instagram_basic, instagram_shopping_tag_products, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/catalog_product_search
@@ -377,9 +352,8 @@ endpoints:
       fields: {type: string, required: false, note: "comma-separated product fields"}
   summary: Search the linked commerce catalog for products to tag in a post
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -394,7 +368,6 @@ endpoints:
   required_scopes: [instagram_business_basic, instagram_business_content_publish]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/content_publishing_limit
@@ -405,9 +378,8 @@ endpoints:
       fields: {type: string, required: false, example: "quota_usage,config"}
   summary: How many of the 100 API-published posts per 24-hour moving period (carousels count as one) this account has already used
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -422,7 +394,6 @@ endpoints:
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/live_media
@@ -433,9 +404,8 @@ endpoints:
       fields: {type: string, required: false, example: "id,media_type,media_url,permalink,timestamp"}
   summary: The account's currently running live broadcasts
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -449,7 +419,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/mentioned_comment
@@ -461,9 +430,8 @@ endpoints:
       fields: {type: string, required: false, example: "id,text,username,timestamp"}
   summary: A comment that @-mentions this account, with its thread
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -477,7 +445,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/mentioned_media
@@ -489,9 +456,8 @@ endpoints:
       fields: {type: string, required: false, example: "id,caption,media_type,permalink,timestamp"}
   summary: Media whose caption @-mentions this account
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -504,7 +470,6 @@ endpoints:
   required_scopes: [instagram_basic, instagram_shopping_tag_products, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/product_appeal
@@ -515,9 +480,8 @@ endpoints:
       product_id: {type: string, required: true, note: "id of the rejected catalog product whose appeal status to read", example: "987654321012345"}
   summary: The status of appeals against rejected shopping products
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -531,7 +495,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/recently_searched_hashtags
@@ -540,9 +503,8 @@ endpoints:
       ig_user_id: {type: string, required: true, note: "linked Instagram Professional account id", example: "17841400000000000"}
   summary: The hashtags this account has looked up recently (the 30-per-week search quota)
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -556,7 +518,6 @@ endpoints:
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/stories
@@ -567,9 +528,8 @@ endpoints:
       fields: {type: string, required: false, example: "id,caption,media_type,media_url,permalink,timestamp"}
   summary: The account's stories from the last 24 hours
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -583,7 +543,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/tags
@@ -595,9 +554,8 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: Media where another account tagged this one in the photo
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -611,7 +569,6 @@ endpoints:
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}
@@ -622,9 +579,8 @@ endpoints:
       fields: {type: string, required: true, note: "business_discovery expression containing another public Business or Creator username without @ and the fields to return", example: "business_discovery.username(instagram){id,username,followers_count,media_count,media.limit(5){id,caption,media_type,permalink,timestamp}}"}
   summary: Read ANOTHER public professional account's followers, media count and recent posts
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
