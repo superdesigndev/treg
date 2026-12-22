@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 
 from conftest import verified_signup, accept_with_code
 from treg import archive, archive_bodies, audit, bootstrap
@@ -79,6 +79,31 @@ async def test_deleting_several_teams_records_their_objects_after_the_last_archi
     assert rows_left == [0]
     async with session_maker() as db:
         assert len((await db.execute(select(ArchiveObjectPending))).scalars().all()) == 1
+
+
+async def test_deleting_several_teams_takes_no_totals_row_before_the_last_archive_row(clients):
+    """Both teams' answers share an endpoint. A deletion that held its totals row after the first
+    team, while another erasure held the second team's rows and waited for it, was a deadlock."""
+    first = await _org_id(clients)
+    second = (await clients.post("/orgs", json={"name": "Second team"})).json()["org_id"]
+    for org_id in (first, second):
+        await _record_own_answer(org_id, b"answer")
+    await archive.flush_stats()
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks: Postgres only")
+    async with session_maker() as deletion, session_maker() as erasure:
+        erased = teams.ErasedArchive()
+        await teams.cascade_delete_org(await deletion.get(Org, first), deletion, erased=erased)
+        await erasure.execute(text("SET LOCAL lock_timeout = '3s'"))
+        assert await teams.erase_archive_rows(erasure, second) == 1      # moves the totals row
+        await erasure.commit()
+        await teams.cascade_delete_org(await deletion.get(Org, second), deletion, erased=erased)
+        await teams.finish_archive_erasure(deletion, erased)
+        await deletion.commit()
+    async with session_maker() as db:
+        stat = (await db.execute(select(ArchiveEndpointStat).where(
+            ArchiveEndpointStat.endpoint_id == EP))).scalar_one()
+        assert (stat.keys, stat.snapshots, stat.kept_bytes) == (0, 0, 0)
 
 
 async def test_an_erasure_without_an_object_store_records_the_objects_it_could_not_delete(

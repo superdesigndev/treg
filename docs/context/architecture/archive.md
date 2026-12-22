@@ -263,7 +263,7 @@ Order matters:
    deleted and dropped from the in-process upload cache (`archive_bodies.forget`).
 3. Only then the rows. A failed object delete stops the pass before the rows, so a retry starts
    from them; deleting a row first would orphan its object for good.
-4. In the rows' transaction, after its last delete, `archive_objects.record` puts on
+4. In the rows' transaction, after its last delete, `teams.finish_archive_erasure` puts on
    `archiveobjectpending` every object-stored hash the deleted snapshots named. After the last,
    also when a user's several teams go in one transaction: a recorder locks its key and then reads
    this table, so the other order can deadlock. An object step 2 left may lose its other key at the
@@ -287,7 +287,9 @@ included in the dry-run summary.
 Endpoint running totals subtract what each DELETE returned, so two erasers subtract once, and
 move in endpoint order, the order `archive.flush_stats` visits the same rows in (it holds at most
 one of them at a time, and gives up on a held one after a short lock timeout), so the two cannot
-deadlock. The worker prints the running totals to stderr after every committed batch. Because
+deadlock. An erasure moves them after its last archive row, with the record of step 4
+(`teams.finish_archive_erasure`): deleting several teams in one transaction would otherwise hold a
+totals row while it needs the next team's rows. The worker prints the running totals to stderr after every committed batch. Because
 another process's upload cache cannot be told, `archive_bodies.prepare` trusts a remembered
 upload only after one `head` confirms the object still exists. Accepted race (documented in the
 module): another team records identical bytes between the orphan judgment and the delete; its

@@ -32,8 +32,8 @@ from sqlalchemy import select, text
 
 from .. import archive_bodies
 from ..domain.feedback import comparisons
-from ..domain.governance import archive_objects
 from ..domain.governance.teams import (
+    ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_mark_count, archive_mark_hashes, archive_snapshots_under,
     erase_archive_keys, erase_archive_rows, private_archive_key_ids, sole_public_archive_key_ids,
     still_sole_public,
@@ -91,9 +91,9 @@ async def _erase_batch(key_ids: list[int], orphans: set[str], erase, session_fac
     deleted = await _delete_objects(orphans)
     async with session_factory() as db:
         await _bounded(db)
-        named: set[str] = set()
-        keys = await erase(db, key_ids, objects=named)
-        await archive_objects.record(db, named)
+        erased = ErasedArchive()
+        keys = await erase(db, key_ids, erased=erased)
+        await finish_archive_erasure(db, erased)
         await db.commit()
     return keys, deleted
 
@@ -152,8 +152,8 @@ async def _erase_passes(org_id: int, find, erase, session_factory,
             orphans = await archive_bodies_only_under(db, key_ids) if key_ids else set()
         if not key_ids:
             return keys, objects
-        erased, removed = await _erase_batch(key_ids, orphans, erase, session_factory)
-        keys, objects = keys + erased, objects + removed
+        batch_keys, removed = await _erase_batch(key_ids, orphans, erase, session_factory)
+        keys, objects = keys + batch_keys, objects + removed
         after = key_ids[-1]
         if progress:
             progress({"phase": "private", "keys": keys, "objects": objects})
@@ -196,8 +196,8 @@ async def _erase_sole_public(org_id: int, session_factory,
             orphans = await archive_bodies_only_under(db, key_ids) if key_ids else set()
         if not key_ids:
             continue
-        erased, removed = await _erase_batch(key_ids, orphans, erase_archive_keys, session_factory)
-        keys, objects = keys + erased, objects + removed
+        batch_keys, removed = await _erase_batch(key_ids, orphans, erase_archive_keys, session_factory)
+        keys, objects = keys + batch_keys, objects + removed
         if progress:
             progress({"phase": "public", "keys": keys, "objects": objects,
                       "candidates_left": max(len(candidates) - start - _KEY_BATCH, 0)})

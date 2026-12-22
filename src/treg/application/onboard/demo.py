@@ -18,10 +18,11 @@ from sqlmodel import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import crypto
-from ...domain.governance import archive_objects
 from ...domain.governance.teams import (
     unique_slug,
+    ErasedArchive,
     cascade_delete_org,
+    finish_archive_erasure,
     drop_member_deny_rules,
     require_owned_team_slot,
 )
@@ -124,12 +125,12 @@ async def provision(db: AsyncSession, owner: User, team_name: str) -> dict:
 
 async def reset(db: AsyncSession, owner: User) -> dict:
     """Remove every demo team this owner has, plus any demo users left with no memberships."""
-    removed, objects = [], set()
+    removed, erased = [], ErasedArchive()
     while True:
         org = await existing_demo_org(db, owner)
         if org is None:
             break
-        await cascade_delete_org(org, db, objects=objects)  # the shared cascade, never a private table list
+        await cascade_delete_org(org, db, erased=erased)  # the shared cascade, never a private table list
         removed.append(org.slug)
         await db.flush()
     # dashboard flow: demo teammates the user invited into their OWN (real) teams — drop those memberships
@@ -151,7 +152,7 @@ async def reset(db: AsyncSession, owner: User) -> dict:
             await drop_member_deny_rules(db, u.id)
             await db.delete(u)
     await db.flush()
-    await archive_objects.record(db, objects)
+    await finish_archive_erasure(db, erased)
     await db.commit()
     return {"removed": removed}
 
