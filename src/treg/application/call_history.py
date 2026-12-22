@@ -225,6 +225,15 @@ async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, sc
 _UNAVAILABLE = "The served child's answer is unavailable. No stored copy could be verified against the routed answer."
 
 
+def _delivered_as(row: CallRecord, found: dict, keep_reported_charge: str | None,
+                  expected_hash: str | None) -> bool:
+    """Whether the archived answer, without its row's `provider_cost`, is the one delivered."""
+    text = found["response"]["body_text"]
+    return text is not None and archive.content_hash(call_service.stored_answer_for_caller(
+        row.provider, row.endpoint_id, text.encode("utf-8"), keep_reported_charge,
+        metered=True)) == expected_hash
+
+
 async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: dict,
                        keep_reported_charge: str | None, *, expected_hash: str | None) -> None:
     """Read a direct call or the served child, verifying delivery before any caller-specific changes."""
@@ -251,10 +260,11 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
     await db.close()
     endpoint_id = row.endpoint_id
     job_endpoint_id = None
-    if archived and (not routed or row.archive_content_hash == expected_hash):
+    private = routed and reported_charge.private_path_of(catalog_store.load().by_id.get(endpoint_id or ""))
+    if archived and (not routed or private or row.archive_content_hash == expected_hash):
         diagnostics = {}
         if routed:
-            found = await archive.resolve_result(row.archive_key_hash, expected_hash,
+            found = await archive.resolve_result(row.archive_key_hash, row.archive_content_hash,
                                                  verify=True, diagnostics=diagnostics)
         else:
             found = await archive.resolve_result(row.archive_key_hash, row.archive_content_hash)
@@ -267,6 +277,9 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
                 out.update(found)
             out["note"] = (_UNAVAILABLE if diagnostics.get("cache_body_fallback_reason") == "hash_mismatch" else
                            "hash-only: the provider's licence or the size cap did not allow keeping the bytes")
+            return
+        if private and row.archive_content_hash != expected_hash and not _delivered_as(row, found, keep_reported_charge, expected_hash):
+            out["note"] = _UNAVAILABLE
             return
         out.update(found)
         status = row.status_code
