@@ -14,15 +14,11 @@ pricing_url: https://docs.data.aviato.co/api-reference/billing/get-balance
 # are authoritative where the authenticated price page and the API's actual billing differ.
 
 proposed_capabilities:
-  companies.employees: "List a company's employees"
-  companies.founders: "List a company's founders"
   companies.funding_rounds: "List a company's funding rounds"
   companies.acquisitions: "List acquisitions made by a company"
   companies.investments: "List investments received by a company"
   companies.outbound_investments: "List investments made by a company"
 proposed_people_data:
-  companies.employees: true
-  companies.founders: true
   companies.funding_rounds: false
   companies.acquisitions: false
   companies.investments: false
