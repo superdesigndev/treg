@@ -318,7 +318,9 @@ Every audit writer stores the pin; async task and resource records snapshot subm
 own transaction, and resources found later inherit the task's tags. The reserve ledger entry freezes
 tags in `meta.tags` (an allowance call's `settle` entry, which has no reserve, or before its fold
 its queued `CallCharge`), so `/calls/{call_ref}` and feedback verification can serve ledger-only
-history when audit was shed. An allowance call that was never billed leaves neither. treg's
+history when audit was shed. A free call served without a hold has no ledger entry; its `TagSpend`
+rows, matched on every pin, serve the same two reads. An allowance call that was never billed, or
+a holdless one that failed, leaves none of these. treg's
 replay key includes the full pin; on the shared key the forwarded idempotency label is partitioned by
 it too (unpinned and BYOK forwarding unchanged). Public media URLs stay bearer-by-possession. A
 `TagBudget` is a ceiling on the shared balance, never a sub-account.
