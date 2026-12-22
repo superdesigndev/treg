@@ -85,9 +85,10 @@ Some routed tools, such as those that find a person's email, phone or profile, h
 
 - Pro runs its own check on the inputs it covers: an email find returns only an address the check calls
   `valid`, or one whose check could not run; a phone find looks past a number on record under another
-  name. Any `X-Treg-Route-Verify` you send replaces that check. On an email find every value is looser
-  than Pro's own, so send none there; when the answer has no `valid` verdict in
-  `_treg.verification`, call `treg.people.email.verify` on the address.
+  name. An email find needs no `X-Treg-Route-Verify` there: `true` keeps Pro's check, `strict` also
+  lets `catch_all`, `risky` and `unknown` through, and `false` turns the check off. When its answer has no `valid` verdict in `_treg.verification`, call
+  `treg.people.email.verify` on the address. On a phone find, `true` or `strict` checks that the line is
+  live in place of the name.
 - With `:flash`, send `X-Treg-Route-Verify: true` on `treg.people.email.find`,
   `treg.people.email.find.personal` or `treg.people.phone.find` to check each hit in the same call, as
   its own small charge. Read

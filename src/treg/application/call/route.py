@@ -29,7 +29,8 @@ word in the contract's `check.reject` is a miss and the waterfall goes on, at mo
 hits and at most three values checked in all, each find and each check at its own price. When none passes the call is a miss. A check that
 could not run, is still pending or is unsure never rejects a hit. A route variant's rule with
 `verify: strict` is stricter: a completed verdict outside the contract's `check.accept` (an email
-that is not `valid`: catch-all, risky, unknown) is a miss too, within the same bounds.
+that is not `valid`: catch-all, risky, unknown) is a miss too, within the same bounds. A caller's
+`true` on such a call keeps that; a caller's `strict` is the looser one above.
 `X-Treg-Route-Verify: name` is strict with another check, the contract's `check_name` (a phone
 find: TrestleIQ has the person's name on the number, its owner or someone else on the same plan). That check needs a name: the one the
 caller sent, or one looked up once as the child `:n`, whose cost is part of the first check's.
@@ -886,7 +887,7 @@ class RouteOptions:
     free_only: bool = False  # only children priced at $0, and nothing charged (`X-Treg-Route: free`, `:free`)
     route: str | None = None  # the route variant whose rules order the call (`X-Treg-Route`, `:pro`, `:flash`)
     route_default: bool = False  # `route` is `call_variant.DEFAULT_ROUTE` because the call named none
-    verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` never overrides
+    verify_sent: bool = False  # the caller sent `X-Treg-Route-Verify`, which a variant rule's `verify` may only make stricter
 
     @classmethod
     def from_headers(cls, get, default_max_cost_micro: int | None = None) -> "RouteOptions":
@@ -1983,11 +1984,17 @@ def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
     """The check the route variant's rule for this call asks for, as `X-Treg-Route-Verify` would set
     it. Only a variant's own rule adds one, never the default rules it fell back to. A call that
     named no variant and chose its providers (`X-Treg-Route-Prefer`) runs no variant order, so it
-    gets no check either: it would bill one the caller never asked for."""
+    gets no check either: it would bill one the caller never asked for.
+
+    A caller's own header wins, with one exception: `true` asks for the check and names no bar, so it
+    keeps the bar of a rule that runs that same check as `strict`. The caller's `strict` is a bar of
+    its own (only a `reject` word is a miss), `name` is another check, and `false` runs none."""
     if options.route_default and options.prefer:
         return
     rule = decision[0].rule if decision[0] and not decision[1] else None
     verify = rule.verify if rule else None
+    if options.verify_sent and not (verify == "strict" and options.verify and not options.verify_strict):
+        return
     if verify:
         options.verify, options.verify_strict, options.verify_name = True, verify in ("strict", "name"), verify == "name"
         options.verify_accept = verify == "strict"
@@ -2031,7 +2038,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         options.min_results, options.merge = target, True
     _default_route(options, sponsored=parent.input.sponsored is not None, child=parent.input.routed_child)
     rule_decision = resolve_rules(contract, given, options) if contract else None
-    if options.route and rule_decision and not options.verify_sent and options.waterfall:
+    if options.route and rule_decision and options.waterfall:
         _variant_verify(rule_decision, options)
     sponsored = parent.input.sponsored
     if sponsored is not None:
