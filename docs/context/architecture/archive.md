@@ -666,8 +666,8 @@ erasure deletes objects.
 Versions an unexpired trimmed `IdempotentCall` row names are protected too: that row replays from
 them. Each key is decided again under its row lock (`FOR UPDATE SKIP LOCKED`) and committed before
 the next: the trim holds the key `FOR SHARE` until it commits, so neither can miss the other and
-strip or drop the last copy. Whoever locks both takes the key before its snapshots
-(`erase_archive_keys` too). A result read in `db` mode falls back to the object of a stripped
+strip or drop the last copy. An erasure takes the snapshots before the key, so the prune skips a
+locked snapshot instead of waiting for it, which would deadlock. A result read in `db` mode falls back to the object of a stripped
 `both` row.
 It skips `r2` rows on purpose: they hold no Postgres bytes to strip, and their objects go only with
 their rows (erasure, row retention).

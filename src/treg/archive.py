@@ -1507,6 +1507,13 @@ async def prune_once() -> int:
                 .with_for_update(skip_locked=True))).one_or_none()
             strip = (await _strippable(s, key))[:batch - stripped] if key is not None else []
             if strip:
+                # An erasure deletes a key's snapshots before the key, so it can hold them while it
+                # waits for the key held here: never wait for a snapshot, leave it to the erasure.
+                free = set((await s.execute(
+                    select(ArchiveSnapshot.id).where(ArchiveSnapshot.id.in_([v.id for v in strip]))
+                    .with_for_update(skip_locked=True))).scalars().all())
+                strip = [v for v in strip if v.id in free]
+            if strip:
                 await s.execute(
                     sa_update(ArchiveSnapshot).where(ArchiveSnapshot.id.in_([v.id for v in strip]))
                     .values(body=None, enc=None,

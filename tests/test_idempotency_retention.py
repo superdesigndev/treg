@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 from asyncpg.exceptions import SerializationError
-from sqlalchemy import delete, event, func
+from sqlalchemy import delete, event, func, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
@@ -458,8 +458,8 @@ async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
 
 
 async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clients, platform_on, monkeypatch):
-    """The prune holds the key when an erasure of it starts: the erasure waits for the key before
-    it touches a snapshot, so the prune can still strip."""
+    """The prune holds the key when an erasure of it starts: the erasure deletes the snapshots and
+    waits for the key. The prune leaves those snapshots alone, so the erasure goes through."""
     import asyncio
     from contextlib import asynccontextmanager
 
@@ -495,16 +495,21 @@ async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clien
             execute = db.execute
 
             async def watched(statement, *args, **kwargs):
-                if not erasures and "UPDATE archivesnapshot" in str(statement):
+                result = await execute(statement, *args, **kwargs)
+                if not erasures and "FOR UPDATE" in str(statement.compile(dialect=postgresql.dialect())):
+                    pid = (await execute(text("SELECT pg_backend_pid()"))).scalar_one()
                     erasures.append(asyncio.create_task(erase()))
-                    await asyncio.sleep(0.3)              # long enough to reach its first lock wait
-                    assert not erasures[0].done()
-                return await execute(statement, *args, **kwargs)
+                    async with asyncio.timeout(5):        # until it waits for the key held here
+                        while not (await execute(text(
+                                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                                "AND :pid = ANY(pg_blocking_pids(pid))"), {"pid": pid})).scalar_one():
+                            await asyncio.sleep(0.02)
+                return result
             db.execute = watched
             yield db
     monkeypatch.setattr(infra_db, "background_session_maker", erase_meanwhile)
 
-    assert await archive.prune_once() == 1
+    assert await archive.prune_once() == 0
     assert await erasures[0] == 1
 
 
