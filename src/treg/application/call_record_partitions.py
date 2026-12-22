@@ -32,6 +32,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import text
 
 from ..config import get_settings
+from ..domain.governance.teams import CALL_RECORD_COPY_LOCK_KEY
 from ..infra.db import only_one_run, own_connection, session_maker
 from ..timeutil import utcnow_naive
 
@@ -68,6 +69,8 @@ DELETED_TEAM_BATCH = 10_000
 # batch either commits before the erasure reads the copies or reads its rows after the erasure
 # committed. A constant no other advisory lock uses.
 ERASURE_LOCK_KEY = 0x63726572
+# How long a batch leaves its locks free after a team deletion kept it from starting.
+COPY_LOCK_RETRY_SECONDS = 0.2
 _NAME = re.compile(rf"^{TABLE}_w(\d{{4}})(\d{{2}})(\d{{2}})$")
 _ADVISORY_KEY = 0x63726563  # one creator at a time; any constant no other advisory lock uses
 _NO_BOUND = 2**62
@@ -199,6 +202,16 @@ async def wait_for_copy_batches(db) -> None:
         await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ERASURE_LOCK_KEY})
 
 
+async def lock_copy_batch(db) -> bool:
+    """Take a copy batch's two locks to the end of `db`'s transaction -> False when a team deletion
+    holds the second: roll back, which frees the first, and try again. Never wait for the second
+    while holding the first: a deletion of several teams holds it shared and can wait for an
+    erasure, which waits for the first."""
+    await wait_for_copy_batches(db)
+    return bool((await db.execute(text("SELECT pg_try_advisory_xact_lock(:key)"),
+                                  {"key": CALL_RECORD_COPY_LOCK_KEY})).scalar())
+
+
 async def _columns(db, table: str) -> str:
     names = (await db.execute(text(
         "SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(:name) "
@@ -219,8 +232,10 @@ async def _copy_ids(db, source: str, target: str, first: int, below: int, sessio
     first_week, last_week = _week(oldest.date()), _week(newest.date())
     await ensure([_week(first_week, offset) for offset in range((last_week - first_week).days // 7 + 1)],
                  parent=target, session_factory=session_factory)
-    # In its own statement, before the INSERT takes its snapshot: see ERASURE_LOCK_KEY.
-    await wait_for_copy_batches(db)
+    # In statements of their own, before the INSERT takes its snapshot: see ERASURE_LOCK_KEY.
+    while not await lock_copy_batch(db):
+        await db.rollback()
+        await asyncio.sleep(COPY_LOCK_RETRY_SECONDS)
     result = await db.execute(text(
         f"INSERT INTO {target} ({columns}) SELECT {columns} FROM {source} "
         "WHERE id >= :first AND id < CAST(:below AS bigint) ON CONFLICT DO NOTHING"),
@@ -275,8 +290,8 @@ async def reads_a_replica() -> bool:
 async def delete_rows_of_deleted_teams(*, table: str = STAGED, batch: int = DELETED_TEAM_BATCH,
                                        between_batches=None, session_factory=session_maker) -> int:
     """Delete from a partitioned `table` the rows of teams that no longer exist, `batch` rows per
-    committed transaction -> rows deleted. A team deleted while a backfill batch was copying its
-    rows can leave copies behind. Postgres cannot skip through an index, so the distinct teams
+    committed transaction -> rows deleted. A team deletion of this build removes the copies
+    itself (`CALL_RECORD_COPY_LOCK_KEY`); this takes what any other delete left. Postgres cannot skip through an index, so the distinct teams
     are walked one `(org_id, id)` probe each, and each kept only `NOT EXISTS` in `org`; an
     anti-join against `org` would read every row."""
     deleted = 0

@@ -103,6 +103,48 @@ async def test_team_deletion_clears_the_team_rows_the_backfill_copied(before_swa
     assert await _scalar("SELECT count(*) FROM callrecord") == 0
 
 
+async def _delete_team(session, org_id: int) -> None:
+    await cascade_delete_org(await session.get(Org, org_id), session)
+
+
+async def test_a_copy_batch_lets_an_open_team_deletion_finish_first(before_swap):
+    """A batch that read the live rows before an open deletion committed would copy a team that is
+    going, after the deletion's last pass. It retries instead, and meanwhile leaves the erasure
+    lock free, which a deletion of several teams may be waiting behind."""
+    async with db.session_maker() as session:
+        await _delete_team(session, before_swap)
+        copy = asyncio.create_task(partitions.backfill(31, batch_rows=10, pause=0))
+        await asyncio.sleep(0.5)
+        assert not copy.done()
+        async with db.session_maker() as erasure:
+            await asyncio.wait_for(partitions.wait_for_copy_batches(erasure), timeout=5)
+        await session.commit()
+    assert (await copy)["done"] is True
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
+
+
+async def test_a_team_deletion_takes_what_the_copy_batch_in_flight_commits(before_swap):
+    """The other order: the deletion starts while a batch holds its rows uncommitted, waits for the
+    batch, and removes what it copied. No further backfill run is needed."""
+    async def delete_team() -> None:
+        async with db.session_maker() as session:
+            await _delete_team(session, before_swap)
+            await session.commit()
+
+    today = utcnow_naive().date()
+    await partitions.ensure([today, today - timedelta(days=7)], parent=partitions.STAGED)
+    async with db.session_maker() as batch:
+        assert await partitions.lock_copy_batch(batch)
+        await batch.execute(text("INSERT INTO callrecord_partitioned SELECT * FROM callrecord"))
+        deletion = asyncio.create_task(delete_team())
+        await asyncio.sleep(0.5)
+        assert not deletion.done()
+        await batch.commit()
+    await deletion
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
+    assert await _scalar("SELECT count(*) FROM callrecord") == 0
+
+
 async def _trade_names() -> None:
     """The two tables as the swap leaves them: the partitioned one is `callrecord`."""
     async with db.session_maker() as session:
@@ -306,9 +348,9 @@ async def test_the_staged_table_has_the_live_tables_columns(at_head):
 
 
 async def test_each_run_first_deletes_copies_of_deleted_teams(before_swap):
-    """A team deleted while a batch copied its rows can leave copies; the next run removes them."""
+    """A team whose rows went without the cascade leaves copies; the next run removes them."""
     await partitions.backfill(31, batch_rows=10, pause=0)
-    async with db.session_maker() as session:     # as if deleted mid-copy: the copies stay behind
+    async with db.session_maker() as session:
         await session.execute(text("DELETE FROM callrecord WHERE org_id = :id"), {"id": before_swap})
         await session.execute(text("DELETE FROM org WHERE id = :id"), {"id": before_swap})
         await session.commit()

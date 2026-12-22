@@ -519,8 +519,7 @@ the plain `callrecord`; this section is the preparation only.
    - Each run first deletes the copied rows of teams that no longer exist
      (`delete_rows_of_deleted_teams`: the distinct teams walked through the `(org_id, id)` index,
      each kept only `NOT EXISTS` in `org`, deleted in committed batches with the same pause and
-     replica brake between them), which closes the race with a team deleted while a batch copied
-     its rows.
+     replica brake between them): what a deletion outside `cascade_delete_org` left.
    - Each run last resyncs late `hit`/`verdict`/`cost_charged_micro` values (an async call's settled charge lands late too) (`_resync_late_verdicts`): a row copied
      before its verdict landed is stale, and a verdict lands at most a day after its row (an async
      task's answer is kept 24 h). A pass covers the rows created from `RESYNC_LOOK_BACK` (25 hours)
@@ -542,7 +541,13 @@ While `callrecord_partitioned` exists, team deletion also deletes the team's row
 (`cascade_delete_org`, in its last pass, after the team guard and with the call records they
 copy); with no foreign key, nothing else would. Team deletion and erasure do the same on
 `callrecord_legacy`, the name the plain table takes when the partitioned one replaces it: this
-build may still run beside the one that swaps the two.
+build may still run beside the one that swaps the two. A team deletion and a copy batch exclude
+each other through the transaction advisory lock `CALL_RECORD_COPY_LOCK_KEY`, so no copy of a
+deleted team's row is committed after the deletion's last pass. The deletion takes it shared,
+before that pass, already holding row locks; a batch takes the erasure lock (below) and then only
+tries this one, exclusive (`lock_copy_batch`), and on failure rolls back, freeing both, and
+retries the same rows. A batch that waited instead could close a cycle with an erasure and a
+deletion of several teams.
 
 **A row rewritten long after it was written must be rewritten in the copy.** The resync carries
 only the three late values above. An erasure of call data
