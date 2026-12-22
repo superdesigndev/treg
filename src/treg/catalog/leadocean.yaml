@@ -68,7 +68,7 @@ endpoints:
     input:
       queryParams:
         q: {type: string, required: false}
-        title: {type: string, required: false}
+        title: {type: string, required: false, note: "Comma-separated title keywords, e.g. CEO,CTO. Matches any. Use [CEO] for an exact match."}
         domain: {type: string, required: false}
         companyName: {type: string, required: false}
         country: {type: string, required: false}
@@ -109,7 +109,7 @@ endpoints:
         q: {type: string, required: false}
         name: {type: string, required: false}
         domain: {type: string, required: false}
-        industry: {type: array, items: {type: string}, required: false, note: "one or more of LeadOcean's industry values"}
+        industry: {type: array, items: {type: string}, required: false, note: 'Array of exact names, e.g. ["Software Development","Banking","Advertising Services"]. Search https://api.leadocean.io/v1/enums/industry with ?q=software.'}
         hqCountry: {type: string, required: false}
         cursor: {type: string, required: false}
         limit: {type: integer, required: false, default: 25, min: 1, max: 100}
@@ -148,7 +148,7 @@ endpoints:
       queryParams:
         count: {type: boolean, required: true, enum: [true]}
         q: {type: string, required: false}
-        title: {type: string, required: false}
+        title: {type: string, required: false, note: "Comma-separated title keywords, e.g. CEO,CTO. Matches any. Use [CEO] for an exact match."}
         domain: {type: string, required: false}
         companyName: {type: string, required: false}
         country: {type: string, required: false}

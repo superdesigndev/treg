@@ -548,7 +548,7 @@ endpoints:
             domain: {type: [array, string, object], items: {type: string}, required: false, note: "current employer domains, up to 2,500", formerly: [domains]}
             position: {type: [array, string, object], items: {type: string}, required: false, note: "phrases in the current job title", formerly: [positionQuery]}
             seniority: {type: [array, string, object], items: {type: string}, required: false, note: "owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern", formerly: [seniority]}
-            department: {type: [array, string, object], items: {type: string}, required: false, note: "department slugs, sub-departments included", formerly: [department]}
+            department: {type: [array, string, object], items: {type: string}, required: false, note: "Case-sensitive. c-suite, product-management, engineering-technical, design, education, finance, human-resources, information-technology, legal, marketing, medical-health, operations, sales, consulting. Each includes its sub-departments. For a specific one, use e.g. c-suite/founder or engineering-technical/devops. See https://docs.companyenrich.com/docs/field-values", formerly: [department]}
             country: {type: [array, string, object], items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes of the person's country"}
             state: {type: [array, integer, object], items: {type: integer}, required: false, note: "state ids from companyenrich.geo.states.search"}
             city: {type: [array, integer, object], items: {type: integer}, required: false, note: "city ids from companyenrich.geo.cities.search"}
