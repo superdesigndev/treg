@@ -48,6 +48,7 @@ from ..domain.catalog.routing import paths as P
 from ..domain.catalog.routing.contracts import Adapter, Contract, canonical_identity
 from ..domain.catalog.routing import segment_lookup as lookup_tables
 from ..domain.catalog.routing.segments import SEGMENTERS
+from ..phones import calling_code
 from .call import segment_lookup
 
 SCHEMA_VERSION = 1
@@ -449,7 +450,7 @@ def segment(contract: Contract, given: dict) -> tuple[str | None, dict[str, str]
             # The company's fields from its segment lookup table (country, industry, size);
             # `unknown` for a company it lacks. Category words only, never the domain.
             meta.update(segment_lookup.lookup("company_domain", keyed(domain)) or {})
-    if (code := P.calling_code(identity.get("phone"))) is not None:
+    if (code := calling_code(identity.get("phone"))) is not None:
         meta["calling_code"] = code
     for k, spec in (contract.filters or {}).items():
         if (spec or {}).get("analytics") == "value" and (s := _stringify(identity.get(k))) is not None:
@@ -596,7 +597,7 @@ def answer_columns(contract: Contract, output: dict, input_norm: dict | None = N
             if field_name == "phone" or field_name.endswith("_phone"):
                 # The country a number dials into: no person in it, and the segment country
                 # analysis needs when the provider names none.
-                if (code := P.calling_code(f"+{n}")) is not None:
+                if (code := calling_code(f"+{n}")) is not None:
                     values[f"{field_name}_calling_code"] = code
             if "@" in n:
                 local, dom = n.rsplit("@", 1)

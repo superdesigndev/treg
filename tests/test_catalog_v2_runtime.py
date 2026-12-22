@@ -117,12 +117,17 @@ def test_ok_when_beside_a_status_makes_both_a_4xx_and_an_empty_2xx_a_miss():
 
 
 def test_an_outcome_plugin_that_raises_is_false(monkeypatch):
+    from treg.domain.plugins import Answer
     module = types.ModuleType("treg.domain.plugins.demo")
     module.boom = lambda request, answer: 1 / 0
     module.found_nothing = lambda request, answer: answer is None or answer.body == {}
     monkeypatch.setitem(sys.modules, "treg.domain.plugins.demo", module)
     assert outcome.judge(row(miss={"plugin": "demo.boom"}), 200, {}).state == "hit"
     assert outcome.judge(row(miss={"plugin": "demo.found_nothing"}), 200, {}).state == "miss"
+    both = row(miss={"status": [404], "ok_plugin": "demo.found_nothing"})
+    assert outcome.judge(both, 404, {"a": 1}).state == "miss"
+    for doc, state in (({}, "miss"), ({"a": 1}, "hit")):
+        assert outcome.judge(both, 200, doc, answer=Answer(200, {}, b"", doc)).state == state
 
 
 def test_routing_hands_an_outcome_plugin_the_answer_it_holds(monkeypatch):
@@ -494,12 +499,12 @@ def test_a_many_valued_count_settles_at_the_hold_when_its_list_is_unreadable(pat
     assert call(ep, answer=answer)[1].actual_micro == actual
 
 
-def test_a_rates_row_is_held_at_its_reserve_max_and_quoted_at_its_display():
+def test_a_rates_row_is_priced_at_the_unit_it_displays_and_keeps_its_ceiling():
     from treg.domain.catalog import store
     ep = row(price={"rates": {"result": "0.01"}, "display": {"unit": "result", "value": "0.01"}},
              reserve={"plugin": "demo.hold", "max": "0.5"})
     view = store.load().cost_view(ep["cost"], "demo")
-    assert view["usd"] == 0.5 and store.load().advertised_usd(view) == 0.01
+    assert view["usd"] == store.load().advertised_usd(view) == 0.01 and view["fallback"]["value"] == 0.5
     assert store.load().platform_eligible(ep)
 
 
@@ -777,6 +782,11 @@ def test_a_platform_check_refuses_with_its_reason_and_fails_closed(monkeypatch):
                                                 b'{"ok": true}', query)
     assert "ok" not in exc.value.detail["message"]
     call_resolution._enforce_platform_check({**ep, "platform_check": None}, b'[1]', query)
+    seen = []
+    module.record = lambda request: seen.append(request.body)
+    for body in (b"", b"{}"):                                               # no body is None, `{}` an object
+        call_resolution._enforce_platform_check({**ep, "platform_check": {"plugin": "demo.record"}}, body, query)
+    assert seen == [None, {}]
     with pytest.raises(ValueError, match="plugin"):
         row(platform_check={"plugin": "nodot"})
 

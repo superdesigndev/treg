@@ -421,7 +421,7 @@ def _reads_request(ep: dict) -> bool:
     free_when = (ep.get("bill") or {}).get("free_when")
     named = [ep.get(key) or {} for key in ("reserve", "settle", "error", "miss")]
     return (free_when is not None and any(not p.startswith("response") for p in leaf_paths(free_when))) \
-        or any("plugin" in rule for rule in named)
+        or any({"plugin", "ok_plugin"} & rule.keys() for rule in named)
 
 
 def basis(cat, ep: dict, hold: int, *, terminal: bool) -> dict:

@@ -271,22 +271,24 @@ ClientErrors = Annotated[list[Annotated[int, Field(ge=400, le=499)]], Field(min_
 
 class MissRule(Model):
     """`status` lists the 4xx answers that are a miss (narrowed by `when` or `plugin`); without
-    `status`, `when` or `plugin` judges a 2xx. `ok_when`, beside `status`, judges a 2xx too, for a
-    provider that answers one miss with a 404 and another with an empty 2xx."""
+    `status`, `when` or `plugin` judges a 2xx. `ok_when` or `ok_plugin`, beside `status`, judges a
+    2xx too, for a provider that answers one miss with a 404 and another with an empty 2xx."""
 
     status: ClientErrors | None = None
     when: ResponsePredicate | None = None
     plugin: PluginName | None = None
     ok_when: ResponsePredicate | None = None
+    ok_plugin: PluginName | None = None
     means: str | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> MissRule:
         _one_of(self, ("when", "plugin"), at_most=True)
+        _one_of(self, ("ok_when", "ok_plugin"), at_most=True)
         if not {"status", "when", "plugin"} & self.model_fields_set:
             raise ValueError("a miss rule needs status, when or plugin")
-        if self.ok_when is not None and self.status is None:
-            raise ValueError("ok_when judges a 2xx beside status; without status, use when")
+        if (self.ok_when is not None or self.ok_plugin is not None) and self.status is None:
+            raise ValueError("ok_when judges a 2xx beside status; without status, use when or plugin")
         return self
 
 
@@ -405,13 +407,16 @@ def _table_view(table: list[dict], input_schema: dict) -> list[dict] | None:
 
 def cost_type(price: dict | None, reserve: dict | None, settle: dict | None, bill: dict) -> str | None:
     """Today's `cost.type` label of a v2 row, for the views that show one: free, per_result (the
-    bill follows a quantity), per_call (a miss is charged) or per_success."""
+    bill follows a quantity), per_call (a miss is charged) or per_success. A call-priced row whose
+    settle is a plugin is per_success: the plugin bills what each answer returned."""
     if price is None:
         return None
     if price.get("value") is not None and Decimal(price["value"]) == 0:
         return "free"
-    reported_call = (price.get("unit") == "call" and "plugin" in (reserve or {})
-                     and "reported" in (settle or {}))
+    call = price.get("unit") == "call"
+    if call and "plugin" in (settle or {}):
+        return "per_success"
+    reported_call = call and "plugin" in (reserve or {}) and "reported" in (settle or {})
     if not reported_call and (reserve is not None or (settle or {}).keys() & {"count", "plugin"}):
         return "per_result"
     if bill.get("miss") == "charged":
@@ -443,6 +448,9 @@ def served_cost(row: dict, input_schema: dict) -> dict | None:
     if price.get("rates") is not None:
         out["fallback"] = {"value": _number(reserve["max"]),
                            "note": "the most one call is held at; its plugin's quantities are priced by the rates"}
+        display = price.get("display") or {}
+        if display.get("value") is not None and not display.get("maximum"):
+            out["value"] = _number(display["value"])
     if price.get("table") is not None:
         if (table := _table_view(price["table"], input_schema)) is not None:
             out["table"] = table
