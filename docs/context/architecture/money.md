@@ -2121,13 +2121,15 @@ row.
   (free by default, `charged`, or a number of units at the unit price capped at the hold) and a hit
   is charged. A free outcome with no settle evidence observes a charge of 0, as a row in today's
   spelling records a free miss, so the call record and the stats fallback read it alike. A charged
-  answer costs its `count` (non-null items; `response` itself counts a bare top-level array) or
+  answer costs its `count` (non-null items; `response` itself counts a bare top-level array; beside
+  `settle.reported` it bills an answer that reports no charge) or
   `plugin` quantity, plus `price.base` (a plugin on a row with a base may return `{units: n, base:
   k}` to bill the base k times; a plain number bills it once), capped at the row's declared
   maximum, not at the hold: `reserve.rows.max` or a declared `reserve.entities.max` units at the
   unit price, or a reserve plugin's `max`; capped at the hold when the row declares none (no
   `reserve`, or `reserve.entities` without `max`); its `usage` meters, which may exceed the
-  estimate, and are held up to a declared `settle.worst_case`; the first of its `settle.tiers`
+  estimate, and are held up to a declared `settle.worst_case` (with `missing: 0` beside a single
+  `path`, an answer without the meter bills 0 instead of the hold); the first of its `settle.tiers`
   whose `when` holds on the answer, each a price at most `price.value`; or the hold when there is no `settle` or no evidence. A `count` path is unreadable, so the hold, when it does not select a list: for a path
   with `*` or a filter, when any list one of its `*` or filter steps iterates is missing or not a
   list (an empty one counts 0). With `settle.hold_within_units: N` beside a count or plugin, a

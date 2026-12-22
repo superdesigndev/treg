@@ -371,11 +371,12 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
         out.warnings.append("null items no longer count (cost G3)")
     elif settle_word == "usage":
         usage = cost["usage"]
-        if "missing" in usage:
-            raise Refused("usage.missing says what an answer without the figure costs; v2 settles it at the hold")
+        if usage.get("missing", 0) != 0:
+            raise Refused("v2 reads an answer without the figure as 0 used or at the hold, no other amount")
         keys["settle"] = {"usage": {"unit": usage["unit"], **(
             {"terms": [{"path": response_path(t["path"]), "rate": money(t["rate"])} for t in usage["terms"]]}
-            if usage.get("terms") else {"path": response_path(usage["path"])})}}
+            if usage.get("terms") else {"path": response_path(usage["path"])}),
+            **({"missing": 0} if "missing" in usage else {})}}
     if cost.get("worst_case") is not None:
         if "reported" not in keys.get("settle", {}) and "usage" not in keys.get("settle", {}):
             raise Refused("cost.worst_case beside neither a reported charge nor a usage settle")

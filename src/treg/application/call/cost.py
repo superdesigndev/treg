@@ -434,7 +434,8 @@ def basis(cat, ep: dict, hold: int, *, terminal: bool) -> dict:
         return {"when": when, "amount": {"kind": "observed"}, "fallback_micro": hold, "reserve_micro": hold}
     amount_ = {"kind": "usage", "unit": usage["unit"], **(
         {"terms": [{"path": relative(t["path"]), "rate": float(t["rate"])} for t in usage["terms"]]}
-        if "terms" in usage else {"path": relative(usage["path"])})}
+        if "terms" in usage else {"path": relative(usage["path"])}),
+        **({"missing": 0} if usage.get("missing") == 0 else {})}
     meter = _rate(cat, ep["provider"], *_meter(usage["unit"]))
     if meter:
         amount_["unit_micro"] = settlement_basis.ceil_micro(meter, 1_000_000)

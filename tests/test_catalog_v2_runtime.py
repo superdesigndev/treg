@@ -359,6 +359,16 @@ def test_a_count_settle_counts_non_null_items_capped_at_the_declared_max():
     assert call(many, answer={"items": [{"id": 1}, {"id": None}, {}]})[1].actual_micro == 20000
 
 
+def test_a_count_beside_a_reported_charge_bills_the_rows_only_when_no_charge_is_reported():
+    ep = row(reserve={"rows": {"param": "body.n", "default": {"value": 3, "source": "docs"}, "max": 10}},
+             settle={"reported": {"header": "x-cost", "unit": "credit"}, "count": {"path": "response.items"}})
+    assert call(ep, answer={"items": [1, 2]}, headers=httpx.Headers({"X-Cost": "5"}))[1].actual_micro == 100000
+    assert call(ep, answer={"items": [1, 2]})[1].actual_micro == 40000
+    assert call(ep, answer={"items": "x"})[1].actual_micro == 60000      # unreadable: the hold
+    with pytest.raises(ValueError):
+        row(settle={"count": {"path": "response.items"}, "usage": {"path": "response.used", "unit": "credit"}})
+
+
 def test_a_count_settle_without_a_declared_max_is_capped_at_the_hold(monkeypatch):
     module = types.ModuleType("treg.domain.plugins.demo")
     module.rows = lambda request, answer: answer.body["n"]
@@ -381,6 +391,15 @@ def test_usage_meters_settle_from_the_frozen_basis_and_may_exceed_the_hold():
     assert call(ep, answer={"usage": {"in": 10, "details": [{"kind": "TXT", "n": 5}, {"kind": "IMG", "n": 3}]}})[1] \
         .actual_micro == 40000
     assert call(ep, answer={"other": 1})[1].actual_micro == 10000
+
+
+def test_usage_missing_zero_bills_nothing_when_the_answer_leaves_its_meter_out():
+    ep = row(settle={"usage": {"path": "response.used", "unit": "credit", "missing": 0}})
+    assert call(ep, answer={"used": 3})[1].actual_micro == 60000
+    assert call(ep, answer={"other": 1})[1].actual_micro == 0
+    assert call(ep, answer={"used": "x"})[1].actual_micro == 20000      # unreadable: the hold
+    with pytest.raises(ValueError, match="missing belongs beside"):
+        row(settle={"usage": {"terms": [{"path": "response.used", "rate": "1"}], "unit": "credit", "missing": 0}})
 
 
 def test_a_declared_worst_case_is_held_while_a_missing_meter_settles_at_the_estimate():
