@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import pytest
 from asyncpg.exceptions import SerializationError
 from sqlalchemy import delete, event, func
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
@@ -406,11 +407,12 @@ async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_agai
     assert replay.json()["detail"]["call_id"] == "call-lost" and await _balance(clients) == before
 
 
-@pytest.mark.parametrize("trim_before, trimmed", [("FROM archivesnapshot", 1), ("UPDATE archivesnapshot", 0)])
+@pytest.mark.parametrize("trim_before, trimmed", [
+    ("FROM archivesnapshot", 1), ("FOR UPDATE", 1), ("UPDATE archivesnapshot", 0)])
 async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
         clients, platform_on, monkeypatch, trim_before, trimmed):
-    """The trim runs inside a body prune: after the prune chose its keys, so the prune must see the
-    answer the retry row now needs; or as the prune strips, holding the key, so the trim must leave
+    """The trim runs inside a body prune: after the prune chose its keys, or after its look without
+    locks, so the prune must see the answer the retry row now needs; or as the prune strips, holding the key, so the trim must leave
     the row its own copy. Either way the replay still answers."""
     from contextlib import asynccontextmanager
 
@@ -419,7 +421,7 @@ async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
     from treg.infra import db as infra_db
     from treg.models import ArchiveKey, ArchiveSnapshot
 
-    if not trimmed and session_maker.kw["bind"].dialect.name != "postgresql":
+    if trim_before != "FROM archivesnapshot" and session_maker.kw["bind"].dialect.name != "postgresql":
         pytest.skip("row locks are PostgreSQL's")
     monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
     body = b'{"paid":"once"}'
@@ -441,7 +443,7 @@ async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
             execute = db.execute
 
             async def watched(statement, *args, **kwargs):
-                if not trims and trim_before in str(statement):
+                if not trims and trim_before in str(statement.compile(dialect=postgresql.dialect())):
                     trims.append(None)
                     trims[0] = await idempotency.trim_archived_answers(pause_s=0)
                 return await execute(statement, *args, **kwargs)
@@ -453,6 +455,57 @@ async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
     assert trims[0].trimmed == trimmed
     replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "only-copy"})
     assert (replay.status_code, replay.content) == (200, body)
+
+
+async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clients, platform_on, monkeypatch):
+    """The prune holds the key when an erasure of it starts: the erasure waits for the key before
+    it touches a snapshot, so the prune can still strip."""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg import archive
+    from treg.config import get_settings
+    from treg.domain.governance.teams import erase_archive_keys
+    from treg.infra import db as infra_db
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
+    async with session_maker() as db:
+        key = ArchiveKey(key_hash="key-erased", endpoint_id=EP, ttl_s=archive.TTL_NEVER)
+        db.add(key)
+        await db.flush()
+        key_id = key.id
+        for version in (1, 2):
+            db.add(ArchiveSnapshot(key_id=key_id, version=version, content_hash=f"h{version}", size_bytes=1,
+                                   body=b"x", body_storage="db"))
+        await db.commit()
+
+    async def erase():
+        async with session_maker() as db:
+            erased = await erase_archive_keys(db, [key_id])
+            await db.commit()
+            return erased
+    real, erasures = infra_db.background_session_maker, []
+
+    @asynccontextmanager
+    async def erase_meanwhile():
+        async with real() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                if not erasures and "UPDATE archivesnapshot" in str(statement):
+                    erasures.append(asyncio.create_task(erase()))
+                    await asyncio.sleep(0.3)              # long enough to reach its first lock wait
+                    assert not erasures[0].done()
+                return await execute(statement, *args, **kwargs)
+            db.execute = watched
+            yield db
+    monkeypatch.setattr(infra_db, "background_session_maker", erase_meanwhile)
+
+    assert await archive.prune_once() == 1
+    assert await erasures[0] == 1
 
 
 async def test_a_replay_reads_the_version_that_kept_the_bytes(clients, platform_on):
