@@ -1,0 +1,59 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "employee_reviews": {
+      "overall_rating": {
+        "glassdoor": 3.6
+      },
+      "other_ratings": [
+        {
+          "type": "business_outlook",
+          "provider": "glassdoor",
+          "value": 0.47
+        },
+        {
+          "type": "ceo",
+          "provider": "glassdoor",
+          "value": 0.83
+        },
+        "… 6 more item(s) truncated"
+      ],
+      "reviews": {
+        "data": [
+          {
+            "id": 106631050,
+            "summary": "Great food and a nice vibe",
+            "pros": "Nice food, nice vibe :)",
+            "cons": "N/A I need 5 word",
+            "rating": 5,
+            "review_link": "https://www.glassdoor.com/Reviews/Employee-Review--RVW106631050.htm",
+            "job_title": "Software Engineer",
+            "review_date": "2026-12-15T03:13:18.260000+00:00",
+            "employment_status": "REGULAR",
+            "is_current_employee": true,
+            "years_of_employment": 4,
+            "location": "Melbourne",
+            "helpful_count": 0,
+            "not_helpful_count": 0,
+            "career_opportunities_rating": 5.0,
+            "ceo_rating": "APPROVE",
+            "compensation_and_benefits_rating": 5.0,
+            "culture_and_values_rating": 5.0,
+            "diversity_and_inclusion_rating": 5.0,
+            "senior_management_rating": 5.0,
+            "work_life_balance_rating": 5.0,
+            "language": "eng",
+            "provider": "glassdoor"
+          }
+        ],
+        "total": 1214,
+        "total_by_provider": {
+          "glassdoor": 1214
+        }
+      }
+    }
+  },
+  "limit": 1,
+  "offset": 0,
+  "credits_consumed": 1.5
+}

@@ -1,0 +1,31 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "engagements": {
+      "bounce_rate": "0.2864829812548891",
+      "month": "11",
+      "year": "2026",
+      "page_per_visit": "5.538142144751335",
+      "visits": "929097148",
+      "time_on_site": "325"
+    },
+    "estimated_monthly_visits": {
+      "2026-09-01": 945267855,
+      "2026-10-01": 953154200,
+      "2026-11-01": 929097148
+    },
+    "traffic_sources": {
+      "social_organic": 0,
+      "social_paid": 0,
+      "mail": 0,
+      "referrals": 0,
+      "search_organic": 0,
+      "search_paid": 0,
+      "direct": 0.6278984434848519,
+      "gen_ai": 0,
+      "affiliate": 0,
+      "display_ads": 0
+    }
+  },
+  "credits_consumed": 1.5
+}
