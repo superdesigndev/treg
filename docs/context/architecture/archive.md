@@ -264,11 +264,12 @@ Order matters:
 3. Only then the rows. A failed object delete stops the pass before the rows, so a retry starts
    from them; deleting a row first would orphan its object for good.
 4. In the rows' transaction, after its last delete, `archive_objects.record` puts on
-   `archiveobjectpending` every object-stored hash the deleted snapshots named and step 2 did not
-   delete. After the last, also when a user's several teams go in one transaction: a recorder locks
-   its key and then reads this table, so the other order can deadlock. Such an object was left
-   because another key held the same answer, but that key may be going at the same moment, its own
-   deleter still seeing these rows, or may keep its bytes in the database and never need the object.
+   `archiveobjectpending` every object-stored hash the deleted snapshots named. After the last,
+   also when a user's several teams go in one transaction: a recorder locks its key and then reads
+   this table, so the other order can deadlock. An object step 2 left may lose its other key at the
+   same moment, that key's deleter still seeing these rows, or that key may keep its bytes in the
+   database. An object step 2 deleted may have been uploaded again before the rows went. With no
+   object store configured, step 2 deletes nothing and every object is left to this record.
    Row retention checks it after the grace period and deletes it if no object-stored snapshot
    references it. With row retention off, the row waits until it is turned on.
 

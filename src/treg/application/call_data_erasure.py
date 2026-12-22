@@ -391,7 +391,8 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, full)
         result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
         result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)
-        await archive_objects.record(db, objects - set(plan.archive_objects))
+        # The deleted ones too: the same body may have been uploaded again since.
+        await archive_objects.record(db, objects)
         await db.commit()
     _log.info("call data erasure for org %s: %s", org_id, json.dumps(result.to_json(), sort_keys=True))
     return result

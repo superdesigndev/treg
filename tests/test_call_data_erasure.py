@@ -252,7 +252,8 @@ async def test_a_body_another_key_shares_is_not_deleted(clients, serve, monkeypa
     await _erase(org_id, [ref])
     assert "own-body" in store.deleted and "shared-body" not in store.deleted
     async with session_maker() as s:       # left to the other key, so checked again later
-        assert (await s.execute(select(ArchiveObjectPending.content_hash))).scalars().all() == ["shared-body"]
+        assert (await s.execute(select(ArchiveObjectPending.content_hash)
+                                 .order_by(ArchiveObjectPending.content_hash))).scalars().all() == ["own-body", "shared-body"]
 
 
 async def test_a_failed_object_delete_changes_no_row(clients, serve, monkeypatch):

@@ -567,10 +567,10 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int], *,
     """Delete the given keys with their snapshots in `db` (no commit), moving the endpoint
     running totals by what the statements returned -> keys deleted. Marks are untouched.
 
-    `objects` collects every object-stored body these snapshots named. The caller records those it
-    did not delete itself (`archive_objects.record`), once, after its last delete: such a body was
-    left because another key had it, and that key may be going at the same moment, its own deleter
-    still seeing these rows."""
+    `objects` collects every object-stored body these snapshots named. The caller records them
+    (`archive_objects.record`), once, after its last delete. One left because another key had it
+    may lose that key at the same moment, its deleter still seeing these rows; one already deleted
+    may have been uploaded again for a snapshot that went here."""
     if not key_ids:
         return 0
     # Snapshots first (they reference the key and, through `body_of`, each other within a key).

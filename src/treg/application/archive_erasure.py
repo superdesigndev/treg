@@ -63,16 +63,15 @@ async def _bounded(db) -> None:
         await db.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
 
 
-async def _delete_objects(hashes: set[str]) -> set[str]:
-    """Remove the given bodies from the object store -> those removed; raises if one could not be.
-    Without a configured store none is removed: a body kept there while one was configured is then
-    recorded with the rows, for when a store is back. The in-process upload cache forgets the hash
+async def _delete_objects(hashes: set[str]) -> int:
+    """Remove the given bodies from the object store -> how many; raises if one could not be.
+    Without a configured store none is removed. The in-process upload cache forgets the hash
     too, so an identical answer recorded later is uploaded again instead of pointing at bytes that
     are gone."""
     store = archive_bodies._store
     failed = 0
     if store is None:
-        return set()
+        return 0
     for content_hash in sorted(hashes):
         try:
             await store.delete(content_hash)
@@ -82,19 +81,21 @@ async def _delete_objects(hashes: set[str]) -> set[str]:
             _log.warning("archive erasure: object %s not deleted: %s", content_hash[:12], exc)
     if failed:
         raise RuntimeError(f"{failed} archive object(s) could not be deleted")
-    return hashes
+    return len(hashes)
 
 
 async def _erase_batch(key_ids: list[int], orphans: set[str], erase, session_factory) -> tuple[int, int]:
-    """One batch: its objects, then its rows in a fresh transaction -> (keys, objects) deleted."""
+    """One batch: its objects, then its rows in a fresh transaction -> (keys, objects) deleted.
+    Every object the rows named is recorded for a later check, the deleted ones too: the same body
+    may have been uploaded again since, for a snapshot that goes with these rows."""
     deleted = await _delete_objects(orphans)
     async with session_factory() as db:
         await _bounded(db)
         named: set[str] = set()
         keys = await erase(db, key_ids, objects=named)
-        await archive_objects.record(db, named - deleted)
+        await archive_objects.record(db, named)
         await db.commit()
-    return keys, len(deleted)
+    return keys, deleted
 
 
 async def erase_org(org_id: int, *, include_sole_public: bool = False,

@@ -678,12 +678,12 @@ async def test_an_erasure_records_the_object_it_left_to_another_key(
     if in_use:
         await _key("young", age_days=1, bodies=(("x", "r2"),))
     async with session_maker() as s:
-        assert (left := await teams.archive_bodies_only_under(s, [erased_id])) == set()
+        assert await teams.archive_bodies_only_under(s, [erased_id]) == set()
     assert (await archive_retention.run())["keys"] == 1
     async with session_maker() as s:
         named: set[str] = set()
         await teams.erase_archive_keys(s, [erased_id], objects=named)
-        await archive_objects.record(s, named - left)
+        await archive_objects.record(s, named)
         await s.commit()
     assert await _pending_hashes() == {_h("x")}
     await archive_retention.run(object_grace_s=0)

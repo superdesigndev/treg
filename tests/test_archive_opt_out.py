@@ -554,6 +554,38 @@ async def test_sole_public_answers_go_on_request_and_shared_ones_stay(
         bootstrap.configure_archive_object_store(None)
 
 
+async def test_an_object_uploaded_again_during_the_erasure_is_recorded(clients: AsyncClient, serve, monkeypatch):
+    """Another recording of the same public answer uploads the body again after the erasure deleted
+    it; its new snapshot goes with the key, so the object must be recorded or it stays for good."""
+    store = MemoryObjectStore()
+    bootstrap.configure_archive_object_store(store)
+    monkeypatch.setattr(archive.get_settings(), "archive_body_write", "both")
+    try:
+        org_id = await _org_id(clients)
+        _vendor_says(monkeypatch, b'{"q": 7}')
+        await clients.get(f"/call/{EP}?aweme_id=7")
+        await archive.drain()
+        await _opt_out(clients, org_id)
+        real = archive_erasure._delete_objects
+
+        async def then_uploaded_again(hashes):
+            deleted = await real(hashes)
+            async with session_maker() as s:
+                old = (await s.execute(select(ArchiveSnapshot))).scalar_one()
+                await store.put(b'{"q": 7}')
+                s.add(ArchiveSnapshot(key_id=old.key_id, version=old.version + 1, status_code=200,
+                                      content_hash=old.content_hash, size_bytes=8, body_storage="r2"))
+                await s.commit()
+            return deleted
+        monkeypatch.setattr(archive_erasure, "_delete_objects", then_uploaded_again)
+        assert (await archive_erasure.erase_org(org_id, include_sole_public=True))["public_keys"] == 1
+        assert (await _rows()) == ([], [])
+        assert await _pending_objects() == list(store.objects) and len(store.objects) == 1
+    finally:
+        await archive.drain()
+        bootstrap.configure_archive_object_store(None)
+
+
 async def test_without_the_flag_public_answers_stay(clients: AsyncClient, serve):
     org_a = await _org_id(clients)
     await clients.get(f"/call/{EP}?aweme_id=7")
