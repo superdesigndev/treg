@@ -68,6 +68,7 @@ class Contract:
     # MAX_WEAK_FALLBACKS more providers. False = the walk goes on to the end, as for a search
     # across different engines where the next one may hold the site.
     question_miss_bound: bool = False
+    split: tuple[str, ...] = ()               # identity keys whose one string may name several titles (`split_values`)
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
     # true — a found contact the provider did not confirm deliverable, which an agent should verify
@@ -254,6 +255,7 @@ class Adapter:
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
     work_email: bool = False                  # the provider refuses a personal `email` (gmail.com); one counts as not given
     single: tuple[str, ...] = ()              # identity keys the provider takes one value of; a list of several counts as not given
+    closed: tuple[str, ...] = ()              # keys the provider takes from its own list only; one that maps to nothing skips the provider
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
     # Caller keys the provider takes only as a hint (a place folded into a semantic query, a domain
@@ -441,7 +443,7 @@ CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
     "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
-    "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
+    "stand_in_carries", "split", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
 # providers by the keys a caller sent; an order for one kind of request is now a published route
 # rule, reviewed by a person and observed after it goes live (docs/context/architecture/route-rules.md).
@@ -458,7 +460,7 @@ def retired_contract_keys(doc: dict) -> list[str]:
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
     "additional_capabilities", "route", "const", "out", "miss", "billed_miss", "verdict", "verdicts", "row",
-    "paging", "position", "soft", "work_email", "single"})
+    "paging", "position", "soft", "work_email", "single", "closed"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -560,6 +562,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             miss=str(c.get("miss") or ""), idempotent=bool(c.get("idempotent", True)),
             question_miss=str(c.get("question_miss") or ""),
             question_miss_bound=bool(c.get("question_miss_bound")),
+            split=_parse_split(cap, c.get("split"), types),
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
@@ -589,6 +592,13 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             **_parse_row(cap, c.get("row"), c.get("output") or {}, types),
             **_parse_verdict(cap, c.get("verdict")))
     return out
+
+
+def _parse_split(cap: str, raw, types: dict) -> tuple[str, ...]:
+    """`split: [title]`, each an identity key that also takes a list."""
+    if not isinstance(raw or [], list) or any("array" not in (types.get(k) or {}).get("type", ()) for k in raw or []):
+        raise ValueError(f"contract {cap}: split lists identity keys that take an array, got {raw!r}")
+    return tuple(raw or ())
 
 
 def _parse_segments(cap: str, raw) -> str:
@@ -823,6 +833,15 @@ def _single(eid: str, a: dict) -> tuple[str, ...]:
     return tuple(raw)
 
 
+def _closed(eid: str, a: dict) -> tuple[str, ...]:
+    """`closed: [industry]`, each a key an `in_expr` translates into the provider's own list."""
+    raw = a.get("closed") or []
+    read = {n for e in (a.get("in_expr") or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
+    if not isinstance(raw, list) or any(k not in read or k in (a.get("in") or {}) for k in raw):
+        raise ValueError(f"adapter {eid}: closed lists keys in_expr translates, got {raw!r}")
+    return tuple(raw)
+
+
 def parse_adapters(doc: dict) -> dict[str, Adapter]:
     out = {}
     for eid, a in (doc.get("adapters") or {}).items():
@@ -839,6 +858,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             filter_max={str(k): int(v) for k, v in (a.get("max") or {}).items()},
             work_email=_work_email(eid, a),
             single=_single(eid, a),
+            closed=_closed(eid, a),
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
             soft=_soft(eid, a.get("soft")),
@@ -1047,6 +1067,12 @@ def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[
             v = int(v.strip())  # the parameter check accepts ASCII digits for an integer; transforms read numbers
         ident[k] = v if _sent(v) else (spec or {}).get("default")
     return ident, supplied
+
+
+def split_values(contract: Contract, identity: dict[str, Any]) -> dict[str, Any]:
+    """The identity as providers are asked it: a `split` key's joined string as a list. Not part of
+    `canonical_identity`: route rules and call events match the value the caller wrote."""
+    return {k: P.titles(v) if k in contract.split else v for k, v in identity.items()}
 
 
 def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ...] | None:

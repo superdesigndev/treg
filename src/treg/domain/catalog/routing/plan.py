@@ -445,5 +445,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
                                for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue
+        if unknown := [k for k in getattr(ad, "closed", ()) if identity.get(k) not in (None, "", []) and _unmappable(ad, k, identity)]:
+            dropped.append({"endpoint_id": ep["id"], "why": f"its own list has no value for the {', '.join(unknown)} sent"})
+            continue
         out.append((ep, ad, v))
     return out, dropped
