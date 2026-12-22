@@ -163,9 +163,12 @@ async def _keys_with_a_busy_snapshot(db, key_ids: list[int]) -> set[int]:
     key held here: waiting for a snapshot would deadlock. Such a key is left to the erasure."""
     if not key_ids:
         return set()
-    of_key = select(ArchiveSnapshot.id, ArchiveSnapshot.key_id).where(ArchiveSnapshot.key_id.in_(key_ids))
-    free = {int(r.id) for r in (await db.execute(of_key.with_for_update(skip_locked=True))).all()}
-    return {int(r.key_id) for r in (await db.execute(of_key)).all() if int(r.id) not in free}
+    mine = (select(ArchiveSnapshot.id).where(ArchiveSnapshot.key_id.in_(key_ids))
+            .with_for_update(skip_locked=True).cte("mine"))
+    return {int(i) for i in (await db.execute(
+        select(ArchiveSnapshot.key_id).distinct()
+        .where(ArchiveSnapshot.key_id.in_(key_ids),
+               ~exists().where(mine.c.id == ArchiveSnapshot.id)))).scalars().all()}
 
 
 async def _snapshot_count(db, key_ids: list[int]) -> int:
