@@ -1081,6 +1081,7 @@ adapters:
     accepts: [[keyword]]
     in:  {keyword: queryParams.keyword}
     in_expr: {queryParams.source: "seranking_source(country)", queryParams.limit: limit}
+    max: {limit: 1000}
     out: {keywords: keywords, count: total}
   serpapi.google.keywords.ideas:
     accepts: [[keyword]]
@@ -1184,6 +1185,7 @@ adapters:
     # Only contacts with a checked email: a search row an agent cannot reach is not a lead.
     const: {body.offset: 0, body.filters.email_status: [VALID]}
     test_identity: {company_domain: treg-nonexistent-20260916.invalid}
+    max: {limit: 5000}
     out: {people: contacts, count: total_available}
     row: {name: "coalesce(full_name, join(first_name, last_name))", title: current_title,
           company: company_name, company_domain: company_domain,
@@ -2765,6 +2767,7 @@ adapters:
     in:  {target: queryParams.target}
     in_expr: {queryParams.limit: limit}
     const: {queryParams.mode: domain}
+    max: {limit: 10000}
     out: {backlinks: backlinks}
 
   dataforseo.web.url.metrics:
@@ -3165,6 +3168,7 @@ adapters:
     in:  {target: queryParams.target}
     in_expr: {queryParams.limit: limit}
     const: {queryParams.mode: domain}
+    max: {limit: 10000}
     out: {anchors: anchors}
 
   eodhd.eod:

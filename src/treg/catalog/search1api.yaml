@@ -341,16 +341,7 @@ endpoints:
         type: {type: string, required: false, enum: [sitemap, all]}
       note: "The 20-credit charge is incurred when Search1API accepts the task, even if its later workflow fails."
     test_request: {body: {url: "https://example.com", type: sitemap}}
-    price:
-      value: '20'
-      currency: credit
-      unit: call
-      note: Twenty credits at accepted submission; status checks are free.
-    provenance:
-      source: docs
-      source_url: https://s1.dev/docs/essentials/credits-and-limits
-      checked: '2026-09-30'
-      confidence: documented
+    cost: {type: per_success, value: 20, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "Twenty credits at accepted submission; status checks are free."}
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.deepcrawl.json
