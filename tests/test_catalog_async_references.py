@@ -27,6 +27,14 @@ def test_a_tool_is_found_by_its_own_provider_in_catalog_order():
     assert cat.async_references("a", "a.other") == cat.async_references("a", "a.one") == []
 
 
+def test_a_poll_and_a_fetch_through_two_tools_are_kept_apart():
+    task, file = {"name": "task_id", "in": "queryParams"}, {"name": "file_id", "in": "queryParams"}
+    cat = store.Catalog(endpoints=[_submit("a.one", "a", poll={"endpoint": "a.poll", "param": task},
+                                           result={"fetch": "a.file", "fetch_param": file})])
+    assert cat.async_references("a", "a.poll") == [("poll", task)]
+    assert cat.async_references("a", "a.file") == [("fetch", file)]
+
+
 def test_a_caller_changing_its_list_does_not_change_the_catalog():
     param = {"name": "task_id"}
     cat = store.Catalog(endpoints=[_submit("a.one", "a", poll={"endpoint": "a.read", "param": param})])
