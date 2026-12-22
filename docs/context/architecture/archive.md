@@ -731,16 +731,18 @@ none is due or the time budget is spent, `OBJECT_CONCURRENCY` object-store calls
 session open while object storage is called. Each object goes in three steps:
 
 1. Mark the row `deleting` and commit. The recorder reads the pending row of the hash it is about
-   to point at `FOR SHARE` in its own transaction (`archive._object_may_be_gone`): a recorder that
+   to point at `FOR UPDATE` in its own transaction (`archive._object_may_be_gone`): a recorder that
    read it first makes the mark wait for its commit, and one that reads it after sees the mark and
-   keeps the bytes in its own row (`body_storage = db`). It also records the hash again
-   (`archive_objects.reopen_if_deleting`): its upload may have come after the delete, and no
-   snapshot will name it.
+   keeps the bytes in its own row (`body_storage = db`). Its upload may have come
+   after the delete, and no snapshot will name it, so it also has the object deleted once more
+   (`archive_objects.reopen_if_deleting`): a tombstone becomes pending again, and a delete still
+   running leaves its row pending. A row already pending keeps its due time, or a body recorded
+   often would never be deleted.
 2. Re-check that no committed snapshot references the hash; one does: the row goes, the object
    stays. A row recorded again since step 1 stays too: an erasure was deleting the reference seen.
 3. Delete the object, then keep the row as a tombstone (`deleted_at`) for `TOMBSTONE_KEEP_S` (or
    the grace period, if longer), so a recorder that confirmed the object just before the delete
-   still sees the mark. A row recorded again since step 1 stays pending instead.
+   still sees the mark. A row that changed since step 1 stays pending instead.
 
 A failed delete moves the row to the back of the queue (`recorded_at` now, `attempts` + 1), so it
 never blocks the rows after it; a row held by another session (its mark and its move-back both

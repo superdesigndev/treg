@@ -790,6 +790,44 @@ async def test_an_object_uploaded_after_its_delete_is_deleted_again(
     assert ch not in store.objects and await _pending_hashes() == set()
 
 
+async def test_a_body_recorded_often_does_not_postpone_its_pending_delete(clients: AsyncClient):
+    due = utcnow_naive() - timedelta(hours=1)
+    async with session_maker() as s:
+        s.add_all([ArchiveObjectPending(content_hash=_h("pending"), recorded_at=due, deleting=True),
+                   ArchiveObjectPending(content_hash=_h("gone"), recorded_at=due, deleting=True, deleted_at=due),
+                   ArchiveObjectPending(content_hash=_h("unmarked"), recorded_at=due)])
+        await s.commit()
+        for _ in range(2):
+            assert [await archive._object_may_be_gone(s, _h(b)) for b in ("pending", "gone", "unmarked", "none")] \
+                == [True, True, False, False]
+        await s.commit()
+        rows = {r.content_hash: r for r in (await s.execute(select(ArchiveObjectPending))).scalars()}
+    assert rows[_h("pending")].recorded_at == rows[_h("unmarked")].recorded_at == due
+    assert rows[_h("gone")].deleted_at is None and rows[_h("gone")].recorded_at > due
+
+
+async def test_two_recorders_that_waited_for_the_mark_do_not_deadlock(clients: AsyncClient):
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    due = utcnow_naive() - timedelta(hours=1)
+    async with session_maker() as s:
+        s.add(ArchiveObjectPending(content_hash=_h("x"), recorded_at=due))
+        await s.commit()
+
+    async def recorder():
+        async with session_maker() as s:
+            seen = await archive._object_may_be_gone(s, _h("x"))
+            await asyncio.sleep(0.1)
+            await s.commit()
+            return seen
+    async with session_maker() as retention:
+        assert await archive_objects.mark_deleting(retention, _h("x"), due_before=utcnow_naive())
+        recorders = [asyncio.create_task(recorder()) for _ in range(2)]
+        await asyncio.sleep(0.5)                 # both wait for the mark
+        await retention.commit()
+    assert await asyncio.wait_for(asyncio.gather(*recorders), 10) == [True, True]
+
+
 async def test_more_than_a_page_of_due_objects_all_go_in_one_run(clients: AsyncClient, retention_on, store):
     now = utcnow_naive()
     for i in range(1200):

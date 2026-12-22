@@ -214,8 +214,8 @@ async def _delete_one_object(result: RetentionResult, content_hash: str, *, cuto
     """Delete one due object, if no snapshot references it, in three short steps with no session
     open while object storage is called:
 
-    1. mark the row `deleting` and commit. A recorder writing a snapshot of this hash reads the
-       row `FOR SHARE` in its own transaction (`archive._store_locked`): one that already read it
+    1. mark the row `deleting` and commit. A recorder writing a snapshot of this hash locks the
+       row `FOR UPDATE` in its own transaction (`archive._store_locked`): one that already read it
        makes this wait for its commit; one that reads it after sees the mark and keeps a copy of
        the bytes in its row;
     2. re-check that no committed snapshot references the hash (one does: the row goes, unless it
@@ -226,9 +226,9 @@ async def _delete_one_object(result: RetentionResult, content_hash: str, *, cuto
     try:
         async with session_factory() as db:
             await _bounded(db)
-            recorded_at = await archive_objects.mark_deleting(db, content_hash, due_before=cutoff)
+            marked = await archive_objects.mark_deleting(db, content_hash, due_before=cutoff)
             await db.commit()
-        if recorded_at is None:
+        if marked is None:
             return                       # re-recorded or taken meanwhile
         async with session_factory() as db:
             await _bounded(db)
@@ -236,14 +236,15 @@ async def _delete_one_object(result: RetentionResult, content_hash: str, *, cuto
                 ArchiveSnapshot.content_hash == content_hash,
                 ArchiveSnapshot.body_storage.in_(_OBJECT_STORED))))).scalar()
             if referenced:
-                result.objects_kept += await archive_objects.drop(db, content_hash, recorded_at=recorded_at)
+                result.objects_kept += await archive_objects.drop(db, content_hash, recorded_at=marked.recorded_at)
                 await db.commit()
                 return
         await store.delete(content_hash)
         archive_bodies.forget(content_hash)
         async with session_factory() as db:
             await _bounded(db)
-            await archive_objects.mark_deleted(db, content_hash, recorded_at=recorded_at)
+            await archive_objects.mark_deleted(
+                db, content_hash, recorded_at=marked.recorded_at, attempts=marked.attempts)
             await db.commit()
         result.objects += 1
     except Exception as exc:  # noqa: BLE001 - one object failing must not stop the rest

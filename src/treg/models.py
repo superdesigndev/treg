@@ -2845,7 +2845,7 @@ class ArchiveObjectPending(SQLModel, table=True):
     or an erasure left it to another key), deleted from object storage by row retention once
     `recorded_at` is older than the grace period, unless a snapshot references `content_hash`.
     Written only by `domain.governance.archive_objects`; the
-    recorder reads it `FOR SHARE` (`archive._store_locked`)."""
+    recorder locks the row of the hash it is about to name (`archive._object_may_be_gone`)."""
 
     __table_args__ = (Index("ix_archiveobjectpending_recorded_at", "recorded_at"),)
 
