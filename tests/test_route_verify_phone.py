@@ -76,7 +76,7 @@ def _quickenrich(phone, country) -> tuple[int, dict]:
 
 def _relay(answers: dict[str, list[tuple[int, dict]]], seen: list):
     async def relay(request, upstream_url, tool, secrets, client, **kwargs):
-        provider = next((p for p in ("hlrlookup", "quickenrich") if p in upstream_url), "tomba")
+        provider = next((p for p in ("hlrlookup", "quickenrich", "limadata") if p in upstream_url), "tomba")
         tools.append((provider, tool.name))
         body = b""
         async for chunk in request.body_stream():
@@ -319,3 +319,80 @@ async def test_the_teams_own_hlr_key_serves_the_check_unmetered(clients: AsyncCl
     assert v["verdict"] == "live" and v["cost_micro"] == 0, "a team's own key is never metered"
     assert tools[-1] == ("hlrlookup", "hlrlookup"), "the team's own HLR tool, not treg's key"
     assert int(r.headers["X-Treg-Cost-Micro"]) == r.json()["_treg"]["tried"][0]["charged_micro"]
+
+
+@pytest.mark.parametrize("raw,kept", [
+    ("+12025550123", "+12025550123"),
+    ("+33 1 42 68 55 00", "+33 1 42 68 55 00"),
+    ("0044 7790 606023", "0044 7790 606023"),
+    ("+683 1234", "+683 1234"),
+    ("0142685500", "0142685500"),
+    ("(202) 555-0123", "(202) 555-0123"),
+    ("9123 4567", "9123 4567"),
+    ("5550199", None),
+    ("555-0199", None),
+    ("123456", None),
+    ("+123456", None),
+    ("+0123456789", None),
+    ("0000000000", None),
+    ("1234567890123456", None),
+    ("+120255501AB", None),
+    ("123+4567890", None),
+    ("", None),
+    (None, None),
+])
+def test_dialable_phone_rejects_short_fragments_and_keeps_national_and_e164(raw, kept):
+    assert P.dialable_phone(raw) == kept
+
+
+@pytest.mark.parametrize("body,missed", [
+    ({"phone_numbers": [{"number": "5550199"}]}, True),
+    ({"phone_numbers": []}, True),
+    ({"phone_numbers": [{"number": None}]}, True),
+    ({"phone_numbers": [{"number": ""}]}, True),
+    ({}, True),
+    ({"phone_numbers": [{"number": "+12025550123", "type": "mobile"}]}, False),
+    ({"phone_numbers": [{"number": "0142685500"}]}, False),
+    ({"phone_numbers": [{"number": "91234567"}]}, False),
+])
+def test_limadata_phone_miss_rejects_unusable_fragments(body, missed):
+    adapter = catalog_store.load().adapters["limadata.people.phone.find"]
+    assert adapter.is_miss(body) is missed
+
+
+async def test_limadata_phone_fragment_is_unbilled_miss_direct_and_routed(clients: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LIMADATA", "PLATFORM-LIMADATA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "limadata")
+    get_settings.cache_clear()
+    try:
+        frag = (200, {"phone_numbers": [{"number": "5550199"}]})
+        national = (200, {"phone_numbers": [{"number": "0142685500"}]})
+        monkeypatch.setattr(call_service, "relay", _relay({"limadata": [frag, frag, national]}, []))
+
+        # Direct call: 7-digit fragment settles at 0 micro-USD.
+        r_direct = await clients.post("/call/limadata.people.phone.find",
+                                      json={"linkedin_url": "https://www.linkedin.com/in/example"})
+        assert r_direct.status_code == 200, r_direct.text
+        assert int(r_direct.headers["X-Treg-Cost-Micro"]) == 0
+
+        # Routed call: 7-digit fragment is a 0-cost miss, not a hit.
+        r_routed = await clients.post(f"/call/{FIND}",
+                                      json={"linkedin_url": "https://www.linkedin.com/in/example"})
+        assert r_routed.status_code == 200, r_routed.text
+        d = r_routed.json()
+        assert d["output"]["phone"] is None
+        assert d["_treg"]["served_by"] is None
+        assert d["_treg"]["tried"][0]["outcome"] == "miss"
+        assert d["_treg"]["tried"][0]["charged_micro"] == 0
+        assert int(r_routed.headers["X-Treg-Cost-Micro"]) == 0
+
+        # Genuine 10-digit national number remains a billed hit.
+        r_hit = await clients.post(f"/call/{FIND}",
+                                   json={"linkedin_url": "https://www.linkedin.com/in/example"})
+        assert r_hit.status_code == 200, r_hit.text
+        d_hit = r_hit.json()
+        assert d_hit["output"]["phone"] == "0142685500"
+        assert d_hit["_treg"]["served_by"] == "limadata.people.phone.find"
+        assert int(r_hit.headers["X-Treg-Cost-Micro"]) > 0
+    finally:
+        get_settings.cache_clear()
