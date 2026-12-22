@@ -1600,6 +1600,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 resolve_call=_resolve_call,
                 request_headers=request.headers,
                 authorization_method=request.context.input.options.authorization_method,
+                call_ref=call_ref,
                 log_would_refuse=not request.context.input.routed_child,
                 skip_own_key=request.context.input.own_key_fallback,
                 end_user=end_user,

@@ -2144,7 +2144,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if name in given and (found := params.check(spec, given[name], enum_examples=True)):
             if param_check_refuses():
                 raise _parameter_refused(ep, f"body.{name}", *found)
-            would_refuse(ep["id"], f"body.{name}", found[0], "routed", "routed")
+            would_refuse(ep["id"], f"body.{name}", found[0], "routed", "routed", call_ref=parent.call_ref)
             break
     await capacity_view.load()
     if get_settings().overflow_mode != "off":
@@ -2154,7 +2154,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                        if sponsored else None),
                             rule_decision=rule_decision)
     for drop in plan.would_drop:
-        would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan")
+        would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan",
+                     call_ref=parent.call_ref)
     if resume:
         plan.candidates = [c for c in plan.candidates if c.endpoint["id"] == resume[0]]
         if not plan.candidates:
