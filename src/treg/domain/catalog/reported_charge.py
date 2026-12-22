@@ -105,6 +105,14 @@ def without(path: str | None, body: bytes) -> bytes:
     return text.encode("utf-8")
 
 
+def without_private(endpoint: dict | None, body: bytes) -> bytes:
+    """`body` without the members a row's `provider_cost` names, `hide` included."""
+    declared = (endpoint or {}).get("provider_cost") or {}
+    for path in (declared.get("path"), *(declared.get("hide") or ())):
+        body = without(path, body)
+    return body
+
+
 def _matching(text: str, starts: list[int], rule: tuple[str, str]) -> list[int]:
     key, value = rule
     return [at for start in starts if text[start] == "[" for at, _, item in elements(text, start)
