@@ -489,6 +489,31 @@ async def test_each_run_first_deletes_copies_of_deleted_teams(before_swap):
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
 
 
+async def test_a_small_team_is_swept_without_reading_every_partition(before_swap):
+    """Fresh partitions have no statistics: a delete bounded only by the chosen keys is planned as
+    a join with a scan of all of them, once for every deleted team."""
+    async with db.session_maker() as session:
+        session.add(small := Org(name="small", slug="small"))
+        await session.flush()
+        await session.execute(_ROWS, {"org_id": before_swap, "count": 20_000, "step": timedelta(minutes=2),
+                                      "newest": utcnow_naive()})
+        await session.execute(_ROWS, {"org_id": small.id, "count": 20, "step": timedelta(days=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+        small_id = small.id
+    await partitions.backfill(31, batch_rows=5_000, pause=0)
+    statement = str(partitions._delete_team_rows(partitions.STAGED).compile())
+    async with db.session_maker() as session:
+        plan = "\n".join((await session.execute(text(
+            "EXPLAIN " + statement.replace(":org_id", str(small_id)).replace(":batch", "10000")
+        ))).scalars().all())
+    # A scan of a partition with a handful of rows is fine, if it is bounded by the team.
+    lines = [*plan.splitlines(), ""]
+    unbounded = [line for line, after in zip(lines, lines[1:], strict=False)
+                 if "Seq Scan" in line and "org_id" not in after]
+    assert not unbounded, plan
+
+
 async def test_the_backfill_waits_while_the_replica_lags(before_swap, monkeypatch):
     lags = iter([30.0, 30.0, 0.0])
     asked = []

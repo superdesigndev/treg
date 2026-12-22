@@ -291,6 +291,13 @@ async def reads_a_replica() -> bool:
         return bool((await db.execute(text("SELECT pg_is_in_recovery()"))).scalar())
 
 
+def _delete_team_rows(table: str):
+    # `org_id` on the outer side too: with no statistics yet the planner may join the few chosen
+    # keys to a scan of every partition.
+    return text(f"DELETE FROM {table} WHERE org_id = :org_id AND (id, created_at) IN "
+                f"(SELECT id, created_at FROM {table} WHERE org_id = :org_id ORDER BY id LIMIT :batch)")
+
+
 async def delete_rows_of_deleted_teams(*, table: str = STAGED, batch: int = DELETED_TEAM_BATCH,
                                        between_batches=None, session_factory=session_maker) -> int:
     """Delete from a partitioned `table` the rows of teams that no longer exist, `batch` rows per
@@ -316,9 +323,7 @@ async def delete_rows_of_deleted_teams(*, table: str = STAGED, batch: int = DELE
         await db.commit()
         for org_id in gone:
             while True:
-                result = await db.execute(text(
-                    f"DELETE FROM {table} WHERE (id, created_at) IN (SELECT id, created_at FROM {table} "
-                    "WHERE org_id = :org_id ORDER BY id LIMIT :batch)"), {"org_id": org_id, "batch": batch})
+                result = await db.execute(_delete_team_rows(table), {"org_id": org_id, "batch": batch})
                 await db.commit()
                 rows = int(result.rowcount or 0)
                 deleted += rows
