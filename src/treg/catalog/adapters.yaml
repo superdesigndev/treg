@@ -104,7 +104,6 @@ adapters:
     accepts: [[first_name, last_name, domain]]
     in: {first_name: body.first_name, last_name: body.last_name, domain: body.company_domain}
     out: {email: email, verified: "status == 'valid'"}
-    miss: "email == null"
   prospeo.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.data.full_name, first_name: body.data.first_name,
@@ -113,7 +112,6 @@ adapters:
     const: {body.only_verified_email: true, body.enrich_mobile: false, body.only_verified_mobile: false}
     out: {email: person.email.email, first_name: person.first_name, last_name: person.last_name,
           verified: "person.email.status == 'VERIFIED'"}
-    miss: "person.email.email == null"
   aiark.people.email.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.url}
@@ -136,7 +134,6 @@ adapters:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
     in:  {full_name: body.full_name, domain: body.domain}
     out: {email: email, first_name: first_name, last_name: last_name, verified: "status == 'valid'"}
-    miss: "email == null"
   leadsforge.people.email.find:
     # Full names still work through the contract's first/last derivation. A mononym must
     # not fall back to a variant that maps neither name part and sends only the company.
@@ -253,7 +250,6 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.profile_url}
     out: {email: first_personal_email}
-    miss: "first_personal_email == null"
   fiber-ai.people.contacts.reveal.personal:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedinUrl}
@@ -481,7 +477,6 @@ adapters:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.linkedin_url}
     out: {phone: mobile_number, line_type: "'mobile'"}
-    miss: "mobile_number == null"
   prospeo.people.phone.find:
     accepts: [[linkedin_url], [email], [full_name, domain], [first_name, last_name, domain]]
     in: {linkedin_url: body.data.linkedin_url, email: body.data.email,
@@ -490,7 +485,6 @@ adapters:
     const: {body.only_verified_email: false, body.enrich_mobile: true, body.only_verified_mobile: true}
     out: {phone: person.mobile.mobile_international, line_type: "'mobile'",
           country_code: person.mobile.mobile_country_code}
-    miss: "person.mobile.mobile_international == null"
   aiark.people.phone.find:
     accepts: [[linkedin_url], [full_name, domain], [first_name, last_name, domain]]
     in: {linkedin_url: body.linkedin, full_name: body.name, domain: body.domain}
@@ -516,7 +510,6 @@ adapters:
               body.personal_email: "choose(email_domain(email), null, email)"}
     in_read: {email: "coalesce(body.work_email, body.personal_email)"}
     out: {phone: mobile_number, line_type: "'mobile'"}
-    miss: "mobile_number == null"
   findymail.search.phone:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_url}
@@ -722,13 +715,11 @@ adapters:
     accepts: [[email]]
     in: {email: body.email}
     out: {valid: "status == 'valid'", status: status}
-    miss: "status == null"
   scrubby.people.email.verify:
     accepts: [[email]]
     in: {email: body.email}
     out: {valid: "result == 'Valid'", status: result}
     # Invalid, Risky and Unknown are useful verdicts. Only a missing verdict is a miss.
-    miss: "result == null"
   descovo.people.email.verify:
     accepts: [[email]]
     in: {email: body.email}
@@ -767,7 +758,6 @@ adapters:
     in:  {email: queryParams.email}
     out: {valid: "result == 'ok'", status: result}
     # Like peer verifiers, risky/invalid verdicts are answers; API errors omit quality.
-    miss: "quality == null"
     verdicts: {ok: valid, disposable: risky, unverified: unknown}
   bounceban.people.email.verify:
     accepts: [[email]]
@@ -782,7 +772,6 @@ adapters:
     accepts: [[email]]
     in:  {email: body.email}
     out: {valid: "email_status == 'valid'", status: email_status}
-    miss: "email_status == null"
   sixtyfour.people.email.verify:
     accepts: [[email]]
     in: {email: body.email}
@@ -814,7 +803,6 @@ adapters:
           first_name: person.first_name, last_name: person.last_name, title: person.title,
           company: person.organization_name, company_domain: person.organization_domain,
           linkedin_url: person.linkedin_url, location: "place(person.city, person.state, person.country)"}
-    miss: "person == null"
   # GetLeads.io takes an `items` list and answers one result per item; treg sends one item.
   # Enrich answers name the employer and place differently from search rows.
   getleadsio.people.enrich.from_email:
@@ -866,7 +854,6 @@ adapters:
           company_domain: "coalesce(company.domain, host(company.website))",
           linkedin_url: person.linkedin_url,
           location: "place(person.location.city, person.location.state, person.location.country)"}
-    miss: "person == null"
   aiark.people.enrich:
     accepts: [[email]]
     in: {email: body.search}
@@ -928,7 +915,6 @@ adapters:
     out: {full_name: full_name, first_name: first_name, last_name: last_name, 
           title: "coalesce(current_position.position_title, professional_title)",
           company: company_name, company_domain: "host(company_website)", linkedin_url: profile_url, location: location}
-    miss: "full_name == null"
   icypeas.people.enrich:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
@@ -1167,7 +1153,6 @@ adapters:
       body.pagination.limit: limit
     const: {body.pagination.page: 1}
     out: {people: data.leads, count: data.total}
-    miss: "data.leads == []"
     # A search row is locked until the lead is bought: its email is the address only once
     # `emailUnlocked` says so, never a placeholder. Phones and the unlock flags stay in raw.
     row: {name: "coalesce(fullName, join(firstName, lastName))", title: title, company: companyName,
@@ -1203,7 +1188,6 @@ adapters:
     const: {body.page: 1}
     # Prospeo fixes pages at 25, so there is no honest `limit` input to forward. Return its total.
     out: {people: results, count: pagination.total_count}
-    miss: "results == []"
     row: {name: person.full_name, title: person.current_job_title, company: company.name, company_domain: company.domain, location: "place(person.location.city, person.location.country)", profile_url: person.linkedin_url, email: person.email.email, email_status: person.email.status}
   wiza.people.search:
     # Wiza refuses `size`, which the shared key pins to 1 so one row is one price.
@@ -1307,7 +1291,6 @@ adapters:
     in:  {company_domain: body.company_domain}
     in_expr: {body.limit: limit}
     out: {people: data, count: total_count}
-    miss: "data == []"
     row: {name: full_name, title: title, company: company_name, company_domain: "host(website)", location: country_code, profile_url: profile_url, summary: headline}
   lusha.people.search:
     accepts: [[title, company_domain], [company_domain], [title]]
@@ -1438,7 +1421,6 @@ adapters:
           revenue: "fmt('{}', null_if(data.companies[0].annualRevenue, 0, '0'))", phone: "data.companies[0].phone",
           funding_total: "usd(data.companies[0].totalFunding)",
           country: "country_alpha2(data.companies[0].country)"}
-    miss: "data.companies == []"
   prospeo.companies.enrich:
     accepts: [[domain], [name], [linkedin_url]]
     in: {domain: body.data.company_website, name: body.data.company_name,
@@ -1458,7 +1440,6 @@ adapters:
           phone: "coalesce(company.phone_hq.phone_hq, company.phone_hq.phone_hq_national)",
           company_type: company.type, funding_total: "usd(company.funding.total_funding)",
           country: "coalesce(country_alpha2(company.location.country_code), country_alpha2(company.location.country))"}
-    miss: "company == null"
   wiza.companies.enrich:
     accepts: [[domain], [name], [linkedin_handle]]
     in: {domain: body.company_domain, name: body.company_name, linkedin_handle: body.company_linkedin_slug}
@@ -1502,7 +1483,6 @@ adapters:
           company_type: about.businessType,
           website: "fmt('https://{}', domain.domain)",
           country: "coalesce(country_alpha2(locations.headquarters.country.code), country_alpha2(locations.headquarters.country.name))"}
-    miss: "about.name == null"
   thecompaniesapi.companies.enrich_by_email:
     accepts: [[email]]
     in:  {email: queryParams.email}
@@ -1518,7 +1498,6 @@ adapters:
           phone: "company.contacts.phones[0].value", company_type: company.about.businessType,
           website: "fmt('https://{}', company.domain.domain)",
           country: "coalesce(country_alpha2(company.locations.headquarters.country.code), country_alpha2(company.locations.headquarters.country.name))"}
-    miss: "company.about.name == null"
   sumble.organizations:
     test_identity: {domain: stripe.com}
     accepts: [[domain], [name]]
@@ -1637,7 +1616,6 @@ adapters:
           domain: "host(websiteUrl)",
           funding_total: "usd(total_funding)",
           country: "country_alpha2(headquarter.country)"}
-    miss: "companyName == null"
   icypeas.companies.enrich:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.url}
@@ -1850,7 +1828,6 @@ adapters:
       body.pagination.limit: limit
     const: {body.pagination.page: 1}
     out: {companies: data.companies, count: data.total}
-    miss: "data.companies == []"
   prospeo.companies.search:
     accepts: [[domain], [name], [industry], [technology], [keywords], [country]]
     in: {domain: body.filters.company.websites.include, name: body.filters.company.names.include,
@@ -1870,7 +1847,6 @@ adapters:
     const: {body.page: 1}
     # Prospeo fixes pages at 25, so there is no honest `limit` input to forward. Return its total.
     out: {companies: results, count: pagination.total_count}
-    miss: "results == []"
   wiza.companies.search:
     # Industries are older LinkedIn labels ("Computer Software"); places are lower-case names.
     accepts: [[industry], [technology], [keywords], [country]]
@@ -2006,7 +1982,6 @@ adapters:
       body.max_employees: employees_max
       body.limit: limit
     out: {companies: companies, count: count}
-    miss: "companies == []"
   lusha.companies.search:
     # Industries are Lusha's own ids, so an industry is not sent; keywords go to its text search.
     accepts: [[domain], [keywords], [country]]
@@ -2067,7 +2042,6 @@ adapters:
     in_expr: {queryParams.query: "tca_filters('about.industries', slug(industry), 'locations.headquarters.country.code', lower(country_code(list(country))), 'about.totalEmployees', size_bands(employees_min, employees_max, 'thecompaniesapi'), 'ai.search', csv(keywords))", queryParams.size: limit}
     test_identity: {industry: fintech}
     out: {companies: companies, count: meta.total}
-    miss: "companies == []"
   # apollo.companies.search: no adapter — its identity param is `q_organization_domains_list[]`, which the
   # path language reads as an index. diffbot.companies.search (DQL) and coresignal (no example) left out;
   # predictleads.companies.discover takes no identity.
@@ -2509,7 +2483,6 @@ adapters:
     in_expr: {body.companies.include: "list(domain)", body.limit: limit}
     out: {jobs: results, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
-    miss: "results == []"
 
   akta.companies.news:
     accepts: [[domain]]
@@ -3315,7 +3288,6 @@ adapters:
     in_expr: {body.job_title: "scalar(title)"}
     single: [title]
     out: {people: "list(obj('name', name, 'profile_url', profile_url, 'first_name', first_name, 'last_name', last_name, 'company_name', company_name))", count: "len(list(name))"}
-    miss: "name == null"
     row: {name: name, company: company_name, profile_url: profile_url}
   leadsforge.people.search:
     accepts: [[company_domain]]
@@ -3340,7 +3312,6 @@ adapters:
     in_expr: {body.titles: "list(title)", body.limit: limit}
     const: {body.include_contact_details: false}
     out: {people: people, count: count}
-    miss: "people == []"
     row: {name: contact_full_name, title: contact_job_title, company: contact_company_name, company_domain: company_domain,
           location: "place(contact_city, contact_state_code, contact_country_code)", profile_url: contact_linkedin_url,
           summary: contact_linkedin_headline}
@@ -3411,7 +3382,6 @@ adapters:
               queryParams.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
               queryParams.company_url: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
     out: {email: "null_if(data.email, '', 'n/a', 'null', 'none')", first_name: data.first_name, last_name: data.last_name}
-    miss: "null_if(data.email, '', 'n/a', 'null', 'none') == null"
   # country_code is the provider's company-context country, not proof of the phone owner's location.
   # A bare 10-digit number with country US or CA gets its +1, so the routed live check can read it.
   quickenrich.people.phone.find:
@@ -3422,7 +3392,6 @@ adapters:
               queryParams.last_name: "choose(domain, choose(split_last(full_name), choose(join(first_name, last_name) == full_name, last_name, null), null), null)",
               queryParams.company_url: "choose(split_last(full_name), choose(join(first_name, last_name) == full_name, domain, null), null)"}
     out: {phone: "with_country_code(null_if(data.employee_phone, '', 'n/a', 'null', 'none'), data.country_code)", line_type: "lower(null_if(data.employee_phone_type, '', 'n/a', 'null', 'none'))", country_code: "country_alpha2(null_if(data.country_code, '', 'n/a', 'null', 'none'))"}
-    miss: "null_if(data.employee_phone, '', 'n/a', 'null', 'none') == null"
   quickenrich.people.enrich:
     accepts: [[email]]
     in: {email: queryParams.email}
@@ -3430,7 +3399,6 @@ adapters:
           first_name: "null_if(data.first_name, '', 'n/a')", last_name: "null_if(data.last_name, '', 'n/a')",
           title: "null_if(data.title, '', 'n/a')", company: "null_if(data.company_name, '', 'n/a')",
           company_domain: "host(null_if(data.company_url, '', 'n/a'))", linkedin_url: "null_if(data.employee_linkedin, '', 'n/a')"}
-    miss: "join(null_if(data.first_name, '', 'n/a'), null_if(data.last_name, '', 'n/a')) == null"
   quickenrich.people.search.domain:
     accepts: [[title, company_domain], [company_domain]]
     in: {company_domain: queryParams.company_url, title: queryParams.title}
@@ -3438,7 +3406,6 @@ adapters:
     # Fixed 20-row pages: title costs up to 20 credits; no title costs one credit per page.
     cost_units: "choose(title, 20, 1)"
     out: {people: data, count: "len(data)"}
-    miss: "coalesce(data, []) == []"
     row: {name: "join(first_name, last_name)", title: title, company: company_name, company_domain: "host(company_url)", location: "place(city, region_code, country_code)", profile_url: employee_linkedin, email: email}
   apollo.people.search:
     # Free search rows carry an obfuscated last name: evidence only, not a routed people.search child.
@@ -3473,7 +3440,6 @@ adapters:
       body.locality: "obj('include', list(location), 'exclude', choose(location, [], null))"
       body.per_page: limit
     out: {people: data, count: "len(data)", next_cursor: meta.next_cursor}
-    miss: "coalesce(data, []) == []"
     row: {name: "join(first_name, last_name)", title: title, company: company_name, company_domain: "host(company_url)", location: "place(city, region_code, country_code)", profile_url: employee_linkedin}
     paging: {cursor: body.cursor}
   quickenrich.companies.search:
@@ -3490,7 +3456,6 @@ adapters:
       body.per_page: limit
     out: {companies: data, count: "len(data)", next_cursor: meta.next_cursor}
     paging: {cursor: body.cursor}
-    miss: "coalesce(data, []) == []"
 
   # Datagma's single-record email/person/company tools are price-competitive routed candidates.
   # Phone is deliberately absent: its verified 30-credit cost makes it a direct catalog choice.
@@ -3498,7 +3463,6 @@ adapters:
     accepts: [[full_name, domain], [first_name, last_name, domain]]
     in: {full_name: queryParams.fullName, first_name: queryParams.firstName, last_name: queryParams.lastName, domain: queryParams.company}
     out: {email: email, verified: "status == 'Valid'"}
-    miss: "email == null"
   datagma.people.enrich:
     accepts: [[email], [linkedin_url], [full_name, domain], [first_name, last_name, domain]]
     in: {}
@@ -3512,7 +3476,6 @@ adapters:
     out: {full_name: person.basic.name, first_name: person.basic.firstName, last_name: person.basic.lastName,
           title: person.basic.jobTitle, company: person.basic.company, company_domain: person.basic.companyDomain,
           linkedin_url: person.basic.linkedInUrl, location: person.basic.location}
-    miss: "person.basic.name == null"
   datagma.companies.enrich:
     accepts: [[domain], [website], [name], [linkedin_url], [email]]
     in: {}
@@ -3528,7 +3491,6 @@ adapters:
           founded: company.premium.founded, location: company.premium.headquarters,
           country: "country_alpha2(company.premium.headquaterAddrCountry)",
           domain: "host(company.premium.website)"}
-    miss: "coalesce(company.premium.name, company.full.properties.title) == null"
 
 
 
@@ -4228,22 +4190,18 @@ adapters:
     accepts: [[handle, platform]]
     in: {handle: body.handle, platform: body.platform}
     out: {profile: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin)"}
-    miss: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin) == null"
   influencersclub.creators.enrich.profile:
     accepts: [[handle, platform]]
     in: {handle: body.handle, platform: body.platform}
     out: {profile: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin)"}
-    miss: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin) == null"
   influencersclub.creators.enrich.full:
     accepts: [[handle, platform]]
     in: {handle: body.handle, platform: body.platform}
     out: {profile: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin)"}
-    miss: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin) == null"
   influencersclub.creators.enrich.analytics:
     accepts: [[handle, platform]]
     in: {handle: body.handle, platform: body.platform}
     out: {analytics: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin)"}
-    miss: "coalesce(result.instagram, result.youtube, result.tiktok, result.twitter, result.twitch, result.onlyfans, result.snapchat, result.discord, result.pinterest, result.facebook, result.linkedin) == null"
   # enrich.email is `untestable` (a real address is its only input): its fixture is the hand-sanitized
   # structural kind the Security rule allows, so the identity is stated here, not read from a test_request.
   influencersclub.creators.enrich.email:
@@ -4251,7 +4209,6 @@ adapters:
     in: {email: body.email}
     test_identity: {email: "creator@example.com"}
     out: {platform: result.platform, username: result.username, url: result.url, full_name: result.fullname, followers: result.followers}
-    miss: "result.platform == null"
 
   # Judge-only: per_success settle zeros on an empty technologies list (no detection, no credit).
   findymail.technologies:
@@ -4274,7 +4231,6 @@ adapters:
     in: {phone: queryParams.phone_number}
     out: {linkedin_url: linkedin_profile_url, twitter_url: twitter_profile_url,
           facebook_url: facebook_profile_url}
-    miss: "coalesce(linkedin_profile_url, twitter_profile_url, facebook_profile_url) == null"
 
   # Enrichlayer's routed profiles use only the documented one-credit cache option.
   enrichlayer.person.profile:
@@ -4285,7 +4241,6 @@ adapters:
           title: "coalesce(get(main_role(where(experiences, 'ends_at', null), occupation, 'company', null, headline), 'title'), occupation)",
           company: "get(main_role(where(experiences, 'ends_at', null), occupation, 'company', null, headline), 'company')", location: location_str,
           linkedin_url: "fmt('https://www.linkedin.com/in/{}', public_identifier)"}
-    miss: "full_name == null"
   enrichlayer.company.profile:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.url}
@@ -4293,7 +4248,6 @@ adapters:
     out: {name: name, domain: "host(website)", website: website, description: description, industry: industry,
           employees: company_size_on_linkedin, founded: founded_year, location: "join(hq.city, hq.country)",
           country: "country_alpha2(hq.country)"}
-    miss: "name == null"
 
   # Search returns profile URLs; full profile enrichment remains a direct provider option.
   enrichlayer.people.search:
@@ -4310,7 +4264,6 @@ adapters:
     test_identity: {full_name: Satya Nadella}
     cost_units: "at_most(limit, 10)"
     out: {people: results, count: total_result_count}
-    miss: "results == []"
     row: {profile_url: linkedin_profile_url}
   enrichlayer.companies.search:
     accepts: [[name], [industry], [domain]]
@@ -4322,7 +4275,6 @@ adapters:
     const: {queryParams.enrich_profiles: skip, queryParams.use_cache: if-present}
     cost_units: "at_most(limit, 10)"
     out: {companies: results, count: total_result_count}
-    miss: "results == []"
 
   # ---- judge-only: scrape, search and Google organic tools outside the routed jobs -------------
   # `route: false`: these never join `treg.web.extract` / `treg.web.search` / `treg.google.serp.organic`;
@@ -5067,7 +5019,6 @@ adapters:
     in: {company_domain: body.filters.companyDomains, title: body.filters.jobTitles}
     in_expr: {body.filters.companyDomains: "list(company_domain)", body.filters.jobTitles: "list(title)"}
     out: {count: count}
-    miss: "count == 0"
   icypeas.people.search.count:
     route: false
     accepts: [[company_domain, title], [company_domain], [title]]

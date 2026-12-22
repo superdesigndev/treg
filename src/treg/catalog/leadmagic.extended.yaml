@@ -21,8 +21,7 @@
 # reads as a route-level feature gate rather than a broken key. b2b-ads-search has since been run
 # and verified (2026-08-13): its per-call cost is bounded (~5 credits for a full ~24-ad page), so
 # it is no longer `skipped`. google-ads-search and meta-ads-search remain `skipped`: neither
-# documents a `limit` param and neither was run, so their per-call cost is still unconfirmed —
-# check the response's own X-Credits-Max-Cost header before a real run.
+# was run, so their per-ad rate is still unconfirmed; `limit` (1-100) caps the ads and the charge.
 
 provider: leadmagic
 source:
@@ -49,7 +48,6 @@ source:
 endpoints:
   - id: leadmagic.b2b-profile
     domain: contacts
-    tier: extended
     platform: people
     method: POST
     path: /v1/people/b2b-profile
@@ -64,17 +62,17 @@ endpoints:
     test_request:
       bodyType: json
       body: {work_email: "press@leadmagic.io"}
-    cost:
-      type: per_success
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: call
+      note: 'VERIFIED live 2026-08-16 by LeadMagic''s own echo: a hit answered credits_consumed: 10 (charged $0.25 exactly), a miss credits_consumed: 0 (charged $0). The ''b2b overstatement'' suspicion from the August sweep was checked and REFUTED for this endpoint — the over-billing it was blamed for was the settle bug fixed in d458ee5'
+    provenance:
       source: observed
       source_url: https://leadmagic.io/pricing
       checked: '2026-08-16'
       confidence: verified
-      note: "VERIFIED live 2026-08-16 by LeadMagic's own echo: a hit answered credits_consumed: 10 (charged $0.25 exactly), a miss credits_consumed: 0 (charged $0). The 'b2b overstatement' suspicion from the August sweep was checked and REFUTED for this endpoint — the over-billing it was blamed for was the settle bug fixed in d458ee5"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.b2b-profile.json
@@ -83,7 +81,6 @@ endpoints:
 
   - id: leadmagic.b2b-profile-email
     domain: contacts
-    tier: extended
     capability: people.email.find
     platform: people
     method: POST
@@ -97,17 +94,17 @@ endpoints:
     test_request:
       bodyType: json
       body: {profile_url: "https://www.linkedin.com/in/example"}
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: 'VERIFIED live 2026-08-16 by LeadMagic''s own echo: credits_consumed: 5, charged $0.125 exactly. The August-sweep value was correct'
+    provenance:
       source: observed
       source_url: https://leadmagic.io/pricing
       checked: '2026-08-16'
       confidence: verified
-      note: "VERIFIED live 2026-08-16 by LeadMagic's own echo: credits_consumed: 5, charged $0.125 exactly. The August-sweep value was correct"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.b2b-profile-email.json
@@ -115,7 +112,6 @@ endpoints:
 
   - id: leadmagic.personal-email-finder
     domain: contacts
-    tier: extended
     platform: people
     method: POST
     path: /v1/people/personal-email-finder
@@ -128,17 +124,17 @@ endpoints:
     test_request:
       bodyType: json
       body: {profile_url: "https://www.linkedin.com/in/example"}
-    cost:
-      type: per_success
-      value: 2
-      currency: credit
-      per: 1
-      unit: call
+    price: {value: '2', currency: credit, per: 1, unit: call, note: 2 credits if found; free if not found}
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 2 credits if found; free if not found
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.first_personal_email, op: absent}
+    miss: {when: {path: response.first_personal_email, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.personal-email-finder.json
@@ -147,7 +143,6 @@ endpoints:
 
   - id: leadmagic.role-finder
     domain: contacts
-    tier: extended
     capability: people.search
     platform: people
     method: POST
@@ -164,17 +159,17 @@ endpoints:
     test_request:
       bodyType: json
       body: {job_title: "Head of Marketing", company_domain: "leadmagic.io"}
-    cost:
-      type: per_success
-      value: 2
-      currency: credit
-      per: 1
-      unit: call
+    price: {value: '2', currency: credit, per: 1, unit: call, note: 2 credits when found; free on no match}
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 2 credits when found; free on no match
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.name, op: absent}
+    miss: {when: {path: response.name, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.role-finder.json
@@ -182,7 +177,6 @@ endpoints:
 
   - id: leadmagic.employee-finder
     domain: contacts
-    tier: extended
     capability: people.search
     platform: people
     method: POST
@@ -194,22 +188,24 @@ endpoints:
       body:
         company_domain: {type: string, required: false, example: "leadmagic.io"}
         company_name: {type: string, required: false}
-        limit: {type: integer, required: false, example: 1}
+        limit: {type: integer, required: false, note: "employees to return, default 10", example: 1}
       note: "at least one of company_domain | company_name is required"
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io", limit: 1}
-    cost:
-      type: per_result
-      value: 0.05
+    price:
+      value: '0.05'
       currency: credit
       per: 1
       unit: employee
+      note: 0.05 credits per employee returned (20 employees = 1 credit); free if no results
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 0.05 credits per employee returned (20 employees = 1 credit); free if no results
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 10000}}
+    miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.employee-finder.json
@@ -217,7 +213,6 @@ endpoints:
 
   - id: leadmagic.job-change-detector
     domain: contacts
-    tier: extended
     platform: people
     method: POST
     path: /v1/people/job-change-detector
@@ -233,17 +228,19 @@ endpoints:
     test_request:
       bodyType: json
       body: {profile_url: "https://www.linkedin.com/in/example", company_domain: "leadmagic.io"}
-    cost:
-      type: per_call
-      value: 3
+    price:
+      value: '3'
       currency: credit
       per: 1
       unit: call
+      note: 3 credits per call, regardless of outcome
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 3 credits per call, regardless of outcome
+    settle: {reported: {path: response.credits_consumed, unit: credit}}
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.job-change-detector.json
@@ -253,7 +250,6 @@ endpoints:
   - id: leadmagic.competitors-search
     added: '2026-07-28'
     domain: companies
-    tier: extended
     platform: companies
     method: POST
     path: /v1/companies/competitors-search
@@ -269,24 +265,23 @@ endpoints:
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io"}
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: 5 credits if competitors are found; free if none found
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 5 credits if competitors are found; free if none found
     unverified: "http 401 invalid_api_key — plan-gated on this key (same 401 shape as core's /v3/people/search); no credits were consumed"
     docs_url: https://leadmagic.io/docs/api-reference/competitors-search
 
   - id: leadmagic.company-funding
     people_data: true
     domain: other
-    tier: extended
     platform: companies
     method: POST
     path: /v1/companies/company-funding
@@ -301,17 +296,17 @@ endpoints:
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io"}
-    cost:
-      type: per_success
-      value: 4
+    price:
+      value: '4'
       currency: credit
       per: 1
       unit: call
+      note: 4 credits if funding data is found; free if none found
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 4 credits if funding data is found; free if none found
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.company-funding.json
@@ -319,7 +314,6 @@ endpoints:
 
   - id: leadmagic.technographics
     domain: other
-    tier: extended
     platform: companies
     method: POST
     path: /v1/companies/technographics
@@ -332,17 +326,17 @@ endpoints:
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 1 credit if technologies are detected; free if none found
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit if technologies are detected; free if none found
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.technographics.json
@@ -350,7 +344,6 @@ endpoints:
 
   - id: leadmagic.companies-search-v3
     domain: companies
-    tier: extended
     capability: companies.search
     platform: companies
     method: POST
@@ -369,23 +362,25 @@ endpoints:
         country_codes: {type: array, items: {type: string}, required: false}
         tech_stack: {type: array, items: {type: string}, required: false}
         sort_by: {type: string, required: false, note: "linkedin_followers | total_funding | linkedin_employee_count | revenue_min | revenue_max | founded_year | total_contacts"}
-        limit: {type: integer, required: false, note: "max 50", example: 1}
+        limit: {type: integer, required: false, note: "max 50, default 10", example: 1}
         cursor: {type: string, required: false, note: "opaque pagination token from a previous response"}
       note: "one-off lookup via company_domain/website/company_name/linkedin_url, OR broad discovery via the firmographic/technographic/funding filters; also nestable under company_filters (alias: filters)"
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io", limit: 1}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
+      note: 1 credit per company returned; free if zero matches. Rate limit 100 req/min, ~2 req/s burst
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per company returned; free if zero matches. Rate limit 100 req/min, ~2 req/s burst
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 50}}
+    miss: {when: [{path: response.companies, op: present}, {path: response.companies, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.companies-search-v3.json
@@ -395,7 +390,6 @@ endpoints:
     capability: companies.jobs.search
     platform: companies
     domain: companies
-    tier: extended
     method: POST
     path: /v3/jobs/search
     name: "Search job postings — titles, companies, hiring signals"
@@ -416,19 +410,20 @@ endpoints:
     test_request:
       bodyType: json
       body: {companies: {include: ["leadmagic.io"]}, limit: 1}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
-      # The docs state the maximum and no default, so a request without a limit holds the maximum.
-      reserve: {rows: {param: body.limit, default: {value: 50, source: docs}, max: 50}}
+      note: 1 credit per returned job/signal; free when no jobs are returned. Rate limit 300 req/min, ~5 req/s burst
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per returned job/signal; free when no jobs are returned. Rate limit 300 req/min, ~5 req/s burst
+    # The docs state the maximum and no default, so a request without a limit holds the maximum.
+    reserve: {rows: {param: body.limit, default: {value: 50, source: docs}, max: 50}}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.jobs-search-v3.json
@@ -436,7 +431,6 @@ endpoints:
 
   - id: leadmagic.jobs-finder
     domain: companies
-    tier: extended
     platform: companies
     method: POST
     path: /v1/jobs/jobs-finder
@@ -459,18 +453,18 @@ endpoints:
     test_request:
       bodyType: json
       body: {company_website: "leadmagic.io", per_page: 1}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
-      reserve: {rows: {param: body.per_page, default: {value: 20, source: docs}, max: 50}}
+      note: 1 credit per job returned; free if no jobs found
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per job returned; free if no jobs found
+    reserve: {rows: {param: body.per_page, default: {value: 20, source: docs}, max: 50}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.jobs-finder.json
@@ -478,7 +472,6 @@ endpoints:
 
   - id: leadmagic.google-ads-search
     added: '2026-07-28'
-    tier: extended
     platform: google-ads
     method: POST
     path: /v1/ads/google-ads-search
@@ -489,27 +482,29 @@ endpoints:
       body:
         company_domain: {type: string, required: false, example: "leadmagic.io"}
         company_name: {type: string, required: false}
+        limit: {type: integer, required: false, note: "ads to return, 1-100; it caps the charge too. Omit it to get, and pay for, every ad found", example: 10}
       note: "at least one of company_domain | company_name is required"
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io"}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
+      note: 1 credit per ad returned; free if none found. `limit` caps the charge; without it, every ad found is billed
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per ad returned; free if none found. No per-call ceiling documented — check X-Credits-Max-Cost before running on a heavy advertiser
-    skipped: "unbounded per-result cost with no limit param documented; this verify pass ran under a hard 30-credit budget and the other 11 callable extended entries already used it responsibly — clears with a topped-up budget and X-Credits-Max-Cost checked first, not investigation"
+    reserve: {rows: {param: body.limit, default: {value: 100, source: docs}, max: 100}}
+    miss: {when: {any: [{path: response.ads, op: absent}, {path: response.ads, op: empty}]}}
+    skipped: "unbounded per-result cost without a limit; this verify pass ran under a hard 30-credit budget and the other 11 callable extended entries already used it responsibly — clears with a topped-up budget and X-Credits-Max-Cost checked first, not investigation"
     docs_url: https://leadmagic.io/docs/api-reference/google-ads-search
 
   - id: leadmagic.meta-ads-search
     added: '2026-07-28'
-    tier: extended
     platform: meta-ads
     method: POST
     path: /v1/ads/meta-ads-search
@@ -520,27 +515,29 @@ endpoints:
       body:
         company_domain: {type: string, required: false, example: "leadmagic.io"}
         company_name: {type: string, required: false}
+        limit: {type: integer, required: false, note: "ads to return, 1-100; it caps the charge too. Omit it to get, and pay for, every ad found", example: 10}
       note: "at least one of company_domain | company_name is required"
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io"}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
+      note: 1 credit per ad returned; free if none found. `limit` caps the charge; without it, every ad found is billed. Rate limit 300 req/min, ~5 req/s burst
+    provenance:
       source: docs
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per ad returned; free if none found. Rate limit 300 req/min, ~5 req/s burst
-    skipped: "unbounded per-result cost with no limit param documented; ran the rest of this verify pass under a hard 30-credit budget — clears with a topped-up budget, not investigation"
+    reserve: {rows: {param: body.limit, default: {value: 100, source: docs}, max: 100}}
+    miss: {when: {any: [{path: response.ads, op: absent}, {path: response.ads, op: empty}]}}
+    skipped: "unbounded per-result cost without a limit; ran the rest of this verify pass under a hard 30-credit budget — clears with a topped-up budget, not investigation"
     docs_url: https://leadmagic.io/docs/api-reference/meta-ads-search
 
   - id: leadmagic.b2b-ads-search
     domain: companies
-    tier: extended
     platform: companies
     method: POST
     path: /v1/ads/b2b-ads-search
@@ -561,15 +558,17 @@ endpoints:
     verified: 2026-08-14
     added: '2026-07-28'
     example_response: examples/leadmagic.b2b-ads-search.json
-    cost:
-      type: per_call
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: 'VERIFIED live 2026-08-13 across three calls (credit-balance deltas): 5 ads = 1.20 credits, 24 ads = 5.00, 24 ads = 5.00 — an exact fit to 0.2 credit per ad + 0.2 base (= 0.2 x (ads+1)). The old "1 credit per ad, up to 51" was wrong. Responses appear to cap around 24 ads, so value is the ~5-credit full-page cost as a per-call upper bound; a small company returning few ads costs less (e.g. 1.20 for 5 ads). The response header X-Credits-Max-Cost shows the exact reserved amount before committing.'
+    provenance:
       source: observed
       source_url: https://leadmagic.io/pricing
       checked: '2026-08-13'
       confidence: verified
-      note: 'VERIFIED live 2026-08-13 across three calls (credit-balance deltas): 5 ads = 1.20 credits, 24 ads = 5.00, 24 ads = 5.00 — an exact fit to 0.2 credit per ad + 0.2 base (= 0.2 x (ads+1)). The old "1 credit per ad, up to 51" was wrong. Responses appear to cap around 24 ads, so value is the ~5-credit full-page cost as a per-call upper bound; a small company returning few ads costs less (e.g. 1.20 for 5 ads). The response header X-Credits-Max-Cost shows the exact reserved amount before committing.'
+    settle: {reported: {path: response.credits_consumed, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://leadmagic.io/docs/api-reference/b2b-ads-search

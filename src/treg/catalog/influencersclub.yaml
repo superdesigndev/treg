@@ -51,7 +51,7 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, note: "one of instagram | youtube | tiktok | twitter | twitch | onlyfans — the filter set changes with it", example: "instagram"}
-        paging: {type: object, required: true, note: "{limit, page}; page is 0-indexed. THIS IS THE PRICE DIAL — billed per creator returned", example: {limit: 10, page: 0}}
+        paging: {type: object, required: true, note: "{limit, page}; page is 0-indexed. THIS IS THE PRICE DIAL — billed per creator returned", properties: {limit: {type: integer, required: true, min: 1, max: 200}, page: {type: integer, required: true, min: 0}}, example: {limit: 10, page: 0}}
         filters: {type: object, required: true, note: "platform-specific filter object (send {} to rely on nlp_search alone). Instagram keys include location, profile_language, keywords_in_bio, hashtags, keywords_in_captions, number_of_followers {min,max}, engagement_percent {min,max}, average_likes, follower_growth, last_post, is_verified, brands, audience {age, gender, location, interests}, has_done_brand_deals, promotes_affiliate_links, exclude_handles, exclude_list. TRAPS learned live (2026-08-27): `location` is COUNTRY-level and must be a dictionary value ([\"Brazil\"]) — a city string ('Belo Horizonte, MG') is accepted and silently matches nothing; `profile_language` is a LIST of ISO codes from creators.filters.values ([\"pt\"], not \"portuguese\" → 400); a required brand goes in `brands: [\"nitto\"]` (lowercase), NOT keywords_in_bio (\"Nitto tires\" in a bio matches nothing); keywords_in_bio wants short single words in the creators' own language (\"cabelo\", not \"queda de cabelo\"). On platform tiktok (live 2026-10-04): location, profile_language, number_of_followers and keywords_in_bio filter; keywords_in_captions is silently IGNORED (any value returns the unfiltered total) and hashtags matches loosely — put topic words in keywords_in_bio", example: {keywords_in_bio: ["astronomy"], number_of_followers: {min: 100000}}}
         nlp_search: {type: string, required: false, note: "a plain-language brief ('fitness creators in New York with over 100k followers') that the API maps onto filters; combinable with explicit filters. The response adds applied_filters and an nlp_search block explaining what was inferred or dropped. An uninterpretable brief 400s and costs nothing. It DROPS constraints it cannot map (a 'Brazilian hair-loss creators' brief came back without the country or topic) — put every hard limit in `filters` and use nlp_search only for the soft part", example: "astronomy and space creators with over 100k followers"}
         sort: {type: object, required: false, note: "{sort_by: relevancy | engagement_rate | number_of_followers | growth_rate, sort_order: asc | desc}", example: {sort_by: number_of_followers, sort_order: desc}}
@@ -60,17 +60,24 @@ endpoints:
       note: "returns {total, limit, accounts: [{user_id, profile: {full_name, username, picture, followers, engagement_percent, …}}]}. Instagram creators over 10k followers also carry audience demographics. Every request that returns creators is billed, even an identical repeat — page deliberately, and keep `limit` small while you tune filters (a 0-creator page costs 0). This is the STRUCTURED shape of creator discovery (exact follower/engagement/location/language filters, audience data); the SEMANTIC shape is exa.creators.search (describe the creators, pinned to the platform's domain). For a brief with both hard limits and a fuzzy niche, run both and merge on username — on the LessieAI people-search-bench influencer track (2026-08-27) the union scored 55 vs 38 for this route alone."
     test_request:
       body: {platform: "instagram", filters: {keywords_in_bio: ["astronomy"], number_of_followers: {min: 100000}}, sort: {sort_by: "number_of_followers", sort_order: "desc"}, paging: {limit: 2, page: 0}}
-    cost:
-      type: per_result
-      value: 0.03
+    price:
+      value: '0.03'
       currency: USD
       per: 1
       unit: result
+      note: per creator returned; a page with no creators is free. Priced on the plan's discovery allowance (10 creators per credit)
+    provenance:
       source: docs
       source_url: https://influencers.club/pricing/
       checked: '2026-10-28'
       confidence: verified
-      note: "per creator returned; a page with no creators is free. Priced on the plan's discovery allowance (10 creators per credit)"
+    reserve: {rows: {param: body.paging.limit, max: 200}}
+    settle: {count: {path: response.accounts}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.accounts, op: absent}
+    miss: {when: {any: [{path: response.accounts, op: absent}, {path: response.accounts, op: empty}]}}
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.search.json
@@ -90,22 +97,29 @@ endpoints:
         platform: {type: string, required: true, note: "instagram | youtube | tiktok | twitter | twitch | onlyfans", example: "instagram"}
         filter_key: {type: string, required: true, note: "how you identify the reference creator: username | url | id", example: "username"}
         filter_value: {type: string, required: true, note: "the reference creator's handle, profile URL or id", example: "nasa"}
-        paging: {type: object, required: true, note: "{limit, page}, page 0-indexed — the price dial, billed per creator returned", example: {limit: 10, page: 0}}
+        paging: {type: object, required: true, note: "{limit, page}, page 0-indexed — the price dial, billed per creator returned", properties: {limit: {type: integer, required: true, min: 1, max: 200}, page: {type: integer, required: true, min: 0}}, example: {limit: 10, page: 0}}
         filters: {type: object, required: false, note: "the same platform-specific filter object as the search route, to narrow the lookalikes (e.g. a follower range or location)"}
       note: "same {total, limit, accounts: [...]} shape as the search route. Results count against the same per-billing-period discovery cap"
     test_request:
       body: {platform: "instagram", filter_key: "username", filter_value: "nasa", paging: {page: 0, limit: 2}}
-    cost:
-      type: per_result
-      value: 0.03
+    price:
+      value: '0.03'
       currency: USD
       per: 1
       unit: result
+      note: per creator returned; a page with no creators is free. Priced on the plan's discovery allowance (10 creators per credit)
+    provenance:
       source: docs
       source_url: https://influencers.club/pricing/
       checked: '2026-10-28'
       confidence: verified
-      note: "per creator returned; a page with no creators is free. Priced on the plan's discovery allowance (10 creators per credit)"
+    reserve: {rows: {param: body.paging.limit, max: 200}}
+    settle: {count: {path: response.accounts}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.accounts, op: absent}
+    miss: {when: {any: [{path: response.accounts, op: absent}, {path: response.accounts, op: empty}]}}
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.similar.json
@@ -127,17 +141,17 @@ endpoints:
       note: "returns per-creator overlap and unique-audience percentages plus report totals (total_followers, total_unique_followers). The body echoes credits_cost and credits_left. One flat credit whether you compare 2 creators or 10 — batch the comparison"
     test_request:
       body: {platform: "instagram", creators: ["nasa", "spacex"]}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per request regardless of creator count. OBSERVED 2026-08-21: credits_cost 1.0 in the body, meter 8.25 -> 7.25'
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/openapi/audience-overlap/public_v1_creators_audience_overlap_create
       checked: '2026-08-21'
       confidence: verified
-      note: "1 credit per request regardless of creator count. OBSERVED 2026-08-21: credits_cost 1.0 in the body, meter 8.25 -> 7.25"
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.audience.overlap.json
@@ -165,7 +179,17 @@ endpoints:
     test_request:
       pathParams: {platform: "instagram"}
       queryParams: {search: "London", limit: 3}
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: docs, source_url: https://docs.influencers.club/guides/usage-limits, checked: '2026-08-21', confidence: verified, note: "documented 0 credits and OBSERVED 2026-08-21 — meter unchanged"}
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: documented 0 credits and OBSERVED 2026-08-21 — meter unchanged
+    provenance:
+      source: docs
+      source_url: https://docs.influencers.club/guides/usage-limits
+      checked: '2026-08-21'
+      confidence: verified
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.filters.locations.json
@@ -185,7 +209,17 @@ endpoints:
       note: "no parameters; returns [{language, abbreviation}] — use the abbreviation in filters.profile_language"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: docs, source_url: https://docs.influencers.club/guides/usage-limits, checked: '2026-08-21', confidence: verified, note: "documented 0 credits and OBSERVED 2026-08-21 — meter unchanged"}
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: documented 0 credits and OBSERVED 2026-08-21 — meter unchanged
+    provenance:
+      source: docs
+      source_url: https://docs.influencers.club/guides/usage-limits
+      checked: '2026-08-21'
+      confidence: verified
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.filters.languages.json
@@ -205,7 +239,17 @@ endpoints:
       note: "no parameters; returns the interest labels accepted by filters.audience.interests (Instagram audience filters apply to creators with 10k+ followers)"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: docs, source_url: https://docs.influencers.club/guides/usage-limits, checked: '2026-08-21', confidence: verified, note: "documented 0 credits and OBSERVED 2026-08-21 — meter unchanged"}
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: documented 0 credits and OBSERVED 2026-08-21 — meter unchanged
+    provenance:
+      source: docs
+      source_url: https://docs.influencers.club/guides/usage-limits
+      checked: '2026-08-21'
+      confidence: verified
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.filters.audience_interests.json
@@ -231,17 +275,22 @@ endpoints:
       note: "returns {result: {<platform>: {...}}} — unprocessed platform-native fields (username, full_name, follower/following/media counts, bio, recent posts) with no influencers.club scoring. The 0.03 tier: use it to confirm a handle exists before spending 0.2-1 on the scored tiers"
     test_request:
       body: {handle: "nasa", platform: "instagram"}
-    cost:
-      type: per_success
-      value: 0.03
+    price:
+      value: '0.03'
       currency: credit
       per: 1
       unit: call
+      note: 0.03 credit per successful request; a creator_not_found miss is free. OBSERVED 2026-08-21 — and note the cold-call 504 on this route WAS charged 0.03 (see the file header)
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: verified
-      note: "0.03 credit per successful request; a creator_not_found miss is free. OBSERVED 2026-08-21 — and note the cold-call 504 on this route WAS charged 0.03 (see the file header)"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.result, op: absent}
+    miss: {plugin: influencersclub.no_creator}
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.enrich.raw.json
@@ -267,17 +316,22 @@ endpoints:
       note: "returns {result: {<platform>: {userid, full_name, followers, engagement_percent, bio, emails, location, language, category, uses_link_in_bio, …}}}. The identity + contact tier (0.2); pair with email_required=must_have for a pay-only-for-reachable-creators outreach list"
     test_request:
       body: {handle: "nasa", platform: "instagram"}
-    cost:
-      type: per_success
-      value: 0.2
+    price:
+      value: '0.2'
       currency: credit
       per: 1
       unit: call
+      note: '0.2 credit per successful request. OBSERVED 2026-08-21: meter 9.75 -> 9.55'
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: verified
-      note: "0.2 credit per successful request. OBSERVED 2026-08-21: meter 9.75 -> 9.55"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.result, op: absent}
+    miss: {plugin: influencersclub.no_creator}
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.enrich.profile.json
@@ -303,17 +357,22 @@ endpoints:
       note: "returns {result: {<platform>: {posting_frequency_recent_months, reels_percentage, likes_median, comments_median, income {min,max}, creator_follower_growth, brand deals, affiliate flags, audience demographics, …}}} — the performance tier (0.8), without the contact fields of the profile tier"
     test_request:
       body: {handle: "nasa", platform: "instagram"}
-    cost:
-      type: per_success
-      value: 0.8
+    price:
+      value: '0.8'
       currency: credit
       per: 1
       unit: call
+      note: '0.8 credit per successful request. OBSERVED 2026-08-21: meter 9.05 -> 8.25'
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: verified
-      note: "0.8 credit per successful request. OBSERVED 2026-08-21: meter 9.05 -> 8.25"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.result, op: absent}
+    miss: {plugin: influencersclub.no_creator}
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.enrich.analytics.json
@@ -341,17 +400,22 @@ endpoints:
       note: "everything the profile (0.2) and analytics (0.8) tiers return, in one 1-credit call — the same price as calling both. Use profile alone for contact lists and analytics alone for vetting; full when you need both"
     test_request:
       body: {handle: "nasa", platform: "instagram", include_audience_data: true}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per successful request. OBSERVED 2026-08-21: meter 7.25 -> 6.25; the cold-call 504 that preceded it was NOT charged'
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: verified
-      note: "1 credit per successful request. OBSERVED 2026-08-21: meter 7.25 -> 6.25; the cold-call 504 that preceded it was NOT charged"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.result, op: absent}
+    miss: {plugin: influencersclub.no_creator}
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.enrich.full.json
@@ -376,17 +440,22 @@ endpoints:
         email: {type: string, required: true, note: "the creator's email address"}
       note: "returns the creator's single strongest platform (highest follower count) with basic profile data and platform identifiers, across Instagram, YouTube, TikTok, Twitter, Twitch and OnlyFans. A miss is free"
     untestable: "takes a real person's email address as input; not probed. The example file is a hand-sanitized STRUCTURAL fixture (reserved example values in the shape of the archived production answers), committed under the Security rule's carve-out so the cache adapter can verify; it is not a captured response"
-    cost:
-      type: per_success
-      value: 0.05
+    price:
+      value: '0.05'
       currency: credit
       per: 1
       unit: call
+      note: 0.05 credit per successful request, documented; not observed
+    provenance:
       source: docs
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: documented
-      note: "0.05 credit per successful request, documented; not observed"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.result.platform, op: absent}
+    miss: {when: {path: response.result.platform, op: absent}}
     docs_url: https://docs.influencers.club/openapi/enrich-by-email/public_v1_creators_enrich_email_create
 
   - id: influencersclub.creators.socials
@@ -405,17 +474,17 @@ endpoints:
       note: "returns {result: [{platform, url, user_id, username, full_name, follower_count, profile_picture}]} — the cross-platform identity graph"
     test_request:
       body: {platform: "instagram", handle: "nasa"}
-    cost:
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
+      note: '0.5 credit per successful request. OBSERVED 2026-08-21: meter 9.55 -> 9.05'
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: verified
-      note: "0.5 credit per successful request. OBSERVED 2026-08-21: meter 9.55 -> 9.05"
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.socials.json
@@ -440,17 +509,17 @@ endpoints:
       note: "returns {result: {items: [{pk, url, taken_at, caption, media_url, like_count, comment_count, play_count, …}], next_token}}. `pk` + the creator's user id (`<pk>_<userid>`) is the post_id the details route takes"
     test_request:
       body: {platform: "instagram", handle: "nasa", count: 12}
-    cost:
-      type: per_success
-      value: 0.03
+    price:
+      value: '0.03'
       currency: credit
       per: 1
       unit: call
+      note: '0.03 credit per successful request (a page, whatever its size); a creator_not_found miss was free. OBSERVED 2026-08-21: meter 9.84 -> 9.81; cold-call 504s on this route were also charged'
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: verified
-      note: "0.03 credit per successful request (a page, whatever its size); a creator_not_found miss was free. OBSERVED 2026-08-21: meter 9.84 -> 9.81; cold-call 504s on this route were also charged"
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.posts.json
@@ -474,17 +543,17 @@ endpoints:
       note: "returns {result: <platform-specific object>}. Brand-safety review, transcript extraction and comment pulls all go through here, one content_type per call"
     test_request:
       body: {platform: "instagram", content_type: "data", post_id: "3967213292204992434_528817151"}
-    cost:
-      type: per_success
-      value: 0.03
+    price:
+      value: '0.03'
       currency: credit
       per: 1
       unit: call
+      note: '0.03 credit per successful request. OBSERVED 2026-08-21: meter 9.81 -> 9.78'
+    provenance:
       source: observed
       source_url: https://docs.influencers.club/guides/usage-limits
       checked: '2026-08-21'
       confidence: verified
-      note: "0.03 credit per successful request. OBSERVED 2026-08-21: meter 9.81 -> 9.78"
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.creators.post.details.json
@@ -505,7 +574,17 @@ endpoints:
       note: "no parameters. Returns {credits_available, credits_used} — the meter every price in this file was reconciled against. Also the registry's health probe"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call, source: docs, source_url: https://docs.influencers.club/guides/usage-limits, checked: '2026-08-21', confidence: verified, note: "documented 0 credits and OBSERVED 2026-08-21 across a dozen reads"}
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: documented 0 credits and OBSERVED 2026-08-21 across a dozen reads
+    provenance:
+      source: docs
+      source_url: https://docs.influencers.club/guides/usage-limits
+      checked: '2026-08-21'
+      confidence: verified
     verified: '2026-08-21'
     added: '2026-08-21'
     example_response: examples/influencersclub.account.usage.json
