@@ -171,7 +171,7 @@ def _invalid(ep: dict, parameter: str, rule: str, message: str) -> ResolutionFai
 
 
 def require_request(ep: dict, request_data: dict) -> None:
-    """On every tier, before anything is held: a parameter whose declared type is not a list is sent
+    """On treg's key, before anything is held: a parameter whose declared type is not a list is sent
     at most once, and a `reserve.rows` count the request carries is a whole number from 1 to its
     max (an absent one takes the default). The value itself is never echoed."""
     inputs = ep.get("input") or {}

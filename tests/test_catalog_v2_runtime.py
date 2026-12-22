@@ -573,7 +573,7 @@ def test_platform_max_bounds_treg_key_only_and_must_sit_below_max():
     for n in (None, 1, 100):
         cost.require_rows(ep, settlement.request_evidence([], json.dumps({"n": n}).encode()))
     over = settlement.request_evidence([], json.dumps({"n": 101}).encode())
-    cost.require_request(ep, over)                                      # every tier: up to max
+    cost.require_request(ep, over)
     with pytest.raises(ResolutionFailed) as exc:
         cost.require_rows(ep, over)                                     # treg's key: up to platform_max
     assert exc.value.status_code == 400 and exc.value.detail["parameter"] == "body.n"
