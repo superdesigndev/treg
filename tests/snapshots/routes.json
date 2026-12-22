@@ -1214,6 +1214,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "last30days_page",
+    "path": "/last30days"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "grokbot_page",
     "path": "/grokbot"
   },

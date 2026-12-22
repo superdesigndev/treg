@@ -63,10 +63,35 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
 - `catalog_get` (`treg catalog get`) on a routed id shows its price, the first few providers and the
   options only that job has; `limit` (`--limit`) lists more providers.
 
+## Pro and Flash
+
+Some routed tools, such as those that find a person's email, phone or profile, have two routes, and
+`catalog_get` says so. Every other id has one.
+
+- `treg.<capability>` with no suffix runs Treg Router Pro, the default: providers that answer best
+  first and, on the jobs `catalog_get` says so, each answer checked before it comes back. The check
+  and any further find are billed at their own price.
+- `treg.<capability>:flash` runs Treg Router Flash: the same lookup tuned for price, without that
+  check. Use it for a rough list or a first look; keep Pro, however long the list, when
+  someone will be emailed, called or judged on the answer. `:pro` names the default.
+- Over raw HTTP, `X-Treg-Route: pro` or `flash` does the same as the suffix. Send one of the two: a
+  suffix and a different header is a 400 `route_variant_conflict`, nothing charged.
+- Pro covers some jobs, and on them some inputs; anything else runs Flash even when you ask for Pro.
+  `X-Treg-Route-Variant` on the answer (`route_variant` in the MCP receipt) names the one that ran,
+  and `catalog_get` names the inputs Pro covers.
+- `X-Treg-Route-Prefer` replaces either one's provider order.
+
 ## Checking a found contact
 
-- Send `X-Treg-Route-Verify: true` on `treg.people.email.find`, `treg.people.email.find.personal` or
-  `treg.people.phone.find` to check each hit in the same call, as its own small charge. Read
+- Pro runs its own check on the inputs it covers: an email find returns only an address the check calls
+  `valid`, or one whose check could not run; a phone find looks past a number on record under another
+  name. An email find needs no `X-Treg-Route-Verify` there: `true` keeps Pro's check, `strict` also
+  lets `catch_all`, `risky` and `unknown` through, and `false` turns the check off. When its answer has no `valid` verdict in `_treg.verification`, call
+  `treg.people.email.verify` on the address. On a phone find, `true` or `strict` checks that the line is
+  live in place of the name.
+- With `:flash`, send `X-Treg-Route-Verify: true` on `treg.people.email.find`,
+  `treg.people.email.find.personal` or `treg.people.phone.find` to check each hit in the same call, as
+  its own small charge. Read
   `_treg.verification.verdict` (it wins over the provider's own `output.verified`) and follow
   `_treg.advice`. Send `strict` instead of `true` to never get an address the check calls `invalid`
   (a phone: `dead`): the next provider is asked, each find and check billed at its own price, and the

@@ -306,6 +306,9 @@ find plus check. The answer adds `_treg.verification: {verdict, checked, served_
 (`valid` / `invalid` / `catch_all` / `risky` / `unknown`). `checked: false` and a `reason`
 (`no_hit`, `over_cost_limit`, `checker_failed`, `no_checker`, `not_allowed`, `spend_limit`) mean
 no check ran and it cost nothing. A miss is never checked: its reason is `no_hit`. Other routed tools refuse the header (422, unbilled).
+The id with no suffix runs Pro, which checks the inputs it covers without the header and returns only an
+address the check calls `valid` (or one it could not check). There `true` changes nothing,
+`strict` also lets `catch_all`, `risky` and `unknown` through, and `false` turns the check off.
 
 `X-Treg-Route-Verify: strict` checks each hit before it counts. One the check calls `invalid` (on a
 phone find, `dead`) is not returned: its attempt is a `miss` with its own `verification`, and the
@@ -376,7 +379,7 @@ internationally is never sent, because HLR would read its first digits as a coun
 `not_international`, nothing charged.
 
 ```bash
-treg call treg.people.email.find --body '{"full_name": "Patrick Collison", "domain": "stripe.com"}' \
+treg call treg.people.email.find:flash --body '{"full_name": "Patrick Collison", "domain": "stripe.com"}' \
   --header "X-Treg-Route-Verify: true"
 ```
 

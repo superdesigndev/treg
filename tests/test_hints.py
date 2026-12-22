@@ -763,7 +763,167 @@ def test_campaigns_are_read_from_json_and_ids_are_unique(monkeypatch):
     monkeypatch.setenv('TREG_HINT_CAMPAIGNS', f'[{one}]')
     campaign, = Settings().hint_campaigns
     assert (campaign.capabilities, campaign.hosts['code'].match, campaign.hosts['code'].texts,
-            campaign.clients, campaign.window_days) == (('web.search',), ('claude-code',), ('hi',), ('mcp',), 30)
+            campaign.clients, campaign.window_days, campaign.require_answer) == (
+        ('web.search',), ('claude-code',), ('hi',), ('mcp',), 30, False)
     monkeypatch.setenv('TREG_HINT_CAMPAIGNS', f'[{one}, {one}]')
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.parametrize('route_summary,empty,pending,expected', [
+    (None, False, False, 'answered'),
+    (None, True, False, 'empty'),
+    (None, False, True, 'pending'),
+    (None, True, True, 'pending'),
+    ({'hit': True}, False, False, 'answered'),
+    ({'hit': False}, False, False, 'empty'),
+    ({'hit': False}, False, True, 'pending'),
+    ({'identity': {}}, False, False, 'answered'),
+])
+def test_answer_state_classifies_answered_empty_and_pending(route_summary, empty, pending, expected):
+    from treg.application.call import invite
+
+    ctx = SimpleNamespace(route_summary=route_summary)
+    assert invite.answer_state(ctx, empty=empty, pending=pending) == expected
+
+
+@pytest.mark.parametrize('headers,expected_state', [
+    ((b'x-treg-result-state', b'empty'), 'empty'),
+    ((b'x-treg-reserved-micro', b'5000'), 'pending'),
+    ((b'x-treg-route-outcome', b'pending'), 'pending'),
+])
+async def test_require_answer_skips_empty_and_pending_without_spending_day_or_budget(
+    clients, monkeypatch, headers, expected_state,
+):
+    from treg.application.call import invite
+
+    state = {'upstream_headers': (headers,)}
+
+    def install():
+        from treg.application.call import run as call
+        from treg.application.call.types import UpstreamResponse
+
+        async def stream():
+            yield b'{}'
+
+        async def close():
+            pass
+
+        async def execute(context, client):
+            context.marketplace = SimpleNamespace(endpoint_id='example.search', tier='platform')
+            response_headers = ((b'x-treg-call-id', context.call_ref.encode()), *state['upstream_headers'])
+            return UpstreamResponse(200, response_headers, stream(), close)
+
+        monkeypatch.setattr(call, 'execute_call', execute)
+        monkeypatch.setattr(call.catalog_store, 'load', lambda: SimpleNamespace(by_id={'example.search': {}}))
+
+    install()
+    events = _campaign_only(monkeypatch, _campaign(trigger='repeat_capability', require_answer=True))
+    now = [20_430 * invite.DAY_S + 5]
+    monkeypatch.setattr(invite.time, 'time', lambda: now[0])
+
+    # Day 1: an empty/pending call records no day; an answered call records day 1.
+    assert (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint') is None
+    now[0] += invite.DAY_S
+    state['upstream_headers'] = ()
+    assert (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint') is None
+
+    # Day 3: empty/pending skips without recording today or spending budget, so a later hit fires.
+    now[0] += invite.DAY_S
+    state['upstream_headers'] = (headers,)
+    assert (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint') is None
+    assert not [e for e in events if e[0] == 'hint_eligible']
+
+    state['upstream_headers'] = ()
+    hit = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert hit.headers.get('X-Treg-Hint') == 'custom'
+    eligible, = [props for name, props in events if name == 'hint_eligible']
+    assert (eligible['arm'], eligible['earlier_days'], eligible['answer_state']) == ('treatment', 1, 'answered')
+
+
+@pytest.mark.parametrize('headers,expected_state', [
+    (((b'x-treg-result-state', b'empty'),), 'empty'),
+    (((b'x-treg-reserved-micro', b'5000'),), 'pending'),
+])
+async def test_default_campaign_keeps_firing_on_empty_and_pending_and_records_answer_state(
+    clients, monkeypatch, headers, expected_state,
+):
+    _platform_call(monkeypatch, upstream_headers=headers)
+    events = _campaign_only(monkeypatch, _campaign())
+    response = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert response.headers.get('X-Treg-Hint') == 'custom'
+    eligible, = [props for name, props in events if name == 'hint_eligible']
+    assert eligible['answer_state'] == expected_state
+
+
+async def test_require_answer_control_arm_emits_no_eligible_on_empty(clients, monkeypatch):
+    _platform_call(monkeypatch, upstream_headers=((b'x-treg-result-state', b'empty'),))
+    events = _campaign_only(monkeypatch, _campaign(team_rate=0, require_answer=True))
+    assert (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint') is None
+    assert not [e for e in events if e[0] == 'hint_eligible']
+
+    _platform_call(monkeypatch)
+    assert (await clients.get('/call/example.search', headers=TEAM_MCP)).headers.get('X-Treg-Hint') is None
+    eligible, = [props for name, props in events if name == 'hint_eligible']
+    assert (eligible['arm'], eligible['answer_state']) == ('control', 'answered')
+
+
+async def test_require_answer_skips_real_routed_miss_then_fires_on_routed_hit(
+    clients, enrichment_on, monkeypatch,
+):
+    from treg.application.call import service as call_service
+    from test_routing import ROUTED, _relay_by_provider
+
+    events = _campaign_only(monkeypatch, _campaign(capabilities=['people'], require_answer=True))
+    monkeypatch.setattr(call_service, 'relay', _relay_by_provider(
+        {'*': [(200, {'email': None, 'data': {'email': None}})] * 20}, []))
+    missed = await clients.post(f'/call/{ROUTED}', headers=TEAM_MCP,
+                                json={'full_name': 'Nobody Here', 'domain': 'example.com'})
+    assert missed.status_code == 200, missed.text
+    assert missed.json()['_treg']['outcome'] == 'miss'
+    assert missed.headers.get('X-Treg-Hint') is None
+    assert not [e for e in events if e[0] == 'hint_eligible']
+
+    monkeypatch.setattr(call_service, 'relay', _relay_by_provider(
+        {'tomba': [(200, {'data': {'email': 'patrick@stripe.com', 'score': 99}})]}, []))
+    hit = await clients.post(f'/call/{ROUTED}', headers=TEAM_MCP,
+                             json={'full_name': 'Patrick Collison', 'domain': 'stripe.com'})
+    assert hit.status_code == 200, hit.text
+    assert hit.headers.get('X-Treg-Hint') == 'custom'
+    eligible, = [props for name, props in events if name == 'hint_eligible']
+    assert (eligible['capability'], eligible['answer_state']) == ('people', 'answered')
+
+
+async def test_require_answer_distinguishes_own_key_pending_vs_finished_on_submission(clients, monkeypatch):
+    from treg.application.call import service as call_service
+    from test_own_key_fallback import Provider
+
+    created = await clients.post('/secrets', json={'name': 'bounceban', 'value': 'own-bb-key'})
+    assert created.status_code in (200, 201), created.text
+    provider = Provider(
+        (200, b'{"id":"job-1","status":"verifying"}'),
+        (200, b'{"id":"job-2","status":"success","result":"deliverable"}'),
+    )
+    monkeypatch.setattr(call_service, 'relay', provider.relay)
+    events = _campaign_only(monkeypatch, _campaign(capabilities=['people'], require_answer=True))
+
+    pending = await clients.get('/call/bounceban.people.email.verify',
+                                params={'email': 'a@example.com'}, headers=TEAM_MCP)
+    assert pending.status_code == 200, pending.text
+    assert pending.headers.get('X-Treg-Hint') is None
+    assert not [e for e in events if e[0] == 'hint_eligible']
+
+    finished = await clients.get('/call/bounceban.people.email.verify',
+                                 params={'email': 'b@example.com'}, headers=TEAM_MCP)
+    assert finished.status_code == 200, finished.text
+    assert finished.headers.get('X-Treg-Hint') == 'custom'
+    eligible, = [props for name, props in events if name == 'hint_eligible']
+    assert (eligible['capability'], eligible['answer_state']) == ('people', 'answered')
+
+
+async def test_fallback_overflow_header_still_skips_invitation(clients, monkeypatch):
+    _platform_call(monkeypatch, upstream_headers=((b'x-treg-served-via', b'own-key-fallback, overflow:orthogonal'),))
+    events = _campaign_only(monkeypatch, _campaign())
+    response = await clients.get('/call/example.search', headers=TEAM_MCP)
+    assert response.status_code == 200 and response.headers.get('X-Treg-Hint') is None
+    assert not [e for e in events if e[0] == 'hint_eligible']

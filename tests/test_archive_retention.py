@@ -539,7 +539,7 @@ async def test_a_rolled_back_batch_deletes_no_object(clients: AsyncClient, reten
     assert first["objects"] == second["objects"] == third["objects"] == 0
     async with session_maker() as s:
         on_file = await archive.bytes_on_file(s, {(_h("young-b"), _h("x"))})
-    assert _h("x") in store.objects and on_file == {(_h("young-b"), _h("x"))}
+    assert _h("x") in store.objects and set(on_file) == {(_h("young-b"), _h("x"))}
 
 
 async def test_a_recorder_that_saw_the_object_and_commits_later_keeps_its_bytes(
@@ -579,7 +579,7 @@ async def test_a_recorder_that_saw_the_object_and_commits_later_keeps_its_bytes(
     async with session_maker() as s:
         on_file = await archive.bytes_on_file(s, {(_h("young-b"), _h("x"))})
         assert (await s.execute(select(ArchiveObjectPending))).scalars().all() == []
-    assert _h("x") in store.objects and on_file == {(_h("young-b"), _h("x"))}
+    assert _h("x") in store.objects and set(on_file) == {(_h("young-b"), _h("x"))}
 
 
 async def _pending_hashes() -> set[str]:

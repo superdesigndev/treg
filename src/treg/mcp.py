@@ -101,7 +101,7 @@ from .domain.catalog import params as catalog_params
 from .domain.catalog import results as catalog_results
 from .domain.catalog import store as catalog_store
 from .domain.catalog.routing import paths as routing_paths
-from .domain.catalog.routing.contracts import adapter_accepts, canonical_identity, invalid_identity
+from .domain.catalog.routing.contracts import adapter_accepts, canonical_identity, split_values, invalid_identity
 from .routers.views import catalog as catalog_views
 from .routers.views import prices as price_arms
 from .capacity_notice import is_admission_refusal, is_balance_refusal
@@ -3448,9 +3448,12 @@ def _routed_page(out: dict[str, Any], *, limit: int | None,
     send, what comes back and the price, without the plan's workings."""
     page, _ = catalog_views.endpoint(out, access=None, pinned=lambda _: None, limit=limit, base_url="",
                                      shown=shown)
+    skip = {"call", "call_note", "daily_free"}
+    for variant in catalog_views.ROUTE_VIEW_VARIANTS:
+        skip.update((f"call_{variant}", f"call_{variant}_note"))
     endpoint = {key: [{k: v for k, v in row.items() if v is not None} for row in value]
                 if key in ("params", "routes", "not_routed") else value
-                for key, value in page.items() if value is not None and key not in ("call", "daily_free")}
+                for key, value in page.items() if value is not None and key not in skip}
     if offer := out["endpoint"].get("daily_free"):
         endpoint["daily_free"] = offer
     routing, hints = out["routing"], list(out.get("hints") or [])
@@ -4488,7 +4491,7 @@ def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_s
                 return
         identity, supplied = canonical_identity(contract, given)
         variant = supplied if supplied in adapter.accepts else adapter_accepts(adapter, identity)
-        if supplied is None or variant is None:
+        if supplied is None or variant is None or split_values(contract, identity) != identity:
             return
         mapped_query, mapped_body = adapter.to_upstream(identity, variant)
 
@@ -4545,9 +4548,13 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
                 and is_balance_refusal(r.headers, out["body"]) and not _balance_autotopup_on(out["body"])):
             out.pop("retry_after", None)
     if (r.status_code == 404 and out.get("whose_error") == "treg"
-            and r.headers.get("X-Treg-Error-Code") == "credential_missing"
-            and not r.headers.get("X-Treg-Idempotent-Replay") and ep is not None):
-        out["hint"] = _credential_missing_hint(ep, reply.outcome.get("own_tool_names") or frozenset())
+            and r.headers.get("X-Treg-Error-Code") == "credential_missing"):
+        body = out.get("body")
+        if isinstance(body, dict) and isinstance(detail := body.get("detail"), str):
+            commands = ("treg connections connect", "treg secret add", "treg tool add")
+            body["detail"] = "\n".join(line for line in detail.splitlines() if not any(cmd in line for cmd in commands))
+        if not r.headers.get("X-Treg-Idempotent-Replay") and ep is not None:
+            out["hint"] = _credential_missing_hint(ep, reply.outcome.get("own_tool_names") or frozenset())
 
 
 def _format_alternative_price(cost: dict | None) -> str | None:

@@ -2944,8 +2944,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await suppression_answer.remember_removed(call_ref, overflow_removed)
         if (_names_task(mk, call_ref) and 200 <= response.status < 300 and spooled_bytes is None
                 and not streaming_free_result and not served_via):
+            accepted, pending = _pending_submission(mk, body)
+            request.context.submission_pending = pending
             try:
-                await _remember_task(mk, caller.org_id, meta.tags, call_ref, body)
+                await _remember_task(mk, caller.org_id, meta.tags, call_ref, body, accepted=accepted)
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -3035,8 +3037,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if task_answer is not None and _names_task(mk, call_ref) and 200 <= response.status < 300:
         identity = _decompress_for_scan(task_answer, _response_header(response, "content-encoding") or "")
         if identity is not None:
+            accepted, pending = _pending_submission(mk, identity)
+            request.context.submission_pending = pending
             try:
-                await _remember_task(mk, caller.org_id, meta.tags, call_ref, identity)
+                await _remember_task(mk, caller.org_id, meta.tags, call_ref, identity, accepted=accepted)
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -3113,6 +3117,21 @@ def _finished_on_submission(mk, body: bytes) -> bool:
     return asynctasks_rules.finished_on_submission(mk.async_descriptor, document)
 
 
+def _pending_submission(mk, body: bytes) -> tuple[bool, bool]:
+    """(accepted, pending) for a 2xx async submission body: whether it names a valid job and
+    whether that job still awaits a terminal result (false when finished on submission or failed)."""
+    if _submission_rejected(mk, body):
+        return False, False
+    try:
+        document = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        return False, False
+    if (asynctasks_rules.finished_on_submission(mk.async_descriptor, document)
+            or asynctasks_rules.classify_terminal(mk.async_descriptor, document) in ("failure", "billed_failure")):
+        return True, False
+    return True, True
+
+
 def _submits(mk) -> bool:
     """A row whose answer may be a job or task id rather than an answer: it creates something the
     caller owns (`resource_ownership.produces`: a job, a snapshot, a crawl) or it is async."""
@@ -3182,11 +3201,12 @@ def _names_task(mk, call_ref: str) -> bool:
     return mk is not None and bool(mk.async_descriptor) and ":" not in call_ref
 
 
-async def _remember_task(mk, org_id: int, tags: dict | None, call_ref: str, answer: bytes) -> None:
+async def _remember_task(mk, org_id: int, tags: dict | None, call_ref: str, answer: bytes,
+                         *, accepted: bool | None = None) -> None:
     try:
         await async_task_app.remember_relayed_task(
             call_ref, org_id, mk.endpoint_id, mk.async_descriptor, answer, tags,
-            accepted=not _submission_rejected(mk, answer))
+            accepted=not _submission_rejected(mk, answer) if accepted is None else accepted)
     except Exception:
         logging.getLogger("treg.asynctasks").warning(
             "could not record the task of call %s on %s", call_ref, mk.endpoint_id, exc_info=True)

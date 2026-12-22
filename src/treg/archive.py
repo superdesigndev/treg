@@ -1617,9 +1617,10 @@ async def resolve_result(key_hash: str, content_hash: str, *, prefer_bytes: bool
 _ON_FILE_CHUNK = 200
 
 
-async def bytes_on_file(session, pairs: set[tuple[str, str]]) -> set[tuple[str, str]]:
-    """Which `(key_hash, content_hash)` answers still carry their bytes: in object storage, in the
-    row, or through a `body_of` carrier. A hash-only version (licence or size refused the bytes) is
+async def bytes_on_file(session, pairs: set[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    """The `(key_hash, content_hash)` answers that still carry their bytes (in object storage, in the
+    row, or through a `body_of` carrier) -> the id of the newest snapshot that does, for
+    `answer_on_file`. A hash-only version (licence or size refused the bytes) is
     not on file. Metadata only: no body is read. For retry rows dropping their own copy.
 
     Keys first, then their snapshots by `key_id`; the content hash is compared here, never in SQL.
@@ -1633,7 +1634,7 @@ async def bytes_on_file(session, pairs: set[tuple[str, str]]) -> set[tuple[str, 
     from .models import ArchiveKey, ArchiveSnapshot
 
     if not pairs:
-        return set()
+        return {}
     key_hashes = sorted({k for k, _ in pairs})
     keys: dict[int, str] = {}
     for start in range(0, len(key_hashes), _ON_FILE_CHUNK):
@@ -1641,29 +1642,31 @@ async def bytes_on_file(session, pairs: set[tuple[str, str]]) -> set[tuple[str, 
             select(ArchiveKey.id, ArchiveKey.key_hash)
             .where(ArchiveKey.key_hash.in_(key_hashes[start:start + _ON_FILE_CHUNK])))).tuples().all())
     key_ids = sorted(keys)
-    found: set[tuple[str, str]] = set()
+    found: dict[tuple[str, str], int] = {}
     for start in range(0, len(key_ids), _ON_FILE_CHUNK):
         rows = await session.stream(
-            select(ArchiveSnapshot.key_id, ArchiveSnapshot.content_hash)
+            select(ArchiveSnapshot.id, ArchiveSnapshot.key_id, ArchiveSnapshot.content_hash)
             .where(ArchiveSnapshot.key_id.in_(key_ids[start:start + _ON_FILE_CHUNK]),
                    or_(ArchiveSnapshot.body_storage.in_(("r2", "both")), ArchiveSnapshot.body.is_not(None),
                        ArchiveSnapshot.body_of.is_not(None)))
             .execution_options(yield_per=1000))
-        async for key_id, content in rows:
+        async for snapshot_id, key_id, content in rows:
             if (pair := (keys[key_id], content)) in pairs:
-                found.add(pair)
+                found[pair] = max(snapshot_id, found.get(pair, 0))
     return found
 
 
-def answer_on_file(key_hash: str, body_hash: str):
-    """A SQL condition: the answer `(key_hash, body_hash)` still carries its bytes (as in
-    `bytes_on_file`), for a statement that must re-check it as it writes."""
+def answer_on_file(snapshot_id: int, key_hash: str, body_hash: str):
+    """A SQL condition: this snapshot, found by `bytes_on_file`, is still the answer
+    `(key_hash, body_hash)` and still carries its bytes, for a statement that must re-check it as it
+    writes. By id, so it reads one row: a search by key walks every older version of a key with a
+    long history. When only another version still holds the answer, it is False."""
     from sqlalchemy import exists, or_
 
     from .models import ArchiveKey, ArchiveSnapshot
 
     return exists().where(
-        ArchiveSnapshot.key_id == ArchiveKey.id, ArchiveKey.key_hash == key_hash,
+        ArchiveSnapshot.id == snapshot_id, ArchiveSnapshot.key_id == ArchiveKey.id, ArchiveKey.key_hash == key_hash,
         ArchiveSnapshot.content_hash == body_hash,
         or_(ArchiveSnapshot.body_storage.in_(("r2", "both")), ArchiveSnapshot.body.is_not(None),
             ArchiveSnapshot.body_of.is_not(None)))

@@ -457,6 +457,7 @@ contracts:
     # {company_domain, q} by company alone and is dropped; icypeas answers {q, title}.
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
+    split: [title]   # 'CEO, Founder' is two titles; a provider matches the whole string as one
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
     stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country_code(country)))"}
     stand_in_carries: {q: [full_name, title, company_domain, location, country]}
@@ -530,6 +531,7 @@ contracts:
       website: {type: string}
       description: {type: string}
       industry: {type: string, analytics: value}
+      industry_category: {type: string, note: "the provider's own classification of the company's business, where it keeps one beside the category the company states for itself (which goes in industry); a coarse sector such as Healthcare Services or Business Services", analytics: value}
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
       headcount_growth: {type: number, note: "change in headcount over the last 12 months as a fraction of the headcount a year earlier: 0.05 is 5% more people, -0.2 is 20% fewer"}
       founded: {type: integer, analytics: value}
@@ -546,7 +548,7 @@ contracts:
       technologies: {type: array, items: {type: string}, note: "software the company uses, mostly what its website shows (analytics, hosting, CMS); names as the provider spells them"}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
     # X-Treg-Route-Complete: fields few providers fill stay out of the "more than half" bar.
-    complete_skips: [address, headcount_growth, emails, keywords, technologies]
+    complete_skips: [address, headcount_growth, emails, keywords, technologies, industry_category]
     miss: "name == null"
     idempotent: true
 
@@ -576,7 +578,7 @@ contracts:
       - {domain: string}
     identity_notes:
       q: "describe the companies in words ('B2B payments startups in Ireland'); a semantic search answers it"
-      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; treg sends each provider its own spelling"
+      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; a legacy (v1) label or another case is read too, and treg sends each provider its own spelling. A provider with a closed list is not asked when none of yours is on it"
       keywords: "what the companies do or sell ('payroll', 'cold chain logistics'), or a list, any of which matches"
       country: "the headquarters country: an ISO code or a name, or a list of them"
     filters:

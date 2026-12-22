@@ -505,6 +505,8 @@ class CallContext:
     settled_free: bool = False
     # Classified 2xx body error (`results.classify` state == "error"), used to withhold invitations.
     result_error: bool = False
+    # 2xx async submission whose body still awaits a terminal result (not finished on submission).
+    submission_pending: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None

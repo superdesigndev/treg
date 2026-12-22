@@ -405,14 +405,15 @@ def vendor_identity(adapter: Adapter, contract: Contract, query_items: Iterable[
 def _listed(contract: Contract, field: str) -> bool:
     """A `list` identity field of an admission-only contract (a count over several companies). A
     routed contract's list fields stay unrecorded: its published route rules match the segments
-    its calls were recorded in."""
+    its calls were recorded in. The one exception is a `split` field (`segment`)."""
     return not contract.routed and (contract.identity_specs.get(field) or {}).get("type") == "array"
 
 
 def _normalize_field(contract: Contract, field: str, value: Any) -> str | None:
     """`normalize`, except that a listed field is its values' set: each normalized, sorted and
-    joined, so `[b.com, a.com]` and `[A.com, b.com]` are one question and `[a.com]` another."""
-    if not _listed(contract, field):
+    joined, so `[b.com, a.com]` and `[A.com, b.com]` are one question and `[a.com]` another. So is a
+    list in a `split` field, which `segment` reads only when no other identity field is sent."""
+    if not _listed(contract, field) and not (field in contract.split and isinstance(value, list)):
         return normalize(field, value)
     items = value if isinstance(value, list) else [value]
     parts = sorted({n for v in items if (n := normalize(field, v)) is not None})
@@ -427,8 +428,13 @@ def segment(contract: Contract, given: dict) -> tuple[str | None, dict[str, str]
     """(`input_type`, `input_meta`, the normalized identity): the segment a call is in, with no
     hashing, so published route rules match calls exactly as their events record them."""
     identity, supplied = canonical_identity(contract, given or {})
+    # A list in a `split` field (`title: ["CTO"]`) names the question only when the caller sent no
+    # other identity field, even one that cannot be read here (a list of company domains): it would
+    # be recorded, and routed, as the title alone.
+    beside = any(identity.get(k) is not None for k in contract.identity_specs if k not in contract.split)
     norm = {k: n for k in contract.identity_specs
-            if (n := _normalize_field(contract, k, identity.get(k))) is not None}
+            if not (beside and k in contract.split and isinstance(identity.get(k), list))
+            and (n := _normalize_field(contract, k, identity.get(k))) is not None}
     variant = next((v for v in contract.identity if all(k in norm for k in v)), None)
     meta: dict[str, str] = {}
     domain = next((norm[k] for k in _DOMAIN_KEYS if k in norm and not _listed(contract, k)), None)

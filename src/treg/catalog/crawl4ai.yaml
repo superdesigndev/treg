@@ -2527,7 +2527,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /tools/indeed-jobs
-    name: Indeed job search results
+    name: Indeed job search results (US only)
     summary: Search Indeed's US job listings (www.indeed.com) and get title, company, location, salary text, job type
       and posting age.
     body_allowlist: true
@@ -2542,7 +2542,7 @@ endpoints:
         location:
           type: string
           required: false
-          note: a city, state or Remote; empty for anywhere
+          note: US only. Enter a city, state or Remote. Leave empty to search nationwide.
           example: Remote
         query:
           type: string
