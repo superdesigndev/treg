@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -269,6 +270,16 @@ async def rename_api_key(
     return _view(row, caller)
 
 
+async def _move_state(db: AsyncSession, row: ApiKey, **values) -> None:
+    """Write a state decided from `row` only while the key is still in the state `row` shows, so a
+    revoke or rotation committed since it was read is never written over."""
+    moved = await db.execute(update(ApiKey).where(ApiKey.id == row.id, ApiKey.state == row.state)
+                             .values(**values))
+    if moved.rowcount != 1:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="this key was just changed; reload and try again")
+
+
 async def _set_state(
     *, org_id: int, key_id: int, target: str, caller: Caller, db: AsyncSession,
 ) -> dict:
@@ -279,14 +290,12 @@ async def _set_state(
     if target == managed.DISABLED:
         if row.state != managed.ACTIVE:
             raise HTTPException(status_code=409, detail="only an active key can be disabled")
-        row.state = target
-        row.disabled_at = now
+        await _move_state(db, row, state=target, disabled_at=now)
         action = "default_key_disabled" if row.kind == managed.DEFAULT_KIND else "disabled"
     elif target == managed.ACTIVE:
         if row.state != managed.DISABLED:
             raise HTTPException(status_code=409, detail="only a disabled key can be enabled")
-        row.state = target
-        row.disabled_at = None
+        await _move_state(db, row, state=target, disabled_at=None)
         action = "default_key_enabled" if row.kind == managed.DEFAULT_KIND else "enabled"
     else:
         if row.kind == managed.DEFAULT_KIND:
@@ -307,8 +316,7 @@ async def _set_state(
                 await db.delete(user)
             await db.commit()
             return {"id": row.id, "state": managed.REVOKED, "agent_revoked": True}
-        row.state = managed.REVOKED
-        row.revoked_at = now
+        await _move_state(db, row, state=managed.REVOKED, revoked_at=now)
         action = "default_key_revoked" if row.kind == managed.DEFAULT_KIND else "revoked"
     managed.audit_event(db, row, caller.email, action)
     await db.commit()

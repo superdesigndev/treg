@@ -58,6 +58,26 @@ async def test_a_key_reads_its_own_row_and_its_user_once(clients):
         assert len([s for s in seen if "from user where user.id" in s.replace('"', "")]) == 1
 
 
+async def test_a_disable_never_writes_over_a_revoke_committed_since_the_key_was_read(clients, monkeypatch):
+    from treg.routers import api_keys as routes
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    made = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "agent"})).json()
+    read = routes._key
+
+    async def revoked_right_after_the_read(*args):
+        row = await read(*args)
+        async with session_maker() as other:
+            (await other.get(ApiKey, made["id"])).state = managed_keys.REVOKED
+            await other.commit()
+        return row
+    monkeypatch.setattr(routes, "_key", revoked_right_after_the_read)
+    r = await clients.post(f"/orgs/{org_id}/api-keys/{made['id']}/disable", headers=_h(made["secret"]))
+    assert r.status_code == 409, r.text
+    async with session_maker() as db:
+        assert (await db.get(ApiKey, made["id"])).state == managed_keys.REVOKED
+
+
 async def test_new_human_team_has_only_default_key_with_visible_prefix(sent_otps):
     await reset_db()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as client:
