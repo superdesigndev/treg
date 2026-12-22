@@ -184,9 +184,13 @@ async def _mark_count(db, key_hashes: list[str]) -> int:
 _OBJECT_STORED = ("r2", "both")
 
 
-async def _record_unreferenced(db, hashes: set[str], now: datetime) -> int:
+async def _record_unreferenced(db, hashes: set[str], now: datetime, *, skipped: list[int]) -> int:
     """In the caller's transaction: record the hashes among `hashes` no snapshot references any
-    more as pending object deletes (`recorded_at` now, also for one already pending) -> how many."""
+    more as pending object deletes (`recorded_at` now, also for one already pending) -> how many.
+
+    A reference under a `skipped` key does not count: an erasure may be deleting it, uncommitted,
+    and it left the object because of the rows deleted here. If the key stays after all, the
+    re-check before the delete keeps the object."""
     if not hashes:
         return 0
     ordered = sorted(hashes)
@@ -195,6 +199,7 @@ async def _record_unreferenced(db, hashes: set[str], now: datetime) -> int:
         still |= set((await db.execute(
             select(ArchiveSnapshot.content_hash).distinct()
             .where(ArchiveSnapshot.content_hash.in_(ordered[start:start + _HASH_CHUNK]),
+                   ArchiveSnapshot.key_id.not_in(skipped),
                    ArchiveSnapshot.body_storage.in_(_OBJECT_STORED)))).scalars().all())
     gone = [h for h in ordered if h not in still]
     if not gone:
@@ -493,7 +498,8 @@ async def _batch(result: RetentionResult, *, after: int, upto: int, cutoff: date
                        ArchiveSnapshot.body_storage.in_(_OBJECT_STORED)))).scalars().all())
             keys = await erase_archive_keys(db, key_ids)
             # Same transaction: a body hash goes on the pending list only if this commit lands.
-            pending = await _record_unreferenced(db, stored, utcnow_naive())
+            pending = await _record_unreferenced(db, stored, utcnow_naive(),
+                                                 skipped=sorted(set(ids) - set(key_ids)))
         await _save_cursor(db, upto)
         # Last, just before the commit: a settle locks its team's org row and then upserts this
         # mark, so a mark lock held across the slow deletes above would queue that team's

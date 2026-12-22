@@ -585,18 +585,13 @@ async def test_a_recorder_that_saw_the_object_and_commits_later_keeps_its_bytes(
     assert _h("x") in store.objects and set(on_file) == {(_h("young-b"), _h("x"))}
 
 
-async def test_retention_leaves_a_key_to_the_erasure_that_holds_its_snapshots(
-        clients: AsyncClient, retention_on, monkeypatch):
-    """An erasure deleted a key's snapshots and waits for the key, which retention just locked.
-    Retention leaves that key alone and takes the rest of the batch, so neither is aborted."""
+async def _run_while_erasing(erased_id: int) -> dict:
+    """A retention run in which an erasure of `erased_id` deletes the key's snapshots and waits for
+    the key, right after retention locked it. Both have committed on return."""
     from contextlib import asynccontextmanager
 
     from sqlalchemy.dialects import postgresql
 
-    if session_maker.kw["bind"].dialect.name != "postgresql":
-        pytest.skip("row locks are PostgreSQL's")
-    erased_id = await _key("being-erased", age_days=40)
-    await _key("dormant", age_days=40, bodies=(("b", None),))
     erasing_pid, erasures = asyncio.get_running_loop().create_future(), []
 
     async def erase():
@@ -627,10 +622,47 @@ async def test_retention_leaves_a_key_to_the_erasure_that_holds_its_snapshots(
             yield db
 
     result = await archive_retention.run(session_factory=erase_meanwhile)
-    assert (result["keys"], result["snapshots"], result["skipped_batches"]) == (1, 1, 0)
     assert await erasures[0] == 1
+    return result
+
+
+async def test_retention_leaves_a_key_to_the_erasure_that_holds_its_snapshots(
+        clients: AsyncClient, retention_on):
+    """Retention leaves that key alone and takes the rest of the batch, so neither is aborted."""
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    erased_id = await _key("being-erased", age_days=40)
+    await _key("dormant", age_days=40, bodies=(("b", None),))
+    result = await _run_while_erasing(erased_id)
+    assert (result["keys"], result["snapshots"], result["skipped_batches"]) == (1, 1, 0)
     async with session_maker() as s:
         assert (await s.execute(select(ArchiveKey.id))).all() == []
+
+
+@pytest.mark.parametrize("in_use", [False, True])
+@pytest.mark.parametrize("erasure_holds", ["snapshots", "key"])
+async def test_an_object_shared_with_a_key_being_erased_is_not_orphaned(
+        clients: AsyncClient, retention_on, store, erasure_holds, in_use):
+    """The erasure leaves the shared object to the dormant key, and retention deletes that key
+    while the erasure's own delete is uncommitted: the object is recorded, then deleted, unless a
+    third key still uses it."""
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    store.objects[_h("x")] = b"x"
+    erased_id = await _key("being-erased", age_days=40, bodies=(("x", "r2"),))
+    await _key("dormant", age_days=40, bodies=(("x", "r2"),))
+    if in_use:
+        await _key("young", age_days=1, bodies=(("x", "r2"),))
+    if erasure_holds == "snapshots":
+        first = await _run_while_erasing(erased_id)
+    else:
+        async with session_maker() as erasure:
+            await archive_retention.erase_archive_keys(erasure, [erased_id])
+            first = await archive_retention.run()
+            await erasure.commit()
+    assert first["keys"] == 1 and _h("x") in store.objects
+    await archive_retention.run(object_grace_s=0)
+    assert (_h("x") in store.objects) == in_use and await _pending_hashes() == set()
 
 
 async def _pending_hashes() -> set[str]:

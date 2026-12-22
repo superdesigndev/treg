@@ -696,7 +696,8 @@ keeps the position between runs (a pass reaching the end starts from 0).
 candidate predicate, leaves out a key with a snapshot someone else holds (an erasure takes the
 snapshots before the key, so waiting for one would deadlock), and deletes snapshots and keys,
 moving the running totals. In the same transaction it records in `archiveobjectpending` each object-stored body hash (`r2`, `both`) that
-no snapshot references any more, with the time. Nothing in object storage is touched before that
+no snapshot references any more, with the time; a reference under a candidate key the batch skipped
+does not count, since an erasure may be deleting it. Nothing in object storage is touched before that
 commit, so a batch that rolls back deletes no object.
 
 At its start, each real run deletes the pending objects recorded more than
