@@ -1698,6 +1698,7 @@ async def test_team_credential_missing_guidance(clients, monkeypatch, tool, endp
     import jsonschema
 
     from treg.config import get_settings
+    from treg.domain.catalog import store
 
     settings = get_settings()
     monkeypatch.setattr(settings, "platform_providers", "bravesearch,wiza")
@@ -1711,11 +1712,15 @@ async def test_team_credential_missing_guidance(clients, monkeypatch, tool, endp
             "name": tool, "arguments": {"endpoint_id": endpoint, "body": body},
         }, token)
     assert "platform_key_missing" not in response.text
+    for command in ("treg connections connect", "treg secret add", "treg tool add"):
+        assert command not in response.text
     payload = response.json()
     for out in (mcp_text_result(tool, payload), payload["result"]["structuredContent"]):
         jsonschema.validate(out, {**schema, "additionalProperties": False})
         assert out["status"] == 404 and out["whose_error"] == "treg"
         assert list(out)[-1] == "body"
+        if blocked := store.load().by_id[endpoint].get("platform_blocked"):
+            assert blocked in out["body"]["detail"]
         assert out["hint"].startswith(f"Do not retry {endpoint}. {reason}")
         if alternative:
             assert f"catalog_get(endpoint_id={alternative!r})" in out["hint"]
@@ -1753,12 +1758,24 @@ def test_credential_guidance_checks_route_availability_in_memory(clients, monkey
 async def test_credential_guidance_requires_a_fresh_treg_refusal(call_with_routed_reply, headers):
     import httpx
 
-    response = httpx.Response(404, headers=headers, json={"detail": "credential_missing"})
+    detail = "no provider credential\n  connect one:  treg connections connect --provider example"
+    response = httpx.Response(404, headers=headers, json={"detail": detail})
     out = await call_with_routed_reply(response, endpoint_id="anymailfinder.account")
     if out.get("replayed"):
         assert out["hint"].startswith("this is the stored answer")
+        assert out["body"]["detail"] == "no provider credential"
     else:
         assert "hint" not in out
+        assert out["body"]["detail"] == detail
+
+
+async def test_credential_missing_without_a_catalog_row_omits_cli_commands(call_with_routed_reply):
+    import httpx
+
+    response = httpx.Response(404, headers={"X-Treg-Error": "1", "X-Treg-Error-Code": "credential_missing"},
+                              json={"detail": "no provider credential\n  or add a key: treg secret add example"})
+    out = await call_with_routed_reply(response, endpoint_id="example/path")
+    assert out["body"]["detail"] == "no provider credential" and "hint" not in out
 
 
 # ---- the expired-token challenge: what makes silent refresh possible -------------------------

@@ -1166,12 +1166,17 @@ async def test_a_routed_entry_says_its_default_runs_pro_and_offers_flash(clients
             mcp_hints = [h for h in out.get("hints") or () if "Treg Router" in h]
             assert len(mcp_hints) == (2 if pro_rule else 0), (path, out)
             assert all("route_variant" in h and "X-Treg-Route-Variant" not in h for h in mcp_hints), mcp_hints
-            assert ":flash" not in json.dumps(out.get("call_template")), (path, out)
+            assert json.loads(out["call_template"])["endpoint_id"] == ROUTED
+            assert not {"call", "call_note", "call_flash", "call_flash_note"} & out["endpoint"].keys()
+            if pro_rule:
+                assert f"{ROUTED}:flash" in mcp_hints[1]
 
 
 async def test_with_flash_the_default_the_catalog_offers_pro_instead(clients, enrichment_on, published, monkeypatch):
     """The offer follows `call_variant.DEFAULT_ROUTE`: the default is never offered, the other
     variant is; a default that is the base rules gets no note of its own."""
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
     monkeypatch.setattr(call_variant, "DEFAULT_ROUTE", "flash")
     await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="q", order=["tomba"], variant="pro")]))
     entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
@@ -1179,6 +1184,14 @@ async def test_with_flash_the_default_the_catalog_offers_pro_instead(clients, en
     [hint] = [h for h in entry["hints"] if "Treg Router" in h]
     assert hint.startswith(f'"{ROUTED}:pro" runs Treg Router Pro: '), hint
     assert "Without :pro the call runs Treg Router Flash, the default, tuned for price." in hint, hint
+    text = (await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"X-Treg-View": "1"})).json()["text"]
+    assert f"call_pro: treg call {ROUTED}:pro " in text and "call_pro_note:" in text
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
+    assert not {"call_pro", "call_pro_note"} & out["endpoint"].keys()
+    assert json.loads(out["call_template"])["endpoint_id"] == ROUTED
+    assert any(f"{ROUTED}:pro" in h and "route_variant" in h for h in out["hints"])
 
 
 @pytest.mark.parametrize("rules, says, never", [

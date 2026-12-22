@@ -69,8 +69,9 @@ arguments. Team MCP directs callers to `call` unless the catalog declares `raw_r
 Those templates target `call_media` with `endpoint_id`, `body` and any headers from `test_request`.
 The hint explains provider credentials and any overflow charge. For a routed endpoint, set
 `max_cost_usd` for a USD ceiling and put other routing controls in `headers`.
-A routed id's `endpoint` holds the fields `treg catalog get` prints for it
-(`routers.views.catalog.endpoint`), and `limit` lists more providers as `--limit` does.
+A routed id's `endpoint` shares the `treg catalog get` view (`routers.views.catalog.endpoint`).
+MCP replaces the CLI call lines and their notes with `call_template` and route hints.
+The `limit` argument lists more providers as `--limit` does.
 Multipart templates put fields in `form` and name the files to supply in `uploads`.
 Hub tools keep the example in `endpoint.call_template`.
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
