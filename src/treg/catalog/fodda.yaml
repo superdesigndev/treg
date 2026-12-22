@@ -1,0 +1,138 @@
+provider: fodda
+source:
+  docs: https://www.fodda.ai/api-reference
+  openapi: https://api.fodda.ai/openapi.json
+  curated: '2026-12-10'
+limits: "Rate limits enforced per API key."
+pricing_url: https://www.fodda.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.fodda.ai/pricing', checked: '2026-12-10', confidence: documented}
+
+proposed_capabilities:
+  research.graphs.list: "List available curated knowledge graphs"
+  research.graphs.search: "Search curated market research and trend knowledge graphs"
+  research.experts.list: "List available expert analysts and Human Agents"
+  research.experts.consult: "Consult a curated expert analyst or Human Agent"
+  research.brand.profile: "Generate a brand intelligence profile from curated research graphs"
+  research.earnings.snapshot: "Retrieve earnings-call snapshot intelligence"
+
+endpoints:
+  - id: fodda.graphs.list
+    added: '2026-12-10'
+    capability: research.graphs.list
+    platform: research
+    scope: any_account
+    method: GET
+    path: /v1/graphs
+    name: "List knowledge graphs"
+    summary: "List all available curated knowledge graphs (PSFK domains, industry research reports, and Human Agents)."
+    test_request: {}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    docs_url: https://www.fodda.ai/api-reference
+
+  - id: fodda.analysts.list
+    added: '2026-12-10'
+    capability: research.experts.list
+    platform: research
+    scope: any_account
+    method: GET
+    path: /v1/analysts
+    name: "List analysts"
+    summary: "List available synthetic role-based analysts and expert personas."
+    test_request: {}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    docs_url: https://www.fodda.ai/api-reference
+
+  - id: fodda.search
+    added: '2026-12-10'
+    capability: research.graphs.search
+    platform: research
+    scope: any_account
+    method: POST
+    path: /v1/search
+    name: "Unified intelligence search"
+    summary: "Search across Fodda's curated knowledge graphs for market trends, research evidence, and signals."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "natural-language search query", example: "retail AI checkout trends"}
+        limit: {type: integer, required: false, min: 1, max: 50, note: "maximum results to return", example: 5}
+        sector: {type: string, required: false, note: "optional industry sector filter", example: "retail"}
+    test_request:
+      body: {query: "retail AI checkout trends", limit: 3}
+    price: {value: '0.50', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://www.fodda.ai/api-reference
+
+  - id: fodda.analysts.consult
+    added: '2026-12-10'
+    capability: research.experts.consult
+    platform: research
+    scope: any_account
+    method: POST
+    path: /v1/analysts/consult
+    name: "Consult synthetic analyst"
+    summary: "Consult a role-based synthetic analyst grounded in Fodda's curated knowledge graphs."
+    input:
+      bodyType: json
+      body:
+        analyst_id: {type: string, required: true, note: "analyst identifier from GET /v1/analysts", example: "brand-cfo"}
+        query: {type: string, required: true, note: "strategic question for the analyst", example: "How are grocers using AI for inventory?"}
+    test_request:
+      body: {analyst_id: "brand-cfo", query: "How are grocers using AI for inventory?"}
+    price: {value: '0.50', currency: USD, per: 1, unit: call}
+    docs_url: https://www.fodda.ai/api-reference
+
+  - id: fodda.human_agents.consult
+    added: '2026-12-10'
+    capability: research.experts.consult
+    platform: research
+    scope: any_account
+    method: POST
+    path: /v1/human-agents/consult
+    name: "Consult Human Agent"
+    summary: "Consult a living industry leader's Human Agent grounded in their curated knowledge graph."
+    input:
+      bodyType: json
+      body:
+        analystId: {type: string, required: true, note: "Human Agent identifier", example: "carlyn-bushman-expert"}
+        query: {type: string, required: true, note: "question for the Human Agent", example: "What is the biggest shift in retail media?"}
+    test_request:
+      body: {analystId: "carlyn-bushman-expert", query: "What is the biggest shift in retail media?"}
+    price: {value: '0.50', currency: USD, per: 1, unit: call}
+    docs_url: https://www.fodda.ai/api-reference
+
+  - id: fodda.brand_intelligence
+    added: '2026-12-10'
+    capability: research.brand.profile
+    platform: research
+    scope: any_account
+    method: POST
+    path: /v1/brand-intelligence/{brandName}
+    name: "Brand intelligence profile"
+    summary: "Retrieve a comprehensive brand intelligence profile synthesizing trends, reports, and market signals."
+    input:
+      pathParams:
+        brandName: {type: string, required: true, note: "brand name to analyze", example: "Nike"}
+    test_request:
+      pathParams: {brandName: "Nike"}
+    price: {value: '2.00', currency: USD, per: 1, unit: call}
+    docs_url: https://www.fodda.ai/api-reference
+
+  - id: fodda.earnings.snapshot
+    added: '2026-12-10'
+    capability: research.earnings.snapshot
+    platform: research
+    scope: any_account
+    method: GET
+    path: /v1/supplemental/earnings/snapshot
+    name: "Earnings call snapshot"
+    summary: "Retrieve structured earnings-call snapshot intelligence for a public company."
+    input:
+      queryParams:
+        ticker: {type: string, required: true, note: "stock ticker symbol", example: "WMT"}
+    test_request:
+      queryParams: {ticker: "WMT"}
+    price: {value: '0.50', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.snapshot, op: absent}}
+    docs_url: https://www.fodda.ai/api-reference
