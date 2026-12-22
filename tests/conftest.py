@@ -844,6 +844,7 @@ def posthog_events(monkeypatch):
     test can assert on the product-analytics shape of a call without the two-second flush timer."""
     from treg import analytics
     from treg.config import get_settings
+    from treg.infra import provider_call_minutes
 
     monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
     sent: list[dict] = []
@@ -853,6 +854,7 @@ def posthog_events(monkeypatch):
 
     monkeypatch.setattr(analytics, "_post", _keep)
     analytics._queue.clear()
+    provider_call_minutes._minutes.clear()
 
     async def collect(event: str = "tool_called") -> list[dict]:
         await analytics.drain()
@@ -860,6 +862,7 @@ def posthog_events(monkeypatch):
 
     yield collect
     analytics._queue.clear()
+    provider_call_minutes._minutes.clear()
 
 
 @pytest.fixture(autouse=True)
