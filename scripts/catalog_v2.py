@@ -32,6 +32,7 @@ import yaml
 from treg.application.call import settle as call_settle
 from treg.domain.catalog.schema import CatalogSchemaError, merge, parse_row, read_yaml, spelling
 from treg.domain.catalog.schema.v2 import cost_type
+from treg.domain.catalog.schema.paths import holds, leaf_paths
 from treg.domain.catalog.store import _effective_cost
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,7 +43,7 @@ BRANCH_SOURCES = (ROOT / "src/treg/application/call/settle.py", ROOT / "src/treg
                   ROOT / "src/treg/domain/catalog/results.py")
 PROVIDER_KEYS = ("call_fee", "contactout", "enrichlayer", "octen_rates",
                  "bills_miss", "miss_units", "ceiling_param")
-PLUGIN_SETTLES = ("quantity", "base", "modifiers", "terminal_presence")
+PLUGIN_SETTLES = ("base", "modifiers", "terminal_presence")
 # The 2xx error envelope today's result judge reads on every result-aware row (`results.classify`).
 ENVELOPE = {"any": [{"path": "response.error", "op": "present"}, {"path": "response.errors", "op": "present"}]}
 OUTCOME_KEYS = ("expect", "error", "miss", "not_found")
@@ -250,13 +251,21 @@ def rewrite(row: dict, *, provider: str, header_expect: dict | None = None, head
     elif adapter_miss:
         # Today's result judge calls a 2xx carrying `error` or `errors` an error on this row; billing
         # charges it unless the adapter reads it as a miss.
-        keys["error"] = {"when": ENVELOPE}
         out.warnings.append("the error envelope is `present`; today it is any truthy `error` or `errors`")
-        if kind == "per_success" and not adapter_miss.strip().startswith("coalesce("):
-            bill["error"] = "charged"
-        elif kind == "per_success":
-            out.warnings.append("an error envelope that also carries results is charged today; v2 judges "
-                                "it an error, which is free")
+        if kind == "per_success":
+            if "usage" in (keys.get("settle") or {}) and (row.get("async") or (
+                    row.get("async") is None and (header_async or (defaults or {}).get("async")))):
+                raise Refused("today a finished task is charged what it reports even on a miss; a person "
+                              "decides whether its miss bills")
+            # An error is an envelope beside no result: free when the miss rule reads a bare envelope
+            # as a miss, else charged, as today. An envelope beside a result stays a hit.
+            nothing = keys["miss"]["when"]
+            if not holds(nothing, {"response": {"error": True}}):
+                nothing = [{"path": path, "op": "absent"} for path in dict.fromkeys(leaf_paths(nothing))]
+                bill["error"] = "charged"
+            keys["error"] = {"when": [ENVELOPE, *(nothing if isinstance(nothing, list) else [nothing])]}
+        else:
+            keys["error"] = {"when": ENVELOPE}
     nf = row.get("not_found")
     if isinstance(nf, dict):
         rule = {"status": nf["status"] if isinstance(nf["status"], list) else [nf["status"]]}
@@ -350,7 +359,9 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
                       "a person picks its reserve")
     if cost.get("reported_charge"):
         reported = cost["reported_charge"]
-        keys["settle"] = {"reported": {"path": response_path(reported["path"]), "unit": reported["unit"]}}
+        # today only a per_call row bills the charge a 4xx reports
+        keys["settle"] = {"reported": {"path": response_path(reported["path"]), "unit": reported["unit"],
+                                       **({} if kind == "per_call" else {"ok_only": True})}}
         out.warnings.append("today a 2xx whose body `status` is an integer of 400 or more and lacks the "
                             "charge is free; v2 judges it by its outcome (cost G9)")
     elif isinstance(settle_word, dict):
@@ -360,6 +371,8 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
         out.warnings.append("null items no longer count (cost G3)")
     elif settle_word == "usage":
         usage = cost["usage"]
+        if "missing" in usage:
+            raise Refused("usage.missing says what an answer without the figure costs; v2 settles it at the hold")
         keys["settle"] = {"usage": {"unit": usage["unit"], **(
             {"terms": [{"path": response_path(t["path"]), "rate": money(t["rate"])} for t in usage["terms"]]}
             if usage.get("terms") else {"path": response_path(usage["path"])})}}

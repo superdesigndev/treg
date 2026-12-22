@@ -247,8 +247,19 @@ endpoints:
   summary: Resolve mobile advertising identifiers from an email
   input: *email_input
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.maid.json
@@ -265,8 +276,19 @@ endpoints:
   summary: Resolve SHA-256 hashes of personal emails from a business email
   input: *email_input
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-11-25'
   added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.sha256.json
@@ -284,8 +306,19 @@ endpoints:
   input: *linkedin_input
   note: Returns SHA-256 and MD5 hashes of the person's business and personal emails. Each *_array field is one hash as a string when the person has one email of that kind.
   test_request: {body: {linkedin_url: https://linkedin.com/in/treg-nonexistent-20260916}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-11-25'
   added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.hashes.json
@@ -302,8 +335,19 @@ endpoints:
   summary: Resolve a professional profile URL from an email
   input: *email_input
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.linkedin.profile.from-email.json
@@ -323,8 +367,19 @@ endpoints:
     body:
       ip_address: {type: string, required: true}
   test_request: {body: {ip_address: 192.0.2.1}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.companies.identify.ip.json

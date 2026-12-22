@@ -99,13 +99,16 @@ class FakeStore:
         """Move the clock past the deadline: takes stop until an add sets a later one."""
         self.until_ms = 0
 
+    def now_ms(self) -> float:
+        return time.time() * 1000
+
     def _frozen(self, counter) -> bool:
         return counter.get("frozen", 0) != counter.get("thawed", 0)
 
     async def allowance_take(self, org_id, amount, *, ahead_ms=0, low_micro=0):
         await asyncio.sleep(0)  # a real store call lets other calls run meanwhile
         counter = self.counters.get(org_id)
-        now = time.time() * 1000
+        now = self.now_ms()
         if (counter is None or self._frozen(counter) or now > self.until_ms
                 or counter.get("avail", 0) < amount):
             return 0
@@ -3709,6 +3712,8 @@ async def test_every_team_a_fold_gives_up_is_logged_with_how_long_its_queue_wait
             created_at=utcnow_naive() - timedelta(seconds=90)))
         await db.commit()
     lock = runtime.money_lock(org_id)
+    if reason in ("lease_held", "busy_lock"):
+        monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     if reason == "lease_held":
         store.leases[runtime.money_key(org_id)] = "another process"
     elif reason == "busy_lock":
@@ -4585,6 +4590,7 @@ async def test_teams_another_process_holds_do_not_use_up_a_pass(org_id, store, m
     """A pass works on a bounded number of teams. The teams at the front, longest waiting, may
     all be held by other processes; they must not take the places of the team behind them, pass
     after pass."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(allowance_sweep, "_TEAMS_PER_PASS", 2)
     teams = [org_id + offset for offset in range(3)]
     async with session_maker() as db:
@@ -4647,6 +4653,7 @@ async def test_teams_whose_rows_stay_locked_do_not_use_up_a_pass(org_id, store, 
 async def test_a_pass_pages_past_a_full_list_of_teams_it_cannot_have(org_id, store, monkeypatch):
     """The list a pass reads is bounded too. When every team on it is held elsewhere, the pass
     reads on past the last one instead of ending with nothing folded."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(allowance_sweep, "_TEAMS_LISTED", 1)
     teams = await _three_waiting_teams(org_id)
     for team in teams[:2]:
@@ -4861,6 +4868,7 @@ async def test_no_allowance_money_session_starts_while_another_process_holds_the
         org_id, store, monkeypatch):
     """Refill, fold, close: each reads the hold and then writes it. Without row locks (SQLite)
     two processes doing that at once lose a write, so they all take one lease."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 0.02)
     epoch = await runtime.take(org_id, 600)
     await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=450)
@@ -5105,11 +5113,18 @@ async def test_a_call_gives_up_on_a_lease_held_too_long(org_id, store, monkeypat
 @pytest.mark.skipif(infra_db._is_sqlite, reason="timed against a database that takes writers at once")
 async def test_steady_calls_stay_on_the_allowance_while_folds_keep_the_lease(
         org_id, store, monkeypatch):
-    """A counter that lapses every second and calls that never stop: the shape that once sent
+    """A counter that lapses every 2,000 calls and calls that never stop: the shape that once sent
     every call to the exact path, where the refill then queued behind them. No call after the
-    first may leave the allowance."""
+    first may leave the allowance. The store's clock moves with the calls served, so a slow
+    machine slows the counter's lifetime with everything else."""
     monkeypatch.setattr(runtime, "_ahead", _AHEAD)
-    monkeypatch.setattr(get_settings(), "money_allowance_fresh_s", 1)
+    lifetime_ms, served, add = get_settings().money_allowance_fresh_s * 1000, [0], store.allowance_add
+    monkeypatch.setattr(store, "now_ms", lambda: served[0] * lifetime_ms / 2000)
+
+    async def add_for_a_lifetime(*args, until_ms, **kwargs):
+        return await add(*args, until_ms=store.now_ms() + lifetime_ms, **kwargs)
+
+    monkeypatch.setattr(store, "allowance_add", add_for_a_lifetime)
     refill, in_line = runtime._refill, [0]
 
     async def counted_refill(*args):
@@ -5119,11 +5134,11 @@ async def test_steady_calls_stay_on_the_allowance_while_folds_keep_the_lease(
         return await refill(*args)
 
     monkeypatch.setattr(runtime, "_refill", counted_refill)
-    stop, left, served = time.monotonic() + 3.5, [], [0]
+    left = []
 
     async def caller(name: int) -> None:
         index = 0
-        while time.monotonic() < stop:
+        while served[0] + len(left) < 4500:
             epoch = await runtime.take(org_id, 100)
             if epoch is None:
                 left.append((name, index))
@@ -5140,7 +5155,7 @@ async def test_steady_calls_stay_on_the_allowance_while_folds_keep_the_lease(
         loop.cancel()
         await asyncio.gather(loop, return_exceptions=True)
     await asyncio.gather(*runtime._refreshing.values())
-    assert left == [] and served[0] > 100, (len(left), served[0])
+    assert left == [], (len(left), served[0])
     assert await _queued(org_id) < served[0] / 2, "the background loop kept applying the queue"
     assert in_line == [1], "only the first call, which found no counter, refilled in line"
     assert runtime.refills(org_id) >= 4, "each window asked for its own refill"

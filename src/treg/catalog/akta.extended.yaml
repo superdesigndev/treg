@@ -36,7 +36,7 @@ endpoints:
         type: integer
         required: false
         note: reviews to skip before returning records, default 0
-    note: 'two-step API: call without `products` first — free, returns the product catalog and its ids; call again with `products` to bill for reviews. 1.5 credits per 50 reviews returned.'
+    note: 'two-step API: call without `products` first — 0.5 credits, returns the product catalog and its ids; call again with `products` to bill for reviews. 1.5 credits per 50 reviews returned.'
   test_request:
     queryParams:
       company: canva.com
@@ -46,14 +46,16 @@ endpoints:
     currency: credit
     per: 50
     unit: review
-    source: docs
+    source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: 0.0 credits for the product-list-only call (no `products` param); 1.5 credits per 50 reviews returned once `products` is passed — value here is the marginal per-50-reviews rate that applies once billed
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    checked: '2026-12-22'
+    confidence: verified
+    reserve: {rows: {param: queryParams.limit, default: {value: 1, source: docs}, max: 50}}
+    note: the product-list-only call (no `products` param) costs 0.5 credits; 1.5 credits per 50 reviews returned once `products` is passed — value here is the per-50-reviews rate
   docs_url: https://docs.akta.pro/api-reference/alternative-data/product-reviews
-  skipped: not called — $1.5000 would exceed this run's $0.12 budget
+  verified: '2026-12-22'
+  example_response: examples/akta.product-reviews.json
+
 - id: akta.jobs
   added: '2026-07-28'
   domain: companies
@@ -90,14 +92,16 @@ endpoints:
     currency: credit
     per: 10
     unit: item
-    source: docs
+    source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: 4 Akta credits per 10 job listings returned (llms-full.txt sample response)
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    checked: '2026-12-22'
+    confidence: verified
+    reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}
+    note: 4 Akta credits per started block of 10 job listings; limit=1 costs the full 4
   docs_url: https://docs.akta.pro/api-reference/alternative-data/job-posts
-  skipped: not called — $4.0000 would exceed this run's $0.12 budget
+  verified: '2026-12-22'
+  example_response: examples/akta.jobs.json
+
 - id: akta.social-posts
   added: '2026-07-28'
   domain: other
@@ -134,14 +138,16 @@ endpoints:
     currency: credit
     per: 10
     unit: item
-    source: docs
+    source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: 1 Akta credit per 10 posts returned (llms-full.txt sample response)
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    checked: '2026-12-22'
+    confidence: verified
+    reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}
+    note: 1 Akta credit per started block of 10 posts
   docs_url: https://docs.akta.pro/api-reference/alternative-data/social-posts
-  skipped: not called — $1.0000 would exceed this run's $0.12 budget
+  verified: '2026-12-22'
+  example_response: examples/akta.social-posts.json
+
 - id: akta.website-traffic
   added: '2026-07-28'
   domain: other
@@ -168,14 +174,15 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-    source: docs
+    source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
+    checked: '2026-12-22'
+    confidence: verified
     note: 1.5 Akta credits per request (llms-full.txt sample response)
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
   docs_url: https://docs.akta.pro/api-reference/alternative-data/website-traffic
-  skipped: not called — $1.5000 would exceed this run's $0.12 budget
+  verified: '2026-12-22'
+  example_response: examples/akta.website-traffic.json
+
 - id: akta.company-addition
   added: '2026-07-28'
   kind: account

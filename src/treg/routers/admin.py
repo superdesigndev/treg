@@ -363,13 +363,16 @@ async def admin_calls(
     if provider:
         q = q.where(CallRecord.provider == provider)
     rows = (await db.execute(q.limit(limit))).scalars().all()
+    # As `/admin/errors`: evidence past its window is not shown, whether or not the purge has run.
+    cutoff = evidence_retention.cutoff()
     return [{"id": c.id, "org_id": c.org_id, "user": c.user_email, "tool": c.tool_name,
              "method": c.method, "status": c.status_code, "at": c.created_at.isoformat(),
              "endpoint_id": c.endpoint_id, "provider": c.provider, "tier": c.credential_tier,
              "call_ref": c.call_ref, "charged_micro": c.cost_charged_micro,
              "observed_micro": c.cost_observed_micro, "duration_ms": c.duration_ms,
              "upstream_ms": c.upstream_ms, "cached": c.cached,
-             "error_reason": _error_reason(c.error_response)} for c in rows]
+             "error_reason": None if c.created_at < cutoff else _error_reason(c.error_response)}
+            for c in rows]
 
 
 _ERROR_EVIDENCE_TTL_DAYS = evidence_retention.ERROR_EVIDENCE_TTL_DAYS

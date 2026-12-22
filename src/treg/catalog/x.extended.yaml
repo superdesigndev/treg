@@ -94,24 +94,24 @@ endpoints:
 - id: x.create-account-activity-subscription
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: POST
   path: /2/account_activity/webhooks/{webhook_id}/subscriptions/all
   name: "Subscribe a webhook to Account Activity events"
   summary: Create subscription
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read, dm.write'
   input:
@@ -154,24 +154,24 @@ endpoints:
 - id: x.delete-account-activity-subscription
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/account_activity/webhooks/{webhook_id}/subscriptions/{user_id}/all
   name: "Remove a user's Account Activity subscription"
   summary: Delete subscription
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -220,24 +220,24 @@ endpoints:
 - id: x.delete-activity-subscriptions-by-ids
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/activity/subscriptions
   name: "Delete activity subscriptions by subscription ids"
   summary: Delete X activity subscriptions by IDs
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -280,24 +280,24 @@ endpoints:
 - id: x.create-activity-subscription
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: POST
   path: /2/activity/subscriptions
   name: "Create an activity subscription"
   summary: Create X activity subscription
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -308,24 +308,24 @@ endpoints:
 - id: x.delete-activity-subscription
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/activity/subscriptions/{subscription_id}
   name: "Delete an activity subscription by subscription id"
   summary: Deletes X activity subscription
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -335,24 +335,24 @@ endpoints:
 - id: x.update-activity-subscription
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: PUT
   path: /2/activity/subscriptions/{subscription_id}
   name: "Update an activity subscription by subscription id"
   summary: Update X activity subscription
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -367,24 +367,24 @@ endpoints:
 - id: x.article-create-draft
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/articles/draft
   name: "Create a draft X Article"
   summary: Create draft Article
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -396,24 +396,24 @@ endpoints:
 - id: x.article-publish
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/articles/{article_id}/publish
   name: "Publish a drafted Article by article id"
   summary: Publish Article
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -461,24 +461,24 @@ endpoints:
 - id: x.create-scheduled-broadcast
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/broadcasts/scheduled
   name: "Schedule a broadcast"
   summary: Create a scheduled broadcast
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: broadcast.read, broadcast.write'
   input:
@@ -491,24 +491,24 @@ endpoints:
 - id: x.delete-scheduled-broadcast
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/broadcasts/scheduled/{id}
   name: "Delete a scheduled broadcast by id"
   summary: Delete a scheduled broadcast
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: broadcast.read, broadcast.write'
   input:
@@ -552,24 +552,24 @@ endpoints:
 - id: x.update-scheduled-broadcast
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: PUT
   path: /2/broadcasts/scheduled/{id}
   name: "Update a scheduled broadcast by id"
   summary: Update a scheduled broadcast
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: broadcast.read, broadcast.write'
   input:
@@ -586,24 +586,24 @@ endpoints:
 - id: x.go-live-scheduled-broadcast
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/broadcasts/scheduled/{id}/live
   name: "Go live on a scheduled broadcast by id"
   summary: Go live on a scheduled broadcast
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: broadcast.read, broadcast.write'
   input:
@@ -615,24 +615,24 @@ endpoints:
 - id: x.send-broadcast-chat
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/broadcasts/{id}/chat
   name: "Send a chat message to a live broadcast"
   summary: Send a chat message to a live broadcast
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: broadcast.read, broadcast.write'
   input:
@@ -680,24 +680,24 @@ endpoints:
 - id: x.create-chat-conversation
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/group
   name: "Create a group chat conversation"
   summary: Create Chat Group Conversation
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -710,24 +710,24 @@ endpoints:
 - id: x.initialize-chat-group
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/group/initialize
   name: "Initialize a chat group"
   summary: Initialize Chat Group
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   capability: x.chat.group.initialize
@@ -797,24 +797,24 @@ endpoints:
 - id: x.add-conversation-keys
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/{id}/keys
   name: "Add encryption keys to a chat conversation"
   summary: Add Conversation Keys
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -830,24 +830,24 @@ endpoints:
 - id: x.add-chat-group-members
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/{id}/members
   name: "Add members to a group chat conversation"
   summary: Add members to a Chat group conversation
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -864,24 +864,24 @@ endpoints:
 - id: x.send-chat-message
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/{id}/messages
   name: "Send a chat message to a conversation"
   summary: Send Chat Message
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, dm create: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -898,24 +898,24 @@ endpoints:
 - id: x.delete-chat-messages
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/{id}/messages/delete
   name: "Delete chat messages in a conversation"
   summary: Delete Chat messages
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, dm create: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -932,24 +932,24 @@ endpoints:
 - id: x.mark-chat-conversation-read
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/{id}/read
   name: "Mark a chat conversation as read"
   summary: Mark Conversation as Read
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -965,24 +965,24 @@ endpoints:
 - id: x.send-chat-typing-indicator
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/conversations/{id}/typing
   name: "Send a typing indicator to a chat conversation"
   summary: Send Typing Indicator
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, dm create: $0.015 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -993,24 +993,24 @@ endpoints:
 - id: x.chat-media-upload-initialize
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/media/upload/initialize
   name: "Initialize a chat media upload"
   summary: Initialize Chat Media Upload
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -1022,24 +1022,24 @@ endpoints:
 - id: x.chat-media-upload-append
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/media/upload/{id}/append
   name: "Append to a chat media upload"
   summary: Append Chat Media Upload
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -1055,24 +1055,24 @@ endpoints:
 - id: x.chat-media-upload-finalize
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/chat/media/upload/{id}/finalize
   name: "Finalize a chat media upload"
   summary: Finalize Chat Media Upload
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -1212,24 +1212,24 @@ endpoints:
 - id: x.create-compliance-jobs
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: POST
   path: /2/compliance/jobs
   name: "Create a compliance job"
   summary: Create Compliance Job
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -1267,24 +1267,24 @@ endpoints:
 - id: x.delete-connections-by-uuids
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/connections
   name: "Terminate streaming connections by uuid"
   summary: Terminate multiple connections
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -1332,46 +1332,46 @@ endpoints:
 - id: x.delete-all-connections
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/connections/all
   name: "Terminate all streaming connections"
   summary: Terminate all connections
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
 - id: x.delete-connections-by-endpoint
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/connections/{endpoint_id}
   name: "Terminate streaming connections by endpoint id"
   summary: Terminate connections by endpoint
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -1381,24 +1381,24 @@ endpoints:
 - id: x.create-direct-messages-conversation
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/dm_conversations
   name: "Start a group direct message conversation"
   summary: Create DM conversation
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, dm create: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -1487,24 +1487,24 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/dm_conversations/with/{participant_id}/messages
   name: "Send a direct message to a user by participant id"
   summary: Create DM message by participant ID
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, dm create: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -1521,24 +1521,24 @@ endpoints:
 - id: x.create-direct-messages-by-conversation-id
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/dm_conversations/{dm_conversation_id}/messages
   name: "Send a direct message by conversation id"
   summary: Create Direct Messages by Conversation ID
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, dm create: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, dm create: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -1631,24 +1631,24 @@ endpoints:
 - id: x.delete-direct-messages-events
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/dm_events/{event_id}
   name: "Delete a direct message event by event id"
   summary: Delete DM event
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, int delete: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, int delete: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read, dm.write'
   input:
@@ -1855,24 +1855,24 @@ endpoints:
 - id: x.create-lists
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/lists
   name: "Create a List"
   summary: Create Lists
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list create: $0.01 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list create: $0.01 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read, list.write'
   input:
@@ -1885,24 +1885,24 @@ endpoints:
 - id: x.delete-lists
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/lists/{id}
   name: "Delete a List by list id"
   summary: Delete List
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -1942,24 +1942,24 @@ endpoints:
 - id: x.update-lists
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: PUT
   path: /2/lists/{id}
   name: "Update a List by list id"
   summary: Update List
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -2048,24 +2048,24 @@ endpoints:
 - id: x.add-lists-member
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/lists/{id}/members
   name: "Add a member to a List"
   summary: Add Lists Member
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -2082,24 +2082,24 @@ endpoints:
 - id: x.remove-lists-member-by-user-id
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/lists/{id}/members/{user_id}
   name: "Remove a member from a List by user id"
   summary: Remove a List member
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -2215,24 +2215,24 @@ endpoints:
 - id: x.create-media-metadata
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/media/metadata
   name: "Create metadata for uploaded media"
   summary: Create Media metadata
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, media meta: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, media meta: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -2244,24 +2244,24 @@ endpoints:
 - id: x.delete-media-subtitles
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: DELETE
   path: /2/media/subtitles
   name: "Delete subtitles from uploaded media"
   summary: Delete Media subtitles
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, media meta: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, media meta: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -2273,24 +2273,24 @@ endpoints:
 - id: x.create-media-subtitles
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/media/subtitles
   name: "Add subtitles to uploaded media"
   summary: Create Media subtitles
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, media meta: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, media meta: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -2333,24 +2333,24 @@ endpoints:
 - id: x.media-upload
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/media/upload
   name: "Upload a media file"
   summary: Upload media
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -2362,24 +2362,24 @@ endpoints:
 - id: x.initialize-media-upload
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/media/upload/initialize
   name: "Initialize a media upload"
   summary: Initialize media upload
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -2392,24 +2392,24 @@ endpoints:
 - id: x.append-media-upload
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/media/upload/{id}/append
   name: "Append to a media upload by id"
   summary: Append Media Upload
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -2424,24 +2424,24 @@ endpoints:
 - id: x.finalize-media-upload
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/media/upload/{id}/finalize
   name: "Finalize a media upload by id"
   summary: Finalize Media upload
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -2539,24 +2539,24 @@ endpoints:
 - id: x.create-community-notes
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/notes
   name: "Write a Community Note"
   summary: Create Community Notes
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -2568,24 +2568,24 @@ endpoints:
 - id: x.evaluate-community-notes
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/notes/evaluate
   name: "Evaluate a Community Note"
   summary: Evaluate Community Notes
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -2666,24 +2666,24 @@ endpoints:
 - id: x.delete-community-notes
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/notes/{id}
   name: "Delete a Community Note by id"
   summary: Delete a Community Note
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, content: $0.005 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -2907,24 +2907,19 @@ endpoints:
   capability: x.space.posts
 - id: x.get-trends-by-woeid
   added: '2026-07-28'
-  tier: extended
   platform: x
   method: GET
   path: /2/trends/by/woeid/{woeid}
   name: "Trending topics by location WOEID"
   summary: Get Trends by Woeid
   scope: any_account
-  cost:
-    type: per_call
-    value: 0.01
-    currency: USD
-    per: 1
-    unit: call
+  price: {value: '0.01', currency: USD, per: 1, unit: call, note: 'X''s rate card, trends: $0.01 per request'}
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, trends: $0.01 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -3043,24 +3038,24 @@ endpoints:
         note: YYYY-MM-DDTHH:mm:ssZ. The latest UTC timestamp from which the Post Compliance events will be provided.
 - id: x.get-posts-counts-all
   added: '2026-07-28'
-  tier: extended
   platform: x
   method: GET
   path: /2/tweets/counts/all
   name: "Count tweets matching a query — full archive"
   summary: Get Posts Counts All
   scope: any_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, counts all: $0.01 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, counts all: $0.01 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3096,24 +3091,24 @@ endpoints:
   capability: x.post.counts
 - id: x.get-posts-counts-recent
   added: '2026-07-28'
-  tier: extended
   platform: x
   method: GET
   path: /2/tweets/counts/recent
   name: "Count tweets matching a query — last 7 days"
   summary: Get Posts Counts Recent
   scope: any_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, counts recent: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, counts recent: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3869,24 +3864,24 @@ endpoints:
 - id: x.update-rules
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: POST
   path: /2/tweets/search/stream/rules
   name: "Add or delete filtered-stream rules"
   summary: Update stream rules
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3954,24 +3949,24 @@ endpoints:
 - id: x.delete-webhooks-stream-link
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/tweets/search/webhooks/{webhook_id}
   name: "Delete a filtered-stream webhook link by webhook id"
   summary: Delete stream link
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -3981,24 +3976,24 @@ endpoints:
 - id: x.create-webhooks-stream-link
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: POST
   path: /2/tweets/search/webhooks/{webhook_id}
   name: "Link a webhook to the filtered stream by webhook id"
   summary: Create stream link
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4008,24 +4003,24 @@ endpoints:
 - id: x.delete-posts
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/tweets/{id}
   name: "Delete a tweet by post id"
   summary: Delete Posts
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, int delete: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, int delete: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4208,24 +4203,24 @@ endpoints:
 - id: x.hide-posts-reply
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: PUT
   path: /2/tweets/{tweet_id}/hidden
   name: "Hide a reply to your tweet by post id"
   summary: Hide reply
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, content: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, content: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: tweet.moderate.write'
   input:
@@ -4365,24 +4360,24 @@ endpoints:
         note: YYYY-MM-DDTHH:mm:ssZ. The latest UTC timestamp from which the User Compliance events will be provided.
 - id: x.get-trends-personalized-trends
   added: '2026-07-28'
-  tier: extended
   platform: x
   method: GET
   path: /2/users/personalized_trends
   name: "Personalized trends for the connected user"
   summary: Get Trends Personalized Trends
   scope: any_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, trends: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, trends: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   capability: x.trending.personalized
 - id: x.get-users-public-keys
@@ -4616,24 +4611,24 @@ endpoints:
 - id: x.create-users-bookmark
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/bookmarks
   name: "Bookmark a tweet"
   summary: Create Users Bookmark
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, bookmark: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, bookmark: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: bookmark.write'
   input:
@@ -4686,24 +4681,24 @@ endpoints:
 - id: x.create-users-bookmark-folder
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/bookmarks/folders
   name: "Create a bookmark folder"
   summary: Create Bookmark Folder
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, bookmark: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, bookmark: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: bookmark.write'
   input:
@@ -4759,24 +4754,24 @@ endpoints:
 - id: x.delete-users-bookmark
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/users/{id}/bookmarks/{tweet_id}
   name: "Remove a bookmark by post id"
   summary: Delete Bookmark
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, bookmark: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, bookmark: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: bookmark.write'
   input:
@@ -4791,24 +4786,24 @@ endpoints:
 - id: x.block-users-dms
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/dm/block
   name: "Block direct messages from a user by user id"
   summary: Block Users Dms
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, privacy: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, privacy: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -4820,24 +4815,24 @@ endpoints:
 - id: x.unblock-users-dms
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/dm/unblock
   name: "Unblock direct messages from a user by user id"
   summary: Unblock Users Dms
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, privacy: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: 'X''s rate card, privacy: $0.01 per request; which row applies is a judgement call, and this takes the dearer reading'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -4885,24 +4880,24 @@ endpoints:
 - id: x.follow-list
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/followed_lists
   name: "Follow a List"
   summary: Follow List
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -4919,24 +4914,24 @@ endpoints:
 - id: x.unfollow-list
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/users/{id}/followed_lists/{list_id}
   name: "Unfollow a List by list id"
   summary: Unfollow a List
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -5023,24 +5018,24 @@ endpoints:
 - id: x.follow-user
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/following
   name: "Follow a user by user id"
   summary: Follow User
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, interaction: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, interaction: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: follows.write'
   input:
@@ -5093,24 +5088,24 @@ endpoints:
 - id: x.like-post
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/likes
   name: "Like a post"
   summary: Like Post
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, interaction: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, interaction: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: like.write'
   input:
@@ -5127,24 +5122,24 @@ endpoints:
 - id: x.unlike-post
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/users/{id}/likes/{tweet_id}
   name: "Unlike a post by post id"
   summary: Unlike Post
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, int delete: $0.01 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, int delete: $0.01 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: like.write'
   input:
@@ -5278,24 +5273,24 @@ endpoints:
 - id: x.mute-user
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/muting
   name: "Mute a user by user id"
   summary: Mute User
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, interaction: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, interaction: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: mute.write'
   input:
@@ -5376,24 +5371,24 @@ endpoints:
 - id: x.pin-list
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/pinned_lists
   name: "Pin a List"
   summary: Pin List
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -5410,24 +5405,24 @@ endpoints:
 - id: x.unpin-list
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/users/{id}/pinned_lists/{list_id}
   name: "Unpin a List by list id"
   summary: Unpin a List
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, list manage: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, list manage: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.write'
   input:
@@ -5472,24 +5467,24 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/public_keys
   name: "Add an encryption public key"
   summary: Add public key
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.write'
   input:
@@ -5505,24 +5500,24 @@ endpoints:
 - id: x.repost-post
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: POST
   path: /2/users/{id}/retweets
   name: "Repost a tweet"
   summary: Repost Post
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, interaction: $0.015 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, interaction: $0.015 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -5538,24 +5533,24 @@ endpoints:
 - id: x.unrepost-post
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/users/{id}/retweets/{source_tweet_id}
   name: "Undo a repost by post id"
   summary: Unrepost Post
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, int delete: $0.01 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, int delete: $0.01 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -5622,24 +5617,24 @@ endpoints:
 - id: x.unfollow-user
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/users/{source_user_id}/following/{target_user_id}
   name: "Unfollow a user by user id"
   summary: Unfollow User
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, int delete: $0.01 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, int delete: $0.01 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: follows.write'
   input:
@@ -5654,24 +5649,24 @@ endpoints:
 - id: x.unmute-user
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: x
   method: DELETE
   path: /2/users/{source_user_id}/muting/{target_user_id}
   name: "Unmute a user by user id"
   summary: Unmute User
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.005
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: 'X''s rate card, mute delete: $0.005 per request'
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: documented
-    note: 'X''s rate card, mute delete: $0.005 per request'
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: mute.write'
   input:
@@ -5708,24 +5703,24 @@ endpoints:
 - id: x.create-webhooks
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: POST
   path: /2/webhooks
   name: "Register a webhook"
   summary: Create webhook
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -5736,24 +5731,24 @@ endpoints:
 - id: x.create-webhook-replay-job
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: POST
   path: /2/webhooks/replay
   name: "Create a webhook replay job"
   summary: Create replay job for webhook
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     bodyType: json
@@ -5764,24 +5759,24 @@ endpoints:
 - id: x.delete-webhooks
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: DELETE
   path: /2/webhooks/{webhook_id}
   name: "Delete a webhook by webhook id"
   summary: Delete webhook
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -5791,24 +5786,24 @@ endpoints:
 - id: x.validate-webhooks
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: x
   method: PUT
   path: /2/webhooks/{webhook_id}
   name: "Validate a webhook by webhook id"
   summary: Validate webhook
   scope: own_account
-  cost:
-    type: per_call
-    value: 0.015
+  price:
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
+    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  provenance:
     source: docs
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-08-18'
     confidence: inferred
-    note: X publishes no rate for this route's resource, so treg meters it at $0.015 per request — the same figure the proxy falls back to
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:

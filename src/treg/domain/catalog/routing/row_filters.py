@@ -60,7 +60,7 @@ class Result:
 
 
 def _segments(value: Any) -> list[str]:
-    return [f for s in P._strings(value) for part in s.split(",") if (f := P._fold(part))]
+    return [f for s in P._strings(value) for part in s.split(",") if (f := P.fold(part))]
 
 
 def _bare(segment: str) -> str:
@@ -273,12 +273,12 @@ def _judge(asked: _Place, row: _Place) -> bool | None:
 
 @lru_cache(maxsize=256)
 def _asked(sent: str) -> tuple[tuple[str, ...], tuple[_Place, ...]]:
-    segs = tuple(f for part in sent.split(",") if (f := P._fold(part)))
+    segs = tuple(f for part in sent.split(",") if (f := P.fold(part)))
     return segs, tuple(_readings(_read_place(list(segs)))) if segs else ()
 
 
 def _one_place(asked_segs: tuple[str, ...], readings: tuple[_Place, ...], text: str) -> bool | None:
-    segs = [f for part in text.split(",") if (f := P._fold(part))]
+    segs = [f for part in text.split(",") if (f := P.fold(part))]
     if not segs:
         return None
     # The asked place itself, or a one-part row naming its first part ('Lebanon' for 'Lebanon, PA').

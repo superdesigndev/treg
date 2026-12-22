@@ -60,7 +60,7 @@ async def test_a_miss_goes_on_to_the_next_sponsored_child_and_each_counts(
     await _nothing_recorded(await _org_id(clients))
 
 
-# Tomba's verification holds $0.0089 and Hunter's $0.01225 here, asked in that order.
+# Tomba's verification holds $0.0098 and Hunter's $0.01225 here, asked in that order.
 @pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER], "call_max_micro": 10_000}], indirect=True)
 async def test_it_stops_at_the_first_child_dearer_than_a_free_call_and_offers_the_paid_rest(
         clients, free, verifiers_on, sponsor, monkeypatch):
@@ -94,7 +94,7 @@ async def test_a_first_child_dearer_than_a_free_call_answers_the_paid_route(
     assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
     assert detail["stopped_before"]["provider"] == "tomba"
     assert detail["paid_retry"] == {"endpoint_id": VERIFY}
-    assert detail["message"] == ("This request can cost $0.0089; a free call covers up to $0.005. "
+    assert detail["message"] == ("This request can cost $0.0098; a free call covers up to $0.005. "
                                  f"Paid call: `{VERIFY}` without `:free`.")
     assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
     await _nothing_recorded(await _org_id(clients))

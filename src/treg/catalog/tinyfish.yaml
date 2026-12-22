@@ -209,21 +209,24 @@ endpoints:
         output_schema: {type: object, required: false, note: "JSON Schema for a structured terminal result."}
     test_request:
       body: {url: "https://example.com", goal: "Return the page heading and explain what this site is for.", browser_profile: lite, capture_config: {screenshots: true, html: true}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.browser_profile: lite}, value: 1, times: body.agent_config.max_steps}
-        - {when: {body.browser_profile: stealth}, value: 1, times: body.agent_config.max_steps}
-      fallback: {value: 500, note: "The request schema caps a run at TinyFish's documented 500 steps."}
+        - when: [{path: body.browser_profile, op: equals, value: lite}]
+          value: '1'
+          times: body.agent_config.max_steps
+        - when: [{path: body.browser_profile, op: equals, value: stealth}]
+          value: '1'
+          times: body.agent_config.max_steps
+      fallback: {value: '500', note: The request schema caps a run at TinyFish's documented 500 steps.}
       currency: unit
       unit: step
-      settle: usage
-      usage: {path: num_of_steps, unit: step}
+      note: TinyFish publishes $0.016 per Agent step. COMPLETED, FAILED, and CANCELLED runs settle from the terminal num_of_steps value, so a zero-step terminal response costs $0 while completed work remains billable; a completed live run reported 3 steps and reduced the wallet by exactly $0.048, and a cancelled live run reported 0 steps with no wallet change.
+    provenance:
       source: observed
       source_url: https://www.tinyfish.ai/pricing
       checked: '2026-09-23'
       confidence: verified
-      note: "TinyFish publishes $0.016 per Agent step. COMPLETED, FAILED, and CANCELLED runs settle from the terminal num_of_steps value, so a zero-step terminal response costs $0 while completed work remains billable; a completed live run reported 3 steps and reduced the wallet by exactly $0.048, and a cancelled live run reported 0 steps with no wallet change."
+    settle: {usage: {unit: step, path: response.num_of_steps}}
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.agent.run.json

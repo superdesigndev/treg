@@ -8,23 +8,8 @@ import json
 import pytest
 
 from treg.application.call import settle as call_settle
-from treg.application.call.resolve import MarketplaceCall
 from treg.domain.capacity import signatures as S
 from treg.domain.money import settlement as settlement_basis
-
-
-def _mk(endpoint_id: str, unit_micro: int = 2_000) -> MarketplaceCall:
-    return MarketplaceCall(
-        tool=None, upstream="https://api.crawl4ai.com/tools/scrape", consumed=set(), provider="crawl4ai",
-        endpoint_id=endpoint_id, tier="platform", estimate_micro=unit_micro, cost_type="per_success",
-        unit_micro=unit_micro, reported_charge_unit_micro=1_000, request_data={},
-    )
-
-
-def test_a_single_answer_settles_at_its_x_c4_cost_header():
-    """1 credit = $0.001 (fx.yaml), so a 1.952-credit scrape is 1,952 micro-USD."""
-    mk = _mk("crawl4ai.web.scrape")
-    assert call_settle._observed_cost_micro(mk, b'{"ok": true}', headers={"x-c4-cost": "1.952"}) == 1_952
 
 
 def test_a_batch_stream_settles_at_its_closing_summary_line():

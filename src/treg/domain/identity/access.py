@@ -60,9 +60,12 @@ class Caller:
         return self.membership.role
 
 
-async def membership_by_token(token: str, db: AsyncSession) -> Membership | None:
+async def _read_token(
+    token: str, db: AsyncSession,
+) -> tuple[Membership | None, ApiKey | None, User | None]:
+    """The rows a team token names, each read once: its membership, managed key and user."""
     if not token:
-        return None
+        return None, None, None
     token_hash = crypto.hash_token(token)
     key = (await db.execute(select(ApiKey).where(ApiKey.key_hash == token_hash))).scalar_one_or_none()
     if key is not None:
@@ -79,30 +82,32 @@ async def membership_by_token(token: str, db: AsyncSession) -> Membership | None
         membership = (
             await db.execute(select(Membership).where(Membership.token_hash == token_hash))
         ).scalar_one_or_none()
-    if membership is not None:
-        _refuse_sandbox_visitor(await db.get(User, membership.user_id))
-    return membership
+    if membership is None:
+        return None, None, None
+    user = await db.get(User, membership.user_id)
+    _refuse_sandbox_visitor(user)
+    return membership, key, user
+
+
+async def membership_by_token(token: str, db: AsyncSession) -> Membership | None:
+    return (await _read_token(token, db))[0]
+
+
+async def _caller_by_token(
+    token: str, db: AsyncSession,
+) -> tuple[Membership | None, ApiKey | None, User | None]:
+    membership, key, user = await _read_token(token, db)
+    if membership is not None and key is None and user is not None:
+        # Staged-release compatibility only. The migration backfills every stored hash. Directly-built
+        # test and old rolling-deploy rows can still reach this path until coverage is complete.
+        key = await managed_keys.register_membership_token(db, membership, user, token)
+    return membership, key, user
 
 
 async def _membership_and_key_by_token(
     token: str, db: AsyncSession,
 ) -> tuple[Membership | None, ApiKey | None]:
-    if not token:
-        return None, None
-    token_hash = crypto.hash_token(token)
-    membership = await membership_by_token(token, db)
-    if membership is None:
-        return None, None
-    key = (await db.execute(select(ApiKey).where(ApiKey.key_hash == token_hash))).scalar_one_or_none()
-    if key is not None:
-        return membership, key
-    # Staged-release compatibility only. The migration backfills every stored hash. Directly-built
-    # test and old rolling-deploy rows can still reach this path until coverage is complete.
-    user = await db.get(User, membership.user_id)
-    if user is None:
-        return membership, None
-    key = await managed_keys.register_membership_token(db, membership, user, token)
-    return membership, key
+    return (await _caller_by_token(token, db))[:2]
 
 
 def _require_active_key(key: ApiKey | None) -> None:
@@ -194,8 +199,9 @@ async def identify(
     SSO. `scope_allows(org_id)` says whether the act at hand is one such a sign-in may do. Raises
     the 401 or 403 `require_identity` answers."""
     if x_treg_token:
-        m, key = await _membership_and_key_by_token(x_treg_token, db)
-        user = await db.get(User, m.user_id) if m else await user_from_identity_token(x_treg_token, db)
+        m, key, user = await _caller_by_token(x_treg_token, db)
+        if m is None:
+            user = await user_from_identity_token(x_treg_token, db)
         if user is not None and is_machine_email(user.email):
             raise HTTPException(status_code=403, detail=(
                 "this token belongs to a machine identity — it can call this team's tools, "
@@ -312,12 +318,8 @@ async def require_member(
     """
     oauth_bridge = False
     identity_claims = None
-    membership, api_key = (
-        await _membership_and_key_by_token(x_treg_token, db)
-        if x_treg_token else (None, None)
-    )
+    membership, api_key, user = await _caller_by_token(x_treg_token, db)
     if membership is not None:  # per-org token — the org is baked in
-        user = await db.get(User, membership.user_id)
         org = await db.get(Org, membership.org_id)
     else:
         # identity token (CLI `treg login`) or a browser session — pick the org via X-Treg-Org

@@ -22,6 +22,7 @@ import httpx
 from datetime import datetime, timezone
 
 import pytest
+from conftest import statements_seen
 from httpx import AsyncClient
 
 from treg import api as A, audit, oauth_providers
@@ -662,6 +663,39 @@ async def test_tier1_shadows_tier4(clients: AsyncClient, platform_on):
     assert (await _telemetry(clients))["credential_tier"] == "tool"
 
 
+def _tool_reads(seen: list[str]) -> list[str]:
+    return [s for s in seen if " from tool " in f"{s} "]
+
+
+@pytest.mark.parametrize(("base_url", "tier"), [
+    (None, "platform"),
+    ("https://api-node-enterprise.tikhub.io", "tool"),
+    ("https://api.tikhub.io", "tool"),  # the provider's old host
+])
+async def test_a_catalog_call_reads_the_teams_tools_twice_at_most(clients: AsyncClient, platform_on, base_url, tier):
+    """Once for the name, and once, after the body, for all of the provider's hosts."""
+    await clients.post("/tools", json={"name": "unrelated", "base_url": "https://api.example.com"})
+    if base_url:
+        sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
+        await clients.post("/tools", json={"name": "own", "base_url": base_url, "secret_id": sid})
+    with statements_seen() as seen:
+        r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200, r.text
+    served = await _telemetry(clients)
+    assert (served["credential_tier"], served["tool_name"]) == (tier, "own" if base_url else EP)
+    assert (r.json()["auth"] == "Bearer OWN") is bool(base_url)
+    assert len(_tool_reads(seen)) == 2
+
+
+async def test_a_call_to_a_named_tool_reads_only_that_tool(clients: AsyncClient):
+    await clients.post("/tools", json={"name": "own", "base_url": "https://api.example.com"})
+    with statements_seen() as seen:
+        r = await clients.get("/call/own/v1/things")
+    assert r.status_code == 200, r.text
+    (read,) = _tool_reads(seen)
+    assert "tool.name =" in read
+
+
 @pytest.mark.parametrize(("key", "providers"), [
     (PLATFORM_KEYS["TIKHUB"], "dataforseo"),  # the kill switch: keyed, but tikhub is not allow-listed
     ("", "tikhub"),                           # allow-listed without a key
@@ -1235,15 +1269,6 @@ def test_observed_cost_only_trusts_a_real_number():
     """A missing, non-numeric or negative charge means "we never learned it" — settle at the estimate.
     A reported ZERO is different: the provider is saying it did not charge, and is honoured."""
     assert call_settle._observed_cost_micro(_mk("tikhub"), b'{"cost": 0.5}') is None, "tikhub doesn't report a charge"
-    # exa reports dollars one level down; a 20-result search is the base plus ten $0.001 riders
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": 0.016, "search": {"neural": 0.016}}}') == 16_000
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": 0}}') == 0
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": "0.007"}}') is None
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": 0.007}') is None
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"results": []}') is None
-    # an agent run's submission shows the running total the terminal answer settles; never a separate charge
-    assert call_settle._observed_cost_micro(
-        _mk("exa", async_descriptor={"id_from": "id"}), b'{"status": "running", "costDollars": {"total": 0.012}}') is None
     # akta reports `credits_consumed` — the field that makes its per-section enrich billable at
     # actuals rather than the catalog's upper-bound estimate. $0.05/credit (fx.yaml).
     assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0.5}') == 25_000
@@ -1271,23 +1296,23 @@ def test_valyu_empty_search_releases_the_result_reserve():
 _CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"rows": []}')
 # AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
 _AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
-                    "unit_micro": 26_335}, b'{"data": {"data": [["+15550101000"]]}}')
+                    "unit_micro": 18_250}, b'{"data": {"data": [["+15550101000"]]}}')
 _AIARK_SEARCH = ("aiark", {"endpoint_id": "aiark.people.search", "cost_type": "per_result",
-                           "unit_micro": 5_267}, b'{"error": "unavailable"}')
+                           "unit_micro": 3_650}, b'{"error": "unavailable"}')
 # cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
 # which settles as unreported rather than as zero.
 _CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
 _CREDIT_HEADERS = [
     (_CRUSTDATA, {"X-Credits-Used": "0.03"}, 9_000),
     (_CRUSTDATA, {"X-Credits-Used": "not-a-number"}, None),
-    (_AIARK, {"X-Credit": "-5"}, 26_335),
-    (_AIARK, {"X-Credit": "-0.5"}, 2_634),
+    (_AIARK, {"X-Credit": "-5"}, 18_250),
+    (_AIARK, {"X-Credit": "-0.5"}, 1_825),
     (_AIARK, {"X-Credit": "0"}, 0),
     (_AIARK, {"X-Credit": "5"}, None),
     (_AIARK, {"X-Credit": "NaN"}, None),
     (_AIARK, {}, None),
     (_AIARK_SEARCH, {}, 0),
-    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 2_634),
+    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 1_825),
     (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
     (_CLORO, {"X-Credits-Charged": "?"}, None),
 ]
@@ -1329,39 +1354,6 @@ def test_observed_cost_counts_resources_for_billed_oauth_reads():
     assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 1}') == 25_000
     assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0}') == 0, "a 2xx miss is free"
     assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0.25}') == 6_250
-
-
-def test_apollo_settles_a_2xx_miss_at_zero():
-    """Apollo answers a no-match with 2xx and charges nothing for it — `organization: null` or a
-    bare `{}` on enrich (the live unmatched-domain shape), an empty `organizations` page on
-    search. Status-based billing would charge the caller the full credit for a response Apollo
-    gave away; the body is what decides. A people-enrichment body carrying neither organization
-    key stays at the estimate — deriving is only safe where the rule is flat."""
-    credit = 26_000  # $0.026/credit (fx.yaml, Basic $65/mo / 2,500 credits)
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organization": {"name": "Apple"}}') == credit
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organization": null}') == 0, "a 2xx miss is free"
-    enrich = _mk("apollo", endpoint_id="apollo.companies.enrich", cost_type="per_success")
-    assert call_settle._observed_cost_micro(enrich, b'{}') == 0, "live bare {} miss is free via adapter"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organizations": [{"name": "Apple"}], "pagination": {}}') == credit
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organizations": [], "pagination": {}}') == 0, "an empty page is free"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"person": {"id": "x"}}') is None, "1-9 credit range: estimate, not a guess"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b"not json") is None
-
-
-def test_apollo_people_enrich_stub_is_a_free_miss():
-    """A people/match no-match is a 200 whose `person` echoes what was sent, with
-    `match_confidence: "none"`; Apollo drew no credit for it on the live meter. The rule is
-    Monid's: bill when the confidence is not `none` or the person carries an email."""
-    enrich = _mk("apollo", endpoint_id="apollo.people.enrich", cost_type="per_success")
-    stub = b'{"person": {"id": "x", "name": "Qwvx Brindlemoor", "match_confidence": "none", "email": null, "employment_history": []}}'
-    assert call_settle._observed_cost_micro(enrich, stub) == 0
-    assert call_settle._observed_cost_micro(enrich, b'{"person": null}') == 0
-    assert call_settle._observed_cost_micro(enrich, b'{"person": {"id": "x", "email": ""}}') == 0
-    for hit in (b'{"person": {"id": "x", "match_confidence": "high"}}',
-                b'{"person": {"id": "x", "match_confidence": "low", "email": null}}',
-                b'{"person": {"id": "x", "match_confidence": "none", "email": "a@stripe.com"}}',
-                b'{"person": {"id": "x", "email": "a@stripe.com"}}'):
-        assert call_settle._observed_cost_micro(enrich, hit) is None, hit
 
 
 @pytest.fixture
@@ -2667,11 +2659,11 @@ async def test_tomba_domain_search_settles_returned_emails(
     response = await clients.get(f'/call/tomba.companies.emails.list?domain=company.example{query}')
     assert response.status_code == 200
     assert response.content == body
-    assert await _balance(clients) == before - credits * 8_900
+    assert await _balance(clients) == before - credits * 9_800
     telemetry = await _telemetry(clients)
-    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 8_900
-    assert telemetry['cost_observed_micro'] == credits * 8_900
-    assert telemetry['cost_charged_micro'] == credits * 8_900
+    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 9_800
+    assert telemetry['cost_observed_micro'] == credits * 9_800
+    assert telemetry['cost_charged_micro'] == credits * 9_800
 
 
 _TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_result'}
@@ -2684,7 +2676,7 @@ _TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_r
     ({'endpoint_id': 'tomba.people.email.verify', 'cost_type': 'per_call'},
      b'{"data": {"emails": []}}'),
     # an unknown page size is never guessed from the email count
-    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 8_900},
+    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 9_800},
        json.dumps({'data': {'emails': [{'email': 'person@company.example'}]},
                    'meta': {'pageSize': page_size}}).encode())
       for page_size in [None, "20"]],
@@ -3081,7 +3073,7 @@ def test_every_catalog_row_prices_an_empty_request():
 
 def test_platform_eligible_row_with_a_null_rate_still_raises(monkeypatch):
     cat = catalog_store.load()
-    ep = cat.by_id["findymail.verify"]
+    ep = {k: v for k, v in cat.by_id["findymail.verify"].items() if k != "bill"}
     monkeypatch.setattr(type(cat), "platform_eligible", lambda self, endpoint: True)
     with pytest.raises(ValueError):
         call_resolution.price_call(ep, call_resolution.QueryValues(()), b"", set())

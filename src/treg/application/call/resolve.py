@@ -9,7 +9,7 @@ import math
 import re
 from email import policy
 from email.parser import BytesParser
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
@@ -95,6 +95,7 @@ class CatalogCredentials:
 
 async def _resolve_call(
     rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
+    host_tools: Sequence[Tool] | None = None,
 ) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
 
@@ -110,8 +111,13 @@ async def _resolve_call(
     caller cannot use must not be able to cause a 409 — or win the tiebreak — for someone who can't
     even see it in `list_tools`. This narrows the candidate set, so it can never grant access: whatever
     resolves still passes the access-policy gate. The named shape needs no filter (it resolves one tool).
+
+    `host_tools`, when given, are the team's tools on the URL's host (others are ignored), read just
+    before: a credential read later must not meet an older list of the tools that restrict it.
     """
     org_id = caller.org_id
+    if credentials is not None:
+        host_tools = credentials.tools
     norm = _normalize_scheme(rest)
     if norm.startswith("http://") or norm.startswith("https://"):
         try:
@@ -119,8 +125,8 @@ async def _resolve_call(
         except ValueError as exc:  # malformed passthrough URL (e.g. unbalanced IPv6 brackets) → 400, not 500
             raise ResolutionFailed(
                 "invalid_target", status_code=400, detail="malformed upstream URL") from exc
-        if credentials is not None:
-            on_host = [t for t in credentials.tools if t.host == host]
+        if host_tools is not None:
+            on_host = [t for t in host_tools if t.host == host]
         else:
             on_host = (await db.execute(
                 select(Tool).where(Tool.host == host, Tool.org_id == org_id)
@@ -175,11 +181,17 @@ async def _resolve_call(
         return ResolvedTarget(top[0], norm)
 
     name, _, path = rest.partition("/")
-    tool = (
-        await db.execute(select(Tool).where(Tool.name == name, Tool.org_id == org_id))
-    ).scalar_one_or_none()
+    cat = catalog_store.load()
+    own_tools: Sequence[Tool] | None = None
+    if not path and name in cat.by_id:
+        # A catalog id is almost never a tool's name too, and the miss needs every tool anyway.
+        own_tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
+        tool = next((t for t in own_tools if t.name == name), None)
+    else:
+        tool = (
+            await db.execute(select(Tool).where(Tool.name == name, Tool.org_id == org_id))
+        ).scalar_one_or_none()
     if tool is None:
-        cat = catalog_store.load()
         # An EXACT catalog id followed by a URL path (`reapi.tasks.get/tasks/<id>`) is the own-tool
         # shape applied to the catalog half: the caller had the right id and wrote the vendor's path
         # by hand. "no tool in this org" sends them hunting in the wrong half of treg; name the
@@ -213,9 +225,10 @@ async def _resolve_call(
         # `google-analytics`). Connection
         # suffixes also count, so an org whose surviving account is `google-analytics-2` still gets
         # an actionable route. Keep catalog_store.near_ids above provider-local and unchanged.
-        own_tools = (await db.execute(
-            select(Tool).where(Tool.org_id == org_id)
-        )).scalars().all()
+        if own_tools is None:
+            own_tools = (await db.execute(
+                select(Tool).where(Tool.org_id == org_id)
+            )).scalars().all()
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
@@ -817,38 +830,6 @@ def _enforce_caller_email(ep: dict, email: str, body: bytes, headers=None, query
             )
 
 
-def _request_quantity(cost: dict, body: bytes, query) -> int | None:
-    """The quantity a `cost.quantity` row prices by: a positive integer the caller chose, at most
-    the declared maximum. None when absent or not a whole number in range."""
-    rule = cost.get("quantity") if isinstance(cost.get("quantity"), dict) else None
-    if not rule:
-        return None
-    values = _request_value(str(rule.get("field")), body, None, query)
-    top = int(rule.get("max") or 0)
-    # Longer than the maximum's digits is out of range, and checked before int(): Python refuses
-    # to convert a very long digit string, which would answer 500 instead of this 400.
-    if (len(values) != 1 or not str(values[0]).strip().isdigit()
-            or len(str(values[0]).strip()) > len(str(top))):
-        return None
-    n = int(str(values[0]).strip())
-    return n if 1 <= n <= top else None
-
-
-def _enforce_request_quantity(ep: dict, cost: dict, body: bytes, query) -> None:
-    """A row priced by a quantity the caller chooses refuses a missing or out-of-range one before
-    anything is held, so the hold and the charge are exactly what the caller asked for."""
-    rule = cost.get("quantity") if isinstance(cost.get("quantity"), dict) else None
-    if rule and _request_quantity(cost, body, query) is None:
-        raise ResolutionFailed(
-            "catalog_parameter_invalid", status_code=400, rule="range", detail={
-                "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                "parameter": rule.get("field"),
-                "message": f"{ep['id']} needs {rule.get('field')}: a whole number from 1 to "
-                           f"{rule.get('max')}",
-            },
-        )
-
-
 def _asked_rows(raw: str, top: int) -> int | None:
     """The row count one request value asks for, from 1 to `top`. `100.0` and `1e2` count as the whole
     number they equal, since a provider may read them so; None when it names no count."""
@@ -882,10 +863,7 @@ def _platform_estimate_micro(cost: dict, query, body: bytes = b"") -> int:
     if usd is None:
         return 0
     n = 1
-    if isinstance(cost.get("quantity"), dict):
-        # A quantity the caller chose (a budget): validated before reserve, so the hold is exact.
-        n = _request_quantity(cost, body, query) or 1
-    elif cost.get("unit") == "character":
+    if cost.get("unit") == "character":
         n = _body_text_characters(body)
     elif cost.get("unit") == "utf8_byte":
         n = _body_text_utf8_bytes(body)
@@ -2002,12 +1980,6 @@ def _request_body_document(ep: dict, body: bytes, headers) -> dict:
     return _strict_json_object(body, ep["id"])
 
 
-_APOLLO_WEBHOOK_PARAMS = frozenset({
-    "reveal_phone_number", "webhook_url", "poll_only", "run_waterfall_email", "run_waterfall_phone",
-})
-# Boolean switches whose exact `false` asks for the documented default (no phone, no waterfall, no
-# webhook), so it reaches Apollo unchanged; any other spelling stays refused.
-_APOLLO_FALSE_ALLOWED = _APOLLO_WEBHOOK_PARAMS - {"webhook_url"}
 _ASCII_INT = re.compile(r"[0-9]+")
 _ASCII_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
@@ -2108,22 +2080,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                                "connect your own key for larger searches",
                 },
             )
-
-    if ep.get("id") in {"apollo.people.enrich", "apollo.people.bulk_enrich"} and query is not None:
-        # These answer later at the caller's webhook, outside the response settlement reads, and
-        # the phone and waterfall reveals draw credits the 1-credit hold never covered.
-        for name, raw in query.multi_items():
-            if name in _APOLLO_FALSE_ALLOWED and _query_value(raw, False) is False:
-                continue
-            if name in _APOLLO_WEBHOOK_PARAMS:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                        "parameter": f"queryParams.{name}",
-                        "message": "Apollo phone, waterfall and webhook options are not available on "
-                                   "the shared key; connect your own key for them",
-                    },
-                )
 
     if ep.get("provider") == "octen" and ep.get("id") in _OCTEN_ENDPOINTS:
         from . import octen
@@ -2815,7 +2771,7 @@ async def _resolve_marketplace_call(ep: dict, *, log_would_refuse: bool = True,
 async def _resolve_catalog_tier(
     ep: dict, *, method: str, query: QueryValues, has_body: bool,
     read_body: Callable[[], Awaitable[bytes]], caller: Caller, db: AsyncSession,
-    resolve_call: Callable[[str, Caller, AsyncSession], Awaitable[ResolvedTarget]],
+    resolve_call: Callable[..., Awaitable[ResolvedTarget]],
     would: list[tuple[str, str]],
     request_headers=None,
     authorization_method: str = "",
@@ -2962,9 +2918,13 @@ async def _resolve_catalog_tier(
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
     if not methods and not skip_own_key and not as_end_user and not sponsored:
-        for candidate in provider.tool_lookup_urls(written):
+        candidates = provider.tool_lookup_urls(written)
+        host_tools = (await db.execute(select(Tool).where(
+            Tool.org_id == caller.org_id, Tool.host.in_({_host_of(url) for url in candidates}),
+        ))).scalars().all()
+        for candidate in candidates:
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
-                target = await resolve_call(candidate, caller, db)
+                target = await resolve_call(candidate, caller, db, host_tools=host_tools)
                 return MarketplaceCall(tool=target.tool, tier="tool", **{
                     **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
             except ResolutionFailed as exc:
@@ -3011,7 +2971,6 @@ async def _resolve_catalog_tier(
         _enforce_platform_request(ep, body, request_headers, query)
         _enforce_team_label(ep, caller.org_id, body, request_headers, query)
         _enforce_caller_email(ep, caller.email, body, request_headers, query)
-        _enforce_request_quantity(ep, cost, body, query)
         if schema.is_v2(ep):
             call_cost.require_rates(ep, catalog_store.load())
             call_cost.require_rows(ep, pricing.request_data, body)
@@ -3198,7 +3157,7 @@ async def resolve_marketplace_target(
     has_body: bool,
     read_body: Callable[[], Awaitable[bytes]],
     caller: Caller,
-    resolve_call: Callable[[str, Caller, AsyncSession], Awaitable[ResolvedTarget]],
+    resolve_call: Callable[..., Awaitable[ResolvedTarget]],
     request_headers=None,
     authorization_method: str = "",
     log_would_refuse: bool = True,

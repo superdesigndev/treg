@@ -181,7 +181,9 @@ behavior, not a wished one: a per_result or per_call row bills misses and errors
 row gets today's error envelope as an `error` rule, an adapter's `miss` moves to the row. Two
 adapter spellings are read as today's evaluator reads them: `x == []` is `x` present and empty (a
 null list stays a hit), and `coalesce(a, b, []) == []`, whose coalesce skips null, `''` and `[]`,
-is one absent-or-empty rule per path. A per_success row with an `expect` keeps its error envelope
+is one absent-or-empty rule per path. On a per_success row the `error` rule is the envelope beside
+no result: free when the adapter's `miss` reads a bare envelope as a miss, else `bill.error: charged`.
+A per_success row with an `expect` keeps its error envelope
 out of the `error` rule: today its failed `expect` is free while an envelope is charged unless it
 misses, which one `bill.error` cannot say, so billing and routing read the envelope by the miss rule
 and stats and archive admission stop calling it an error. Dry-run (the default) prints each rewrite, warns where it reads
@@ -395,13 +397,24 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   (`miss: {plugin: <module>.<function>}`) when its row moves to v2. Any outcome plugin (`expect`,
   `error`, `miss`, `not_found`) may be called without the request, since stats and routing judge an
   answer alone.
+- `settle.usage.submission: {path, value}` is what an async row's submission bills by itself, in the
+  price's currency, when `path` holds a value: alone when no job starts, else on top of the
+  finished job's meter (Apollo's phone lookup, whose submission may already return an email).
+- `settle.reported.ok_only: true` reads the reported charge on a 2xx alone. Absent, a 4xx that is the
+  caller's fault bills the charge it reports; with it, every 4xx is free (Crawl4AI's failed pages).
+- `bill.cancelled: charged` keeps the hold of a call its caller cancels after the request left: a
+  purchase the provider may have completed, whose retry comes back free. Absent, a cancelled call
+  gives the hold back.
+- An async row's `expect` and `miss` are read on the submission and again on the finished job, so
+  each accepts both documents (`any`).
 - `platform_check: {plugin: <module>.<function>}` is a request check treg's key runs before any
   hold (`resolve._enforce_platform_check`): the plugin reads the query and the body (a strict JSON
   object, or a strict JSON array on a row whose `input.body` declares the whole body an array, and
   None when the request has no body) and returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
   `catalog_parameter_invalid`. Unlike the other hooks it fails closed: a check that raises refuses
   the call. A team's own key never runs it. It holds a request shape the row's words cannot say
-  (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the
+  (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap,
+  Apollo's webhook options), so the
   core names no provider.
 - In the editor JSON Schema (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
   fact, account term, deployment switch, catalog curation).

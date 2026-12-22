@@ -44,7 +44,16 @@ endpoints:
       note: "Ranked by Atly's 0-10 score for the requested categories, relative to other places in the same country; a place with no score is unmeasured, not bad. Each place carries quotable reasons from reviews, the Atly url to cite, a Google Maps link, and open_now when its hours are known. The first three results also carry hours, contact and good-to-know facts."
     test_request:
       body: {categories: ["69e178c3-14be-11ee-a9cb-614c6a0a867a"], area_id: "canonical-area::c790a21e-65a4-5e5c-8061-64900cd3fd0e", limit: 1}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://agentic-api.atly.com/v2/docs, checked: '2026-10-27', confidence: documented, note: "Free. Each request, errors included, counts one unit of the key's daily quota."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free. Each request, errors included, counts one unit of the key's daily quota.
+    provenance:
+      source: docs
+      source_url: https://agentic-api.atly.com/v2/docs
+      checked: '2026-10-27'
+      confidence: documented
     docs_url: https://agentic-api.atly.com/v2/docs
 
   - id: atly.places.detail
@@ -65,10 +74,17 @@ endpoints:
       note: "Profile, opening hours, scores for up to 40 categories reviewers mention most, up to eight quotable review statements (reasons), good-to-know facts, gluten-free details when known, and the Atly url to cite."
     test_request:
       pathParams: {id: "NrSvxJcZJk0"}
-    miss:
-      status: 404
-      means: "No place has that id. Place ids come from atly.places.search.intent."
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://agentic-api.atly.com/v2/docs, checked: '2026-10-27', confidence: documented, note: "Free. Each request, errors included, counts one unit of the key's daily quota."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free. Each request, errors included, counts one unit of the key's daily quota.
+    provenance:
+      source: docs
+      source_url: https://agentic-api.atly.com/v2/docs
+      checked: '2026-10-27'
+      confidence: documented
+    miss: {status: [404], means: No place has that id. Place ids come from atly.places.search.intent.}
     docs_url: https://agentic-api.atly.com/v2/docs
 
   - id: atly.places.categories
@@ -90,7 +106,12 @@ endpoints:
         limit: {type: integer, required: false, default: 2000, min: 1, max: 2000, example: 3, note: "Categories to return."}
     test_request:
       queryParams: {q: "cappuccino", limit: 3}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://agentic-api.atly.com/v2/openapi.yaml, checked: '2026-10-27', confidence: documented, note: "Free, and counts no quota."}
+    price: {value: '0', currency: USD, unit: call, note: 'Free, and counts no quota.'}
+    provenance:
+      source: docs
+      source_url: https://agentic-api.atly.com/v2/openapi.yaml
+      checked: '2026-10-27'
+      confidence: documented
     docs_url: https://agentic-api.atly.com/v2/docs
 
   - id: atly.places.areas
@@ -113,7 +134,12 @@ endpoints:
         limit: {type: integer, required: false, default: 50, min: 1, max: 200, example: 1, note: "Areas to return; without q, ordered by place count."}
     test_request:
       queryParams: {q: "new york", level: "city", limit: 1}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://agentic-api.atly.com/v2/openapi.yaml, checked: '2026-10-27', confidence: documented, note: "Free, and counts no quota."}
+    price: {value: '0', currency: USD, unit: call, note: 'Free, and counts no quota.'}
+    provenance:
+      source: docs
+      source_url: https://agentic-api.atly.com/v2/openapi.yaml
+      checked: '2026-10-27'
+      confidence: documented
     docs_url: https://agentic-api.atly.com/v2/docs
 
   - id: atly.account.usage
@@ -132,5 +158,10 @@ endpoints:
     input:
       note: "No parameters; the key rides in the X-API-Key header."
     test_request: {queryParams: {}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: https://agentic-api.atly.com/v2/openapi.yaml, checked: '2026-10-27', confidence: documented, note: "Free, and counts no quota."}
+    price: {value: '0', currency: USD, unit: call, note: 'Free, and counts no quota.'}
+    provenance:
+      source: docs
+      source_url: https://agentic-api.atly.com/v2/openapi.yaml
+      checked: '2026-10-27'
+      confidence: documented
     docs_url: https://agentic-api.atly.com/v2/docs
