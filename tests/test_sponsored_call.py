@@ -36,7 +36,7 @@ CLIENT_IP, CLIENT_ASN = "203.0.113.9", "64500"
 FORWARD_TOKEN = "forward-secret"
 SPONSORED_ID = re.compile(r"^sf1_[0-9a-f]{32}$")
 EP = "serpapi.google.serp.organic"   # GET, cost.type per_success, in the sponsored scope
-EP_MICRO = 15_000                     # $0.015 a call
+EP_MICRO = 25_000                     # $0.025 a call
 NOT_SPONSORED = "serpapi.youtube.search.videos"
 PER_ROW = "icypeas.companies.search"   # a price per company returned
 PER_ROW_MICRO = 380                    # $0.00038 a company
@@ -497,8 +497,8 @@ async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_spons
     assert r.status_code == 400, r.text
     detail = r.json()["detail"]
     assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
-    assert (detail["estimated_cost_usd"], detail["free_call_max_usd"]) == (0.015, 0.014999)
-    assert detail["message"] == ("This request can cost $0.015; a free call covers up to $0.014999. "
+    assert (detail["estimated_cost_usd"], detail["free_call_max_usd"]) == (0.025, 0.024999)
+    assert detail["message"] == ("This request can cost $0.025; a free call covers up to $0.024999. "
                                  f"Paid call: `{EP}` without `:free`."), "a flat price has no fewer rows"
     assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
     [event] = await posthog_events()

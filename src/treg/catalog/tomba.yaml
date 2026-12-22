@@ -166,7 +166,7 @@ endpoints:
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "1 credit per verification; the Growth plan grants 5,000 verification credits on top of the 5,000 finder credits, so verification is effectively bundled. /v1/logs reported cost=1"
+      note: "1 credit per verification, from the verification balance, which is separate from search credits. /v1/logs reported cost=1"
     verified: '2026-09-08'
     added: '2026-08-20'
     example_response: examples/tomba.people.email.verify.json
@@ -553,17 +553,7 @@ endpoints:
         domain: {type: string, required: true, note: "website domain, no protocol or www", example: "stripe.com"}
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: per_call
-      value: 1
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://tomba.io/pricing
-      checked: '2026-08-20'
-      confidence: documented
-      note: "rate card: 'Technology Lookup — 1 credit per technology lookup'. No /v1/logs row was observed for the live call, so the charge was not confirmed"
+    cost: {type: free, value: 0, currency: USD, unit: call}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.tech_stack.json
@@ -613,17 +603,7 @@ endpoints:
         query: {type: string, required: true, note: "company name or keyword. NOTE: the param is `query`, not `domain` — passing `domain` returns 422 'Error validation on Query:required'", example: "stripe"}
     test_request:
       queryParams: {query: "stripe"}
-    cost:
-      type: per_call
-      value: 1
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://tomba.io/pricing
-      checked: '2026-08-20'
-      confidence: documented
-      note: "rate card: 'Domain Suggestions — 1 credit'. No /v1/logs row was observed for the live call"
+    cost: {type: free, value: 0, currency: USD, unit: call}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.search.suggestions.json

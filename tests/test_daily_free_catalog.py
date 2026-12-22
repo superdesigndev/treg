@@ -25,7 +25,7 @@ from treg.routers.views import catalog as catalog_views
 
 VIEW = {"X-Treg-View": "1"}
 ANONYMOUS = {"X-Treg-Token": ""}
-SERP = "serpapi.google.serp.organic"            # $0.015 per success
+SERP = "serpapi.google.serp.organic"            # $0.025 per success
 FETCHIN = "fetchinio.linkedin.user.profile"     # $0.0015 per call
 TEMPLATED = "akta.website-traffic"            # the team MCP attaches a call_template to its rows
 SEARCH = "serpapi google organic"               # SERP leads: the query names its provider
@@ -186,12 +186,12 @@ async def test_a_balance_that_fails_shows_no_numbers_and_the_search_still_answer
 
 async def test_the_view_prints_each_form_and_the_note_only_beside_a_sponsored_row(clients, sponsor):
     viewed = (await clients.get("/catalog/search", params={"free": 1, "limit": 25}, headers=VIEW)).json()["text"]
-    assert '"221/300 daily free left, then $0.015/success"' in viewed
+    assert '"221/300 daily free left, then $0.025/success"' in viewed
     assert '"99/100 daily free left (sponsored by Acme), then $0.0015/call"' in viewed
     assert f"daily_free: {json.dumps(catalog_views.DAILY_FREE_NOTE)}" in viewed
     sponsor["mode"] = "raise"
     bare = (await clients.get("/catalog/search", params={"free": 1}, headers=VIEW)).json()["text"]
-    assert '"daily free, then $0.015/success"' in bare
+    assert '"daily free, then $0.025/success"' in bare
     assert '"daily free (sponsored by Acme), then $0.0015/call"' in bare
     other = (await clients.get("/catalog/search", params={"q": "tiktok comments"}, headers=VIEW)).json()["text"]
     assert "daily free" not in other and "daily_free" not in other
@@ -322,7 +322,7 @@ async def test_get_says_the_numbers_and_calls_with_free(clients, sponsor):
     assert {k: offer[k] for k in ("left", "limit", "sponsored_by")} == {"left": 221, "limit": 300, "sponsored_by": None}
     assert offer["call_template"].startswith(f"treg call {SERP}:free ")
     assert data["call_template"].startswith(f"treg call {SERP} "), "the paid line is unchanged"
-    assert 'daily_free: "221/300 daily free left, then $0.015/success: once used up, call it without :free"' in text
+    assert 'daily_free: "221/300 daily free left, then $0.025/success: once used up, call it without :free"' in text
     assert f"call: treg call {SERP}:free " in text
     assert r.headers["cache-control"] == "private, no-store"
     assert len(sponsor["asked"]) == 1
@@ -526,7 +526,7 @@ async def test_mcp_search_marks_rows_and_calls_them_with_free(clients, sponsor, 
         plain = await _call_tool(client, "catalog_search", {"query": "tiktok comments"}, token, path="/mcp/")
     rows = {row["endpoint_id"]: row for row in out["results"]}
     assert set(rows) == {SERP, DEEP, FETCHIN, TEMPLATED} | JOBS and out["daily_free_only"] is True
-    assert rows[SERP]["daily_free"] == "221/300 daily free left, then $0.015/success"
+    assert rows[SERP]["daily_free"] == "221/300 daily free left, then $0.025/success"
     assert rows[FETCHIN]["daily_free"] == "99/100 daily free left (sponsored by Acme), then $0.0015/call"
     assert json.loads(rows[TEMPLATED]["call_template"])["endpoint_id"] == f"{TEMPLATED}:free"
     assert "call_template" not in rows[SERP], "a row with no template still gets none"
@@ -864,7 +864,7 @@ async def test_an_anonymous_caller_still_sees_daily_free_without_numbers(clients
     body = await _search(clients, headers=ANONYMOUS)
     assert _rows(body)[SERP]["daily_free"] == {"left": None, "limit": None, "sponsored_by": None}
     viewed = (await clients.get("/catalog/search", params={"q": SEARCH}, headers=ANONYMOUS | VIEW)).json()["text"]
-    assert '"daily free, then $0.015/success"' in viewed
+    assert '"daily free, then $0.025/success"' in viewed
 
 
 async def test_mcp_offers_nothing_to_a_caller_that_can_never_make_a_sponsored_call(
