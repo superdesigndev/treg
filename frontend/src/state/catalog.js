@@ -255,7 +255,7 @@ verdictDate(d){ try{ const m=String(d).length===7;   // a review carries only it
     provAuthKind(service){ const p=this.providers.find(p=>p.service===service)
       || (this.platData&&this.platData.providers||{})[service]; return (p&&p.auth_kind)||''; },
 endpointAccessLabel(e){
-      if(e.kind==='routed') return 'Routed platform call';
+      if(e.kind==='routed') return 'Smart Router call';
       if(e.platform_auth==='anonymous'){   // a keyless row: free with no key only where this server serves it
         const r=this.provRecord(e.provider);
         if(r && r.enabled===false){ if(r.auth_kind==='public') return 'Not enabled on this server'; }

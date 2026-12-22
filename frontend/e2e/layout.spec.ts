@@ -67,7 +67,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]] as const) {
         if (state === 'calls left') {
           await expect(card.locator('.pl-was')).toBeVisible()
           await expect(card.locator('.pl-code')).toContainText('treg.people.email.find:free')
-          await expect(page.locator('.pl-free-banner')).toContainText('billed at the price below')
+          await expect(page.locator('.pl-free-banner')).toContainText('Call Smart Router for free every day')
         } else {
           await expect(card.locator('.pl-code')).not.toContainText(':free')
           await expect(page.locator('.pl-free-banner')).toHaveCount(0)
