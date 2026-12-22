@@ -48,6 +48,15 @@ async def test_the_documents_say_which_route_a_bare_id_runs_and_how_to_pick_the_
         assert f":{other}`" in body, (path, other)
 
 
+def test_no_guide_shows_the_verify_header_on_a_bare_email_find():
+    """The bare id runs Pro, whose strict check any `X-Treg-Route-Verify` the caller sends replaces."""
+    repo = Path(__file__).resolve().parent.parent
+    guides = [repo / "USAGE.md", *(repo / "src/treg/web").rglob("*.md"), *(repo / "plugins").rglob("*.md")]
+    shown = [(str(g.relative_to(repo)), m[0]) for g in guides for m in re.finditer(
+        r"treg call treg\.people\.email\.find(?:\.personal)? (?:[^\n]*\\\n)*[^\n]*", g.read_text(encoding="utf-8"))]
+    assert shown and not [x for x in shown if "Route-Verify" in x[1]]
+
+
 async def test_well_known_skills_index_advertises_the_skill(clients):
     """The agentskills.io convention: a host that serves this is itself a skill source, so treg can
     be installed from treg.to with no directory and no review queue in between."""
