@@ -1,6 +1,7 @@
 """Agent verdicts on catalog endpoints: one vote per team, a threshold, quotes in proportion."""
 import threading
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 from treg.application import feedback
 from treg.domain.feedback.verdicts import Review, quotable, summarize
@@ -163,6 +164,44 @@ async def test_the_fold_is_summarized_off_the_event_loop(clients, monkeypatch):
     feedback.forget_endpoint_verdicts()
     assert await feedback.endpoint_verdicts() == {}
     assert len(threads) == 1 and threads[0] != threading.get_ident()
+
+
+async def test_a_failed_refresh_keeps_the_fold_and_recovers_after_the_retry_delay(monkeypatch):
+    now, folds = [10_000.0], []
+
+    async def fold():
+        folds.append(now[0])
+        if len(folds) == 2:
+            raise RuntimeError("database unavailable")
+        return {"fold": len(folds)}
+
+    async def read():
+        served = await feedback.endpoint_verdicts()
+        if feedback._verdicts_refresh is not None:
+            await feedback._verdicts_refresh
+        return served
+
+    monkeypatch.setattr(feedback, "_fold_verdicts", fold)
+    monkeypatch.setattr(feedback, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    feedback.forget_endpoint_verdicts()
+    try:
+        assert await read() == {"fold": 1}
+        now[0] += feedback.VERDICTS_TTL_S - 1
+        await read()
+        assert len(folds) == 1
+        now[0] += 1
+        assert await read() == {"fold": 1}   # this refresh fails
+        now[0] += feedback.VERDICTS_RETRY_S - 1
+        assert await read() == {"fold": 1}
+        assert len(folds) == 2
+        now[0] += 1
+        await read()                         # the database is back
+        assert await read() == {"fold": 3}
+        now[0] += feedback.VERDICTS_TTL_S - 1
+        await read()
+        assert len(folds) == 3
+    finally:
+        feedback.forget_endpoint_verdicts()
 
 
 async def _review(org_ids, endpoint_id, person_p, reason=LONG):

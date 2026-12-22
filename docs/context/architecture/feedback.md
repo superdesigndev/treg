@@ -469,5 +469,7 @@ gate in `verdicts.cleared`.
 
 `application.feedback.endpoint_verdicts` caches the fold per process, summarized off the event loop
 (it covers every review in the window); only the first fold is awaited,
-later refreshes run in the background and a failed refresh keeps the previous fold. With no fold the
+later refreshes (`VERDICTS_TTL_S`) run in the background and a failed refresh keeps the previous fold
+and retries sooner (`VERDICTS_RETRY_S`). Each refresh reads the whole window in every process, so a
+short TTL costs the primary and the web processes more than fresher reviews are worth. With no fold the
 router attaches nothing: an enrichment must never take the catalog down.
