@@ -200,7 +200,7 @@ async def _checked(r, mode: str, caplog, seen: list, before: int, clients: Async
                    main_status: int = 200) -> None:
     """Refuse mode: the 400. Log mode: what main does, the request relayed as sent and answered (or
     `main_status`, what main answers it without asking a provider), and one line naming the
-    endpoint, parameter, rule, tier and road."""
+    endpoint, parameter, rule, tier, road and call ID."""
     if mode == "refuse":
         await _refused(r, parameter, seen, before, clients, value)
         assert _logged(caplog) == []
@@ -215,7 +215,8 @@ async def _checked(r, mode: str, caplog, seen: list, before: int, clients: Async
             assert seen.pop() == sent, "relayed as sent"
         seen.clear()
     assert [line for line in _logged(caplog) if line["road"] == road] == [
-        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road}]
+        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road,
+         "call_ref": r.headers["X-Treg-Call-Id"]}]
 
 
 EXTRACT = {"urls": ["https://example.com"], "extract_depth": "basic"}
@@ -305,19 +306,21 @@ async def test_log_mode_answers_as_if_there_were_no_check_and_logs_no_value(
             _Replayed(request, body), upstream_url, tool, secrets, client, drop_params, force_identity)
 
     monkeypatch.setattr(call_service, "relay", relay)
-    raw = b'{"urls":["https://example.com"],"extract_depth":"secret-depth-value", "timeout" : 7}'
+    raw = b'{"urls":["https://example.com"],"extract_depth":"secret-depth-value", "secret-undeclared" : 7}'
 
     async def call():
         before = await _balance(clients)
         r = await clients.post("/call/tavily.web.extract", content=raw, headers={"content-type": "application/json"})
-        return r.status_code, r.content, sent.pop(), before - await _balance(clients)
+        return r.headers["X-Treg-Call-Id"], (r.status_code, r.content, sent.pop(), before - await _balance(clients))
 
-    logged = await call()
+    call_ref, logged = await call()
     lines = [r.getMessage() for r in caplog.records if r.name == "treg.param_check"]
     monkeypatch.setattr(params, "check", lambda *args, **kwargs: None)
-    assert logged == await call() and logged[0] == 200 and logged[2] == raw
+    _, unchecked = await call()
+    assert logged == unchecked and logged[0] == 200 and logged[2] == raw
     assert lines == ['catalog_parameter_would_refuse {"endpoint_id":"tavily.web.extract",'
-                     '"parameter":"body.extract_depth","rule":"enum","tier":"platform","road":"catalog"}']
+                     '"parameter":"body.extract_depth","rule":"enum","tier":"platform","road":"catalog",'
+                     f'"call_ref":"{call_ref}"}}']
     assert "secret" not in caplog.text
 
 

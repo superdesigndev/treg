@@ -291,7 +291,8 @@ endpoints:
       industryId:
         type: string
         required: false
-        note: 'Filter by industry ID. One value or multiple comma-separated industry IDs. Full list of IDs:  https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng.csv'
+        note: Comma-separated industry IDs, e.g. 4 (Software Development), 41 (Banking), 27 (Retail). See
+          https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng_with_header.csv
       page:
         type: integer
         required: false
@@ -372,7 +373,8 @@ endpoints:
       industryId:
         type: string
         required: false
-        note: Filter by industry ID. One value or multiple comma-separated
+        note: Comma-separated industry IDs, e.g. 4 (Software Development), 41 (Banking), 27 (Retail). See
+          https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng_with_header.csv
       keywordsCompany:
         type: string
         required: false
@@ -526,23 +528,30 @@ endpoints:
       industryIds:
         type: string
         required: false
-        note: 'Filter by industry IDs. Comma-separated (max 70). Full list: https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng_with_header.csv'
+        note: Up to 70 comma-separated industry IDs, e.g. 4 (Software Development), 41 (Banking), 27 (Retail). See
+          https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng_with_header.csv
       yearsAtCurrentCompanyIds:
         type: string
         required: false
-        note: Filter by years at current company IDs. Comma-separated. https://github.com/HarvestAPI/harvestapi-sdk/blob/main/packages/scraper/README.md#yearsatcurrentcompanyids
+        note: Comma-separated IDs for years at this company. 1 (<1), 2 (1-2), 3 (3-5), 4 (6-10), 5 (>10).
       yearsOfExperienceIds:
         type: string
         required: false
-        note: Filter by years of experience IDs. Comma-separated. https://github.com/HarvestAPI/harvestapi-sdk/blob/main/packages/scraper/README.md#yearsofexperienceids
+        note: Comma-separated IDs for years of experience. 1 (<1), 2 (1-2), 3 (3-5), 4 (6-10), 5 (>10).
       seniorityLevelIds:
         type: string
         required: false
-        note: Filter by seniority level IDs. Comma-separated. https://github.com/HarvestAPI/harvestapi-sdk/blob/main/packages/scraper/README.md#senioritylevelids
+        note: Comma-separated IDs. 100 In Training, 110 Entry Level, 120 Senior, 130 Strategic,
+          200 Entry Level Manager, 210 Experienced Manager, 220 Director, 300 Vice President, 310 CXO, 320 Owner / Partner.
       functionIds:
         type: string
         required: false
-        note: Filter by job function IDs. Comma-separated. https://github.com/HarvestAPI/harvestapi-sdk/blob/main/packages/scraper/README.md#functionids
+        note: Comma-separated IDs. 1 Accounting, 2 Administrative, 3 Arts and Design, 4 Business Development,
+          5 Community and Social Services, 6 Consulting, 7 Education, 8 Engineering, 9 Entrepreneurship,
+          10 Finance, 11 Healthcare Services, 12 Human Resources, 13 Information Technology, 14 Legal, 15 Marketing,
+          16 Media and Communication, 17 Military and Protective Services, 18 Operations, 19 Product Management,
+          20 Program and Project Management, 21 Purchasing, 22 Quality Assurance, 23 Real Estate, 24 Research,
+          25 Sales, 26 Customer Success and Support.
       recentlyChangedJobs:
         type: boolean
         required: false
@@ -554,11 +563,13 @@ endpoints:
       profileLanguages:
         type: string
         required: false
-        note: Filter by profile languages. Comma-separated. https://github.com/HarvestAPI/harvestapi-sdk/blob/main/packages/scraper/README.md#profilelanguages
+        note: Comma-separated language codes. ar, en, es, pt, zh, fr, it, ru, de, nl, tr, tl, pl, ko, ja, ms, no,
+          da, ro, sv, in, cs. Use "in" for Bahasa Indonesia.
       companyHeadcount:
         type: string
         required: false
-        note: Filter by company headcount. Comma-separated. https://github.com/HarvestAPI/harvestapi-sdk/blob/main/packages/scraper/README.md#companyheadcount
+        note: Comma-separated ranges. self-employed, 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000,
+          5001-10000, 10001+.
       companyHeadquarterLocations:
         type: string
         required: false
@@ -594,15 +605,15 @@ endpoints:
       excludeIndustryIds:
         type: string
         required: false
-        note: Industry IDs to exclude. Comma-separated (max 70)
+        note: Same IDs as industryIds, comma-separated (max 70 per request).
       excludeSeniorityLevelIds:
         type: string
         required: false
-        note: Seniority level IDs to exclude. Comma-separated (max 20)
+        note: Same IDs as seniorityLevelIds, comma-separated (max 20 per request).
       excludeFunctionIds:
         type: string
         required: false
-        note: Function IDs to exclude. Comma-separated (max 30)
+        note: Same IDs as functionIds, comma-separated (max 30 per request).
       excludeCompanyHeadquarterLocations:
         type: string
         required: false
@@ -698,12 +709,15 @@ endpoints:
       industryId:
         type: string
         required: false
-        note: 'Filter by industry ID. One value or multiple comma-separated industry IDs. Full list of IDs: https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng.csv'
+        note: Comma-separated industry IDs, e.g. 4 (Software Development), 41 (Banking), 27 (Retail). See
+          https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng_with_header.csv
       functionId:
         type: string
         required: false
-        note: 'Filter by job function ID. One value or multiple comma-separated function IDs. Full list of IDs:
-          https://github.com/HarvestAPI/apify-linkedin-profile-search/blob/main/.actor/input_schema.json#L142'
+        note: Comma-separated job function codes. acct, adm, advr, anls, art, bd, cnsl, cust, dist, dsgn, edu,
+          eng (Engineering), fin, genb, hcpr, hr, it, lgl, mgmt, mnfc, mrkt, othr, pr, prch,
+          prdm (Product Management), prjm (Project Management), prod (Production), qa, rsch, sale (Sales),
+          sci, stra, supl, trng, wrt.
       under10Applicants:
         type: string
         required: false
@@ -1319,8 +1333,9 @@ endpoints:
       authorsIndustryId:
         type: string
         required: false
-        note: 'List of LinkedIn industry IDs of authors'' companies (comma-separated). It supports industry IDs.
-          Full list of industry IDs: https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng.csv'
+        note: Comma-separated industry IDs of authors' companies, e.g. 4 (Software Development), 41 (Banking),
+          27 (Retail). See
+          https://github.com/HarvestAPI/linkedin-industry-codes-v2/blob/main/linkedin_industry_code_v2_all_eng_with_header.csv
       mentioningMember:
         type: string
         required: false

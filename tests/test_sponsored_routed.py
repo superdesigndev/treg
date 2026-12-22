@@ -3,11 +3,15 @@ opens and the team's pins leave it, each child a sponsored call of its own, admi
 finished on its own, on treg's key, with nothing charged or recorded."""
 from __future__ import annotations
 
+import json
+import logging
+
 import pytest
 
 from treg import policy
 from treg.application.call import service as call_service
 from treg.config import get_settings
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import CapabilityPin
 
@@ -43,6 +47,29 @@ async def test_it_routes_only_among_the_sponsored_children_and_costs_nothing(
     assert (ctx.endpoint_id, ctx.funding) == (TOMBA, "sponsored")
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
     await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
+async def test_parameter_warnings_share_the_sponsored_parent_call_id(
+        free, verifiers_on, sponsor, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="treg.param_check")
+    monkeypatch.setattr(get_settings(), "param_check", "log")
+    cat = catalog_store.load()
+    monkeypatch.setitem(cat.contracts["people.email.verify"].identity_specs, "email",
+                        {"type": "string", "maxLength": 5})
+    monkeypatch.setitem(cat.by_id[TOMBA]["input"]["queryParams"]["email"], "maxLength", 5)
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word("valid")]}, []))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    call_ref = r.headers["X-Treg-Call-Id"]
+    assert SPONSORED_ID.match(call_ref)
+    assert [json.loads(record.getMessage().split(" ", 1)[1]) for record in caplog.records
+            if record.name == "treg.param_check"] == [
+        {"endpoint_id": VERIFY, "parameter": "body.email", "rule": "length",
+         "tier": "routed", "road": "routed", "call_ref": call_ref},
+        {"endpoint_id": TOMBA, "parameter": "queryParams.email", "rule": "length",
+         "tier": "platform", "road": "routed_plan", "call_ref": call_ref},
+    ]
 
 
 @pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
