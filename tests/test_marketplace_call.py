@@ -3656,16 +3656,16 @@ async def test_only_treg_key_refuses_a_row_count_outside_the_documented_range(cl
     async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
         monkeypatch.setattr(A.app.state, "http", vendor)
         try:
-            for limit in ("0", "101"):
+            for limit in ("0", "101", "²"):
                 refused = await clients.get(path + limit)
                 assert refused.status_code == 400, refused.text
                 assert refused.json()["detail"]["parameter"] == "query.limit"
             assert sent == [] and await _balance(clients) == 1_000_000
             await clients.post("/secrets", json={"name": "hunter", "value": "OWN-HUNTER"})
-            for limit in ("0", "101"):
+            for limit in ("0", "101", "²"):
                 served = await clients.get(path + limit)
                 assert served.status_code == 200, served.text
-            assert sent == ["0", "101"] and await _balance(clients) == 1_000_000
+            assert sent == ["0", "101", "²"] and await _balance(clients) == 1_000_000
         finally:
             get_settings.cache_clear()
 

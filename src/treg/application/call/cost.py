@@ -148,7 +148,7 @@ def _rows(rule: dict, request: dict) -> int | None:
     found = select(rule["param"], request) if rule.get("param") else []
     value = found[0] if found else None
     raw = str(value).strip() if value is not None and not isinstance(value, list) else ""
-    if raw.isdigit():
+    if raw.isascii() and raw.isdigit():
         return top if len(raw.lstrip("0")) > len(str(top)) else max(1, min(int(raw.lstrip("0") or "0"), top))
     return int(rule["default"]["value"]) if rule.get("default") else None
 
