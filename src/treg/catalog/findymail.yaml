@@ -397,7 +397,7 @@ endpoints:
       checked: '2026-10-28'
       confidence: documented
     reserve: {rows: {param: body.limit, default: {value: 100, source: docs}, max: 10000}}
-    settle: {reported: {path: response.credits_used, unit: credit}}
+    settle: {reported: {path: response.credits_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://app.findymail.com/docs/
 

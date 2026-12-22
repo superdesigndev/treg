@@ -146,7 +146,7 @@ endpoints:
       source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
       checked: '2026-10-16'
       confidence: documented
-    settle: {reported: {path: response.cost_credits, unit: credit}}
+    settle: {reported: {path: response.cost_credits, unit: credit, ok_only: true}}
     docs_url: https://docs.sixtyfour.ai/api-reference/endpoint/reverse-phone
     added: '2026-10-16'
     untestable: "A useful fixture would disclose a real person's profile."
@@ -418,7 +418,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.page_size, default: {value: 10, source: docs}, max: 10}}
-    settle: {reported: {path: response.charge_credits, unit: credit}}
+    settle: {reported: {path: response.charge_credits, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.sixtyfour.ai/api-reference/search/search-query
     added: '2026-10-16'

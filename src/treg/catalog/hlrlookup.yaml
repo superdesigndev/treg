@@ -90,7 +90,7 @@ endpoints:
       source_url: https://www.hlrlookup.com/knowledge/charging
       checked: '2026-10-08'
       confidence: verified
-    settle: {reported: {path: response.results.0.credits_spent, unit: credit}}
+    settle: {reported: {path: response.results.0.credits_spent, unit: credit, ok_only: true}}
     expect: {path: response.results.0.error, op: equals, value: NONE}
     verified: '2026-10-08'
     added: '2026-10-07'

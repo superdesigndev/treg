@@ -359,7 +359,9 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
                       "a person picks its reserve")
     if cost.get("reported_charge"):
         reported = cost["reported_charge"]
-        keys["settle"] = {"reported": {"path": response_path(reported["path"]), "unit": reported["unit"]}}
+        # today only a per_call row bills the charge a 4xx reports
+        keys["settle"] = {"reported": {"path": response_path(reported["path"]), "unit": reported["unit"],
+                                       **({} if kind == "per_call" else {"ok_only": True})}}
         out.warnings.append("today a 2xx whose body `status` is an integer of 400 or more and lacks the "
                             "charge is free; v2 judges it by its outcome (cost G9)")
     elif isinstance(settle_word, dict):

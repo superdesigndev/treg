@@ -118,9 +118,18 @@ def test_a_counted_row_rewrites_its_hold_rounding_and_report():
         "price": {"value": "1", "currency": "credit", "per": 10, "round": "up", "unit": "result"},
         "provenance": PROVENANCE,
         "reserve": {"rows": {"param": "body.limit", "default": {"value": 100, "source": "docs"}, "max": 10000}},
-        "settle": {"reported": {"path": "response.credits_used", "unit": "credit"}},
+        "settle": {"reported": {"path": "response.credits_used", "unit": "credit", "ok_only": True}},
         "bill": {"miss": "charged", "error": "charged"}}
     assert change.replaced == ("cost",) and _v2(change)
+
+
+@pytest.mark.parametrize("kind,ok_only", [("per_call", {}), ("per_success", {"ok_only": True})])
+def test_only_a_per_call_row_keeps_billing_the_charge_a_4xx_reports(kind, ok_only):
+    change = codemod.rewrite({"id": "demo.x", "cost": {
+        "type": kind, "value": 1, "currency": "credit", "per": 1, "unit": "call",
+        "reported_charge": {"path": "credits_used", "unit": "credit"}, **PROVENANCE}}, provider="demo",
+        check_branches=False)
+    assert change.keys["settle"] == {"reported": {"path": "response.credits_used", "unit": "credit", **ok_only}}
 
 
 def _table_row(**keys) -> dict:

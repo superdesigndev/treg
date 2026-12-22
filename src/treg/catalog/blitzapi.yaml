@@ -45,7 +45,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
@@ -90,7 +90,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/people-search/employee-finder
     verified: '2026-10-16'
@@ -127,7 +127,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/people-search/waterfall-icp-search
     verified: '2026-10-16'
@@ -163,7 +163,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
@@ -202,7 +202,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/company-search/tam-by-jobs
     verified: '2026-10-16'
@@ -239,7 +239,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/company-search/tam-by-people
     verified: '2026-10-16'
@@ -276,7 +276,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/job-search/search-jobs
     verified: '2026-10-16'
@@ -313,7 +313,7 @@ endpoints:
       checked: '2026-10-16'
       confidence: verified
     reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/job-search/company-jobs
     verified: '2026-10-16'
@@ -346,7 +346,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {error: charged}
     error:
       when:
@@ -381,7 +381,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {error: charged}
     error:
       when:
@@ -416,7 +416,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {error: charged}
     error:
       when:
@@ -454,7 +454,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {error: charged}
     error:
       when:
@@ -492,7 +492,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     docs_url: https://docs.blitz-api.ai/api-reference/people-enrichment/reverse-phone-lookup
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -524,7 +524,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     bill: {error: charged}
     error:
       when:
@@ -562,7 +562,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     docs_url: https://docs.blitz-api.ai/api-reference/company-enrichment/domain-to-linkedin-url
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -591,7 +591,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     docs_url: https://docs.blitz-api.ai/api-reference/company-enrichment/linkedin-url-to-domain
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -624,7 +624,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     docs_url: https://docs.blitz-api.ai/api-reference/utilities/company-employment-distribution
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -653,7 +653,7 @@ endpoints:
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit, ok_only: true}}
     docs_url: https://docs.blitz-api.ai/api-reference/utilities/company-department-distribution
     verified: '2026-10-16'
     added: '2026-10-16'

@@ -139,7 +139,7 @@ endpoints:
     source_url: https://trykitt.ai/pricing
     checked: '2026-09-09'
     confidence: verified
-  settle: {reported: {path: response.credits.jobCredits, unit: usd}}
+  settle: {reported: {path: response.credits.jobCredits, unit: usd, ok_only: true}}
   error:
     when:
       - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
