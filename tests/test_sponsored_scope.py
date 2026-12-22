@@ -109,7 +109,7 @@ _UNSERVABLE = {
     "x.delete-all-connections": "DELETE, which a sponsored call cannot send",
     "x.add-lists-member": "served on the caller's own account",
     "coingecko.coins.get": "not served on treg's key",
-    "village.people.email.find": "not served on treg's key",
+    "village.people.intro_paths": "not served on treg's key",
 }
 NO_KEY = "airscale.people.email.find"
 

@@ -3,7 +3,12 @@
 # caller's own network or synced contacts, so their answers stay per connection, and the network
 # rows answer only once that network has synced (village.account.identity reports
 # is_sync_complete). Real-time enrich fetches are debited after the response, so their charge is
-# not in the response metadata.
+# not in the response metadata. Search, email and posts answers report theirs in
+# metadata.credits_used, which is left out when nothing was charged.
+#
+# treg's key is a Village app key with no person behind it, sent in the same Bearer header. It
+# reaches Village's global data only: search always runs with scope global, and the network and
+# account rows answer 401, which is why they stay own_account.
 provider: village
 source:
   docs: https://docs.village.ai/api-reference/introduction
@@ -11,6 +16,7 @@ source:
   curated: '2026-10-09'
 limits: "100 requests per second per token (docs). A 402 insufficient_credits answer stops a call before any work is done."
 pricing_url: https://docs.village.ai/api-reference/credits
+cache: forbidden
 proposed_capabilities:
   people.intro_paths: "Find the warm path to a person: who on your team, or which mutual connection, can introduce you, ranked by connection strength"
   companies.intro_paths: "Find the warm path into a company: the people there you can reach and who can introduce you, ranked by connection strength"
@@ -28,10 +34,11 @@ endpoints:
     domain: contacts
     capability: people.search
     platform: people
-    scope: own_account
+    scope: any_account
     method: POST
     path: /v2/people/search
     body_allowlist: true
+    platform_request: {body.network_filters: null, body.specific_list_data: null, body.list_filter: null}
     name: Search people in plain language, network or global
     summary: Search for people using natural language queries.
     input:
@@ -50,17 +57,20 @@ endpoints:
         screening_handoff: {type: boolean, required: false, example: false, note: "Complex searches keep only objective constraints in SQL and return the subjective ones as metadata.screening_criteria for a downstream screening step."}
       note: "Search people in plain language, across your network or globally, to build lead lists, prospect lists, candidate shortlists and investor target lists. scope defaults to network for the simple and complex modes and to global for lookup, so pass scope global to search everyone. The Free plan returns at most 10 results. Complex searches usually take 20 to 60 seconds; wait rather than retry. Streaming (stream) is not accepted by this tool."
     test_request: {body: {prompt: "CEO of Microsoft", scope: global, limit: 1}}
-    cost:
-      type: per_result
-      value: 2
+    price:
+      value: '1'
       currency: credit
-      per: 10
+      per: 5
+      round: up
       unit: result
+      note: "2 credits per 10 results returned, rounded up to a whole credit. A search that returns no results is free. With scope specific_list, limit is ignored and every match is returned and charged."
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/search-people
       checked: '2026-12-22'
       confidence: documented
-      note: "2 credits per 10 results returned. A search that returns no results is free. With scope specific_list, limit is ignored and every match is returned and charged."
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
     docs_url: https://docs.village.ai/api-reference/people/search-people
 
   - id: village.companies.search
@@ -68,10 +78,11 @@ endpoints:
     domain: companies
     capability: companies.search
     platform: companies
-    scope: own_account
+    scope: any_account
     method: POST
     path: /v2/companies/search
     body_allowlist: true
+    platform_request: {body.network_filters: null, body.list_filter: null}
     name: Search companies in plain language, network or global
     summary: Search for companies using natural language queries.
     input:
@@ -89,17 +100,20 @@ endpoints:
         screening_handoff: {type: boolean, required: false, example: false, note: "Complex searches keep only objective constraints in SQL and return the subjective ones as metadata.screening_criteria for a downstream screening step."}
       note: "Search companies in plain language, across your network or globally, to build account and investor target lists. By default this searches only companies connected to your network; pass scope global to search everyone. Results carry relevance scores and connection strength. Complex searches usually take 20 to 60 seconds; wait rather than retry. Streaming (stream) is not accepted by this tool."
     test_request: {body: {prompt: "Stripe", scope: global, limit: 1}}
-    cost:
-      type: per_result
-      value: 2
+    price:
+      value: '1'
       currency: credit
-      per: 10
+      per: 5
+      round: up
       unit: result
+      note: "2 credits per 10 results returned, rounded up to a whole credit. A search that returns no results is free."
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/search-companies
       checked: '2026-12-22'
       confidence: documented
-      note: "2 credits per 10 results returned. A search that returns no results is free."
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
     docs_url: https://docs.village.ai/api-reference/companies/search-companies
 
   - id: village.people.enrich
@@ -112,9 +126,6 @@ endpoints:
     path: /v2/people/enrich
     name: "Enrich a person by LinkedIn URL: title, company, location"
     summary: Get detailed profile information for a person.
-    miss:
-      status: 404
-      means: "Village could not find this person, even with a live fetch. Nothing was charged."
     input:
       bodyType: json
       body:
@@ -123,17 +134,20 @@ endpoints:
         mode: {type: string, required: false, default: cached_first, enum: [cached_first, cached_only, realtime_only], example: cached_first, note: "cached_first returns the profile Village holds when it is recent and otherwise fetches it live. realtime_only always fetches live. cached_only never fetches and is free; village.people.enrich.stored is that tier."}
       note: "One of linkedin_url or url is required. Returns full name, job title or headline, current company, location, profile photo URL and LinkedIn URL."
     test_request: {body: {linkedin_url: "https://www.linkedin.com/in/satyanadella"}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: "On treg's key, 1 credit per profile found. On your own key, a profile Village already holds is free and only a real-time fetch that returns data uses a credit. Finding nothing is free. village.people.enrich.stored is the free lookup."
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/enrich-person
       checked: '2026-10-09'
       confidence: documented
-      note: "Free when Village already holds the profile. Credits are used only for a real-time fetch that returns data; a fetch that finds nothing is free."
+    miss:
+      status: [404]
+      means: Village could not find this person, even with a live fetch. Nothing was charged.
     docs_url: https://docs.village.ai/api-reference/people/enrich-person
 
   - id: village.people.enrich.stored
@@ -147,9 +161,6 @@ endpoints:
     body_allowlist: true
     name: Person profile by LinkedIn URL, free lookup
     summary: Get detailed profile information for a person.
-    miss:
-      status: 404
-      means: "Village does not hold this person yet. Nothing was charged; village.people.enrich can fetch the profile live."
     input:
       bodyType: json
       body:
@@ -158,16 +169,15 @@ endpoints:
         mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the profiles Village holds, never fetch live."}
       note: "One of linkedin_url or url is required. Returns the same profile as village.people.enrich when Village already holds it, for free. A person Village does not hold answers 404."
     test_request: {body: {linkedin_url: "https://www.linkedin.com/in/satyanadella", mode: cached_only}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: 'Never charged: this tier never fetches live.'}
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/enrich-person
       checked: '2026-10-09'
       confidence: documented
-      note: "Never charged: this tier never fetches live."
+    miss:
+      status: [404]
+      means: Village does not hold this person yet. Nothing was charged; village.people.enrich can fetch the profile live.
     docs_url: https://docs.village.ai/api-reference/people/enrich-person
 
   - id: village.companies.enrich
@@ -189,17 +199,17 @@ endpoints:
         mode: {type: string, required: false, default: cached_first, enum: [cached_first, cached_only, realtime_only], example: cached_first, note: "cached_first returns the company Village holds when it is recent and otherwise fetches it live. realtime_only always fetches live. cached_only never fetches and is free; village.companies.enrich.stored is that tier."}
       note: "One of domain, linkedin_url or url is required. Returns company name, website, LinkedIn URL, logo, employee count, industry, founded year and description."
     test_request: {body: {domain: "stripe.com"}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: "On treg's key, 1 credit per profile found. On your own key, a profile Village already holds is free and only a real-time fetch that returns data uses a credit. Finding nothing is free. village.companies.enrich.stored is the free lookup."
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/enrich-company
       checked: '2026-10-09'
       confidence: documented
-      note: "Free when Village already holds the profile. Credits are used only for a real-time fetch that returns data; a fetch that finds nothing is free."
     docs_url: https://docs.village.ai/api-reference/companies/enrich-company
 
   - id: village.companies.enrich.stored
@@ -213,9 +223,6 @@ endpoints:
     body_allowlist: true
     name: Company profile by domain or URL, free lookup
     summary: Get detailed information about a company.
-    miss:
-      status: 404
-      means: "Village does not hold this company yet. Nothing was charged; village.companies.enrich can fetch the profile live."
     input:
       bodyType: json
       body:
@@ -225,16 +232,15 @@ endpoints:
         mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the profiles Village holds, never fetch live."}
       note: "One of domain, linkedin_url or url is required. Returns the same profile as village.companies.enrich when Village already holds it, for free. A company Village does not hold answers 404."
     test_request: {body: {domain: "stripe.com", mode: cached_only}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: 'Never charged: this tier never fetches live.'}
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/enrich-company
       checked: '2026-10-09'
       confidence: documented
-      note: "Never charged: this tier never fetches live."
+    miss:
+      status: [404]
+      means: Village does not hold this company yet. Nothing was charged; village.companies.enrich can fetch the profile live.
     docs_url: https://docs.village.ai/api-reference/companies/enrich-company
 
   - id: village.people.email.find
@@ -242,7 +248,7 @@ endpoints:
     domain: contacts
     capability: people.email.find
     platform: people
-    scope: own_account
+    scope: any_account
     method: POST
     path: /v2/people/enrich/emails
     name: Find a person's email address by LinkedIn URL
@@ -255,17 +261,21 @@ endpoints:
         search_deeper: {type: boolean, required: false, example: true, note: "Search again when the address you already have looks wrong. Charged only when it returns an email."}
       note: "One of linkedin_url or url is required. Returns email (the best address, or null when none was found) and emails, every address Village holds for the person, best first."
     test_request: {body: {linkedin_url: "https://www.linkedin.com/in/satyanadella"}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'Pay-on-success: 1 credit per email found; no email found, no credit (it answers 200 with email null).'
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/get-person-email
       checked: '2026-10-09'
       confidence: documented
-      note: "Pay-on-success: 1 credit per email found; no email found, no credit (it answers 200 with email null)."
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      when: {path: response.data.email, op: absent}
+      means: "Village found no email for this person. Nothing was charged."
     docs_url: https://docs.village.ai/api-reference/people/get-person-email
 
   - id: village.people.from_email
@@ -278,9 +288,6 @@ endpoints:
     path: /v2/people/enrich/by-email
     name: "Reverse email-to-profile lookup: LinkedIn URL, job title"
     summary: "Reverse email lookup: find out who an email address belongs to."
-    miss:
-      status: 404
-      means: "No person matches this email. Nothing was charged."
     input:
       bodyType: json
       body:
@@ -288,17 +295,19 @@ endpoints:
         mode: {type: string, required: false, default: cached_first, enum: [cached_first, cached_only, realtime_only], example: cached_first, note: "cached_first returns the profile Village holds when it is recent and otherwise fetches it live. realtime_only always fetches live. cached_only answers from what Village holds, for free; village.people.from_email.stored is that tier."}
       note: "Returns the same profile as village.people.enrich: full name, job title or headline, current company, location, profile photo URL and LinkedIn URL."
     test_request: {body: {email: "satyan@microsoft.com"}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      display: {unit: call, maximum: true}
+      note: "At most 2 credits: 1 per person found, plus 1 when their profile needs a real-time fetch. treg's key is charged both. On your own key you pay only what applies, and an email Village has already resolved is free. No match is free. The call needs a balance of at least 1 credit to start."
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/reverse-lookup-by-email
-      checked: '2026-10-09'
-      confidence: inferred
-      note: "A floor: 1 credit per person found, plus 1 credit for a real-time profile fetch when Village does not already hold the profile. An email Village has already resolved is free, and no match is free. The call needs a balance of at least 1 credit to start."
+      checked: '2026-12-22'
+      confidence: documented
+    miss: {status: [404], means: No person matches this email. Nothing was charged.}
     docs_url: https://docs.village.ai/api-reference/people/reverse-lookup-by-email
 
   - id: village.people.from_email.stored
@@ -312,9 +321,6 @@ endpoints:
     body_allowlist: true
     name: Reverse email-to-profile lookup, free lookup
     summary: "Reverse email lookup: find out who an email address belongs to."
-    miss:
-      status: 404
-      means: "Village does not hold this email or its profile yet. Nothing was charged; village.people.from_email can look it up live."
     input:
       bodyType: json
       body:
@@ -322,16 +328,15 @@ endpoints:
         mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the emails and profiles Village holds, never look up live."}
       note: "Returns the same profile as village.people.from_email when Village already holds it, for free. An email or profile Village does not hold answers 404. The call still needs a balance of at least 1 credit to start."
     test_request: {body: {email: "satyan@microsoft.com", mode: cached_only}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: 'Never charged: this tier never looks up live.'}
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/reverse-lookup-by-email
       checked: '2026-10-09'
       confidence: documented
-      note: "Never charged: this tier never looks up live."
+    miss:
+      status: [404]
+      means: Village does not hold this email or its profile yet. Nothing was charged; village.people.from_email can look it up live.
     docs_url: https://docs.village.ai/api-reference/people/reverse-lookup-by-email
 
   - id: village.people.posts
@@ -344,9 +349,6 @@ endpoints:
     path: /v2/people/posts
     name: Recent LinkedIn posts by profile URL, with engagement
     summary: Fetch a person's recent LinkedIn activity.
-    miss:
-      status: 404
-      means: "Village found no posts for this profile. Nothing was charged."
     input:
       bodyType: json
       body:
@@ -355,17 +357,19 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 50, note: "Posts to return per call (1-50, default 20). Follow pagination.cursor to reach the rest."}
       note: "Returns posts newest first with content, author, engagement, mentions and links. The feed mixes the person's own posts with posts they reshared from others, so check author and reposted_by before attributing a post to them."
     test_request: {body: {linkedin_url: "https://www.linkedin.com/in/satyanadella", limit: 1}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: page
+      note: 1 credit per live page of posts fetched (up to 50 posts per page). Paging within a page already fetched is free, and a failed lookup is free.
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/get-person-linkedin-posts
       checked: '2026-10-09'
       confidence: documented
-      note: "1 credit per live page of posts fetched (up to 50 posts per page). Paging within a page already fetched is free, and a failed lookup is free."
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss: {status: [404], means: Village found no posts for this profile. Nothing was charged.}
     docs_url: https://docs.village.ai/api-reference/people/get-person-linkedin-posts
 
   - id: village.people.intro_paths
@@ -378,9 +382,6 @@ endpoints:
     path: /v2/people/paths
     name: Warm intro paths to a person by LinkedIn URL
     summary: Find introduction paths to reach a specific person through your professional network.
-    miss:
-      status: 404
-      means: "Village knows no path from your network to this person, or does not know the person. Nothing was charged."
     input:
       bodyType: json
       body:
@@ -388,17 +389,20 @@ endpoints:
         url: {type: string, required: false, example: "https://linkedin.com/in/johndoe", note: "Generic URL (auto-detected). Send this or linkedin_url."}
       note: "One of linkedin_url or url is required. Finds who on your team, or which mutual connection, can introduce you, ranked by connection strength (0-100), with the reason each path exists (for example a shared employer, alumni network, community or VC portfolio). Answers 404 when the person is not found or no path exists."
     test_request: {body: {linkedin_url: "https://www.linkedin.com/in/patrickcollison"}}
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: 2 credits per person with paths, free when you opened the same person in the last 30 days. A 404 (person not found or no path) is free.
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/get-person-paths
       checked: '2026-12-22'
       confidence: documented
-      note: "2 credits per person with paths, free when you opened the same person in the last 30 days. A 404 (person not found or no path) is free."
+    miss:
+      status: [404]
+      means: Village knows no path from your network to this person, or does not know the person. Nothing was charged.
     docs_url: https://docs.village.ai/api-reference/people/get-person-paths
 
   - id: village.companies.intro_paths
@@ -411,9 +415,6 @@ endpoints:
     path: /v2/companies/paths
     name: Warm intro paths into a company by domain or URL
     summary: Find introduction paths to people at a specific company.
-    miss:
-      status: 404
-      means: "Village does not know this company. Nothing was charged."
     input:
       bodyType: json
       body:
@@ -425,17 +426,18 @@ endpoints:
         connection_degrees: {type: array, items: {type: integer}, required: false, example: [1, 2], note: "Filter by connection degree: 1 direct, 2 second-degree, 3 third-degree."}
       note: "One of domain, linkedin_url or url is required. Returns up to 50 people at the company you can reach, who on your team or which mutual connection can introduce you to each, and connection strength scores, strongest first."
     test_request: {body: {domain: "stripe.com", limit: 1}}
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: 2 credits per page of up to 50 people. A company where nobody is reachable and a failed call are free. The call needs a balance of at least 2 credits to start.
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/get-company-paths
       checked: '2026-12-22'
       confidence: documented
-      note: "2 credits per page of up to 50 people. A company where nobody is reachable and a failed call are free. The call needs a balance of at least 2 credits to start."
+    miss: {status: [404], means: Village does not know this company. Nothing was charged.}
     docs_url: https://docs.village.ai/api-reference/companies/get-company-paths
 
   - id: village.companies.intro_paths.check
@@ -456,16 +458,12 @@ endpoints:
         url: {type: string, required: false, note: "Generic URL (auto-detected)."}
       note: "One of domain, linkedin_url or url is required. Returns whether paths exist, an overall connection score, the count of reachable people and avatar thumbnails of top connectors. Much faster than village.companies.intro_paths; use it to screen a list before paying for full paths."
     test_request: {body: {domain: "stripe.com"}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: 'Free, whether or not paths exist.'}
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/check-company-paths
       checked: '2026-12-22'
       confidence: documented
-      note: "Free, whether or not paths exist."
     docs_url: https://docs.village.ai/api-reference/companies/check-company-paths
 
   - id: village.people.connection_rank
@@ -484,16 +482,12 @@ endpoints:
         people: {type: array, items: {type: string}, required: true, minItems: 1, example: ["https://linkedin.com/in/johndoe", "https://linkedin.com/in/janedoe"], note: "LinkedIn person profile URLs to rank."}
       note: "Ranks only the people you send, strongest connection first. Each result carries score (0-100), score_label (for example Strong or Weak) and the original URL. It finds no one new."
     test_request: {body: {people: ["https://www.linkedin.com/in/patrickcollison"]}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: Free.}
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/sort-people
       checked: '2026-12-22'
       confidence: documented
-      note: "Free."
     docs_url: https://docs.village.ai/api-reference/people/sort-people
 
   - id: village.companies.connection_rank
@@ -512,16 +506,12 @@ endpoints:
         companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, example: ["stripe.com", "https://linkedin.com/company/openai"], note: "Company LinkedIn URLs or domains to rank, up to 100 per call."}
       note: "Ranks only the companies you send, strongest connection first, so you can screen target accounts for warm paths 100 at a time. Each result carries score, score_label and the company's LinkedIn URL and domain. It finds no one new."
     test_request: {body: {companies: ["stripe.com"]}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: Free.}
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/sort-companies
       checked: '2026-12-22'
       confidence: documented
-      note: "Free."
     docs_url: https://docs.village.ai/api-reference/companies/sort-companies
 
   - id: village.account.identity
@@ -537,14 +527,10 @@ endpoints:
     input:
       note: "No parameters. Returns the user id, email, name, account creation date and is_sync_complete, which says whether the user's network is ready for the network and introduction-path tools."
     test_request: {queryParams: {}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: Free. treg checks a pasted token with this call.}
+    provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/user/get-current-user
       checked: '2026-10-09'
       confidence: documented
-      note: "Free. treg checks a pasted token with this call."
     docs_url: https://docs.village.ai/api-reference/user/get-current-user

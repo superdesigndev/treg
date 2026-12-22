@@ -1382,6 +1382,8 @@ NO_BALANCE_API = {
     "google_ai": "no balance endpoint: the Gemini API bills the key's Google Cloud project "
                  "postpaid, and Cloud Billing reads need OAuth, not the API key (checked "
                  "ai.google.dev 2026-09-29) — spend and budgets live in the Cloud console",
+    "village": "GET /v2/credits needs a person, and treg's key has none (checked docs.village.ai "
+               "2026-12-22); metadata.credits_left rides only on charged answers",
     "upspring": "no balance endpoint (checked public-api.upspring.ai/v1/docs 2026-12-06); "
                 "x-credits-remaining rides only on charged answers, and treg's plan bills overage "
                 "at month end",
