@@ -1467,84 +1467,105 @@ async def prune_worker() -> None:
 
 
 async def prune_once() -> int:
-    """One bounded pass. Returns how many bodies were stripped."""
+    """One bounded pass. Returns how many bodies were stripped.
+
+    Each key is decided twice: a look without locks, so a key with nothing to strip is never
+    locked, then again under the key's row lock, which commits before the next key. The trim that
+    drops a retry row's own copy (`idempotency.trim_archived_answers`) holds the same key `FOR
+    SHARE` until it commits, so the locked look sees every retry row that came to need a body, and
+    a later trim sees the body gone. A key someone else holds waits for the next pass."""
     if not prune_enabled():
         return 0
-    from sqlalchemy import select, update as sa_update
+    from sqlalchemy import case, select, update as sa_update
 
-    from .infra.db import background_session_maker
+    from .infra.db import background_session_maker, commit_loss_tolerant
     from .models import ArchiveEndpointStat, ArchiveKey, ArchiveSnapshot
 
-    s_cfg = get_settings()
-    batch = s_cfg.archive_prune_batch
-    keep_n = max(1, s_cfg.archive_prune_keep_versions)
-    min_age = _utcnow() - timedelta(days=s_cfg.archive_prune_min_age_days)
+    batch = get_settings().archive_prune_batch
     demand_floor = _utcnow() - timedelta(days=_PRUNE_DEMAND_GRACE_DAYS)
+    prunable = (ArchiveKey.policy != CACHE_ARCHIVE,
+                (ArchiveKey.ttl_s == TTL_NEVER)
+                | (ArchiveKey.last_requested_at.is_(None))
+                | (ArchiveKey.last_requested_at < demand_floor))
+    columns = (ArchiveKey.id, ArchiveKey.key_hash, ArchiveKey.endpoint_id, ArchiveKey.ttl_s,
+               ArchiveKey.result_snapshot_id)
     stripped = 0
 
     async with background_session_maker() as s:
         # Candidate keys, worst earners first: never-servable, then long-undemanded.
         keys = (await s.execute(
-            select(ArchiveKey)
-            .where(ArchiveKey.policy != CACHE_ARCHIVE)
-            .where((ArchiveKey.ttl_s == TTL_NEVER)
-                   | (ArchiveKey.last_requested_at.is_(None))
-                   | (ArchiveKey.last_requested_at < demand_floor))
+            select(*columns).where(*prunable)
             .order_by((ArchiveKey.ttl_s == TTL_NEVER).desc(), ArchiveKey.last_requested_at)
-            .limit(2000))).scalars().all()
-
-        # Answers a live retry row points to instead of holding its own copy (idempotency trim,
-        # Alembic 0065/0066): stripping one would turn that row's replay into a 410 for an answer the
-        # team paid for, inside its window. Read once per pass, over the partial index.
-        from .models import IdempotentCall
-        retry_needed = set((await s.execute(
-            select(IdempotentCall.archive_content_hash).distinct()
-            .where(IdempotentCall.archive_content_hash.is_not(None),
-                   IdempotentCall.expires_at > _utcnow()))).scalars().all())
-
-        for key in keys:
+            .limit(2000))).all()
+        for seen in keys:
             if stripped >= batch:
                 break
-            versions = (await s.execute(
-                select(ArchiveSnapshot).where(ArchiveSnapshot.key_id == key.id)
-                .order_by(ArchiveSnapshot.version.desc()))).scalars().all()
-            if not versions:
+            if not await _strippable(s, seen):
                 continue
-            budget = 1 if key.ttl_s == TTL_NEVER else keep_n
-            # Decide the strip set FIRST, then protect the carriers of everything that survives —
-            # a surviving version may reference a body on an older row (dedup), and stripping the
-            # carrier would silently orphan it.
-            candidates = [v for v in versions[budget:]
-                          if v.id != key.result_snapshot_id
-                          and v.body is not None
-                          and (key.ttl_s == TTL_NEVER or v.fetched_at <= min_age)]
-            surviving = [v for v in versions if v not in candidates]
-            needed = [v for v in versions if v.content_hash in retry_needed]
-            protected = ({v.id for v in surviving} | {v.id for v in needed}
-                         | {v.body_of for v in [*surviving, *needed] if v.body_of is not None})
-            freed_bytes = 0
-            freed_n = 0
-            for v in candidates:
-                if v.id in protected:
-                    continue
-                v.body, v.enc = None, None
-                if v.body_storage == "both":
-                    v.body_storage = "r2"
-                else:
-                    v.body_storage = None
-                    freed_n += 1
-                    freed_bytes += v.size_bytes
-                s.add(v)
-                stripped += 1
-                if stripped >= batch:
-                    break
-            if freed_n:
-                await s.execute(sa_update(ArchiveEndpointStat)
-                                .where(ArchiveEndpointStat.endpoint_id == key.endpoint_id)
-                                .values(bodies_kept=ArchiveEndpointStat.bodies_kept - freed_n,
-                                        kept_bytes=ArchiveEndpointStat.kept_bytes - freed_bytes))
-        await s.commit()
+            key = (await s.execute(
+                select(*columns).where(ArchiveKey.id == seen.id, *prunable)
+                .with_for_update(skip_locked=True))).one_or_none()
+            strip = (await _strippable(s, key))[:batch - stripped] if key is not None else []
+            if strip:
+                # An erasure deletes a key's snapshots before the key, so it can hold them while it
+                # waits for the key held here: never wait for a snapshot, leave it to the erasure.
+                free = set((await s.execute(
+                    select(ArchiveSnapshot.id).where(ArchiveSnapshot.id.in_([v.id for v in strip]))
+                    .with_for_update(skip_locked=True))).scalars().all())
+                strip = [v for v in strip if v.id in free]
+            if strip:
+                await s.execute(
+                    sa_update(ArchiveSnapshot).where(ArchiveSnapshot.id.in_([v.id for v in strip]))
+                    .values(body=None, enc=None,
+                            body_storage=case((ArchiveSnapshot.body_storage == "both", "r2"), else_=None))
+                    .execution_options(synchronize_session=False))
+                freed = [v for v in strip if v.body_storage != "both"]
+                if freed:
+                    await s.execute(sa_update(ArchiveEndpointStat)
+                                    .where(ArchiveEndpointStat.endpoint_id == key.endpoint_id)
+                                    .values(bodies_kept=ArchiveEndpointStat.bodies_kept - len(freed),
+                                            kept_bytes=ArchiveEndpointStat.kept_bytes
+                                            - sum(v.size_bytes for v in freed)))
+                stripped += len(strip)
+            # A strip a crash takes back is found again by the next pass.
+            await commit_loss_tolerant(s)
     return stripped
+
+
+async def _strippable(s, key) -> list:
+    """The versions of `key` whose database body may go now, newest first. Metadata only."""
+    from sqlalchemy import select
+
+    from .models import ArchiveSnapshot, IdempotentCall
+
+    s_cfg = get_settings()
+    min_age = _utcnow() - timedelta(days=s_cfg.archive_prune_min_age_days)
+    versions = (await s.execute(
+        select(ArchiveSnapshot.id, ArchiveSnapshot.content_hash, ArchiveSnapshot.body_of,
+               ArchiveSnapshot.body_storage, ArchiveSnapshot.size_bytes, ArchiveSnapshot.fetched_at,
+               ArchiveSnapshot.body.is_not(None).label("has_body"))
+        .where(ArchiveSnapshot.key_id == key.id)
+        .order_by(ArchiveSnapshot.version.desc()))).all()
+    budget = 1 if key.ttl_s == TTL_NEVER else max(1, s_cfg.archive_prune_keep_versions)
+    # Decide the strip set FIRST, then protect the carriers of everything that survives - a
+    # surviving version may reference a body on an older row (dedup), and stripping the carrier
+    # would silently orphan it.
+    candidates = [v for v in versions[budget:]
+                  if v.id != key.result_snapshot_id and v.has_body
+                  and (key.ttl_s == TTL_NEVER or v.fetched_at <= min_age)]
+    if not candidates:
+        return []
+    # Answers a live retry row points to instead of holding its own copy (idempotency trim):
+    # stripping one would turn that row's replay into a 410 for an answer the team paid for.
+    retry_needed = set((await s.execute(
+        select(IdempotentCall.archive_content_hash)
+        .where(IdempotentCall.archive_key_hash == key.key_hash,
+               IdempotentCall.archive_content_hash.is_not(None),
+               IdempotentCall.expires_at > _utcnow()))).scalars().all())
+    going = {v.id for v in candidates}
+    kept = [v for v in versions if v.id not in going or v.content_hash in retry_needed]
+    protected = {v.id for v in kept} | {v.body_of for v in kept if v.body_of is not None}
+    return [v for v in candidates if v.id not in protected]
 
 
 # Reading one call's stored answer back (the team-facing `/calls/{id}/result`)
@@ -1691,17 +1712,22 @@ async def lock_keys_for_share(session, key_hashes: set[str]) -> set[str]:
 async def answer_bytes(key_hash: str, body_hash: str) -> bytes | None:
     """The exact bytes of one archived answer, or None when they are gone or do not match the hash.
     No DB connection is held while object storage is read."""
-    from sqlalchemy import select
+    from sqlalchemy import or_, select
 
     from .infra.db import session_maker
     from .models import ArchiveKey, ArchiveSnapshot
 
+    newest = (select(ArchiveSnapshot).options(*archive_bodies.read_options("result"))
+              .join(ArchiveKey, ArchiveKey.id == ArchiveSnapshot.key_id)
+              .where(ArchiveKey.key_hash == key_hash, ArchiveSnapshot.content_hash == body_hash)
+              .order_by(ArchiveSnapshot.version.desc()).limit(1))
+    # The versions with this hash are the same bytes, but a newer one can be hash-only (the endpoint
+    # stopped keeping bodies). One without bytes is still tried last: its object may exist.
+    kept = or_(ArchiveSnapshot.body.is_not(None), ArchiveSnapshot.body_of.is_not(None),
+               ArchiveSnapshot.body_storage.in_(("r2", "both")))
     async with session_maker() as session:
-        snap = (await session.execute(
-            select(ArchiveSnapshot).options(*archive_bodies.read_options("result"))
-            .join(ArchiveKey, ArchiveKey.id == ArchiveSnapshot.key_id)
-            .where(ArchiveKey.key_hash == key_hash, ArchiveSnapshot.content_hash == body_hash)
-            .order_by(ArchiveSnapshot.version.desc()).limit(1))).scalars().first()
+        snap = ((await session.execute(newest.where(kept))).scalars().first()
+                or (await session.execute(newest)).scalars().first())
         if snap is None:
             return None
         pointer = await archive_bodies.pointer(session, snap, "result")

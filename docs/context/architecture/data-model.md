@@ -511,8 +511,8 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   `archive.bytes_on_file` confirms and whose own sha256 matches; after hashing it holds those keys `FOR SHARE SKIP
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The UPDATE
   also re-checks that the row is still a 2xx, so an erasure committed meanwhile keeps its 410. The row keeps `archive_key_hash` /
-  `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` after its session
-  closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
+  `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` (the newest version
+  that kept them) after its session closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
   The trim reads a page's bodies in groups of at most `_TRIM_READ_BYTES` (one answer alone when it is
   larger), sized before any body is read, so the worker's memory does not grow with the answers' size.
   On PostgreSQL only one run goes at a time (`infra.db.only_one_run`). The trim does not re-read the
@@ -616,8 +616,8 @@ plainly.
 
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
-(`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), demand touches and
-running-total flushes, and the arena observations (`ArenaObservation`,
+(`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), its body prune, demand
+touches and running-total flushes, and the arena observations (`ArenaObservation`,
 `ArenaObservationDay`, `ArenaInsightState`). Each
 is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
 call makes again.
