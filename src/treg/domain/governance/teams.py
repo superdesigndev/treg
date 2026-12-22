@@ -274,6 +274,14 @@ async def visible_orgs(user_id: int, x_treg_token: str, x_treg_org: str, treg_se
     return orgs if sso_org_id is None else [org for org in orgs if org["org_id"] == sso_org_id]
 
 
+async def renamed_org_id(org_ids: Sequence[int], previous_slug: str, db: AsyncSession) -> int | None:
+    """The id of the team among `org_ids` whose retired slug is `previous_slug`, if any."""
+    if not org_ids:
+        return None
+    return (await db.execute(select(Org.id).where(
+        Org.id.in_(org_ids), Org.previous_slug == previous_slug))).scalars().first()
+
+
 async def list_user_orgs(
     *, user_id: int, x_treg_token: str, x_treg_org: str, db: AsyncSession,
 ) -> list[dict]:
