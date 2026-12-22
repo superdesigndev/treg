@@ -35,6 +35,19 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
     assert "agree on the expected total" in body
 
 
+@pytest.mark.parametrize("path", ["/llms.txt", "/skill.md", "/routing.md"])
+async def test_the_documents_say_which_route_a_bare_id_runs_and_how_to_pick_the_other(clients, monkeypatch, path):
+    """An agent that calls from a document alone sees no search row or catalog entry to tell it."""
+    from treg import call_variant
+    from treg.routers import web
+    monkeypatch.setattr(web, "routed_discovery_on", lambda: True)
+    body = " ".join((await clients.get(path)).text.split())
+    default = call_variant.NAMES[call_variant.DEFAULT_ROUTE].split()[-1]
+    assert re.search(rf"(bare id|id alone|with no suffix) runs (Treg Router )?{default}\b", body), path
+    for other in call_variant.offered_routes():
+        assert f":{other}`" in body, (path, other)
+
+
 async def test_well_known_skills_index_advertises_the_skill(clients):
     """The agentskills.io convention: a host that serves this is itself a skill source, so treg can
     be installed from treg.to with no directory and no review queue in between."""

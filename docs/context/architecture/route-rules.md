@@ -169,6 +169,10 @@ publishes with `variant` set, in the same set and version as the default rules.
   a `note` and a hint, the MCP `catalog_get` the hint (naming the receipt's
   `route_variant`), and `treg catalog get` a verbatim `call_<variant>` line with
   `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default).
+- `llms.txt`, `skill.md` and `routing.md` say it too, for an agent that calls from a document alone:
+  the id with no suffix runs Pro, and `:flash` picks the other. They are static, so they name kinds
+  of tools and never what a rule covers, and split the two on whether someone acts on the answer:
+  "bulk" reads as "a long list" and sends lists about to be emailed to Flash.
 - Every note and hint is written from the capability's published `pro` rules
   (`route_rules.offer_text`), since what they add is what tells the variants apart. The Flash note
   says it is the same lookup tuned for price, without the check (or with cheaper providers first;
