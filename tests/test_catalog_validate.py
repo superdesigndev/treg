@@ -673,7 +673,7 @@ def test_a_usage_row_declares_the_worst_case_its_hold_covers(mutate, error, warn
     assert any("worst_case" in w for w in warnings) is warned
 
 
-@pytest.mark.parametrize(("provider", "accepted"), [("crustdata", True), ("openrouter", False)])
+@pytest.mark.parametrize(("provider", "accepted"), [("cloro", True), ("openrouter", False)])
 def test_a_worst_case_stands_on_a_provider_whose_charge_rides_a_header(provider, accepted):
     cost = {"type": "per_success", "value": 1.76, "worst_case": 50, "currency": "credit", "per": 1,
             "unit": "call", "source": "observed", "source_url": "https://example.com/pricing",

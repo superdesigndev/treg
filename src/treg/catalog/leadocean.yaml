@@ -28,8 +28,24 @@ endpoints:
       note: Supply one identifier. A known profile without contact data can still use one record.
     test_request: {body: {linkedin_url: 'https://www.linkedin.com/in/routing-fixture'}}
     example_response: examples/leadocean.people.enrich.json
-    miss: {status: 404, means: 'No matching record; live verification observed no record use.'}
-    cost: &enrich_cost {type: per_success, value: 0.005, currency: USD, unit: call, source: inferred, source_url: 'https://leadocean.io/pricing', checked: '2026-11-05', confidence: documented, note: 'Treg-set price per successful enrichment call, derived from the published monthly plan; LeadOcean does not charge per call. A 404 is free.'}
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful enrichment call, derived from the published monthly plan; LeadOcean does not charge per call. A 404 is free.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.profile_data.profile_full_name, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.data.profile_data.profile_full_name, op: absent}
+      means: No matching record; live verification observed no record use.
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/enrich
@@ -51,8 +67,24 @@ endpoints:
       note: Supply one identifier.
     test_request: {body: {domain: stripe.com}}
     example_response: examples/leadocean.companies.enrich.json
-    miss: {status: 404, means: 'No matching record; live verification observed no record use.'}
-    cost: *enrich_cost
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful enrichment call, derived from the published monthly plan; LeadOcean does not charge per call. A 404 is free.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.company_data.company_name, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.data.company_data.company_name, op: absent}
+      means: No matching record; live verification observed no record use.
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/company
@@ -79,19 +111,22 @@ endpoints:
       note: Each returned record consumes search allowance; an empty result consumed none in live verification.
     test_request: {queryParams: {domain: stripe.com, limit: 1}}
     example_response: examples/leadocean.people.search.json
-    cost: &search_cost
-      type: per_result
-      value: 0.001
+    price:
+      value: '0.001'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: queryParams.limit, default: {value: 25, source: docs}, max: 100}}
-      settle: {count: {path: data}}
+      note: Treg-set price per returned search record, derived from the published monthly plan; empty pages are free. LeadOcean does not charge per record.
+    provenance:
       source: inferred
       source_url: https://leadocean.io/pricing
       checked: '2026-11-05'
       confidence: documented
-      note: 'Treg-set price per returned search record, derived from the published monthly plan; empty pages are free. LeadOcean does not charge per record.'
+    reserve: {rows: {param: query.limit, max: 100, platform_max: 10}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/search
@@ -224,8 +259,24 @@ endpoints:
       note: Supply exactly one identifier. Only status=verified is a decisive routed hit; direct calls relay every status.
     test_request: {queryParams: {linkedin_url: 'https://www.linkedin.com/in/routing-fixture'}}
     example_response: examples/leadocean.people.email.find.work.json
-    miss: {status: 404, means: 'No matching record; live verification observed no record use.'}
-    cost: *enrich_cost
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful enrichment call, derived from the published monthly plan; LeadOcean does not charge per call. A 404 is free.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.status, op: absent}
+    miss:
+      status: [404]
+      ok_plugin: leadocean.unverified_email
+      means: No matching record; live verification observed no record use.
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/contact
@@ -246,8 +297,25 @@ endpoints:
       note: A known person with no personal email can return an empty array after using a record.
     test_request: {queryParams: {linkedin_url: 'https://www.linkedin.com/in/routing-fixture'}}
     example_response: examples/leadocean.people.email.find.personal.json
-    miss: {status: 404, means: 'No matching record; live verification observed no record use.'}
-    cost: *enrich_cost
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful enrichment call, derived from the published monthly plan; LeadOcean does not charge per call. A 404 is free.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data, op: absent}
+    miss:
+      status: [404]
+      ok_when: [{path: response.data, op: present}, {path: response.data, op: empty}]
+      means: No matching record; live verification observed no record use.
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/contact
@@ -267,8 +335,24 @@ endpoints:
         contact_id: {type: string, required: false}
     test_request: {queryParams: {linkedin_url: 'https://www.linkedin.com/in/routing-fixture'}}
     example_response: examples/leadocean.people.phone.find.json
-    miss: {status: 404, means: 'No matching record; live verification observed no record use.'}
-    cost: *enrich_cost
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: Treg-set price per successful enrichment call, derived from the published monthly plan; LeadOcean does not charge per call. A 404 is free.
+    provenance:
+      source: inferred
+      source_url: https://leadocean.io/pricing
+      checked: '2026-11-05'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.best.phone, op: absent}
+    miss:
+      status: [404]
+      ok_plugin: leadocean.no_usable_phone
+      means: No matching record; live verification observed no record use.
     verified: '2026-11-03'
     added: '2026-11-03'
     docs_url: https://leadocean.io/docs/contact

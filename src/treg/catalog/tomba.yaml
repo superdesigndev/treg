@@ -100,17 +100,22 @@ endpoints:
         url: {type: string, required: true, note: "full public LinkedIn profile URL", example: "https://www.linkedin.com/in/patrickcollison"}
     test_request:
       queryParams: {url: "https://www.linkedin.com/in/patrickcollison"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: 1 credit per valid email from LinkedIn; /v1/logs reported cost=1 for the live call'
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "rate card: 1 credit per valid email from LinkedIn; /v1/logs reported cost=1 for the live call"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.email, op: absent}
+    miss: {plugin: tomba.no_work_email}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.email.find.linkedin.json
@@ -339,17 +344,30 @@ endpoints:
       note: "send email, linkedin or both; the numbers found for each are merged without duplicates. For a company's own number use tomba.companies.phone.find (1 credit). A miss is a free 200 with `data: []`."
     test_request:
       queryParams: {email: "patrick@stripe.com"}
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: '5 credits when a valid number is returned, also with full=true; a miss is free. Tomba bills 1 when `domain` is sent, which this row does not price: use tomba.companies.phone.find'
+    provenance:
       source: observed
       source_url: https://docs.tomba.io/usage-and-quotas
       checked: '2026-11-27'
       confidence: verified
-      note: "5 credits when a valid number is returned, also with full=true; a miss is free. Tomba bills 1 when `domain` is sent, which this row does not price: use tomba.companies.phone.find"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.data.e164_format, op: absent}, {path: response.data.e164_format, op: empty}]}
+        - any:
+            - {path: response.data.0.e164_format, op: absent}
+            - {path: response.data.0.e164_format, op: empty}
+    miss:
+      when:
+        - {any: [{path: response.data.e164_format, op: absent}, {path: response.data.e164_format, op: empty}]}
+        - any:
+            - {path: response.data.0.e164_format, op: absent}
+            - {path: response.data.0.e164_format, op: empty}
     verified: '2026-11-27'
     added: '2026-08-20'
     example_response: examples/tomba.people.phone.find.json
@@ -432,18 +450,26 @@ endpoints:
       note: "rps 1 / rpm 2 / daily 5 on the Growth plan. The company enrichment that comes back alongside the emails is free"
     test_request:
       queryParams: {domain: "stripe.com", limit: 1}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      display: {unit: success, variable: true}
+      note: Base price for a non-empty page of up to 10 requested slots. Larger pages cost ceil(limit/10) credits, based on page size rather than returned email count. Empty pages are free. Upstream duplicate requests may be free, but treg does not detect that discount. Verified against /v1/logs with public test domains.
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-09-08'
       confidence: verified
-      display: {unit: success, variable: true}
-      note: "Base price for a non-empty page of up to 10 requested slots. Larger pages cost ceil(limit/10) credits, based on page size rather than returned email count. Empty pages are free. Upstream duplicate requests may be free, but treg does not detect that discount. Verified against /v1/logs with public test domains."
+    reserve: {plugin: tomba.page_credits, max: '20'}
+    settle: {plugin: tomba.page_billed}
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.emails, op: absent}
+    miss: {when: [{path: response.data.emails, op: present}, {path: response.data.emails, op: empty}]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.emails.list.json
@@ -556,16 +582,18 @@ endpoints:
       note: "the path takes the address as a QUERY param — /v1/email-sources/{email} is a 404"
     test_request:
       queryParams: {email: "patrick@stripe.com"}
-    cost:
-      type: per_call
+    price:
       value: null
       currency: credit
       per: 1
       unit: call
+      note: not on the published rate card and no /v1/logs row was raised for it; the pricing page bundles 'emails enriched with sources URL' into the domain-search line, which does not settle the standalone route's price. Left honestly unpriced
+    provenance:
       source: inferred
+      source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: unknown
-      note: "not on the published rate card and no /v1/logs row was raised for it; the pricing page bundles 'emails enriched with sources URL' into the domain-search line, which does not settle the standalone route's price. Left honestly unpriced"
+    bill: {miss: charged, error: charged}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.email.sources.json

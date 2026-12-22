@@ -34,20 +34,19 @@ endpoints:
         linkedin_url: {type: string, required: false}
       note: "Supply fullname with company_domain or company_name, or a person LinkedIn URL. A complete name-and-company input takes precedence over the URL."
     test_request: {body: {fullname: Satya Nadella, company_domain: microsoft.com}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 1, note: "One credit is the maximum for a single email find, including a LinkedIn lookup."}
+      note: The terminal credits_used settles found and missed searches. A name-and-domain hit used one credit and a miss zero; a nonexistent LinkedIn profile also used zero on this account, although the docs allow a 0.25-credit LinkedIn miss. One credit is the maximum for a single email find, including a LinkedIn lookup.
+    provenance:
       source: observed
       source_url: https://docs.enrow.io/api-reference/email-finder/get-single-result
       checked: '2026-10-28'
       confidence: verified
-      note: "The terminal credits_used settles found and missed searches. A name-and-domain hit used one credit and a miss zero; a nonexistent LinkedIn profile also used zero on this account, although the docs allow a 0.25-credit LinkedIn miss."
+    settle: {usage: {unit: credit, path: response.credits_used}}
+    miss: {when: {path: response.email, op: absent}}
     docs_url: https://docs.enrow.io/api-reference/email-finder/find-single
     verified: '2026-10-28'
     example_response: examples/enrow.people.email.find.submit.json
@@ -176,19 +175,18 @@ endpoints:
         company_name: {type: string, required: false}
       note: "Supply a LinkedIn person URL, or firstname, lastname and company_domain/company_name. A URL takes precedence when both are present."
     test_request: {body: {linkedin_url: 'https://www.linkedin.com/in/satyanadella/'}}
-    cost:
-      type: per_success
-      value: 40
+    price:
+      value: '40'
       currency: credit
       per: 1
       unit: call
-      settle: terminal_presence
-      presence: {field: number}
+      note: The assigned account debited 40 credits for a found number and refunded all 40 on a miss. The terminal result has no credits_used field, so settlement checks whether number is present. Legacy 50-credit accounts need separate pricing.
+    provenance:
       source: observed
       source_url: https://docs.enrow.io/api-reference/phone/find-single
       checked: '2026-10-28'
       confidence: verified
-      note: "The assigned account debited 40 credits for a found number and refunded all 40 on a miss. The terminal result has no credits_used field, so settlement checks whether number is present. Legacy 50-credit accounts need separate pricing."
+    miss: {when: {any: [{path: response.number, op: absent}, {path: response.number, op: empty}]}}
     docs_url: https://docs.enrow.io/api-reference/phone/find-single
     verified: '2026-10-28'
     example_response: examples/enrow.people.phone.find.submit.json

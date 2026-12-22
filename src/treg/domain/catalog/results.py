@@ -13,8 +13,6 @@ from .schema.v2 import is_v2
 
 
 STRICT_ENDPOINTS = frozenset({
-    "leadsforge.people.email.find",
-    "findymail.search.name",
     "leadmagic.employee-finder",
     "seranking.google.keywords.volume",
 })
@@ -235,28 +233,6 @@ def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = Fal
         except Exception:  # noqa: BLE001 - a predicate failure is not evidence of a business change
             return Result("unknown", "predicate_error")
         return Result("empty", "adapter_miss") if miss else Result("found", "adapter_hit")
-    if endpoint_id == "leadsforge.people.email.find":
-        if not isinstance(doc, dict):
-            return Result("unknown", "invalid_shape")
-        status, email = doc.get("status"), doc.get("email")
-        if status == "not_found" and email is None:
-            return Result("empty", "no_email")
-        if status == "succeeded" and _email(email):
-            return Result("found", "email")
-        return Result("unknown", "invalid_shape")
-    if endpoint_id == "findymail.search.name":
-        if not isinstance(doc, dict) or "contact" not in doc:
-            return Result("unknown", "invalid_shape")
-        person = doc["contact"]
-        if person is None:
-            return Result("empty", "no_email")
-        if not isinstance(person, dict) or "email" not in person:
-            return Result("unknown", "invalid_shape")
-        if person["email"] is None:
-            return Result("empty", "no_email")
-        if _email(person["email"]):
-            return Result("found", "email")
-        return Result("unknown", "invalid_shape")
     if endpoint_id == "seranking.google.keywords.volume":
         if not isinstance(doc, list):
             return Result("unknown", "invalid_shape")

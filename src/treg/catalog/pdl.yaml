@@ -65,20 +65,25 @@ endpoints:
       note: "PDL's minimum-input rule, verbatim: profile OR email OR phone OR email_hash OR lid OR ((first_name AND last_name, or name) AND (locality OR region OR company OR school OR location OR postal_code)). A bare name is never enough on its own"
     test_request:
       queryParams: {email: "sean@peopledatalabs.com"}
-    cost:
-      type: per_success
-      value: 0.28
+    price:
+      value: '0.28'
       currency: USD
       per: 1
       unit: call
+      note: Person Base costs $0.28 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404. Price this endpoint directly because other PDL products can have different credit rates.
+    provenance:
       source: observed
       source_url: https://www.peopledatalabs.com/pricing
       checked: '2026-10-21'
       confidence: verified
-      note: 'Person Base costs $0.28 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404. Price this endpoint directly because other PDL products can have different credit rates.'
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.full_name, op: absent}
     miss:
-      status: 404
-      means: "no person matched (or none above min_likelihood) — an expected outcome (and free, per the cost note), not an API failure; do not retry the same identifiers"
+      status: [404]
+      ok_when: {path: response.data.full_name, op: absent}
+      means: no person matched (or none above min_likelihood) — an expected outcome (and free, per the cost note), not an API failure; do not retry the same identifiers
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.people.enrich.json
@@ -150,18 +155,25 @@ endpoints:
       note: "at least one of pdl_id | name | website | ticker | profile (pdl_id overrides the rest); website gives the highest match rate. The other fields only disambiguate"
     test_request:
       queryParams: {website: "peopledatalabs.com"}
-    cost:
-      type: per_success
-      value: 0.10
+    price:
+      value: '0.1'
       currency: USD
       per: 1
       unit: call
+      note: Company Base costs $0.10 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404.
+    provenance:
       source: observed
       source_url: https://www.peopledatalabs.com/pricing
       checked: '2026-10-21'
       confidence: verified
-      note: 'Company Base costs $0.10 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404.'
-    miss: {status: 404, means: 'No company matched; a miss is free.'}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.name, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.name, op: absent}
+      means: No company matched; a miss is free.
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.companies.enrich.json

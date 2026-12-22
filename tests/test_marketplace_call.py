@@ -1076,12 +1076,13 @@ async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(client
     try:
         async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
             monkeypatch.setattr(A.app.state, "http", vendor)
-            for params in ({"domain": "stripe.com"}, {"domain": "stripe.com", "limit": "0"},
-                           {"domain": "stripe.com", "limit": "11"},
-                           [("domain", "stripe.com"), ("limit", "10"), ("limit", "1")]):
+            for params, named in (({"domain": "stripe.com"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "0"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "11"}, "query.limit"),
+                                  ([("domain", "stripe.com"), ("limit", "10"), ("limit", "1")], "limit")):
                 refused = await clients.get("/call/leadocean.people.search", params=params)
                 assert refused.status_code == 400, refused.text
-                assert refused.json()["detail"]["parameter"] == "queryParams.limit"
+                assert refused.json()["detail"]["parameter"] == named
             assert seen == []
 
             allowed = await clients.get("/call/leadocean.people.search", params={
@@ -1293,26 +1294,10 @@ def test_valyu_empty_search_releases_the_result_reserve():
 
 
 # Providers whose body carries no billing field report the call's charge in a response header.
-_CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"rows": []}')
-# AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
-_AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
-                    "unit_micro": 18_250}, b'{"data": {"data": [["+15550101000"]]}}')
-_AIARK_SEARCH = ("aiark", {"endpoint_id": "aiark.people.search", "cost_type": "per_result",
-                           "unit_micro": 3_650}, b'{"error": "unavailable"}')
 # cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
 # which settles as unreported rather than as zero.
 _CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
 _CREDIT_HEADERS = [
-    (_CRUSTDATA, {"X-Credits-Used": "0.03"}, 9_000),
-    (_CRUSTDATA, {"X-Credits-Used": "not-a-number"}, None),
-    (_AIARK, {"X-Credit": "-5"}, 18_250),
-    (_AIARK, {"X-Credit": "-0.5"}, 1_825),
-    (_AIARK, {"X-Credit": "0"}, 0),
-    (_AIARK, {"X-Credit": "5"}, None),
-    (_AIARK, {"X-Credit": "NaN"}, None),
-    (_AIARK, {}, None),
-    (_AIARK_SEARCH, {}, 0),
-    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 1_825),
     (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
     (_CLORO, {"X-Credits-Charged": "?"}, None),
 ]
@@ -1338,16 +1323,6 @@ def test_observed_cost_counts_resources_for_billed_oauth_reads():
     assert call_settle._observed_cost_micro(x, b"not json") is None, "unreadable body settles at the estimate"
     write = _mk("x", tier="tool", billed_oauth=True, cost_type="per_call", unit_micro=0)
     assert call_settle._observed_cost_micro(write, b'{"data": {"id": "1"}}') is None, "per_call settles at the estimate"
-
-    # fiber-ai reports `chargeInfo.creditsCharged` on every envelope at $0.02/credit (fx.yaml):
-    # a 2-credit profile fetch, a free identity resolve, and — the case that matters — an error
-    # body with no `chargeInfo`, which settles as unreported so a per_call 400/404 releases.
-    # A poll's "charged-for-async-process" repeats its job's charge and is NOT honoured.
-    fiber = _mk("fiber-ai")
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 2}}') == 40_000
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 0}}') == 0
-    assert call_settle._observed_cost_micro(fiber, b'{"message": "body/identifier Required", "statusCode": 400}') is None
-    assert call_settle._observed_cost_micro(fiber, b'{"chargeInfo": {"method": "charged-for-async-process", "creditsCharged": 5}}') is None
 
     # leadmagic reports `credits_consumed` too — including 0 on a 2xx miss (observed at verify
     # time) and fractions (email verify = 0.25 credits). $0.025/credit (fx.yaml).
@@ -3022,8 +2997,6 @@ def _usd_to_micro_for_test(usd) -> int:
     # TheCompaniesAPI search: one credit per company returned.
     ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[]}', 0),
     ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[{},{}]}', 2),
-    # Findymail employee search: one credit per contact, never above the hold.
-    ("findymail.search.employees", None, {"website": "x.io", "job_titles": ["CEO"], "count": 5}, b'[]', 0),
     # SpyFu: one row per `results` item, an empty list is free, an unknown shape estimates.
     ("spyfu.google.domain.overview", {"domain": "example.com", "pastNMonths": "1"}, None,
      b'{"resultCount":1,"domain":"example.com","results":[{}]}', 1),
@@ -3041,14 +3014,6 @@ def test_per_result_search_settles_on_rows_returned_not_rows_requested(endpoint_
         assert observed is None
     else:
         assert observed == min(rows * per_row, estimate), (observed, per_row, estimate)
-
-
-def test_row_counts_never_bill_above_the_hold():
-    """A row whose catalog unit names an input entity reserves per thing asked about; counting
-    returned rows may lower that bill, never raise it."""
-    mk, estimate, _ = _priced("findymail.search.employees", None,
-                              {"website": "x.io", "job_titles": ["CEO"], "count": 5})
-    assert call_settle._observed_cost_micro(mk, json.dumps([{"name": str(i)} for i in range(5)]).encode()) == estimate
 
 
 def test_thecompaniesapi_simplified_is_free_only_where_declared():
