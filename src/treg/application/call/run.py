@@ -414,12 +414,20 @@ async def offer_hint(result: CallResult) -> Hint | None:
     context, answer = result.context, result.answer
     client = context.input.client
     try:
+        served_via = _header(answer, "x-treg-served-via") or ""
         if (_header(answer, "x-treg-upstream-failed") or context.result_error
-                or (_header(answer, "x-treg-served-via") or "").startswith("overflow:")):
+                or "overflow:" in served_via):
             return None
+        mk = context.marketplace
+        empty = _header(answer, "x-treg-result-state") == "empty"
+        pending = (bool(_header(answer, "x-treg-reserved-micro"))
+                   or _header(answer, "x-treg-route-outcome") == "pending"
+                   or bool(mk is not None and getattr(mk, "async_descriptor", None)
+                           and not getattr(mk, "metered", False)))
         kind = await invitation(context, answer.status,
                                 replayed=bool(_header(answer, "x-treg-idempotent-replay")),
-                                accepts=hints.accepted_kinds(client.hints, client.name))
+                                accepts=hints.accepted_kinds(client.hints, client.name),
+                                empty=empty, pending=pending)
         if kind is None:
             return None
         text = variant = None

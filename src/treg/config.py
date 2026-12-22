@@ -73,6 +73,7 @@ class HintCampaign(BaseModel):
     team_rate: float = Field(ge=0, le=1)
     orgs: tuple[int, ...] = ()
     window_days: int = Field(default=30, ge=1, le=90)
+    require_answer: bool = False
 
     @model_validator(mode="after")
     def _repeat_facts(self) -> "HintCampaign":
