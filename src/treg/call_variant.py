@@ -79,12 +79,17 @@ def _inputs(inputs: list) -> str:
 _ANSWERS = {"email": "addresses", "number": "numbers", "answer": "answers"}
 
 
+def _verified(verifies: list | tuple) -> bool:
+    """Whether an answer reads as verified: every rule drops what the check rejects (`strict`, `name`);
+    `true` checks and returns anyway."""
+    return bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+
+
 def _pro_parts(capability: str, verifies: list, hops: list, inputs: list) -> tuple[str, str]:
     """Pro on `capability`: (the one-line offer, the details a caller about to use it needs)."""
     (checked_gets, plain_gets), (checked_use, plain_use) = _PRO_GETS.get(capability, _PRO_GENERAL)
     check = _pro_check(capability, verifies, hops)
-    # "verified" only where every rule drops what the check rejects; `true` checks and returns anyway.
-    full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+    full = _verified(verifies)
     gets, use = (checked_gets, checked_use) if full else (plain_gets, plain_use)
     if full:
         answers = _ANSWERS[_ANSWER.get(capability, "answer")]
@@ -103,7 +108,7 @@ def _flash_note(capability: str, verifies: list, hops: list, inputs: list, check
     """Flash beside Pro on `capability`, said from what Pro's rules add (`verifies`, `inputs`).
     `checks`: a published `flash` rule runs a check of its own, so "no check" would be untrue."""
     (checked_gets, plain_gets), _ = _PRO_GETS.get(capability, _PRO_GENERAL)
-    full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+    full = _verified(verifies)
     if checks:
         what = f"with the {_ANSWER.get(capability, 'answer')} checked only on some inputs"
     elif any(verifies):
