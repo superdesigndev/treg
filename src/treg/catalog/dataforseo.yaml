@@ -28,8 +28,8 @@ source:
 #     A task can fail inside an HTTP 200 + envelope-20000 response, so validity is checked with
 #     the `expect` in `defaults:` below, on every endpoint that does not declare its own.
 #  3. Every response carries its own price: envelope `cost` and per-task `tasks[0].cost`, both USD.
-#     That is the authoritative number — an agent can read what a call actually cost straight off
-#     the response. The `price:` blocks below are the published list prices (see each docs_url and
+#     That is the authoritative number a call settles from; a caller on treg's key reads its charge
+#     from `X-Treg-Cost-Micro` instead (`provider_cost` in `defaults:`). The `price:` blocks below are the published list prices (see each docs_url and
 #     https://dataforseo.com/pricing); most endpoints price as base-per-request PLUS per-row, so a
 #     larger `limit` costs more than the recorded base.
 #  4. The `/v3` in the docs' URLs is already part of the provider's base_url, so `path` starts at
@@ -75,6 +75,7 @@ pricing_url: https://dataforseo.com/pricing  # A billable 'SERP' is 10 results, 
 defaults:
   expect: {path: response.tasks.0.status_code, op: equals, value: 20000}
   settle: {reported: {path: response.cost, unit: usd}}
+  provider_cost: {path: response.cost, hide: [response.tasks.*.cost]}
   bill: {miss: charged, error: charged}
 endpoints:
   # --- Backlinks (the Moz overlap group) --------------------------------------------------------

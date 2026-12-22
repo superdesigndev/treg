@@ -674,7 +674,7 @@ async def test_c1_reported_cost_below_estimate_refunds_difference(
             ledger_kinds=("settle", "reserve"),
             audit={
                 "cost_estimated_micro": EP_DFS_MICRO,
-                "cost_observed_micro": observed,
+                "cost_observed_micro": None,
                 "cost_charged_micro": charged,
             },
         ),

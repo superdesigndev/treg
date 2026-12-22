@@ -529,8 +529,9 @@ processes on Postgres, and version conflicts go to the bounded retry for SQLite 
 races. A caller's recording, a touch and a running-total flush commit without waiting for the
 WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
 terminal answer, a private
-recording whose body went to object storage (erasure finds the object only through its row) and
-the pruner commit durably.
+recording whose body went to object storage (erasure finds the object only through its row), row
+retention and erasure commit durably. The body prune does not wait: a strip a crash takes back is
+found again by the next pass.
 
 **Counted vs kept.** Statistics and the raw `content_hash` are recorded for every observed answer.
 Bytes are kept only under a `transient`/`archive` policy and within `archive_max_body_bytes`
@@ -676,8 +677,12 @@ one body; then versions older than `archive_prune_min_age_days` beyond the newes
 `archive_prune_keep_versions` on keys undemanded for 14 days. `archive`-policy endpoints are
 exempt. Batch 0 disables. Stripped `both` rows become `r2` and keep their logical counts; only
 erasure deletes objects.
-Versions whose `content_hash` an unexpired trimmed `IdempotentCall` row names are protected too
-(read once per pass over Alembic 0100's partial index): that row replays from them.
+Versions an unexpired trimmed `IdempotentCall` row names are protected too: that row replays from
+them. Each key is decided again under its row lock (`FOR UPDATE SKIP LOCKED`) and committed before
+the next: the trim holds the key `FOR SHARE` until it commits, so neither can miss the other and
+strip or drop the last copy. An erasure takes the snapshots before the key, so the prune skips a
+locked snapshot instead of waiting for it, which would deadlock. A result read in `db` mode falls back to the object of a stripped
+`both` row.
 It skips `r2` rows on purpose: they hold no Postgres bytes to strip, and their objects go only with
 their rows (erasure, row retention).
 

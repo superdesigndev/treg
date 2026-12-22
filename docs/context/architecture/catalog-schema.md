@@ -303,8 +303,8 @@ A catalog that does not load fails the validator with these checks skipped.
 ## A row whose answers say what the provider charges treg
 
 `provider_cost: {path: response.x}` (`RowBase`, both spellings, usually in `defaults:`) names the
-member, in USD. It is never a price: treg records it on the call as `cost_observed_micro` and bills
-by the row's own rules, and `reconcile` flags the row only when it exceeds the price. A metered 2xx answer reaches the caller without it, whatever
+member, in USD. It is never a price by itself: treg records it on the call as `cost_observed_micro` and bills
+by the row's own rules (a row may also settle from the same member through `settle.reported`), and `reconcile` flags the row only when it exceeds the price. A metered 2xx answer reaches the caller without it, whatever
 `TREG_STRIP_REPORTED_CHARGE` and `X-Treg-Keep-Reported-Charge` say, and the team's call history
 serves `cost_observed_micro` as null ([proxy-model](proxy-model.md)). `hide: [response.y]` names
 other members to remove with it, such as one describing treg's account. A team's own key is relayed

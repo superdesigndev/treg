@@ -2825,10 +2825,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             cache_result_policy="hit_miss" if result_aware else "legacy",
             cache_admission=("eligible" if result_state == "found" else result_state)
             if result_aware else "not_applicable")
-        if observed is None and mk.metered and spooled_bytes is None and not served_hit \
-                and 200 <= response.status < 300:
-            observed = reported_charge.provider_cost_micro(
+        if not deferred and spooled_bytes is None and not served_hit and 200 <= response.status < 300:
+            provider_cost = reported_charge.provider_cost_micro(
                 catalog_store.load().by_id.get(mk.endpoint_id), body)
+            observed = observed if provider_cost is None else provider_cost
         pending = _audit(response.status, observed_micro=observed,
                          charged_micro=None if deferred else charged,
                          duration_ms=duration_ms,
@@ -3022,6 +3022,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if free_poll:
         response, body = (_redact_error_body(response, body, tool, secrets)
                           if response.status >= 400 else _mask_answer(response, body, answer_masks))
+        response, body = _without_reported_charge(request, mk, response, body)
     if idem_key:
         # An own-key call is not charged by treg, but a provider that forbids retaining responses
         # may still bill its owner. Keep a body-free receipt so the same key cannot repeat it.

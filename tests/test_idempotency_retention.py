@@ -3,7 +3,8 @@ from contextlib import asynccontextmanager
 
 import pytest
 from asyncpg.exceptions import SerializationError
-from sqlalchemy import delete, event, func
+from sqlalchemy import delete, event, func, text
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
@@ -438,6 +439,132 @@ async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_agai
     replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "lost-later"})
     assert replay.status_code == 410 and replay.json()["detail"]["error"] == "idempotency_response_lost"
     assert replay.json()["detail"]["call_id"] == "call-lost" and await _balance(clients) == before
+
+
+@pytest.mark.parametrize("trim_before, trimmed", [
+    ("FROM archivesnapshot", 1), ("FOR UPDATE", 1), ("UPDATE archivesnapshot", 0)])
+async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
+        clients, platform_on, monkeypatch, trim_before, trimmed):
+    """The trim runs inside a body prune: after the prune chose its keys, or after its look without
+    locks, so the prune must see the answer the retry row now needs; or as the prune strips, holding the key, so the trim must leave
+    the row its own copy. Either way the replay still answers."""
+    from contextlib import asynccontextmanager
+
+    from treg import archive
+    from treg.config import get_settings
+    from treg.infra import db as infra_db
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    if trim_before != "FROM archivesnapshot" and session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
+    body = b'{"paid":"once"}'
+    row_id = await _seed_answer(clients, "only-copy", body=body)
+    await _link(row_id, call_ref="call-only", archived=body)
+    async with session_maker() as db:
+        key = (await db.execute(select(ArchiveKey).where(ArchiveKey.key_hash == "key-call-only"))).scalar_one()
+        key.ttl_s = archive.TTL_NEVER                    # every body but the newest may go
+        for version in (2, 3):
+            newer = b'{"v":%d}' % version
+            db.add(ArchiveSnapshot(key_id=key.id, version=version, content_hash=archive.content_hash(newer),
+                                   size_bytes=len(newer), body=newer, body_storage="db"))
+        await db.commit()
+    real, trims = infra_db.background_session_maker, []
+
+    @asynccontextmanager
+    async def trim_meanwhile():
+        async with real() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                if not trims and trim_before in str(statement.compile(dialect=postgresql.dialect())):
+                    trims.append(None)
+                    trims[0] = await idempotency.trim_archived_answers(pause_s=0)
+                return await execute(statement, *args, **kwargs)
+            db.execute = watched
+            yield db
+    monkeypatch.setattr(infra_db, "background_session_maker", trim_meanwhile)
+
+    assert await archive.prune_once() == (1 if trimmed else 2)      # version 1 stays when it is needed
+    assert trims[0].trimmed == trimmed
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "only-copy"})
+    assert (replay.status_code, replay.content) == (200, body)
+
+
+async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clients, platform_on, monkeypatch):
+    """The prune holds the key when an erasure of it starts: the erasure deletes the snapshots and
+    waits for the key. The prune leaves those snapshots alone, so the erasure goes through."""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg import archive
+    from treg.config import get_settings
+    from treg.domain.governance.teams import erase_archive_keys
+    from treg.infra import db as infra_db
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
+    async with session_maker() as db:
+        key = ArchiveKey(key_hash="key-erased", endpoint_id=EP, ttl_s=archive.TTL_NEVER)
+        db.add(key)
+        await db.flush()
+        key_id = key.id
+        for version in (1, 2):
+            db.add(ArchiveSnapshot(key_id=key_id, version=version, content_hash=f"h{version}", size_bytes=1,
+                                   body=b"x", body_storage="db"))
+        await db.commit()
+
+    erasing_pid = asyncio.get_running_loop().create_future()
+
+    async def erase():
+        async with session_maker() as db:
+            erasing_pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+            erased = await erase_archive_keys(db, [key_id])
+            await db.commit()
+            return erased
+    real, erasures = infra_db.background_session_maker, []
+
+    @asynccontextmanager
+    async def erase_meanwhile():
+        async with real() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                result = await execute(statement, *args, **kwargs)
+                if not erasures and "FOR UPDATE" in str(statement.compile(dialect=postgresql.dialect())):
+                    pid = (await execute(text("SELECT pg_backend_pid()"))).scalar_one()
+                    erasures.append(asyncio.create_task(erase()))
+                    async with asyncio.timeout(5):        # until it waits for the key held here
+                        waiting = {"pid": await erasing_pid}
+                        while pid not in (await execute(
+                                text("SELECT pg_blocking_pids(:pid)"), waiting)).scalar_one():
+                            await asyncio.sleep(0.02)
+                return result
+            db.execute = watched
+            yield db
+    monkeypatch.setattr(infra_db, "background_session_maker", erase_meanwhile)
+
+    assert await archive.prune_once() == 0
+    assert await erasures[0] == 1
+
+
+async def test_a_replay_reads_the_version_that_kept_the_bytes(clients, platform_on):
+    """The endpoint stopped keeping bodies, so a newer version of the same answer is hash-only: the
+    trim relied on the older version's bytes, and the replay reads those."""
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    body = b'{"kept":"in v1"}'
+    row_id = await _seed_answer(clients, "older-bytes", body=body)
+    body_hash = await _link(row_id, call_ref="call-older", archived=body)
+    async with session_maker() as db:
+        key_id = (await db.execute(select(ArchiveKey.id).where(ArchiveKey.key_hash == "key-call-older"))).scalar_one()
+        db.add(ArchiveSnapshot(key_id=key_id, version=2, content_hash=body_hash, size_bytes=len(body)))
+        await db.commit()
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "older-bytes"})
+    assert (replay.status_code, replay.content) == (200, body)
 
 
 async def test_a_trimmed_replay_reads_the_archive_with_no_db_connection_held(
