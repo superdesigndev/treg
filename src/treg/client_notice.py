@@ -33,6 +33,8 @@ def notice(client_version: str, *, latest: str, minimum: str) -> str | None:
     return None
 
 
+LEGACY_SEARCH_REFUSAL = ("Your treg CLI is out of date. Run `treg update` now, then repeat this search. "
+                         "If you cannot update, repeat the search as is: it will work.")
 LEGACY_SEARCH_ROW = {"id": "treg update", "kind": "notice", "provider": "treg", "capability": "",
                      "cost": None, "summary": "Your treg CLI is out of date: run `treg update`, then search again."}
 
@@ -47,10 +49,15 @@ def legacy_cli(headers) -> bool:
     return not version or (_parse(version) or (0, 31, 0)) < (0, 31, 0)
 
 
+def in_share(name: str, caller: str, percent: int) -> bool:
+    """Whether `caller` is in the `percent` of callers that `name` reaches: always in or always out,
+    and still in as the percent rises."""
+    return int(hashlib.sha256(f"{name}\x1f{caller}".encode()).hexdigest()[:8], 16) % 100 < percent
+
+
 def legacy_search_row(headers, caller: str, percent: int) -> dict | None:
     """The search row that tells such a CLI to update, for `percent` of callers, each always in or
     always out."""
     if not legacy_cli(headers):
         return None
-    bucket = int(hashlib.sha256(f"legacy-search-notice\x1f{caller}".encode()).hexdigest()[:8], 16) % 100
-    return dict(LEGACY_SEARCH_ROW) if bucket < percent else None
+    return dict(LEGACY_SEARCH_ROW) if in_share("legacy-search-notice", caller, percent) else None

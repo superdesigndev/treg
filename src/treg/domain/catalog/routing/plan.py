@@ -189,7 +189,7 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
     if not cost_view or cost_view.get("usd") is None:
         return None
     usd = float(cost_view["usd"])
-    fee = _call_fee_micro(cost_view)
+    fee = call_fee_micro(cost_view)
     if adapter and adapter.cost_units:
         units = P.evaluate(adapter.cost_units, request or {})
         if type(units) is not int or units < 0:
@@ -211,7 +211,7 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
     return int(round(usd * 1_000_000)) + fee
 
 
-def _call_fee_micro(cost: dict | None) -> int:
+def call_fee_micro(cost: dict | None) -> int:
     """An Apify-style `call_fee` that every run bills on top of its rows, hit or miss, in the
     cost's own currency: converted at the rate the view priced its unit at (`usd` per `value`).
     Ranking prices one start even when a settlement plugin counts several."""
@@ -256,13 +256,13 @@ def miss_charge_micro(cost_view: dict | None, request: dict | None = None,
     if not bills_miss(cost, endpoint=endpoint):
         return 0
     if units_micro is None and (units := miss_units(endpoint)) is not None:
-        units_micro = round(float(cost.get("usd") or 0) * units * 1_000_000) + _call_fee_micro(cost)
+        units_micro = round(float(cost.get("usd") or 0) * units * 1_000_000) + call_fee_micro(cost)
     if units_micro is not None:
         return min(price_micro, units_micro) if price_micro is not None else units_micro
     if cost.get("type") in ("per_success", "per_result") and (
             cost.get("bills_miss") is not True or cost.get("type") == "per_success"
             or cost.get("reported_charge")):
-        return _call_fee_micro(cost)
+        return call_fee_micro(cost)
     if isinstance(cost.get("miss_units"), int):
         return cost_at(cost_view, {"limit": cost["miss_units"]}) or 0
     if price_micro is None:

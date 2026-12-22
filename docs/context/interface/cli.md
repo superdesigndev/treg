@@ -16,6 +16,7 @@ sources:
   - src/treg/cli_analytics.py
   - src/treg/web/install.sh
   - src/treg/client_notice.py
+  - src/treg/application/legacy_cli.py
   - src/treg/cli_session.py
   - src/treg/convert.py
   - src/treg/agents.py
@@ -151,6 +152,14 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   search row. For `cli_legacy_search_notice_percent` of those callers (by token, else address), a
   non-empty `/catalog/search` answer ends with a `treg update` row (`kind: notice`); last, because
   those CLIs build their "next" line from the first row (`client_notice.legacy_search_row`).
+  `cli_legacy_search_refusal_percent` of the signed-in people on such a CLI also have their first
+  search in seven days refused with a 426 that says to run `treg update` or repeat the search
+  (`application/legacy_cli.py`). Only a search is refused, never a `/call/`, which may be one item of
+  an unattended batch, and only a signed-in one: a CLI before 0.26 searches without its token, so
+  it cannot be held to one refusal a week and is never refused. That first search sends
+  `cli_update_prompted` with `refused` for everyone while the percent is above 0, so the two sides
+  can be compared. The window is a key in the shared store; while it cannot answer, nobody is
+  refused.
 
 ## Calls
 

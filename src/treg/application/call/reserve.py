@@ -411,14 +411,13 @@ def _holdless_listed(org_id: int) -> bool:
     return settings.holdless_free_all_orgs or org_id in settings.holdless_free_org_ids
 
 
-def _holdless_tags(caller: Caller, meta: CallMeta, call_ref: str | None) -> bool:
-    """The call's tags let it go without a hold: none, or none a tag budget limits and no pin.
-    A limited tag counts its calls from the tag rows a hold writes; a pinned token's reads find
-    its calls by the tags on their entries. A tagged call needs its reference, which its tag rows
-    are written under at settle."""
+def _holdless_tags(meta: CallMeta, call_ref: str | None) -> bool:
+    """The call's tags, sent or pinned, let it go without a hold: none, or none a tag budget
+    limits. A limited tag counts its calls from the tag rows a hold writes. A tagged call needs
+    its reference, which its tag rows are written under at settle."""
     if not meta.tags:
         return True
-    return bool(call_ref) and not meta.tag_limited and not caller.membership.pinned_tags
+    return bool(call_ref) and not meta.tag_limited
 
 
 async def _holdless_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta,
@@ -798,7 +797,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     reads the provider's figure may exceed the estimate, and calls in flight together all passed
     the balance gate already, so only a hold that covers the worst case bounds them."""
     if (allow_holdless and not mark_in_flight and mk.holdless_eligible
-            and _holdless_tags(caller, meta, call_ref) and _holdless_listed(caller.org_id)):
+            and _holdless_tags(meta, call_ref) and _holdless_listed(caller.org_id)):
         await _holdless_reserve(mk, caller, meta, call_ref)
         return
     mk.holdless, mk.holdless_tags = False, None

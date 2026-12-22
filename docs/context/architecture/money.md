@@ -1480,8 +1480,8 @@ stale idempotency claim reads while no child holds anything. For an org listed i
 `holdless_free_org_ids` (default `[]`: none), or every org with `holdless_free_all_orgs` except
 `holdless_free_excluded_org_ids` (the excluded list wins), with no `Idempotency-Key` (its $0
 hold is what a stale claim reads while the call runs) and with tags that need no hold
-(`_holdless_tags`: none, or caller tags no tag budget limits, `meta.tag_limited` false, from a
-token with no pin), `_platform_reserve(allow_holdless=True)` sets `mk.holdless` instead of reserving: no Hold or
+(`_holdless_tags`: none, or tags, sent or pinned, that no tag budget limits, `meta.tag_limited`
+false), `_platform_reserve(allow_holdless=True)` sets `mk.holdless` instead of reserving: no Hold or
 LedgerEntry, no money admission, no balance-row lock. Only the platform daily-cap and
 member-limit reads run, so a team past its cap, or a member past their limit, is still refused.
 The member read never reaps stale holds (that writes, and only money admission may): an expired
@@ -1491,9 +1491,9 @@ billable writes its tag rows ($0, settled) in a short session of its own
 (`money.record_free_tag_calls_in_transaction`), so `usage/by-tag` still counts it; a row lost
 there is logged (`holdless_tag_rows_lost`) and costs one call in that count, never money. A tag
 budget that counts calls (`calls_per_day`) or caps spend keeps the call's $0 hold, since the cap
-reads the tag rows the hold writes at reserve; a pinned token keeps it too, since its reads find
-its calls by the tags on their entries. A `calls_per_day` added mid-day still counts that day's
-earlier holdless calls, whose rows were written at settle. Overflow children always reserve, since the aggregator's fee is charged
+reads the tag rows the hold writes at reserve. A pinned token's reads find a holdless call whose
+audit row was shed by those tag rows (`money.holdless_calls`). A `calls_per_day` added mid-day
+still counts that day's earlier holdless calls, whose rows were written at settle. Overflow children always reserve, since the aggregator's fee is charged
 through the child's own hold; `_child` never inherits the parent's flags. Cancellation of a holdless
 parent releases nothing unless `mk.overflow_hold_possible` (set before the child reserve starts),
 in which case it releases only `{call_ref}:overflow`.
