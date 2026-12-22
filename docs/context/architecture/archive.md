@@ -315,7 +315,13 @@ and archive key. A parent's request, its async task and its other children stay:
 its own question, and find-call-data names it when it carries the value. An archive key that a
 call left in place (a sibling, or a parent that did not serve the answer) also points at stays,
 with this team's mark on it; the plan lists those calls in `other_calls_on_archive_keys`, and
-naming them too erases the key. For the named calls and their descendants:
+naming them too erases the key. An unrelated call of the team that asked the same question holds the
+same person's data: while a retry of it replays from the key (the trim dropped its own copy), the
+plan refuses and lists it in `calls_to_name_too`, so its answer is neither lost unseen nor left
+behind. The execute checks again once it has deleted the keys and rolls back if the trim added one
+since the plan; the objects are gone by then, so run it again with that call named. A call that
+still has its own copy, or whose retry window has ended, does not block. For the named calls and
+their descendants:
 
 - the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
   column that held none stays NULL, so a successful call does not read as a failure;

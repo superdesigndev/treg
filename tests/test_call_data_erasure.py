@@ -281,6 +281,76 @@ async def test_an_idempotent_retry_gets_410_not_the_erased_answer(clients, serve
     assert gone.json()["detail"]["error"] == "erased"
 
 
+async def _same_question_twice(clients, monkeypatch, *, trimmed: bool = True) -> tuple[str, str]:
+    """Two separate calls asking one question, the first with a retry key; `trimmed`: that retry's
+    answer is only in the archive."""
+    kept = await _call(clients, monkeypatch, "7", headers={"Idempotency-Key": "k-kept"})
+    named = await _call(clients, monkeypatch, "7", headers={"Cache-Control": "no-cache"})
+    assert await _key_hash(kept) == await _key_hash(named)
+    if trimmed:
+        await _trim(kept)
+    return kept, named
+
+
+async def _trim(ref: str) -> None:
+    async with session_maker() as s:
+        row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == ref))).scalar_one()
+        call = (await s.execute(select(CallRecord).where(CallRecord.call_ref == ref))).scalar_one()
+        row.response_body, row.archive_key_hash = None, call.archive_key_hash
+        row.archive_content_hash = call.archive_content_hash
+        await s.commit()
+
+
+async def _retry(clients):
+    return await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "k-kept"})
+
+
+async def test_a_call_that_replays_the_same_answer_must_be_named_too(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch)
+    plan = await call_data_erasure.dry_run(org_id, [named])
+    assert plan.calls_to_name_too == [kept] and len(plan.errors) == 1 and kept in plan.errors[0]
+    refused = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
+    assert refused.errors == plan.errors and refused.archive_keys_deleted == 0
+    assert (await _retry(clients)).status_code == 200
+
+    result = await _erase(org_id, [kept, named])
+    assert (result.archive_keys_deleted, result.replays_erased) == (1, 1)
+    gone = await _retry(clients)
+    assert gone.status_code == 410 and gone.json()["detail"]["error"] == "erased"
+
+
+@pytest.mark.parametrize("case", ["own_copy", "expired"])
+async def test_a_call_that_does_not_need_the_archive_does_not_block(clients, serve, monkeypatch, case):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch, trimmed=case == "expired")
+    if case == "expired":
+        async with session_maker() as s:
+            row = (await s.execute(select(IdempotentCall).where(IdempotentCall.call_ref == kept))).scalar_one()
+            row.expires_at = utcnow_naive() - timedelta(minutes=1)
+            await s.commit()
+    assert (await _erase(org_id, [named])).archive_keys_deleted == 1
+    if case == "own_copy":
+        assert (await _retry(clients)).status_code == 200
+
+
+async def test_a_retry_trimmed_after_the_plan_rolls_the_erasure_back(clients, serve, monkeypatch):
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch, trimmed=False)
+    plan = await call_data_erasure.dry_run(org_id, [named])
+    assert plan.errors == []
+    real = call_data_erasure.still_unshared
+
+    async def trimmed_meanwhile(db, *args):
+        await _trim(kept)
+        return await real(db, *args)
+    monkeypatch.setattr(call_data_erasure, "still_unshared", trimmed_meanwhile)
+    result = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
+    assert len(result.errors) == 1 and kept in result.errors[0] and result.archive_keys_deleted == 0
+    assert (await _row(named)).archive_key_hash is not None      # nothing was changed
+    assert (await _retry(clients)).status_code == 200
+
+
 async def test_child_calls_come_with_their_parent(clients, serve, monkeypatch):
     org_id = await _org_id(clients)
     parent = await _call(clients, monkeypatch, "7")

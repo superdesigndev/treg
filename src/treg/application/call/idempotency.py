@@ -1015,6 +1015,19 @@ ERASED_REPLAY_DETAIL = {
 }
 
 
+async def replaying_from(db: AsyncSession, org_id: int, key_hashes: list[str],
+                         besides: list[str]) -> list[str]:
+    """The team's calls, other than `besides`, whose retry answer is only in the archive under one
+    of `key_hashes` (the trim dropped their own copy) -> call refs. Deleting the key loses it."""
+    if not key_hashes:
+        return []
+    refs = (await db.execute(select(IdempotentCall.call_ref).where(
+        IdempotentCall.archive_key_hash.in_(key_hashes), IdempotentCall.archive_content_hash.is_not(None),
+        IdempotentCall.org_id == org_id, IdempotentCall.status == "done",
+        IdempotentCall.expires_at > func.current_timestamp()))).scalars().all()
+    return sorted(set(refs) - set(besides))
+
+
 async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> int:
     """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed.
 
