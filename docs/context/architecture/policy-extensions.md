@@ -249,8 +249,7 @@ differences, and the paid path is untouched:
   (`sponsor_pool_for`, so a child a pool lists only under a route is refused when called by its own
   id) and it is not a routed one with a sponsored child the team's pins allow (`sponsored_not_offered`), or when the call acts for an end user or carries tags
   (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
-  catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
-  normal price.
+  catalog shares). Every message names the paid call: the same id without the variant.
 - Resolution goes straight to the platform tier: no tool or secret read and no overflow aggregator. Only
   a keyless row priced at $0 is served with no key. The team's capability pins apply from the `SponsoredCall`, with the same 403
   `capability_pinned`; when a pool pays for the pinned endpoint for this team, the refusal says to call it with
@@ -390,8 +389,7 @@ with no colon or `%3` takes the paid path with no other work.
   connect and, for an answer, 10 s past the sponsored call's deadline, so a sponsored call always
   answers first. A failed forward carries `Retry-After: 5`, and what it suggests depends on whether
   the call may have run. When the service could not be reached (no connection, or none free in 2 s),
-  nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message, which offers
-  the paid call. When the forward was sent, then timed out or broke, the call may still be running and
+  nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message. When the forward was sent, then timed out or broke, the call may still be running and
   counted: the 503 `sponsored_interrupted` says to try again shortly, never to pay for it. So does a
   server error that carries no call id: every answer of a call has one, so it is the server's own (a
   call its shutdown cancelled, a crash). An answer with `X-Treg-Error-Code: sponsored_misconfigured`

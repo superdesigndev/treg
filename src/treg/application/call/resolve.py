@@ -3131,8 +3131,7 @@ def _sponsored_unserved(ep: dict, *, capability_pinned: bool) -> ResolutionFaile
     or a row only a team's own authorization serves."""
     return ResolutionFailed("sponsored_unavailable", status_code=503, capability_pinned=capability_pinned, detail={
         "error": "sponsored_unavailable", "endpoint_id": ep["id"],
-        "message": (f"{ep['id']} cannot be served as a sponsored call on this deployment right now. "
-                    "Call it without :free to pay its normal price.")})
+        "message": f"`{ep['id']}` has no free calls right now. Paid call: `{ep['id']}` without `:free`."})
 
 
 CAPACITY_RETRY_AFTER_S = 60
