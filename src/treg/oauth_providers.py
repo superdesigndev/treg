@@ -2380,6 +2380,35 @@ GETXAPI = OAuthProvider(
     probe_path="/account/me",
 )
 
+VIEWSMAX = OAuthProvider(
+    service="viewsmax",
+    display_name="ViewsMax",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="vmx_...",
+    # token_header / token_format default to Authorization: Bearer {secret}; ViewsMax refuses keys
+    # in the URL.
+    setup_url="https://viewsmax.com/dashboard/settings",
+    setup_action_label="Get your ViewsMax API key",
+    setup_steps=(
+        "Sign in to ViewsMax and open Settings, then AI Assistant Access.",
+        "Choose Full access (or Read-only for research only) and click Generate Key.",
+        "Copy the key; it is shown once.",
+    ),
+    setup_note="API access is included in every ViewsMax plan; calls are not billed per request.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Find outlier videos on YouTube, TikTok and Instagram, get AI breakdowns of why they worked, "
+        "and schedule posts to your own social accounts."
+    ),
+    base_url="https://api.viewsmax.com/api",
+    docs_url="https://api.viewsmax.com/docs",
+    probe_path="/profile",  # free; an invalid key gets a 401 here
+)
+
 BRIGHTDATA = OAuthProvider(
     service="brightdata",
     display_name="Bright Data",
@@ -4993,7 +5022,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, VIEWSMAX,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
