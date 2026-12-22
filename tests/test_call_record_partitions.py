@@ -590,10 +590,48 @@ async def test_the_orphan_sweep_paces_between_delete_batches(before_swap):
         await session.commit()
     paused = []
 
-    async def between():
+    async def between() -> bool:
         paused.append(1)
+        return True
     assert await partitions.delete_rows_of_deleted_teams(batch=10, between_batches=between) == 40
     assert len(paused) == 4
+
+
+async def test_a_budget_spent_waiting_for_the_replica_stops_the_copy(before_swap, monkeypatch):
+    """The replica never catches up: the wait ends with the budget, and no further batch follows."""
+    async def lag() -> float:
+        return 30.0
+
+    async def a_replica() -> bool:
+        return True
+    monkeypatch.setattr(partitions, "replica_lag_seconds", lag)
+    monkeypatch.setattr(partitions, "reads_a_replica", a_replica)
+    out = await asyncio.wait_for(
+        partitions.backfill(31, batch_rows=10, pause=0, max_seconds=1.5, max_replica_lag=5), timeout=5)
+    assert (out["batches"], out["copied"], out["done"]) == (1, 10, False)
+    assert out["replica_waits"] >= 1
+
+
+async def test_a_spent_budget_stops_the_orphan_sweep_between_small_teams(before_swap):
+    """Each team has fewer rows than a batch; the budget still counts after every one of them."""
+    async with db.session_maker() as session:
+        teams = [Org(name=f"gone{n}", slug=f"gone{n}") for n in range(3)]
+        session.add_all(teams)
+        await session.flush()
+        for team in teams:
+            await session.execute(_ROWS, {"org_id": team.id, "count": 5, "step": timedelta(seconds=1),
+                                          "newest": utcnow_naive()})
+        await session.commit()
+        ids = [team.id for team in teams]
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    async with db.session_maker() as session:
+        for model in ("callrecord", "org"):
+            column = "id" if model == "org" else "org_id"
+            await session.execute(text(f"DELETE FROM {model} WHERE {column} = ANY(:ids)"), {"ids": ids})
+        await session.commit()
+    out = await partitions.backfill(31, batch_rows=10, pause=0, max_seconds=0)
+    assert (out["deleted_orphans"], out["batches"], out["done"]) == (5, 0, False)
+    assert (await partitions.backfill(31, batch_rows=10, pause=0))["deleted_orphans"] == 10
 
 
 async def test_a_column_added_during_a_run_is_copied_from_the_next_batch_on(before_swap, monkeypatch):

@@ -295,9 +295,10 @@ async def delete_rows_of_deleted_teams(*, table: str = STAGED, batch: int = DELE
                                        between_batches=None, session_factory=session_maker) -> int:
     """Delete from a partitioned `table` the rows of teams that no longer exist, `batch` rows per
     committed transaction -> rows deleted. A team deletion of this build removes the copies
-    itself (`CALL_RECORD_COPY_LOCK_KEY`); this takes what any other delete left. Postgres cannot skip through an index, so the distinct teams
-    are walked one `(org_id, id)` probe each, and each kept only `NOT EXISTS` in `org`; an
-    anti-join against `org` would read every row."""
+    itself (`CALL_RECORD_COPY_LOCK_KEY`); this takes what any other delete left. Postgres cannot
+    skip through an index, so the distinct teams are walked one `(org_id, id)` probe each, and each
+    kept only `NOT EXISTS` in `org`; an anti-join against `org` would read every row. `between_batches` runs after every delete that
+    took rows, of a small team too, and stops the sweep by returning False."""
     deleted = 0
     async with session_factory() as db:
         if await _relkind(db, table) != "p":
@@ -319,11 +320,12 @@ async def delete_rows_of_deleted_teams(*, table: str = STAGED, batch: int = DELE
                     f"DELETE FROM {table} WHERE (id, created_at) IN (SELECT id, created_at FROM {table} "
                     "WHERE org_id = :org_id ORDER BY id LIMIT :batch)"), {"org_id": org_id, "batch": batch})
                 await db.commit()
-                deleted += int(result.rowcount or 0)
-                if (result.rowcount or 0) < batch:
+                rows = int(result.rowcount or 0)
+                deleted += rows
+                if rows and between_batches is not None and not await between_batches():
+                    return deleted
+                if rows < batch:
                     break
-                if between_batches is not None:
-                    await between_batches()
     return deleted
 
 
@@ -378,12 +380,16 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
 
 async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: float,
                     max_replica_lag: float | None, spent, remaining, session_factory) -> dict:
-    async def between_batches() -> None:
-        await asyncio.sleep(pause)
+    async def between_batches() -> bool:
+        """Pause, and wait for the replica -> False when the time budget is spent: stop there."""
+        if spent():
+            return False
+        await asyncio.sleep(min(pause, remaining()))
         while (max_replica_lag is not None and not spent()
                and await replica_lag_seconds() > max_replica_lag):
             out["replica_waits"] += 1
-            await asyncio.sleep(REPLICA_LAG_POLL_SECONDS)
+            await asyncio.sleep(min(REPLICA_LAG_POLL_SECONDS, remaining()))
+        return not spent()
 
     async with session_factory() as db:
         if await _relkind(db, TABLE) == "r" and await _relkind(db, STAGED) == "p":
@@ -403,6 +409,8 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
         await _note_first_run(db)
         out["deleted_orphans"] = await delete_rows_of_deleted_teams(
             table=target, between_batches=between_batches, session_factory=session_factory)
+        if out["deleted_orphans"] and spent():
+            return {**out, "done": False}
         # The run copies up to here; what is written meanwhile is the next run's.
         top = int((await db.execute(text(f"SELECT max(id) FROM {source}"))).scalar() or 0)
         await db.commit()
@@ -418,9 +426,8 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
                     out["copied"] += await _copy_ids(db, source, target, first,
                                                      min(first + batch_rows, top + 1), session_factory)
                     out["batches"] += 1
-                    if spent():
+                    if not await between_batches():
                         return False
-                    await between_batches()
             while True:
                 below = (await db.execute(text(f"SELECT min(id) FROM {target}"))).scalar() or top + 1
                 first, oldest, newest = (await db.execute(text(
@@ -433,14 +440,13 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
                 out["copied"] += await _copy_ids(db, source, target, first, below, session_factory)
                 out["batches"] += 1
                 out["reached"] = oldest.isoformat()
-                if spent():
+                if not await between_batches():
                     return False
-                await between_batches()
 
         if not await copy():
             return {**out, "done": False}
         if not await _resync_late_verdicts(db, out, run_started=run_started, batch_rows=batch_rows,
-                                           spent=spent, between_batches=between_batches):
+                                           between_batches=between_batches):
             return {**out, "done": False}
         return out
 
@@ -479,7 +485,7 @@ _RESYNC = text(
     "OR n.cost_charged_micro IS DISTINCT FROM o.cost_charged_micro)")
 
 
-async def _resync_late_verdicts(db, out: dict, *, run_started: datetime, batch_rows: int, spent,
+async def _resync_late_verdicts(db, out: dict, *, run_started: datetime, batch_rows: int,
                                 between_batches) -> bool:
     """Give the copied rows the late `hit`/`verdict`/`cost_charged_micro` values the live table got since they were
     copied -> False when the time budget stopped it (it resumes on the next run).
@@ -520,9 +526,8 @@ async def _resync_late_verdicts(db, out: dict, *, run_started: datetime, batch_r
         after = upto
         note[NOTE_RESYNC_PASS] = {"began": began, "cursor": after}
         await _write_note(db, note)
-        if spent() and (after < top or resumed):
+        if (after < top or resumed) and not await between_batches():
             return False
-        await between_batches()
     # One short pass up to what is copied now: rows another run copied while this pass ran.
     latest = int((await db.execute(text(f"SELECT max(id) FROM {STAGED}"))).scalar() or 0)
     if latest > after:
