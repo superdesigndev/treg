@@ -9,7 +9,7 @@ import math
 import re
 from email import policy
 from email.parser import BytesParser
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
@@ -95,6 +95,7 @@ class CatalogCredentials:
 
 async def _resolve_call(
     rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
+    host_tools: Sequence[Tool] | None = None,
 ) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
 
@@ -110,8 +111,13 @@ async def _resolve_call(
     caller cannot use must not be able to cause a 409 — or win the tiebreak — for someone who can't
     even see it in `list_tools`. This narrows the candidate set, so it can never grant access: whatever
     resolves still passes the access-policy gate. The named shape needs no filter (it resolves one tool).
+
+    `host_tools`, when given, are the team's tools on the URL's host (others are ignored), read just
+    before: a credential read later must not meet an older list of the tools that restrict it.
     """
     org_id = caller.org_id
+    if credentials is not None:
+        host_tools = credentials.tools
     norm = _normalize_scheme(rest)
     if norm.startswith("http://") or norm.startswith("https://"):
         try:
@@ -119,8 +125,8 @@ async def _resolve_call(
         except ValueError as exc:  # malformed passthrough URL (e.g. unbalanced IPv6 brackets) → 400, not 500
             raise ResolutionFailed(
                 "invalid_target", status_code=400, detail="malformed upstream URL") from exc
-        if credentials is not None:
-            on_host = [t for t in credentials.tools if t.host == host]
+        if host_tools is not None:
+            on_host = [t for t in host_tools if t.host == host]
         else:
             on_host = (await db.execute(
                 select(Tool).where(Tool.host == host, Tool.org_id == org_id)
@@ -175,11 +181,17 @@ async def _resolve_call(
         return ResolvedTarget(top[0], norm)
 
     name, _, path = rest.partition("/")
-    tool = (
-        await db.execute(select(Tool).where(Tool.name == name, Tool.org_id == org_id))
-    ).scalar_one_or_none()
+    cat = catalog_store.load()
+    own_tools: Sequence[Tool] | None = None
+    if not path and name in cat.by_id:
+        # A catalog id is almost never a tool's name too, and the miss needs every tool anyway.
+        own_tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
+        tool = next((t for t in own_tools if t.name == name), None)
+    else:
+        tool = (
+            await db.execute(select(Tool).where(Tool.name == name, Tool.org_id == org_id))
+        ).scalar_one_or_none()
     if tool is None:
-        cat = catalog_store.load()
         # An EXACT catalog id followed by a URL path (`reapi.tasks.get/tasks/<id>`) is the own-tool
         # shape applied to the catalog half: the caller had the right id and wrote the vendor's path
         # by hand. "no tool in this org" sends them hunting in the wrong half of treg; name the
@@ -213,9 +225,10 @@ async def _resolve_call(
         # `google-analytics`). Connection
         # suffixes also count, so an org whose surviving account is `google-analytics-2` still gets
         # an actionable route. Keep catalog_store.near_ids above provider-local and unchanged.
-        own_tools = (await db.execute(
-            select(Tool).where(Tool.org_id == org_id)
-        )).scalars().all()
+        if own_tools is None:
+            own_tools = (await db.execute(
+                select(Tool).where(Tool.org_id == org_id)
+            )).scalars().all()
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
@@ -2758,7 +2771,7 @@ async def _resolve_marketplace_call(ep: dict, *, log_would_refuse: bool = True,
 async def _resolve_catalog_tier(
     ep: dict, *, method: str, query: QueryValues, has_body: bool,
     read_body: Callable[[], Awaitable[bytes]], caller: Caller, db: AsyncSession,
-    resolve_call: Callable[[str, Caller, AsyncSession], Awaitable[ResolvedTarget]],
+    resolve_call: Callable[..., Awaitable[ResolvedTarget]],
     would: list[tuple[str, str]],
     request_headers=None,
     authorization_method: str = "",
@@ -2905,9 +2918,13 @@ async def _resolve_catalog_tier(
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
     if not methods and not skip_own_key and not as_end_user and not sponsored:
-        for candidate in provider.tool_lookup_urls(written):
+        candidates = provider.tool_lookup_urls(written)
+        host_tools = (await db.execute(select(Tool).where(
+            Tool.org_id == caller.org_id, Tool.host.in_({_host_of(url) for url in candidates}),
+        ))).scalars().all()
+        for candidate in candidates:
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
-                target = await resolve_call(candidate, caller, db)
+                target = await resolve_call(candidate, caller, db, host_tools=host_tools)
                 return MarketplaceCall(tool=target.tool, tier="tool", **{
                     **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
             except ResolutionFailed as exc:
@@ -3140,7 +3157,7 @@ async def resolve_marketplace_target(
     has_body: bool,
     read_body: Callable[[], Awaitable[bytes]],
     caller: Caller,
-    resolve_call: Callable[[str, Caller, AsyncSession], Awaitable[ResolvedTarget]],
+    resolve_call: Callable[..., Awaitable[ResolvedTarget]],
     request_headers=None,
     authorization_method: str = "",
     log_would_refuse: bool = True,
