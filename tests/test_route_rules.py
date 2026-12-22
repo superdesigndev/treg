@@ -1259,3 +1259,53 @@ async def test_a_rule_set_turned_off_offers_no_pro(clients, enrichment_on, publi
     await published(envelope(version=2, enabled=False, rules=[_rule(id="q", order=["tomba"], variant="pro")]))
     entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
     assert "route_variants" not in entry["endpoint"] and "route_default" not in entry["endpoint"]
+
+
+# ---- a search row says it in a short line per route ---------------------------------------------
+
+def _search_routes(text: str) -> list[str]:
+    return [line for line in text.splitlines() if ROUTED in line and "Treg Router" in line]
+
+
+PRO_LINE = "Treg Router Pro (default): a verified work email; before you send"
+FLASH_LINE = "Treg Router Flash: the same lookup for less, no email check; for bulk or exploring"
+
+
+@pytest.mark.parametrize("pro_rule", [True, False])
+async def test_a_routed_search_row_says_what_its_routes_run_in_a_short_line(
+        clients, enrichment_on, published, pro_rule):
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    rules = [_rule(order=["leadmagic"])] + (
+        [_rule(id="q", order=["tomba"], variant="pro", verify="strict")] if pro_rule else [])
+    await published(envelope(version=2, rules=rules))
+    [row] = [r for r in (await clients.get("/catalog/search", params={"q": "find work email"})).json()["results"]
+             if r["id"] == ROUTED]
+    text = (await clients.get("/catalog/search", params={"q": "find work email"},
+                              headers={"X-Treg-View": "1"})).json()["text"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_search", {"query": "find work email", "limit": 25},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
+    [mcp_row] = [r for r in out["results"] if r["endpoint_id"] == ROUTED]
+    if pro_rule:
+        assert row["route_default"] == {"variant": "pro", "note": PRO_LINE}
+        assert row["route_variants"] == {"flash": {"note": FLASH_LINE}}
+        assert "routes_note:" in text and _search_routes(text) == [
+            f'  {ROUTED},"{PRO_LINE}"', f'  "{ROUTED}:flash","{FLASH_LINE}"'], text
+        assert mcp_row["routes"] == {ROUTED: PRO_LINE, f"{ROUTED}:flash": FLASH_LINE} and out["routes_note"], out
+    else:
+        assert "route_default" not in row and "route_variants" not in row
+        assert "routes_note" not in text and _search_routes(text) == [], text
+        assert not mcp_row.get("routes") and not out.get("routes_note"), out
+
+
+def test_a_free_page_says_nothing_of_routes():
+    """A `:free` call runs the rules without a variant, so a free page names no route."""
+    from treg.routers.views import catalog as catalog_views
+    row = {"id": ROUTED, "kind": "routed", "provider": "treg", "capability": "people.email.find",
+           "route_default": {"variant": "pro", "note": "Treg Router Pro: checked."},
+           "route_variants": {"flash": {"note": "Treg Router Flash: cheaper."}}}
+    page = {"results": [row], "total": 1}
+    view, _ = catalog_views.search(page, query="", days=None, sort="best", connected=set)
+    assert [r["id"] for r in view["routes"]] == [ROUTED, f"{ROUTED}:flash"] and view["routes_note"]
+    view, _ = catalog_views.search(page | {"daily_free_only": True}, query="", days=None, sort="best", connected=set)
+    assert "routes" not in view and "routes_note" not in view

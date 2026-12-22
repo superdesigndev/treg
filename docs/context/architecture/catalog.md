@@ -249,6 +249,10 @@ routed rows over one, which `treg.<job>:free` routes among); every search marks 
 `daily_free`. Team MCP and HTTP detail lookups accept `<id>:free` and resolve its base catalog row.
 See [policy-extensions](policy-extensions.md) ("In the catalog") for offer and template selection.
 
+A routed row whose published rules make its route variants differ also says, in a short line per
+route, what the bare id and `<id>:flash` run (`route_default`, `route_variants`; the CLI's `routes`
+table, MCP's `routes`), except on a free page. See [route-rules](route-rules.md) ("Route variants").
+
 ### `id_aliases.yaml` - other ids a tool answers to
 
 Callers keep ids in scripts, so an id never stops working: a renamed row takes the new id and its

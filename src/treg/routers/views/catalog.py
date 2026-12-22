@@ -28,6 +28,7 @@ DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to ca
                    "Used up: call it without :free.")
 DAILY_FREE_PAUSED_NOTE = ("Use :free only on rows with calls left that are available now. "
                           "For paused rows, wait until the UTC time shown.")
+ROUTES_NOTE = "the bare id runs Pro, the default; add :flash to the id for the cheaper route"
 
 # The route variants `catalog get` prints as `call_<variant>` (and VERBATIM_KEYS in toon.py).
 ROUTE_VIEW_VARIANTS = ("pro", "flash")
@@ -274,12 +275,30 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
     if offers:
         view["daily_free"] = (DAILY_FREE_PAUSED_NOTE if any(o.get("unavailable_until") for o in offers)
                               else DAILY_FREE_NOTE)
+    if not only_free and (routes := search_routes(rows)):
+        view |= {"routes_note": ROUTES_NOTE, "routes": toon.table(routes, ("id", "runs"))}
     help_lines.insert(0, GET_HELP)
     if body.get("total", 0) > len(rows):
         again = ([shlex.quote(query.strip())] if query.strip() else []) + (["--free"] if only_free else []) \
             + ([f"--new {days}"] if days is not None else []) + (["--sort newest"] if sort == "newest" else [])
         help_lines.append(" ".join(["treg catalog search", *again, f"--limit {min(body['total'], 100)}"]))
     return view, help_lines
+
+
+def search_routes(rows: list[dict]) -> list[dict]:
+    """One line per route a routed row offers, as the server wrote its note: the bare id with its
+    default's, then `<id>:<variant>` with each other variant's; an id is said once."""
+    out, seen = [], set()
+    for e in rows:
+        if e.get("kind") != "routed" or e["id"] in seen:
+            continue
+        seen.add(e["id"])
+        if note := (e.get("route_default") or {}).get("note"):
+            out.append({"id": e["id"], "runs": note})
+        for variant, offer in (e.get("route_variants") or {}).items():
+            if note := (offer or {}).get("note"):
+                out.append({"id": f"{e['id']}:{variant}", "runs": note})
+    return out
 
 
 def unknown_endpoint(endpoint_id: str, body: dict) -> Failure:

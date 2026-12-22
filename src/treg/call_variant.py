@@ -118,6 +118,30 @@ def _flash_note(capability: str, verifies: list, hops: list, inputs: list, check
     return f"{NAMES['flash']}: the same lookup tuned for price, {what}. {_FLASH_USE} {checked_gets if full else plain_gets}."
 
 
+# When Pro is worth it, in the few words a search row has room for.
+_PRO_WHEN = {"people.email.find": "before you send", "people.email.find.personal": "before you send",
+             "people.phone.find": "numbers you will call", "people.search": "lists for outreach",
+             "people.enrich": "profiles for outreach or a decision"}
+_PRO_WHEN_GENERAL = "when it must be right"
+
+
+def search_line(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
+                flash_checks: bool = False) -> str:
+    """The short line a catalog search row gives a route variant on `capability`, from the same facts
+    as `route_note` (the Pro rules' `verifies`; `flash_checks`: a `flash` rule runs a check). Pro:
+    what it gets and when it is worth it. Flash: the same lookup for less, and what it leaves out."""
+    (checked, plain), _ = _PRO_GETS.get(capability or "", _PRO_GENERAL)
+    if variant == "pro":
+        default = " (default)" if DEFAULT_ROUTE == "pro" else ""
+        gets = checked if _verified(verifies) else plain
+        return f"{NAMES['pro']}{default}: {gets}; {_PRO_WHEN.get(capability or '', _PRO_WHEN_GENERAL)}"
+    answer = _ANSWER.get(capability or "", "answer")
+    what = (f"the {answer} checked only on some inputs" if flash_checks
+            else f"no {answer} check" if any(verifies) else "cheaper providers first")
+    default = " (default)" if DEFAULT_ROUTE == "flash" else ""
+    return f"{NAMES['flash']}{default}: the same lookup for less, {what}; for bulk or exploring"
+
+
 def _tail(variant: str) -> str:
     """What a call with no suffix runs, said beside `:<variant>`."""
     return f"Without :{variant} the call runs {NAMES[DEFAULT_ROUTE]}, the default" + (
