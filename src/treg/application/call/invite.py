@@ -29,6 +29,7 @@ from .. import review_targets
 from .types import CallContext
 
 Kind = Literal["custom", "review", "mark", "feedback"]
+AnswerState = Literal["answered", "empty", "pending"]
 BUDGET_WINDOW_S = 3600
 DAY_S = 86400
 
@@ -89,14 +90,25 @@ def reviewable(credential_tier: str | None) -> bool:
     return credential_tier in ("platform", "routed")
 
 
+def answer_state(context: CallContext, *, empty: bool = False, pending: bool = False) -> AnswerState:
+    """Whether the call returned an answer: pending async hold, judged empty/miss, or answered
+    (including unjudged calls such as own-key or endpoints without result rules)."""
+    if pending:
+        return "pending"
+    if empty or (context.route_summary or {}).get("hit") is False:
+        return "empty"
+    return "answered"
+
+
 async def invitation(context: CallContext, status: int, *, replayed: bool,
-                     accepts: frozenset[str] = LEGACY_KINDS) -> Kind | None:
+                     accepts: frozenset[str] = LEGACY_KINDS,
+                     empty: bool = False, pending: bool = False) -> Kind | None:
     """No database, no body access. A kind the client does not show is skipped without spending
     its budget, so the call falls through to one it does; an own tool never qualifies for a
     review even when its name matches an endpoint."""
     if not (200 <= status < 300) or replayed or context.cached:
         return None
-    if "custom" in accepts and await _campaign(context):
+    if "custom" in accepts and await _campaign(context, answer_state(context, empty=empty, pending=pending)):
         return "custom"
     marketplace = context.marketplace
     platform = marketplace is not None and getattr(marketplace, "tier", None) == "platform"
@@ -127,7 +139,7 @@ async def invitation(context: CallContext, status: int, *, replayed: bool,
     return None
 
 
-async def _campaign(context: CallContext) -> bool:
+async def _campaign(context: CallContext, state: AnswerState) -> bool:
     """Whether a campaign asks this call, setting `context.hint_campaign`. Both arms spend the
     window's budget and are recorded as `hint_eligible`, so the two populations match."""
     client = context.input.client
@@ -140,6 +152,8 @@ async def _campaign(context: CallContext) -> bool:
         capability = hints.campaign_capability(campaign, endpoint_id)
         if host is None or capability is None:
             continue
+        if campaign.require_answer and state != "answered":
+            continue
         earlier: tuple[int, ...] = ()
         if campaign.trigger == "repeat_capability":
             earlier = await _earlier_days(campaign, org_id, capability)
@@ -149,7 +163,7 @@ async def _campaign(context: CallContext) -> bool:
                                      campaign.window_days * DAY_S):
             continue
         treated = hints.campaign_treated(campaign, org_id)
-        _capture_eligible(context, campaign.id, host, capability, treated, len(earlier))
+        _capture_eligible(context, campaign.id, host, capability, treated, len(earlier), state)
         if treated:
             context.hint_campaign = (campaign.id, host, capability)
             context.hint_campaign_days = earlier
@@ -181,11 +195,12 @@ async def _earlier_days(campaign: HintCampaign, org_id: int, capability: str) ->
 
 
 def _capture_eligible(context: CallContext, campaign_id: str, host: str, capability: str,
-                      treated: bool, earlier_days: int) -> None:
+                      treated: bool, earlier_days: int, state: AnswerState) -> None:
     slug = context.input.caller.org.slug
     client = context.input.client
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_eligible", {
         "campaign": campaign_id, "arm": "treatment" if treated else "control", "host": host,
-        "capability": capability, "earlier_days": earlier_days, "call_id": context.call_ref, "client": client.name,
+        "capability": capability, "earlier_days": earlier_days, "answer_state": state,
+        "call_id": context.call_ref, "client": client.name,
         **mcp_host_of(client), "endpoint_id": catalog_endpoint(context),
     }, groups={"team": slug} if slug else None)

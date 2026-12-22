@@ -258,14 +258,14 @@ no-match guidance ahead of the rendered invitation text.
   host's lower-cased `clientInfo.name` or its user agent's product, with its own text variants:
   printable ASCII, at most `HINT_TEXT_MAX` characters, `{call_id}` filled), its `capabilities`
   (an endpoint id past its provider segment equal to one or starting with `<capability>.`, so the
-  routed `treg.<capability>` counts too), a `trigger` and a `team_rate`; `orgs`, when set, limits it to those teams (a dry run on our own). Trigger `any` takes
+  routed `treg.<capability>` counts too), a `trigger` and a `team_rate`; `orgs`, when set, limits it to those teams (a dry run on our own). Setting `require_answer: true` (default `false`) skips calls whose `answer_state` is `empty` (`X-Treg-Result-State: empty` or a routed miss with `route_summary["hit"] is False`) or `pending` (`X-Treg-Reserved-Micro`, `X-Treg-Route-Outcome: pending`, or `context.submission_pending` when an async submission body still awaits a terminal result rather than finishing on submission) before recording repeat days, spending the window budget or emitting `hint_eligible` (sync unjudged calls such as own-key or endpoints without result rules still read as `answered`; an async-only capability never fires with `require_answer: true`). Trigger `any` takes
   every matching call; `repeat_capability` keeps the team's days on that capability inside the
   window in the store (`hint-campaign-seen:`) and fires on a later day within `window_days`. Its text
   may name `{days}` (how many earlier days) and `{last_day}` (the latest, like `Dec 8`); startup
   refuses them on any other trigger, and `hint_eligible` records the count as `earlier_days`. A fired trigger takes
   the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>`, then
   the team's arm, `hints.campaign_treated` (a draw on the org id salted by the campaign, fixed per
-  team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`) and spend
+  team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`, `answer_state`) and spend
   the budget, so control and treatment are the same population; only a treated team gets
   `X-Treg-Hint: custom` with its words in `X-Treg-Hint-Text` (one variant per team), and
   `hint_attached` adds `campaign`, `host` and `capability`. A control call falls through to the
