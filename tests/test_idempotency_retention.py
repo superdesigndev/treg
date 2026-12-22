@@ -541,6 +541,29 @@ async def _linked_answers(clients, prefix: str, count: int) -> list[int]:
     return ids
 
 
+async def test_an_erasure_while_the_trim_runs_is_never_undone(clients, platform_on, monkeypatch):
+    """The erasure commits after the trim hashed the answer and before its UPDATE, and the archive
+    keeps the bytes. The row must keep saying "erased", never point at the archived answer."""
+    from treg import archive
+
+    [row_id] = await _linked_answers(clients, "erased", 1)
+    real = archive.lock_keys_for_share
+
+    async def erase_then_lock(db, hashes):
+        async with session_maker() as other:
+            row = await other.get(IdempotentCall, row_id)
+            assert await idempotency.erase_replays(other, row.org_id, [row.call_ref]) == 1
+            await other.commit()
+        return await real(db, hashes)
+    monkeypatch.setattr(archive, "lock_keys_for_share", erase_then_lock)
+    result = await idempotency.trim_archived_answers(pause_s=0)
+    assert result.trimmed == 0
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, row_id)).archive_content_hash is None
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "erased-0"})
+    assert replay.status_code == 410 and replay.json()["detail"]["error"] == "erased"
+
+
 class _Clock:
     def __init__(self):
         self.now = 0.0
