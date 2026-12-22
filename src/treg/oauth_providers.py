@@ -856,6 +856,34 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+SOCIALBIRDS = OAuthProvider(
+    service="socialbirds",
+    display_name="SocialBirds",
+    auth_kind="key",
+    token_label="Personal access key",
+    token_placeholder="nct_pat_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://socialbirds.app/settings/integrations?tab=automation&section=personal-keys",
+    setup_action_label="Get your SocialBirds key",
+    setup_steps=(
+        "Sign in to SocialBirds on a paid plan and open Integrations, then Automation API, then Personal keys.",
+        "Choose Create token and pick the permissions your agent needs. Reading accounts is required.",
+        "Copy the key. It is shown once and expires on the date you choose.",
+    ),
+    setup_note="Needs a paid SocialBirds plan (Starter or above). Calls are included, up to the plan's daily limit, and posts count towards its monthly API posts.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Draft, schedule and publish posts to your own social accounts and read how they performed."
+    ),
+    base_url="https://socialbirds.app/api/automation/v1",
+    docs_url="https://socialbirds.app/developers/docs",
+    probe_path="/accounts?compact=true",  # free; an invalid key gets a 401 here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4983,7 +5011,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SOCIALBIRDS, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
