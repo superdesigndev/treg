@@ -1468,6 +1468,9 @@ class Settings(BaseSettings):
     # The share of callers whose Python CLI is too old to print the notice header and who find a
     # `treg update` row at the end of their search results instead (client_notice.legacy_search_row).
     cli_legacy_search_notice_percent: int = Field(default=0, ge=0, le=100)
+    # The share of signed-in people on such a CLI whose first catalog search in seven days is refused
+    # with "run `treg update`" (application/legacy_cli.py). 0 = off.
+    cli_legacy_search_refusal_percent: int = Field(default=0, ge=0, le=100)
     # The binary CLI's release channels (application/cli_releases.py). `/cli/latest` answers the stable
     # channel with cli_stable_version and the beta channel with cli_beta_version; an empty one is
     # answered from the newest matching GitHub release of cli_release_repo. Archives are fetched from
