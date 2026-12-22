@@ -1060,6 +1060,54 @@ def test_a_table_pin_may_be_absent_on_treg_key_only_when_its_default_is_the_pin(
         assert exc.value.detail["parameter"] == "body.dry_run"
 
 
+async def test_treg_key_holds_every_counted_input_and_refuses_a_request_it_cannot_count(clients, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADSFORGE", "PLATFORM-LEADSFORGE")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadsforge")
+    get_settings.cache_clear()
+    bulk, followers = "leadsforge.people.email.find.bulk", "leadsforge.linkedin.company.followers.search"
+    credit = round(catalog_store.load().credit_rates["leadsforge"] * 1_000_000)
+    seen = []
+
+    def upstream(request):
+        seen.append(request.headers.get("authorization") or request.headers.get("x-api-key"))
+        return _dropleads_response(202, {"jobID": f"job-{len(seen)}", "status": "in_progress"})
+
+    person = {"linkedinURL": "https://www.linkedin.com/in/example"}
+    page = {"linkedinUrl": "https://www.linkedin.com/company/example"}
+    counted = [(bulk, {"people": [person | {"externalID": str(n)} for n in range(3)]}, 3),
+               (bulk, {"personIDs": ["p_1", "p_2"]}, 2),
+               (bulk, {"people": [person]}, 1),
+               (followers, page | {"limit": 4}, 4)]
+    as_json = {"content-type": "application/json"}
+    uncounted = [(bulk, dict(json=body)) for body in (
+        {}, {"people": []}, {"personIDs": None}, {"clientRequestID": "r"}, {"people": person}, {"personIDs": "p_1"},
+        {"PersonIDs": ["p_1", "p_2"]}, {"people": [person], "People": [person] * 9}, [person, person])]
+    uncounted += [(bulk, dict(content=b"people", headers=as_json)), (bulk, dict(data={"personIDs": "p_1"})), (bulk, {})]
+    uncounted += [(followers, dict(json=page | extra)) for extra in ({}, {"Limit": 9}, {"limit": 1, "Limit": 9})]
+    try:
+        async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+            monkeypatch.setattr(A.app.state, "http", vendor)
+            for endpoint, body, count in counted:
+                before = len(await _entries(clients))
+                sent = await clients.post(f"/call/{endpoint}", json=body)
+                assert sent.status_code == 202, sent.text
+                fresh = await _entries(clients)
+                holds = [e["amount_micro"] for e in fresh[:len(fresh) - before] if e["kind"] == "reserve"]
+                assert holds == [-count * credit], (endpoint, body)
+            sends, entries = len(seen), await _entries(clients)
+            for endpoint, request in uncounted:
+                refused = await clients.post(f"/call/{endpoint}", **request)
+                assert refused.status_code == 400, (request, refused.text)
+            assert len(seen) == sends and await _entries(clients) == entries
+
+            own = await clients.post("/secrets", json={"name": "leadsforge", "value": "OWN-LEADSFORGE"})
+            assert own.status_code == 200, own.text
+            assert (await clients.post(f"/call/{bulk}", json={"clientRequestID": "r"})).status_code == 202
+            assert "OWN-LEADSFORGE" in seen[-1] and len(seen) == sends + 1
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(clients, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_LEADOCEAN", "PLATFORM-LEADOCEAN")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadocean")

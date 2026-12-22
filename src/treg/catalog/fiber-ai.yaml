@@ -605,7 +605,7 @@ endpoints:
       unit: record
       note: "5 credits per person for the LinkedIn profile, 3 for emails, 8 for both. The hold and the charge count every person sent; polling is free."
     provenance: {source: observed, checked: '2026-08-20', confidence: verified}
-    reserve: {entities: {from: body.people, max: 1000}}
+    reserve: {entities: {from: body.people, max: 1000, required: true}}
     docs_url: https://api.fiber.ai/ai-docs/githubToLinkedInTrigger.md
     settle: null
 

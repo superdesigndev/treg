@@ -127,8 +127,12 @@ class Rows(Model):
 
 
 class Entities(Model):
+    """`required: true`: treg's key refuses a request in which no entity can be counted, instead of
+    holding one."""
+
     from_: RequestPath | list[RequestPath] = Field(alias="from")
     max: int = Field(default=10_000, ge=1)
+    required: Literal[True] | None = None
 
 
 class ReserveMoney(Model):

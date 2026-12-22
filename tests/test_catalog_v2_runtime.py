@@ -231,6 +231,26 @@ def test_treg_key_refuses_more_entities_than_the_max_before_any_hold():
     assert exc.value.status_code == 400 and exc.value.detail["error"] == "catalog_parameter_invalid"
 
 
+def test_required_entities_refuse_a_request_none_can_be_counted_in():
+    schema = {"body": {"domains": {"type": "array"}, "ids": {"type": "array"}}}
+    entities = {"from": ["body.domains", "body.ids"], "max": 4}
+    ep = row(schema, price={"value": "0.001"}, reserve={"entities": entities | {"required": True}})
+    optional = row(schema, price={"value": "0.001"}, reserve={"entities": entities})
+
+    def check(ep, body):
+        cost.require_entities(ep, settlement.request_evidence([], json.dumps(body).encode()))
+
+    for body in ({"domains": ["a"]}, {"ids": [1, 2], "domains": None}):
+        check(ep, body)
+    for body, parameter in (({}, "body.domains"), ({"ids": []}, "body.domains"), ({"ids": "a"}, "body.ids"),
+                            ({"domains": ["a"], "ids": {"a": 1}}, "body.ids"),
+                            ({"domains": ["a"], "IDs": [1, 2]}, "body.ids"), (["a"], "body.domains")):
+        with pytest.raises(ResolutionFailed) as exc:
+            check(ep, body)
+        assert exc.value.detail["parameter"] == parameter, body
+        check(optional, body)
+
+
 def test_a_price_table_matches_after_input_defaults_and_coercion_and_falls_back():
     input_schema = {"body": {"size": {"type": "string", "default": "1K"},
                              "seconds": {"type": "integer", "min": 1, "max": 10}}}

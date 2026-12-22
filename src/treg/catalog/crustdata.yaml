@@ -128,6 +128,7 @@ endpoints:
         domains: {type: array, items: {type: string}, required: false, note: "company domains", example: ["stripe.com"]}
         professional_network_profile_urls: {type: array, items: {type: string}, required: false, note: "company profile URLs"}
         names: {type: array, items: {type: string}, required: false, note: "company names; use a stronger identifier when possible"}
+        crustdata_company_ids: {type: array, items: {type: integer}, required: false, note: "Crustdata company ids"}
         fields: {type: array, items: {type: string}, required: false, note: "field groups to return; technographics adds 2 credits when data is returned"}
       note: "supply one identifier family. Base enrichment is 2 credits per matched company; technographics can raise it to 4."
     test_request:
@@ -146,7 +147,7 @@ endpoints:
       source_url: https://docs.crustdata.com/general/pricing
       checked: '2026-08-25'
       confidence: documented
-    reserve: {entities: {from: [body.domains, body.names, body.professional_network_profile_urls]}}
+    reserve: {entities: {from: [body.domains, body.names, body.professional_network_profile_urls, body.crustdata_company_ids], required: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.crustdata.com/company-docs/enrichment/introduction
 
@@ -252,7 +253,7 @@ endpoints:
       source_url: https://docs.crustdata.com/general/pricing
       checked: '2026-08-25'
       confidence: documented
-    reserve: {entities: {from: [body.professional_network_profile_urls, body.business_emails]}}
+    reserve: {entities: {from: [body.professional_network_profile_urls, body.business_emails], required: true}}
     bill: {miss: charged, error: charged}
     docs_url: https://docs.crustdata.com/person-docs/enrichment/introduction
 
