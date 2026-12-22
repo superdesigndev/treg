@@ -1,5 +1,5 @@
-"""The JSON Schema export for editors: an endpoint file (rows in either spelling) and a manifest,
-every field tagged with its kind (`x-kind`) and credential placement with `x-gated`."""
+"""The JSON Schema export for editors: an endpoint file (rows in either spelling),
+every field tagged with its kind (`x-kind`)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from pydantic import Field
 
 from .common import Json
 from .legacy import EndpointFile, LegacyRow
-from .manifest import Manifest
 from .v2 import V2Row
 
 
@@ -19,5 +18,4 @@ class _EndpointFileSchema(EndpointFile):
 def json_schemas() -> dict[str, dict]:
     return {
         "endpoint-file.schema.json": _EndpointFileSchema.model_json_schema(by_alias=True),
-        "manifest.schema.json": Manifest.model_json_schema(by_alias=True),
     }

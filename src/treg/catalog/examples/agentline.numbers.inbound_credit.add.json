@@ -1,0 +1,13 @@
+{
+  "number_id": "num_abc123",
+  "phone_number": "+15555550100",
+  "inbound_cap_usd": 0.15,
+  "inbound_used_usd": 0.0,
+  "inbound_reserved_usd": 0.0,
+  "inbound_remaining_usd": 0.15,
+  "inbound_calls_blocked": false,
+  "inbound_sms_blocked": false,
+  "call_rate_per_minute": 0.12,
+  "inbound_sms_rate": 0.02,
+  "applied": true
+}

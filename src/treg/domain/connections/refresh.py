@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ... import crypto
 from ...models import Secret
 
-_DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token"
+DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token"
 _SKEW = 60.0  # refresh this many seconds before actual expiry
 # Instagram renews only a token that still works, for 60 days at a time:
 # https://developers.facebook.com/docs/instagram-platform/reference/refresh_access_token
@@ -35,7 +35,7 @@ class CredentialPort(Protocol):
     def seal(self, plaintext: str, org_id: int | None) -> Awaitable[str]: ...
 
 
-def _expires_at(blob: dict) -> float | None:
+def blob_expires_at(blob: dict) -> float | None:
     if "expires_at" in blob:
         try:
             return float(blob["expires_at"])
@@ -59,7 +59,7 @@ def is_refreshable(blob: dict) -> bool:
 
 
 def is_stale(blob: dict, skew: float = _SKEW) -> bool:
-    exp = _expires_at(blob)
+    exp = blob_expires_at(blob)
     if exp is None:
         return True  # unknown expiry -> refresh to be safe
     return time.time() > exp - skew
@@ -83,7 +83,7 @@ EXPIRING_SOON_DAYS = 7
 
 def expiry_of(blob: dict) -> datetime | None:
     """The token's absolute expiry as a UTC-naive datetime (matching how treg stores timestamps)."""
-    ts = _expires_at(blob)
+    ts = blob_expires_at(blob)
     if ts is None:
         return None
     return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)

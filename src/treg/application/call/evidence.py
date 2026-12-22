@@ -122,6 +122,10 @@ def _secret_renderings(tool: Tool, secrets: dict[int, Secret]) -> list[str]:
             for value in get_settings().platform_credential_values(setting):
                 add_credential(value)
                 add(fmt.format(secret=value))
+            if team_account := binding.get("team_account"):
+                if value := credential_cipher.team_key(str(team_account)):
+                    add_credential(value)
+                    add(fmt.format(secret=value))
             continue
 
         sid = binding.get("secret_id")
@@ -305,8 +309,9 @@ READABLE_ENCODINGS = frozenset({"gzip", "x-gzip", "deflate"})
 def _decompress_for_scan(raw: bytes, content_encoding: str) -> bytes | None:
     """The identity bytes of `raw`, or None when they cannot be had whole within `_ERROR_SCAN_MAX`.
 
-    Own-key calls mirror the caller's `Accept-Encoding`, so a caller asking for gzip gets the
-    provider's error gzipped, and a credential inside it is invisible until decoded.
+    An own-key call can carry the caller's `Accept-Encoding` (proxy-model relay rule 3), so a
+    caller asking for gzip gets the provider's error gzipped, and a credential inside it is
+    invisible until decoded.
     """
     enc = content_encoding.strip().lower()
     if enc in ("", "identity"):
@@ -433,7 +438,7 @@ def answer_mask(tool: Tool, secrets: dict[int, Secret], *, provider: str | None 
 
 def platform_answer_mask(provider: str | None) -> AnswerMask:
     """treg's own credentials for `provider`, every account's: for an answer kept or read outside
-    the call that fetched it (an archive refresh, terminal task evidence, `GET /calls/{id}/result`)."""
+    the call that fetched it (terminal task evidence, `GET /calls/{id}/result`)."""
     return AnswerMask(_platform_spellings(provider) if provider else ())
 
 

@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from treg import audit
 from treg.application import asynctasks as task_app
 from treg.application.call import reserve as call_reserve
 from treg.application.call.intake import CallMeta
@@ -29,12 +30,13 @@ from treg.infra import kv, money_admission
 from treg.infra.money_session import money_session
 from treg.infra.db import reset_db, session_maker
 from treg.models import (
-    AsyncTaskRecord, Hold, HubTool, IdempotentCall, LedgerEntry, Membership, Org, TagSpend, Tool, User,
+    AsyncTaskRecord, Feedback, Hold, HubTool, IdempotentCall, LedgerEntry, Membership, Org, TagSpend, Tool, User,
 )
 from treg.timeutil import utcnow_naive
 
 from test_marketplace_call import EP, platform_on  # noqa: F401 - real call fixture
 from test_money_admission import LeaseStore
+from test_tag_billing import _mint_agent
 
 
 @pytest.mark.parametrize("env_name", [
@@ -952,7 +954,7 @@ async def _admission_request(clients, surface):
     if surface.startswith("/mcp"):
         async with paired_mcp_session() as client:
             return await _call_tool(
-                client, "call" if surface == "/mcp/" else "catalog_call_read",
+                client, "call",
                 {"endpoint_id": EP, "params": {"aweme_id": "admission"},
                  "idempotency_key": "admission-retry"},
                 clients.headers["X-Treg-Token"], path=surface)
@@ -966,7 +968,7 @@ async def _admission_request(clients, surface):
 
 
 @pytest.mark.parametrize("surface,release_pool_timeout", [
-    ("/call/", False), ("/catalog/call/", False), ("/mcp/", False), ("/mcp/v2/", False),
+    ("/call/", False), ("/mcp/", False), ("/mcp/v2/", False),
     ("/call/", True),
 ])
 async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays(
@@ -975,7 +977,7 @@ async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays
     from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
     from treg.application.call import idempotency, service as call_service
-    from treg.routers import call as call_routes
+    from treg.application.call import run as call_run
 
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     async with session_maker() as db:
@@ -985,8 +987,8 @@ async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays
     store.values[key] = ("another-owner", time.monotonic() + 30)
     relay = AsyncMock(wraps=call_service.relay)
     monkeypatch.setattr(call_service, "relay", relay)
-    release = AsyncMock(wraps=call_routes.release_idempotent_claim)
-    monkeypatch.setattr(call_routes, "release_idempotent_claim", release)
+    release = AsyncMock(wraps=call_run._release_idempotent_claim)
+    monkeypatch.setattr(call_run, "_release_idempotent_claim", release)
     monkeypatch.setattr(get_settings(), "money_admission_retry_after_s", 7)
     monkeypatch.setattr(call_reserve.random, "randint", lambda lo, hi: 11)
     attempts = []
@@ -1468,17 +1470,58 @@ async def test_tagged_free_platform_call_keeps_its_hold_when_a_tag_budget_counts
     assert await _tag_rows(call_ref) == [("customer", "acme", 0, True)]
 
 
-def test_a_pinned_or_limited_tag_or_a_missing_reference_keeps_the_hold():
-    member = SimpleNamespace(membership=SimpleNamespace(pinned_tags=None))
-    pinned = SimpleNamespace(membership=SimpleNamespace(pinned_tags={"customer": "acme"}))
+async def test_pinned_free_platform_call_takes_no_hold_and_stays_readable_without_its_audit_row(
+        clients, icypeas_platform_on, monkeypatch):
+    org_id = await _allow_holdless(clients, monkeypatch)
+    pinned = {name: {"X-Treg-Token": await _mint_agent(
+        clients, org_id, name, pinned_tags={"customer": name})} for name in ("acme", "other")}
+    monkeypatch.setattr(audit, "record_call", lambda **_kwargs: None)
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        response = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers=pinned["acme"])
+        assert response.status_code == 200, response.text
+        assert probe.calls == []
+    finally:
+        probe.close()
+    call_ref = response.headers["X-Treg-Call-Id"]
+    assert await _ledger_rows(call_ref) == []
+    assert await _tag_rows(call_ref) == [("customer", "acme", 0, True)]
+
+    own = await clients.get(f"/calls/{call_ref}", headers=pinned["acme"])
+    assert own.status_code == 200, own.text
+    assert (own.json()["call"], own.json()["ledger"], own.json()["charged_micro"]) == (None, [], 0)
+    assert (await clients.get(f"/calls/{call_ref}", headers=pinned["other"])).status_code == 404
+    assert (await clients.get(f"/calls/{call_ref}")).status_code == 200
+    for name, verified in (("acme", [call_ref]), ("other", [])):
+        sent = await clients.post("/feedback", headers=pinned[name], json={
+            "category": "quality", "message": name, "call_ids": [call_ref]})
+        assert sent.status_code == 201, sent.text
+        async with session_maker() as db:
+            row = (await db.execute(select(Feedback).where(Feedback.message == name))).scalar_one()
+        assert row.verified_call_ids == verified
+
+
+async def test_pinned_free_platform_call_keeps_its_hold_when_a_tag_budget_counts_it(
+        clients, icypeas_platform_on, monkeypatch):
+    org_id = await _allow_holdless(clients, monkeypatch)
+    token = await _mint_agent(clients, org_id, "acme", pinned_tags={"customer": "acme"})
+    budget = await clients.put(f"/orgs/{org_id}/budgets/customer/acme", json={"calls_per_day": 1})
+    assert budget.status_code == 200, budget.text
+    first = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers={"X-Treg-Token": token})
+    assert first.status_code == 200, first.text
+    assert sorted(await _ledger_rows(first.headers["X-Treg-Call-Id"])) == ["reserve", "settle"]
+    second = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers={"X-Treg-Token": token})
+    assert second.status_code == 429, second.text
+
+
+def test_a_limited_tag_or_a_missing_reference_keeps_the_hold():
     free = CallMeta(tags={"customer": "acme"}, tag_limited=False)
-    assert call_reserve._holdless_tags(member, CallMeta(tags={}), None)
-    assert call_reserve._holdless_tags(member, free, "ref-1")
-    assert not call_reserve._holdless_tags(member, free, None)
-    assert not call_reserve._holdless_tags(pinned, free, "ref-1")
-    assert not call_reserve._holdless_tags(
-        member, CallMeta(tags={"customer": "acme"}, tag_limited=True), "ref-1")
-    assert not call_reserve._holdless_tags(member, CallMeta(tags={"customer": "acme"}), "ref-1")
+    assert call_reserve._holdless_tags(CallMeta(tags={}), None)
+    assert call_reserve._holdless_tags(free, "ref-1")
+    assert not call_reserve._holdless_tags(free, None)
+    assert not call_reserve._holdless_tags(CallMeta(tags={"customer": "acme"}, tag_limited=True), "ref-1")
+    assert not call_reserve._holdless_tags(CallMeta(tags={"customer": "acme"}), "ref-1")
 
 
 async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
@@ -1486,7 +1529,7 @@ async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
     await _allow_holdless(clients, monkeypatch)
     from treg.domain.governance import budgets as budget_policy
 
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def spent(_db, _org_id):
         return 101
@@ -1530,7 +1573,7 @@ async def test_free_call_past_both_limits_is_refused_for_the_member_first(
     from treg.domain.governance import budgets as budget_policy
 
     monkeypatch.setattr(budget_policy, "member_daily_spend_cap", lambda _member, _org: 500)
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def member_spent(_db, _membership_id, _since):
         return 1_000

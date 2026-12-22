@@ -187,19 +187,17 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
 - **Idempotency labels** are scoped by the end user's row under a control-character prefix no tag
   value can carry, so one label never replays another end user's answer, a removed one's whose id was
   given again, or a tagged team call's.
-- **MCP** takes the end user from the transport header (team surface only) and strips it from
+- **MCP** takes the end user from the transport header and strips it from
   model-filled tool arguments, as it does `X-Treg-Meta`: the model cannot pick or switch the
-  account. `/mcp/v2/` refuses a connection that carries the header.
+  account.
 - **Reading calls back.** `GET /calls`, `GET /calls/{call_ref}` (ledger and job details included) and
   `GET /calls/{id}/result` with the header keep only the calls made as that end user
   (`end_users.call_predicates`), child calls included; an unknown end user has none, and another's call
   answers as an unknown id does. The list covers the last 7 days (`CALL_LIST_DAYS`, because
-  `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` sends the
-  session's header.
-- **Comparisons** hold the team's past input and answers, so a request with the header gets none: a
-  call carries no compare invitation, `GET /comparisons/next` answers 204 and a verdict 404. The MCP
-  `compare` sends the session's header.
-- **MCP sessions** forward the header on every internal request (`mcp._api`). `balance`, `my_tools`,
+  `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` reads as
+  the session's end user.
+- **MCP sessions** take the end user from the connection's header (`mcp._caller_end_user`), never
+  from a tool argument, and every tool acts as it. `balance`, `my_tools`,
   `resources_list` and `hub_mine` show the team's own account, so they refuse
   (`end_user_unsupported`). `review` and `mark` accept only that end user's calls, and `catalog_get`
   leaves out `your_values`.

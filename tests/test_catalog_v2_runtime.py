@@ -15,7 +15,7 @@ from treg.application.call import cost
 from treg.application.call.resolve import MarketplaceCall
 from treg.application.call.settle import decide_settle
 from treg.application.call.types import ResolutionFailed
-from treg.domain.catalog import outcome
+from treg.domain.catalog import outcome, store
 from treg.domain.catalog.schema import V2Row, served
 from treg.domain.catalog.schema.paths import holds, select
 from treg.domain.money import settlement
@@ -239,6 +239,28 @@ def test_a_price_table_matches_after_input_defaults_and_coercion_and_falls_back(
     assert ep["cost"]["table"][0] == {"when": {"body.size": "1K"}, "value": 0.1}
 
 
+@pytest.mark.parametrize("endpoint_id", ["diffbot.companies.search", "diffbot.people.search"])
+def test_search_quotes_the_ordinary_record_and_bills_the_matched_rate(endpoint_id):
+    cat = store.load()
+    ep = cat.by_id[endpoint_id]
+    view = cat.cost_view(ep["cost"], ep["provider"])
+    rate = cat.credit_rates[ep["provider"]]
+    assert view["usd"] == round(100 * rate, 9)
+    assert view["usd_min"] == cat.advertised_usd(view) == round(25 * rate, 9)
+
+    query = ep["test_request"]["queryParams"]["query"]
+    for text, credits in [(query, 25), (query + " facet:location", 100), ("", 100), (None, 100)]:
+        params = [] if text is None else [("query", text)]
+        request = settlement.request_evidence([*params, ("size", "10")], b"")
+        hold, unit, _, terms = cost.price(ep, cat, request)
+        record = round(credits * rate * 1_000_000)
+        assert unit == round(100 * rate * 1_000_000)
+        assert hold == 10 * record
+        basis = cost.basis(cat, ep, hold, terminal=False)
+        assert cost.charge(terms, basis, hold, 200, {"data": []}) == (0, 0)
+        assert cost.charge(terms, basis, hold, 200, {"data": [{}]}) == (record, record)
+
+
 def test_a_reserve_plugin_is_priced_at_the_frozen_rates_and_capped(monkeypatch):
     module = types.ModuleType("treg.domain.plugins.demo")
     module.hold = lambda request: {"result": request.body["n"], "start": 1}
@@ -368,6 +390,27 @@ def test_a_declared_worst_case_is_held_while_a_missing_meter_settles_at_the_esti
         row(settle={"count": {"path": "response.items"}, "worst_case": "15"})
 
 
+TIERS = [{"when": {"path": "response.kind", "op": "equals", "value": "short"}, "value": "0.5"},
+         {"when": {"path": "response.kind", "op": "present"}, "value": "0.75"}]
+
+
+@pytest.mark.parametrize("answer,actual", [
+    ({"kind": "short"}, 10000), ({"kind": "other"}, 15000), ({}, 20000), (b"not json", 20000)])
+def test_a_tiered_settle_bills_the_first_tier_that_holds_else_the_hold(answer, actual):
+    ep = row(settle={"tiers": TIERS}, bill={"miss": "charged", "error": "charged"})
+    assert ep["cost"]["type"] == "per_call"
+    assert "kind" in cost.evidence_paths(ep)
+    hold, decision = call(ep, answer=answer)
+    assert (hold, decision.actual_micro) == (20000, actual)
+
+
+def test_a_tier_is_never_above_the_price_the_row_holds():
+    with pytest.raises(ValueError, match="settle.tiers"):
+        row(settle={"tiers": [{**TIERS[0], "value": "2"}]})
+    with pytest.raises(ValueError, match="settle.tiers"):
+        row(price={"value": "1", "base": "1", "currency": "credit"}, settle={"tiers": TIERS})
+
+
 def test_a_header_report_is_scaled_and_a_settle_plugin_without_evidence_is_the_hold(monkeypatch):
     module = types.ModuleType("treg.domain.plugins.demo")
     module.rows = lambda request, answer: len(answer.body["rows"]) if "rows" in answer.body else None
@@ -451,10 +494,12 @@ def test_a_many_valued_count_settles_at_the_hold_when_its_list_is_unreadable(pat
     assert call(ep, answer=answer)[1].actual_micro == actual
 
 
-def test_a_rates_row_is_served_at_its_reserve_max_so_treg_s_key_may_serve_it():
+def test_a_rates_row_is_held_at_its_reserve_max_and_quoted_at_its_display():
     from treg.domain.catalog import store
-    ep = row(price={"rates": {"result": "0.01"}}, reserve={"plugin": "demo.hold", "max": "0.5"})
-    assert store.load().cost_view(ep["cost"], "demo")["usd"] == 0.5
+    ep = row(price={"rates": {"result": "0.01"}, "display": {"unit": "result", "value": "0.01"}},
+             reserve={"plugin": "demo.hold", "max": "0.5"})
+    view = store.load().cost_view(ep["cost"], "demo")
+    assert view["usd"] == 0.5 and store.load().advertised_usd(view) == 0.01
     assert store.load().platform_eligible(ep)
 
 

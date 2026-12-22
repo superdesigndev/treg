@@ -383,9 +383,11 @@ class Catalog:
     def __init__(self, client: Treg):
         self._client = client
 
-    def search(self, q: str, *, limit: Optional[int] = None) -> dict:
-        """Find tools by the job they do. Each result has an id and a price."""
-        return self._client._json("GET", "/catalog/search", params={"q": q, "limit": limit})
+    def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
+        """Find tools by the job they do. Each result has an id and a price. ``free=True`` lists
+        only the tools this team may call with the ``:free`` variant."""
+        return self._client._json("GET", "/catalog/search",
+                                  params={"q": q, "limit": limit, "free": True if free else None})
 
     def get(self, endpoint_id: str) -> dict:
         """One tool: its parameters, method and an example."""
@@ -402,8 +404,10 @@ class Calls:
         return self._client._json("GET", f"/calls/{_seg(call_id)}", headers=self._headers)
 
     def result(self, call_id: str) -> Any:
-        """The record of a call with its stored answer (``response["body_text"]``) when ``stored`` is
-        true, else ``note`` says why not. An answer on your end user's own account is never stored."""
+        """Read the stored answer in ``response["body_text"]`` when ``stored`` is true.
+        A routed call returns the raw provider answer identified by ``served_call_ref``.
+        Otherwise ``note`` explains why the answer is unavailable. End users' own account
+        answers are never stored."""
         return self._client._json("GET", f"/calls/{_seg(call_id)}/result",
                                   headers=self._headers)
 
@@ -529,8 +533,9 @@ class AsyncCatalog:
     def __init__(self, client: AsyncTreg):
         self._client = client
 
-    async def search(self, q: str, *, limit: Optional[int] = None) -> dict:
-        return await self._client._json("GET", "/catalog/search", params={"q": q, "limit": limit})
+    async def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
+        return await self._client._json("GET", "/catalog/search",
+                                        params={"q": q, "limit": limit, "free": True if free else None})
 
     async def get(self, endpoint_id: str) -> dict:
         return await self._client._json("GET", f"/catalog/endpoints/{_seg(endpoint_id)}")
@@ -545,5 +550,6 @@ class AsyncCalls:
         return await self._client._json("GET", f"/calls/{_seg(call_id)}", headers=self._headers)
 
     async def result(self, call_id: str) -> Any:
+        """Read a stored answer, including the raw provider answer of a completed routed call."""
         return await self._client._json("GET", f"/calls/{_seg(call_id)}/result",
                                   headers=self._headers)

@@ -16,7 +16,7 @@ from .. import client_ip, crypto, ratestore
 from ..application import enterprise_billing, enterprise_sso
 from ..config import get_settings
 from ..domain.identity import session as identity_session
-from ..domain.identity.access import Caller, _user_from_session, require_member
+from ..domain.identity.access import Caller, user_from_session, require_member
 from ..infra import workos
 from ..infra.db import session_maker
 from ..models import EnterpriseSSO, Org
@@ -287,7 +287,7 @@ async def sso_callback(request: Request, code: str = "", state: str = "", error:
         proven_user_id = None
         if original is not None and original.get("sso_org_id") is None:
             async with session_maker() as db:
-                user = await _user_from_session(request.cookies.get(identity_session.COOKIE, ""), db)
+                user = await user_from_session(request.cookies.get(identity_session.COOKIE, ""), db)
                 proven_user_id = user.id if user is not None else None
         result = await enterprise_sso.finish_signin(org_id, profile, organization=organization,
                                                     proven_user_id=proven_user_id)

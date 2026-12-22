@@ -23,6 +23,7 @@ from treg import archive, archive_bodies, bootstrap, worker
 from treg.application import archive_retention
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
+from treg.domain.governance import archive_objects, teams
 from treg.infra.db import session_maker
 from treg.models import (
     ArchiveEndpointStat, ArchiveKey, ArchiveKeyOrg, ArchiveObjectPending, ArchiveRetentionCursor,
@@ -511,20 +512,23 @@ async def test_a_mark_a_settle_holds_is_skipped_not_waited_for(clients: AsyncCli
 async def test_a_rolled_back_batch_deletes_no_object(clients: AsyncClient, retention_on, store,
                                                      monkeypatch):
     """The reviewer's lock-timeout case: another key records X after the candidate read and a
-    session holds rows the batch needs, so the batch rolls back. Nothing in object storage was
+    session holds the running-total row the batch needs, so the batch rolls back. Nothing in object storage was
     touched before the rows committed, so X stays and every snapshot naming it stays honest."""
     if session_maker.kw["bind"].dialect.name != "postgresql":
         pytest.skip("row locks are PostgreSQL's")
     store.objects[_h("x")] = b"x"
     await _key("dormant-a", age_days=40, bodies=(("x", "r2"),))
+    async with session_maker() as s:
+        s.add(ArchiveEndpointStat(endpoint_id=EP))
+        await s.commit()
     real_erase, held = archive_retention.erase_archive_keys, {}
 
     async def record_lock_then_erase(db, key_ids, **options):
         await _key("young-b", age_days=0.01, bodies=(("x", "r2"),))
         lock = session_maker()
         await lock.__aenter__()
-        await lock.execute(text("SELECT id FROM archivesnapshot WHERE key_id = ANY(:ids) FOR UPDATE"),
-                           {"ids": key_ids})
+        await lock.execute(select(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
+                           .with_for_update())
         held["lock"] = lock
         return await real_erase(db, key_ids, **options)
     monkeypatch.setattr(archive_retention, "erase_archive_keys", record_lock_then_erase)
@@ -539,7 +543,7 @@ async def test_a_rolled_back_batch_deletes_no_object(clients: AsyncClient, reten
     assert first["objects"] == second["objects"] == third["objects"] == 0
     async with session_maker() as s:
         on_file = await archive.bytes_on_file(s, {(_h("young-b"), _h("x"))})
-    assert _h("x") in store.objects and on_file == {(_h("young-b"), _h("x"))}
+    assert _h("x") in store.objects and set(on_file) == {(_h("young-b"), _h("x"))}
 
 
 async def test_a_recorder_that_saw_the_object_and_commits_later_keeps_its_bytes(
@@ -579,7 +583,137 @@ async def test_a_recorder_that_saw_the_object_and_commits_later_keeps_its_bytes(
     async with session_maker() as s:
         on_file = await archive.bytes_on_file(s, {(_h("young-b"), _h("x"))})
         assert (await s.execute(select(ArchiveObjectPending))).scalars().all() == []
-    assert _h("x") in store.objects and on_file == {(_h("young-b"), _h("x"))}
+    assert _h("x") in store.objects and set(on_file) == {(_h("young-b"), _h("x"))}
+
+
+async def _run_while_erasing(erased_id: int) -> dict:
+    """A retention run in which an erasure of `erased_id` deletes the key's snapshots and waits for
+    the key, right after retention locked it. Both have committed on return."""
+    from contextlib import asynccontextmanager
+
+    from sqlalchemy.dialects import postgresql
+
+    erasing_pid, erasures = asyncio.get_running_loop().create_future(), []
+
+    async def erase():
+        async with session_maker() as db:
+            erasing_pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+            erased = await archive_retention.erase_archive_keys(db, [erased_id])
+            await db.commit()
+            return erased
+
+    @asynccontextmanager
+    async def erase_meanwhile():
+        async with session_maker() as db:
+            execute = db.execute
+
+            async def watched(statement, *args, **kwargs):
+                result = await execute(statement, *args, **kwargs)
+                if not erasures and "FOR UPDATE OF archivekey" in str(
+                        statement.compile(dialect=postgresql.dialect())):
+                    pid = (await execute(text("SELECT pg_backend_pid()"))).scalar_one()
+                    erasures.append(asyncio.create_task(erase()))
+                    async with asyncio.timeout(5):        # until it waits for the key held here
+                        waiting = {"pid": await erasing_pid}
+                        while pid not in (await execute(
+                                text("SELECT pg_blocking_pids(:pid)"), waiting)).scalar_one():
+                            await asyncio.sleep(0.02)
+                return result
+            db.execute = watched
+            yield db
+
+    result = await archive_retention.run(session_factory=erase_meanwhile)
+    assert await erasures[0] == 1
+    return result
+
+
+async def test_retention_leaves_a_key_to_the_erasure_that_holds_its_snapshots(
+        clients: AsyncClient, retention_on):
+    """Retention leaves that key alone and takes the rest of the batch, so neither is aborted."""
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    erased_id = await _key("being-erased", age_days=40)
+    await _key("dormant", age_days=40, bodies=(("b", None),))
+    result = await _run_while_erasing(erased_id)
+    assert (result["keys"], result["snapshots"], result["skipped_batches"]) == (1, 1, 0)
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey.id))).all() == []
+
+
+@pytest.mark.parametrize("in_use", [False, True])
+@pytest.mark.parametrize("erasure_holds", ["snapshots", "key"])
+async def test_an_object_shared_with_a_key_being_erased_is_not_orphaned(
+        clients: AsyncClient, retention_on, store, erasure_holds, in_use):
+    """The erasure leaves the shared object to the dormant key, and retention deletes that key
+    while the erasure's own delete is uncommitted: the object is recorded, then deleted, unless a
+    third key still uses it."""
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks are PostgreSQL's")
+    store.objects[_h("x")] = b"x"
+    erased_id = await _key("being-erased", age_days=40, bodies=(("x", "r2"),))
+    await _key("dormant", age_days=40, bodies=(("x", "r2"),))
+    if in_use:
+        await _key("young", age_days=1, bodies=(("x", "r2"),))
+    if erasure_holds == "snapshots":
+        first = await _run_while_erasing(erased_id)
+    else:
+        async with session_maker() as erasure:
+            await archive_retention.erase_archive_keys(erasure, [erased_id])
+            first = await archive_retention.run()
+            await erasure.commit()
+    assert first["keys"] == 1 and _h("x") in store.objects
+    await archive_retention.run(object_grace_s=0)
+    assert (_h("x") in store.objects) == in_use and await _pending_hashes() == set()
+
+
+@pytest.mark.parametrize("in_use", [False, True])
+@pytest.mark.parametrize("other_storage", ["r2", "db"])
+async def test_an_erasure_records_the_object_it_left_to_another_key(
+        clients: AsyncClient, retention_on, store, other_storage, in_use):
+    """The erasure kept X because another key had the same answer; retention deletes that key before
+    the erasure's rows go. `db`: the other key never needed the object, so its delete tells nothing."""
+    store.objects[_h("x")] = b"x"
+    erased_id = await _key("being-erased", age_days=1, bodies=(("x", "both"),))
+    await _key("dormant", age_days=40, bodies=(("x", other_storage),))
+    if in_use:
+        await _key("young", age_days=1, bodies=(("x", "r2"),))
+    async with session_maker() as s:
+        assert (left := await teams.archive_bodies_only_under(s, [erased_id])) == set()
+    assert (await archive_retention.run())["keys"] == 1
+    async with session_maker() as s:
+        named: set[str] = set()
+        await teams.erase_archive_keys(s, [erased_id], objects=named)
+        await archive_objects.record(s, named - left)
+        await s.commit()
+    assert await _pending_hashes() == {_h("x")}
+    await archive_retention.run(object_grace_s=0)
+    assert (_h("x") in store.objects) == in_use and await _pending_hashes() == set()
+
+
+async def test_an_object_recorded_again_during_its_check_stays_recorded(
+        clients: AsyncClient, retention_on, store, monkeypatch):
+    """The check still sees a snapshot an erasure is deleting. The erasure records the object again
+    and commits before the check drops its row: the row must stay, or nothing deletes the object."""
+    store.objects[_h("x")] = b"x"
+    erased_id = await _key("being-erased", age_days=1, bodies=(("x", "both"),))
+    async with session_maker() as s:
+        s.add(ArchiveObjectPending(content_hash=_h("x"), recorded_at=utcnow_naive() - timedelta(days=1)))
+        await s.commit()
+    real = archive_objects.drop
+
+    async def erased_meanwhile(db, content_hash, **kw):
+        await db.rollback()              # SQLite: end the read so the erasure can write
+        async with session_maker() as s:
+            named: set[str] = set()
+            await teams.erase_archive_keys(s, [erased_id], objects=named)
+            await archive_objects.record(s, named)
+            await s.commit()
+        return await real(db, content_hash, **kw)
+    monkeypatch.setattr(archive_objects, "drop", erased_meanwhile)
+    assert (await archive_retention.run())["objects_kept"] == 0
+    assert await _pending_hashes() == {_h("x")} and _h("x") in store.objects
+    await archive_retention.run(object_grace_s=0)
+    assert _h("x") not in store.objects
 
 
 async def _pending_hashes() -> set[str]:

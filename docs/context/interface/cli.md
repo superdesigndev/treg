@@ -6,6 +6,8 @@ sources:
   - src/treg/routers/views/__init__.py
   - src/treg/routers/views/toon.py
   - src/treg/routers/views/catalog.py
+  - src/treg/domain/catalog/pricing.py
+  - src/treg/routers/views/prices.py
   - src/treg/routers/views/account.py
   - src/treg/application/home.py
   - tests/test_cli_account_flows.py
@@ -14,6 +16,7 @@ sources:
   - src/treg/cli_analytics.py
   - src/treg/web/install.sh
   - src/treg/client_notice.py
+  - src/treg/application/legacy_cli.py
   - src/treg/cli_session.py
   - src/treg/convert.py
   - src/treg/agents.py
@@ -65,10 +68,11 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
 - **TOON views.** The home view and `catalog` print through `routers/views/toon.render` (the
   reference `toon-format` encoder, pinned to one release because `toon` overrides its private table
   decisions). The builders that turn the registry's JSON into a view (`routers/views/catalog.py`,
-  `routers/views/account.py`) are shared with the registry, which renders the same text for a client
-  that asks (`X-Treg-View`, [api](api.md) "Views"); what the CLI fetched in extra requests (connected
-  providers, a capability pin, endpoint access) the builders take as arguments, called lazily so this
-  CLI asks no more than before. The whole output decodes as TOON, which is how tests read it.
+  `routers/views/account.py`) are shared with the registry (`X-Treg-View`, [api](api.md) "Views").
+  For `catalog get`, the registry supplies `pricing.price_table` from the full catalog row so the
+  text can show conditions and settlement rules absent from the public `cost` the Python CLI reads.
+  The builders take connected providers, a capability pin and endpoint access as arguments, fetched
+  lazily so this CLI asks no more than before. The whole output decodes as TOON, which is how tests read it.
   Commands and request values print unquoted so they copy without unescaping. Nothing is clipped
   except a list row's `name`; ids, prices and notes print whole. A refusal is data too: `_fail`
   prints `error`, `message` and `help` on stdout and exits 1.
@@ -136,12 +140,26 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   `X-Treg-Key-Protocol: 1`; the legacy hint is the released CLI's `python-httpx/` User-Agent plus
   `ngrok-skip-browser-warning: 1` without that marker. It is a compatibility check, not an
   authorization boundary: omitting or forging it never relaxes token restrictions.
-- **Version notice.** When the operator sets `cli_latest_version` or `cli_min_version`,
-  `bootstrap_http._ClientNoticeMiddleware` answers any request carrying `X-Treg-Client-Version`
-  with `X-Treg-Client-Notice`, worded by `client_notice.notice` ("available", or "no longer
-  supported" below the minimum). The CLI prints the header as-is on stderr, once a day per notice
-  (`client-notice` beside the config) and never under `--json`; it holds no release logic itself.
+- **Version notice.** When `cli_stable_version` names a binary release or the operator sets
+  `cli_min_version`, `bootstrap_http._ClientNoticeMiddleware` answers any request carrying
+  `X-Treg-Client-Version` with `X-Treg-Client-Notice`, worded by `client_notice.notice`
+  ("available" below the stable release, a prerelease counting as older than its release, or "no
+  longer supported" below the minimum). The CLI prints the header as-is on stderr, once a day per
+  notice (`client-notice` beside the config) and never under `--json`; it holds no release logic
+  itself.
   `test_cli_key_compatibility` checks that refusal leaves credentials and the team unchanged.
+  A Python CLI before 0.31 prints no such header (before 0.28 it sends no version), but prints every
+  search row. For `cli_legacy_search_notice_percent` of those callers (by token, else address), a
+  non-empty `/catalog/search` answer ends with a `treg update` row (`kind: notice`); last, because
+  those CLIs build their "next" line from the first row (`client_notice.legacy_search_row`).
+  `cli_legacy_search_refusal_percent` of the signed-in people on such a CLI also have their first
+  search in seven days refused with a 426 that says to run `treg update` or repeat the search
+  (`application/legacy_cli.py`). Only a search is refused, never a `/call/`, which may be one item of
+  an unattended batch, and only a signed-in one: a CLI before 0.26 searches without its token, so
+  it cannot be held to one refusal a week and is never refused. That first search sends
+  `cli_update_prompted` with `refused` for everyone while the percent is above 0, so the two sides
+  can be compared. The window is a key in the shared store; while it cannot answer, nobody is
+  refused.
 
 ## Calls
 
@@ -155,7 +173,9 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
 - **`--await [--timeout]`** reads `X-Treg-Async` (a no-op without it), using descriptor semantics from
   `treg.domain.asynctasks`, never a CLI-side copy. It prints the task id and a resumable command to
   stderr, polls every descriptor `interval` and never past `max_age`, skips polling on
-  `terminal_on_submission`, retries network/5xx failures with backoff, and keeps waiting through
+  `terminal_on_submission` and `answered_on_submission` (no job started: no task id is printed and
+  the submission is the answer, exit 0), reads the cost as a reservation only while
+  `X-Treg-Reserved-Micro` (or a replay) marks a hold and as a charge otherwise, retries network/5xx failures with backoff, and keeps waiting through
   unknown statuses after one warning. A descriptor's exact `pending_response` HTTP envelope also
   keeps the wait open at its normal interval. Stdout holds only the terminal response bytes; a fetch-mode
   result prints a retrieval command instead of downloading, and running it writes non-text bytes
@@ -233,7 +253,7 @@ exit status.
 
 `install.sh` reports `cli_install_step` under the same rules. Its `install_step` is `started`,
 then `installed` (with `on_path`) or `failed` with a fixed `reason` (`install_command`,
-`python_version`, `no_installer`); the event carries the installer used, the prior and new CLI
+`python_version`, `no_installer`, `binary_install` when the binary it runs over fails to update); the event carries the installer used, the prior and new CLI
 versions, OS, architecture, whether a short link (`ad_link`) or token (`with_token`) was passed,
 never the token, and the `arm` (`python` or `binary`, [cli-binary](cli-binary.md)) it was given. PostHog types a property name once per project, and `step` is numeric there, so
 new names must not reuse one with another type. The route templates the server's `posthog_key`, so

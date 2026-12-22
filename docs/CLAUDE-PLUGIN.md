@@ -25,15 +25,18 @@ bearer gate as `tools/list`; skill Markdown is public). The server sends each sk
 when the client reads it.
 See [MCP authentication and capabilities](context/architecture/mcp-oauth.md#skills-over-mcp).
 
-## The Claude plugin directory
+## Claude.ai custom connector
 
-Anthropic's directory gets its own folder, `plugins/treg-claude/`, which no marketplace lists. It
-declares the directory connector `https://treg.to/mcp/v2` (the same URL as the connector listing)
-and ships `CLAUDE_DIRECTORY_SKILL` from `scripts/build_plugin.py`: only the six connector tools, a
-budget the human agrees before paid calls, approval before write calls, and no CLI, installer,
-media generation or instructions fetched from treg.to. The directory reads one fixed path per
-submission, so a change of folder is a new submission. `claude plugin validate plugins/treg-claude`
-runs part of the directory's checks; its policy review runs only after submission.
+In Claude.ai, add `https://treg.to/mcp/` as a custom connector and sign in to Treg with OAuth.
+See the [Claude.ai setup guide](https://treg.to/connectors/claude).
+
+The Claude plugin directory bundle in `plugins/treg-claude/` also connects to `/mcp/`. Its
+connector-only skill comes from `CLAUDE_DIRECTORY_SKILL` in `scripts/build_plugin.py` and focuses
+on data APIs.
+
+The old `/mcp/v2/` URL is an alias. Reconnect at `/mcp/` to replace the old OAuth grant, verify
+the selected team with `balance` and use `call` with the arguments previously passed to
+`catalog_call_read` or `catalog_call_write`.
 
 ## Listing runbook
 

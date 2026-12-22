@@ -1,0 +1,155 @@
+<main>
+  <section class="hero">
+    <div>
+      <h1>
+        <span class="intro">Introducing</span
+        ><span class="partner"><img src="/favicon.svg" alt="" />Treg in</span
+        ><span class="skill">/last30days</span>
+      </h1>
+      <p class="pitch">
+        Search Amazon products, read buyer reviews, and catch up on LinkedIn
+        with /last30days. Get 500 free calls a day across six research tools.
+      </p>
+      <div class="actions">
+        <a
+          class="button primary"
+          href="https://github.com/mvanhorn/last30days-skill#install"
+          >Go rip it</a
+        ><a class="button" href="/app?ref=last30days">Get free API key</a>
+      </div>
+    </div>
+    <aside class="receipt">
+      <h2>{ENDPOINTS} live data tools</h2>
+      <ul>
+        <li class="row">
+          <span>Amazon product search</span><del>$0.0135</del
+          ><span class="tag">FREE</span>
+        </li>
+        <li class="row">
+          <span>Amazon product reviews</span><del>$0.00015</del
+          ><span class="tag">FREE</span>
+        </li>
+        <li class="row">
+          <span>LinkedIn post search</span><del>$0.00188</del
+          ><span class="tag">FREE</span>
+        </li>
+        <li class="row">
+          <span>LinkedIn user posts</span><del>$0.00099</del
+          ><span class="tag">FREE</span>
+        </li>
+        <li class="row">
+          <span>LinkedIn user profile</span><del>$0.00099</del
+          ><span class="tag">FREE</span>
+        </li>
+        <li class="row">
+          <span>LinkedIn people search</span><del>$0.0036</del
+          ><span class="tag">FREE</span>
+        </li>
+      </ul>
+      <p class="limit">Fair use limit applied: 500 calls/day</p>
+    </aside>
+  </section>
+  <section id="examples" class="content">
+    <h2>What you can ask /last30days</h2>
+    <div class="examples">
+      <article>
+        <h3>Amazon</h3>
+        <dl>
+          <dt>Find products</dt>
+          <dd>
+            “/last30days find compact espresso machines on Amazon under $300.”
+          </dd>
+          <dt>Read buyer reviews</dt>
+          <dd>
+            “/last30days what do Ninja Creami buyers on Amazon say about cleanup
+            this month?”
+          </dd>
+        </dl>
+      </article>
+      <article>
+        <h3>LinkedIn</h3>
+        <dl>
+          <dt>Search posts by topic</dt>
+          <dd>
+            “/last30days find LinkedIn posts about switching from Salesforce to
+            HubSpot.”
+          </dd>
+          <dt>Read someone’s posts</dt>
+          <dd>
+            “/last30days what has this person posted about this month? Use
+            [LinkedIn URL].”
+          </dd>
+          <dt>Look up a profile</dt>
+          <dd>
+            “/last30days use [LinkedIn URL] to brief me on their current role
+            and previous jobs.”
+          </dd>
+          <dt>Find a person</dt>
+          <dd>
+            “/last30days find the LinkedIn profile for [name] at [company].”
+          </dd>
+        </dl>
+      </article>
+    </div>
+  </section>
+  <section id="api-key" class="content setup">
+    <div>
+      <h2>Get your free API key</h2>
+      <p>
+        Sign up through last30days to use the Amazon and LinkedIn actions shown
+        above. The fair use limit is 500 API calls per day. One research prompt
+        can use several calls.
+      </p>
+    </div>
+    <ol>
+      <li>
+        <a href="https://github.com/mvanhorn/last30days-skill#install"
+          >Install the last30days skill</a
+        >
+        in your agent.
+      </li>
+      <li>Tell your agent, “Sign me up for Treg through last30days.”</li>
+      <li>
+        Complete the GitHub sign-in, then try an
+        <a href="#examples">example prompt</a>.
+      </li>
+    </ol>
+  </section>
+</main>
+<div class="scrim" id="signin-scrim">
+  <div class="smodal" role="dialog" aria-modal="true" aria-label="Sign in">
+    <button class="cls" id="signinClose" aria-label="Close">✕</button>
+    <h3>Sign in to treg</h3>
+    <p>Your first sign-in creates your account.</p>
+    <a class="pill dark" href="/auth/github" style="text-decoration: none"
+      >Continue with GitHub</a
+    >
+    <a class="pill" href="/auth/google" style="text-decoration: none"
+      >Continue with Google</a
+    >
+    <div class="div">or email a code</div>
+    <div id="em-step1">
+      <input
+        aria-label="Email"
+        id="em-input"
+        type="email"
+        data-captcha="email_start"
+        placeholder="you@work.com"
+      />
+      <button class="pill" id="em-btn1">Email me a sign-in code</button>
+    </div>
+    <div id="em-step2" style="display: none">
+      <input
+        aria-label="Verification code"
+        id="em-code"
+        inputmode="numeric"
+        placeholder="6-digit code"
+      />
+      <button class="pill dark" id="em-btn2">Sign in</button>
+    </div>
+    <div class="err" id="em-err" role="alert"></div>
+  </div>
+</div>
+<script src="/captcha.js" defer></script>
+<script src="/media/compare/signin.js" defer></script>
+<script src="/media/signin-sso.js" defer></script>

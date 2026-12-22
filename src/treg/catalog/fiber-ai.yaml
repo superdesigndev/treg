@@ -31,7 +31,7 @@ source:
 #     the API picks). Do not confuse it with `POST /v1/nlp-search/parse`, which only returns
 #     filters. First page = 2 credits interpretation + 1 per result; later pages drop the 2.
 #   - GitHub → LinkedIn is async: trigger returns `githubAgentRunId`, poll that id. Polling is
-#     free; the resolution charge attaches to the trigger (1 credit per person for LinkedIn-only).
+#     free; the resolution charge attaches to the trigger, per person sent.
 #   - GET /v1/get-org-credits is the registry probe (free). It is NOT a catalog endpoint — treg
 #     agents search by job, not by "check my balance".
 
@@ -188,6 +188,9 @@ endpoints:
     scope: any_account
     method: POST
     path: /v1/contact-details/turbo/sync
+    miss:
+      status: 404
+      means: "`Profile not found`: the LinkedIn URL does not resolve to a known person, an expected outcome and free; do not retry the same URL"
     name: "Find a person's work email by LinkedIn URL (turbo)"
     summary: "Reveal contact details (turbo)"
     platform_request: {body.enrichmentType.getWorkEmails: true, body.enrichmentType.getPersonalEmails: false, body.enrichmentType.getPhoneNumbers: false}
@@ -234,7 +237,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        profileIdentifier: {type: object, required: false, note: "best identifier — {identifier: linkedinSlug|linkedinUrl|userID, value: ...}", example: {identifier: "linkedinUrl", value: "https://www.linkedin.com/in/williamhgates"}}
+        profileIdentifier: {type: object, required: false, note: "best identifier — {identifier: linkedinSlug|linkedinUrl|userID, value: ...}", example: {identifier: "linkedinUrl", value: "https://www.linkedin.com/in/williamhgates"}, properties: {identifier: {type: string}, value: {type: string, linkedin: true}}}
         emailAddress: {type: string, required: false, note: "second-best identifier when you do not have a LinkedIn URL"}
         personName: {type: object, required: false, note: "{value, looseMatch}; pair with companyDomain / companyIdentifier for disambiguation"}
         companyDomain: {type: object, required: false, note: "{value: 'stripe.com'} — use with personName"}
@@ -442,7 +445,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        searchParams: {type: object, required: false, note: "typed people filters. Titles use seniority groups (founder, c-suite, vp, director, …) not regex. Full schema at the docs URL"}
+        searchParams: {type: object, required: false, note: "typed people filters. `jobs.anyOf` matches a company and a title in the same job; `seniority.anyOf` takes Executive, Director, Mid-Senior level, Associate, Entry level or Internship. Full schema at the docs URL"}
         currentCompanies: {type: array, items: {type: object}, required: false, note: "pin to current employers by domain or LinkedIn slug/URL — top-level, not inside searchParams", example: [{domain: "stripe.com"}]}
         pageSize: {type: integer, required: false, note: "1-1000, default 25 — 1 credit per profile returned", example: 1}
         cursor: {type: string, required: false}
@@ -512,24 +515,24 @@ endpoints:
     input:
       bodyType: json
       body:
-        people: {type: array, items: {type: object}, required: true, note: "1-1000 items of {githubUsername, customerProvidedId?}. Spec field is githubUsername", example: [{githubUsername: "torvalds"}]}
-        outputType: {type: string, required: false, note: "linkedin (default) | email | both. 'both' is 2 credits/person; linkedin-only is 1", example: "linkedin"}
+        people: {type: array, items: {type: object}, required: true, minItems: 1, maxItems: 1000, note: "COST DIAL: every item is billed. Items of {githubUsername, customerProvidedId?}", example: [{githubUsername: "torvalds"}]}
+        outputType: {type: string, required: false, enum: [linkedin, email, both], note: "what to return for each person; linkedin when omitted", example: "linkedin"}
         overallContext: {type: string, required: false, note: "shared descriptor (e.g. 'Linux kernel maintainers') to disambiguate similar names"}
       note: "operationId githubToLinkedInTrigger. Async. Response output.githubAgentRunId is the id you poll with fiber-ai.people.github.to_linkedin.poll. Charges on successful resolution; polling is free. Match rate is not 100% — skip unresolved handles, do not retry."
     test_request:
       body:
         people: [{githubUsername: "torvalds"}]
         outputType: "linkedin"
-    cost:
-      type: per_success
-      value: 5
+    price:
+      table:
+        - {when: [{path: body.outputType, op: equals, value: email}], value: '3'}
+        - {when: [{any: [{path: body.outputType, op: equals, value: linkedin}, {path: body.outputType, op: absent}]}], value: '5'}
+      fallback: {value: '8', note: "outputType both"}
       currency: credit
-      per: 1
       unit: record
-      source: observed
-      checked: '2026-08-20'
-      confidence: verified
-      note: "OBSERVED live 2026-08-20: a 1-person LinkedIn-only trigger charged 5 credits (chargeInfo.method charged-for-async-process, creditsCharged 5), matching the account's own rate card (getLiProfileFromGithubUsername = 500 centi-credits; getEmailFromGithubUsername = 300, so email-only is 3). The vendor docs' '1 credit per person' understates 5x — trust the rate card. Charge attaches to the trigger; poll is free. Rate limit 30 req/min."
+      note: "5 credits per person for the LinkedIn profile, 3 for emails, 8 for both. The hold and the charge count every person sent; polling is free."
+    provenance: {source: observed, checked: '2026-08-20', confidence: verified}
+    reserve: {entities: {from: body.people, max: 1000}}
     docs_url: https://api.fiber.ai/ai-docs/githubToLinkedInTrigger.md
 
   - id: fiber-ai.people.github.to_linkedin.poll

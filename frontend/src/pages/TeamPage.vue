@@ -22,7 +22,7 @@ const TIPS = {
 }
 export default {
   components: { InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO },
-  data: () => ({ NO_KEY, TIPS, stripeSlate, stripeWhite, memberSsoReady: false, spendCustom: {}, spendDraft: {}, capDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
+  data: () => ({ NO_KEY, TIPS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
     resetNote: () => resetNote(),
     teamBalanceMicro() { return this.billing && this.billing.balance_micro != null ? this.billing.balance_micro : null },
@@ -108,11 +108,6 @@ export default {
       const err = await this.setSpendCap(m, mode === 'none' && this.spendFollowsTeam(m) ? 'none' : '')
       this.toastSpend(m, err)
     },
-    spendAmount(m) {
-      const cap = m.daily_spend_cap_micro
-      return cap != null && cap >= 0 ? String(cap / 1e6) : ''
-    },
-    // Like the spend box, the cap box shows what is typed until it saves, so a redraw never resets it.
     capShown(m) {
       return m.user_id in this.capDraft ? this.capDraft[m.user_id] : this.capField(m.daily_call_cap)
     },
@@ -120,6 +115,10 @@ export default {
       await this.setCap(m, value)
       const { [m.user_id]: _, ...rest } = this.capDraft
       this.capDraft = rest
+    },
+    spendAmount(m) {
+      const cap = m.daily_spend_cap_micro
+      return cap != null && cap >= 0 ? String(cap / 1e6) : ''
     },
     // The amount box saves when it loses focus (Enter blurs it). Empty puts the row back as it was.
     async saveCustomSpend(m, value) {
@@ -627,7 +626,7 @@ export default {
                       </label>
                       <p class="sub" style="margin:8px 0 0">
                         <template v-if="billing.autotopup.enabled">On - we add {{money(billing.autotopup.amount_micro)}}<span v-if="tierBonus(billing.autotopup.amount_micro/1e6)" style="color:var(--green)"> + {{money(tierBonus(billing.autotopup.amount_micro/1e6))}} bonus</span> whenever the balance drops below {{money(billing.autotopup.threshold_micro)}}, up to {{billing.autotopup.per_hour}} times per hour. This month: {{money(billing.autotopup.month_spend_micro)}}<template v-if="billing.autotopup.monthly_cap_micro"> of the {{money(billing.autotopup.monthly_cap_micro)}} monthly limit</template><template v-else>, no monthly limit</template>.
-                          <a href="#" @click.prevent="autoOpen=!autoOpen;autoConsent=false">{{autoOpen?'Cancel':'Edit'}}</a></template>
+                          <a href="#" @click.prevent="autoOpen=!autoOpen;autoConsent=false;autoErr=''">{{autoOpen?'Cancel':'Edit'}}</a></template>
                         <template v-else>Keep agents running without watching the balance. We charge your saved card only when it dips below your threshold.<template v-if="maxBonusPct"> Bigger refills earn bonus credit, up to +{{maxBonusPct}}% on every refill.</template></template>
                       </p>
                       <p v-if="billing.autotopup.enabled&&!autoOpen&&nextBonusTier(billing.autotopup.amount_micro/1e6)" class="sub" style="margin:4px 0 0">
@@ -639,13 +638,14 @@ export default {
                       <div v-if="autoOpen" style="margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--rb);padding:12px 14px;max-width:560px">
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                           <span class="sub" style="margin:0">Add $</span>
-                          <input class="msel" style="width:70px" type="number" min="5" v-model.number="autoAmount"/>
+                          <input class="msel" style="width:70px" type="number" :min="billing.topup.min_usd" v-model.number="autoAmount" :aria-invalid="!!autoAmountErr"/>
                           <span class="sub" style="margin:0">when the balance drops below $</span>
                           <input class="msel" style="width:70px" type="number" min="5" v-model.number="autoThreshold"/>
                           <span class="sub" style="margin:0">, up to</span>
                           <input class="msel" style="width:56px" type="number" min="1" max="60" v-model.number="autoPerHour"/>
                           <span class="sub" style="margin:0">times per hour</span>
                         </div>
+                        <p v-if="autoAmountErr||autoErr" class="sub" role="alert" style="color:var(--red);margin:6px 0 0">{{autoAmountErr||autoErr}}</p>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
                           <span class="sub" style="margin:0">Monthly limit: $</span>
                           <input class="msel" style="width:90px" type="number" min="0" v-model.number="autoMonthlyCap" placeholder="none"/>
@@ -662,7 +662,7 @@ export default {
                           <span class="sub" style="margin:0">I authorize treg to charge my saved card ${{autoAmount}} automatically whenever my balance drops below ${{autoThreshold}}, up to {{autoPerHour}} times per hour. Cancel any time.</span>
                         </label>
                         <div style="margin-top:12px">
-                          <button class="btn primary" :disabled="!autoConsent||billingBusy" @click="setAuto(true)">{{billingBusy?'…':(billing.autotopup.enabled?'Save':'Turn on auto top-up')}}</button>
+                          <button class="btn primary" :disabled="!autoConsent||billingBusy||!!autoAmountErr" @click="setAuto(true)">{{billingBusy?'…':(billing.autotopup.enabled?'Save':'Turn on auto top-up')}}</button>
                         </div>
                       </div>
                     </div>
@@ -844,7 +844,7 @@ export default {
                     <a href="#" @click.prevent="orgTab='members'">Members</a> tab.
                   </p>
                   <div class="field" style="max-width:560px">
-                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px"/>
+                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px" aria-label="Team daily spend limit in USD"/>
                     <button class="btn primary" :disabled="capBusy" @click="saveCap">{{capBusy?'…':'Save'}}</button>
                     <span class="sub" style="margin:0">
                       USD/day · now {{capCfg.daily_cap_micro ? money(capCfg.daily_cap_micro) : 'no limit'}}<template v-if="!capCfg.daily_cap_set_by_team"> (our default)</template>

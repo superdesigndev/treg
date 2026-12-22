@@ -5,9 +5,26 @@ async loadTeamResources(){
       try{ const rows=await this.api('/orgs/'+this.activeOrgId+'/provider-resources?source=platform');
         if(!live()) return;
         this.teamResources=rows;
-        this.teamResourcePage=Math.min(this.teamResourcePage,Math.max(1,Math.ceil(this.teamResources.length/this.teamResourcePageSize))); }
+        this.teamResourcePage=Math.min(this.teamResourcePage,Math.max(1,Math.ceil(this.teamResources.length/this.teamResourcePageSize)));
+        this.loadTeamResourceStatus(); }
       catch(e){ if(live()){ this.teamResources=[]; this.teamResourceErr='Could not load team resources: '+(e.detail||e.status||e); } }
       finally{ if(live()) this.teamResourceBusy=false; }
+    },
+async loadTeamResourceStatus(){
+      if(!this.activeOrgId||!this.teamResources.length){ this.teamResourceStatus={}; return; }
+      const live=this.ticket('teamResourceStatus');
+      try{ const rows=await this.api('/orgs/'+this.activeOrgId+'/provider-resources/status');
+        if(live()) this.teamResourceStatus=Object.fromEntries((rows||[]).map(s=>[s.id,s])); }
+      catch(e){ if(live()) this.teamResourceStatus={}; }
+    },
+teamResourceStatusLines(status){
+      if(!status||status.error) return [];
+      const money=v=>status.currency==='USD'?'$'+v:v+' '+status.currency;
+      const lines=[];
+      if(status.expires_at){ const d=new Date(status.expires_at);
+        lines.push(status.expires_label+' '+(isNaN(d)?status.expires_at:d.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}))); }
+      if(status.balance!=null) lines.push(status.balance_label+' '+money(status.balance)+(status.balance_total!=null?' of '+money(status.balance_total):''));
+      return lines;
     },
 async copyTeamResourceId(resource){
       if(!(await this.toClipboard(resource.upstream_id||''))) return;

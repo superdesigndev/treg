@@ -25,10 +25,12 @@ from .. import email as email_mod
 from ..config import get_settings
 from ..domain.identity import session as sess
 from ..infra.db import read_session_maker, session_maker
-from ..models import ApiKeySpendDay, CallRecord, CreditBlock, LifecycleEmail, Membership, Org, User
+from ..models import (
+    ApiKeySpendDay, CallRecord, CreditBlock, Hold, LifecycleEmail, Membership, Org, User,
+)
 
 FLOW = "free_credit_used_up"
-FREE_KINDS = ("promotional", "referral", "bonus")
+FREE_KINDS = ("promotional", "referral", "bonus", "campaign")
 EMPTY_BELOW_MICRO = 50_000
 LOOKBACK_S = 3 * 3600
 SETTLE_S = 3600
@@ -100,8 +102,13 @@ def _bought():
 
 
 def _out_of_free_credit():
-    return [Org.balance_micro < EMPTY_BELOW_MICRO, Org.suspended.is_(False), Org.demo.is_(False),
-            _had_free_credit(), ~_bought()]
+    """The balance alone first: it rules out most teams before any is asked for its allowance
+    hold, which holds credit the balance column no longer shows."""
+    in_allowance = func.coalesce(select(func.sum(Hold.amount_micro)).where(
+        Hold.org_id == Org.id, Hold.allowance.is_(True)).scalar_subquery(), 0)
+    return [Org.balance_micro < EMPTY_BELOW_MICRO,
+            Org.balance_micro + in_allowance < EMPTY_BELOW_MICRO,
+            Org.suspended.is_(False), Org.demo.is_(False), _had_free_credit(), ~_bought()]
 
 
 def _reachable():

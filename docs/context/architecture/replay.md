@@ -39,6 +39,7 @@ the path that still calls it:
 | `call.resolve.price_call` | `_resolve_marketplace_call` | the estimate, per-row and per-credit units, the frozen settlement basis, the request evidence |
 | `call.settle.decide_settle` | `_platform_settle`, everything before the ledger | billable, reason, observed, raw actual (after the repeat price and the routed-child free rule), charged after margin |
 | `call.settle.rejected_submission_charge_micro` | the call use case's rejected submission branch | provider-reported or catalog-declared charge for a 2xx answer that started no trackable task |
+| `call.settle.answered_submission_charge_micro` | the call use case's ordinary settle branch | the catalog-declared charge for a 2xx whose provider started no job (`answered_on_submission`), else none |
 | `call.route.child_outcome` | the routed child loop in `_run_routed` | `declared_miss`, `not_found`, `rejected`, `error`, `adapter_error`, `miss` (with its reasons) or `hit` (with its rows) |
 | `call.service.submission_state` | the call use case, before settling | whether a `when: terminal` 2xx is a pending task, and why one is not an accepted submission |
 | `asynctasks.terminal_judgement` | `_finish_terminal` | the hit and verdict word a terminal outcome records |
@@ -169,8 +170,15 @@ on its code alone; the replay judges the rows. A pull request that means to chan
 rows are served declares the dotted paths it changes in a fenced `dump-declared` block of its body,
 one glob per line with an optional `#` reason (`by_id.*.note`); the report names each glob and how
 many differences it covered, and any other difference still fails. A pure catalog data pull request
-skips it. The replay diff still runs and reports
-when the dump check fails.
+skips it. The replay diff still runs and reports when a catalog check fails.
+
+Changes to catalog data, the loader, routing, CLI views, call pricing, the dump script or the
+workflow also run `scripts/catalog_dump.py --views` on each checkout's own catalog. It compares
+quotes, platform eligibility, CLI prices and tables, route costs and miss charges for every base
+id. New ids pass. Declare changed fields and removed ids in a fenced `views-declared` block, one
+glob per line as above (`views.demo.*.cost_usd` or `views.demo.retired`). A new child can still
+change an existing route's view. Use `--views --compare BASE.json CANDIDATE.json --declared-in PR_BODY.md`
+to check locally.
 
 A base without the engine skips the comparison. The ordinary test suite also replays the whole
 fixture corpus, so a seam that starts raising fails every pull request, not only those that differ.

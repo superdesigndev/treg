@@ -134,7 +134,7 @@ footer .watermark{color:#ffffff0d;translate:0 var(--mark-drift,0px)}
 .motion-off .ending-reveal .close>.wrap,.motion-off .ending-reveal footer .foot-in{transform:none}
 
 /* Full-width navigation, floating directly on the existing top white veil. */
-.navwrap{top:0;padding:0}
+.navwrap{top:0;padding:0;height:0}
 .nav{width:100%;max-width:none;margin:0;padding:24px 40px;background:transparent;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 .nav .links{gap:28px}
 body[data-dark-nav] .nav{color:#fff}

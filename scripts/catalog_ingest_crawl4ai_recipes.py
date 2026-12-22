@@ -1,6 +1,6 @@
 """Write the recipes block of `src/treg/catalog/crawl4ai.yaml` from Crawl4AI's live recipe list.
 
-A Crawl4AI recipe is one ready-made scraper for one site and one job (`POST /recipes/{name}`,
+A Crawl4AI recipe is one ready-made scraper for one site and one job (`POST /tools/{name}`,
 rows back in fixed columns). This script turns `GET /recipes` into catalog rows, one tool per
 recipe, each filed under the treg capability it answers, so catalog search finds it by job and
 comparison sets it beside the other providers of that job. Re-run it when the recipe list changes:
@@ -12,8 +12,9 @@ it rewrites only the two marked blocks (proposed capabilities, endpoints) and ke
                     the endpoint's example (its own price per call; a failed call is free)
     ... --from FILE read the recipe list from a saved `GET /recipes` answer instead of the API
 
-Recipes that only run as jobs (`run: job`) are left out: the catalog row is a single call. A
-recipe input marked `secret` (a caller's own login cookies) is never declared, and
+A recipe that runs only as a job (`run: job`) answers 202 with `data.job_id`: its row is async and
+polls the shared job read (`crawl4ai.web.crawl.status`), settling from the finished job's
+`usage.cost`. A recipe input marked `secret` (a caller's own login cookies) is never declared, and
 `body_allowlist` keeps any undeclared field from being relayed.
 
 A row's summary, note and parameter notes come from TEXT, written to the catalog's rules for them
@@ -32,6 +33,11 @@ from pathlib import Path
 
 import httpx
 import yaml
+
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "src" / "treg" / "catalog"
@@ -61,6 +67,11 @@ CAPABILITY = {
     "facebook-page-posts": "facebook.user.posts",
     "facebook-post": "facebook.post.detail",
     "facebook-profile": "facebook.user.profile",
+    "capterra-reviews": "capterra.product.reviews",
+    "g2-category": "g2.category.products",
+    "g2-product": "g2.product.detail",
+    "g2-reviews": "g2.product.reviews",
+    "g2-search": "g2.search.products",
     "github-file": "github.repo.files",
     "github-issues": "github.repo.issues",
     "github-repo": "github.repo.profile",
@@ -81,7 +92,10 @@ CAPABILITY = {
     "instagram-profile": "instagram.user.profile",
     "instagram-reels": "instagram.user.reels",
     "instagram-search": "instagram.search.general",
+    "linkedin-ads-search": "linkedin.search.ads",
     "linkedin-company": "linkedin.company.profile",
+    "linkedin-company-people": "linkedin.company.people",
+    "linkedin-company-posts": "linkedin.company.posts",
     "linkedin-jobs": "linkedin.search.jobs",
     "linkedin-people-search": "linkedin.search.people",
     "linkedin-post-comments": "linkedin.post.comments",
@@ -138,64 +152,99 @@ CAPABILITY = {
 }
 # treg's account price per call, in credits, for recipes priced on their own (the rest: DEFAULT_PRICE).
 PRICE = {
+    "google-news": 0.14,
+    "linkedin-ads-search": 0.15,
+    "linkedin-company-posts": 0.15,
     "x-profile": 0.2,
     "coingecko-markets": 0.25,
-    "tiktok-profile": 0.35,
-    "x-user-tweets": 0.45,
-    "x-tweet-replies": 0.45,
+    "google-maps-places": 0.28,
     "linkedin-jobs": 0.45,
-    "tiktok-user-videos": 0.5,
-    "tiktok-search": 0.5,
+    "x-tweet-replies": 0.45,
+    "x-user-tweets": 0.45,
     "tiktok-comments": 0.5,
-    "tiktok-post": 0.5,
+    "tiktok-search": 0.5,
+    "crunchbase-company": 0.64,
     "x-search": 0.65,
     "instagram-comments": 0.7,
-    "instagram-profile": 0.9,
+    "weworkremotely-jobs": 0.74,
+    "shopify-products": 0.79,
+    "tiktok-post": 0.81,
+    "tiktok-user-videos": 0.87,
+    "booking-hotel": 0.9,
+    "instagram-hashtag": 0.9,
     "instagram-posts": 0.9,
     "instagram-reels": 0.9,
-    "instagram-hashtag": 0.9,
     "instagram-search": 0.9,
     "reddit-post-comments": 0.9,
     "reddit-search": 0.9,
     "reddit-subreddit": 0.9,
     "reddit-user": 0.9,
-    "youtube-channel": 0.9,
-    "youtube-channel-videos": 0.9,
-    "youtube-search": 0.9,
-    "youtube-comments": 0.9,
-    "youtube-video": 0.9,
     "telegram-channel": 0.9,
     "tiktok-shop-product": 0.9,
-    "linkedin-profile": 0.9,
-    "linkedin-company": 0.9,
-    "linkedin-profile-posts": 0.9,
-    "linkedin-post-comments": 1.35,
-    "facebook-profile": 1.35,
+    "youtube-channel-videos": 0.9,
+    "youtube-comments": 0.9,
+    "instagram-profile": 0.94,
+    "youtube-channel": 0.94,
+    "tiktok-profile": 0.95,
+    "youtube-search": 0.95,
+    "etsy-search": 0.99,
+    "github-file": 0.99,
+    "github-issues": 0.99,
+    "glassdoor-jobs": 0.99,
+    "hackernews-front": 0.99,
+    "hackernews-search": 0.99,
+    "linkedin-company": 0.99,
+    "linkedin-profile": 0.99,
+    "linkedin-profile-posts": 0.99,
+    "medium-posts": 0.99,
+    "open-meteo-forecast": 0.99,
+    "package-info": 0.99,
+    "producthunt-product": 0.99,
+    "producthunt-today": 0.99,
+    "producthunt-today-detailed": 0.99,
+    "remoteok-jobs": 0.99,
+    "stackoverflow-questions": 0.99,
+    "steam-app": 0.99,
+    "substack-posts": 0.99,
+    "walmart-seller": 0.99,
+    "wikipedia-article": 0.99,
+    "wikipedia-search": 0.99,
+    "youtube-video": 0.99,
+    "airbnb-listing": 1.24,
+    "ebay-product": 1.35,
+    "facebook-marketplace-item": 1.35,
     "facebook-page-posts": 1.35,
     "facebook-post": 1.35,
-    "facebook-marketplace-item": 1.35,
-    "amazon-product": 1.35,
-    "ebay-product": 1.35,
+    "facebook-profile": 1.35,
+    "linkedin-post-comments": 1.35,
+    "trustpilot-reviews": 1.35,
     "walmart-product": 1.35,
     "yelp-business": 1.35,
-    "trustpilot-reviews": 1.35,
-    "youtube-captions": 1.65,
-    "threads-profile": 1.65,
+    "amazon-product": 1.46,
+    "meta-ads-search": 1.5,
     "facebook-event": 1.65,
-    "meta-ads-advertiser": 1.65,
-    "meta-ads-search": 1.65,
     "github-repo": 1.65,
     "github-trending": 1.65,
+    "indeed-jobs": 1.65,
+    "meta-ads-advertiser": 1.65,
+    "threads-profile": 1.65,
+    "youtube-captions": 1.65,
+    "zillow-property": 2.29,
     "chatgpt-answer": 3.2,
-    "linkedin-people-search": 3.6,
     "linkedin-company-people": 3.6,
+    "linkedin-people-search": 3.6,
     "amazon-search": 13.5,
 }
 DEFAULT_PRICE = 0.15
 
 # Example inputs replaced where the recipe's own example trips the catalog's credential scan (a
-# Facebook pfbid post id reads like a token); the replacement is a public post of the same page.
-EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013"}
+# Facebook pfbid post id reads like a token; the replacement is a public post of the same page), or
+# where the contract the row serves takes another form of the input than the recipe's example (a page
+# URL for a short id, a keyword for a from: query, a post id for a post URL).
+EXAMPLE = {("facebook-post", "post"): "https://www.facebook.com/NASA/posts/1110592997763013",
+           ("x-search", "query"): "rust lang", ("x-tweet-replies", "tweet"): "2095890075447964086",
+           ("capterra-reviews", "product"): "https://www.capterra.com/p/152373/HubSpot-CRM/",
+           ("linkedin-company-posts", "company"): "https://www.linkedin.com/company/microsoft"}
 # A recipe whose `session` input is required cannot run on a call treg relays: the input is secret,
 # so it is never declared.
 NEEDS_LOGIN = "Needs the caller's own {} login, which treg does not send: every call answers 400 bad_input, free."
@@ -251,7 +300,7 @@ TEXT: dict[str, dict] = {
     "chatgpt-answer": {
         "summary": "Get ChatGPT's answer to one question as a logged-out visitor sees it, with the sources it "
                    "cited: for brand and AI-search visibility checks.",
-        "note": "A run takes 30 s to 2 minutes: allow the call that long.",
+        "note": "Runs as a job of 30 s to 2 minutes: the call answers at once with the job, and GET /tasks/{call_id} reads the answer when it is done.",
         "input": {"web_search": "lets ChatGPT search the web before it answers",
                   "country": "the country the question is asked from, like us"},
     },
@@ -301,6 +350,52 @@ TEXT: dict[str, dict] = {
         "summary": "Get one public Facebook profile or page: name, category, intro, followers, contact details, "
                    "rating and verified badge.",
         "input": {"profile": "the name after facebook.com/, a profile.php?id= number, or the URL"},
+    },
+    "capterra-reviews": {
+        "summary": "List a software product's Capterra reviews with overall rating, ease of use, features, "
+                   "customer service and value for money, likelihood to recommend (0-10), pros, cons, reviewer "
+                   "role, industry, company size and date.",
+        "note": "Capterra shows only the day a review was written, so reviews from days next to each other can "
+                "come slightly out of order. Reviews written on G2's form are not listed.",
+        "input": {"product": "a Capterra product URL (https://www.capterra.com/p/152373/HubSpot-CRM/), its "
+                             "id/slug (152373/hubspot-crm) or the id alone",
+                  "order": "most_recent (newest first) or most_helpful",
+                  "limit": "at most 100",
+                  "cursor": "the previous answer's next_cursor, to read on"},
+    },
+    "g2-category": {
+        "summary": "List the software products G2 ranks in one category, with position, star rating, review "
+                   "count, price range and logo.",
+        "note": "Returns at most 15 products, page one of the category. A parent category (sales-tools) lists "
+                "subcategories, not products, and gives no rows.",
+        "input": {"category": "the category's G2 slug (crm) or its URL",
+                  "order": "g2_score (G2's own ranking), popular (Most Popular) or top_shelf (highest "
+                           "satisfaction first)",
+                  "limit": "keeps the first N, at most 15"},
+    },
+    "g2-product": {
+        "summary": "Get one software product's G2 overview: star rating, review count, categories, pricing "
+                   "plans, G2's top pros and cons, vendor and logo.",
+        "note": "Numbers come from G2's structured data. Some products list fewer pricing plans there than on "
+                "the page.",
+        "input": {"product": "the product's G2 slug (slack) or any G2 product URL"},
+    },
+    "g2-reviews": {
+        "summary": "List a software product's G2 reviews with star rating, title, full text, what the reviewer "
+                   "liked and disliked, reviewer role, industry, company size, date and last update.",
+        "note": "most_recent sorts by the date a review was first posted and leaves out old reviews G2 lists "
+                "first because they were edited lately, so fewer rows than the limit can come. Returns at most "
+                "50 reviews.",
+        "input": {"product": "the product's G2 slug (hubspot-sales-hub) or a G2 product URL",
+                  "order": "most_recent (newest first), highest_rated, lowest_rated or most_helpful",
+                  "stars": "1 to 5 keeps one star level (5 = 4.5 to 5 stars); all keeps every level",
+                  "limit": "at most 50"},
+    },
+    "g2-search": {
+        "summary": "Search G2 for software products and service providers, in G2's order, with vendor, star "
+                   "rating, review count, category and description.",
+        "note": "G2 drops some characters from a search: C++ searches for c, AT&T for att.",
+        "input": {"query": "the search text (crm)", "limit": "at most 100"},
     },
     "github-file": {
         "summary": "Read files from a public GitHub repository, one file or every file under a folder, with path, "
@@ -397,8 +492,9 @@ TEXT: dict[str, dict] = {
     "instagram-comments": {
         "summary": "List the top-level comments of one Instagram post or reel with author, text, likes, reply "
                    "count and time.",
-        "note": NEEDS_LOGIN.format("Instagram"),
-        "input": {"post": "the post URL, the reel URL or the short code", "limit": "at most 100",
+        "note": "Comments come newest first whatever `sort` says, about 20 a page, and each `replies` count is null.",
+        "input": {"cursor": "the next page: the previous answer's next_cursor",
+                  "post": "the post URL, the reel URL or the short code", "limit": "at most 100",
                   "sort": "popular (Instagram's order) or recent"},
     },
     "instagram-hashtag": {
@@ -433,10 +529,46 @@ TEXT: dict[str, dict] = {
         "note": NEEDS_LOGIN.format("Instagram"),
         "input": {"kind": "users, hashtags, places or all (Instagram's blended list)"},
     },
+    "linkedin-ads-search": {
+        "summary": "Search LinkedIn's public Ad Library by keyword, advertiser or company and get each ad's link, "
+                   "advertiser, format, text, headline and image.",
+        "note": "An ad's `text` is the one-line preview of LinkedIn's list, cut with … when the ad's text is "
+                "longer.",
+        "people_data": True,    # an ad a member posted names that member, with headline and photo
+        "input": {"keyword": "words in the ad's text; send at least one of keyword, advertiser or company_id, and "
+                             "an ad must match all that are sent",
+                  "advertiser": "words in the advertiser's name: other pages named after it come back too",
+                  "company_id": "LinkedIn's number for one company (1035): only that company's ads",
+                  "country": "ALL or a two-letter country code (US, GB)",
+                  "date": "last-30-days, current-month, current-year or last-year",
+                  "start_date": "YYYY-MM-DD, sent with end_date in place of date",
+                  "end_date": "YYYY-MM-DD, sent with start_date in place of date",
+                  "limit": "24 ads a page, at most 48",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same inputs"},
+    },
     "linkedin-company": {
         "summary": "Get one LinkedIn company page: tagline, industry, size, headquarters, website, followers and "
                    "About text.",
         "input": {"company": "the slug (microsoft) or the linkedin.com/company/ URL"},
+    },
+    "linkedin-company-people": {
+        "summary": "List people who work at one LinkedIn company with name, headline, location and profile link, "
+                   "narrowed by a keyword when one is sent.",
+        "note": "Lists current employees who have a public profile; `connection_degree` is always null.",
+        "input": {"company": "the slug (microsoft) or the linkedin.com/company/ URL",
+                  "keywords": "keeps people whose profile mentions it, such as a job title (engineer)",
+                  "limit": "a large company gives 40 to 55 people, whatever higher number is sent"},
+    },
+    "linkedin-company-posts": {
+        "summary": "List a LinkedIn company page's recent posts, newest first, with text, time, likes, comments, "
+                   "kind, one media link and author.",
+        "note": "A page LinkedIn does not have answers 503 try_again, free, not an empty list: check the slug "
+                "before a retry.",
+        "people_data": True,    # a repost's row names the member who wrote it, with the profile link
+        "input": {"company": "the page's slug (microsoft) or its linkedin.com/company/ or /showcase/ URL, not "
+                             "LinkedIn's number for it",
+                  "limit": "at most 70, all LinkedIn shows a visitor",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same company and limit"},
     },
     "linkedin-jobs": {
         "summary": "Search LinkedIn's public job listings and get title, company, location, posting date, link "
@@ -619,7 +751,7 @@ TEXT: dict[str, dict] = {
     "tiktok-shop-product": {
         "summary": "Get one TikTok Shop (US) product: price, units sold, rating, variants with prices, store, "
                    "description and images.",
-        "note": "A run takes 1 to 3 minutes: allow the call that long.",
+        "note": "Runs as a job of 1 to 3 minutes: the call answers at once with the job, and GET /tasks/{call_id} reads the product when it is done.",
         "input": {"product": "the product's TikTok Shop URL or its id (the long number in the URL)"},
     },
     "tiktok-user-videos": {
@@ -668,18 +800,20 @@ TEXT: dict[str, dict] = {
         "input": {"username": "the handle (nasa or @nasa) or the profile URL"},
     },
     "x-search": {
-        "summary": "Read one X (Twitter) account's timeline through a from: search, newest first, with text, time, "
+        "summary": "Search X (Twitter) posts by keyword, hashtag or from:<account>, newest first, with text, time, "
                    "counts, views, language and media.",
-        "note": "Only a from:<account> query with `mode` latest is answered (since: and until: allowed); any other "
-                "query answers 400 bad_input, free.",
-        "input": {"query": "X search text, like from:nasa since:YYYY-MM-DD", "limit": "at most 100"},
+        "note": "A keyword search can skip posts between pages: `partial` is then true. `next_cursor` is null on "
+                "the last page; null with `partial` true means only an account's top posts were shown. `mode` top "
+                "answers 400 bad_input, free.",
+        "input": {"query": "X search text, like rust lang, #ai lang:en or from:nasa",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same query; valid for 24 hours",
+                  "limit": "at most 100 a page; a page can hold fewer and still carry a next_cursor"},
     },
     "x-tweet-replies": {
         "summary": "List the replies to one X (Twitter) post, most relevant first, with author, text, time, "
                    "likes, reposts and views.",
-        "note": NEEDS_LOGIN.format("X"),
-        "input": {"tweet": "the post's URL or its id",
-                  "limit": "at most 100; X gives about 9 to 12 replies a page and a run reads at most 8 pages"},
+        "note": "Returns only the top replies X shows a visitor, at most 3, with `partial` true when the post has more.",
+        "input": {"tweet": "the post's URL or its id", "limit": "at most 100"},
     },
     "x-user-tweets": {
         "summary": "List the latest posts of one X (Twitter) account with text, likes, reposts, replies, quotes, "
@@ -826,10 +960,11 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
         "platform": cap.split(".")[0],
         "scope": "any_account",
         "method": "POST",
-        "path": f"/recipes/{r['name']}",
+        "path": f"/tools/{r['name']}",
         "name": _name(str(r.get("title") or r["name"])),
         "summary": text["summary"],
         **({"note": text["note"]} if text.get("note") else {}),
+        **({"people_data": True} if text.get("people_data") else {}),
         "body_allowlist": True,
         "input": {"bodyType": "json", "body": body},
         "cost": {
@@ -853,9 +988,13 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
             test = {alt[0]: inputs[alt[0]]["example"]}
     if all(v.get("example") is not None for v in inputs.values() if v.get("required")):
         ep["test_request"] = {"body": test}     # a recipe with no required input runs on {}
+    if r.get("run") == "job":
+        _as_job(ep, PRICE.get(r["name"], DEFAULT_PRICE), today)
     if captured and captured.get("ok"):
         ep["verified"] = captured.get("verified", today)
         ep["example_response"] = f"examples/{ep['id']}.json"
+        if r.get("run") == "job":
+            ep["terminal_example_response"] = f"examples/{ep['id']}.terminal.json"
     elif "test_request" in ep:
         ep["unverified"] = (captured or {}).get("why") or "not run yet"
     else:
@@ -863,11 +1002,29 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
     return ep
 
 
+def _as_job(ep: dict, price: float, today: str) -> None:
+    """A job recipe's row: the call answers 202 with the job id, and the finished job carries the
+    rows under `results` and the charge under `usage.cost`."""
+    del ep["async"], ep["cost"]
+    ep["price"] = {"value": f"{price:g}", "currency": "credit", "unit": "call",
+                   "note": (f"treg's account price: {price:g} credits a run; a run with no rows, a refused "
+                            "input and a failed run are free. The finished job's usage.cost settles the call.")}
+    ep["provenance"] = {"source": "observed", "source_url": f"{BASE}/tools", "checked": today, "confidence": "verified"}
+    ep["settle"] = {"usage": {"path": "response.usage.cost", "unit": "credit"}}
+    ep["miss"] = {"when": [{"path": "response.status", "op": "equals", "value": "done"},
+                           {"path": "response.results", "op": "empty"}]}
+    ep["async"] = {"id_from": "data.job_id",
+                   "poll": {"endpoint": "crawl4ai.web.crawl.status", "param": {"in": "pathParams", "name": "id"}},
+                   "status": {"path": "status", "progress": ["pending", "running", "paused"], "success": ["done"],
+                              "failure": ["failed", "cancelled"]},
+                   "result": {"path": "results"}, "interval": 10}
+
+
 def capture(r: dict, test: dict | None, key: str, people: bool = False) -> dict:
     if test is None:
         return {"ok": False, "why": "no example inputs"}
     try:
-        resp = httpx.post(f"{BASE}/recipes/{r['name']}", json=test["body"],
+        resp = httpx.post(f"{BASE}/tools/{r['name']}", json=test["body"],
                           headers={"Authorization": f"Bearer {key}"}, timeout=300)
         doc = resp.json()
     except Exception as exc:  # noqa: BLE001 - a capture failure leaves the row unverified
@@ -896,8 +1053,6 @@ def main(argv: list[str]) -> int:
     for name in sorted(set(TEXT) - {r["name"] for r in listed}):
         print(f"{name}: TEXT names a recipe the list does not carry", file=sys.stderr)
     for r in sorted(listed, key=lambda r: CAPABILITY.get(r["name"], "~")):
-        if r.get("run") == "job":
-            continue
         cap = CAPABILITY.get(r["name"])
         if cap is None:
             print(f"skip {r['name']}: no capability mapped; add it to CAPABILITY", file=sys.stderr)
@@ -924,7 +1079,7 @@ def main(argv: list[str]) -> int:
             captured = capture(r, draft.get("test_request"), os.environ["TREG_CATALOG_CRED"],
                                people=cap.rsplit(".", 1)[-1] in _PEOPLE_JOBS)
             if captured.get("ok"):
-                (EXAMPLES / f"{draft['id']}.json").write_text(json.dumps(captured["doc"], indent=2, ensure_ascii=False) + "\n")
+                (EXAMPLES / f"{draft['id']}.json").write_text(json.dumps(scrub(draft["id"], captured["doc"]), indent=2, ensure_ascii=False) + "\n")
             print(f"{r['name']:28} {'ok ' + str(captured.get('cost')) if captured.get('ok') else captured.get('why')}")
         endpoints.append(endpoint(r, prose, cap, today, captured))
     text = OUT.read_text()

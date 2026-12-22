@@ -3,9 +3,8 @@ name: SDK release
 # Publishes one SDK per tag, separately from the CLI and the server:
 #   sdk-ts-v<version>  -> @superdesign/treg-sdk on npm (packages/sdk-ts)
 #   sdk-py-v<version>  -> treg-sdk on PyPI (packages/sdk-python)
-# The tag must equal the package's version. npm needs the NPM_TOKEN repository secret and publishes
-# with provenance. PyPI uses trusted publishing (OIDC): no token is stored; the treg-sdk project on
-# PyPI must list this repository, this workflow and the `pypi` environment as a trusted publisher.
+# The tag must equal the package's version. Both registries use trusted publishing (OIDC), no stored
+# token: docs/context/architecture/sdks.md.
 on:
   push:
     tags: ["sdk-ts-v*", "sdk-py-v*"]
@@ -17,6 +16,7 @@ jobs:
   npm:
     if: startsWith(github.ref_name, 'sdk-ts-v')
     runs-on: ubuntu-latest
+    environment: npm
     permissions:
       contents: read
       id-token: write
@@ -25,18 +25,19 @@ jobs:
         working-directory: packages/sdk-ts
     steps:
       - uses: actions/checkout@v4
+      # No registry-url: setup-node would write an .npmrc with a placeholder token, and npm would
+      # send it instead of the OIDC identity.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - run: npm install -g npm@11.21.3
       - name: The tag names the package version
         run: test "${GITHUB_REF_NAME#sdk-ts-v}" = "$(node -p 'require("./package.json").version')"
       - name: The version constant matches
         run: grep -q "SDK_VERSION = \"${GITHUB_REF_NAME#sdk-ts-v}\"" src/index.ts
       - run: npm ci && npm test
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm publish --access public
 
   pypi:
     if: startsWith(github.ref_name, 'sdk-py-v')

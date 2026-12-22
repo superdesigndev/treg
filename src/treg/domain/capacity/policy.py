@@ -25,6 +25,8 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "forager": ("monthly_quota", "quota_reset", "api"),
     "millionphones": ("credits", "subscription", "api"),
     "descovo": ("monthly_quota", "quota_reset", "api"),
+    "getxapi": ("credits", "manual", "api"),
+    "datalegion": ("credits", "manual", "manual"),
     "upcell": ("credits", "manual", "api"),
     "surfe": ("credits", "manual", "api"),
     "hirebase": ("monthly_quota", "quota_reset", "api"),
@@ -43,7 +45,6 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "lusha": ("credits", "auto_recharge", "api"),
     "scrapecreators": ("credits", "manual", "api"),
     "contactout": ("credits", "unknown", "api"),  # independent pools; overages unconfirmed
-    "contactout_hashed": ("credits", "manual", "api"),
     "leadmagic": ("credits", "manual", "api"),
     "findymail": ("credits", "manual", "api"),
     "anymailfinder": ("credits", "manual", "api"),
@@ -68,6 +69,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "search1api": ("credits", "auto_recharge", "api"),
     "bravesearch": ("cash", "auto_recharge", "manual"),
     "octen": ("cash", "manual", "manual"),
+    "typesafe": ("cash", "manual", "manual"),
     "linkup": ("cash", "manual", "api"),
     # The balance route needs an Account API OAuth token, not the API key treg holds.
     "parallel": ("cash", "manual", "manual"),
@@ -97,6 +99,8 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "fiber_ai": ("credits", "manual", "api"),
     "branddev": ("credits", "manual", "api"),
     "influencersclub": ("credits", "manual", "api"),
+    # Postpaid under a credit limit; the card on file is charged each month, which frees the limit.
+    "leewou": ("credits", "auto_recharge", "api"),
     "pdl": ("credits", "manual", "headers"),
     "serpapi": ("monthly_quota", "quota_reset", "api"),
     "serpstat": ("monthly_quota", "quota_reset", "api"),
@@ -109,6 +113,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "twelvedata": ("requests", "subscription", "api"),
     "financialdatasets": ("credits", "auto_recharge", "manual"),
     "fishaudio": ("cash", "manual", "api"),
+    "agentline": ("cash", "manual", "api"),
     "bounceban": ("credits", "manual", "api"),
     # The free API reports only the current balance, not whether vendor Auto-Pay is enabled.
     # Treat replenishment as manual until that account setting is explicitly verified.
@@ -131,8 +136,8 @@ _QUOTAS: dict[str, dict] = {
 _RATE_LIMITS: dict[str, dict] = {
     "orbisearch": {"limit": 15, "window_s": 1, "source": "policy"},
     "enrow": {"limit": 8, "window_s": 1, "source": "policy"},
-    # treg's partner key is limited to 1,500 verifications a minute (429 with Retry-After: 60 above that).
-    "filtrat": {"limit": 1500, "window_s": 60, "source": "docs"},
+    # treg's partner key is limited to 1,800 verifications a minute (429 with Retry-After: 60 above that).
+    "filtrat": {"limit": 1800, "window_s": 60, "source": "docs"},
     # treg's finder key (its own Filtrat account) is limited to 400 searches a minute.
     "filtrat-finder": {"limit": 400, "window_s": 60, "source": "docs"},
     # The published 60 requests/second is shared across enrichment and result polling. Leave
@@ -141,7 +146,12 @@ _RATE_LIMITS: dict[str, dict] = {
     "theirstack": {"limit": 4, "window_s": 1, "source": "docs"},
     # Throttles at about 10 requests a second per key (429 "Request was throttled", Retry-After: 1).
     "forager": {"limit": 5, "window_s": 1, "source": "policy"},
-    "descovo": {"limit": 120, "window_s": 60, "source": "docs"},  # per key; X-RateLimit-* headers on every call
+    "descovo": {"limit": 120, "window_s": 60, "source": "docs"},
+    # Per account and route, shared by the account's keys; search, discover and count have their own lower buckets.
+    # Per key, and Data Legion issues one key per product: 1,000 a minute for enrichment, the
+    # lookups and the helpers, run at 90% as Data Legion asks. RateLimit-* headers on every call.
+    "datalegion": {"limit": 900, "window_s": 60, "source": "docs"},
+    "leewou": {"limit": 20, "window_s": 1, "source": "docs"},  # per key, all routes; each route has its own lower bucket
     "millionphones": {"limit": 300, "window_s": 60, "source": "docs"},  # Pro plan; RateLimit-* headers on every call
     "jobspipe": {"limit": 10, "window_s": 1, "source": "docs"},  # Builder plan; RateLimit-* headers on every call
     "hirebase": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; task reads have their own 600 per 60 s
@@ -160,6 +170,9 @@ _RATE_LIMITS: dict[str, dict] = {
     # The allowance is independent per endpoint; this is the fallback for uncatalogued calls.
     "blitzapi": {"limit": 10, "window_s": 1, "source": "policy"},
     "adyntel": {"limit": 5, "window_s": 1, "source": "docs"},
+    # The account default is 80 requests/s and 100k input tokens/s; one long-context request can
+    # use most of a second's tokens, so the shared key keeps headroom. BYOK bypasses this pace.
+    "typesafe": {"limit": 40, "window_s": 1, "source": "policy"},
     # HLR Lookup caps each customer at 210 concurrent requests and throttles per telephone
     # network, answering 429 (unbilled) above about 200 requests/s. It publishes no per-second
     # quota, so the shared key keeps a conservative pace; BYOK calls bypass this limiter.
@@ -250,9 +263,11 @@ _RATE_LIMITS: dict[str, dict] = {
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
 # operator's choice and stays.
 _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
+    "datalegion": ({"limit": 100, "window_s": 60, "source": "docs"},),
     "filtrat": ({"limit": 600, "window_s": 60, "source": "docs"},
                 {"limit": 900, "window_s": 60, "source": "docs"},
-                {"limit": 1200, "window_s": 60, "source": "docs"}),
+                {"limit": 1200, "window_s": 60, "source": "docs"},
+                {"limit": 1500, "window_s": 60, "source": "docs"}),
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
     "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},
@@ -274,27 +289,47 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # Email Verifier publishes no limit; its 429s carry x-ratelimit-limit 20 per minute, far below
     # the documented 1,000/min for other APIs. A provider-wide 20/min would slow every other route.
     "contactout.people.email.verify": {"limit": 20, "window_s": 60, "source": "headers"},
+    # Data Legion allows searches and plain-English discovery 50 a minute per key, run at 90%.
+    **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
+       for name in ("people.search", "people.search.natural_language")
+       for tier in ("", ".premium-no-contact", ".base-contact", ".base")},
+    **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
+       for name in ("companies.search", "companies.search.natural_language") for tier in ("", ".base")},
+    # Leewou's per-key buckets a second, below its 20 for all routes.
+    **{f"leewou.{name}": {"limit": limit, "window_s": 1, "source": "docs"} for name, limit in (
+        ("creators.search", 3), ("creators.lookalike", 3), ("creators.profile", 5),
+        ("creators.analytics", 2), ("creators.profile.contacts", 2), ("creators.post.details", 3),
+        ("creators.post.details.comments", 3), ("creators.post.details.transcript", 3),
+    )},
     # Company pages on treg's finder key have their own allowance, apart from finder searches.
     "filtrat-finder.companies.enrich": {"limit": 600, "window_s": 60, "source": "docs"},
     # MillionPhones counts /verifyEmail apart from its other routes; treg's account allows it 2,500
     # a minute, while the other routes share the provider's 300.
     "millionphones.people.email.verify": {"limit": 2500, "window_s": 60, "source": "policy"},
 }
+# Endpoints whose upstream allowance is one they share with each other and not with the rest of the
+# provider: one bucket, which replaces the provider entry for every endpoint listed.
+_ENDPOINT_RATE_FAMILIES: dict[str, dict] = {
+    # Hunter counts its three enrichment routes as one API: 15 requests a second and 500 a minute.
+    "hunter.enrichment": {"limit": 450, "window_s": 60, "source": "docs", "endpoints": (
+        "hunter.people.enrich", "hunter.combined-find", "hunter.companies.enrich")},
+}
 
 # Calls in progress a provider allows on treg's own key (domain/capacity/fair_share.py shares them
 # between teams; BYOK calls bypass it). Only providers that publish or report such a cap belong here.
+# A cap the sweep read from the account (`LatestState.concurrency`) replaces the one here.
 _CONCURRENCY: dict[str, int] = {
     # The key reports its concurrency room in every answer (usage.remaining_before.concurrent).
     "crawl4ai": 500,
     "hlrlookup": 210,
-    # The key status API reports its configured concurrency limit.
+    # Until the sweep has read the key status API, which reports the account's own limit.
     "litescrape": 100,
     # treg's own conservative setting for the shared account (catalog row `limits`).
     "fishaudio": 5,
-    # Filtrat allows 60 verifications in progress on treg's partner key (one more waits up to 10 s,
-    # then 503 SERVER_BUSY), and 40 finder searches on treg's finder key.
-    "filtrat": 60,
-    "filtrat-finder": 40,
+    # Filtrat caps verifications in progress on treg's partner key (one more waits up to 10 s, then
+    # 503 SERVER_BUSY) and, separately, finder searches on treg's finder key.
+    "filtrat": 90,
+    "filtrat-finder": 70,
     # GetLeads.io publishes no concurrency cap for the account. Add "getleadsio": N here once one
     # is agreed; its request rate is the GetLeads.io line in `_RATE_LIMITS`.
 }
@@ -315,8 +350,9 @@ def policy_population(configured_keys: set[str] | None = None) -> list[str]:
 
 
 # tikhub is out of overflow scope (429s, auto top-up works, Monid re-shapes
-# its responses); scrapecreators is funded, not routed (every aggregator route is ~10× our price).
-_NO_OVERFLOW = frozenset({"tikhub", "scrapecreators"})
+# its responses); scrapecreators is funded, not routed (every aggregator route is ~10× our price);
+# agentline acts on a team's own phone numbers and calls, which no other provider holds.
+_NO_OVERFLOW = frozenset({"tikhub", "scrapecreators", "agentline"})
 
 
 def default_policy(provider: str, *, has_key: bool) -> CapacityPolicy:
@@ -370,6 +406,8 @@ class LatestState:
     health: str = "unknown"          # ok | low | exhausted | stale | unknown
     note: str = ""
     rate_limit: dict | None = None   # {"limit", "window_s", "source"} from the policy, for smoothing
+    concurrency: int | None = None   # calls in progress the account itself reports it allows
+    concurrency_at: datetime | None = None  # when the account last reported it
 
     def to_json(self) -> dict:
         return {
@@ -378,7 +416,8 @@ class LatestState:
             "confidence": self.confidence,
             "exhausted_until": self.exhausted_until.isoformat() if self.exhausted_until else None,
             "runway_days": self.runway_days, "health": self.health, "note": self.note,
-            "rate_limit": self.rate_limit,
+            "rate_limit": self.rate_limit, "concurrency": self.concurrency,
+            "concurrency_at": self.concurrency_at.isoformat() if self.concurrency_at else None,
         }
 
     @classmethod
@@ -389,7 +428,14 @@ class LatestState:
                    observed_at=_dt(d.get("observed_at")), confidence=d.get("confidence", "stale"),
                    exhausted_until=_dt(d.get("exhausted_until")), runway_days=d.get("runway_days"),
                    health=d.get("health", "unknown"), note=d.get("note", ""),
-                   rate_limit=d.get("rate_limit"))
+                   rate_limit=d.get("rate_limit"), concurrency=d.get("concurrency"),
+                   concurrency_at=_dt(d.get("concurrency_at")))
+
+    def current_concurrency(self, now: datetime | None = None) -> int | None:
+        """The account's own reported cap, or None when it never gave one or not since STALE_AFTER."""
+        if not self.concurrency or self.concurrency_at is None:
+            return None
+        return self.concurrency if (now or utcnow_naive()) - self.concurrency_at <= STALE_AFTER else None
 
     def is_exhausted(self, now: datetime | None = None) -> bool:
         if self.exhausted_until is None:

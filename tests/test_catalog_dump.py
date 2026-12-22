@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from scripts import catalog_dump
 
 
@@ -69,3 +71,118 @@ def test_the_dump_reads_another_catalog_directory(tmp_path):
     (tmp_path / "demo.yaml").write_text("provider: demo\nendpoints:\n  - {id: demo.x, platform: web}\n")
     assert catalog_dump.main([str(tmp_path / "out.json"), "--catalog", str(tmp_path)]) == 0
     assert list(json.loads((tmp_path / "out.json").read_text())["by_id"]) == ["demo.x"]
+
+
+def test_views_are_canonical_for_every_loaded_id_including_routed_parents(tmp_path):
+    from treg.domain.catalog import store
+
+    out = tmp_path / "views.json"
+    assert catalog_dump.main(["--views", str(out)]) == 0
+    text = out.read_text()
+    views = json.loads(text)["views"]
+    assert text == catalog_dump.dump(views=True) == json.dumps({"views": views}, sort_keys=True, ensure_ascii=False) + "\n"
+    cat = store.load()
+    assert views.keys() == cat.by_id.keys()
+    for eid, ep in cat.by_id.items():
+        view = views[eid]
+        rows = ((ep.get("reserve") or {}).get("rows")
+                or ((ep.get("cost") or {}).get("reserve") or {}).get("rows") or {})
+        assert view["cost_at"].keys() == {"1", "10", str(rows.get("platform_max") or rows.get("max") or 100)}
+        if ep.get("kind") == "routed":
+            assert view["miss_billed_by"] == ep["miss_billed_by"]
+            assert view["range"] == ep["cost_range_usd"]
+            assert view["varies"] == ep["cost"].get("varies")
+            assert view["note"] == ep["cost"]["note"]
+        else:
+            assert "miss_billed_by" not in view
+
+
+def test_views_price_the_requested_catalog_directory(tmp_path):
+    (tmp_path / "demo.yaml").write_text("""provider: demo
+endpoints:
+  - id: demo.rows
+    platform: web
+    cost:
+      type: per_result
+      value: 0.01
+      confidence: documented
+      reserve: {rows: {param: queryParams.limit, default: {value: 1, source: docs}, max: 25}}
+      bills_miss: true
+      miss_units: 2
+  - id: demo.table
+    platform: web
+    input: {body: {mode: {type: string, default: small}}}
+    cost:
+      type: per_success
+      table: [{when: {body.mode: small}, value: 0.2}]
+      fallback: {value: 0.5, note: ceiling}
+""")
+    out = tmp_path / "views.json"
+    assert catalog_dump.main(["--views", str(out), "--catalog", str(tmp_path)]) == 0
+    views = json.loads(out.read_text())["views"]
+    assert views.keys() == {"demo.rows", "demo.table"}
+    assert views["demo.rows"] == {
+        "usd": 0.01, "usd_min": None, "advertised_usd": 0.01, "platform_eligible": True,
+        "cost_usd": "$0.01/result", "price_table": None,
+        "cost_at": {"1": 10000, "10": 100000, "25": 250000}, "bills_miss": True, "miss_charge_micro": 20000,
+    }
+    table = views["demo.table"]
+    assert (table["usd"], table["usd_min"], table["advertised_usd"]) == (0.5, 0.2, 0.2)
+    assert table["price_table"]["price_table"][0] == {"when": "mode=small", "price": "$0.2"}
+
+
+def test_views_tolerate_an_older_base_without_optional_helpers(tmp_path, monkeypatch):
+    from treg.domain.catalog import store
+    from treg.domain.catalog.routing import plan
+    from treg.routers.views import catalog
+
+    (tmp_path / "demo.yaml").write_text("provider: demo\nendpoints:\n  - {id: demo.x, platform: web}\n")
+    monkeypatch.delattr(store, "configure_table_price")
+    monkeypatch.delattr(store.Catalog, "advertised_usd")
+    monkeypatch.delattr(plan, "miss_charge_micro")
+    monkeypatch.delattr(catalog, "price_table_view")
+    view = json.loads(catalog_dump.dump(tmp_path, views=True))["views"]["demo.x"]
+    assert view["advertised_usd"] is view["miss_charge_micro"] is view["price_table"] is None
+    assert view["cost_usd"] == "-"
+
+
+@pytest.mark.parametrize("field,old,new,path", [
+    ("platform_eligible", True, 1, "platform_eligible"),
+    ("miss_charge_micro", 0, 1, "miss_charge_micro"),
+    ("price_table", {"settle": "a"}, {"settle": "b"}, "price_table.settle"),
+    ("miss_billed_by", [], ["demo.child"], "miss_billed_by"),
+])
+def test_only_views_declarations_cover_existing_view_changes(tmp_path, capsys, field, old, new, path):
+    base, candidate, body = (tmp_path / name for name in ("base.json", "candidate.json", "body.md"))
+    args = ["--views", "--compare", str(base), str(candidate), "--declared-in", str(body)]
+    base.write_text(json.dumps({"views": {"demo.x": {field: old}}}))
+    changed = {"demo.x": {field: new}, "demo.new": {}}
+    candidate.write_text(json.dumps({"views": changed}))
+    body.write_text("```dump-declared\n*\n```\n")
+    assert catalog_dump.main(args) == 1
+    assert f"first difference: views.demo.x.{path}" in capsys.readouterr().out
+    body.write_text("```views-declared\nviews.demo.*  # updated price\n```\n")
+    assert catalog_dump.main(args) == 0
+    assert "declared views.demo.*: 1 difference(s)" in capsys.readouterr().out
+    candidate.write_text(json.dumps({"views": changed | {"demo.x": {field: new, "note": "updated"}}}))
+    body.write_text(f"```views-declared\nviews.*.{path}\n```\n")
+    assert catalog_dump.main(args) == 1
+    assert "first difference: views.demo.x.note" in capsys.readouterr().out
+
+
+def test_only_new_view_ids_pass_without_a_declaration(tmp_path, capsys):
+    base, candidate, body = (tmp_path / name for name in ("base.json", "candidate.json", "body.md"))
+    args = ["--views", "--compare", str(base), str(candidate)]
+    base.write_text(json.dumps({"views": {"demo.x": {}}}))
+    candidate.write_text(json.dumps({"views": {"demo.x": {}, "demo.y": {}}}))
+    assert catalog_dump.main(args) == 0
+    candidate.write_text(json.dumps({"views": {"demo.y": {}}}))
+    assert catalog_dump.main(args) == 1
+    assert "first difference: views.demo.x" in capsys.readouterr().out
+    body.write_text("```views-declared\nviews.demo.x\n```\n")
+    assert catalog_dump.main([*args, "--declared-in", str(body)]) == 0
+    base.write_text(json.dumps({"by_id": {}}))
+    candidate.write_text(json.dumps({"by_id": {"demo.y": {}}}))
+    body.write_text("```views-declared\n*\n```\n")
+    assert catalog_dump.main(["--compare", str(base), str(candidate), "--declared-in", str(body)]) == 1
+    assert "first difference: by_id.demo.y" in capsys.readouterr().out

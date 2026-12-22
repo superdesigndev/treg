@@ -1,0 +1,19 @@
+{
+  "results": {
+    "email": {
+      "original": " Jane.Roe.qx81@Gmail.com ",
+      "cleaned": "janeroeqx81@gmail.com",
+      "normalized": true
+    },
+    "phone": {
+      "original": "(206) 555-0142",
+      "cleaned": "(206) 555-0142",
+      "normalized": false
+    },
+    "domain": {
+      "original": "https://www.Stripe.com/",
+      "cleaned": "stripe.com",
+      "normalized": true
+    }
+  }
+}

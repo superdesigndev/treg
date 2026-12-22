@@ -1,0 +1,125 @@
+<style>
+  /* Article styles for this post. Everything else comes from catalog.css. */
+  .post{max-width:720px}
+  .post h2{font-size:22px;font-weight:650;letter-spacing:-.015em;line-height:1.25;margin:44px 0 12px;color:var(--ink);text-transform:none;border:0;padding:0}
+  .post p,.post li{font-size:15.5px;line-height:1.65}
+  .post p{margin:0 0 14px}
+  .post ol{margin:0 0 16px;padding-left:22px}
+  .post li{margin:0 0 8px}
+  .post a{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  .post hr{border:0;border-top:1px solid var(--line);margin:40px 0}
+  .post .note{font-size:13px;color:var(--muted)}
+  .ill{display:flex;align-items:flex-start;justify-content:center;gap:0;margin:6px 0 20px;padding:4px 0}
+  .ill figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:7px;width:82px;flex:none}
+  .ill figure span{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-md);color:var(--ink)}
+  .ill figure.end span{background:var(--inverse);color:var(--inverse-ink)}
+  .ill svg{width:22px;height:22px}
+  .ill figcaption{font-family:var(--mono);font-size:11px;line-height:1.25;color:var(--muted);text-align:center}
+  .ill b{flex:1 1 0;max-width:46px;min-width:10px;height:1.5px;margin-top:23px;background:repeating-linear-gradient(90deg,var(--muted2) 0 4px,transparent 4px 8px);position:relative}
+  .ill b::after{content:"";position:absolute;right:-1px;top:-3.5px;border:4px solid transparent;border-left:6px solid var(--muted2);border-right:0}
+  .ill figure.file span,.ill figure.file.end span{background:none;box-shadow:none;color:var(--ink)}
+  .ill figure.file svg{width:44px;height:44px;overflow:visible;filter:drop-shadow(0 1px 1px rgba(16,16,24,.08)) drop-shadow(0 6px 10px rgba(16,16,24,.12))}
+  .ill figure.file.end figcaption{color:var(--ink);font-weight:600}
+  .pg{fill:var(--surface)}
+  .fold{fill:var(--panel)}
+  .ill figure.logo span{overflow:hidden;background:none}.ill figure.logo img{width:100%;height:100%;display:block}
+  .ringwrap{display:flex;justify-content:center;margin:8px 0 20px}
+  .ring{width:100%;color:var(--ink);overflow:visible}
+  .ring.big{max-width:440px}.ring.small{max-width:320px}
+  .ring .arc{fill:none;stroke:var(--muted2);stroke-width:1.6;stroke-dasharray:4 5;color:var(--muted2)}
+  .ring marker path{stroke:var(--muted2)}
+  .ring .node{fill:var(--surface);stroke:var(--line);stroke-width:1}
+  .ring .lbl{font-family:var(--mono);font-size:12px;fill:var(--muted)}
+  .ring .mid{font-size:26px;font-weight:650;fill:var(--ink);letter-spacing:-.02em}
+  .ring .sub{font-family:var(--mono);font-size:11px;fill:var(--muted2)}
+  @media (max-width:560px){.ill figure{width:62px}.ill figure span{width:38px;height:38px}.ill svg{width:18px;height:18px}.ill b{margin-top:19px}.ill figcaption{font-size:10px}}
+  .setup{margin:20px 0 8px;background:#1B1B1A;border-radius:14px;overflow:hidden}
+  .setup .rh{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-bottom:1px solid #2E2E2B;font-family:var(--mono);font-size:11px;color:#9A9A96;letter-spacing:.04em}
+  .setup pre{margin:0;padding:14px 16px;color:#F2F1ED;font-family:var(--mono);font-size:13px;line-height:1.6;white-space:pre-wrap}
+  .setup button{border:1px solid #3A3A38;background:#262624;color:#D8D8D6;font-family:var(--mono);font-size:11.5px;border-radius:8px;padding:5px 10px;cursor:pointer}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8"/></symbol><symbol id="i-push" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10"/><circle cx="12" cy="18" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="10"/></symbol><symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol><symbol id="i-money" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.8-1-1.8-1.5-3-1.5-1.8 0-3 1-3 2.4 0 3.2 6 1.8 6 5 0 1.5-1.3 2.6-3 2.6-1.3 0-2.4-.6-3.2-1.6M12 5v2M12 17v2"/></symbol><symbol id="i-job" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></symbol><symbol id="i-team" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.5"/><path d="M2.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5M14 14.3c.8-.4 1.6-.6 2.5-.6 2.3 0 4 1.5 4.5 4.3"/></symbol><symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/></symbol><symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16.5 9.5"/></symbol><symbol id="i-news" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h6M7 13h10M7 16h7"/></symbol><symbol id="i-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol><symbol id="i-bars" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M7 17v-5M12 17V7M17 17v-8"/></symbol><symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9 12 4l9 5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18"/></symbol><symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 9v3M15 9v3"/></symbol><symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol><symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></symbol><symbol id="i-f-cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path class="pg" d="M6 2.5h8.5L19 7v14.5H6z"/><path class="fold" d="M14.5 2.5V7H19z"/><circle cx="10" cy="9" r="1.8"/><path d="M7.8 13.2c.4-1.3 1.2-1.9 2.2-1.9s1.8.6 2.2 1.9M9 16.5h7M9 19h5"/></symbol><symbol id="i-f-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path class="pg" d="M6 2.5h8.5L19 7v14.5H6z"/><path class="fold" d="M14.5 2.5V7H19z"/><text x="12.5" y="17.3" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="6.2" font-weight="700" fill="currentColor" stroke="none">MD</text></symbol><symbol id="i-f-cvpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path class="pg" d="M6 2.5h8.5L19 7v14.5H6z"/><path class="fold" d="M14.5 2.5V7H19z"/><path d="M9 11h6M9 14h4"/><path d="m13.5 20.5.5-2.3 5.6-5.6 1.8 1.8-5.6 5.6z" fill="var(--surface,#fff)"/></symbol><symbol id="i-f-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path class="pg" d="M6 2.5h8.5L19 7v14.5H6z"/><path class="fold" d="M14.5 2.5V7H19z"/><path d="M11 11h5M11 14.5h5M11 18h5"/><circle cx="8.7" cy="11" r=".8" fill="currentColor"/><circle cx="8.7" cy="14.5" r=".8" fill="currentColor"/><circle cx="8.7" cy="18" r=".8" fill="currentColor"/></symbol><symbol id="i-f-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path class="pg" d="M6 2.5h8.5L19 7v14.5H6z"/><path class="fold" d="M14.5 2.5V7H19z"/><path d="m9 14.5 2 2 4-4"/></symbol></svg>
+<main class="wrap post"><div class="phead">
+<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / <a href="/blog/job-hunt-agent">Job hunt agent</a></div>
+<h1>How to build a 24/7 job hunt agent: the agent that job hunts while you sleep</h1></div>
+<section class="cat">
+
+<h2>Step 1: Let your agent interview you</h2>
+<div class="ill" role="img" aria-label="CV → interview → push back → profile.md"><figure class="file"><span><svg><use href="#i-f-cv"/></svg></span><figcaption>CV</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-chat"/></svg></span><figcaption>interview</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-push"/></svg></span><figcaption>push back</figcaption></figure><b aria-hidden="true"></b><figure class="file end"><span><svg><use href="#i-f-md"/></svg></span><figcaption>profile.md</figcaption></figure></div>
+<p>A hiring manager will interview you anyway. Let your agent do it first, so you know what you're actually looking for.</p>
+<p>What do you want to work on? Are you after the money, the work itself, or your time? Fine with pressure and long days, or is work-life balance the point? Most people never answer these out loud, then wonder why the new job feels wrong.</p>
+<p>Give it your CV and let it ask one question at a time. A good interview pushes back. It should call out the parts of your CV that are vague or oversold, and make you pick what matters most.</p>
+<p>Everything goes into one file, profile.md. Every step after this reads from it.</p>
+
+<h2>Step 2: Search from the source, not the job board</h2>
+<div class="ill" role="img" aria-label="profile.md → source → salary · funding → Jev score → top 20"><figure class="file"><span><svg><use href="#i-f-md"/></svg></span><figcaption>profile.md</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-search"/></svg></span><figcaption>source</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-money"/></svg></span><figcaption>salary · funding</figcaption></figure><b aria-hidden="true"></b><figure class="logo"><span><img src="/logos/jev.png" alt=""></span><figcaption>Jev score</figcaption></figure><b aria-hidden="true"></b><figure class="file end"><span><svg><use href="#i-f-list"/></svg></span><figcaption>top 20</figcaption></figure></div>
+<p>Scrolling LinkedIn is slow. Ten filters, scroll, open, close, scroll. And every company writes its posts its own way.</p>
+<p>Asking your agent to scroll a job site is slow too. It clicks page by page, same as you.</p>
+<p>So the agent pulls jobs straight from where companies post them: hiring systems like Greenhouse, Lever and Ashby, plus sites that collect posts from many companies. Then, for each role, it adds what the post leaves out: the salary range, the company's stage, its latest funding.</p>
+<p>Jev scores every job against profile.md. Both sides: your experience, and what you said you want.</p>
+<p>This is also how your search pool grows. A LinkedIn filter only matches the boxes you tick. The agent reads the whole post plus everything around it, so it finds roles you'd never search for by title.</p>
+
+<h2>Step 3: Tailor the CV for who's reading it</h2>
+<div class="ill" role="img" aria-label="job → team → in common → tailored CV → you submit"><figure><span><svg><use href="#i-job"/></svg></span><figcaption>job</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-team"/></svg></span><figcaption>team</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-link"/></svg></span><figcaption>in common</figcaption></figure><b aria-hidden="true"></b><figure class="file"><span><svg><use href="#i-f-cvpen"/></svg></span><figcaption>tailored CV</figcaption></figure><b aria-hidden="true"></b><figure class="end"><span><svg><use href="#i-check"/></svg></span><figcaption>you submit</figcaption></figure></div>
+<p>Every job that passes Jev gets its own CV. The agent leads with the experience from profile.md that fits this company's problem.</p>
+<p>Then it checks who's reading. treg finds the recruiter, the hiring manager and people already on the team. If most of the team came from startups, or most of them worked in fintech, this company likes that background. Put your matching experience at the top.</p>
+<p>Last, one line only you could write. How you work, or how you think through a problem. Ladders' 2018 eye-tracking study found recruiters spend about 7.4 seconds on a first look at a CV. AI on its own writes the average CV. That one line is what someone remembers.</p>
+<p>To submit, the agent can fill the application form in your browser, for example with Claude in Chrome. I keep the last click for myself.</p>
+
+<h2>Step 4: Prep for the interview</h2>
+<div class="ill" role="img" aria-label="people → company → past interviews → 3 problems → prep doc"><figure><span><svg><use href="#i-team"/></svg></span><figcaption>people</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-news"/></svg></span><figcaption>company</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-quote"/></svg></span><figcaption>past interviews</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-bulb"/></svg></span><figcaption>3 problems</figcaption></figure><b aria-hidden="true"></b><figure class="file end"><span><svg><use href="#i-f-doc"/></svg></span><figcaption>prep doc</figcaption></figure></div>
+<p>Start with who you'll talk to. The hiring manager and your likely teammates: what do they post about, how do they talk about problems?</p>
+<p>Then what the company needs. A company hiring its first data engineer has a very different problem from one hiring its tenth. Its other open roles, recent funding and news, and the ads it's running all point at the problem you'd be hired to fix.</p>
+<p>One prompt pulls all of it. In my test run, it called treg 16 times and came back with a prep doc.</p>
+
+<h2>Step 5: Run a background check on them</h2>
+<div class="ill" role="img" aria-label="headcount → money → reviews → pay → your number"><figure><span><svg><use href="#i-bars"/></svg></span><figcaption>headcount</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-bank"/></svg></span><figcaption>money</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-quote"/></svg></span><figcaption>reviews</figcaption></figure><b aria-hidden="true"></b><figure><span><svg><use href="#i-money"/></svg></span><figcaption>pay</figcaption></figure><b aria-hidden="true"></b><figure class="end"><span><svg><use href="#i-flag"/></svg></span><figcaption>your number</figcaption></figure></div>
+<p>The company runs a background check on you. Run one on them.</p>
+<p>In a survey by The Muse, 72% of people said a new job turned out very different from what they'd been told. Most of what you need to avoid that is public.</p>
+<p>Check who stays. treg pulls headcount history by department. If engineering shrank by a third this year while the company keeps posting engineering jobs, people are leaving faster than it can hire.</p>
+<p>Check the money. For a startup, when it last raised and how much. For a public company, the financial statements. You want to know they'll still pay you next year.</p>
+<p>Check the pay. In a 2025 Resume Genius survey, 55% of workers didn't negotiate at their last new job. 78% of the ones who did got a better offer.</p>
+<p>My rule: never work for free. Intern or new grad, your work has value. With experience, always ask for more.</p>
+
+<h2>Step 6: Put it on autopilot</h2>
+<div class="ringwrap"><svg class="ring small" viewBox="0 0 320 320" role="img" aria-label="7:30 AM → new jobs → Jev ≥ 7 → CV → you approve → back to 7:30 AM"><defs><marker id="ah-small" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path class="arc" d="M191.5 65.1 A100 100 0 0 1 240.6 100.7" marker-end="url(#ah-small)"/><path class="arc" d="M260.0 160.6 A100 100 0 0 1 241.2 218.3" marker-end="url(#ah-small)"/><path class="arc" d="M190.3 255.3 A100 100 0 0 1 129.7 255.3" marker-end="url(#ah-small)"/><path class="arc" d="M78.8 218.3 A100 100 0 0 1 60.0 160.6" marker-end="url(#ah-small)"/><path class="arc" d="M79.4 100.7 A100 100 0 0 1 128.5 65.1" marker-end="url(#ah-small)"/><circle class="node" cx="160.0" cy="60.0" r="24"/><use href="#i-clock" x="148.6" y="48.6" width="22.8" height="22.8"/><text class="lbl" x="160.0" y="26.0" text-anchor="middle">7:30 AM</text><circle class="node" cx="255.1" cy="129.1" r="24"/><use href="#i-search" x="243.7" y="117.7" width="22.8" height="22.8"/><text class="lbl" x="291.2" y="121.4" text-anchor="start">new jobs</text><clipPath id="jev-clip"><circle cx="218.8" cy="240.9" r="24"/></clipPath><image href="/logos/jev.png" x="194.8" y="216.9" width="48" height="48" clip-path="url(#jev-clip)"/><circle class="node" cx="218.8" cy="240.9" r="24" style="fill:none"/><text class="lbl" x="241.1" y="275.6" text-anchor="start">Jev ≥ 7</text><circle class="node" cx="101.2" cy="240.9" r="24"/><use href="#i-f-cv" x="89.8" y="229.5" width="22.8" height="22.8"/><text class="lbl" x="78.9" y="275.6" text-anchor="end">CV</text><circle class="node" cx="64.9" cy="129.1" r="24"/><use href="#i-inbox" x="53.5" y="117.7" width="22.8" height="22.8"/><text class="lbl" x="28.8" y="121.4" text-anchor="end">you approve</text><text class="mid" x="160.0" y="158.0" text-anchor="middle">daily</text><text class="sub" x="160.0" y="178.0" text-anchor="middle">since last check</text></svg></div>
+<p>Once each step works, schedule it. Mine runs as a scheduled task in Claude, daily at about 7:30 AM.</p>
+<p>treg can return only the roles that opened since the last check, so the agent sees new posts within hours of them going live. Every morning: new matches, each with a CV ready. I tweak and approve. Nothing goes out that I didn't approve.</p>
+
+<hr>
+
+<h2>The whole loop</h2>
+<div class="ringwrap"><svg class="ring big" viewBox="0 0 440 440" role="img" aria-label="interview → search → tailor → prep → check → autopilot → back to interview"><defs><marker id="ah-big" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path class="arc" d="M255.7 74.3 A150 150 0 0 1 328.4 116.3" marker-end="url(#ah-big)"/><path class="arc" d="M364.0 178.0 A150 150 0 0 1 364.0 262.0" marker-end="url(#ah-big)"/><path class="arc" d="M328.4 323.7 A150 150 0 0 1 255.7 365.7" marker-end="url(#ah-big)"/><path class="arc" d="M184.3 365.7 A150 150 0 0 1 111.6 323.7" marker-end="url(#ah-big)"/><path class="arc" d="M76.0 262.0 A150 150 0 0 1 76.0 178.0" marker-end="url(#ah-big)"/><path class="arc" d="M111.6 116.3 A150 150 0 0 1 184.3 74.3" marker-end="url(#ah-big)"/><circle class="node" cx="220.0" cy="70.0" r="28"/><use href="#i-chat" x="206.7" y="56.7" width="26.6" height="26.6"/><text class="lbl" x="220.0" y="32.0" text-anchor="middle">interview</text><circle class="node" cx="349.9" cy="145.0" r="28"/><use href="#i-search" x="336.6" y="131.7" width="26.6" height="26.6"/><text class="lbl" x="386.3" y="128.0" text-anchor="start">search</text><circle class="node" cx="349.9" cy="295.0" r="28"/><use href="#i-pen" x="336.6" y="281.7" width="26.6" height="26.6"/><text class="lbl" x="386.3" y="320.0" text-anchor="start">tailor</text><circle class="node" cx="220.0" cy="370.0" r="28"/><use href="#i-bulb" x="206.7" y="356.7" width="26.6" height="26.6"/><text class="lbl" x="220.0" y="416.0" text-anchor="middle">prep</text><circle class="node" cx="90.1" cy="295.0" r="28"/><use href="#i-bank" x="76.8" y="281.7" width="26.6" height="26.6"/><text class="lbl" x="53.7" y="320.0" text-anchor="end">check</text><circle class="node" cx="90.1" cy="145.0" r="28"/><use href="#i-clock" x="76.8" y="131.7" width="26.6" height="26.6"/><text class="lbl" x="53.7" y="128.0" text-anchor="end">autopilot</text><text class="mid" x="220.0" y="218.0" text-anchor="middle">24/7</text><text class="sub" x="220.0" y="238.0" text-anchor="middle">you approve</text></svg></div>
+<ol>
+<li>Your agent interviews you and writes profile.md.</li>
+<li>Every day it finds new roles and scores them with Jev.</li>
+<li>It tailors a CV for each match and applies once you approve.</li>
+<li>It preps you for the interview.</li>
+<li>It checks the company and tells you what to ask for.</li>
+<li>It does all of this on a schedule.</li>
+</ol>
+<p>What's left is the part only you can do: talking to people, and thinking hard about their problem.</p>
+
+<h2>Set it up</h2>
+<p>Paste this into Claude Code. It sets up treg, installs the job-hunt skill and starts Step 1.</p>
+<div class="setup"><div class="rh"><span>paste into Claude Code</span><button type="button" data-copy="#setup-all">copy</button></div><pre id="setup-all">Set up treg: https://treg.to/llms.txt
+Then install the job-hunt skill: clone https://github.com/superdesigndev/treg and copy examples/skills/job-hunt to ~/.claude/skills/job-hunt.
+Then run /job-hunt in the folder that holds my CV.</pre></div>
+
+<p>Most people will spend 2027 sending more applications. Each one costs them 44 minutes and gets about 7 seconds of attention.</p>
+<p>The people landing the top 1% of jobs will send fewer. Every one of theirs will arrive early, out of the 180, already knowing the problem, the pay, and the person who reads it.</p>
+
+<hr>
+<p class="note"><em>Stats: 180 applicants per post, 150 hours and 6.6 months per offer, 44 minutes per application. 7.4 seconds: Ladders eye-tracking study, 2018. 72%: The Muse survey. 55% / 78%: Resume Genius, 2025. The demo uses a test profile; no real application was sent.</em></p>
+</section></main>
+<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copy]');
+  if (!b) return;
+  var src = document.querySelector(b.dataset.copy); if (!src) return;
+  var old = b.textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(src.textContent.trim()) : Promise.reject())
+    .then(function () { b.textContent = 'copied'; }, function () { b.textContent = 'select and copy'; })
+    .then(function () { setTimeout(function () { b.textContent = old; }, 1800); });
+});
+</script>

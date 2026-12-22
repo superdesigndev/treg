@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude for Influencer Marketing: The 9-Step Playbook | treg.to</title>
+<meta name="description" content="Nine prompts that take a small brand from five lines about its product to about ten creators it can write to, each with real view numbers, an audience report, an offer at three rates and a draft message, with what came back when we ran them in Claude Code.">
+<link rel="canonical" href="{BASE}/ai-influencer-marketing"/>
+<link rel="alternate" type="text/markdown" href="{BASE}/ai-influencer-marketing.md"/>
+<meta property="og:type" content="article"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:url" content="{BASE}/ai-influencer-marketing"/>
+<meta property="og:title" content="The influencer marketing playbook (2026), with Claude Code"/>
+<meta property="og:description" content="Nine prompts that take a small brand from five lines about its product to about ten creators it can write to, each with real view numbers, an audience report, an offer at three rates and a draft message, with what came back when we ran them in Claude Code."/>
+<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="The influencer marketing playbook (2026), with Claude Code"/>
+<meta name="twitter:image" content="{BASE}/media/og.png"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"treg.to","item":"{BASE}/"},{"@type":"ListItem","position":2,"name":"Influencer Marketing Playbook","item":"{BASE}/ai-influencer-marketing"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"The influencer marketing playbook (2026), with Claude Code","description":"Nine prompts that take a small brand from five lines about its product to about ten creators it can write to, each with real view numbers, an audience report, an offer at three rates and a draft message, with what came back when we ran them in Claude Code.","datePublished":"2026-12-21","dateModified":"2026-12-21","mainEntityOfPage":"{BASE}/ai-influencer-marketing","author":{"@type":"Person","name":"Jason Zhou","url":"https://github.com/JayZeeDesign"},"publisher":{"@type":"Organization","name":"treg.to","url":"{BASE}/"},"about":["influencer marketing","Claude Code","finding micro influencers","creator vetting","influencer outreach"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How do I find influencers for my brand with AI?","acceptedAnswer":{"@type":"Answer","text":"Describe your product and your buyer in a short file, then have a coding agent such as Claude Code search for the videos your buyer watches and collect the people who posted them. Through a data tool such as treg.to the agent looks up each account's followers and country, reads each person's last 12 videos for median views, reads the comments, buys an audience report for the few still in, finds the contact each creator publishes, prices an offer and drafts a first message. In our run on 21 Dec 2026, nine prompts found 1,467 accounts and ended with 12 creators we could write to, in about 25 minutes of agent time, for $9.16 as charged, or about $11.43 for a reader starting clean. The agent sends nothing. You open each profile and watch each video before you write."}},{"@type":"Question","name":"Do I need an influencer marketing platform?","acceptedAnswer":{"@type":"Answer","text":"No, not for a first list of about ten. This workflow uses no influencer platform subscription and no creator database. The agent searches Instagram and TikTok for videos, reads public profiles, videos and comments, and buys one audience report for each finalist through treg.to, which you pay for by the call. What you give up is what a platform keeps for you: a saved database, campaign tracking, contracts and payments. This playbook stops at a drafted first message. Practitioners disagree on whether a platform or a search by hand is better, and the page lists both views."}},{"@type":"Question","name":"How do I know an influencer's views are real?","acceptedAnswer":{"@type":"Answer","text":"You cannot know for certain from outside the account. The run checks what is public: the median views of the last 12 videos, with pinned videos and other accounts' videos left out, the date of the newest video, how many were posted in the last 30 days, whether the comments are about the content or generic, and an audience report with the top country and the top age band. It does not detect bought views or followers, the audience report is a data provider's estimate, and in our run nobody opened a profile or watched a video. Before you pay, ask the creator for a screenshot of their own analytics."}},{"@type":"Question","name":"How much should I pay a small creator?","acceptedAnswer":{"@type":"Answer","text":"There is no single market price, and this page does not claim one. As an example only, our run priced each offer on the creator's median views at three rates: $10, $20 and $30 per thousand expected views. For creators with a median of 5,161 to 15,100 views, that gave fees from $52 to $151 at $10 and from $155 to $453 at $30. Ten creators came to $1,221, $2,443 and $3,663, so they fit a $3,000 budget at $10 and $20 and not at $30. A creator may quote more, and an agency or manager often will."}},{"@type":"Question","name":"How do I find a creator's contact?","acceptedAnswer":{"@type":"Answer","text":"Use only what the creator publishes. The agent reads the email in the bio, the address behind the profile's Email button and the link page in the bio, and writes down where each address is published. In our run 12 of 14 creators had one: 8 in the bio text, 3 behind the Email button and 1 on the link page. 4 of the 12 were an agency's or manager's address, and 2 creators published none. An address behind the Email button can only be confirmed in the app, so open each profile before you write. The agent guesses no address."}},{"@type":"Question","name":"What does it cost?","acceptedAnswer":{"@type":"Answer","text":"Our run on 21 Dec 2026 was charged $9.16 on treg.to for 1,988 calls. A reader starting clean would pay about $11.43, because 5 of our 20 audience reports had already been bought on the same account and were charged $0. The audience report is the one expensive call, about $0.46 each. Finding the creators cost $1.16 and every other step cost cents. Claude Code's own usage is separate, and so is what you pay the creators."}},{"@type":"Question","name":"Does it work on TikTok?","acceptedAnswer":{"@type":"Answer","text":"For this buyer, barely. In our one run, for a product bought by people aged 25 to 40, 166 TikTok creators were vetted and 2 ended with a contact. 133 of the 166 had a median under 5,000 views, and 4 of the 6 TikTok creators that got an audience report had a top age band of 18 to 24. Instagram gave 10 from 127 vetted. That is one run for one buyer. We did not test a product with a younger buyer."}}]}</script>
+<style>
+  :root {
+    --bg: #FDFCFB; --card: #F5F4F1; --ink: #101010; --ink2: #33312E; --muted: #8A8885; --line: #E9E7E2;
+    --green: #118453; --green-soft: rgba(17,132,83,.12); --red: #C0362F; --amber: #B26A00;
+    --display: "Inter Tight", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --text: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  [id] { scroll-margin-top: 80px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--text); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(17,132,83,.22); }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  code { font-family: var(--mono); font-size: .9em; background: var(--card); padding: 1px 5px; border-radius: 5px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-decoration: none; cursor: pointer; }
+  .pill:hover { background: var(--card); }
+  .pill.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pill.dark:hover { background: #2b2b2a; }
+
+  /* nav */
+  .nav { position: fixed; inset: 0 0 auto 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; background: rgba(253,252,251,.88); backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .3s; }
+  .nav.scrolled { border-color: var(--line); }
+  .wordmark { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 15px; }
+  .wordmark img, .wordmark svg { width: 22px; height: 22px; border-radius: 6px; }
+  .wm-agents { display: inline-flex; gap: 5px; }
+  .nav-links { display: flex; gap: 22px; align-items: center; margin-right: 10px; }
+  .nav-links a { font-size: 14px; font-weight: 500; color: #43413E; text-decoration: none; }
+  .nav-links a:hover { color: var(--ink); }
+  @media (max-width: 1020px) { .nav-links { display: none; } }
+
+  /* hero */
+  .hero { padding: 140px 24px 26px; text-align: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--green); background: var(--green-soft); border: 1px solid rgba(17,132,83,.3); padding: 6px 14px; border-radius: 999px; margin-bottom: 26px; }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .hero h1 { font-family: var(--display); font-weight: 500; letter-spacing: -.03em; font-size: clamp(38px, 6.2vw, 70px); line-height: 1.05; margin: 0 auto 22px; max-width: 17ch; text-wrap: balance; }
+  .hero h1 .hl { color: var(--green); font-weight: 600; }
+  .hero p.sub { max-width: 60ch; margin: 0 auto 28px; color: var(--muted); font-size: 18px; text-wrap: balance; }
+  .hero p.sub strong { color: var(--ink); font-weight: 500; }
+  .stats { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 0 auto 30px; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; min-width: 132px; text-align: left; }
+  .stat b { display: block; font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -.02em; }
+  .stat span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ctas { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .ag { display: inline-flex; align-items: center; gap: .18em; vertical-align: -.08em; transition: opacity .28s ease, transform .3s cubic-bezier(.3,.7,.3,1); }
+  .ag img { width: .82em; height: .82em; border-radius: .18em; }
+  .ag.out { opacity: 0; transform: translateY(-.22em); transition-timing-function: ease, cubic-bezier(.6,0,.8,.4); }
+  .ag.pre { opacity: 0; transform: translateY(.22em); transition: none; }
+  .hw { display: inline-block; opacity: 0; transform: translateY(14px); }
+  .hw.in { opacity: 1; transform: none; transition: opacity .4s ease, transform .45s cubic-bezier(.3,.7,.3,1); }
+
+  /* the self-playing demo */
+  .define { max-width: 720px; margin: 8px auto 34px; padding: 26px 30px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  .define h2 { font-family: var(--display); font-weight: 600; font-size: 20px; letter-spacing: -.015em; margin: 0 0 10px; }
+  .define p { margin: 0; color: var(--ink2); font-size: 16px; }
+  .define .define-more { margin-top: 12px; color: #66635F; font-size: 14.5px; }
+  @media (max-width: 760px) { .define { margin: 4px 16px 28px; padding: 20px 20px; } }
+  .demo-wrap { padding: 20px 24px 0; }
+  .demo { max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 30px 90px -38px rgba(20,18,12,.28); text-align: left; }
+  .strip { background: #1B1B1A; color: #E8E8E8; padding: 15px 20px; display: flex; gap: 12px; align-items: center; font-family: var(--mono); font-size: 15px; min-height: 52px; }
+  .strip img { width: 24px; height: 24px; border-radius: 7px; flex: none; }
+  .strip .pr { color: #6FCDF0; flex: none; }
+  .strip .typed, .strip .reply { white-space: nowrap; overflow: hidden; }
+  .strip .reply { color: #45E39E; }
+  .strip .reply s { color: #9A9A9A; text-decoration: none; }
+  .strip .cur { display: inline-block; width: 9px; height: 19px; background: #6FCDF0; vertical-align: -3px; animation: blink 1s steps(1) infinite; flex: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .strip [hidden] { display: none !important; }
+  .demo-body { display: flex; align-items: stretch; }
+  table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 14px; flex: 1; min-width: 0; }
+  .sheet th { background: #F8F7F5; color: #8A8885; font-weight: 500; font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; text-align: left; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  .sheet th:first-child, .sheet td:first-child { width: 40px; text-align: center; padding-left: 0; padding-right: 0; }
+  .sheet th.fitc, .sheet td.fitc { width: 92px; }
+  .sheet td { border-bottom: 1px solid #F0EFEB; padding: 9px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 44px; }
+  .sheet td.c-mail { text-overflow: clip; }
+  .sheet td.num { font-family: var(--mono); font-size: 11.5px; color: #B4B2AD; background: #FBFAF8; }
+  .sheet .fade { opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+  .sheet .fade.in { opacity: 1; transform: none; }
+  .sheet .co { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .sheet .co img { width: 24px; height: 24px; border-radius: 7px; flex: none; object-fit: contain; background: #FBFAF7; border: 1px solid rgba(0,0,0,.06); }
+  .sheet .who { display: flex; align-items: center; gap: 9px; }
+  .sheet .who img { width: 22px; height: 22px; border-radius: 50%; flex: none; object-fit: cover; }
+  .sheet .em { font-family: var(--mono); font-size: 12.5px; color: var(--green); }
+  .sheet .em.unk { color: var(--amber); }
+  .sheet .fit { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .sheet .fit i { display: block; width: 34px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; position: relative; }
+  .sheet .fit i::after { content: ""; position: absolute; inset: 0; width: var(--w); background: var(--green); border-radius: 3px; }
+  .sheet tr.drop td:not(.num) { background: repeating-linear-gradient(45deg, transparent 0 6px, #F7E9E7 6px 8px); }
+  .sheet tr.drop .co { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(192,54,47,.6); }
+  .sheet tr.drop .fit i::after { background: var(--red); }
+  .board { width: 250px; flex: none; border-left: 1px solid var(--line); background: #FBFAF8; padding: 12px; opacity: 0; transform: translateX(10px); transition: opacity .35s, transform .35s; }
+  .board.in { opacity: 1; transform: none; }
+  .bd-head { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .bd-head svg { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+  .bd-sub { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin: 3px 0 10px; }
+  .bd-row { display: flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; font-size: 11.5px; margin-bottom: 6px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s, box-shadow .3s, border-color .3s; }
+  .bd-row.in { opacity: 1; transform: none; }
+  .bd-row.picked { border-color: rgba(17,132,83,.65); box-shadow: 0 0 0 2px rgba(17,132,83,.28); }
+  .bd-row img { width: 18px; height: 18px; border-radius: 5px; flex: none; object-fit: contain; }
+  .bd-row b { font-weight: 600; white-space: nowrap; }
+  .bd-row .st { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+  .bd-row .st.hit { color: var(--green); font-weight: 600; }
+  .bd-row .st.miss { color: var(--red); }
+  .bd-badge { margin-top: 8px; text-align: center; font-family: var(--mono); font-size: 9.5px; color: var(--green); background: var(--green-soft); border: 1px solid rgba(17,132,83,.3); border-radius: 999px; padding: 3px 8px; opacity: 0; transition: opacity .3s; }
+  .bd-badge.in { opacity: 1; }
+  @media (max-width: 860px) { .board { display: none; } .sheet th.fitc, .sheet td.fitc { width: 70px; } }
+  @media (max-width: 600px) { .sheet .c-mail { display: none; } }
+  .demo-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: #FBFAF8; }
+  .demo-foot .meter { color: var(--green); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .demo-cap { text-align: center; color: var(--muted); font-size: 13px; margin: 16px auto 0; font-family: var(--mono); max-width: 72ch; }
+
+  /* sections */
+  .section { padding: 96px 24px; }
+  .section h2, .cta-final h2 { font-family: var(--display); font-weight: 500; letter-spacing: -.025em; line-height: 1.12; font-size: clamp(30px, 4.6vw, 46px); text-align: center; margin: 0 0 14px; text-wrap: balance; }
+  .section .lede { text-align: center; color: var(--muted); max-width: 62ch; margin: 0 auto 40px; font-size: 17px; text-wrap: balance; }
+  .hl2 { color: var(--green); font-weight: 600; }
+  .fineprint { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 26px; }
+
+  /* diagnostic: the practitioner problems, reframed as symptoms */
+  .diag { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .sym { display: grid; grid-template-columns: 28px 1fr auto; gap: 14px; align-items: start; background: #fff; border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); cursor: pointer; transition: box-shadow .2s, border-color .2s; border: 1px solid transparent; }
+  .sym:hover { box-shadow: 0 2px 4px rgba(20,18,12,.06), 0 14px 30px -10px rgba(20,18,12,.16); }
+  .sym input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--green); cursor: pointer; }
+  .sym .t b { display: block; font-family: var(--display); font-weight: 600; font-size: 17.5px; letter-spacing: -.01em; }
+  .sym .t q { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; quotes: "“" "”"; }
+  .sym .t q cite { font-style: normal; font-family: var(--mono); font-size: 11px; }
+  .sym .go { font-family: var(--mono); font-size: 12px; color: var(--green); white-space: nowrap; padding-top: 3px; }
+  .sym.on { border-color: rgba(17,132,83,.55); }
+  .diag-out { max-width: 860px; margin: 18px auto 0; background: var(--ink); color: #F4F3EF; border-radius: 16px; padding: 18px 22px; font-size: 15.5px; display: none; }
+  .diag-out.on { display: block; }
+  .diag-out b { color: #7FDCAE; font-weight: 600; }
+  .diag-out a { color: #fff; }
+  @media (max-width: 600px) { .sym { grid-template-columns: 24px 1fr; } .sym .go { grid-column: 2; padding-top: 0; } }
+
+  /* the playbook: sticky table of contents + a readable column */
+  .book { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 56px; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .toc { position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 100px); overflow-y: auto; padding: 8px 0 24px; font-size: 13.5px; scrollbar-width: thin; }
+  .toc .tl { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  .toc .tl:first-child { margin-top: 0; }
+  .toc a { display: flex; gap: 9px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px; text-decoration: none; color: var(--ink2); line-height: 1.35; }
+  .toc a span { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; width: 18px; padding-top: 1px; }
+  .toc a:hover { background: var(--card); }
+  .toc a.cur { background: var(--green-soft); color: var(--green); }
+  .toc a.cur span { color: var(--green); }
+  .toc a.hit { box-shadow: inset 2px 0 0 var(--green); }
+  .toc-m { display: none; }
+  @media (max-width: 960px) {
+    .book { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+    .toc { display: none; }
+    .toc-m { display: block; position: sticky; top: 61px; z-index: 50; background: rgba(253,252,251,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    .toc-m summary { list-style: none; cursor: pointer; padding: 11px 18px; font-family: var(--mono); font-size: 12px; display: flex; justify-content: space-between; }
+    .toc-m summary::-webkit-details-marker { display: none; }
+    .toc-m summary::after { content: "▾"; color: var(--muted); }
+    .toc-m nav { max-height: 60vh; overflow-y: auto; padding: 0 18px 12px; font-size: 14px; }
+    .toc-m nav a { display: block; padding: 6px 0; text-decoration: none; border-bottom: 1px solid var(--line); }
+    .toc-m nav a.hit { color: var(--green); font-weight: 600; }
+    .toc-m nav .tl { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 12px; }
+  }
+  .part { padding: 70px 0 10px; }
+  .part .pk { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--green); }
+  .part h2 { font-family: var(--display); font-weight: 500; letter-spacing: -.025em; font-size: clamp(30px, 4vw, 42px); line-height: 1.1; margin: 8px 0 10px; }
+  .part p { color: var(--muted); font-size: 17px; max-width: 60ch; margin: 0; }
+  .chapter { padding: 56px 0 30px; border-top: 1px solid var(--line); margin-top: 40px; max-width: 740px; }
+  .part + .chapter { margin-top: 30px; }
+  .ch-k { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .badge { font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; text-transform: none; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink2); }
+  .badge.run { color: var(--green); background: var(--green-soft); border-color: rgba(17,132,83,.3); }
+  .chapter h3.ct { font-family: var(--display); font-weight: 500; letter-spacing: -.022em; line-height: 1.15; font-size: clamp(26px, 3.6vw, 34px); margin: 0 0 18px; text-wrap: balance; }
+  .chapter p { font-size: 17px; color: var(--ink2); margin: 0 0 14px; }
+  .chapter h4 { font-family: var(--display); font-weight: 600; font-size: 16.5px; margin: 26px 0 10px; letter-spacing: -.01em; }
+  .symptom { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 18px; }
+  .symptom .ic { flex: none; font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--red); padding-top: 3px; width: 64px; }
+  .symptom .bd { font-size: 15.5px; color: var(--ink2); }
+  .symptom q { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; quotes: "“" "”"; }
+  .symptom cite { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  ol.play { margin: 0 0 8px; padding: 0; list-style: none; counter-reset: s; }
+  ol.play li { position: relative; padding: 0 0 12px 36px; font-size: 16.5px; color: var(--ink2); counter-increment: s; }
+  ol.play li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-family: var(--mono); font-size: 12px; display: grid; place-items: center; }
+  ul.ticks { margin: 0 0 8px; padding: 0; list-style: none; }
+  ul.ticks li { position: relative; padding: 0 0 10px 26px; font-size: 16.5px; color: var(--ink2); }
+  ul.ticks li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .rule { margin: 22px 0; background: var(--green-soft); border: 1px solid rgba(17,132,83,.28); border-radius: 14px; padding: 15px 20px; font-size: 16.5px; }
+  .rule b { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--green); margin-bottom: 4px; font-weight: 500; }
+  .fit-line { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+  .fit-line div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; color: var(--ink2); }
+  .fit-line div b { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin-bottom: 4px; }
+  .fit-line div.yes b { color: var(--green); }
+  @media (max-width: 640px) { .fit-line { grid-template-columns: 1fr; } }
+  /* run it: the prompt card */
+  .runit { margin: 20px 0 6px; background: #1B1B1A; border-radius: 14px; overflow: hidden; }
+  .runit .rh { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px solid #2E2E2B; font-family: var(--mono); font-size: 11px; color: #9A9A96; letter-spacing: .04em; }
+  .runit .rh img { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 6px; }
+  .runit pre { margin: 0; padding: 14px 16px; color: #F2F1ED; font-family: var(--mono); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+  .runit button, .ws button { border: 1px solid #3A3A38; background: #262624; color: #D8D8D6; font-family: var(--mono); font-size: 11.5px; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  .runit button:hover { background: #313130; }
+  /* worksheet */
+  .ws { margin: 20px 0 6px; background: #fff; border: 1px dashed #CFCBC2; border-radius: 14px; overflow: hidden; }
+  .ws .rh { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px dashed #DDD9D0; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .ws pre { margin: 0; padding: 14px 16px; font-family: var(--mono); font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; color: var(--ink2); }
+  .ws button { background: var(--card); color: var(--ink2); border-color: var(--line); }
+  .deeper { margin: 22px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 14px; color: var(--muted); }
+  .deeper b { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--green); font-weight: 500; margin-right: 8px; }
+  .deeper a { display: inline-block; color: var(--ink2); text-underline-offset: 3px; margin-right: 14px; white-space: nowrap; }
+  /* chapter visuals */
+  .viz { margin: 20px 0 6px; background: #fff; border-radius: 16px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); }
+  .viz .vh { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; margin-bottom: 12px; text-transform: uppercase; }
+  .viz .vcap { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 12px; line-height: 1.55; }
+  .viz .vcap a { color: var(--muted); }
+  .funnel { display: flex; flex-direction: column; gap: 9px; }
+  .frow { display: grid; grid-template-columns: 190px 1fr 64px; gap: 12px; align-items: center; font-size: 14px; }
+  .frow .bar { height: 12px; border-radius: 6px; background: var(--card); overflow: hidden; }
+  .frow .bar i { display: block; height: 100%; width: var(--w); background: var(--green); border-radius: 6px; transform: scaleX(0); transform-origin: left center; transition: transform .7s cubic-bezier(.3,.7,.3,1); }
+  .frow.red .bar i { background: var(--red); }
+  .frow.grey .bar i { background: #CFCDC7; }
+  .frow .n { font-family: var(--mono); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .seen .frow .bar i { transform: scaleX(1); }
+  .seen .frow:nth-child(2) .bar i { transition-delay: .12s; } .seen .frow:nth-child(3) .bar i { transition-delay: .24s; }
+  .seen .frow:nth-child(4) .bar i { transition-delay: .36s; } .seen .frow:nth-child(5) .bar i { transition-delay: .48s; }
+  .seen .frow:nth-child(6) .bar i { transition-delay: .6s; } .seen .frow:nth-child(7) .bar i { transition-delay: .72s; } .seen .frow:nth-child(8) .bar i { transition-delay: .84s; }
+  @media (max-width: 560px) { .frow { grid-template-columns: 120px 1fr 54px; font-size: 13px; } }
+  .bill2 { display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
+  .bill2 .was { font-family: var(--mono); font-size: 22px; color: var(--muted); position: relative; }
+  .bill2 .was::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 3px; background: var(--red); border-radius: 2px; transform: scaleX(0); transform-origin: left; transition: transform .4s cubic-bezier(.3,.7,.3,1) .8s; }
+  .seen .bill2 .was::after { transform: scaleX(1); }
+  .bill2 .now { font-family: var(--display); font-weight: 600; font-size: 42px; line-height: 1; color: var(--green); letter-spacing: -.03em; }
+  .bill2 small { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .cbars { display: flex; flex-direction: column; gap: 10px; }
+  .cbar { display: grid; grid-template-columns: 110px 1fr 74px; gap: 12px; align-items: center; font-size: 14px; }
+  .cbar .t { height: 22px; border-radius: 6px; background: var(--card); overflow: hidden; }
+  .cbar .t i { display: block; height: 100%; width: var(--w); background: #CFCDC7; border-radius: 6px; transform: scaleX(0); transform-origin: left; transition: transform .8s cubic-bezier(.3,.7,.3,1); }
+  .cbar.win .t i { background: var(--green); }
+  .cbar .v { font-family: var(--mono); font-size: 13px; text-align: right; }
+  .cbar.win .v { color: var(--green); font-weight: 500; }
+  .seen .cbar .t i { transform: scaleX(1); }
+  @media (max-width: 560px) { .cbar { grid-template-columns: 84px 1fr 64px; font-size: 13px; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+  .chip.ok { color: var(--green); background: var(--green-soft); border-color: rgba(17,132,83,.3); }
+  .chip.warn { color: var(--amber); background: rgba(178,106,0,.1); border-color: rgba(178,106,0,.3); }
+  .chip.bad { color: var(--red); background: rgba(192,54,47,.07); border-color: rgba(192,54,47,.3); }
+  .dots { display: grid; grid-template-columns: repeat(19, 1fr); gap: 6px; max-width: 520px; }
+  .dots.d71 { grid-template-columns: repeat(24, 1fr); gap: 5px; }
+  .dots i { aspect-ratio: 1; border-radius: 50%; background: #E3E1DB; transform: scale(.4); opacity: 0; transition: transform .35s cubic-bezier(.3,.7,.3,1), opacity .35s; }
+  .dots i.good { background: var(--green); }
+  .seen .dots i { transform: none; opacity: 1; }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kv div { background: var(--card); border-radius: 12px; padding: 12px 14px; }
+  .kv b { display: block; font-family: var(--display); font-weight: 600; font-size: 26px; letter-spacing: -.02em; }
+  .kv b.g { color: var(--green); } .kv b.r { color: var(--red); }
+  .kv span { font-size: 12.5px; color: var(--muted); line-height: 1.4; display: block; }
+  @media (max-width: 560px) { .kv { grid-template-columns: 1fr 1fr; } }
+  .sigrow { font-family: var(--mono); font-size: 12.5px; background: #1B1B1A; color: #E8E8E8; border-radius: 12px; padding: 14px 16px; overflow-x: auto; white-space: pre; line-height: 1.7; }
+  @media (max-width: 560px) { .sigrow { white-space: pre-wrap; } }
+  .sigrow .k { color: #6FCDF0; } .sigrow .g { color: #45E39E; } .sigrow .m { color: #8A8885; }
+  .stack { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 150px 1fr; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+  .layer b { font-family: var(--display); font-weight: 600; }
+  .layer.tr { border-color: rgba(17,132,83,.5); box-shadow: 0 0 0 2px rgba(17,132,83,.14); }
+  @media (max-width: 560px) { .layer { grid-template-columns: 1fr; gap: 2px; } }
+
+  /* tables */
+  .tw { overflow-x: auto; background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); margin: 18px 0 6px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .data th { background: #F8F7F5; font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; text-align: left; padding: 10px 14px; }
+  .data td { padding: 11px 14px; border-top: 1px solid #F0EFEB; vertical-align: top; }
+  .data td a { color: var(--ink); text-underline-offset: 3px; }
+  .data td.m { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .data tr.win td { background: #F4FAF7; }
+  @media (max-width: 700px) {
+    .data thead { display: none; }
+    .data tr { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
+    .data td { display: block; border: 0; padding: 4px 14px; }
+    .data td[data-label]::before { content: attr(data-label); display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  }
+
+  /* faq */
+  .faq { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .faq details { background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); }
+  .faq summary { cursor: pointer; padding: 15px 20px; font-weight: 600; font-size: 15.5px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+  .faq details[open] summary::after { content: "−"; }
+  .faq .body { padding: 0 20px 16px; color: var(--ink2); font-size: 15px; }
+  .faq .body p { margin: 0; }
+
+  /* final CTA */
+  .cta-final { text-align: center; padding: 110px 24px 40px; }
+  .cmd { max-width: 620px; margin: 0 auto 14px; display: flex; align-items: center; gap: 14px; background: #1B1B1A; border-radius: 12px; padding: 18px 22px; text-align: left; }
+  .cmd .ps { color: #7FDCAE; font-family: var(--mono); font-size: 16px; flex: none; }
+  .cmd .cline { color: #F8F8F7; font-family: var(--mono); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .cmd button { flex: none; border: 1px solid #3A3A38; background: #262624; color: #D8D8D6; font-family: var(--mono); font-size: 12px; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+
+  /* footer */
+  .bigfoot { border-top: 1px solid var(--line); margin-top: 80px; padding: 46px 24px 40px; background: #FBFAF8; text-align: left; }
+  .bigfoot-in { max-width: 1020px; margin: 0 auto; display: flex; gap: 44px; justify-content: space-between; flex-wrap: wrap; }
+  .bf-brand .bfb { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 16px; }
+  .bf-brand svg { width: 20px; height: 20px; border-radius: 6px; }
+  .bf-brand .note { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .bf-cols { display: flex; gap: 56px; flex-wrap: wrap; }
+  .bf-col { display: flex; flex-direction: column; gap: 7px; min-width: 108px; }
+  .bf-col .lab { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .bf-col a { text-decoration: none; font-size: 13.5px; }
+  .bf-col a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .bf-tag { max-width: 1020px; margin: 36px auto 0; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 640px) {
+    .nav { padding: 12px 14px; }
+    .wm-agents, .wm-x { display: none; }
+    .section { padding: 70px 18px; }
+    .chapter, .part { padding-left: 18px; padding-right: 18px; }
+    .hero { padding-top: 110px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .strip .cur { animation: none; }
+    .hw { opacity: 1; transform: none; }
+    .frow .bar i, .cbar .t i { transform: none; transition: none; }
+    .dots i { opacity: 1; transform: none; transition: none; }
+    .bill2 .was::after { transform: scaleX(1); transition: none; }
+  }
+
+  /* ai-ads additions */
+  .files { flex: 1; min-width: 0; padding: 6px 0; }
+  .files .f { display: flex; gap: 12px; align-items: baseline; padding: 9px 20px; border-bottom: 1px solid #F0EFEB; font-size: 14px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+  .files .f.in { opacity: 1; transform: none; }
+  .files .f b { font-family: var(--mono); font-weight: 500; font-size: 13px; min-width: 168px; }
+  .files .f span { color: var(--muted); flex: 1; min-width: 0; }
+  .files .f i { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--green); }
+  @media (max-width: 640px) { .files .f { flex-wrap: wrap; gap: 4px 12px; } .files .f b { min-width: 0; } }
+  .shots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .shots img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  .shots.two { grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; }
+  @media (max-width: 640px) { .shots { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .chapter code { font-family: var(--mono); font-size: .92em; background: #F4F3EF; padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body data-page="ai-influencer-marketing">
+
+<nav class="nav" id="nav">
+  <span class="wordmark"><span class="wm-agents"><img src="/media/people-search/claude-code.png" alt="Claude Code"><img src="/media/people-search/codex.png" alt="Codex"><img src="/media/people-search/openclaw.png" alt="OpenClaw"><img src="/media/people-search/hermes.png" alt="Hermes"></span> <span class="wm-x" style="color:var(--muted);font-weight:400">×</span> <a href="/" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none" aria-label="treg home"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</a> <span style="color:var(--muted);font-weight:400">/</span> <span style="font-weight:500">Influencer marketing playbook</span></span>
+  <span style="display:flex;gap:8px;align-items:center">
+    <span class="nav-links"><a href="#diagnostic">Where to start</a><a href="#book">Steps</a><a href="#costs">Costs</a><a href="#learned">What we learned</a><a href="#rules">Rules</a></span>
+    <a class="pill dark" href="/app?ref=ai-influencer-marketing" data-ev="influencer_cta_nav">Set up treg</a>
+  </span>
+</nav>
+
+<header class="hero">
+  <div class="eyebrow"><span class="dot"></span>Nine prompts, run in order in one session · 21 Dec 2026</div>
+  <h1><span class="hw">The influencer marketing playbook</span><br><span class="hw hl">with <span class="ag" id="agWrap"><img id="agLogo" src="/media/people-search/claude-code.png" alt=""><span id="agName">Claude Code</span></span></span></h1>
+  <p class="sub">Nine steps for a founder or marketer at a small consumer brand, with a few thousand dollars to spend and no influencer platform subscription. You start with five lines about your product. You end with <strong>about ten creators you can write to, each with real view numbers, an audience report, an offer at three rates and a draft message</strong>, for about 25 minutes of agent time and about $12 of data. We ran it once, on 21 Dec 2026: 1,467 accounts found, 293 vetted, 12 creators with a contact they publish themselves. The run was charged $9.16; a reader starting clean pays about $11.43, because five of our audience reports were already paid for. You still open each profile and watch each video before you write, and the agent sends nothing.</p>
+  <div class="stats">
+    <div class="stat"><b>1,467</b><span>accounts found, 25 searches</span></div>
+    <div class="stat"><b>293</b><span>creators vetted</span></div>
+    <div class="stat"><b>12</b><span>with a contact they publish</span></div>
+    <div class="stat"><b>23 min</b><span>agent time, measured</span></div>
+    <div class="stat"><b>$9.16</b><span>charged; $11.43 starting clean</span></div>
+  </div>
+  <div class="ctas">
+    <a class="pill dark" href="#ch0" data-ev="influencer_cta_start">Start here</a>
+    <a class="pill" href="#diagnostic" data-ev="influencer_cta_read">Find your step</a>
+  </div>
+</header>
+
+<section class="define" id="how-to-find-influencers-with-ai">
+  <h2>How do I find influencers for my brand with AI?</h2>
+  <p>Describe your product and your buyer in a short file, then have a coding agent such as Claude Code search for the videos your buyer watches and collect the people who posted them. Through a data tool such as treg.to the agent looks up each account's followers and country, reads each person's last 12 videos for median views, reads the comments, buys an audience report for the few still in, finds the contact each creator publishes, prices an offer and drafts a first message. In our run on 21 Dec 2026, nine prompts found 1,467 accounts and ended with 12 creators we could write to, in about 25 minutes of agent time, for $9.16 as charged, or about $11.43 for a reader starting clean. The agent sends nothing. You open each profile and watch each video before you write.</p>
+  <p class="define-more">New to this? <a href="#ch0">Start at step 0</a>. Already working with creators? <a href="#diagnostic">Pick your problem</a> and jump in.</p>
+</section>
+
+<div class="demo-wrap" id="proof">
+  <div class="demo" aria-label="Demo: one prompt per step, each ending in a file">
+    <div class="strip">
+      <img src="/media/people-search/claude-code.png" alt="">
+      <span class="pr">›</span>
+      <span class="typed" id="dTyped"></span><span class="cur" id="dCur"></span>
+    </div>
+    <div class="demo-body"><div class="files" id="dFiles" aria-hidden="true"></div></div>
+    <div class="demo-foot"><span id="dStatus">agent idle</span><span class="meter" id="dMeter">$0.00</span></div>
+  </div>
+  <div class="demo-cap">An abbreviated replay of the 21 Dec 2026 run. The prompts are shortened here; the full ones are in each step. The meter is what treg.to charged, running total.</div>
+</div>
+
+<section class="section" id="funnel" style="padding-bottom:20px">
+  <h2>One run:<br><span class="hl2">from 1,467 accounts to 12 you can write to.</span></h2>
+  <p class="lede">Every number on this page is from one run on 21 Dec 2026, for one product and one buyer, on Instagram and TikTok. The brand in it, Tidewell, a zero-sugar electrolyte drink mix, is made up. The creators the run found are real, so none is shown.</p>
+  <div style="max-width:740px;margin:0 auto">
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Accounts found, 25 searches</span><span class="bar"><i style="--w:100%"></i></span><span class="n">1,467</span></div><div class="frow"><span>US individuals in the follower range, vetted</span><span class="bar"><i style="--w:20%"></i></span><span class="n">293</span></div><div class="frow"><span>Inside the views range, no flag</span><span class="bar"><i style="--w:4%"></i></span><span class="n">54</span></div><div class="frow"><span>Audience reports bought</span><span class="bar"><i style="--w:1%"></i></span><span class="n">20</span></div><div class="frow"><span>Passed every check</span><span class="bar"><i style="--w:1%"></i></span><span class="n">14</span></div><div class="frow"><span>With a contact they publish</span><span class="bar"><i style="--w:1%"></i></span><span class="n">12</span></div></div><div class="vcap">Both passes, 21 Dec 2026. The ranges were 5,000 to 50,000 followers and 5,000 to 20,000 median views. About 1 in 24 of the creators vetted ended with a contact.</div></div>
+    <p style="font-family:var(--display);font-weight:600;font-size:16.5px;margin:26px 0 10px">What this page does not promise</p>
+    <ol class="play">
+      <li><b>Ten every time.</b> This is one run that reached 12. Earlier runs of the method ended at 5, 3, 3 and 6.</li>
+      <li><b>Ten from the first pass.</b> The first pass alone gave 5 here and 4 in the run before. The extra round in <a href="#ch9">step 9</a> is part of the method, not a rescue.</li>
+      <li><b>Replies, views or sales.</b> Nobody was contacted. The page ends at a draft you have not sent.</li>
+      <li><b>That the creators are what the data says.</b> In the run nobody opened a profile or watched a video. That part is yours.</li>
+      <li><b>That these figures hold for another product or another month.</b> One buyer, one day.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="diagnostic">
+  <h2>Start here:<br><span class="hl2">which of these sounds like your week?</span></h2>
+  <p class="lede">These are the problems brand owners and marketers repeat in public threads on r/influencermarketing and r/ecommerce and on X, June to December 2026. Tick the ones you recognise and the playbook tells you where to start. If none fits yet, <a href="#ch0">start at step 0</a>.</p>
+  <div class="diag" id="diag">
+    <label class="sym" data-ch="ch1"><input type="checkbox"><span class="t"><b>You do not know whether to pay a fee, send free product or offer commission.</b></span><span class="go">→ step 1</span></label>
+    <label class="sym" data-ch="ch2,ch3"><input type="checkbox"><span class="t"><b>You search for creators and get brands, clubs and coaches selling a course.</b></span><span class="go">→ steps 2, 3</span></label>
+    <label class="sym" data-ch="ch4"><input type="checkbox"><span class="t"><b>A creator has the followers. You cannot tell what one of their videos gets.</b></span><span class="go">→ step 4</span></label>
+    <label class="sym" data-ch="ch4,ch5"><input type="checkbox"><span class="t"><b>You are afraid of paying for followers or comments that are not real.</b></span><span class="go">→ steps 4, 5</span></label>
+    <label class="sym" data-ch="ch5"><input type="checkbox"><span class="t"><b>The views look fine, but the audience may be the wrong country or the wrong age.</b></span><span class="go">→ step 5</span></label>
+    <label class="sym" data-ch="ch6"><input type="checkbox"><span class="t"><b>You cannot find an email address, only a message button.</b></span><span class="go">→ step 6</span></label>
+    <label class="sym" data-ch="ch7"><input type="checkbox"><span class="t"><b>You do not know what to offer, and every rate card says something else.</b></span><span class="go">→ step 7</span></label>
+    <label class="sym" data-ch="ch8"><input type="checkbox"><span class="t"><b>Your first message reads like a template, and few people answer.</b></span><span class="go">→ step 8</span></label>
+    <label class="sym" data-ch="ch9"><input type="checkbox"><span class="t"><b>You wanted ten creators and ended with five.</b></span><span class="go">→ step 9</span></label>
+  </div>
+  <div class="diag-out" id="diagOut" aria-live="polite"></div>
+</section>
+
+<details class="toc-m" id="tocM"><summary><span>Steps</span><span id="tocMCur">Contents</span></summary><nav aria-label="Steps (mobile)"></nav></details>
+
+<div class="book" id="book">
+  <nav class="toc" id="toc" aria-label="Steps">
+    <div class="tl">Start</div>
+    <a href="#ch0"><span>0</span>Start here</a>
+    <div class="tl">I · Decide</div>
+    <a href="#ch1"><span>1</span>Pay, gift or commission</a>
+    <a href="#ch2"><span>2</span>Search brief</a>
+    <div class="tl">II · Find and vet</div>
+    <a href="#ch3"><span>3</span>Find creators</a>
+    <a href="#ch4"><span>4</span>Real view numbers</a>
+    <a href="#ch5"><span>5</span>Comments and audience</a>
+    <div class="tl">III · Reach</div>
+    <a href="#ch6"><span>6</span>Contacts</a>
+    <a href="#ch7"><span>7</span>The offer</a>
+    <a href="#ch8"><span>8</span>First messages</a>
+    <a href="#ch9"><span>9</span>Back to ten</a>
+    <div class="tl">Appendix</div>
+    <a href="#costs"><span>A</span>What it costs</a>
+    <a href="#learned"><span>B</span>What we learned building this</a>
+    <a href="#rules"><span>C</span>Rules that apply</a>
+    <a href="#disagree"><span>D</span>Where practitioners disagree</a>
+    <a href="#glossary"><span>E</span>Glossary and FAQ</a>
+  </nav>
+
+  <main>
+  <section class="chapter" id="ch0" data-ch="0" style="border-top:0;margin-top:0;padding-top:20px">
+    <div class="ch-k">Step 0 · Start <span class="badge">Setup</span></div>
+    <h3 class="ct">How do I start influencer marketing with Claude Code?</h3>
+    <p>You need a product, Claude Code and ten minutes. No code, and no influencer platform. Every step after this one is a prompt you type; it ends in a file, and the next step reads that file.</p>
+    <ol class="play">
+      <li><b>Install Claude Code</b> and open it in an empty folder. Use one folder per product.</li>
+      <li><b>Set up treg.to.</b> Paste the line below into Claude Code and follow it. A new verified account gets $1.00 of credit, once. The run on this page was charged $9.16, so add credit before <a href="#ch3">step 3</a>: that step alone costs a little over $1.</li>
+      <li><b>Save five lines about your product</b> as <code>product.md</code>: what it is, who buys it, the price and what it costs you, your budget for the first month, and your goal.</li>
+    </ol>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">paste into Claude Code</span><button data-copy="#p0" data-ev="influencer_copy_setup" data-q="0">copy</button></div><pre id="p0">set up treg &mdash; https://treg.to/llms.txt</pre></div>
+    <div class="ws"><div class="rh"><span>example · product.md</span><button data-copy="#w0" data-ev="influencer_copy_worksheet" data-q="product">copy</button></div><pre id="w0">What: Tidewell, a zero-sugar electrolyte drink mix in single sticks
+Who buys it: runners and gym-goers aged 25 to 40 in the US who train three or more times a week
+Price: $29 for 30 sticks. It costs me $9 to make and ship.
+Budget: $3,000 for the first month of creator work
+Goal: ten creators posting about it</pre></div>
+    <p>The creators our run found are real people, so none of them is shown. They appear as Creator A, B and C with rounded numbers, and every row, address and message in an example on this page is invented.</p>
+    <p>Three things hold for every step. The agent tells you the price before a paid step and waits for your yes. It reads public pages and data through treg.to and logs into nothing. And it sends nothing: every message on this page is a draft in a file.</p>
+    <p>Under some steps you will find a line marked <b>say this next</b>. Those are the wording changes we would make after the run. They were not run, so the prompts above them are printed exactly as tested.</p>
+    <div class="rule"><b>Next</b>Type the prompt in step 1.</div>
+  </section>
+
+  <section class="chapter" id="ch1" data-ch="1">
+    <div class="ch-k">Step 1 · Model <span class="badge run">Run 21 Dec · $0</span></div>
+    <h3 class="ct">Should I pay creators, send free product or pay commission?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">Everyone gives a different answer: gift it, pay a flat fee, pay per sale. You pick one because a thread said so.</span></div>
+    <p><b>You have.</b> <code>product.md</code> from the start page.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p1" data-ev="influencer_copy_prompt" data-q="1">copy</button></div><pre id="p1">Read product.md. Compare four ways to work with creators for this product: paid sponsorship, a UGC program, gifting, and commission. For each say what I pay, what I get, and what can go wrong. Recommend one for my budget and say what would change your mind. Label every figure that is not in product.md as a guess. Save model.md.</pre></div>
+    <p><b>You get.</b> <code>model.md</code>: the four ways side by side, each with what you pay, what you get and what can go wrong, then one recommendation for your budget and what would change it. Ours recommended a flat fee per video plus a commission code, with every figure that was not in <code>product.md</code> labelled as a guess. It was written with the brief in step 2 in under half a minute, with no treg.to charge.</p>
+    <div class="ws"><div class="rh"><span>the shape of model.md · a made-up example, shortened</span></div><pre id="x1">Paid sponsorship. I pay: a flat fee per video (guess). I get: a video on the creator's own account, on a date we agree. Can go wrong: one video flops and the fee is gone.
+Gifting. I pay: a box each, no fee. I get: honest posts, when they come. Can go wrong: no promise of a post or a date.
+
+Recommendation: a flat fee priced on their usual views, plus a code.
+What would change my mind: if few of the first ten answer, switch to gifting and pay only those who offer to post.</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Every figure that is not in <code>product.md</code> is labelled a guess. The fee levels in ours were the agent's guesses, not market prices. Treat them that way.</li>
+      <li>The recommendation matches your goal. Ours asked for ten creators posting, and only a paid sponsorship buys a post on a date. A UGC program gives you videos to run yourself and nothing on the creator's account.</li>
+      <li>&quot;What would change your mind&quot; is there, and you agree with it. It is the part you will want in a month.</li>
+      <li>If a creator posts for a fee or for free product, the post needs a disclosure. Read <a href="#rules">the rules</a> before you agree anything.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Step 2 turns this choice into a search brief.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing in this step. Claude Code works from your five lines.</div><div><b>You decide</b>Which of the four ways you are buying. Every later step follows from it.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/ugc">AI UGC videos</a><a href="/ai-ads">The AI ads playbook</a></p>
+  </section>
+
+  <section class="chapter" id="ch2" data-ch="2">
+    <div class="ch-k">Step 2 · Search brief <span class="badge run">Run 21 Dec · $0</span></div>
+    <h3 class="ct">How do I write a brief for finding creators?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You type your product into the search box and get competitors, shops and adverts.</span></div>
+    <p><b>You have.</b> <code>product.md</code> and <code>model.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p2" data-ev="influencer_copy_prompt" data-q="2">copy</button></div><pre id="p2">Read product.md and model.md. Write brief.md, one page: which country, fifteen searches a person would type to find videos my buyer watches (their sport, their routine, their problem; not my product and not a brand), a follower range, the size I want as a range of views per video, what I would ask the creator to do, and what rules a creator out, including a competing sponsor. Where you are guessing, say so.</pre></div>
+    <p><b>You get.</b> <code>brief.md</code>, one page: the country, fifteen searches, a follower range, a range of views per video, what you would ask the creator to do, and what rules a creator out. Ours had 15 searches (9 about running, 4 about the gym, 2 about both), 5,000 to 50,000 followers, 5,000 to 20,000 median views and 9 rule-outs. No treg.to charge.</p>
+    <div class="ws"><div class="rh"><span>the shape of brief.md · five of our fifteen searches, and the two ranges</span></div><pre id="x2">Searches (what the buyer would type to find videos they watch):
+- half marathon training week
+- cramping during long runs
+- morning run routine before work
+- 5am gym morning routine
+- hybrid training running and lifting
+
+Follower range: 5,000 to 50,000 (guess)
+Size I want: 5,000 to 20,000 views per video, as the median of recent videos (guess)</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The searches are what your buyer watches: their sport, their routine, their problem. None names your product or a brand. This is the choice that decides who you find. See <a href="#learned">what we learned</a>.</li>
+      <li>The two ranges. They are guesses, and they decide the size of the list. In our run 188 of 293 creators vetted had a median under 5,000 views, so most accounts inside the follower range fell below the views range.</li>
+      <li>The rule-outs. A competing sponsor should be there. Add what you would not put your name beside.</li>
+      <li>The buyer's age. Step 5 rules creators out on &quot;the buyer's age in brief.md&quot;, and this prompt does not ask for it. Ours had it only because the agent opened the brief with a line about the buyer.</li>
+    </ol>
+    <p>If <code>brief.md</code> does not state the buyer's age:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s2" data-ev="influencer_copy_say" data-q="s2">copy</button></div><pre id="s2">Start brief.md with one line on who the buyer is, with their age range.</pre></div>
+    <div class="rule"><b>Next</b>Step 3 runs these searches. It is the first step that costs money.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing in this step.</div><div><b>You decide</b>The searches, the two ranges and the rule-outs.</div></div>
+  </section>
+
+  <section class="chapter" id="ch3" data-ch="3">
+    <div class="ch-k">Step 3 · Find <span class="badge run">Run 21 Dec · $1.16</span></div>
+    <h3 class="ct">How do I find micro influencers for my brand?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">A search for creators returns brands, clubs and people who are sponsored already.</span></div>
+    <p><b>You have.</b> <code>brief.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p3" data-ev="influencer_copy_prompt" data-q="3">copy</button></div><pre id="p3">Using treg, find creators for brief.md on Instagram and TikTok by searching for videos, not for profiles: run each search in the brief on both platforms, two pages each, and collect the people who posted the videos. Tell me the price before you spend more than $1 in total, and wait for my yes. For each person look up followers and, from their own profile page, their country. Save creators.csv with: handle, name shown, platform, link, followers, bio, country, the id the platform uses for the account, the search that found them and how many of the videos found were theirs. Leave out anyone outside the brief's follower range or country, anything that is a brand, club, shop or media account, and duplicates. Tell me how many you found and kept on each platform.</pre></div>
+    <p><b>You get.</b> <code>creators.csv</code>: one row per person, with followers, bio, country and the search that found them. Ours ran 15 searches on 2 platforms, 2 pages each: 1,163 videos, 926 accounts that posted them (483 on Instagram, 443 on TikTok). 333 were inside the follower range, 189 of those were in the US, and 178 were kept as real individuals: 75 on Instagram and 103 on TikTok. It took 5.7 minutes and $1.16.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Accounts that posted the videos</span><span class="bar"><i style="--w:100%"></i></span><span class="n">926</span></div><div class="frow"><span>Inside 5,000 to 50,000 followers</span><span class="bar"><i style="--w:36%"></i></span><span class="n">333</span></div><div class="frow"><span>In the US, by the profile lookup</span><span class="bar"><i style="--w:20%"></i></span><span class="n">189</span></div><div class="frow red"><span>Brand, club, shop or media</span><span class="bar"><i style="--w:1%"></i></span><span class="n">11</span></div><div class="frow"><span>Kept in creators.csv</span><span class="bar"><i style="--w:19%"></i></span><span class="n">178</span></div></div><div class="vcap">First search, 21 Dec 2026. Of the 593 outside the follower range, 320 were smaller and 273 larger. In the US: 83 of 192 Instagram accounts that answered (43%) and 106 of 138 on TikTok (77%).</div></div>
+    <div class="ws"><div class="rh"><span>the shape of creators.csv · invented rows, no real creator</span></div><pre id="x3">handle,name shown,platform,link,followers,bio,country,account id,search that found them,videos found
+[Creator A],[first name],instagram,[link],42000,"Marathons, training weeks, coffee",US,[id],half marathon training week,2
+[Creator B],[first name],tiktok,[link],17000,"5am gym, then work",US,[id],5am gym morning routine,1</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The count per search, and what was removed. The prompt asks for totals per platform. The file records the search that found each person, so ask for the count per search too, and for the list of accounts removed as a brand, club, shop or media account. Ours removed 11 of 189 (6%): run clubs, a coaching company, a studio, an app, clip pages and one competing drink brand's own account. They were judged by eye from the name and bio. Read the list.</li>
+      <li>Country comes from a profile lookup, and it can be missing. Ours returned a country for 330 of 333 accounts. The 3 with no answer were left out, and so was everyone outside the US: more than half of the Instagram accounts.</li>
+      <li>The price. This step costs more than $1 every time, so the agent will stop and quote. Ours would have quoted about $1.10: searches $0.09, a follower lookup for each Instagram account found $0.45, country lookups $0.52, TikTok bios $0.10. The charge was $1.16.</li>
+      <li>Two pages for every search. One provider's TikTok video search returns a single page. Our agent asked for one that pages. Ask the agent whether every search returned two pages on both platforms.</li>
+      <li>The bio column on TikTok. The TikTok search answer carried no bio, and the prompt asks for one. Our agent fetched bios for the 106 accounts it was keeping, for $0.10. Another agent may leave the column blank.</li>
+      <li>One person, two rows. 8 people were on both platforms. Ours kept both rows and marked them.</li>
+      <li>Off-topic accounts are still in the file. This prompt does not rule anyone out on topic. Step 4 flags them.</li>
+    </ol>
+    <p>If the bio column is empty, or the same person appears twice without a mark:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s3" data-ev="influencer_copy_say" data-q="s3">copy</button></div><pre id="s3">If the search gives no bio, fetch it for the ones you keep. The same person on both platforms is two rows; mark them.</pre></div>
+    <div class="rule"><b>Next</b>Step 4 reads the last 12 videos of everyone in this file.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Searches Instagram and TikTok for videos, and looks up an account's followers, bio and country. Priced per call.</div><div><b>You decide</b>Which accounts are a person and which are a business.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/workflows/discover-creators-in-a-niche">The influencer finder workflow</a><a href="/social">Claude for social media</a><a href="/pricing">Pricing</a></p>
+  </section>
+
+  <section class="chapter" id="ch4" data-ch="4">
+    <div class="ch-k">Step 4 · Vet <span class="badge run">Run 21 Dec · $0.24</span></div>
+    <h3 class="ct">How do I check a creator's real views?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">The follower count is the only number you have, and it says little about what a video gets.</span></div>
+    <p><b>You have.</b> <code>creators.csv</code> and <code>brief.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p4" data-ev="influencer_copy_prompt" data-q="4">copy</button></div><pre id="p4">Using treg, read, for every creator in creators.csv (tell me the price first if it is over $1), each one's last 12 videos (on Instagram, reels only). Leave out any video that belongs to another account, and any of the first three that is older than the ones below it (pinned); say how many you left out. For each creator give: median views, the highest video, the date of the newest one, videos in the last 30 days, whether their captions are about the buyer's sport or routine, and any paid partnership with which brand, saying whether it is the platform's label or just words in the caption. Keep the links to the two newest videos. Save vetted.csv sorted by median views. Flag anyone with no video in 30 days, anyone with fewer than 6 videos to measure, and anyone whose captions are not about the buyer. If someone's highest video is more than ten times their median, do not flag it: add a note, because the offer should be priced on the median. If videos come back without a caption or a date, say so and use a source that gives them. Do not invent a score. Show the numbers. Then tell me how many are inside the views range in brief.md with no flag.</pre></div>
+    <p><b>You get.</b> <code>vetted.csv</code>, sorted by median views: for each creator the median, the highest video, the date of the newest, videos in the last 30 days, whether the captions are about your buyer, any paid partnership, the links to the two newest videos, and the flags. Ours vetted all 178 creators in 1.8 minutes for $0.24, from 2,136 videos. 46 had a median inside the views range, and 37 of those had no flag.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th></th><th>Instagram</th><th>TikTok</th><th>All</th></tr></thead><tbody><tr><td>Creators vetted</td><td class="m" data-label="Instagram">75</td><td class="m" data-label="TikTok">103</td><td class="m" data-label="All">178</td></tr><tr><td>Videos read</td><td class="m" data-label="Instagram">900</td><td class="m" data-label="TikTok">1,236</td><td class="m" data-label="All">2,136</td></tr><tr><td>Left out: another account's video</td><td class="m" data-label="Instagram">25</td><td class="m" data-label="TikTok">0</td><td class="m" data-label="All">25</td></tr><tr><td>Left out: pinned</td><td class="m" data-label="Instagram">88</td><td class="m" data-label="TikTok">0</td><td class="m" data-label="All">88</td></tr><tr><td>Median inside 5,000 to 20,000 views</td><td class="m" data-label="Instagram">30</td><td class="m" data-label="TikTok">16</td><td class="m" data-label="All">46</td></tr><tr><td>Inside the range, no flag</td><td class="m" data-label="Instagram">24</td><td class="m" data-label="TikTok">13</td><td class="m" data-label="All">37</td></tr></tbody></table></div><div class="vcap">First pass, 21 Dec 2026. 112 of the 178 had a median under 5,000 views (30 Instagram, 82 TikTok) and 20 were above 20,000. Flagged: 62. Captions not about the buyer 50, no video in 30 days 13, fewer than 6 videos to measure 1.</div></div>
+    <div class="ws"><div class="rh"><span>the shape of vetted.csv · invented rows, no real creator</span></div><pre id="x4">handle,platform,followers,videos measured,median views,highest views,newest video,videos last 30 days,captions about buyer,paid partnership,flags,note
+[Creator B],instagram,17000,12,14900,22000,2026-12-19,12,yes (11 of 12),none,,
+[Creator G],tiktok,23000,12,14200,780000,2026-12-20,9,yes (8 of 12),none,,highest video is 55 times the median: price on the median
+[Creator W],tiktok,31000,12,2100,9000,2026-10-02,0,no (2 of 12),none,no video in 30 days; captions not about the buyer,</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Pinned videos and other accounts' videos are left out of the median. Ours left out 88 pinned videos on 37 creators and 25 videos that belonged to another account on 14 creators, all on Instagram. The TikTok data carries no pinned mark, so nothing was left out there and we could not check it.</li>
+      <li>Captions and dates are there. One provider's list of reels comes back without captions or dates. The prompt tells the agent to say so and use a source that gives them. Look at the caption and date columns before you trust a flag.</li>
+      <li>&quot;Captions about the buyer&quot; is a count of words. Ours said yes when half or more of the captions mentioned running, gym or training. It let through a youth soccer coach and a diary about losing a job. Step 5 caught them. Read the column, do not rely on it.</li>
+      <li>One very large video is a note, not a flag. 67 of our 178 creators had a video more than ten times their median, and 16 of the 37 qualifiers carry that note. The offer is priced on the median, and the estimate deserves less trust.</li>
+      <li>&quot;Videos in the last 30 days&quot; stops at 12, because only 12 videos are read. 18 of our 37 qualifiers had 12 of 12. It matters in step 5.</li>
+      <li>The paid partnership label exists only in the Instagram data: 11 creators carried the platform's label, 28 had only words in a caption. On TikTok the agent can go by caption words alone.</li>
+      <li>Nobody watched a video. These are counts from data. You watch the two newest videos of anyone you write to.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Step 5 reads comments, then buys the audience report. It is the expensive step.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Returns an account's recent videos with views, dates and captions. $0.002 a creator on Instagram and $0.00087 on TikTok in our run.</div><div><b>You decide</b>Whether a creator the keyword test passed is really about your buyer.</div></div>
+  </section>
+
+  <section class="chapter" id="ch5" data-ch="5">
+    <div class="ch-k">Step 5 · Comments and audience <span class="badge run">Run 21 Dec · $3.21</span></div>
+    <h3 class="ct">How do I check a creator's comments and audience before I pay?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">The views are real enough, but you cannot see who is watching: which country, what age, or whether the comments are people.</span></div>
+    <p><b>You have.</b> <code>vetted.csv</code> and <code>brief.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p5" data-ev="influencer_copy_prompt" data-q="5">copy</button></div><pre id="p5">Using treg, take the creators in vetted.csv whose median views are inside the range in brief.md and who have no flag; if there are more than 20, take the 20 with the most videos in the last 30 days. If there are fewer, say so and do not fill the gap. Their country is already in creators.csv. Read the comments on their two newest posts. For each creator say whether the comments are about the content or generic (emoji only, "nice", the same line repeated; if the post itself asks people to comment a word, leave those out, say how many, and read the next newest post instead). Save three comments per post in comments.md: one short, one middling, one long, none by the creator. Decide from the comments and captions who you would rule out, and tell me. Then the audience report, only for the ones still in: it costs money, so tell me the price and wait for my yes. From it add the creator's own country, the top audience country and its share, and the top age band. Rule out anyone whose top age band is outside the buyer's age in brief.md, and say so. Save shortlist.md: up to ten to contact with one line each on why, and the rest with one line each on why not. Do not pad the list to ten. For each creator list the two posts you read, with links, and their first name if the profile gives one.</pre></div>
+    <p><b>You get.</b> <code>comments.md</code>, with three comments from each of two posts per creator, and <code>shortlist.md</code>: who to contact and why, and everyone else with the reason they are out. Ours had 37 qualifiers and read the 20 the prompt allows. 9 were ruled out on comments and captions before any report. 11 audience reports were bought. 4 creators were ruled out on audience age. 7 were left to contact, all on Instagram. It took 2.2 minutes and $3.21, or $5.03 for a reader starting clean.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Inside the views range, no flag</span><span class="bar"><i style="--w:100%"></i></span><span class="n">37</span></div><div class="frow"><span>Read for comments (the cap of 20)</span><span class="bar"><i style="--w:54%"></i></span><span class="n">20</span></div><div class="frow red"><span>Ruled out on comments or captions</span><span class="bar"><i style="--w:24%"></i></span><span class="n">9</span></div><div class="frow"><span>Audience report bought</span><span class="bar"><i style="--w:30%"></i></span><span class="n">11</span></div><div class="frow red"><span>Ruled out on audience age</span><span class="bar"><i style="--w:11%"></i></span><span class="n">4</span></div><div class="frow"><span>To contact</span><span class="bar"><i style="--w:19%"></i></span><span class="n">7</span></div></div><div class="vcap">First pass, 21 Dec 2026. The 9: content not about the buyer 3, generic comments 3, a competing sponsor 1, under 18 by the bio 1, the same person as another creator on the list 1. All 11 reports showed a creator in the US with the US as the top audience country.</div></div>
+    <div class="ws"><div class="rh"><span>the shape of one shortlist.md entry · invented, no real creator</span></div><pre id="x5">Creator B (Instagram), [first name]. To contact.
+Why: gym and morning routine videos; median 14,900 views with the highest only 1.5 times that; comments ask about the routine.
+Audience report: creator in the US. Top audience country US, 80%. Top age band 25 to 34, 50%.
+Posts read: [link], [link]
+
+Creator O (TikTok). Not to contact.
+Why not: first-marathon videos with engaged comments, but half the audience is aged 18 to 24.</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The cap of 20 limits which comments are read. Ours had 37 qualifiers. The prompt takes the 20 with the most videos in the last 30 days, and that favours daily posters: 11 of the 20 places went to TikTok accounts, none of which survived, and 15 Instagram qualifiers were never read. Reading comments costs cents. Ask for the ones that were not read.</li>
+      <li>The agent judged on comments and captions. Read the bio yourself for a competing sponsor. In our extra round one creator's bio named a hydration drink among their sponsors. The agent bought the report, $0.455, and saw the sponsor only at the contact step.</li>
+      <li>The age rule uses only the top band. The report's bands are 13 to 17, 18 to 24, 25 to 34, 35 to 44, 45 to 64 and 65 and over, and our buyer is 25 to 40, so the agent counted 25 to 34 and 35 to 44 as inside. One creator was out with a top band of 18 to 24 at 43% against 33%. Another stayed in at 48% against 40%. Look at the shares, not only the verdict.</li>
+      <li>US share varies widely among those that pass. The rule tests only the top country. Across the run the 20 reports showed a US share of 35% to 97%, and 3 of the 14 creators that passed everything were under 60%.</li>
+      <li>Thin comments. 14 of our 40 posts returned 2 comments or fewer. Two creators went forward on captions and the report alone. The prompt has no rule for it.</li>
+      <li>The report is a data provider's estimate, made from outside the account. For 4 of our 20 reports the creator's city disagreed with the city in the bio; the country agreed for all 20. Before you pay a creator, ask them for a screenshot of their own analytics.</li>
+      <li>The price of the reports. The agent quotes it and waits. Ours were listed at $0.56 and charged $0.455 each. 4 of the 11 were charged $0, because the same account had bought them before.</li>
+    </ol>
+    <p>If more than 20 qualified:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s5a" data-ev="influencer_copy_say" data-q="s5a">copy</button></div><pre id="s5a">Read the comments for everyone in vetted.csv who qualified and was not read. If more than 20 are still in afterwards, buy the report for the 20 with the highest median views and tell me who is left over.</pre></div>
+    <p>When the agent stops to quote the price of the reports, before your yes:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s5b" data-ev="influencer_copy_say" data-q="s5b">copy</button></div><pre id="s5b">Before any audience report, decide from the comments, the captions and the bio (a competing sponsor may be named there) who you would rule out.</pre></div>
+    <p>If the comments are thin:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s5c" data-ev="influencer_copy_say" data-q="s5c">copy</button></div><pre id="s5c">If a post has fewer than five comments, read the next newest instead.</pre></div>
+    <p>To see how close each verdict was:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s5d" data-ev="influencer_copy_say" data-q="s5d">copy</button></div><pre id="s5d">Say which age bands you counted as the buyer's, and give each creator's share in those bands and in the US.</pre></div>
+    <div class="rule"><b>Next</b>Step 6 looks for a contact for the creators marked to contact.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Reads the comments on a post, for well under a cent, and buys an audience report for one creator: their country, the audience's top countries and its age bands. About $0.46 each in our run.</div><div><b>You decide</b>Who is ruled out. The agent proposes and gives a reason. You can overrule every line.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/social">Claude for social media</a><a href="/follower-analysis">Follower analysis for X accounts</a><a href="/pricing">Pricing</a></p>
+  </section>
+
+  <section class="chapter" id="ch6" data-ch="6">
+    <div class="ch-k">Step 6 · Contacts <span class="badge run">Run 21 Dec · $0.02</span></div>
+    <h3 class="ct">How do I find a creator's email?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">Small creators are hard to reach by email. Some take collaborations only through a form or a message.</span></div>
+    <p><b>You have.</b> <code>shortlist.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p6" data-ev="influencer_copy_prompt" data-q="6">copy</button></div><pre id="p6">Using treg, find a public business contact for the creators to contact in shortlist.md: the email on their profile or channel, or their manager's. If the bio has a link page, read that page too. Only what they publish themselves. Tell me the price before you start; some platforms cost more. Add each address to shortlist.md and say where it is published (bio, profile email button, channel page, their own website). Mark any you could not find. If a tool gives an address but not where it is published, do not add it; tell me. Do not guess addresses.</pre></div>
+    <p><b>You get.</b> <code>shortlist.md</code> again, now with an address for each creator and where it is published, or a mark where none was found. In our first pass 5 of 7 had one. Over the whole run 12 of the 14 creators that passed every check had one: 8 in the bio text, 3 behind the profile's Email button and 1 on the link page in the bio. It cost $0.03 over the run for the lookups and the pages together.</p>
+    <div class="ws"><div class="rh"><span>the shape of the contact lines · invented, the address is an example</span></div><pre id="x6">Creator A. hello@example.com. Published: in the bio text. Note: the address belongs to a talent agency.
+Creator D. hello@example.com. Published: behind the profile's Email button. Not in the bio.
+Creator M. Not found. The bio link is a coaching sign-up form with no address on it.</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Open each profile and confirm the address shows today. We opened none. &quot;Published&quot; on this page rests on what the tools returned.</li>
+      <li>An address behind the Email button can only be confirmed in the app. It does not show in a browser. 3 of our 12 rest on it.</li>
+      <li>Some addresses are an agency's or a manager's. 4 of our 12. Writing to one means a quote, often above the rates in step 7.</li>
+      <li>A link in the bio is not always a link page. In our first pass 8 pages were fetched: 4 were link pages, 2 were the creator's own site and 2 were forms. The agent should fill in no form. Across the run one address existed only on a link page, and twice a page showed a second address.</li>
+      <li>Not every address is for you. One creator's site showed only a customer support address. Ours did not add it.</li>
+      <li>No guessed addresses. The prompt forbids them, and forbids an address with no stated source. Ours had a source for every one.</li>
+      <li>2 of our 14 published nothing. Both were coaches whose bio link is a coaching sign-up. For them the route is a message in the app, sent by you.</li>
+    </ol>
+    <p>If a link turned out to be a form, or two addresses came back:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s6" data-ev="influencer_copy_say" data-q="s6">copy</button></div><pre id="s6">If the bio has a link, read that page for an email address; do not fill in any form. If the bio and the page give different addresses, give both and say which is for business. Say which addresses are an agency's.</pre></div>
+    <div class="rule"><b>Next</b>Step 7 works out what to offer.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Returns the contact a profile publishes and reads the link page in a bio. A fraction of a cent each in our run.</div><div><b>You decide</b>Whether to write to an agency, and whether to write at all.</div></div>
+  </section>
+
+  <section class="chapter" id="ch7" data-ch="7">
+    <div class="ch-k">Step 7 · Price <span class="badge run">Run 21 Dec · $0</span></div>
+    <h3 class="ct">How much should I offer a creator?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You have no reference for a price. The creator names one and you cannot tell whether it is fair for what a video of theirs gets.</span></div>
+    <p><b>You have.</b> <code>shortlist.md</code>, <code>vetted.csv</code> and <code>product.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p7" data-ev="influencer_copy_prompt" data-q="7">copy</button></div><pre id="p7">For each creator to contact in shortlist.md, work out an offer. Expected views are the median views in vetted.csv; say how far to trust each one. Show the fee at $10, $20 and $30 per thousand expected views. Add up all of them at each rate and compare with my budget in product.md. If they do not fit, say which creators fit and at what rate. Flag any fee under $150, and say how many more creators the leftover budget would pay for. Then the break-even: with my price and cost in product.md, how many sales the whole plan must bring to pay for itself. Save offers.md. Label every guess as a guess.</pre></div>
+    <p><b>You get.</b> <code>offers.md</code>: for each creator the expected views, how far to trust them, and the fee at $10, $20 and $30 per thousand expected views; the totals against your budget; and the break-even. The three rates are the example's, not market prices. For our final ten, with 122,104 expected views between them, the totals were $1,221, $2,443 and $3,663. They fit the $3,000 budget at $10 and at $20. At $30 they were $663 over, and 8 of the 10 fitted for $2,762. No treg.to charge.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>The ten to contact</th><th>At $10</th><th>At $20</th><th>At $30</th></tr></thead><tbody><tr><td>Total for ten</td><td class="m" data-label="At $10">$1,221</td><td class="m" data-label="At $20">$2,443</td><td class="m" data-label="At $30">$3,663</td></tr><tr><td>Against $3,000</td><td class="m" data-label="At $10">fits, $1,779 left</td><td class="m" data-label="At $20">fits, $557 left</td><td class="m" data-label="At $30">$663 over</td></tr><tr><td>Lowest and highest fee</td><td class="m" data-label="At $10">$52 to $151</td><td class="m" data-label="At $20">$103 to $302</td><td class="m" data-label="At $30">$155 to $453</td></tr><tr><td>Sales to break even</td><td class="m" data-label="At $10">66</td><td class="m" data-label="At $20">127</td><td class="m" data-label="At $30">188</td></tr></tbody></table></div><div class="vcap">21 Dec 2026, after the extra round in step 9. Rates are per thousand expected views, and expected views are each creator's median: 5,161 to 15,100 for these ten. The ten fit at any rate up to $24.57. Break-even counts a $9 box sent to each creator and the $20 left on each sale in the example.</div></div>
+    <div class="ws"><div class="rh"><span>the shape of offers.md · invented rows from rounded numbers</span></div><pre id="x7">Creator A. Expected views 14,400 (median of 12 videos). Trust: good. Fee: $144, $288, $432.
+Creator D. Expected views 5,200. Trust: medium. Fee: $52, $104, $156. Under $150 at $10 and at $20.
+Creator G. Expected views 14,200. Trust: low, one video is 55 times the median. Fee: $142, $284, $426.</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Fees are priced on median views, never on the best video. Ours marked the trust in the median as good for 3 of the ten, medium for 3 and low for 4. All four low ones had one video more than ten times their median.</li>
+      <li>The three rates are an example. They are not what a creator will accept. A creator can quote more, and the four with an agency's or manager's address may quote above $30.</li>
+      <li>Read the totals against the budget yourself. Ours fit at $10 and $20 and not at $30. In our own run the file first said all ten fit at every rate, a sentence carried over from an earlier run, and it was false at $30.</li>
+      <li>Small fees. At $10, 9 of our 10 fees were under $150. A creator may not answer an offer that small. At $20, one was.</li>
+      <li>The break-even is arithmetic, not a forecast. It says how many sales would pay for the plan. It does not say a video will bring them.</li>
+      <li>The leftover. Ours said the money left would pay for 14 more creators at $10 and 2 more at $20. That assumes the same average size, and the file labels it a guess.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Step 8 drafts the first message. It carries no rate.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing in this step. The agent works from the files.</div><div><b>You decide</b>The rate you open with, and where you stop.</div></div>
+  </section>
+
+  <section class="chapter" id="ch8" data-ch="8">
+    <div class="ch-k">Step 8 · Outreach drafts <span class="badge run">Run 21 Dec · $0</span></div>
+    <h3 class="ct">How do I write an influencer outreach message?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You send the same message to everyone, it reads that way, and few people answer.</span></div>
+    <p><b>You have.</b> <code>shortlist.md</code> and <code>comments.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p8" data-ev="influencer_copy_prompt" data-q="8">copy</button></div><pre id="p8">Draft a first message to each creator to contact in shortlist.md. Under 90 words each. One line about a specific recent post of theirs, using only what its caption or title and its comments say; do not describe what happens in the video. What I sell, what I am asking for, and one question. No rates. Mark each line I must check by watching the post. Save outreach.md. Send nothing.</pre></div>
+    <p><b>You get.</b> <code>outreach.md</code>: one draft per creator, under 90 words, with a line about a recent post of theirs, what you sell, what you are asking for and one question. No rates. Ours had 7 drafts after the first pass and 10 after step 9, each 79 to 88 words, with 15 lines marked for you to check and a note on the source of each. No treg.to charge. Nothing was sent.</p>
+    <div class="ws"><div class="rh"><span>the shape of one draft · invented, no real creator or post</span></div><pre id="x8">To: Creator B (hello@example.com)
+
+Hi [first name],
+
+Your post about fitting a 5am session in before work had people in the comments asking for the full routine. [CHECK: watch the post; this line is from its caption and comments only]
+
+I run Tidewell, a zero-sugar electrolyte drink mix in single sticks. I would like to send you a box and, if you like it, pay you for one short video on your account showing it in a real training day.
+
+Would that be something you take on?
+
+[your name]</pre></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Watch each post before you send. The agent wrote the line about the post from its caption and comments. It did not see the video. Every such line is marked.</li>
+      <li>Drafts are sent by you. The agent sends nothing and logs into nothing. Send from your own address or account, one at a time.</li>
+      <li>A draft is not proof of an address. In our first pass two of the 7 drafts were for creators with no address.</li>
+      <li>Where a post had 0 to 2 comments, the line leans on the caption alone. Read those twice.</li>
+      <li>No rate in the first message. The prompt forbids it. Practitioners disagree on this, as <a href="#disagree">Appendix D</a> says.</li>
+      <li>The disclosure. A paid post, or a post about a free product, has to say so. Agree it in writing before the video is made. <a href="#rules">Appendix C</a> quotes the rule.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Count the creators with a contact. If there are fewer than ten, go to step 9.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing in this step.</div><div><b>You decide</b>Every word that goes out under your name.</div></div>
+  </section>
+
+  <section class="chapter" id="ch9" data-ch="9">
+    <div class="ch-k">Step 9 · Back to ten <span class="badge run">Run 21 Dec · $4.53</span></div>
+    <h3 class="ct">What do I do when the list comes back short?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You wanted ten creators. The first pass leaves you with five.</span></div>
+    <p><b>You have.</b> Every file so far, and a count under ten.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p9" data-ev="influencer_copy_prompt" data-q="9">copy</button></div><pre id="p9">Count the creators in shortlist.md that have a published contact. If there are fewer than ten, write ten new searches that are different from the ones in brief.md, search again as in the first search, and take only the new creators through the same vetting, comments, audience report and contact steps. Add them to the same files, and redo the offers and drafts for anyone added. Tell me the price first. Stop after one extra round and tell me the final count.</pre></div>
+    <p><b>You get.</b> The same files, longer: new rows in <code>creators.csv</code> and <code>vetted.csv</code>, new entries in <code>shortlist.md</code> and <code>comments.md</code>, and <code>offers.md</code> and <code>outreach.md</code> redone. Ours had 5 creators with a contact, so the round ran. Ten new searches found 541 new accounts. 115 were vetted, 17 qualified, 9 got an audience report and 7 were added, all 7 with a contact they publish. It took 9.8 minutes and $4.53, or $4.99 starting clean. The run ended with 12 creators with a contact, 10 on Instagram and 2 on TikTok, from 14 that passed every check.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>The extra round</th><th>Instagram</th><th>TikTok</th><th>All</th></tr></thead><tbody><tr><td>New accounts found</td><td class="m" data-label="Instagram">286</td><td class="m" data-label="TikTok">255</td><td class="m" data-label="All">541</td></tr><tr><td>Inside the follower range</td><td class="m" data-label="Instagram">113</td><td class="m" data-label="TikTok">84</td><td class="m" data-label="All">197</td></tr><tr><td>In the US, kept and vetted</td><td class="m" data-label="Instagram">52</td><td class="m" data-label="TikTok">63</td><td class="m" data-label="All">115</td></tr><tr><td>Inside the views range, no flag</td><td class="m" data-label="Instagram">12</td><td class="m" data-label="TikTok">5</td><td class="m" data-label="All">17</td></tr><tr><td>Still in after comments and captions</td><td class="m" data-label="Instagram">7</td><td class="m" data-label="TikTok">2</td><td class="m" data-label="All">9</td></tr><tr><td>Audience report bought</td><td class="m" data-label="Instagram">7</td><td class="m" data-label="TikTok">2</td><td class="m" data-label="All">9</td></tr><tr><td>Added, each with a contact</td><td class="m" data-label="Instagram">5</td><td class="m" data-label="TikTok">2</td><td class="m" data-label="All">7</td></tr></tbody></table></div><div class="vcap">21 Dec 2026. Of the 9 with a report, 1 was ruled out on audience age and 1 on a competing sponsor named in the bio. 8 of the 17 were ruled out before a report: content not about the buyer 4, generic or almost no comments 3, medical claims 1.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The price before the round. Ours would have quoted at most about $12 and likely about $6, because nobody knows how many will need a report. The charge was $4.53. The searching and lookups alone were about $0.70.</li>
+      <li>Qualifiers left unread in step 5 stay unread. They are not new, so this prompt sends the agent to search again. Our 17 were never read.</li>
+      <li>The new searches. The prompt asks only that they differ. Our agent wrote four of its ten toward the buyer's age, because the first pass lost every TikTok creator on audience age, and 8 of the 9 reports in this round had a top band of 25 to 34.</li>
+      <li>More than ten. Step 5 says up to ten to contact; this step wants ten with a contact. Ours ended with 12 and had to invent a reserve list: ten to contact and four in reserve, two of them with no address.</li>
+      <li>New by account is not new by person. One new TikTok account belonged to an Instagram creator from the first pass.</li>
+      <li>The borderline cases the files mark are yours: an audience under 60% in the US, a creator who is a clinician, a creator who sells their own coaching.</li>
+      <li>One extra round, then stop. The prompt says so, and the agent tells you the final count.</li>
+    </ol>
+    <p>Before the round starts, if step 5 left qualifiers unread:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s9a" data-ev="influencer_copy_say" data-q="s9a">copy</button></div><pre id="s9a">First read anyone who qualified in vetted.csv but was not read. Only then write new searches, aimed at whatever ruled people out the first time.</pre></div>
+    <p>If the round ends with more than ten:</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">say this next · our suggestion, not run</span><button data-copy="#s9b" data-ev="influencer_copy_say" data-q="s9b">copy</button></div><pre id="s9b">If the round leaves more than ten with a contact, keep the ten you rank highest to contact and list the others as reserve.</pre></div>
+    <div class="rule"><b>Next</b>Open each profile, watch each video, check each address, then send the drafts yourself.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>The same searches, lookups, comments and reports as steps 3 to 6, for the new creators only.</div><div><b>You decide</b>Whether ten matters, or whether seven good ones are enough.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/workflows/discover-creators-in-a-niche">The influencer finder workflow</a><a href="/social">Claude for social media</a><a href="/ai-ads">The AI ads playbook</a></p>
+  </section>
+
+  <!-- ============================== APPENDICES ============================== -->
+  <section class="chapter" id="costs" data-ch="A">
+    <div class="ch-k">Appendix A</div>
+    <h3 class="ct">What it costs</h3>
+    <p>One run, one product, 21 Dec 2026. Spend is what treg.to charged for each call. &quot;Starting clean&quot; is what the same calls cost an account that has bought none of the audience reports before.</p>
+    <div class="tw"><table class="data"><thead><tr><th>Prompt</th><th>Time (min)</th><th>Charged</th><th>Starting clean</th><th>Calls</th><th>What it paid for</th></tr></thead><tbody><tr><td>1 Model, 2 Search brief</td><td class="m" data-label="Time (min)">0.4</td><td class="m" data-label="Charged">$0.00</td><td class="m" data-label="Starting clean">$0.00</td><td class="m" data-label="Calls">0</td><td class="m" data-label="What it paid for">Nothing</td></tr><tr><td>3 Find</td><td class="m" data-label="Time (min)">5.7</td><td class="m" data-label="Charged">$1.16</td><td class="m" data-label="Starting clean">$1.16</td><td class="m" data-label="Calls">982</td><td class="m" data-label="What it paid for">60 searches; a follower lookup for 483 accounts; a country lookup for 333; 106 bios</td></tr><tr><td>4 Vet</td><td class="m" data-label="Time (min)">1.8</td><td class="m" data-label="Charged">$0.24</td><td class="m" data-label="Starting clean">$0.24</td><td class="m" data-label="Calls">178</td><td class="m" data-label="What it paid for">The last 12 videos of 178 creators</td></tr><tr><td>5 Comments and audience</td><td class="m" data-label="Time (min)">2.2</td><td class="m" data-label="Charged">$3.21</td><td class="m" data-label="Starting clean">$5.03</td><td class="m" data-label="Calls">51</td><td class="m" data-label="What it paid for">Comments on 40 posts; 11 audience reports, 7 of them charged</td></tr><tr><td>6 Contacts, 7 Price, 8 Drafts</td><td class="m" data-label="Time (min)">3.0</td><td class="m" data-label="Charged">$0.02</td><td class="m" data-label="Starting clean">$0.02</td><td class="m" data-label="Calls">15</td><td class="m" data-label="What it paid for">7 contact lookups; 8 link pages</td></tr><tr><td>9 Back to ten</td><td class="m" data-label="Time (min)">9.8</td><td class="m" data-label="Charged">$4.53</td><td class="m" data-label="Starting clean">$4.99</td><td class="m" data-label="Calls">762</td><td class="m" data-label="What it paid for">The same steps for the new creators; 9 audience reports, 8 of them charged</td></tr><tr><td>Whole run</td><td class="m" data-label="Time (min)">23.1</td><td class="m" data-label="Charged">$9.16</td><td class="m" data-label="Starting clean">$11.43</td><td class="m" data-label="Calls">1,988</td><td class="m" data-label="What it paid for"></td></tr></tbody></table></div>
+    <p><b>The audience report is the one expensive call.</b> It was charged $0.455 each, about $0.46, against a listed price of $0.56. 20 were bought. We paid for 15 of them, $6.83, which is 75% of the run. 5 were charged $0 because the same account had bought those creators' reports inside the provider's 30-day window. A reader starting clean pays for all 20, $9.10, which is where $11.43 comes from. That is why everything cheap happens first: followers, country, 12 videos and comments cost cents per creator, and only the creators still standing get a report.</p>
+    <p><b>What to budget.</b> About $1.20 for finding, $0.46 for each audience report and about 20 of them, and cents for everything else.</p>
+    <p><b>The first pass and the round.</b> Prompts 1 to 8 took 13.1 minutes and $4.63 ($6.45 starting clean) and ended with 5 creators with a contact. The extra round took 9.8 minutes and $4.53 ($4.99) and added 7. Per creator with a contact: about $0.95 starting clean and about 2 minutes.</p>
+    <p><b>Listed price and charged price.</b> They differed on several calls. The audience report was listed at $0.56 and charged $0.455. A contact lookup was listed at $0.0072 and charged $0.00134. A link page that was hard to load cost $0.0037 against $0.00038, and a blocked page cost nothing. Where our agent asked for a particular provider, for two pages of TikTok search and for reels with captions and dates, the call cost more than the listed price. The number to trust is the price the agent quotes before each paid step. Compare it with the charge it reports after.</p>
+    <p><b>Agent time only.</b> 23.1 minutes is an agent's wall clock, with its own reading and deciding and the gaps between prompts. In the run, each &quot;tell me the price and wait&quot; was written down and treated as a yes. Your approvals, and your time opening profiles and watching videos, come on top.</p>
+    <p><b>What the total is.</b> $9.16 is the sum of each call's own charge: 1,988 calls, 1,976 of them charged. The account balance moved by $0.45 more than that over the same time. Other sessions use the account, and we did not reconcile the difference. Claude Code's own usage is not in the total, and neither is anything you pay a creator.</p>
+    <p><b>What the run did not do.</b> It opened no profile and watched no video. It sent nothing and contacted nobody. It did not read the 17 qualifiers the cap left out. It ran on the same day as an earlier run with similar searches, and 76 of its 293 creators also appear in that run's files, so it is not an independent sample.</p>
+    <div class="rule"><b>The rule</b>Do everything cheap first. Ask for the price before every paid step, and read the charge after it.</div>
+  </section>
+
+  <section class="chapter" id="learned" data-ch="B">
+    <div class="ch-k">Appendix B</div>
+    <h3 class="ct">What we learned building this</h3>
+    <p>This was the sixth run of the method. The earlier runs that reached a final count ended with 5, 3, 3 and 6 creators we could write to. This one ended with 12. What changed between them is the most useful part of this page.</p>
+    <div class="tw"><table class="data"><thead><tr><th>Run</th><th>How it found creators</th><th>Ended with</th></tr></thead><tbody><tr><td>An earlier run</td><td class="m" data-label="How it found creators">Searched for words in profile bios</td><td class="m" data-label="Ended with">3</td></tr><tr><td>The run before this one</td><td class="m" data-label="How it found creators">Searched for videos the buyer watches</td><td class="m" data-label="Ended with">6</td></tr><tr><td>This run</td><td class="m" data-label="How it found creators">The same, with every creator vetted and one large video treated as a note</td><td class="m" data-label="Ended with">12</td></tr></tbody></table></div>
+    <ol class="play">
+      <li><b>Searching profile bios found brands, clubs and sponsored professionals.</b> The run that searched for words a creator might put in a bio dropped 49 of the 129 accounts in the follower range (38%) as a brand, club or media account. One phrase, &quot;run club&quot;, returned 26 accounts in range and all 26 were clubs. It ended with 3.</li>
+      <li><b>Searching for the videos the buyer watches found real people.</b> We stopped searching for creators and searched for what the buyer types, then collected who posted the videos. In the next run 150 of the 156 US accounts in range (96%) were real individuals. In this one, 178 of 189.</li>
+      <li><b>Judging Instagram on reels only made nearly everyone measurable.</b> Across all post types, a view count came back on 261 of 552 Instagram posts (47%), and 34 of 46 Instagram creators were flagged as having too little to measure. Reading reels only, 50 of 52 had enough. In this run 292 of the 293 creators vetted had 6 or more videos to measure.</li>
+      <li><b>Checking the country before paying stopped reports being wasted.</b> In one early run 9 of 15 audience reports went on the wrong country. A country lookup costs $0.001 to $0.002, so it now runs for everyone at the find step. In this run all 20 reports went to a creator in the US.</li>
+      <li><b>One outlier video is a pricing note, not a reason to discard.</b> The run before this one flagged anyone whose best video was more than ten times their median, and that flag alone removed 12 of the 37 creators inside the views range. Here it is a note. 24 of the 54 qualifiers carry it, and so do 5 of the 12 creators with a contact. The cost is honest: the estimate for those creators deserves less trust, and the offer is priced on the median.</li>
+      <li><b>Vet everyone found.</b> The run before this one vetted 80 of its 150 creators and left 70 unread. Vetting all 178 here cost $0.24.</li>
+      <li><b>TikTok gave very little for this buyer.</b> 166 TikTok creators vetted, 2 with a contact: 1 in 83. Instagram: 127 vetted, 10 with a contact, 1 in 13. Most TikTok medians were under 5,000 views (133 of 166), and 4 of the 6 TikTok audiences we bought a report for were mostly aged 18 to 24, for a buyer aged 25 to 40. You may drop TikTok for a buyer like this one and save part of the find and vetting cost. That is one buyer in one run.</li>
+    </ol>
+    <p><b>What did not change.</b> About 1 creator in 24 of those vetted ends with a contact: 12 of 293 here, 6 of 147 in the run before. The method did not get better at picking. It reads more people for less, and stops discarding people for the wrong reason. And the two runs were made on the same day with similar searches, so part of the gain from 6 to 12 is the same pool read more fully.</p>
+    <div class="rule"><b>The rule</b>Search for what your buyer watches, not for creators. Then check the cheap things before the expensive one.</div>
+  </section>
+
+  <section class="chapter" id="rules" data-ch="C">
+    <div class="ch-k">Appendix C</div>
+    <h3 class="ct">Rules that apply to paid creator posts</h3>
+    <p>Facts from the US Federal Trade Commission's own pages, read on 21 Dec 2026. Nothing here is legal advice. We looked only at the United States; other countries have their own rules, and we did not research them.</p>
+    <h4>United States: disclosing a paid or gifted post</h4>
+    <p>The FTC's guide for influencers says: &quot;Disclose when you have any financial, employment, personal, or family relationship with a brand.&quot; It says a financial relationship is not limited to money, and that free product counts: a creator should &quot;make a disclosure even if you weren't asked to mention that product&quot;.</p>
+    <p>On how: &quot;Place it so it's hard to miss.&quot; &quot;The disclosure should be placed with the endorsement message itself.&quot; On wording: &quot;It's fine (but not necessary) to include a hashtag with the disclosure, such as #ad or #sponsored.&quot;</p>
+      <p class="deeper" style="margin-top:0;border-top:0;padding-top:0"><b>Source</b><a href="https://www.ftc.gov/business-guidance/resources/disclosures-101-social-media-influencers" rel="noopener">FTC: Disclosures 101 for Social Media Influencers</a></p>
+    <h4>United States: the brand's part</h4>
+    <p>The FTC's questions and answers on its Endorsement Guides say: &quot;Advertisers need to have reasonable programs in place to train and monitor members of their network.&quot; And: &quot;Your company is ultimately responsible for what others do on your behalf.&quot;</p>
+      <p class="deeper" style="margin-top:0;border-top:0;padding-top:0"><b>Source</b><a href="https://www.ftc.gov/business-guidance/resources/ftcs-endorsement-guides-what-people-are-asking" rel="noopener">FTC's Endorsement Guides: What People Are Asking</a></p>
+    <p>In this playbook the ask in <code>brief.md</code> included the platform's paid partnership label, and no message is sent by the agent. What your agreement with a creator must say is a question for a lawyer, not for this page.</p>
+    <div class="rule"><b>The rule</b>If you pay or send product, the post says so. Agree it before the video is made.</div>
+  </section>
+
+  <section class="chapter" id="disagree" data-ch="D">
+    <div class="ch-k">Appendix D</div>
+    <h3 class="ct">Where practitioners disagree</h3>
+    <p>From public videos, long posts on X and Reddit threads by people who run creator campaigns, June to December 2026. Both sides of each are working practitioners. We do not settle any of them.</p>
+    <ol class="play">
+      <li><b>A flat fee, or pay per view.</b> Some pay a flat fee per video and never per view. Others pay a base plus a bonus for views, or a rate per thousand views with a cap. This playbook prices a flat fee from median views.</li>
+      <li><b>Follower count and engagement rate, or views.</b> Many tools and buyers rank creators by followers or engagement rate. Others call both weak and go by recent average or median views and what the comments say. This playbook uses median views and reads the comments.</li>
+      <li><b>Small creators, or larger ones.</b> Some say the value is in small and mid-size accounts. Others say followers do not matter and hire anyone who has had one viral video. Others again find larger creators better at trust. This playbook looked at 5,000 to 50,000 followers, which was a guess.</li>
+      <li><b>Gifting, or paying.</b> Some brands with a physical product start by sending it free. Creators in the same threads say a gifted product does not oblige them to post, and that a brand that wants a post should pay. Step 1 compares both for your budget.</li>
+      <li><b>A platform, or a search by hand.</b> Some find creators by hand on the app, to learn what a good fit looks like, or pay for an influencer database. Others have an agent search with a data source, as here. Some say public numbers are enough to vet; others want audience data or the creator's own analytics. This playbook uses both: public numbers first, then one audience report.</li>
+    </ol>
+  </section>
+
+  <section class="chapter" id="glossary" data-ch="E">
+    <div class="ch-k">Appendix E</div>
+    <h3 class="ct">Glossary and questions</h3>
+    <div class="tw"><table class="data"><tbody>
+      <tr><td><b>Creator</b></td><td>A person who posts videos to their own audience. This page uses creator and influencer for the same thing.</td></tr>
+      <tr><td><b>Micro influencer</b></td><td>A creator with a small audience. No size is agreed. The run looked at 5,000 to 50,000 followers.</td></tr>
+      <tr><td><b>Median views</b></td><td>The middle value of a creator's recent videos. Half got more, half got less. One viral video does not move it (step 4).</td></tr>
+      <tr><td><b>Reel</b></td><td>A short video on Instagram. The run measures Instagram creators on reels only.</td></tr>
+      <tr><td><b>Pinned video</b></td><td>A video the creator fixed to the top of their profile. It is often their best, so it is left out of the median.</td></tr>
+      <tr><td><b>Paid partnership label</b></td><td>The platform's own mark on a sponsored post. It is not the same as the word ad in a caption.</td></tr>
+      <tr><td><b>Audience report</b></td><td>A data provider's estimate of who follows a creator: countries, age bands. The one expensive call in the run (step 5).</td></tr>
+      <tr><td><b>Per thousand views</b></td><td>A way to size a fee: the fee divided by expected views, times 1,000. Practitioners often call it CPM.</td></tr>
+      <tr><td><b>UGC</b></td><td>User-generated content. In a UGC program you pay for videos to use on your own channels and ads.</td></tr>
+      <tr><td><b>Gifting</b></td><td>Sending free product with no fee and no promise of a post.</td></tr>
+      <tr><td><b>Link page</b></td><td>The page behind the link in a bio, listing a creator's other links.</td></tr>
+      <tr><td><b>Email button</b></td><td>A contact button on a business profile. It shows in the app, not in a browser (step 6).</td></tr>
+      <tr><td><b>Break-even</b></td><td>The number of sales that would pay for the plan (step 7).</td></tr>
+    </tbody></table></div>
+    <div class="faq" id="faq">
+      <details data-ev="influencer_faq" data-q="1"><summary>Do I need an influencer marketing platform?</summary><div class="body"><p>No, not for a first list of about ten. This workflow uses no influencer platform subscription and no creator database. The agent searches Instagram and TikTok for videos, reads public profiles, videos and comments, and buys one audience report for each finalist through treg.to, which you pay for by the call. What you give up is what a platform keeps for you: a saved database, campaign tracking, contracts and payments. This playbook stops at a drafted first message. Practitioners disagree on whether a platform or a search by hand is better, and the page lists both views.</p></div></details>
+      <details data-ev="influencer_faq" data-q="2"><summary>How do I know an influencer's views are real?</summary><div class="body"><p>You cannot know for certain from outside the account. The run checks what is public: the median views of the last 12 videos, with pinned videos and other accounts' videos left out, the date of the newest video, how many were posted in the last 30 days, whether the comments are about the content or generic, and an audience report with the top country and the top age band. It does not detect bought views or followers, the audience report is a data provider's estimate, and in our run nobody opened a profile or watched a video. Before you pay, ask the creator for a screenshot of their own analytics.</p></div></details>
+      <details data-ev="influencer_faq" data-q="3"><summary>How much should I pay a small creator?</summary><div class="body"><p>There is no single market price, and this page does not claim one. As an example only, our run priced each offer on the creator's median views at three rates: $10, $20 and $30 per thousand expected views. For creators with a median of 5,161 to 15,100 views, that gave fees from $52 to $151 at $10 and from $155 to $453 at $30. Ten creators came to $1,221, $2,443 and $3,663, so they fit a $3,000 budget at $10 and $20 and not at $30. A creator may quote more, and an agency or manager often will.</p></div></details>
+      <details data-ev="influencer_faq" data-q="4"><summary>How do I find a creator's contact?</summary><div class="body"><p>Use only what the creator publishes. The agent reads the email in the bio, the address behind the profile's Email button and the link page in the bio, and writes down where each address is published. In our run 12 of 14 creators had one: 8 in the bio text, 3 behind the Email button and 1 on the link page. 4 of the 12 were an agency's or manager's address, and 2 creators published none. An address behind the Email button can only be confirmed in the app, so open each profile before you write. The agent guesses no address.</p></div></details>
+      <details data-ev="influencer_faq" data-q="5"><summary>What does it cost?</summary><div class="body"><p>Our run on 21 Dec 2026 was charged $9.16 on treg.to for 1,988 calls. A reader starting clean would pay about $11.43, because 5 of our 20 audience reports had already been bought on the same account and were charged $0. The audience report is the one expensive call, about $0.46 each. Finding the creators cost $1.16 and every other step cost cents. Claude Code's own usage is separate, and so is what you pay the creators.</p></div></details>
+      <details data-ev="influencer_faq" data-q="6"><summary>Does it work on TikTok?</summary><div class="body"><p>For this buyer, barely. In our one run, for a product bought by people aged 25 to 40, 166 TikTok creators were vetted and 2 ended with a contact. 133 of the 166 had a median under 5,000 views, and 4 of the 6 TikTok creators that got an audience report had a top age band of 18 to 24. Instagram gave 10 from 127 vetted. That is one run for one buyer. We did not test a product with a younger buyer.</p></div></details>
+    </div>
+  </section>
+  </main>
+</div>
+
+<section class="cta-final">
+  <h2>Run step 1<br><span class="hl2">in your agent today.</span></h2>
+  <p style="text-align:center;color:var(--muted);max-width:56ch;margin:0 auto 30px;font-size:17px;text-wrap:balance">One key for {ENDPOINTS} tools across {PROVIDERS} providers. $1.00 of free credit once per new verified account. The run on this page was charged $9.16.</p>
+  <div class="cmd"><span class="ps">›</span><span class="cline" id="setup">set up treg &mdash; https://treg.to/llms.txt</span><button data-copy="#setup" data-ev="influencer_copy_setup">copy</button></div>
+  <div class="ctas" style="margin-top:22px"><a class="pill dark" href="/app?ref=ai-influencer-marketing" data-ev="influencer_cta_primary">Set up treg</a><a class="pill" href="/ai-influencer-marketing.md" data-ev="influencer_cta_md">Read as Markdown</a></div>
+</section>
+
+<footer class="bigfoot">
+  <div class="bigfoot-in">
+    <div class="bf-brand">
+      <span class="bfb"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</span>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="bf-cols" aria-label="Site">
+      <div class="bf-col"><div class="lab">Explore</div>
+        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/agents/claude-code">Agents</a><a href="/ai-ads">AI ads playbook</a><a href="/blog">Blog</a></div>
+      <div class="bf-col"><div class="lab">Playbooks</div>
+        <!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><!--hosted--><a href="/ai-seo">AI SEO</a><!--/hosted--><a href="/ugc">UGC videos</a><a href="/rea-growth">REA for growth</a><a href="/people-search">People search</a><a href="/leads-signals">Buyer signals</a><a href="/use-cases/lead-enrichment-for-ai-agents">Lead enrichment</a><a href="/use-cases/company-research-for-ai-agents">Company research</a></div>
+      <div class="bf-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="bf-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
+      <!--hosted--><div class="bf-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
+    </nav>
+  </div>
+  <div class="bf-tag">© 2026 treg · OpenRouter for agent tools</div>
+</footer>
+
+
+<script>
+(function () {
+  'use strict';
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- value events: queued until sitetrack.js has initialised PostHog, then flushed ---- */
+  window.tregEvents = window.tregEvents || [];
+  var pending = [];
+  function flush() {
+    if (!(window.posthog && window.posthog.capture)) return false;
+    while (pending.length) { var e = pending.shift(); window.posthog.capture(e[0], e[1]); }
+    return true;
+  }
+  var tries = 0, ftimer = setInterval(function () { if (flush() || ++tries > 30) clearInterval(ftimer); }, 1000);
+  function ev(name, props) {
+    var p = Object.assign({ page: document.body.dataset.page }, props || {});
+    window.tregEvents.push([name, p, Date.now()]); pending.push([name, p]); flush();
+  }
+
+  var nav = document.getElementById('nav');
+  addEventListener('scroll', function () { nav.classList.toggle('scrolled', scrollY > 8); }, { passive: true });
+
+  /* ---- hero: word entrance, then the agent rotates. The served H1 says "Claude Code". ---- */
+  document.querySelectorAll('.hero .hw').forEach(function (w, i) {
+    if (reduced) w.classList.add('in'); else setTimeout(function () { w.classList.add('in'); }, 200 + i * 320);
+  });
+  var AGENTS = [['/media/people-search/claude-code.png', 'Claude Code'], ['/media/people-search/codex.png', 'Codex'],
+                ['/media/people-search/openclaw.png', 'OpenClaw'], ['/media/people-search/hermes.png', 'Hermes']];
+  AGENTS.forEach(function (a) { (new Image()).src = a[0]; });
+  if (!reduced) {
+    var agWrap = document.getElementById('agWrap'), agLogo = document.getElementById('agLogo'), agName = document.getElementById('agName'), ai = 0;
+    setInterval(function () {
+      if (document.hidden || scrollY > innerHeight * .7) return;
+      agWrap.classList.add('out');
+      setTimeout(function () {
+        ai = (ai + 1) % AGENTS.length; agLogo.src = AGENTS[ai][0]; agName.textContent = AGENTS[ai][1];
+        agWrap.classList.remove('out'); agWrap.classList.add('pre'); void agWrap.offsetWidth; agWrap.classList.remove('pre');
+      }, 300);
+    }, 2600);
+  }
+
+  /* ---- the self-playing demo: an abbreviated replay of the 21 Dec run, one prompt per file ---- */
+  var STEPS = [["four ways to work with creators: which fits my budget?", "model.md", "a flat fee plus a code, every guess labelled", 0.0], ["write the search brief", "brief.md", "15 searches, two ranges, 9 rule-outs", 0.0], ["find creators by searching for videos, not profiles", "creators.csv", "926 accounts found, 178 kept", 1.16], ["read the last 12 videos of every one", "vetted.csv", "46 in the views range, 37 with no flag", 1.4], ["comments first, then the audience report", "comments.md", "and shortlist.md: 11 reports, 7 to contact", 4.61], ["find the contact each one publishes", "shortlist.md", "5 of 7 with a contact", 4.63], ["work out an offer at three rates", "offers.md", "fees at $10, $20 and $30 per thousand views", 4.63], ["draft a first message to each", "outreach.md", "drafts under 90 words, nothing sent", 4.63], ["fewer than ten? one more round", "shortlist.md", "7 added: 12 with a contact", 9.16]];
+  var host = document.getElementById('dFiles');
+  STEPS.forEach(function (s) {
+    var r = document.createElement('div'); r.className = 'f';
+    var b = document.createElement('b'); b.textContent = s[1]; var sp = document.createElement('span'); sp.textContent = s[2];
+    var i = document.createElement('i'); i.textContent = '$' + s[3].toFixed(2);
+    r.appendChild(b); r.appendChild(sp); r.appendChild(i); host.appendChild(r);
+  });
+  var rows = Array.prototype.slice.call(host.children);
+  var dTyped = document.getElementById('dTyped'), dCur = document.getElementById('dCur'),
+      dStatus = document.getElementById('dStatus'), dMeter = document.getElementById('dMeter');
+  var timers = [];
+  function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
+  function play() {
+    timers.forEach(clearTimeout); timers = [];
+    rows.forEach(function (r) { r.classList.remove('in'); });
+    dTyped.textContent = ''; dStatus.textContent = 'agent idle'; dMeter.textContent = '$0.00';
+    var last = STEPS[STEPS.length - 1];
+    if (reduced) {
+      rows.forEach(function (r) { r.classList.add('in'); }); dCur.hidden = true; dTyped.textContent = last[0];
+      dStatus.textContent = STEPS.length + ' prompts, ' + STEPS.length + ' files'; dMeter.textContent = '$' + last[3].toFixed(2); return;
+    }
+    var t = 400;
+    STEPS.forEach(function (s, k) {
+      for (var i = 0; i <= s[0].length; i++) (function (i, t0) { at(t0 + i * 24, function () { dTyped.textContent = s[0].slice(0, i); }); })(i, t);
+      t += s[0].length * 24 + 500;
+      at(t, function () { rows[k].classList.add('in'); dStatus.textContent = 'saved ' + s[1]; dMeter.textContent = '$' + s[3].toFixed(2); });
+      t += 1100;
+    });
+    at(t + 5000, play);
+  }
+  var started = false;
+  new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting && !started) { started = true; play(); ev('influencer_scroll_proof'); } });
+  }, { threshold: 0.35 }).observe(document.querySelector('.demo'));
+
+  /* ---- diagnostic: the symptoms point at chapters ---- */
+  var TITLES = {};
+  function tocTitle(a) { var n = a.querySelector('span'); return a.textContent.slice(n ? n.textContent.length : 0).trim(); }
+  document.querySelectorAll('#toc a').forEach(function (a) { TITLES[a.getAttribute('href').slice(1)] = tocTitle(a); });
+  var out = document.getElementById('diagOut');
+  function renderDiag() {
+    var picked = {}, order = [];
+    document.querySelectorAll('.sym').forEach(function (s) {
+      var on = s.querySelector('input').checked; s.classList.toggle('on', on);
+      if (on) s.dataset.ch.split(',').forEach(function (c) { if (!picked[c]) { picked[c] = 1; order.push(c); } });
+    });
+    document.querySelectorAll('#toc a, #tocM nav a').forEach(function (a) { a.classList.toggle('hit', !!picked[a.getAttribute('href').slice(1)]); });
+    out.textContent = '';
+    /* Built from nodes, never an HTML string: the chapter ids come from data-ch and are checked
+       against a fixed shape, and titles are set as text. */
+    order = order.filter(function (c) { return /^ch\d{1,2}$/.test(c); });
+    if (!order.length) { out.classList.remove('on'); return; }
+    order.sort(function (a, b) { return parseInt(a.slice(2), 10) - parseInt(b.slice(2), 10); });
+    var lead = document.createElement('b'); lead.textContent = 'Start with: '; out.appendChild(lead);
+    order.forEach(function (c, i) {
+      if (i) out.appendChild(document.createTextNode(' \u00a0·\u00a0 '));
+      var a = document.createElement('a'); a.href = '#' + c;
+      a.textContent = 'step ' + c.slice(2) + ' · ' + (TITLES[c] || '');
+      out.appendChild(a);
+    });
+    out.appendChild(document.createElement('br'));
+    var note = document.createElement('span'); note.style.color = '#B8B8B4'; note.style.fontSize = '13px';
+    note.textContent = 'They are marked in the chapter list too.'; out.appendChild(note);
+    out.classList.add('on');
+  }
+  document.querySelectorAll('.sym input').forEach(function (i) {
+    i.addEventListener('change', function () { renderDiag(); if (i.checked) ev('influencer_diag_tick', { chs: i.closest('.sym').dataset.ch }); });
+  });
+
+  /* ---- table of contents: current chapter; mobile copy ---- */
+  var tocM = document.querySelector('#tocM nav');
+  Array.prototype.forEach.call(document.getElementById('toc').children, function (n) { tocM.appendChild(n.cloneNode(true)); });
+  tocM.addEventListener('click', function (e) { if (e.target.closest('a')) document.getElementById('tocM').open = false; });
+  var links = {};
+  document.querySelectorAll('#toc a').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
+  var curEl = document.getElementById('tocMCur');
+  var chIO = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var id = e.target.id;
+      Object.keys(links).forEach(function (k) { links[k].classList.toggle('cur', k === id); });
+      if (links[id]) curEl.textContent = links[id].querySelector('span').textContent + ' · ' + tocTitle(links[id]);
+      if (!e.target.dataset.seenEv) { e.target.dataset.seenEv = '1'; ev('influencer_chapter_view', { ch: e.target.dataset.ch }); }
+    });
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('.chapter').forEach(function (c) { chIO.observe(c); });
+
+  /* ---- reveal on scroll for chapter visuals ---- */
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } });
+  }, { threshold: 0.3 });
+  document.querySelectorAll('.seen-target').forEach(function (el) { if (reduced) el.classList.add('seen'); else io.observe(el); });
+
+  /* ---- copy buttons: only a write that succeeded says "copied" and counts ---- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]');
+    if (b) {
+      var src = document.querySelector(b.dataset.copy); if (!src) return;
+      var old = b.textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(src.textContent.trim()) : Promise.reject())
+        .then(function () { b.textContent = 'copied'; ev(b.dataset.ev || 'influencer_copy', { what: b.dataset.copy, ch: b.dataset.q }); },
+              function () { b.textContent = 'select and copy'; ev('influencer_copy_failed', { what: b.dataset.copy }); })
+        .then(function () { setTimeout(function () { b.textContent = old; }, 1800); });
+      return;
+    }
+    var a = e.target.closest('a[data-ev]');
+    if (a) ev(a.dataset.ev);
+  });
+  document.querySelectorAll('details[data-ev]').forEach(function (d) {
+    var initial = d.open;
+    d.addEventListener('toggle', function () { if (d.open && !initial) ev('influencer_faq_open', { q: d.dataset.q }); initial = false; });
+  });
+})();
+</script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
+<script src="/gtag.js"></script>
+</body>
+</html>

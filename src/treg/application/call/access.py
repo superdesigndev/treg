@@ -343,8 +343,6 @@ async def _own_key_access(
         if _credential_expired(bound):
             return {"tier": "none", "detail": "a connected credential has expired — reconnect it"}
     billed = _oauth_billed_provider(secrets)
-    if billed and caller.org.public_demo:
-        return _restricted_access()
     note = ""
     if billed:
         estimate, _, _ = _oauth_billed_estimate(billed, endpoint, endpoint.get("method") or "GET", {}, b"")
@@ -401,6 +399,8 @@ def _missing_access(
         f"the connected {service} authorization needs more access — reconnect with: {connect}"
         if existing else f"no {service} credential in this org yet — {hint}"
     )
+    if endpoint.get("platform_blocked") and not public and not existing:
+        detail += f"; treg's own key cannot serve it: {endpoint['platform_blocked']}"
     return {
         "tier": "none",
         "authorization_method": methods[0] if methods else "",

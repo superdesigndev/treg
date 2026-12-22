@@ -249,12 +249,7 @@
   },
   "chargeInfo": {
     "method": "charged…",
-    "creditsCharged": 1,
-    "lowCreditAlert": {
-      "getMoreCreditsUrl": "https:/…",
-      "message": "Your cr…",
-      "availableCredits": 486
-    }
+    "creditsCharged": 1
   },
   "advice": [
     "Your se…",

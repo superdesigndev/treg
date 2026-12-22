@@ -152,8 +152,7 @@ def short_name(candidate: str, summary: str) -> str:
 
 
 def slug_id(provider: str, path: str) -> str:
-    body = re.sub(r"[^a-z0-9]+", "-", path.lower().lstrip("/")).strip("-")
-    return f"{provider}.x.{body}"
+    return f"{provider}.{re.sub(r'[^a-z0-9]+', '-', path.lower().lstrip('/')).strip('-')}"
 
 
 def core_routes(provider: str) -> set[tuple[str, str]]:
@@ -222,7 +221,7 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
         fresh_notes = {key: ep[key].get("note") for key in (("cost", "price") if fresh_price_note else ("cost",))
                        if isinstance(ep.get(key), dict)}
         carried_fields = [
-            "verified", "example_response", "unverified", "name", "kind", "platform_blocked",
+            "verified", "example_response", "unverified", "name", "kind", "platform_blocked", "platform_account",
             # Reviewed per-row facts no spec carries: a price read from the provider's own bill
             # (`cost`, the verifier's `observed_cost`), the success rule (`expect`), why a row
             # cannot be tested, and a retired/broken `status`. Dropping them on a re-ingest
@@ -232,6 +231,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "note",
             # Whether the row handles a person's data: a reviewed decision, true or false.
             "people_data",
+            # A reviewed cache decision: no ingest writes one on a row.
+            "cache",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
             "authorization_method", "authorization_methods", "authorization_paths",
@@ -304,11 +305,13 @@ def place_added(ep: dict) -> None:
 
 def write_extended(provider: str, source: dict, endpoints: list[dict], notes: list[str],
                    *, carry_capability: bool = True, carry_input: bool = True,
-                   fresh_price_note: bool = False) -> Path:
+                   fresh_price_note: bool = False, after_carry=None) -> Path:
     carried = carry_verification(provider, endpoints, carry_capability=carry_capability,
                                  carry_input=carry_input, fresh_price_note=fresh_price_note)
     if carried:
         print(f"  carried {carried} verification stamp(s) forward", file=sys.stderr)
+    for ep in endpoints if after_carry else ():
+        after_carry(ep)
     endpoints = sorted(endpoints, key=lambda e: (e["platform"], e["path"], e["method"]))
     seen: set[str] = set()
     for ep in endpoints:
@@ -810,7 +813,7 @@ def tikhub_methods(paths: list[str], *, refresh: bool) -> dict[str, str]:
 
     Starlette answers a non-matching method with 405 before the handler runs, so the probe is free
     — critical here, because a bare GET against a route whose params are all optional would execute
-    and bill (the Moz quota trap in catalog.md, at 1400x).
+    and bill (catalog.md, "Process - adding / curating a provider", step 6).
 
     A probe that comes back without an `allow:` header (transient 5xx, connection reset — TikHub
     does both under load) is a MISS, not an answer: it is retried in-process and never written to
@@ -1029,7 +1032,7 @@ def ingest_dataforseo(refresh: bool) -> tuple[Path, dict]:
             if "{id}" in entry["path"]:
                 entry.setdefault("input", {"pathParams": {"id": {
                     "type": "string", "required": True,
-                    "note": "tasks[].id from dataforseo.x.on-page-task-post"}}})
+                    "note": "tasks[].id from dataforseo.on-page-task-post"}}})
             entry["resource_ownership"] = {"requires": {
                 "kind": DFS_ON_PAGE_TASK, "param": "id",
                 **({"in": "body"} if entry["method"] == "POST" else {})}}
@@ -1192,10 +1195,13 @@ def core_body_models(provider: str, method: str, path: str) -> set[str]:
     return models
 
 
+# Bumped by hand when the rate card is re-read, so a re-run with no price change is byte-identical.
+OPENROUTER_CHECKED = "2026-12-21"
+
+
 def _openrouter_price(model: dict) -> dict:
-    """A generated row's v2 cost keys, written against the `defaults:` of openrouter.yaml: the rate
-    card provenance and the terminal usage.cost settle are inherited, so a priced row carries only
-    its price."""
+    """A generated row's v2 cost keys, written against the `defaults:` of openrouter.yaml: the
+    terminal usage.cost settle is inherited; the price and its rate-card provenance are today's."""
     model_id = str(model["id"])
     skus = model.get("pricing_skus") or {}
     unsupported = (
@@ -1203,9 +1209,9 @@ def _openrouter_price(model: dict) -> dict:
     )
     if any(str(name).startswith(unsupported) for name in skus):
         return {
-            "price": {"value": None, "note": "The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only."},
+            "price": {"value": None, "note": "The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does."},
             "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
-                           "checked": "2026-09-02", "confidence": "unknown"},
+                           "checked": OPENROUTER_CHECKED, "confidence": "unknown"},
             "settle": None,
         }
     durations = [int(v) for v in (model.get("supported_durations") or []) if isinstance(v, int)]
@@ -1252,11 +1258,42 @@ def _openrouter_price(model: dict) -> dict:
         "table": table,
         "fallback": {
             "value": _money(round(upper + 0.000000001, 9)),
-            "note": "The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.",
+            "note": "A request no row prices reserves the model's longest clip at its highest rate.",
         },
         "currency": "USD",
-        "note": "Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).",
-    }}
+        "note": "Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.",
+    }, "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
+                      "checked": OPENROUTER_CHECKED, "confidence": "documented"}}
+
+
+def _openrouter_refuse_continuation(ep: dict) -> None:
+    """OpenRouter continues a `previous_job_id` job of any team on treg's shared account, so treg's
+    key refuses the field. Applied after the carry, which would otherwise restore an older input."""
+    body = ep["input"]["body"]
+    body["previous_job_id"] = {
+        "type": "string", "required": False,
+        "note": "Continues a completed job of the same account; refused on treg's key, where the account is shared.",
+    }
+    ep["platform_request"] = {"headers.x-api-key": None, "body.previous_job_id": None}
+
+
+def keep_retired(provider: str, endpoints: list[dict], note: str) -> list[str]:
+    """Rows the last ingest wrote that the provider no longer lists stay as retired tombstones, so a
+    caller still holding the id gets the catalog's 410 instead of an unknown tool. Appends them to
+    `endpoints` and returns their ids."""
+    old_file = CATALOG / f"{provider}.extended.yaml"
+    old = (yaml.safe_load(old_file.read_text()) or {}).get("endpoints") or [] if old_file.is_file() else []
+    live = {ep["id"] for ep in endpoints}
+    kept = []
+    for prev in old:
+        if prev["id"] in live:
+            continue
+        row = {"id": prev["id"], "status": "retired",
+               "status_note": prev.get("status_note") if prev.get("status") else note}
+        row.update({k: v for k, v in prev.items() if k not in row})
+        endpoints.append(row)
+        kept.append(row["id"])
+    return kept
 
 
 def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
@@ -1302,12 +1339,34 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
             "docs_url": f"https://openrouter.ai/{model_id}",
         }
         endpoints.append(ep)
-    source = {"spec_urls": [url], "ingested": "2026-09-02"}
+    fresh = {ep["id"]: {k: ep[k] for k in ("price", "provenance", "settle") if k in ep} for ep in endpoints}
+    fresh_body = {ep["id"]: (ep.get("input") or {}).get("body") or {} for ep in endpoints}
+
+    def after_carry(ep: dict) -> None:
+        # Every generated price is the live rate card's, so it replaces the carried one; a price
+        # reviewed by hand belongs in core openrouter.yaml.
+        if ep["id"] in fresh:
+            for key in ("price", "provenance", "settle"):
+                ep.pop(key, None)
+            ep.update(fresh[ep["id"]])
+            # The price table names the rate card's current values, so the carried input takes
+            # its enums and new fields while keeping hand-written notes and requirements.
+            body = ep.setdefault("input", {}).setdefault("body", {})
+            for name, spec in fresh_body[ep["id"]].items():
+                if name not in body:
+                    body[name] = spec
+                elif "enum" in spec and isinstance(body[name], dict):
+                    body[name]["enum"] = spec["enum"]
+        _openrouter_refuse_continuation(ep)
+
+    retired = keep_retired("openrouter", endpoints,
+                           "OpenRouter no longer serves this model; a call answers 404 No endpoints found.")
+    source = {"spec_urls": [url], "ingested": OPENROUTER_CHECKED}
     out = write_extended("openrouter", source, endpoints, [
         "Generated from the live video model rate card. Each row fixes one model on POST /videos.",
         "pricing_skus become a first-match reserve table; terminal usage.cost remains authoritative.",
-    ], carry_capability=False)
-    return out, {"models": len(endpoints)}
+    ], carry_capability=False, after_carry=after_carry)
+    return out, {"models": len(endpoints) - len(retired), "retired": len(retired)}
 
 
 def _replicate_schema(model: dict) -> dict:
@@ -1692,9 +1751,9 @@ INGESTERS = {
 #   - **Some methods live on a SIBLING HOST.** Google splits one product across several
 #     `*.googleapis.com` services (GA4 reporting vs GA4 admin; four separate My Business services)
 #     while `OAuthProvider.base_url` names exactly one. Those entries carry `host:` and their
-#     `path` is relative to THAT host, not to base_url. This is the same class of bug as the
-#     DataForSEO `/v3` note in docs/context/architecture/catalog.md — recorded explicitly instead
-#     of silently producing paths that 404 against the provisioned tool.
+#     `path` is relative to THAT host, not to base_url (the `host:` rule in
+#     docs/context/architecture/catalog.md), recorded explicitly instead of silently producing
+#     paths that 404 against the provisioned tool.
 #   - **No test_request, no verification.** These call a real business's own account; a generated
 #     test request would need a property id, a customer id or a Page id that no spec can supply.
 #     A later wave replays them through `--via-treg` with a live connection.
@@ -1798,7 +1857,7 @@ def google_entry(
     desc = clean(m.get("description") or "")
     tail = ".".join(mid.split(".")[-2:])
     entry: dict = {
-        "id": f"{provider}.x." + re.sub(r"[^a-z0-9]+", "-", mid.lower()).strip("-"),
+        "id": slug_id(provider, mid),
         "tier": "extended",
         "platform": platform,
         "method": str(m["httpMethod"]).upper(),
@@ -2038,14 +2097,14 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
             if _route_key(e["method"], e["path"]) in skip:
                 continue
             # discovery ids collide across the six services (accounts.list exists in three of them)
-            e["id"] = f"{provider}.x.{service.removeprefix('mybusiness')}-" + e["id"].split(".x.", 1)[1]
+            e["id"] = slug_id(provider, f"{service.removeprefix('mybusiness')}-{m['id']}")
             off_host += bool(host)
             endpoints.append(e)
     for slug, method, path, summary in GBP_V4:
         if _route_key(method, path) in skip:
             continue
         endpoints.append({
-            "id": f"{provider}.x.v4-{slug}", "tier": "extended", "platform": "google-business",
+            "id": f"{provider}.v4-{slug}", "tier": "extended", "platform": "google-business",
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "host": "mybusiness.googleapis.com", "cost": FREE_QUOTA,
             "docs_url": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews",
@@ -2221,7 +2280,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
         if _route_key("POST", path) in skip:
             break
         endpoints.append({
-            "id": f"{provider}.x.gaql-{resource.replace('_', '-')}",
+            "id": f"{provider}.gaql-{resource.replace('_', '-')}",
             "tier": "extended",
             "platform": "google-ads",
             "method": "POST",
@@ -2439,7 +2498,7 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
             summary = clean(op.get("summary") or "") or clean(op.get("description") or "") or opid
             scope = "own_account" if (method != "GET" or X_OWN.search(path)) else "any_account"
             entry: dict = {
-                "id": f"{provider}.x.{re.sub(r'[^a-z0-9]+', '-', slug).strip('-')}",
+                "id": slug_id(provider, slug),
                 "tier": "extended",
                 "platform": "x",
                 "method": method,
@@ -2723,7 +2782,7 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         if (method.upper(), path) in skip:
             continue
         entry: dict = {
-            "id": f"{service}.x.{slug}", "tier": "extended", "platform": platform,
+            "id": f"{service}.{slug}", "tier": "extended", "platform": platform,
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "cost": {"type": "free", "value": 0.0, "currency": "USD",
                      "unit": "call",
