@@ -900,6 +900,23 @@ async def test_dev_smoke_refuses_production_bucket(monkeypatch):
         await smoke['run']()
 
 
+async def test_a_db_mode_result_read_uses_the_object_of_a_stripped_both_row(clients, r2, monkeypatch):
+    """The prune leaves a "both" row its object only, and the trim counts that as on file: a
+    replay under `archive_body_read_result=db` still gets the answer."""
+    monkeypatch.setattr(get_settings(), 'archive_body_write', 'both')
+    monkeypatch.setattr(get_settings(), 'archive_body_read_result', 'db')
+    await clients.get(URL)
+    await archive.drain()
+    async with db.session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalar_one()
+        row = (await s.execute(select(ArchiveSnapshot))).scalar_one()
+        assert row.body_storage == 'both' and await archive.answer_bytes(key.key_hash, row.content_hash) == RAW
+        row.body, row.enc, row.body_storage = None, None, 'r2'
+        s.add(row)
+        await s.commit()
+    assert await archive.answer_bytes(key.key_hash, row.content_hash) == RAW
+
+
 async def test_pruner_keeps_legacy_carrier_referenced_by_both_row(clients, r2, monkeypatch):
     from datetime import timedelta
     monkeypatch.setattr(get_settings(), 'archive_body_write', 'db')

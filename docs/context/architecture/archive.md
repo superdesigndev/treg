@@ -667,7 +667,8 @@ Versions an unexpired trimmed `IdempotentCall` row names are protected too: that
 them. Each key is decided again under its row lock (`FOR UPDATE SKIP LOCKED`) and committed before
 the next: the trim holds the key `FOR SHARE` until it commits, so neither can miss the other and
 strip or drop the last copy. Whoever locks both takes the key before its snapshots
-(`erase_archive_keys` too).
+(`erase_archive_keys` too). A result read in `db` mode falls back to the object of a stripped
+`both` row.
 It skips `r2` rows on purpose: they hold no Postgres bytes to strip, and their objects go only with
 their rows (erasure, row retention).
 
