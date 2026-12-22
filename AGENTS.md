@@ -18,7 +18,7 @@ changing production behavior.
 
 ## Non-negotiables
 
-Everything else in this file is guidance; these are the contract, and they win over any other passage.
+These are the contract and win over any other passage; the rest of this file is guidance.
 
 1. A team's own key always wins over treg's, is never metered, and is never routed or overflowed,
    with three exceptions. The own-key fallback, on by default (`own_key_fallback` in the team's
@@ -63,9 +63,9 @@ Everything else in this file is guidance; these are the contract, and they win o
      received (stored copies are masked when read); marking the row is the remedy. Also: platform
      tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's own
      `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State`, `X-Treg-Routed-Tool`
-     and `X-Treg-Sponsored-Outcome` are removed; the reported-charge member is removed behind
-     `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying treg's account
-     is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
+     and `X-Treg-Sponsored-Outcome` are removed; `provider_cost` is removed, and the reported
+     charge behind `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying
+     treg's account is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.
      A team's own key is relayed unchanged.
    - On a `people_data` row, only while `TREG_SUPPRESSION_ANSWER_MODE` is `enforce`: an answer
      naming someone on the people opt-out list is changed or withheld before a caller, replay or

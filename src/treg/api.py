@@ -762,7 +762,7 @@ async def get_call(
                 "endpoint_id": row.endpoint_id, "provider": row.provider,
                 "credential_tier": row.credential_tier,
                 "cost_estimated_micro": row.cost_estimated_micro,
-                "cost_observed_micro": row.cost_observed_micro,
+                "cost_observed_micro": call_history_app.observed_micro(row),
                 "cost_charged_micro": call_history_app.async_charged(row, task),
                 "duration_ms": row.duration_ms, "response_bytes": row.response_bytes,
                 "refused_by": row.refused_by, "budget_dim": row.budget_dim,

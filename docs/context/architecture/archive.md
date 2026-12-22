@@ -564,7 +564,8 @@ The parent's `served_content_hash` must still be present after erasure checks. I
 bytes delivered as `raw` ([data-model](data-model.md)). For a matching child archive pointer,
 `resolve_result(verify=True)` checks those bytes before masking. For a settled async attempt,
 `load_terminal_snapshots` can supply them under the submission ref even when the audit pointer
-names a ticket. Its bytes must pass the same hash check. An answer changed before delivery or
+names a ticket. Its bytes must pass the same hash check. When the child's row declares
+`provider_cost`, the archived bytes may also match with that field removed. An answer changed before delivery or
 archived by another poller can fail that check. Never substitute another attempt. A 202 remains
 a receipt and points to task progress even after settlement. Only an explicit false
 `route_cost_hit` identifies a miss on an unlinked successful parent.

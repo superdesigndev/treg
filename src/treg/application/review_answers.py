@@ -102,8 +102,11 @@ def as_delivered(found: dict, status_code: int, endpoint_id: str | None, charged
         response["body_text"] = platform_answer_mask(provider).answer(
             response["body_text"].encode("utf-8")).decode("utf-8")
     if charged is not None and 200 <= status_code < 300:
-        path = reported_charge.path_of(catalog_store.load().by_id.get(endpoint_id or ""))
-        response["body_text"] = reported_charge.without(path, response["body_text"].encode("utf-8")).decode("utf-8")
+        endpoint = catalog_store.load().by_id.get(endpoint_id or "")
+        body = response["body_text"].encode("utf-8")
+        for path in (reported_charge.path_of(endpoint), reported_charge.private_path_of(endpoint)):
+            body = reported_charge.without(path, body)
+        response["body_text"] = body.decode("utf-8")
     return dict(found, response=response)
 
 

@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Discriminator, Field, Tag
 
 from .base import Date, Model, field
+from .paths import ResponsePath
 
 Json = Any
 
@@ -93,6 +94,12 @@ class TestRequest(Model):
     files: dict[str, Json] | None = None
 
 
+class ProviderCost(Model):
+    """The member of an answer that says what the provider charges treg."""
+
+    path: ResponsePath
+
+
 class RowBase(Model):
     x_kind = "C"
     id: str = field(..., min_length=1)
@@ -145,6 +152,7 @@ class RowBase(Model):
     raw_response: Literal["audio"] | None = field(kind="P")
     spooled_response: bool | None = field(kind="P")
     echoes_credential: bool | None = field(kind="P")
+    provider_cost: ProviderCost | None = field(kind="P")
     resource_ownership: dict[str, Json] | None = field(kind="P")
     result_links: dict[str, Json] | None = field(kind="P")
     managed_resource: dict[str, Json] | None = field(kind="P")
