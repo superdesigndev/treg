@@ -10,6 +10,7 @@ proposed_capabilities:
   image-gen.flux-schnell.from_text: "Generate images with FLUX Schnell"
   video-gen.seedance-1-lite.from_text: "Generate a Seedance 1 Lite video from text or an image"
   video-gen.veo-3-1-fast.generate: "Generate a Veo 3.1 Fast video from text, optionally from a starting image"
+  video-gen.kling-4-5-preview.generate: "Generate a Kling 4.5 Preview video with sound from text, a start frame or start and end frames"
 # Replicate answers a submission with both a dynamic `urls.get` and the stable official path
 # `GET /v1/predictions/{id}`. The generated rows of replicate.extended.yaml poll `urls.get` (the
 # default below); the rows in this file poll the static form, so the CLI polls a catalog id (served
@@ -169,6 +170,52 @@ endpoints:
       confidence: documented
     async: *catalog_poll
     docs_url: https://replicate.com/google/veo-3.1-fast/api
+
+  - id: replicate.video-gen.kling-4-5-preview
+    added: '2026-12-22'
+    capability: video-gen.kling-4-5-preview.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/kwaivgi/kling-v4.5-preview/predictions
+    name: "kwaivgi/kling-v4.5-preview"
+    summary: "Generate a 3 to 45 second video with dialogue, music and sound from text, a start frame, or start and end frames."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: true, example: "A paper boat crosses a quiet pond at sunrise, soft ripples, gentle birdsong.", note: "Refer to the frames as @image_1 and @image_2."}
+            start_image: {type: string, required: false, example: "https://example.com/first-frame.png"}
+            end_image: {type: string, required: false, example: "https://example.com/last-frame.png", note: "Requires start_image."}
+            duration: {type: integer, required: false, default: 5, min: 3, max: 45, example: 3}
+            resolution: {type: string, required: false, default: 1080p, enum: [480p, 1080p], example: 480p}
+            aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "9:16", "1:1", "21:9"], example: "16:9", note: "Ignored when start_image or end_image is set."}
+      bodyType: json
+    test_request:
+      body: {input: {prompt: "A paper boat crosses a quiet pond at sunrise, soft ripples, gentle birdsong.", duration: 3, resolution: 480p, aspect_ratio: "16:9"}}
+    price:
+      table:
+        - when: [{path: body.input.resolution, op: equals, value: 480p}]
+          value: '0.049'
+          times: body.input.duration
+        - when: [{path: body.input.resolution, op: equals, value: 1080p}]
+          value: '0.197'
+          times: body.input.duration
+      fallback:
+        value: '8.865'
+        note: Forty-five seconds at the 1080p rate is the explicit request maximum.
+      currency: USD
+      note: Replicate charges per second of output video, $0.049 at 480p and $0.197 at 1080p.
+    provenance:
+      source: docs
+      source_url: https://replicate.com/kwaivgi/kling-v4.5-preview
+      checked: '2026-12-22'
+      confidence: documented
+    async: *catalog_poll
+    docs_url: https://replicate.com/kwaivgi/kling-v4.5-preview/api
 
   - id: replicate.predictions.get
     kind: utility
