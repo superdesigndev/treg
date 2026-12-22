@@ -1,0 +1,206 @@
+# Partially verified: transcribed from Floo's official OpenAPI spec and docs on 2026-12-08.
+# The invalid-key probe was run live that day (see the pull request); a valid-key run was not,
+# because no Floo key is put in a pull request. Every endpoint below is scope own_account:
+# the Floo API manages the caller's own orgs and apps, so treg never serves it on its own key.
+#
+# Floo charges for running apps (compute, Postgres, storage and the rest, on its pricing page),
+# not per management API call, so every row is priced free with that note. Endpoints that
+# create or deploy an app start usage that the caller's Floo plan bills.
+#
+# Most endpoints also accept an optional X-Floo-Org-Id header to select the org; it is not
+# declared as an input here, so calls use the key's default org.
+provider: floo
+source:
+  docs: https://getfloo.com/docs/guides/mcp
+  openapi: https://api.getfloo.com/openapi.json
+  curated: 2026-12-08
+pricing_url: https://getfloo.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://getfloo.com/pricing', checked: '2026-12-08', confidence: documented}
+proposed_capabilities:
+  account.orgs.list: "List the organizations you belong to"
+  account.apps.list: "List the apps in your organization"
+  account.apps.create: "Create an app in your organization"
+  account.apps.status: "Check whether an app's latest commit is live"
+  account.deploys.list: "List an app's deploys"
+  account.deploys.create: "Start a deploy for an app"
+  account.apps.logs: "Read an app's runtime logs"
+proposed_people_data:
+  account.orgs.list: false
+  account.apps.list: false
+  account.apps.create: false
+  account.apps.status: false
+  account.deploys.list: false
+  account.deploys.create: false
+  account.apps.logs: false
+endpoints:
+  - id: floo.account.identity
+    capability: account.identity
+    platform: account
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /v1/auth/whoami
+    name: "Check the connected Floo account"
+    summary: "Check which Floo user and key scope the API key belongs to"
+    people_data: true
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "free; this is also the registry's probe endpoint for the provider"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.orgs.list
+    capability: account.orgs.list
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/orgs
+    name: "List your Floo organizations"
+    summary: "List the Floo organizations the caller belongs to"
+    people_data: false
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "free management API call; running apps is billed by usage"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.apps.list
+    capability: account.apps.list
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/apps
+    name: "List your Floo apps"
+    summary: "List the apps owned by the current Floo organization, one page at a time"
+    people_data: false
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, note: "default 1", example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, note: "page size, default 20", example: 1}
+    test_request: {queryParams: {page: 1, per_page: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "free management API call; running apps is billed by usage"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.apps.create
+    capability: account.apps.create
+    platform: account
+    scope: own_account
+    kind: action
+    method: POST
+    path: /v1/apps
+    name: "Create a Floo app"
+    summary: "Create a Floo app, optionally with a GitHub, Floo-hosted or template code source"
+    note: "A template source deploys at once and a Floo-hosted source starts its first deploy on the first push: the app then bills usage on the caller's plan."
+    people_data: false
+    input:
+      body:
+        name: {type: string, required: true, minLength: 2, maxLength: 40, note: "lowercase letters, digits and hyphens, starting with a letter", example: "treg-example"}
+        access_mode: {type: string, required: false, enum: [public, accounts], note: "who can open the app; a Floo-hosted source defaults to accounts, any other to public", example: "accounts"}
+        source: {type: object, required: false, note: "the code source to connect; without it the app has no code yet"}
+    test_request: {body: {name: "treg-example"}}
+    price: {value: '0', currency: USD, unit: call, note: "free management API call; the created app bills usage on the caller's plan"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.apps.status
+    capability: account.apps.status
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/apps/{app_id}/status
+    name: "Check a Floo app's deploy status"
+    summary: "Check whether a commit is live on an app's dev environment, and if not, why and what to do next"
+    people_data: false
+    input:
+      pathParams:
+        app_id: {type: string, required: true, note: "the app's UUID, from the apps list", example: "00000000-0000-0000-0000-000000000000"}
+      queryParams:
+        commit: {type: string, required: false, note: "full Git commit SHA to check; without it the newest dev deploy is reported", example: "0123456789abcdef0123456789abcdef01234567"}
+    test_request: {pathParams: {app_id: "00000000-0000-0000-0000-000000000000"}}
+    price: {value: '0', currency: USD, unit: call, note: "free management API call; running apps is billed by usage"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.deploys.list
+    capability: account.deploys.list
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/apps/{app_id}/deploys
+    name: "List a Floo app's deploys"
+    summary: "List an app's deploys, with status, filtered by environment or commit when asked"
+    people_data: false
+    input:
+      pathParams:
+        app_id: {type: string, required: true, note: "the app's UUID, from the apps list", example: "00000000-0000-0000-0000-000000000000"}
+      queryParams:
+        page: {type: integer, required: false, min: 1, note: "default 1", example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, note: "page size, default 20", example: 1}
+        env: {type: string, required: false, note: "environment name, dev or prod", example: "dev"}
+    test_request: {pathParams: {app_id: "00000000-0000-0000-0000-000000000000"}, queryParams: {per_page: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "free management API call; running apps is billed by usage"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.deploys.create
+    capability: account.deploys.create
+    platform: account
+    scope: own_account
+    kind: action
+    method: POST
+    path: /v1/apps/{app_id}/deploys
+    name: "Deploy a Floo app"
+    summary: "Start a deploy of a Floo app from a commit, building and running it on Floo"
+    note: "The deploy builds and runs the app, so it starts usage billed on the caller's plan."
+    people_data: false
+    input:
+      pathParams:
+        app_id: {type: string, required: true, note: "the app's UUID, from the apps list", example: "00000000-0000-0000-0000-000000000000"}
+      body:
+        commit_sha: {type: string, required: false, note: "commit to deploy; the source is downloaded from GitHub", example: "0123456789abcdef0123456789abcdef01234567"}
+        branch: {type: string, required: false, note: "branch to deploy from", example: "main"}
+        env: {type: string, required: false, note: "environment name, dev or prod", example: "dev"}
+        rebuild: {type: boolean, required: false, note: "default false", example: false}
+    test_request: {pathParams: {app_id: "00000000-0000-0000-0000-000000000000"}, body: {branch: "main"}}
+    price: {value: '0', currency: USD, unit: call, note: "free management API call; the deploy's build and run usage is billed on the caller's plan"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.apps.logs
+    capability: account.apps.logs
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/apps/{app_id}/logs
+    name: "Read a Floo app's runtime logs"
+    summary: "Read an app's runtime logs, filtered by time, severity, service or search text"
+    people_data: false
+    input:
+      pathParams:
+        app_id: {type: string, required: true, note: "the app's UUID, from the apps list", example: "00000000-0000-0000-0000-000000000000"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 500, note: "default 100", example: 1}
+        since: {type: string, required: false, note: "a duration such as 1h or 30m, or an ISO 8601 timestamp", example: "1h"}
+        severity: {type: string, required: false, enum: [DEFAULT, DEBUG, INFO, WARNING, ERROR, CRITICAL], note: "exact severity", example: "ERROR"}
+        service: {type: string, required: false, note: "filter to one service name", example: "web"}
+        search: {type: string, required: false, maxLength: 500, note: "case-insensitive substring search on log messages", example: "error"}
+        env: {type: string, required: false, note: "environment name, dev or prod", example: "dev"}
+    test_request: {pathParams: {app_id: "00000000-0000-0000-0000-000000000000"}, queryParams: {limit: 1}}
+    price: {value: '0', currency: USD, unit: call, note: "free management API call; running apps is billed by usage"}
+    docs_url: https://getfloo.com/docs/guides/mcp
+    added: '2026-12-08'
+
+  - id: floo.account.usage
+    capability: account.usage
+    platform: account
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /v1/billing/paygo/balance
+    name: "Check your Floo pay-as-you-go balance"
+    summary: "Check the Floo organization's remaining pay-as-you-go credit balance"
+    people_data: false
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "free; reads the balance, it does not spend it"}
+    docs_url: https://getfloo.com/pricing
+    added: '2026-12-08'
