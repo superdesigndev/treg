@@ -140,6 +140,7 @@
   .rate > small { font: 400 12px var(--mono); color: var(--grey); }
   .rate b { text-align: right; font: 500 14px var(--mono); color: #118453; }
   .rate b small { font-weight: 400; color: var(--grey); }
+  @media (max-width: 560px) { .rates { padding: 4px 14px; } .rate { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; gap: 10px; font-size: 13.5px; } .rate .pl { min-width: 0; } .rate > small { min-width: 0; overflow-wrap: anywhere; } }
 
   /* steps */
   .step { max-width: 1240px; margin: 0 auto; padding: 72px 24px 24px; counter-increment: step; }
