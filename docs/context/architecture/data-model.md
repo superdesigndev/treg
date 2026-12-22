@@ -74,6 +74,8 @@ sources:
   - src/treg/alembic/versions/0165_call_record_partitioned_table.py
   - src/treg/alembic/versions/0167_call_record_removal.py
   - src/treg/application/call_record_partitions.py
+  - src/treg/domain/governance/call_removals.py
+  - tests/test_call_removals.py
   - tests/test_call_record_partitions.py
   - tests/test_org_flow_control_schema.py
   - src/treg/alembic/versions/0096_route_rule_version.py
@@ -167,6 +169,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ArchiveKey`, `ArchiveSnapshot`, `ArchiveKeyOrg`, `ArchiveEndpointStat` | `archive.py`; deletes through `governance.teams` for erasure and row retention ([archive](archive.md)) |
 | `ArchiveRetentionCursor` | `application/archive_retention.py` (`treg-worker archive retain`) |
 | `ArchiveObjectPending` | `domain/governance/archive_objects.py`, for row retention (`treg-worker archive retain`) and every erasure of archive rows; the recorder locks the row of the hash it is about to name, and reopens it when a delete had started |
+| `CallRecordRemoval` | `domain/governance/call_removals.py`, called by `cascade_delete_org`; rows outlive their team ("Removals of call records") |
 | `Media` | `application.media` ([media](media.md)) |
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
@@ -485,6 +488,26 @@ statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class
 (`_already_set`) and sends no statement, so takes no lock, for a table that already holds every
 value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
 place before it.
+
+## Removals of call records
+
+A copy of `callrecord` kept outside this database cannot see what is deleted here, so
+`callrecordremoval` lists it. `cascade_delete_org` writes one row with the team's id and no
+`call_ref`: every call of that team is gone. The row is written in the transaction of the
+removal, so it commits or rolls back with it, and it has no foreign key to `org`, since it must
+outlive the team. It holds ids only, never an email, path or other personal data.
+
+For a reader of the table:
+
+- A team row covers every call of the team, with all its fields. Apply it also to rows copied later.
+- A lower `id` can become visible after a higher one, and `created_at` is no commit order either: do
+  not read by the highest `id` or time alone.
+- SQLite can give a deleted team's id to a new team, so there this table alone cannot tell the two
+  apart.
+- Removals by a process of an older build are not listed: a copy needs one full comparison after
+  every process runs this build.
+- Weeks dropped by retention (`call_record_partitions.drop_expired`) are not listed: a copy applies
+  its own retention.
 
 ## `CallRecord`: preparing weekly partitions and a 64-bit id
 

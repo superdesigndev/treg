@@ -88,7 +88,7 @@ from ...models import (
     User,
     WebArenaRun,
 )
-from . import archive_objects
+from . import archive_objects, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
 from ..identity.access import membership_by_token, resolve_org, lock_user
@@ -769,6 +769,7 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     # guard, with the call records they copy.
     for name in copies:
         await db.execute(text(f"DELETE FROM {name} WHERE org_id = :org_id"), {"org_id": org.id})
+    await call_removals.record_team(db, org.id)
     if erased is None:
         await finish_archive_erasure(db, owed)
 
