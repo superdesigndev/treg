@@ -369,6 +369,8 @@ def price(ep: dict, cat, request_data: dict) -> tuple[int, int, int, dict]:
     if reported is not None:
         unit_rate = currency_micro(cat, provider, *_meter(reported["unit"]))
         terms["reported_micro"] = None if unit_rate is None else str(unit_rate)
+    if tiers := (ep.get("settle") or {}).get("tiers"):
+        terms["tiers_micro"] = [_micro_up(Decimal(tier["value"]) * rate) for tier in tiers]
     if _reads_request(ep):
         terms.update(request=request_data, input=ep.get("input") or {})
     reserve = ep.get("reserve") or {}
@@ -562,6 +564,9 @@ def _settled(terms: dict, basis_: dict, hold: int, doc: object, raw: bytes, evid
     if "usage" in (terms.get("settle") or {}):
         used = _usage(basis_, doc if doc is not None else _last_line(raw))
         return hold if used is None else used
+    for tier, micro in zip((terms.get("settle") or {}).get("tiers") or (), terms.get("tiers_micro") or ()):
+        if holds(tier["when"], {"response": doc}):
+            return micro
     return hold if evidence is None else evidence
 
 
@@ -656,7 +661,8 @@ def evidence_paths(ep: dict) -> tuple[str, ...]:
     paths = [rule[form]["path"] for rule, form in ((settle, "count"), (settle, "reported"))
              if form in rule and "path" in rule[form]]
     for rule in (ep.get("expect"), (ep.get("error") or {}).get("when"), (ep.get("miss") or {}).get("when"),
-                 (ep.get("miss") or {}).get("ok_when"), (ep.get("bill") or {}).get("free_when")):
+                 (ep.get("miss") or {}).get("ok_when"), (ep.get("bill") or {}).get("free_when"),
+                 *(tier["when"] for tier in settle.get("tiers") or ())):
         if rule is not None:
             paths += [p for p in leaf_paths(rule) if p.startswith("response")]
     return tuple(dict.fromkeys(p for p in roots + [_answer_path(p) for p in paths] if p))

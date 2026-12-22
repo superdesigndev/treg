@@ -73,13 +73,15 @@ endpoints:
     currency: USD
     per: 1
     unit: call
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed misses and explicit zero. BYOK never charges the treg balance.
+    note: $0.0064 for a profile, $0.004 when none is found; a request the provider does not charge for is free. Your own key never charges the treg balance.
   provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-  settle: {reported: {path: response.cost, unit: usd}}
+  settle:
+    tiers:
+    - {when: {path: response.payments.0, op: equals, value: linkedinProfileShort}, value: '0.004'}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.element.id, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
@@ -192,13 +194,16 @@ endpoints:
     currency: USD
     per: 1
     unit: call
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed misses and explicit zero. BYOK never charges the treg balance.
+    note: $0.02 when the email search ran, an empty result included; $0.0064 for a profile without it, $0.004 when no profile is found; a request the provider does not charge for is free. Your own key never charges the treg balance.
   provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-  settle: {reported: {path: response.cost, unit: usd}}
+  settle:
+    tiers:
+    - {when: {path: response.payments.0, op: equals, value: linkedinProfileShort}, value: '0.004'}
+    - {when: {path: response.payments.0, op: equals, value: linkedinProfile}, value: '0.0064'}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.element.emails.0.email, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
