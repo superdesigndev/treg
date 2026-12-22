@@ -1,9 +1,9 @@
 # ParseForge scrapers on Apify, listed through Apify's run-sync API. One endpoint per actor.
 # They run in a dedicated Apify account that serves only treg, so treg never touches our main account.
 # Each row runs `regenerative_oratorio_two~<actor>` and returns the dataset items array directly (HTTP 201), no run
-# envelope and no polling. Billing is Apify pay-per-event: one event per row returned, plus a one-time
-# start event per run. Prices are the Free-plan rate; Bronze and above pay a little less (row notes).
-# Observed 2026-12-17 with a key limited to Actors Read and Run: every test request below returned rows.
+# envelope and no polling. The price is per row returned, with no start fee; it is the Free-plan rate on
+# our Apify Store pages (row notes give the Bronze rate for reference).
+# Observed 2026-12-22 against that account: every test request below returned rows.
 provider: parseforge
 source:
   docs: https://docs.apify.com/api/v2
@@ -77,7 +77,7 @@ endpoints:
     test_request:
       queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
       body: {"searchQuery": "tesco", "maxItems": 1, "includeOfficers": false}
-    price: {value: '0.0075', currency: USD, per: 1, unit: result, note: "Free-plan rate per company row, 0.00733 on Bronze; plus a one-time start fee per run ($0.02 on the Free plan, billed once)"}
+    price: {value: '0.0075', currency: USD, per: 1, unit: result, note: "Free-plan rate per company row, 0.00733 on Bronze; no start fee"}
     reserve: {rows: {param: body.maxItems, max: 100}}
     settle: {count: {path: response}}
     miss: {when: {path: response, op: empty}}
@@ -107,7 +107,7 @@ endpoints:
     test_request:
       queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
       body: {"dataset": "sanctions", "nameQuery": "Rosneft", "nameMatchMode": "substring", "schema": "Company", "maxItems": 1}
-    price: {value: '0.03', currency: USD, per: 1, unit: result, note: "Free-plan rate per entity row, 0.0275 on Bronze; plus a one-time start fee per run ($0.005 on the Free plan, billed once)"}
+    price: {value: '0.03', currency: USD, per: 1, unit: result, note: "Free-plan rate per entity row, 0.0275 on Bronze; no start fee"}
     reserve: {rows: {param: body.maxItems, max: 100}}
     settle: {count: {path: response}}
     miss: {when: {path: response, op: empty}}
@@ -165,7 +165,7 @@ endpoints:
     test_request:
       queryParams: {"maxTotalChargeUsd": 0.1, "timeout": 90}
       body: {"startUrl": "https://www.copart.com/lotSearchResults/?free=true&query=", "maxItems": 1}
-    price: {value: '0.026', currency: USD, per: 1, unit: result, note: "Free-plan rate per lot row, 0.02267 on Bronze; plus a one-time start fee per run ($0.01 on the Free plan, billed once)"}
+    price: {value: '0.026', currency: USD, per: 1, unit: result, note: "Free-plan rate per lot row, 0.02267 on Bronze; no start fee"}
     reserve: {rows: {param: body.maxItems, max: 100}}
     settle: {count: {path: response}}
     miss: {when: {path: response, op: empty}}
