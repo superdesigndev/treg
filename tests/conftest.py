@@ -254,6 +254,16 @@ def pause_loop_once_in_flight(stores, calls: int, seconds: float) -> None:
         store._client.eval = paused
 
 
+@pytest.fixture
+def redis_stall_proof(monkeypatch):
+    """For a test about what Redis answers, not about its timeouts: a paused event loop must not
+    turn an answer into "unavailable"."""
+    from treg.infra import kv
+
+    monkeypatch.setattr(kv, "_TIMEOUT_S", STALL_PROOF_TIMEOUT_S)
+    monkeypatch.setattr(kv, "_OPTIONAL_TIMEOUT_S", STALL_PROOF_TIMEOUT_S)
+
+
 def auth_digest(value: str) -> str:
     """The echo upstream's `auth_sha256` for an `Authorization` value: which credential it got."""
     return hashlib.sha256(value.encode()).hexdigest()

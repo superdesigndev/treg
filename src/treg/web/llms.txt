@@ -31,7 +31,7 @@ holds those accounts and bills a fraction of a cent per call.
 - **Managed Auth**: a product built on treg can let each of its end users connect their own
   account through treg's app (`POST {BASE}/end-users/<user-id>/connect`) and then call tools
   as that end user with the `X-Treg-End-User: <user-id>` header. Such a call uses only that
-  end user's connection, never the team's. It works on catalog tools, and treg turns it on per team.
+  end user's connection, never the team's. It works on catalog tools; it is on for Google platforms, and treg turns it on or off per team.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 

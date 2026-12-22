@@ -131,10 +131,10 @@ async def test_a_settle_that_claimed_its_hold_before_the_deletion_leaves_no_ledg
     assert left == (0 if sweep else 1)
 
 
-async def _deletion_done_or_waiting(deletion: asyncio.Task, pid: int) -> None:
+async def _done_or_waiting(task: asyncio.Task, pid: int) -> None:
     async with session_maker() as db:
         for _ in range(200):
-            if deletion.done():
+            if task.done():
                 return
             waiting = (await db.execute(text(
                 "SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :pid"),
@@ -142,7 +142,7 @@ async def _deletion_done_or_waiting(deletion: asyncio.Task, pid: int) -> None:
             if waiting:
                 return
             await asyncio.sleep(0.02)
-    raise AssertionError("the deletion neither ended nor waited")
+    raise AssertionError("the session neither ended nor waited")
 
 
 @pytest.mark.parametrize("amount, team_lock", [(0, True), (1_000, True), (0, False)],
@@ -189,7 +189,6 @@ async def test_a_charge_queued_after_the_deletion_read_the_queue_leaves_nothing_
         await db.commit()
 
     fold_session = session_maker()
-    folded = asyncio.Event()
     statements: list[str] = []
 
     def seen(conn, cursor, statement, *args):
@@ -198,18 +197,20 @@ async def test_a_charge_queued_after_the_deletion_read_the_queue_leaves_nothing_
 
     engine = session_maker.kw["bind"].sync_engine
     event.listen(engine, "before_cursor_execute", seen)
-    (await fold_session.connection()).info["fold"] = True
+    connection = await fold_session.connection()
+    fold_pid = (await connection.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+    connection.info["fold"] = True
 
     async def fold() -> None:
         await allowance.fold_charges_in_transaction(fold_session, org_id)
         await fold_session.flush()
-        folded.set()
 
     folding = asyncio.create_task(fold())
-    await asyncio.sleep(0.2)  # a paid charge waits here on the blocks the deletion deleted
+    # Written, or, for a paid charge, waiting on the blocks the deletion deleted.
+    await _done_or_waiting(folding, fold_pid)
     await blocker.commit()
     await blocker.close()
-    await _deletion_done_or_waiting(deletion, await pid)
+    await _done_or_waiting(deletion, await pid)
     await asyncio.wait_for(folding, 10)
     await fold_session.commit()
     await fold_session.close()

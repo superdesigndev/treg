@@ -298,8 +298,8 @@ endpoints:
         path: data.output.data
         ttl_note: "Images arrive inline as OpenAI-shaped {b64_json} items, not URLs."
       interval: 5
-    # This route answers the bare task object (no {code, data} envelope), so the provider-wide
-    # rule cannot see `code`; success is error.code 0 on the submission body.
+    # The submission answers the bare task object (error.code 0), the finished job the
+    # {code, data} envelope.
     input:
       body:
         model: {type: string, required: true, enum: [gpt-image-2], example: gpt-image-2}
@@ -330,7 +330,10 @@ endpoints:
       source_url: https://piapi.ai/docs/gpt-image/gpt-image-api
       checked: '2026-09-14'
       confidence: verified
-    expect: {path: response.error.code, op: equals, value: 0}
+    expect:
+      any:
+        - {path: response.error.code, op: equals, value: 0}
+        - {path: response.code, op: equals, value: 200}
     verified: 2026-09-14
     added: '2026-09-14'
     example_response: examples/piapi.image-gen.gpt-image-2.json

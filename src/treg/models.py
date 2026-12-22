@@ -172,10 +172,10 @@ class Org(SQLModel, table=True):
     own_key_fallback_disabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
     # Whether the team may connect its own customers and call as them (end-user-connections.md).
-    # Only a super-admin sets it: those customers consent to treg's own apps. Appended last.
+    # Only a super-admin changes it: those customers consent to treg's own apps. Appended last.
     end_users_enabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
-    # The providers those customers may connect. Null or empty: none. Only a super-admin sets it.
+    # The providers those customers may connect. Null or empty: none. Only a super-admin changes it.
     end_user_providers: list | None = Field(
         default=None, sa_column=Column("end_user_providers", JSON, nullable=True))
     # Of those, the ones the team turned off itself.

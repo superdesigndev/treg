@@ -1828,3 +1828,17 @@ def test_an_endpoint_id_cannot_contain_a_colon(tmp_path, monkeypatch, capsys):
     _entity_row_catalog(tmp_path, "tikhub.google.keywords.ideas:free", "      reserve: {entities: {}}\n")
     assert validator.main(["tikhub"]) == 1
     assert "id must not contain ':'" in capsys.readouterr().out
+
+
+def test_an_async_row_whose_expect_refuses_the_finished_job_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "done.json").write_text('{"code": 200, "data": {"status": "completed"}}')
+    submitted = {"path": "response.task_id", "op": "present"}
+    finished = {"path": "response.code", "op": "equals", "value": 200}
+    row = {"id": "demo.start", "bill": {}, "expect": submitted, "async": {"poll": {"endpoint": "demo.poll"}}}
+    by_id = {"demo.poll": {"example_file": "done.json"}}
+    assert "would settle at 0" in validator.finished_job_errors(row, by_id)[0]
+    assert "terminal_example_response" in validator.finished_job_errors(row, {})[0]
+    assert validator.finished_job_errors({**row, "expect": {"any": [submitted, finished]}}, by_id) == []
+    assert validator.finished_job_errors({**row, "settle": {"reported": {"path": "response.cost"}}}, by_id) == []
