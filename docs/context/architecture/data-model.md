@@ -506,7 +506,13 @@ the plain `callrecord`; this section is the preparation only.
    the `org` row on every audit insert). It has no partition yet. PostgreSQL 14 or newer.
 3. `treg-worker admin callrecord-backfill --days N` copies the last `N` days into it, newest
    first, in bounded transactions beside live traffic, for as long as that takes, up to the highest
-   id when it started; run again, it resumes, and first copies what was written since. Each batch creates the week partitions its
+   id when it started; run again, it resumes, and first copies what was written since.
+   An id is handed out before its row commits, so after reading that highest id a run waits, at
+   most `WRITERS_WAIT_SECONDS`, until every transaction that began before then has ended
+   (`tag_spend_rollup.open_writers`; a session the run's role cannot see counts as open, so the
+   role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
+   not `done`; a row committing below the copied ids would otherwise be missed for good. The
+   proof needs a sequence with `CACHE 1`, and a run refuses another. Each batch creates the week partitions its
    rows need and reads the column list again, so a column added meanwhile is copied from the next
    batch on. By default a batch is 5,000 rows followed by a 0.5 s pause (`--batch-rows`,
    `--pause-seconds`; `--max-replica-lag S` also waits while the read replica is more than `S`

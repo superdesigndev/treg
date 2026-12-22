@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import time
 from datetime import date, datetime, timedelta
@@ -35,6 +36,7 @@ from ..config import get_settings
 from ..domain.governance.teams import CALL_RECORD_COPY_LOCK_KEY
 from ..infra.db import only_one_run, own_connection, session_maker
 from ..timeutil import utcnow_naive
+from .tag_spend_rollup import database_now, open_writers
 
 TABLE = "callrecord"
 STAGED = "callrecord_partitioned"   # the partitioned table alembic 0165 builds, filled by `backfill`
@@ -42,8 +44,11 @@ LEGACY = "callrecord_legacy"        # the name the plain table takes once the pa
 WEEKS_AHEAD = 4
 LOCK_TIMEOUT = "3s"
 DETACH_TIMEOUT = "60s"
-# Ids are handed out before their rows commit, so a copy that continues above the last copied id
-# starts this many ids below it.
+# Ids are handed out before their rows commit, so a run copies only up to an id below which no row
+# can still commit: it reads the highest id, then waits at most this long for every transaction
+# that began before that moment to end.
+WRITERS_WAIT_SECONDS = 300.0
+# A run that continues above the last copied id starts this many ids below it, to spare.
 COMMIT_MARGIN = 20_000
 # The staged table's comment (JSON) carries when the first backfill run started: rows copied then
 # can still receive a late `hit`/`verdict`/`cost_charged_micro`, so the swap resyncs from that moment, not from "now".
@@ -327,7 +332,7 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
                    session_factory=session_maker) -> dict:
     """Copy the last `days` days of call records from the plain `callrecord` into
     `callrecord_partitioned`, which nothing reads yet
-    -> {phase, copied, batches, reached, done, deleted_orphans, replica_waits, resynced}, with
+    -> {phase, copied, batches, reached, done, waiting, deleted_orphans, replica_waits, resynced}, with
     `busy: True` and nothing done when another backfill holds the lock
     (`phase: "before_swap"`, or None when there is nothing to copy into).
 
@@ -337,6 +342,9 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
     are older than `days`. A run that stops (`max_seconds`, a failure) is resumed by running it
     again; `done` is true when the cutoff or the first row was reached. The highest id when the copy
     starts bounds the run, so no batch, the first included, takes rows written while it ran.
+    Nothing is copied until every transaction older than the moment that id was read has ended
+    (`WRITERS_WAIT_SECONDS`): one of them may still commit a lower id, which no later run would
+    look for. `waiting` counts those still open when the wait ended; `done` is then false.
 
     Each run first deletes the copied rows of teams deleted since (`delete_rows_of_deleted_teams`),
     and last resyncs late `hit`/`verdict`/`cost_charged_micro` values (`_resync_late_verdicts`). With
@@ -348,11 +356,14 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
     started = time.monotonic()
     cutoff = utcnow_naive() - timedelta(days=days)
     run_started = utcnow_naive()
-    out = {"phase": None, "copied": 0, "batches": 0, "reached": None, "done": True,
+    out = {"phase": None, "copied": 0, "batches": 0, "reached": None, "done": True, "waiting": 0,
            "deleted_orphans": 0, "replica_waits": 0, "resynced": 0}
 
+    def remaining() -> float:
+        return math.inf if max_seconds is None else max_seconds - (time.monotonic() - started)
+
     def spent() -> bool:
-        return max_seconds is not None and time.monotonic() - started >= max_seconds
+        return remaining() <= 0
 
     if max_replica_lag is not None and not await reads_a_replica():
         return {**out, "done": False, "refused": "--max-replica-lag needs a read replica "
@@ -361,12 +372,12 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
         if not alone:
             return {**out, "done": False, "busy": True}
         return await _backfill(out, cutoff=cutoff, run_started=run_started, batch_rows=batch_rows,
-                               pause=pause, max_replica_lag=max_replica_lag, spent=spent,
+                               pause=pause, max_replica_lag=max_replica_lag, spent=spent, remaining=remaining,
                                session_factory=session_factory)
 
 
 async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: float,
-                    max_replica_lag: float | None, spent, session_factory) -> dict:
+                    max_replica_lag: float | None, spent, remaining, session_factory) -> dict:
     async def between_batches() -> None:
         await asyncio.sleep(pause)
         while (max_replica_lag is not None and not spent()
@@ -379,6 +390,13 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
             source, target, out["phase"] = TABLE, STAGED, "before_swap"
         else:
             return out
+        # Another session could hold a cached range of ids and use a low one much later.
+        cache = (await db.execute(text(
+            "SELECT seqcache FROM pg_sequence WHERE seqrelid = "
+            "to_regclass(pg_get_serial_sequence(:name, 'id'))"), {"name": source})).scalar()
+        if cache != 1:
+            return {**out, "done": False,
+                    "refused": f"the id sequence of {source} has CACHE {cache}; the copy needs CACHE 1"}
         oldest_copied, newest_copied = (await db.execute(text(
             f"SELECT min(id), max(id) FROM {target}"))).one()
         await db.commit()
@@ -388,6 +406,10 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
         # The run copies up to here; what is written meanwhile is the next run's.
         top = int((await db.execute(text(f"SELECT max(id) FROM {source}"))).scalar() or 0)
         await db.commit()
+        out["waiting"] = await open_writers(session_factory, await database_now(session_factory),
+                                            wait_s=min(WRITERS_WAIT_SECONDS, remaining()))
+        if out["waiting"]:
+            return {**out, "done": False}
 
         async def copy() -> bool:
             if newest_copied is not None:

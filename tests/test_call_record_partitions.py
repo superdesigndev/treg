@@ -97,6 +97,54 @@ async def test_the_first_batch_leaves_out_rows_written_while_it_waits(before_swa
     assert (await partitions.backfill(31, batch_rows=10, pause=0))["copied"] == 66
 
 
+@pytest.mark.parametrize("copied_before", [False, True], ids=["first run", "catch-up"])
+async def test_a_row_that_commits_late_is_never_left_out(before_swap, monkeypatch, copied_before):
+    """A writer got its id, then waits; more ids than the overlap commit above it. A copy past that
+    id would never look for it again, so the run waits for the writer and, past its limit, copies
+    nothing and is not done."""
+    monkeypatch.setattr(partitions, "COMMIT_MARGIN", 2)
+    monkeypatch.setattr(partitions, "WRITERS_WAIT_SECONDS", 0.2, raising=False)
+    if copied_before:
+        assert (await partitions.backfill(31, batch_rows=10, pause=0))["done"] is True
+    before = await _scalar("SELECT count(*) FROM callrecord_partitioned")
+    one = {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1), "newest": utcnow_naive()}
+    async with db.session_maker() as late:
+        await late.execute(_ROWS, one)
+        async with db.session_maker() as session:
+            await session.execute(_ROWS, {**one, "count": 30})
+            await session.commit()
+        stopped = await partitions.backfill(31, batch_rows=10, pause=0)
+        assert stopped["done"] is False and stopped["waiting"] == 1 and stopped["copied"] == 0
+        assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == before
+
+        monkeypatch.setattr(partitions, "WRITERS_WAIT_SECONDS", 30)
+        run = asyncio.create_task(partitions.backfill(31, batch_rows=10, pause=0))
+        await asyncio.sleep(0.5)
+        assert not run.done()
+        await late.commit()
+    assert (await run)["done"] is True
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 71
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned WHERE id = 41") == 1
+
+
+async def test_a_sequence_that_caches_ids_is_refused(before_swap):
+    async with db.session_maker() as session:
+        await session.execute(text("ALTER SEQUENCE callrecord_id_seq CACHE 20"))
+        await session.commit()
+    out = await partitions.backfill(31, batch_rows=10, pause=0)
+    assert out["done"] is False and "CACHE 20" in out["refused"]
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
+
+
+@pytest.fixture
+def no_older_writer(monkeypatch):
+    """The transaction under test began after the run's wait for older ones, so only the locks
+    stand between it and the copy."""
+    async def none_open(*args, **options) -> int:
+        return 0
+    monkeypatch.setattr(partitions, "open_writers", none_open)
+
+
 async def test_the_backfill_notes_when_its_first_run_started(before_swap):
     """The swap resyncs late verdicts from the moment the copy began; later runs keep it."""
     started = utcnow_naive()
@@ -125,7 +173,7 @@ async def _delete_team(session, org_id: int) -> None:
     await cascade_delete_org(await session.get(Org, org_id), session)
 
 
-async def test_a_copy_batch_lets_an_open_team_deletion_finish_first(before_swap):
+async def test_a_copy_batch_lets_an_open_team_deletion_finish_first(before_swap, no_older_writer):
     """A batch that read the live rows before an open deletion committed would copy a team that is
     going, after the deletion's last pass. It retries instead, and meanwhile leaves the erasure
     lock free, which a deletion of several teams may be waiting behind."""
@@ -293,7 +341,7 @@ async def test_an_erasure_of_call_data_reaches_the_replaced_table(before_swap):
     assert await _parts("callrecord_legacy", "ref-40") == _GONE
 
 
-async def test_a_copy_batch_waits_for_an_erasure_in_progress(before_swap):
+async def test_a_copy_batch_waits_for_an_erasure_in_progress(before_swap, no_older_writer):
     """A batch that read the live rows before an open erasure committed would copy what the
     erasure is removing. It waits for the erasure, then copies the erased rows."""
     async with db.session_maker() as session:
@@ -618,6 +666,14 @@ def test_a_refused_backfill_exits_2(monkeypatch, capsys):
     monkeypatch.setattr(partitions, "backfill", refused)
     assert worker.main(["admin", "callrecord-backfill", "--days", "31", "--max-replica-lag", "5"]) == 2
     assert "needs a read replica" in capsys.readouterr().err
+
+
+def test_a_backfill_that_older_transactions_kept_waiting_exits_nonzero(monkeypatch, capsys):
+    async def waiting(days, **options):
+        return {"phase": "before_swap", "copied": 0, "done": False, "waiting": 2}
+    monkeypatch.setattr(partitions, "backfill", waiting)
+    assert worker.main(["admin", "callrecord-backfill", "--days", "31"]) == 1
+    assert "2 transactions older than this run" in capsys.readouterr().err
 
 
 def test_a_busy_backfill_exits_nonzero(monkeypatch, capsys):
