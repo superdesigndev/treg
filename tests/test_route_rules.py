@@ -1216,8 +1216,11 @@ def test_the_pro_note_names_each_capability_s_ask():
         "outreach and a wrong person costs more than the call.")
     assert call_variant.route_details("pro", "people.search", **search).startswith(
         "Providers that return the most matching people")
-    other = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None], inputs=["domain"])
-    assert other.startswith("Treg Router Pro: the best answer for domain inputs."), other
+    company = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None], inputs=["domain"])
+    assert company == ("Treg Router Pro: the most complete, correct company profile for domain inputs. Use it "
+                       "when the profile feeds account research, scoring or a decision."), company
+    other = call_variant.route_note("pro", "jobs.search", verifies=[None], hops=[None], inputs=["query"])
+    assert other.startswith("Treg Router Pro: the best answer for query inputs."), other
     # Flash, beside a Pro default, says what it leaves out, from what the Pro rules add.
     assert call_variant.route_note("flash", "people.phone.find", **phone) == (
         "Treg Router Flash: the same lookup tuned for price, with no number check. Use it for bulk or "
@@ -1309,3 +1312,14 @@ def test_a_free_page_says_nothing_of_routes():
     assert [r["id"] for r in view["routes"]] == [ROUTED, f"{ROUTED}:flash"] and view["routes_note"]
     view, _ = catalog_views.search(page | {"daily_free_only": True}, query="", days=None, sort="best", connected=set)
     assert "routes" not in view and "routes_note" not in view
+
+
+@pytest.mark.parametrize(("capability", "pro", "flash"), [
+    ("companies.enrich", "the most complete, correct company profile; accounts you will score or act on",
+     "cheaper providers first"),
+    ("jobs.search", "the best answer; when it must be right", "cheaper providers first"),
+])
+def test_a_search_line_names_what_pro_gets_and_when_on_every_capability(capability, pro, flash):
+    assert call_variant.search_line("pro", capability, verifies=[None]) == f"Treg Router Pro (default): {pro}"
+    assert call_variant.search_line("flash", capability, verifies=[None]) == (
+        f"Treg Router Flash: the same lookup for less, {flash}; for bulk or exploring")
