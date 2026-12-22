@@ -339,7 +339,7 @@ async def test_bytes_on_file_reads_snapshots_by_key_never_by_a_shared_answer_has
     finally:
         event.remove(engine, "before_cursor_execute", record)
 
-    assert on_file == {("k0", shared), ("k1", shared), ("k2", shared), ("k3", shared), ("k1", "own-1")}
+    assert set(on_file) == {("k0", shared), ("k1", shared), ("k2", shared), ("k3", shared), ("k1", "own-1")}
     assert seen and not any("content_hash in" in sql for sql in seen)
 
 
@@ -385,9 +385,43 @@ async def test_bytes_on_file_binds_each_chunk_of_keys_and_only_those(clients, mo
     finally:
         event.remove(engine, "before_cursor_execute", record)
 
-    assert on_file == {(f"c{n}", f"hc{n}") for n in range(5)} | {("c4", "carried")}
+    assert set(on_file) == {(f"c{n}", f"hc{n}") for n in range(5)} | {("c4", "carried")}
     assert key_hash_batches == [{"c0", "c1"}, {"c2", "c3"}, {"c4", "missing"}]
     assert key_id_batches == [{ids["c0"], ids["c1"]}, {ids["c2"], ids["c3"]}, {ids["c4"]}]
+
+
+async def test_the_trim_rechecks_the_one_snapshot_it_found(clients, platform_on, monkeypatch):
+    """A key can have a long history, so the update re-checks the newest matching snapshot by id
+    instead of searching every version. If that one goes meanwhile the row keeps its copy, even
+    with the same answer in an older version; a trim that looks at the row again uses that one."""
+    from treg import archive
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    body = b'{"asked":"often"}'
+    row_id = await _seed_answer(clients, "long-history", body=body)
+    body_hash = await _link(row_id, call_ref="call-history", archived=body)
+    async with session_maker() as db:
+        key_id = (await db.execute(select(ArchiveKey.id).where(ArchiveKey.key_hash == "key-call-history"))).scalar_one()
+        newest = ArchiveSnapshot(key_id=key_id, version=2, content_hash=body_hash, size_bytes=len(body), body=body)
+        db.add(newest)
+        await db.commit()
+        newest_id = newest.id
+    real = archive.bytes_on_file
+
+    async def newest_goes_after_the_check(db_, pairs):
+        found = await real(db_, pairs)
+        assert found == {("key-call-history", body_hash): newest_id}
+        async with session_maker() as other:
+            await other.delete(await other.get(ArchiveSnapshot, newest_id))
+            await other.commit()
+        return found
+
+    monkeypatch.setattr(archive, "bytes_on_file", newest_goes_after_the_check)
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 0
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, row_id)).response_body == body
+    monkeypatch.setattr(archive, "bytes_on_file", real)
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
 
 
 async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_again(clients, platform_on):

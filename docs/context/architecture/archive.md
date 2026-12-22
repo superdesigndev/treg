@@ -723,7 +723,8 @@ reports `stopped: "error"`. A hash recorded again restarts its grace period and 
 
 `trim_archived_answers` (the idempotency pruner dropping a retry row's own copy) reads and hashes a
 page's bodies first, then locks the keys it trims `FOR SHARE SKIP LOCKED` for its updates only (`archive.lock_keys_for_share`) and re-checks in its UPDATE
-that the answer is still on file (`archive.answer_on_file`): retention deletes a key only under
+that the snapshot it found is still on file (`archive.answer_on_file`, by snapshot id: a search by key
+would walk every older version of a long history, inside those locks): retention deletes a key only under
 `FOR UPDATE SKIP LOCKED`, so a trimmed retry row never points at an answer retention removed. Its
 `archive.bytes_on_file` check reads the keys by `key_hash`, then their snapshots by `key_id`, and
 compares the content hash in Python: a common answer is shared by snapshots of a great many keys,
