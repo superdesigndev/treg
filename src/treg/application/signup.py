@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import adsconv, analytics, crypto, policy, ratestore
+from .. import adsconv, analytics, crypto, oauth_providers, policy, ratestore
 from . import affiliates
 from ..config import get_settings
 from ..domain import money as ledger
@@ -375,6 +375,15 @@ def _utm_attribution_from(raw_cookie: str) -> dict[str, str]:
     return {key: value for key, value in zip(_UTM_FIELDS, parts) if value}
 
 
+def _default_managed_auth(org: Org) -> None:
+    """A new team starts with Managed Auth on for the default providers
+    (`end_user_default_providers`); an admin can still turn it, or each provider, off."""
+    defaults = [p for p in get_settings().end_user_default_list
+                if (provider := oauth_providers.get(p)) is not None and provider.auth_kind == "oauth"]
+    org.end_users_enabled = bool(defaults)
+    org.end_user_providers = defaults or None
+
+
 def _stamp_utm(org: Org, raw_cookie: str) -> None:
     """Persist the first-touch source on a brand-new team. Independent of the Google-Ads `treg_ad`
     path: a sponsor link or a newsletter has no click id, and this is what lets us count its
@@ -451,6 +460,7 @@ async def create_org(
                 org, token = await make_org_membership(
                     db, user, name=name, slug_base=slugify(name), role="owner",
                 )
+                _default_managed_auth(org)
                 if gclid:
                     org.ad_gclid = gclid
                     org.ad_click_id_type = click_field
