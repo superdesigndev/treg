@@ -79,6 +79,24 @@ async def test_the_copy_runs_newest_first_and_a_stopped_run_resumes(before_swap)
     assert await _scalar("SELECT count(*) FROM callrecord") == 40
 
 
+async def test_the_first_batch_leaves_out_rows_written_while_it_waits(before_swap, monkeypatch):
+    """The batch chose its rows, then waited for its locks: rows committed meanwhile would come on
+    top of `batch_rows`, however many they are."""
+    real_locks = partitions.lock_copy_batch
+
+    async def rows_arrive_first(batch) -> bool:
+        async with db.session_maker() as session:
+            await session.execute(_ROWS, {"org_id": before_swap, "count": 30,
+                                          "step": timedelta(milliseconds=1), "newest": utcnow_naive()})
+            await session.commit()
+        return await real_locks(batch)
+    monkeypatch.setattr(partitions, "lock_copy_batch", rows_arrive_first)
+    assert (await partitions.backfill(1, batch_rows=4, max_seconds=0, pause=0))["copied"] == 4
+    assert await _scalar("SELECT max(id) FROM callrecord_partitioned") == 40
+    monkeypatch.setattr(partitions, "lock_copy_batch", real_locks)
+    assert (await partitions.backfill(31, batch_rows=10, pause=0))["copied"] == 66
+
+
 async def test_the_backfill_notes_when_its_first_run_started(before_swap):
     """The swap resyncs late verdicts from the moment the copy began; later runs keep it."""
     started = utcnow_naive()

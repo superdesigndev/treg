@@ -73,7 +73,6 @@ ERASURE_LOCK_KEY = 0x63726572
 COPY_LOCK_RETRY_SECONDS = 0.2
 _NAME = re.compile(rf"^{TABLE}_w(\d{{4}})(\d{{2}})(\d{{2}})$")
 _ADVISORY_KEY = 0x63726563  # one creator at a time; any constant no other advisory lock uses
-_NO_BOUND = 2**62
 
 log = logging.getLogger("treg.call_record_partitions")
 
@@ -336,7 +335,8 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
     takes a lock a reader or a writer waits for. A run first copies what was written since the
     last one, then continues below the lowest id the target holds, newest first, until the rows
     are older than `days`. A run that stops (`max_seconds`, a failure) is resumed by running it
-    again; `done` is true when the cutoff or the first row was reached.
+    again; `done` is true when the cutoff or the first row was reached. The highest id when the copy
+    starts bounds the run, so no batch, the first included, takes rows written while it ran.
 
     Each run first deletes the copied rows of teams deleted since (`delete_rows_of_deleted_teams`),
     and last resyncs late `hit`/`verdict`/`cost_charged_micro` values (`_resync_late_verdicts`). With
@@ -385,10 +385,12 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
         await _note_first_run(db)
         out["deleted_orphans"] = await delete_rows_of_deleted_teams(
             table=target, between_batches=between_batches, session_factory=session_factory)
+        # The run copies up to here; what is written meanwhile is the next run's.
+        top = int((await db.execute(text(f"SELECT max(id) FROM {source}"))).scalar() or 0)
+        await db.commit()
 
         async def copy() -> bool:
             if newest_copied is not None:
-                top = (await db.execute(text(f"SELECT max(id) FROM {source}"))).scalar() or 0
                 for first in range(max(newest_copied - COMMIT_MARGIN, oldest_copied), top + 1,
                                    batch_rows):
                     out["copied"] += await _copy_ids(db, source, target, first,
@@ -398,7 +400,7 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
                         return False
                     await between_batches()
             while True:
-                below = (await db.execute(text(f"SELECT min(id) FROM {target}"))).scalar() or _NO_BOUND
+                below = (await db.execute(text(f"SELECT min(id) FROM {target}"))).scalar() or top + 1
                 first, oldest, newest = (await db.execute(text(
                     f"SELECT min(id), min(created_at), max(created_at) FROM ("
                     f"SELECT id, created_at FROM {source} WHERE id < CAST(:below AS bigint) "
