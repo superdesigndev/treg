@@ -22,6 +22,7 @@ import httpx
 from datetime import datetime, timezone
 
 import pytest
+from conftest import statements_seen
 from httpx import AsyncClient
 
 from treg import api as A, audit, oauth_providers
@@ -660,6 +661,35 @@ async def test_tier1_shadows_tier4(clients: AsyncClient, platform_on):
     assert r.status_code == 200 and r.json()["auth"] == "Bearer OWN"
     assert await _balance(clients) == before
     assert (await _telemetry(clients))["credential_tier"] == "tool"
+
+
+def _tool_reads(seen: list[str]) -> list[str]:
+    return [s for s in seen if " from tool " in f"{s} "]
+
+
+@pytest.mark.parametrize(("base_url", "tier"), [
+    (None, "platform"),
+    ("https://api-node-enterprise.tikhub.io", "tool"),
+    ("https://api.tikhub.io", "tool"),  # the provider's old host
+])
+async def test_a_catalog_call_reads_the_teams_tools_once(clients: AsyncClient, platform_on, base_url, tier):
+    await clients.post("/tools", json={"name": "unrelated", "base_url": "https://api.example.com"})
+    if base_url:
+        await clients.post("/tools", json={"name": "own", "base_url": base_url})
+    with statements_seen() as seen:
+        r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200, r.text
+    assert (await _telemetry(clients))["credential_tier"] == tier
+    assert len(_tool_reads(seen)) == 1
+
+
+async def test_a_call_to_a_named_tool_reads_only_that_tool(clients: AsyncClient):
+    await clients.post("/tools", json={"name": "own", "base_url": "https://api.example.com"})
+    with statements_seen() as seen:
+        r = await clients.get("/call/own/v1/things")
+    assert r.status_code == 200, r.text
+    (read,) = _tool_reads(seen)
+    assert "tool.name =" in read
 
 
 @pytest.mark.parametrize(("key", "providers"), [

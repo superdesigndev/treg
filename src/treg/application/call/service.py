@@ -1386,6 +1386,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     smoothed: list[str] = []  # what burst smoothing did (`wait=<ms>`, `retry=1`) - set on the relay path
     mk: MarketplaceCall | None = None
     own_tool_miss: dict | None = None
+    own_tools = None  # the team's tools, when the miss below read them
     ep: dict | None = None
     hub_row = None
     if sponsored_ep is not None:
@@ -1406,7 +1407,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except CallFailure as exc:
             # Not a tool → maybe a marketplace endpoint id (`treg call tikhub.tiktok.video.comments`).
             # Only the 404 falls through, so an org tool with the same name always wins.
-            request.context.own_tool_names = getattr(exc, "own_tool_names", frozenset())
+            own_tools = getattr(exc, "own_tools", None)
+            request.context.own_tool_names = frozenset(t.name for t in own_tools or ())
             ep = _catalog_endpoint_for(rest) if exc.status_code == 404 else None
             if ep is None and exc.status_code == 404 and (found := vendor_path_endpoint(
                     rest, request.method, request.query_params)) is not None:
@@ -1607,6 +1609,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
                 capability_pins=sponsored.pins if sponsored is not None else None,
                 sponsor_source=sponsored.source if sponsored is not None else "",
+                own_tools=own_tools,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must

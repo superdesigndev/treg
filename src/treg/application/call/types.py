@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import (
-    TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, NamedTuple, Protocol,
+    TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, NamedTuple, Protocol, Sequence,
 )
 
 if TYPE_CHECKING:
@@ -200,13 +200,13 @@ class IdempotencyFailed(CallFailure):
 
 
 class ResolutionFailed(CallFailure):
-    """The requested tool or marketplace target cannot be resolved. `own_tool_names` are the
-    team's own tools, when the miss looked them up."""
+    """The requested tool or marketplace target cannot be resolved. `own_tools` are all of
+    the team's own tools, when the miss read them."""
 
-    def __init__(self, *args, own_tool_names: frozenset[str] = frozenset(),
+    def __init__(self, *args, own_tools: Sequence[Tool] | None = None,
                  capability_pinned: bool = False, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self.own_tool_names = own_tool_names
+        self.own_tools = own_tools
         self.capability_pinned = capability_pinned
 
 
