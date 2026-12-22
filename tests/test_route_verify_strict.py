@@ -68,6 +68,20 @@ async def test_a_rejected_hit_goes_on_and_the_next_passing_one_is_returned(clien
     assert len(settled) == 4 and {f"{call_id}:v:r0", f"{call_id}:v2:r0"} < set(settled), "each child settles once"
 
 
+@pytest.mark.parametrize("verdict", [BAD, _bb("risky", is_accept_all=True)])
+async def test_true_keeps_the_strict_check_of_a_pro_call(
+        clients: AsyncClient, verifiers_on, monkeypatch, published, verdict):
+    """Older guides send `true` on every email find: on a Pro call it must not bring back an address
+    the call would have looked past without the header."""
+    await published(envelope(version=2, rules=[{
+        "id": "q", "capability": "people.email.find", "match": {"input_type": "domain+full_name"},
+        "order": ["tomba", "hunter"], "variant": "pro", "verify": "strict"}]))
+    r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT], "bounceban": [verdict, GOOD]},
+                         **{"X-Treg-Route-Verify": "true"})
+    assert seen == ["tomba", "bounceban", "hunter", "bounceban"] and r.headers["x-treg-route-variant"] == "pro"
+    assert r.json()["output"]["email"] == "pc@stripe.com" and r.json()["_treg"]["verification"]["verdict"] == "valid"
+
+
 async def test_a_first_hit_that_passes_costs_what_true_costs(clients: AsyncClient, verifiers_on, monkeypatch):
     r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT], "bounceban": [GOOD]})
     v = r.json()["_treg"]["verification"]
