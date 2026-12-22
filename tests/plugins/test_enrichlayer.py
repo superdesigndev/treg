@@ -51,3 +51,14 @@ def test_known_options_refuse_a_value_without_a_price(query, refused):
 def test_emails_found_counts_the_invalid_ones(body, found):
     answer = Answer(status=200, headers={}, raw=b"", body=body)
     assert enrichlayer.emails_found(_request(), answer) == found
+
+
+@pytest.mark.parametrize("plugin,name", [
+    (enrichlayer.results_returned, "results"), (enrichlayer.employees_returned, "employees"),
+    (enrichlayer.numbers_returned, "numbers"), (enrichlayer.emails_found, "emails"),
+])
+def test_a_list_bills_at_most_the_page_size_asked_for(plugin, name):
+    answer = Answer(status=200, headers={}, raw=b"", body={name: ["a", "b", "c"]})
+    assert plugin(_request(page_size="2"), answer) == 2
+    assert plugin(_request(page_size="5"), answer) == 3
+    assert plugin(_request(page_size="5"), Answer(status=200, headers={}, raw=b"", body={})) is None

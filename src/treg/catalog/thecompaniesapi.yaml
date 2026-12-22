@@ -105,10 +105,11 @@ endpoints:
       checked: '2026-07-28'
       confidence: documented
     reserve: {rows: {param: query.size, default: {value: 10, source: docs}, max: 100}}
-    settle: {count: {path: response.companies}}
+    settle: {plugin: thecompaniesapi.companies_returned}
     bill: {miss: charged, error: charged, free_when: {path: query.simplified, op: equals, value: true}}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.companies, op: present}, {path: response.companies, op: empty}]}
+    example_response: examples/thecompaniesapi.companies.search.json
     docs_url: https://www.thecompaniesapi.com/api/search-companies
 
   - id: thecompaniesapi.companies.enrich_by_email

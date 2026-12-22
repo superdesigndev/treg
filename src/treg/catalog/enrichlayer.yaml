@@ -239,7 +239,7 @@ endpoints:
     checked: '2026-10-01'
     confidence: verified
   reserve: {rows: {param: query.page_size, max: 9999, platform_max: 10}}
-  settle: {count: {path: response.employees}}
+  settle: {plugin: enrichlayer.employees_returned}
   platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
@@ -853,7 +853,7 @@ endpoints:
     checked: '2026-10-01'
     confidence: verified
   reserve: {rows: {param: query.page_size, max: 100, platform_max: 10}}
-  settle: {count: {path: response.results}}
+  settle: {plugin: enrichlayer.results_returned}
   platform_check: {plugin: enrichlayer.known_options}
   error:
     when:
@@ -1083,7 +1083,7 @@ endpoints:
     checked: '2026-10-01'
     confidence: verified
   reserve: {rows: {param: query.page_size, max: 100, platform_max: 10}}
-  settle: {count: {path: response.results}}
+  settle: {plugin: enrichlayer.results_returned}
   platform_check: {plugin: enrichlayer.known_options}
   error:
     when:
@@ -1157,7 +1157,7 @@ endpoints:
     checked: '2026-10-01'
     confidence: documented
   reserve: {rows: {param: query.page_size, max: 9999, platform_max: 10}}
-  settle: {count: {path: response.numbers}}
+  settle: {plugin: enrichlayer.numbers_returned}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.contacts.personal-phone.json

@@ -1,8 +1,8 @@
-"""Enrichlayer: the shared-key request checks and the email count its rows name."""
+"""Enrichlayer: the shared-key request checks and the row counts its rows name."""
 
 from __future__ import annotations
 
-from . import Answer, Request
+from . import Answer, Request, rows_billed
 
 _MESSAGE = ("Enrichlayer shared-key calls require a bounded, priced request; connect your own key for "
             "other options.")
@@ -40,8 +40,27 @@ def known_options(request: Request) -> dict | None:
     return None
 
 
+def _listed(request: Request, answer: Answer, name: str) -> int | None:
+    rows = answer.body.get(name) if isinstance(answer.body, dict) else None
+    return rows_billed(rows, request.query.get("page_size"))
+
+
+def results_returned(request: Request, answer: Answer) -> int | None:
+    return _listed(request, answer, "results")
+
+
+def employees_returned(request: Request, answer: Answer) -> int | None:
+    return _listed(request, answer, "employees")
+
+
+def numbers_returned(request: Request, answer: Answer) -> int | None:
+    return _listed(request, answer, "numbers")
+
+
 def emails_found(request: Request, answer: Answer) -> int | None:
     """Every address found, which includes those precise validation then judged invalid."""
     body = answer.body if isinstance(answer.body, dict) else {}
     found, invalid = body.get("emails"), body.get("invalid_emails") or []
-    return len(found) + len(invalid) if isinstance(found, list) and isinstance(invalid, list) else None
+    if not isinstance(found, list) or not isinstance(invalid, list):
+        return None
+    return rows_billed(found + invalid, request.query.get("page_size"))

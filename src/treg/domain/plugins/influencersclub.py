@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import Answer, Request
+from . import Answer, Request, rows_billed
 
 _PLATFORMS = ("instagram", "youtube", "tiktok", "twitter", "twitch", "onlyfans", "snapchat", "discord",
               "pinterest", "facebook", "linkedin")
@@ -15,6 +15,7 @@ def no_creator(request: Request | None, answer: Answer) -> bool:
 
 
 def creators_returned(request: Request, answer: Answer) -> int:
-    """The creators listed; an `accounts` that is not a list, or a null entry in it, names none."""
+    """The creators listed; an `accounts` that is not a list names none."""
     rows = answer.body.get("accounts") if isinstance(answer.body, dict) else None
-    return sum(row is not None for row in rows) if isinstance(rows, list) else 0
+    paging = request.body.get("paging") if isinstance(request.body, dict) else None
+    return rows_billed(rows, paging.get("limit") if isinstance(paging, dict) else None) or 0
