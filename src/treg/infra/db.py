@@ -140,6 +140,15 @@ def is_db_busy(exc: BaseException) -> bool:
     return False
 
 
+def is_recovery_conflict(exc: BaseException) -> bool:
+    """True when a replica cancelled the statement because it held up replaying the primary's WAL.
+    `exc` is the SQLAlchemy wrapper, or a bare asyncpg error: one raised while connecting or while
+    a stream is read arrives unwrapped."""
+    driver = exc.orig if isinstance(exc, DBAPIError) else exc
+    return (getattr(driver, "sqlstate", None) == _SERIALIZATION_FAILURE
+            and "conflict with recovery" in str(driver).lower())
+
+
 def answers_db_busy(exc: BaseException) -> bool:
     """True when the application-wide handlers answer `exc` with the typed busy 503: one of
     `DB_BUSY_ERRORS`, or a `DB_BUSY_WRAPPERS` wrapper carrying one. Any other error type, even one
@@ -760,10 +769,9 @@ async def _report_queries(session: AsyncSession, timeout_ms: int) -> AsyncIterat
     except (DBAPIError, PostgresError) as exc:
         # Connect-time asyncpg errors arrive unwrapped instead of DBAPIError.
         driver = exc.orig if isinstance(exc, DBAPIError) else exc
-        state = getattr(driver, "sqlstate", None)
-        if state == _QUERY_CANCELED:
+        if getattr(driver, "sqlstate", None) == _QUERY_CANCELED:
             raise ReportBusy("timeout") from exc
-        if state == _SERIALIZATION_FAILURE and "conflict with recovery" in str(driver).lower():
+        if is_recovery_conflict(exc):
             raise ReportBusy("conflict") from exc
         raise
 

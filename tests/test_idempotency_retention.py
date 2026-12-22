@@ -1,6 +1,10 @@
 """Global retention without breaking live paid-response replay."""
+from contextlib import asynccontextmanager
+
 import pytest
+from asyncpg.exceptions import SerializationError
 from sqlalchemy import delete, event, func
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
 from treg.application.call import idempotency
@@ -594,6 +598,51 @@ async def test_the_trim_stops_at_its_time_budget_between_pages_and_keeps_its_pla
     assert result.resume_after == ids[1]
     rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
     assert (rest.trimmed, rest.resume_after) == (1, ids[2])
+
+
+def _wrapped(message: str) -> DBAPIError:
+    return DBAPIError("SELECT 1", {}, SerializationError(message))
+
+
+def _replica_failing_on(read: int, error: Exception):
+    """A read session whose `read`-th opening fails with `error`."""
+    opened = 0
+
+    @asynccontextmanager
+    async def read_session():
+        nonlocal opened
+        opened += 1
+        async with session_maker() as db:
+            if opened == read:
+                raise error
+            yield db
+    return read_session
+
+
+# A statement's error arrives wrapped by SQLAlchemy; one raised while a stream is read arrives bare.
+@pytest.mark.parametrize("wrap", [_wrapped, SerializationError])
+async def test_a_replica_recovery_conflict_ends_the_trim_and_the_next_run_resumes(clients, platform_on, wrap):
+    ids = await _linked_answers(clients, "conflict", 3)
+    saved = []
+
+    async def save(resume_after):
+        saved.append(resume_after)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, batch_size=1, on_progress=save,
+        make_read_session=_replica_failing_on(2, wrap("canceling statement due to conflict with recovery")))
+    assert (result.stopped, result.complete, result.trimmed, result.resume_after) == ("conflict", False, 1, ids[0])
+    assert saved == [ids[0]]
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, ids[1])).response_body is not None
+    rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
+    assert (rest.trimmed, rest.resume_after) == (2, ids[2])
+
+
+async def test_any_other_replica_failure_still_fails_the_trim(clients, platform_on):
+    await _linked_answers(clients, "broken", 1)
+    with pytest.raises(DBAPIError):
+        await idempotency.trim_archived_answers(
+            pause_s=0, make_read_session=_replica_failing_on(1, _wrapped("could not serialize access")))
 
 
 async def test_the_time_budget_stops_inside_a_slow_page_and_resumes_at_the_first_row_left(clients, platform_on):
