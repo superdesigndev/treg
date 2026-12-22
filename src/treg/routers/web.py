@@ -3681,6 +3681,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/connectors/claude", "claude-connector.html", "0.6"),
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
+    ("/affiliates", "affiliates.html", "0.6"),
     ("/smart-router", "treg-router.html", "0.8"),
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
@@ -4234,6 +4235,15 @@ async def claude_connector_page(request: Request):
 async def claude_plugin_page(request: Request):
     """Install, scope, billing, privacy, and removal instructions for the Claude Code plugin."""
     return _static_page("claude-plugin.html", request)
+
+
+@app.get("/affiliates", include_in_schema=False)
+async def affiliates_page(request: Request):
+    """The affiliate partner kit: a partner types their code once and copies links, copy, posts and
+    a comparison table that carry it. The code never leaves the browser; attribution is unchanged
+    ([affiliates](docs/context/architecture/affiliates.md)). The rules it summarises are the ones
+    in /terms#affiliate-program, which must change with it."""
+    return _static_page("affiliates.html", request)
 
 
 @app.get("/sheets", include_in_schema=False)

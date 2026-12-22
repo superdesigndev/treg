@@ -1160,6 +1160,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "affiliates_page",
+    "path": "/affiliates"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "sheets_page",
     "path": "/sheets"
   },
