@@ -149,6 +149,20 @@ def is_recovery_conflict(exc: BaseException) -> bool:
             and "conflict with recovery" in str(driver).lower())
 
 
+def is_connection_lost(exc: BaseException) -> bool:
+    """True when the server closed the connection under `exc`. A replica does that to a session in
+    its way between two statements (or two fetches of a stream): the reason goes to the server's
+    log, and the client only learns the connection is closed."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, PostgresConnectionError) or (
+                isinstance(exc, AsyncpgInterfaceError) and "closed" in str(exc).lower()):
+            return True
+        seen.add(id(exc))
+        exc = getattr(exc, "orig", None) or exc.__cause__
+    return False
+
+
 def answers_db_busy(exc: BaseException) -> bool:
     """True when the application-wide handlers answer `exc` with the typed busy 503: one of
     `DB_BUSY_ERRORS`, or a `DB_BUSY_WRAPPERS` wrapper carrying one. Any other error type, even one
