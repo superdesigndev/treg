@@ -15,12 +15,12 @@ from conftest import stub_mcp_calls
 from test_archive import _large_call, platform_on as platform_on, shadow as shadow
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
-from treg import analytics, mcp
+from treg import analytics, audit, mcp
 from treg.application.call_history import RESULT_PAGE_MAX_CHARS
 from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
-from treg.domain.identity import mcp_oauth, session
+from treg.domain.identity import api_keys, mcp_oauth, session
 from treg.infra import db
 
 REFUSED = "mcp_call_refused"
@@ -823,6 +823,9 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
 
     async with paired_mcp_session() as client:
         async def measure(tool, args, bearer):
+            # Writes an earlier call left running are not this one's.
+            await audit.drain()
+            await api_keys.drain_last_used()
             statements.clear()
             internal_paths.clear()
             out = await _call_tool(client, tool, args, bearer, {"User-Agent": UA}, path="/mcp/")

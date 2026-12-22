@@ -256,12 +256,18 @@ async def test_free_places_fill_at_once_however_slow_the_store_answers(shared):
 async def test_a_full_account_is_asked_one_request_at_a_time(shared):
     one, two = FairShare(), FairShare()
     elsewhere = [await one.acquire("p", 9, 10) for _ in range(10)]   # the account is full
-    waiting = [asyncio.create_task(two.acquire("p", n, 10, max_wait_s=0.15)) for n in range(10)]
+    waiting = [asyncio.create_task(two.acquire("p", n, 10, max_wait_s=60)) for n in range(10)]
     await asyncio.sleep(0.01)
     shared.most_asking = 0
     shared.delay = 0.005
-    for result in await asyncio.gather(*waiting, return_exceptions=True):
-        assert isinstance(result, ShareBusy)
+    rounds = shared.acquires + 5
+    async with asyncio.timeout(30):
+        while shared.acquires < rounds:
+            await asyncio.sleep(0.005)
+    for task in waiting:
+        task.cancel()
+    assert all(isinstance(result, asyncio.CancelledError)
+               for result in await asyncio.gather(*waiting, return_exceptions=True)), "the account stays full"
     assert shared.most_asking == 1, "ten waiters on a full account must not ask ten times per round"
     for s in elsewhere:
         s.release()
