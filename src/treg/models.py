@@ -3137,6 +3137,40 @@ class CallUsageCursor(SQLModel, table=True):
     updated_at: NaiveUTC = Field(default_factory=_now)
 
 
+class WrappedShare(SQLModel, table=True):
+    __tablename__ = "wrapped_shares"
+    __table_args__ = (
+        Index("ix_wrapped_shares_org", "org_id", "scope"),
+        Index(
+            "ix_wrapped_shares_newest",
+            "created_at",
+            "token",
+            postgresql_where=text("show_on_wall IS TRUE AND revoked_at IS NULL"),
+            sqlite_where=text("show_on_wall IS 1 AND revoked_at IS NULL"),
+        ),
+        Index(
+            "ix_wrapped_shares_activity",
+            "activity_band",
+            "created_at",
+            "token",
+            postgresql_where=text("show_on_wall IS TRUE AND revoked_at IS NULL"),
+            sqlite_where=text("show_on_wall IS 1 AND revoked_at IS NULL"),
+        ),
+    )
+
+    token: str = Field(primary_key=True)
+    org_id: int
+    created_by_user_id: int
+    scope: str
+    snapshot: dict = Field(sa_column=Column(JSON, nullable=False))
+    show_on_wall: bool = False
+    archetype_title: str
+    activity_band: int
+    created_at: NaiveUTC = Field(default_factory=_now)
+    expires_at: NaiveUTC
+    revoked_at: NaiveUTC | None = None
+
+
 # Showcase leaderboard (docs/context/architecture/showcase.md).
 # Teams apply their apps to the /showcase leaderboard; staff review them. treg is the only writer of
 # these tables: makers through `application.showcase`, staff through its staff API (which the
