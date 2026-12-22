@@ -12,6 +12,7 @@ from typing import Any
 
 from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
+from ....free_mail import personal_email
 from ... import plugins
 from .. import outcome
 from ..params import list_only, wire
@@ -1078,7 +1079,7 @@ def split_values(contract: Contract, identity: dict[str, Any]) -> dict[str, Any]
 def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ...] | None:
     """The first accepted variant fully present in the (derived) identity, or None. Only when the
     caller's own fields fit none does a contract stand-in (`q` built from them) get a turn."""
-    if getattr(adapter, "work_email", False) and P.personal_email(identity.get("email")):
+    if getattr(adapter, "work_email", False) and personal_email(identity.get("email")):
         identity = {**identity, "email": None}
     if several := [k for k in getattr(adapter, "single", ()) if isinstance(identity.get(k), list) and len(identity[k]) != 1]:
         identity = {**identity, **dict.fromkeys(several)}

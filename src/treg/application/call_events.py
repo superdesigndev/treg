@@ -48,6 +48,7 @@ from ..domain.catalog.routing import paths as P
 from ..domain.catalog.routing.contracts import Adapter, Contract, canonical_identity
 from ..domain.catalog.routing import segment_lookup as lookup_tables
 from ..domain.catalog.routing.segments import SEGMENTERS
+from ..free_mail import free_mail
 from ..phones import calling_code
 from .call import segment_lookup
 
@@ -118,7 +119,7 @@ def normalize(field: str, value: Any) -> str | None:
 
 def domain_class(domain: str) -> str:
     labels = domain.lower().split(".")
-    if P.free_mail(domain):
+    if free_mail(domain):
         return "webmail"
     tail = labels[-2:]
     if "edu" in tail or (len(labels) > 2 and labels[-2] == "ac"):
@@ -603,7 +604,7 @@ def answer_columns(contract: Contract, output: dict, input_norm: dict | None = N
                 local, dom = n.rsplit("@", 1)
                 p = "" if field_name == "email" else f"{field_name}_"
                 flags[f"{p}is_role"] = local in _ROLE_LOCALS
-                flags[f"{p}free_mail"] = P.free_mail(dom)
+                flags[f"{p}free_mail"] = free_mail(dom)
                 if input_domain:
                     flags[f"{p}domain_match"] = dom == input_domain
         elif mode == "value" and (s := _stringify(v)) is not None:
