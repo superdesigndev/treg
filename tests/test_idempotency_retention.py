@@ -2,13 +2,16 @@
 from contextlib import asynccontextmanager
 
 import pytest
-from asyncpg.exceptions import SerializationError
+from asyncpg.exceptions import (
+    ConnectionDoesNotExistError, ConnectionRejectionError, InterfaceError, ProtocolViolationError, SerializationError,
+)
 from sqlalchemy import delete, event, func, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
 from treg.application.call import idempotency
+from treg.infra import db as infra_db
 from treg.infra.db import session_maker
 from treg.models import IdempotentCall
 from test_marketplace_call import EP, _balance, _seed_answer, platform_on  # noqa: F401
@@ -765,8 +768,8 @@ def _wrapped(message: str) -> DBAPIError:
     return DBAPIError("SELECT 1", {}, SerializationError(message))
 
 
-def _replica_failing_on(read: int, error: Exception):
-    """A read session whose `read`-th opening fails with `error`."""
+def _replica_failing_on(read: int, error: Exception, times: int = 1):
+    """A read session whose `read`-th opening, and the `times` - 1 after it, fail with `error`."""
     opened = 0
 
     @asynccontextmanager
@@ -774,7 +777,7 @@ def _replica_failing_on(read: int, error: Exception):
         nonlocal opened
         opened += 1
         async with session_maker() as db:
-            if opened == read:
+            if read <= opened < read + times:
                 raise error
             yield db
     return read_session
@@ -782,7 +785,9 @@ def _replica_failing_on(read: int, error: Exception):
 
 # A statement's error arrives wrapped by SQLAlchemy; one raised while a stream is read arrives bare.
 @pytest.mark.parametrize("wrap", [_wrapped, SerializationError])
-async def test_a_replica_recovery_conflict_ends_the_trim_and_the_next_run_resumes(clients, platform_on, wrap):
+async def test_a_replica_conflict_that_lasts_ends_the_trim_and_the_next_run_resumes(
+        clients, platform_on, monkeypatch, wrap):
+    monkeypatch.setattr(idempotency, "_CONFLICT_WAITS_S", (0.01, 0.01))
     ids = await _linked_answers(clients, "conflict", 3)
     saved = []
 
@@ -790,13 +795,114 @@ async def test_a_replica_recovery_conflict_ends_the_trim_and_the_next_run_resume
         saved.append(resume_after)
     result = await idempotency.trim_archived_answers(
         pause_s=0, batch_size=1, on_progress=save,
-        make_read_session=_replica_failing_on(2, wrap("canceling statement due to conflict with recovery")))
+        make_read_session=_replica_failing_on(
+            2, wrap("canceling statement due to conflict with recovery"), times=3))
     assert (result.stopped, result.complete, result.trimmed, result.resume_after) == ("conflict", False, 1, ids[0])
     assert saved == [ids[0]]
     async with session_maker() as db:
         assert (await db.get(IdempotentCall, ids[1])).response_body is not None
     rest = await idempotency.trim_archived_answers(pause_s=0, after=result.resume_after)
     assert (rest.trimmed, rest.resume_after) == (2, ids[2])
+
+
+async def test_a_replica_conflict_that_passes_gets_the_page_again_with_no_session_open(
+        clients, platform_on, monkeypatch):
+    ids = await _linked_answers(clients, "passing", 3)
+    waits, open_sessions = [], 0
+
+    @asynccontextmanager
+    async def counted():
+        nonlocal open_sessions
+        async with session_maker() as db:
+            open_sessions += 1
+            try:
+                yield db
+            finally:
+                open_sessions -= 1
+
+    async def sleep(seconds):
+        if seconds:
+            waits.append((seconds, open_sessions))
+    monkeypatch.setattr(idempotency.asyncio, "sleep", sleep)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, batch_size=1, make_session=counted, make_read_session=_replica_failing_on(
+            2, _wrapped("canceling statement due to conflict with recovery"), times=3))
+    assert waits == [(s, 0) for s in idempotency._CONFLICT_WAITS_S]
+    assert (result.trimmed, result.examined, result.batches, result.resume_after) == (3, 3, 3, ids[2])
+    assert result.complete
+
+
+@pytest.mark.parametrize("error", [
+    _wrapped("canceling statement due to conflict with recovery"), InterfaceError("connection is closed")])
+async def test_a_replica_conflict_does_not_wait_past_the_time_budget(clients, platform_on, error):
+    ids = await _linked_answers(clients, "no-time", 2)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, batch_size=1, max_seconds=idempotency._CONFLICT_WAITS_S[0], clock=_Clock(),
+        make_read_session=_replica_failing_on(2, error))
+    assert (result.stopped, result.trimmed, result.resume_after) == ("conflict", 1, ids[0])
+
+
+async def test_a_wait_that_overruns_the_budget_ends_the_run_before_the_first_page(
+        clients, platform_on, monkeypatch):
+    await _linked_answers(clients, "overrun", 1)
+    clock = _Clock()
+
+    async def sleep(seconds):
+        clock.now += seconds + 1
+    monkeypatch.setattr(idempotency.asyncio, "sleep", sleep)
+    result = await idempotency.trim_archived_answers(
+        pause_s=0, max_seconds=idempotency._CONFLICT_WAITS_S[0] + 0.5, clock=clock,
+        make_read_session=_replica_failing_on(1, _wrapped("canceling statement due to conflict with recovery")))
+    assert (result.stopped, result.examined, result.trimmed, result.resume_after) == ("budget", 0, 0, 0)
+
+
+@pytest.mark.parametrize("times", [1, 3])
+async def test_a_connection_the_replica_closed_mid_page_gets_the_page_again(
+        clients, platform_on, monkeypatch, times):
+    """A replica ends a session it catches between two fetches; the client sees a closed connection."""
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("needs a server that can end a connection")
+    monkeypatch.setattr(idempotency, "_CONFLICT_WAITS_S", (0.01, 0.01))
+    ids = await _linked_answers(clients, "closed", 2)
+    ended = 0
+
+    @asynccontextmanager
+    async def read_session():
+        async with session_maker() as db:
+            real = db.stream
+
+            async def stream(*args, **kwargs):
+                nonlocal ended
+                rows = await real(*args, **kwargs)
+                if ended < times:
+                    ended += 1
+                    pid = (await (await db.connection()).get_raw_connection()).driver_connection.get_server_pid()
+                    async with session_maker() as other:
+                        await other.execute(text("SELECT pg_terminate_backend(:pid, 5000)"), {"pid": pid})
+                return rows
+            db.stream = stream
+            yield db
+
+    run = idempotency.trim_archived_answers(pause_s=0, make_read_session=read_session)
+    if times > 2:
+        with pytest.raises(Exception) as failed:
+            await run
+        assert infra_db.is_connection_lost(failed.value)
+        return
+    result = await run
+    assert (result.trimmed, result.resume_after, result.complete) == (2, ids[1], True)
+
+
+@pytest.mark.parametrize("error, lost", [
+    (ConnectionDoesNotExistError("connection was closed in the middle of operation"), True),
+    (InterfaceError("cannot perform operation: connection is closed"), True),
+    (InterfaceError("cannot call PreparedStatement.fetch(): the prepared statement is closed"), False),
+    (ProtocolViolationError("bad message"), False),
+    (ConnectionRejectionError("rejected"), False),
+    (SerializationError("canceling statement due to conflict with recovery"), False)])
+def test_only_a_connection_that_went_away_counts_as_lost(error, lost):
+    assert infra_db.is_connection_lost(error) is lost
+    assert infra_db.is_connection_lost(DBAPIError("SELECT 1", {}, error)) is lost
 
 
 async def test_any_other_replica_failure_still_fails_the_trim(clients, platform_on):
