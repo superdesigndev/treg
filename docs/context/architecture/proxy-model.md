@@ -401,6 +401,9 @@ walks them, cuts every occurrence of the member out of each and keeps every othe
 separators, escapes, number spellings); an answer that is not one UTF-8 JSON document, a path
 selecting nothing or one ending in an index or a filter returns the bytes unchanged.
 
+A row's `provider_cost` member is removed on the same path always: neither the switch nor the
+header applies to it.
+
 `service._without_reported_charge` applies it at one place: in the metered hand-off after
 settlement, capacity signals, classification, the audit row, overflow and credential masking, before
 the idempotent store and the task record (`POST /tasks/{call_id}` compares the answer the caller

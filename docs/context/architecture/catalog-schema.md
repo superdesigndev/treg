@@ -300,6 +300,14 @@ be `people_data` with `read_with` a `people_data` row of the same provider (`res
 
 A catalog that does not load fails the validator with these checks skipped.
 
+## A row whose answers say what the provider charges treg
+
+`provider_cost: {path: response.x}` (`RowBase`, both spellings, usually in `defaults:`) names the
+member. It is never a price: a metered 2xx answer reaches the caller without it, whatever
+`TREG_STRIP_REPORTED_CHARGE` and `X-Treg-Keep-Reported-Charge` say, and the team's call history
+serves `cost_observed_micro` as null ([proxy-model](proxy-model.md)). A team's own key is relayed
+unchanged.
+
 ## A row whose answers quote the credential
 
 `echoes_credential: true` is a provider fact on the endpoint row (`RowBase`, both spellings): the

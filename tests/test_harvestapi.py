@@ -3,10 +3,14 @@
 import httpx
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
+from treg import audit
 from treg.api import app
 from treg.config import get_settings
 from treg.domain.capacity import collectors
+from treg.infra.db import session_maker
+from treg.models import CallRecord
 
 PROFILE = 'harvestapi.linkedin.user.profile'
 
@@ -81,7 +85,7 @@ async def test_harvest_settles_reported_cost_including_billed_misses(clients, mo
         monkeypatch.setattr(app.state, 'http', upstream)
         r = await clients.get(f'/call/{PROFILE}?publicIdentifier=example')
     assert r.status_code == 200, r.text
-    assert r.json() == body
+    assert r.json() == {k: v for k, v in body.items() if k != 'cost'}
     assert r.headers['x-treg-cost-micro'] == str(charge)
     after = await balance(clients)
     assert after['balance_micro'] == before['balance_micro'] - charge
@@ -99,3 +103,38 @@ async def test_harvest_balance_reads_remaining_not_total(value, expected):
         row = await collectors._harvestapi(upstream, 'test-key')
     assert row['value'] == expected
     assert row['unit'] == 'USD'
+
+
+COMPANY = 'harvestapi.linkedin.company.profile'
+
+
+async def _company(clients, monkeypatch, *, headers=None):
+    def serve(request):
+        return response(200, json={'element': {'id': '1441'}, 'status': 200, 'cost': 0.004})
+    async with AsyncClient(transport=httpx.MockTransport(serve)) as upstream:
+        monkeypatch.setattr(app.state, 'http', upstream)
+        return await clients.get(f'/call/{COMPANY}?universalName=google', headers=headers)
+
+
+@pytest.mark.parametrize('headers', [None, {'X-Treg-Keep-Reported-Charge': 'true'}])
+async def test_what_the_provider_charges_treg_never_reaches_the_caller(
+        clients, monkeypatch, harvest_on, headers):
+    assert get_settings().strip_reported_charge is False
+    answer = await _company(clients, monkeypatch, headers=headers)
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {'element': {'id': '1441'}, 'status': 200}
+    await audit.drain()
+    row = (await clients.get('/calls')).json()[0]
+    assert row['endpoint_id'] == COMPANY and row['cost_observed_micro'] is None
+    detail = (await clients.get(f"/calls/{row['call_ref']}")).json()
+    assert detail['call']['cost_observed_micro'] is None
+    async with session_maker() as db:
+        kept = (await db.execute(select(CallRecord).where(CallRecord.call_ref == row['call_ref']))).scalars().one()
+    assert kept.cost_observed_micro == 4000
+
+
+async def test_a_teams_own_key_still_sees_what_its_provider_charged(clients, monkeypatch, harvest_on):
+    await clients.post('/secrets', json={'name': 'harvestapi', 'value': 'TEST-OWN'})
+    answer = await _company(clients, monkeypatch)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()['cost'] == 0.004

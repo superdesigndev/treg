@@ -784,13 +784,15 @@ KEEP_REPORTED_CHARGE_HEADER = "x-treg-keep-reported-charge"
 def answer_for_caller(endpoint_id: str | None, body: bytes, keep_reported_charge: str | None) -> bytes:
     """A metered 2xx answer as the caller receives it: with `strip_reported_charge` on, without the
     member its row's settlement reads the provider's own charge from, unless the request sends
-    `X-Treg-Keep-Reported-Charge`. `body` itself when nothing is removed."""
+    `X-Treg-Keep-Reported-Charge`; a row's `provider_cost` member is removed whatever the switch
+    and the header say. `body` itself when nothing is removed."""
+    endpoint = catalog_store.load().by_id.get(endpoint_id or "")
+    body = reported_charge.without(reported_charge.private_path_of(endpoint), body)
     if not get_settings().strip_reported_charge:
         return body
     if (keep_reported_charge or "").strip().lower() in ("1", "true", "yes", "on"):
         return body
-    return reported_charge.without(
-        reported_charge.path_of(catalog_store.load().by_id.get(endpoint_id or "")), body)
+    return reported_charge.without(reported_charge.path_of(endpoint), body)
 
 
 def stored_answer_for_caller(provider: str | None, endpoint_id: str | None, body: bytes,

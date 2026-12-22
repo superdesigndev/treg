@@ -10,6 +10,8 @@ from sqlmodel import select
 
 from .. import archive, audit
 from ..domain import asynctasks
+from ..domain.catalog import reported_charge
+from ..domain.catalog import store as catalog_store
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
@@ -34,6 +36,11 @@ def async_charged(c: CallRecord, task: dict | None) -> int | None:
     if task is None:
         return c.cost_charged_micro
     return None if task["status"] == "pending" else task["settled_micro"]
+
+
+def observed_micro(c: CallRecord) -> int | None:
+    return reported_charge.shown_micro(
+        catalog_store.load().by_id.get(c.endpoint_id or ""), c.cost_observed_micro)
 
 
 def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) -> dict:
@@ -62,7 +69,7 @@ def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) ->
             has_terminal and c.credential_tier == "platform" and 200 <= c.status_code < 300
         ),
         "cost_estimated_micro": c.cost_estimated_micro,
-        "cost_observed_micro": c.cost_observed_micro,
+        "cost_observed_micro": observed_micro(c),
         "cost_charged_micro": async_charged(c, task),
         "duration_ms": c.duration_ms,
         "response_bytes": c.response_bytes,

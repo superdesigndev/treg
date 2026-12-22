@@ -24,6 +24,8 @@ proposed_people_data:
   linkedin.search.locations: false
   linkedin.comment.replies: true
   linkedin.comment.reactions: true
+defaults:
+  provider_cost: {path: response.cost}
 endpoints:
 - id: harvestapi.linkedin.user.profile
   capability: linkedin.user.profile

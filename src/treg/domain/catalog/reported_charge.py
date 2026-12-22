@@ -23,6 +23,17 @@ def path_of(endpoint: dict | None) -> str | None:
     return f"response.{path}" if path else None
 
 
+def private_path_of(endpoint: dict | None) -> str | None:
+    """The answer path of what the provider charges treg (`provider_cost`), which no caller on
+    treg's key is shown; None when the row declares none."""
+    return ((endpoint or {}).get("provider_cost") or {}).get("path")
+
+
+def shown_micro(endpoint: dict | None, observed_micro: int | None) -> int | None:
+    """A recorded provider charge as the calling team may read it."""
+    return None if private_path_of(endpoint) else observed_micro
+
+
 def header_of(endpoint: dict | None) -> str | None:
     """The response header a v2 row settles the provider's reported charge from, lowercased;
     None when the row reads none (a path, no `settle.reported`, or today's spelling)."""
