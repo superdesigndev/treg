@@ -3448,9 +3448,12 @@ def _routed_page(out: dict[str, Any], *, limit: int | None,
     send, what comes back and the price, without the plan's workings."""
     page, _ = catalog_views.endpoint(out, access=None, pinned=lambda _: None, limit=limit, base_url="",
                                      shown=shown)
+    skip = {"call", "call_note", "daily_free"}
+    for variant in catalog_views.ROUTE_VIEW_VARIANTS:
+        skip.update((f"call_{variant}", f"call_{variant}_note"))
     endpoint = {key: [{k: v for k, v in row.items() if v is not None} for row in value]
                 if key in ("params", "routes", "not_routed") else value
-                for key, value in page.items() if value is not None and key not in ("call", "daily_free")}
+                for key, value in page.items() if value is not None and key not in skip}
     if offer := out["endpoint"].get("daily_free"):
         endpoint["daily_free"] = offer
     routing, hints = out["routing"], list(out.get("hints") or [])
@@ -4545,9 +4548,13 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
                 and is_balance_refusal(r.headers, out["body"]) and not _balance_autotopup_on(out["body"])):
             out.pop("retry_after", None)
     if (r.status_code == 404 and out.get("whose_error") == "treg"
-            and r.headers.get("X-Treg-Error-Code") == "credential_missing"
-            and not r.headers.get("X-Treg-Idempotent-Replay") and ep is not None):
-        out["hint"] = _credential_missing_hint(ep, reply.outcome.get("own_tool_names") or frozenset())
+            and r.headers.get("X-Treg-Error-Code") == "credential_missing"):
+        body = out.get("body")
+        if isinstance(body, dict) and isinstance(detail := body.get("detail"), str):
+            commands = ("treg connections connect", "treg secret add", "treg tool add")
+            body["detail"] = "\n".join(line for line in detail.splitlines() if not any(cmd in line for cmd in commands))
+        if not r.headers.get("X-Treg-Idempotent-Replay") and ep is not None:
+            out["hint"] = _credential_missing_hint(ep, reply.outcome.get("own_tool_names") or frozenset())
 
 
 def _format_alternative_price(cost: dict | None) -> str | None:
