@@ -96,6 +96,22 @@ async def test_project_scope_gates_listing_and_calling(env):
     assert blocked.status_code == 403 and "project" in blocked.text
 
 
+async def test_a_provider_connected_while_a_call_sends_its_body_keeps_its_project_scope(env):
+    """The credential is read after the body, so the tool that restricts it must be too."""
+    await _scope(env, [env.apollo["slug"]])
+
+    async def body():
+        sid = (await env.c.post("/secrets", headers=_h(env.owner), json={"name": "exa", "value": "K"})).json()["id"]
+        r = await env.c.post("/tools", headers=_h(env.owner), json={
+            "name": "exa", "base_url": "https://api.exa.ai", "secret_id": sid, "project": env.gemini["slug"]})
+        assert r.status_code == 200, r.text
+        yield b'{"query": "x"}'
+
+    r = await env.c.post("/call/exa.web.search", content=body(),
+                         headers={**_h(env.member), "Content-Type": "application/json"})
+    assert r.status_code == 403, r.text
+
+
 async def test_the_owner_is_never_scoped(env):
     await _scope(env, [env.apollo["slug"]])
     assert (await env.c.get("/call/g-tool/ok", headers=_h(env.owner))).status_code == 200
