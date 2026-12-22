@@ -737,13 +737,6 @@ async def queued_teams(db: AsyncSession, queued_before: datetime, *, limit: int 
     return [(row[0], row[1]) for row in rows]
 
 
-async def orgs_with_queued_charges(db: AsyncSession, queued_before: datetime, *,
-                                   limit: int = 500, shard: Shard | None = None) -> list[int]:
-    """The team numbers of `queued_teams`' first page."""
-    return [org_id for org_id, _ in await queued_teams(
-        db, queued_before, limit=limit, shard=shard)]
-
-
 async def _close(db: AsyncSession, org_id: int, hold: Hold | None, reason: str,
                  release_micro: int | None) -> Closed:
     folded = await _apply_charges(db, org_id, hold, await _claim_all_charges(db, org_id))
