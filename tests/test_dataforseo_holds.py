@@ -12,8 +12,9 @@ from treg.domain.catalog import store as catalog_store
 @pytest.mark.parametrize(("endpoint", "task", "usd"), [
     ("google.domain.ranked_keywords", {"target": "a.com", "limit": 1000}, 0.132),
     ("google.domain.ranked_keywords", {"target": "a.com"}, 0.024),
-    ("google.serp.organic", {"keyword": "tea"}, 0.002),
-    ("google.serp.organic", {"keyword": "site:a.com tea", "depth": 100}, 0.1),
+    ("google.serp.organic", {"keyword": "tea"}, 0.004),
+    ("google.serp.organic", {"keyword": "tea", "resolve_poisoned_results": False}, 0.002),
+    ("google.serp.organic", {"keyword": "site:a.com tea", "depth": 100}, 0.102),
     ("business-data-business-listings-search-live", {"limit": 1000}, 0.372),
     ("web.linking_domains.list", {"target": "a.com", "limit": 1000}, 0.06),
     ("dataforseo-labs-google-bulk-traffic-estimation-live", {"targets": ["a.com"] * 1000}, 0.132),

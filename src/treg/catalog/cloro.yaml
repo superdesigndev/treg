@@ -585,7 +585,17 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.google.redirect.resolve.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    cost:
+      type: per_success
+      value: 0.1
+      currency: credit
+      per: 1
+      unit: call
+      source: docs
+      source_url: 'https://cloro.dev/docs/api-reference/endpoint/google/resolve-goto'
+      checked: '2026-12-22'
+      confidence: documented
+      note: "0.1 credit per link resolved; a failed call is free."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/google/resolve-goto
 
   # --- Bing -------------------------------------------------------------------------------------

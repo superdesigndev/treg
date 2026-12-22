@@ -11216,13 +11216,14 @@ endpoints:
   note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
   price:
     value: '0.002'
+    base: '0.002'
     currency: USD
     per: 1
     unit: call
-    display: {unit: call, variable: true}
-    note: '$0.002 per started 10 results of `depth` (10 when left out): $0.006 at depth 30, $0.02 at depth 100. A search operator in the keyword (site:, inurl: and the like) multiplies it by 5. `calculate_rectangles` and `load_async_ai_overview` add $0.002 each, and `people_also_ask_click_depth` $0.00015 a click. The response `cost` is the exact charge and settles the call.'
-  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/google-organic-serp-api', checked: '2026-12-22', confidence: verified}
-  reserve: {plugin: dataforseo.serp_held, max: '1.01'}
+    display: {unit: call, value: '0.004', variable: true}
+    note: '$0.004 for the first 10 results of `depth` (10 when left out) and $0.002 per further 10: $0.008 at depth 30, $0.022 at depth 100. $0.002 of the first page restores poisoned results; `resolve_poisoned_results: false` leaves it out, and so do udm=web and udm=14. A search operator in the keyword (site:, inurl: and the like) multiplies the page price by 5. `calculate_rectangles` and `load_async_ai_overview` add $0.002 each, and `people_also_ask_click_depth` $0.00015 a click. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-organic-serp-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.organic_held, max: '1.01'}
   expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
@@ -11408,13 +11409,14 @@ endpoints:
     bodyType: json
   price:
     value: '0.0006'
+    base: '0.0006'
     currency: USD
     per: 1
     unit: call
-    display: {unit: call, variable: true}
-    note: 'Standard queue: $0.0006 per started 10 results of each task''s `depth` (10 when left out), twice that at `priority` 2. A search operator in the keyword (site:, inurl: and the like) multiplies it by 5. `calculate_rectangles` and `load_async_ai_overview` add $0.0006 each, and `people_also_ask_click_depth` $0.00015 a click. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
-  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/google-organic-serp-api', checked: '2026-12-22', confidence: verified}
-  reserve: {plugin: dataforseo.serp_held, max: '60.48'}
+    display: {unit: call, value: '0.0012', variable: true}
+    note: 'Standard queue: $0.0012 for the first 10 results of each task''s `depth` (10 when left out) and $0.0006 per further 10, twice that at `priority` 2. $0.0006 of the first page restores poisoned results; `resolve_poisoned_results: false` leaves it out, and so do udm=web and udm=14. A search operator in the keyword (site:, inurl: and the like) multiplies the page price by 5. `calculate_rectangles` and `load_async_ai_overview` add $0.0006 each, and `people_also_ask_click_depth` $0.00015 a click. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-organic-serp-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.organic_held, max: '60.6'}
   expect:
     path: response.tasks.0.status_code
     op: equals

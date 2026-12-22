@@ -1296,23 +1296,23 @@ def test_valyu_empty_search_releases_the_result_reserve():
 _CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"rows": []}')
 # AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
 _AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
-                    "unit_micro": 26_335}, b'{"data": {"data": [["+15550101000"]]}}')
+                    "unit_micro": 18_250}, b'{"data": {"data": [["+15550101000"]]}}')
 _AIARK_SEARCH = ("aiark", {"endpoint_id": "aiark.people.search", "cost_type": "per_result",
-                           "unit_micro": 5_267}, b'{"error": "unavailable"}')
+                           "unit_micro": 3_650}, b'{"error": "unavailable"}')
 # cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
 # which settles as unreported rather than as zero.
 _CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
 _CREDIT_HEADERS = [
     (_CRUSTDATA, {"X-Credits-Used": "0.03"}, 9_000),
     (_CRUSTDATA, {"X-Credits-Used": "not-a-number"}, None),
-    (_AIARK, {"X-Credit": "-5"}, 26_335),
-    (_AIARK, {"X-Credit": "-0.5"}, 2_634),
+    (_AIARK, {"X-Credit": "-5"}, 18_250),
+    (_AIARK, {"X-Credit": "-0.5"}, 1_825),
     (_AIARK, {"X-Credit": "0"}, 0),
     (_AIARK, {"X-Credit": "5"}, None),
     (_AIARK, {"X-Credit": "NaN"}, None),
     (_AIARK, {}, None),
     (_AIARK_SEARCH, {}, 0),
-    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 2_634),
+    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 1_825),
     (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
     (_CLORO, {"X-Credits-Charged": "?"}, None),
 ]
@@ -2659,11 +2659,11 @@ async def test_tomba_domain_search_settles_returned_emails(
     response = await clients.get(f'/call/tomba.companies.emails.list?domain=company.example{query}')
     assert response.status_code == 200
     assert response.content == body
-    assert await _balance(clients) == before - credits * 8_900
+    assert await _balance(clients) == before - credits * 9_800
     telemetry = await _telemetry(clients)
-    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 8_900
-    assert telemetry['cost_observed_micro'] == credits * 8_900
-    assert telemetry['cost_charged_micro'] == credits * 8_900
+    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 9_800
+    assert telemetry['cost_observed_micro'] == credits * 9_800
+    assert telemetry['cost_charged_micro'] == credits * 9_800
 
 
 _TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_result'}
@@ -2676,7 +2676,7 @@ _TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_r
     ({'endpoint_id': 'tomba.people.email.verify', 'cost_type': 'per_call'},
      b'{"data": {"emails": []}}'),
     # an unknown page size is never guessed from the email count
-    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 8_900},
+    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 9_800},
        json.dumps({'data': {'emails': [{'email': 'person@company.example'}]},
                    'meta': {'pageSize': page_size}}).encode())
       for page_size in [None, "20"]],

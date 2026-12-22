@@ -166,7 +166,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: 1 credit per verification; the Growth plan grants 5,000 verification credits on top of the 5,000 finder credits, so verification is effectively bundled. /v1/logs reported cost=1
+      note: "1 credit per verification, from the verification balance, which is separate from search credits. /v1/logs reported cost=1"
     provenance:
       source: observed
       source_url: https://tomba.io/pricing
@@ -585,18 +585,12 @@ endpoints:
         domain: {type: string, required: true, note: "website domain, no protocol or www", example: "stripe.com"}
     test_request:
       queryParams: {domain: "stripe.com"}
-    price:
-      value: '1'
-      currency: credit
-      per: 1
-      unit: call
-      note: 'rate card: ''Technology Lookup — 1 credit per technology lookup''. No /v1/logs row was observed for the live call, so the charge was not confirmed'
+    price: {value: '0', currency: USD, unit: call}
     provenance:
       source: docs
-      source_url: https://tomba.io/pricing
-      checked: '2026-08-20'
+      source_url: https://docs.tomba.io/usage-and-quotas
+      checked: '2026-12-22'
       confidence: documented
-    bill: {miss: charged, error: charged}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.tech_stack.json
@@ -649,18 +643,12 @@ endpoints:
         query: {type: string, required: true, note: "company name or keyword. NOTE: the param is `query`, not `domain` — passing `domain` returns 422 'Error validation on Query:required'", example: "stripe"}
     test_request:
       queryParams: {query: "stripe"}
-    price:
-      value: '1'
-      currency: credit
-      per: 1
-      unit: call
-      note: 'rate card: ''Domain Suggestions — 1 credit''. No /v1/logs row was observed for the live call'
+    price: {value: '0', currency: USD, unit: call}
     provenance:
       source: docs
-      source_url: https://tomba.io/pricing
-      checked: '2026-08-20'
+      source_url: https://docs.tomba.io/usage-and-quotas
+      checked: '2026-12-22'
       confidence: documented
-    bill: {miss: charged, error: charged}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.search.suggestions.json
