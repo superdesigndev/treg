@@ -1488,6 +1488,34 @@ DANSUGC = OAuthProvider(
 )
 
 
+ARIHAAN_PEOPLE = OAuthProvider(
+    service="arihaan-people",
+    display_name="Arihaan People API",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Arihaan People API key",
+    # Bearer header only; the key never goes in a URL.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://people.arihaan.ai/lists#keys",
+    setup_action_label="Get your Arihaan People API key",
+    setup_steps=(
+        "Open people.arihaan.ai and sign in with Google. A new account starts with 10 cents of credit and needs no card.",
+        "Under API keys on your account page, press Create API key. The first key asks once for your LinkedIn profile URL and where you heard about us; until then every paid call answers HTTP 403 profile_required.",
+        "Copy the key (it is shown once). Add funds on the account page when the credit is used: calls are charged from that prepaid balance.",
+    ),
+    setup_note="B2B people data with work emails, billed per result from a prepaid balance. The balance, usage, meta and rates routes are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="B2B people data with work emails: search people by title, company, seniority and company location, look up a person by LinkedIn URL, work email or phone, and get phone numbers.",
+    base_url="https://people-api.arihaan.ai",
+    docs_url="https://people.arihaan.ai/docs",
+    probe_path="/v2/balance",  # free; a bad or missing key gets HTTP 401 {"error": {"code": "unauthorized", ...}}
+)
+
+
 MOBIUSENGINE_JOBS = OAuthProvider(
     service="mobiusengine-jobs",
     display_name="MobiusEngine.ai Jobs Data",
@@ -4985,7 +5013,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, ARIHAAN_PEOPLE, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
