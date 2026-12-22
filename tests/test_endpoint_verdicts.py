@@ -186,18 +186,18 @@ async def test_a_failed_refresh_keeps_the_fold_and_recovers_after_the_retry_dela
     feedback.forget_endpoint_verdicts()
     try:
         assert await read() == {"fold": 1}
-        now[0] += feedback.VERDICTS_TTL_S - 1
+        now[0] += 30 * 60 - 1
         await read()
         assert len(folds) == 1
         now[0] += 1
         assert await read() == {"fold": 1}   # this refresh fails
-        now[0] += feedback.VERDICTS_RETRY_S - 1
+        now[0] += 5 * 60 - 1
         assert await read() == {"fold": 1}
         assert len(folds) == 2
         now[0] += 1
         await read()                         # the database is back
         assert await read() == {"fold": 3}
-        now[0] += feedback.VERDICTS_TTL_S - 1
+        now[0] += 30 * 60 - 1
         await read()
         assert len(folds) == 3
     finally:
