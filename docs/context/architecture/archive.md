@@ -734,8 +734,10 @@ session open while object storage is called. Each object goes in three steps:
    to point at `FOR UPDATE` in its own transaction (`archive._object_may_be_gone`): a recorder that
    read it first makes the mark wait for its commit, and one that reads it after sees the mark and
    keeps the bytes in its own row (`body_storage = db`). It also looks before it uploads
-   (`archive._object_being_deleted`, skipped when no write slot is free or after a second) and uploads nothing while
-   the mark stands, so the mark of a body recorded often still expires. An upload already under way
+   (`archive._object_being_deleted`, skipped when no write slot is free or after a second) and
+   uploads nothing while the mark stands, so the mark of a body recorded often normally expires.
+   Skipped looks can keep it alive, and the bytes in the database, until parallel recordings pause.
+   An upload already under way
    may land after the delete, and no snapshot will name it, so the recorder also has the object
    deleted once more (`archive_objects.reopen_if_deleting`): a tombstone becomes pending again, and
    a delete still running leaves its row pending. A row already pending keeps its due time.
