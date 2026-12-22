@@ -3771,6 +3771,7 @@ async def sitemap_xml():
     # The agent pages exist only on the hosted deployment (see `_hosted`); their lastmod follows the
     # hand-written copy, which is what changes between deploys.
     if _hosted():
+        add("/last30days", _iso_day((_WEB_DIR / "last30days.html").stat().st_mtime), "0.8")
         copy_day = _iso_day(Path(agent_pages.__file__).stat().st_mtime)
         add("/agents", copy_day, "0.8")
         for slug in agent_pages.AGENTS:
@@ -4328,6 +4329,21 @@ async def sitetrack_js():
     # no-cache, same reasoning as click-id.js: a bare `<script src>` with no version query.
     return Response(content=js, media_type="application/javascript",
                     headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/last30days", include_in_schema=False)
+async def last30days_page():
+    if not _hosted():
+        raise HTTPException(status_code=404)
+    body = (_WEB_DIR / "last30days.html").read_text(encoding="utf-8")
+    stamp = _css_stamp("media/last30days.css")
+    return _page(
+        "Treg in /last30days | Amazon and LinkedIn research",
+        "Search Amazon products, read reviews and research people and posts on LinkedIn "
+        "through the last30days skill with a free Treg API key.",
+        "/last30days", _fill_headline(body), [],
+        head_extra=f'<link rel="stylesheet" href="/media/last30days.css?v={stamp}">',
+    )
 
 
 @app.get("/grokbot", include_in_schema=False)
