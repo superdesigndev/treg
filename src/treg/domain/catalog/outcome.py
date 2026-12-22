@@ -30,7 +30,7 @@ def _holds(rule: dict, endpoint: dict, doc: object, request: plugins.Request | N
 def declares_miss(endpoint: dict) -> bool:
     """The row says what a 2xx that found nothing looks like."""
     rule = endpoint.get("miss")
-    return isinstance(rule, dict) and ("status" not in rule or rule.get("ok_when") is not None)
+    return isinstance(rule, dict) and ("status" not in rule or bool({"ok_when", "ok_plugin"} & rule.keys()))
 
 
 def miss_holds(endpoint: dict, doc: object, request: plugins.Request | None = None,
@@ -39,8 +39,10 @@ def miss_holds(endpoint: dict, doc: object, request: plugins.Request | None = No
     if not declares_miss(endpoint):
         return False
     rule = endpoint["miss"]
-    if "status" in rule:
-        return holds(rule["ok_when"], {"response": doc})
+    if "ok_plugin" in rule:
+        rule = {"plugin": rule["ok_plugin"]}
+    elif "status" in rule:
+        rule = {"when": rule["ok_when"]}
     return _holds(rule, endpoint, doc, request, answer)
 
 
