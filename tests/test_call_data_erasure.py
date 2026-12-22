@@ -356,8 +356,7 @@ async def test_a_key_already_gone_does_not_ask_for_the_other_call(clients, serve
     org_id = await _org_id(clients)
     kept, named = await _same_question_twice(clients, monkeypatch)
     async with session_maker() as s:
-        await call_data_erasure.erase_archive_keys(s, (await s.execute(select(ArchiveKey.id))).scalars().all(),
-                                                   objects_deleted=())
+        await call_data_erasure.erase_archive_keys(s, (await s.execute(select(ArchiveKey.id))).scalars().all())
         await s.commit()
     assert (await _erase(org_id, [named])).archive_keys_deleted == 0
 

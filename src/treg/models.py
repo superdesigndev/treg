@@ -2844,7 +2844,7 @@ class ArchiveObjectPending(SQLModel, table=True):
     """An object-stored archive body that may have lost its last snapshot (row retention deleted it,
     or an erasure left it to another key), deleted from object storage by row retention once
     `recorded_at` is older than the grace period, unless a snapshot references `content_hash`.
-    Written by `application.archive_retention` and `domain.governance.teams`; the
+    Written only by `domain.governance.archive_objects`; the
     recorder reads it `FOR SHARE` (`archive._store_locked`)."""
 
     __table_args__ = (Index("ix_archiveobjectpending_recorded_at", "recorded_at"),)

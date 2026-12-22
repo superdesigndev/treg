@@ -33,13 +33,14 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, exists, func, or_, select, text, update
+from sqlalchemy import exists, func, or_, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import aliased
 
 from .. import archive, archive_bodies
 from ..config import get_settings
-from ..domain.governance.teams import erase_archive_keys, erase_archive_marks, record_pending_objects
+from ..domain.governance import archive_objects
+from ..domain.governance.teams import erase_archive_keys, erase_archive_marks
 from ..infra.db import only_one_run, session_maker
 from ..models import (
     ArchiveKey, ArchiveKeyOrg, ArchiveObjectPending, ArchiveRetentionCursor, ArchiveSnapshot,
@@ -204,7 +205,7 @@ async def _record_unreferenced(db, hashes: set[str], *, skipped: list[int]) -> i
     gone = [h for h in ordered if h not in still]
     if not gone:
         return 0
-    await record_pending_objects(db, gone)
+    await archive_objects.record(db, gone)
     return len(gone)
 
 
@@ -217,23 +218,17 @@ async def _delete_one_object(result: RetentionResult, content_hash: str, *, cuto
        row `FOR SHARE` in its own transaction (`archive._store_locked`): one that already read it
        makes this wait for its commit; one that reads it after sees the mark and keeps a copy of
        the bytes in its row;
-    2. re-check that no committed snapshot references the hash (one does: the row goes, the
-       object stays);
+    2. re-check that no committed snapshot references the hash (one does: the row goes, unless it
+       was recorded again meanwhile, and the object stays);
     3. delete the object, then keep the row as a tombstone (`deleted_at`) for one more grace
        period, so a recorder that confirmed the object just before the delete still sees the mark.
     A failure moves the row to the back of the queue (`recorded_at` now, `attempts` + 1)."""
     try:
         async with session_factory() as db:
             await _bounded(db)
-            marked = (await db.execute(
-                update(ArchiveObjectPending)
-                .where(ArchiveObjectPending.content_hash == content_hash,
-                       ArchiveObjectPending.deleted_at.is_(None),
-                       ArchiveObjectPending.recorded_at <= cutoff)
-                .values(deleting=True)
-                .returning(ArchiveObjectPending.content_hash))).first()
+            recorded_at = await archive_objects.mark_deleting(db, content_hash, due_before=cutoff)
             await db.commit()
-        if marked is None:
+        if recorded_at is None:
             return                       # re-recorded or taken meanwhile
         async with session_factory() as db:
             await _bounded(db)
@@ -241,18 +236,14 @@ async def _delete_one_object(result: RetentionResult, content_hash: str, *, cuto
                 ArchiveSnapshot.content_hash == content_hash,
                 ArchiveSnapshot.body_storage.in_(_OBJECT_STORED))))).scalar()
             if referenced:
-                await db.execute(delete(ArchiveObjectPending)
-                                 .where(ArchiveObjectPending.content_hash == content_hash))
+                result.objects_kept += await archive_objects.drop(db, content_hash, recorded_at=recorded_at)
                 await db.commit()
-                result.objects_kept += 1
                 return
         await store.delete(content_hash)
         archive_bodies.forget(content_hash)
         async with session_factory() as db:
             await _bounded(db)
-            await db.execute(update(ArchiveObjectPending)
-                             .where(ArchiveObjectPending.content_hash == content_hash)
-                             .values(deleted_at=utcnow_naive()))
+            await archive_objects.mark_deleted(db, content_hash)
             await db.commit()
         result.objects += 1
     except Exception as exc:  # noqa: BLE001 - one object failing must not stop the rest
@@ -262,11 +253,7 @@ async def _delete_one_object(result: RetentionResult, content_hash: str, *, cuto
         try:
             async with session_factory() as db:
                 await _bounded(db)
-                await db.execute(update(ArchiveObjectPending)
-                                 .where(ArchiveObjectPending.content_hash == content_hash,
-                                        ArchiveObjectPending.deleted_at.is_(None))
-                                 .values(recorded_at=utcnow_naive(),
-                                         attempts=ArchiveObjectPending.attempts + 1))
+                await archive_objects.move_back(db, content_hash)
                 await db.commit()
         except DBAPIError as exc:   # the row is held elsewhere: it stays due, and the run goes on
             _log.warning("archive retention: pending object %s not moved back (%s)",
@@ -320,9 +307,8 @@ async def _delete_due_objects(result: RetentionResult, *, grace_s: float, sessio
             for h in due))
     async with session_factory() as db:
         await _bounded(db)
-        await db.execute(delete(ArchiveObjectPending).where(
-            ArchiveObjectPending.deleted_at
-            < utcnow_naive() - timedelta(seconds=max(grace_s, TOMBSTONE_KEEP_S))))
+        await archive_objects.forget_deleted(
+            db, before=utcnow_naive() - timedelta(seconds=max(grace_s, TOMBSTONE_KEEP_S)))
         await db.commit()
 
 
@@ -484,7 +470,7 @@ async def _batch(result: RetentionResult, *, after: int, upto: int, cutoff: date
                 select(ArchiveSnapshot.content_hash).distinct()
                 .where(ArchiveSnapshot.key_id.in_(key_ids),
                        ArchiveSnapshot.body_storage.in_(_OBJECT_STORED)))).scalars().all())
-            keys = await erase_archive_keys(db, key_ids, objects_deleted=None)
+            keys = await erase_archive_keys(db, key_ids)
             # Same transaction: a body hash goes on the pending list only if this commit lands.
             pending = await _record_unreferenced(db, stored, skipped=sorted(set(ids) - set(key_ids)))
         await _save_cursor(db, upto)
