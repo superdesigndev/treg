@@ -250,6 +250,7 @@ BACKGROUND_SITES = {
     "audit.py:_write_batch": "audit._flush",
     "archive.py:_store_locked": "archive._store/_touch",
     "archive.py:_touch_write": "archive._store/_touch",
+    "archive.py:_object_being_deleted": "archive._store/_touch",
     "archive.py:_ignored_matches": "archive._store/_touch",
     "archive.py:_read_change_body": "archive._store/_touch",
     "archive.py:flush_stats": "archive._store/_touch",

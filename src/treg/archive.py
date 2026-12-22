@@ -928,8 +928,9 @@ async def _store(
             if origin == "async_terminal":
                 try:
                     async with asyncio.timeout(_TERMINAL_UPLOAD_S):
-                        plan = await archive_bodies.prepare(body, ch, mode=plan.storage,
-                                                           observation=observation, terminal=True)
+                        plan = (await _object_being_deleted(ch) or
+                                await archive_bodies.prepare(body, ch, mode=plan.storage,
+                                                             observation=observation, terminal=True))
                 except TimeoutError:
                     observation.props["archive_body_upload_status"] = "failed"
                     plan = archive_bodies.WritePlan("db", reason="timeout")
@@ -937,7 +938,8 @@ async def _store(
                 if plan.storage is None:
                     plan = archive_bodies.WritePlan("db", reason=plan.reason)
             else:
-                plan = await archive_bodies.prepare(body, ch, mode=plan.storage, observation=observation)
+                plan = (await _object_being_deleted(ch) or
+                        await archive_bodies.prepare(body, ch, mode=plan.storage, observation=observation))
 
         from .domain.catalog import store as catalog_store
         cache = (catalog_store.load().by_id.get(endpoint_id) or {}).get("cache")
@@ -2006,6 +2008,26 @@ async def note_org_uses_in_transaction(db, uses: Iterable[tuple[int, str]]) -> N
 async def note_org_use_in_transaction(db, org_id: int, key_hash: str) -> None:
     """Mark one paid question atomically with its caller's settlement."""
     await note_org_uses_in_transaction(db, [(org_id, key_hash)])
+
+
+async def _object_being_deleted(content_hash: str) -> archive_bodies.WritePlan | None:
+    """Before an upload: the plan that keeps the bytes in the row, if row retention is deleting
+    this body's object. An upload now would only have to be deleted again, and a body recorded
+    often would keep its own delete mark alive. Best effort, `_object_may_be_gone` decides: it takes
+    a write slot only if one is free, since an upload never waits for the database."""
+    from .domain.governance import archive_objects
+    from .infra.db import background_session_maker
+
+    sem = _get_sem()
+    if sem.locked():
+        return None
+    try:
+        async with sem, background_session_maker() as s:
+            deleting = await archive_objects.is_deleting(s, content_hash)
+    except Exception as exc:  # noqa: BLE001 - the recording transaction checks again
+        _log.warning("archive: pending object not checked before the upload: %s", type(exc).__name__)
+        return None
+    return archive_bodies.WritePlan("db", reason="object_delete_pending") if deleting else None
 
 
 async def _object_may_be_gone(s, content_hash: str) -> bool:

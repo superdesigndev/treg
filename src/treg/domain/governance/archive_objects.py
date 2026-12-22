@@ -30,8 +30,9 @@ async def record(db: AsyncSession, hashes: Collection[str]) -> None:
         from sqlalchemy.dialects.sqlite import insert
     now, ordered = utcnow_naive(), sorted(hashes)       # one order, so two writers cannot deadlock
     for start in range(0, len(ordered), _HASH_CHUNK):
+        # `deleting` is spelled out: SQLite reads the column's server default back as true.
         statement = insert(ArchiveObjectPending).values(
-            [{"content_hash": h, "recorded_at": now} for h in ordered[start:start + _HASH_CHUNK]])
+            [{"content_hash": h, "recorded_at": now, "deleting": False} for h in ordered[start:start + _HASH_CHUNK]])
         # Recorded again: a new grace period. `deleting` stays as it was: once a delete was
         # attempted the object may be gone, and a recorder that sees the mark keeps its own copy.
         await db.execute(statement.on_conflict_do_update(
@@ -56,6 +57,13 @@ async def drop(db: AsyncSession, content_hash: str, *, recorded_at: datetime) ->
     return bool((await db.execute(delete(ArchiveObjectPending).where(
         ArchiveObjectPending.content_hash == content_hash,
         ArchiveObjectPending.recorded_at == recorded_at))).rowcount)
+
+
+async def is_deleting(db: AsyncSession, content_hash: str) -> bool:
+    """Whether a delete of this body's object has started, read without a lock: for a recorder
+    about to upload it. `reopen_if_deleting` decides."""
+    return bool((await db.execute(select(ArchiveObjectPending.deleting).where(
+        ArchiveObjectPending.content_hash == content_hash))).scalar())
 
 
 async def reopen_if_deleting(db: AsyncSession, content_hash: str) -> bool:

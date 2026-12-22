@@ -765,8 +765,11 @@ async def test_an_object_uploaded_after_its_delete_is_deleted_again(
         s.add(ArchiveObjectPending(content_hash=ch, recorded_at=utcnow_naive() - timedelta(hours=1)))
         await s.commit()
 
+    async def checked_before_the_delete(_hash):
+        return None
+    monkeypatch.setattr(archive, "_object_being_deleted", checked_before_the_delete)
+
     async def recorded_again():
-        await store.put(body)
         await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
                              url="https://api.tikhub.io/x?aweme_id=again", caller_body=b"", headers={},
                              status_code=200, media_type="application/json", body=body,
@@ -804,6 +807,35 @@ async def test_a_body_recorded_often_does_not_postpone_its_pending_delete(client
         rows = {r.content_hash: r for r in (await s.execute(select(ArchiveObjectPending))).scalars()}
     assert rows[_h("pending")].recorded_at == rows[_h("unmarked")].recorded_at == due
     assert rows[_h("gone")].deleted_at is None and rows[_h("gone")].recorded_at > due
+
+
+async def test_a_body_recorded_often_goes_back_to_object_storage(clients: AsyncClient, serve, retention_on,
+                                                                store, monkeypatch):
+    """While the mark stands nothing is uploaded, so it expires although the body keeps coming."""
+    body = b'{"n":1}'
+    ch = archive.content_hash(body)
+    monkeypatch.setattr(get_settings(), "archive_body_write", "r2")
+    gone = utcnow_naive()
+    async with session_maker() as s:
+        s.add(ArchiveObjectPending(content_hash=ch, recorded_at=gone, deleting=True, deleted_at=gone))
+        await s.commit()
+
+    async def recorded(n):
+        await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                             url=f"https://api.tikhub.io/x?aweme_id={n}", caller_body=b"", headers={},
+                             status_code=200, media_type="application/json", body=body,
+                             plan=archive_bodies.WritePlan("r2"))
+        async with session_maker() as s:
+            return (await s.execute(select(ArchiveSnapshot.body_storage)
+                                    .order_by(ArchiveSnapshot.id.desc()).limit(1))).scalar_one()
+    assert [await recorded(n) for n in range(3)] == ["db"] * 3
+    assert store.put_calls == 0
+    async with session_maker() as s:
+        row = (await s.execute(select(ArchiveObjectPending))).scalar_one()
+        assert row.deleted_at == gone                # the tombstone was not reopened
+        await archive_objects.forget_deleted(s, before=utcnow_naive() + timedelta(seconds=1))
+        await s.commit()
+    assert await recorded(3) == "r2" and ch in store.objects
 
 
 async def test_two_recorders_that_waited_for_the_mark_do_not_deadlock(clients: AsyncClient):

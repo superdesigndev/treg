@@ -730,14 +730,15 @@ At its start, each real run deletes the pending objects recorded more than
 none is due or the time budget is spent, `OBJECT_CONCURRENCY` object-store calls at a time, with no
 session open while object storage is called. Each object goes in three steps:
 
-1. Mark the row `deleting` and commit. The recorder reads the pending row of the hash it is about
+1. Mark the row `deleting` and commit. The recorder locks the pending row of the hash it is about
    to point at `FOR UPDATE` in its own transaction (`archive._object_may_be_gone`): a recorder that
    read it first makes the mark wait for its commit, and one that reads it after sees the mark and
-   keeps the bytes in its own row (`body_storage = db`). Its upload may have come
-   after the delete, and no snapshot will name it, so it also has the object deleted once more
-   (`archive_objects.reopen_if_deleting`): a tombstone becomes pending again, and a delete still
-   running leaves its row pending. A row already pending keeps its due time, or a body recorded
-   often would never be deleted.
+   keeps the bytes in its own row (`body_storage = db`). It also looks before it uploads
+   (`archive._object_being_deleted`, skipped when no write slot is free) and uploads nothing while
+   the mark stands, so the mark of a body recorded often still expires. An upload already under way
+   may land after the delete, and no snapshot will name it, so the recorder also has the object
+   deleted once more (`archive_objects.reopen_if_deleting`): a tombstone becomes pending again, and
+   a delete still running leaves its row pending. A row already pending keeps its due time.
 2. Re-check that no committed snapshot references the hash; one does: the row goes, the object
    stays. A row recorded again since step 1 stays too: an erasure was deleting the reference seen.
 3. Delete the object, then keep the row as a tombstone (`deleted_at`) for `TOMBSTONE_KEEP_S` (or
