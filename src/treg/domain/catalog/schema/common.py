@@ -95,9 +95,11 @@ class TestRequest(Model):
 
 
 class ProviderCost(Model):
-    """The member of an answer that says what the provider charges treg."""
+    """The member of an answer that says what the provider charges treg, and the members to `hide`
+    with it because they describe treg's own account."""
 
     path: ResponsePath
+    hide: list[ResponsePath] | None = None
 
 
 class RowBase(Model):

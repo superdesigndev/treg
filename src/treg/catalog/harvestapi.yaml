@@ -25,7 +25,7 @@ proposed_people_data:
   linkedin.comment.replies: true
   linkedin.comment.reactions: true
 defaults:
-  provider_cost: {path: response.cost}
+  provider_cost: {path: response.cost, hide: [response.user]}
   bill:
     miss: charged
     error: charged

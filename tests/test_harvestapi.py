@@ -140,6 +140,23 @@ async def test_a_teams_own_key_still_sees_what_its_provider_charged(clients, mon
     assert answer.json()['cost'] == 0.004
 
 
+@pytest.mark.parametrize('own', [False, True])
+@pytest.mark.parametrize('endpoint,query', [
+    (PROFILE, 'publicIdentifier=example'), (COMPANY, 'universalName=google'),
+    ('harvestapi.linkedin.geo.search', 'search=Berlin'),
+])
+async def test_the_account_treg_calls_on_is_not_shown(clients, monkeypatch, harvest_on, endpoint, query, own):
+    if own:
+        await clients.post('/secrets', json={'name': 'harvestapi', 'value': 'TEST-OWN'})
+    body = {'element': {'id': '1441', 'user': 'kept'}, 'elements': [{'id': '1'}], 'status': 200, 'cost': 0,
+            'user': {'planName': 'example'}}
+    async with AsyncClient(transport=httpx.MockTransport(lambda request: response(200, json=body))) as http:
+        monkeypatch.setattr(app.state, 'http', http)
+        answer = await clients.get(f'/call/{endpoint}?{query}')
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == (body if own else {k: v for k, v in body.items() if k not in ('cost', 'user')})
+
+
 @pytest.mark.parametrize('body,charge,recorded', [
     ({'element': {'id': '1441'}, 'status': 200, 'cost': 0.003}, 4000, 3000),
     ({'element': {'id': '1441'}, 'status': 200, 'cost': 0.009}, 4000, 9000),

@@ -388,7 +388,7 @@ TREG_STRIP_REPORTED_CHARGE=true          deploy switch, off by default
 X-Treg-Keep-Reported-Charge: true        this call keeps the provider's charge (1, yes, on also)
 ```
 
-A row that declares `provider_cost` always loses that member, and its `cost_observed_micro` in
+A row that declares `provider_cost` always loses the members it names, and its `cost_observed_micro` in
 `/calls` is null; the switch and the header do not apply to it.
 
 With the switch on, a metered 2xx answer, live or an archive hit, reaches the caller without the
