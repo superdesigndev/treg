@@ -33,20 +33,22 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false, note: "Cursor from the prior page."}
     test_request: {body: {people: {job_title: {include: [Founder]}}, max_results: 1}}
-    cost: &search_cost
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
-      # Shared by every search row; each field's own max (50, or 100) refuses more.
-      reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
-      reported_charge: {path: fair_usage.records_used, unit: credit}
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
       source: observed
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-      note: "One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records."
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.blitz-api.ai/api-reference/people-search/find-people
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -76,7 +78,20 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         page: {type: integer, required: false, default: 1, min: 1}
     test_request: {body: {company_linkedin_url: "https://www.linkedin.com/company/blitz-api", max_results: 1, page: 1}}
-    cost: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/people-search/employee-finder
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -100,7 +115,20 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 100, example: 1}
         profile_min_connections: {type: integer, required: false}
     test_request: {body: {company_linkedin_url: "https://www.linkedin.com/company/blitz-api", cascade: [{include_title: [Founder]}], max_results: 1}}
-    cost: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/people-search/waterfall-icp-search
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -123,7 +151,22 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false}
     test_request: {body: {company: {name: {include: [BlitzAPI]}}, max_results: 1}}
-    cost: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.blitz-api.ai/api-reference/company-search/company-search
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -147,7 +190,20 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false}
     test_request: {body: {job: {title: {include: [Software Engineer]}}, max_results: 1}}
-    cost: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/company-search/tam-by-jobs
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -171,7 +227,20 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false}
     test_request: {body: {people: {job_title: {include: [Founder]}}, max_results: 1}}
-    cost: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/company-search/tam-by-people
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -195,7 +264,20 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false}
     test_request: {body: {job: {title: {include: [Software Engineer]}}, max_results: 1}}
-    cost: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/job-search/search-jobs
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -219,7 +301,20 @@ endpoints:
         max_results: {type: integer, required: false, default: 10, min: 1, max: 50, example: 1}
         cursor: {type: string, required: false}
     test_request: {body: {company_linkedin_url: "https://www.linkedin.com/company/openai", max_results: 1}}
-    cost: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record per returned person, company or job; fair_usage.records_used settled exactly against the free key-info balance in live calls. Empty pages use zero records.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    reserve: {rows: {param: body.max_results, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.blitz-api.ai/api-reference/job-search/company-jobs
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -240,18 +335,24 @@ endpoints:
       body:
         person_linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/in/antoine-blitz-5581b7373"}
     test_request: {body: {person_linkedin_url: "https://www.linkedin.com/in/antoine-blitz-5581b7373"}}
-    cost: &hit_cost
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
-      reported_charge: {path: fair_usage.records_used, unit: credit}
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
       source: observed
       source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
       checked: '2026-10-16'
       confidence: verified
-      note: "One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta."
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.found, op: absent}
+    miss: {when: {path: response.found, op: equals, value: false}}
     docs_url: https://docs.blitz-api.ai/api-reference/people-enrichment/person-enrichment
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -269,7 +370,24 @@ endpoints:
     summary: Find a work email from a LinkedIn person profile URL.
     input: *person_input
     test_request: {body: {person_linkedin_url: "https://www.linkedin.com/in/antoine-blitz-5581b7373"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.found, op: absent}
+    miss: {when: {path: response.found, op: equals, value: false}}
     docs_url: https://docs.blitz-api.ai/api-reference/people-enrichment/find-work-email
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -287,7 +405,24 @@ endpoints:
     summary: Find a US direct or mobile number from a LinkedIn person profile URL.
     input: *person_input
     test_request: {body: {person_linkedin_url: "https://www.linkedin.com/in/antoine-blitz-5581b7373"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.found, op: absent}
+    miss: {when: {path: response.found, op: equals, value: false}}
     docs_url: https://docs.blitz-api.ai/api-reference/people-enrichment/find-mobile-&-direct-phone
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -308,7 +443,24 @@ endpoints:
       body:
         email: {type: string, required: true, example: "alex@example.com"}
     test_request: {body: {email: "alex@example.com"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.found, op: absent}
+    miss: {when: {path: response.found, op: equals, value: false}}
     docs_url: https://docs.blitz-api.ai/api-reference/people-enrichment/reverse-email-lookup
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -329,7 +481,18 @@ endpoints:
       body:
         phone: {type: string, required: true, example: "+14155550123"}
     test_request: {body: {phone: "+14155550123"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
     docs_url: https://docs.blitz-api.ai/api-reference/people-enrichment/reverse-phone-lookup
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -350,7 +513,24 @@ endpoints:
       body:
         company_linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/company/blitz-api"}
     test_request: {body: {company_linkedin_url: "https://www.linkedin.com/company/blitz-api"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.found, op: absent}
+    miss: {when: {path: response.found, op: equals, value: false}}
     docs_url: https://docs.blitz-api.ai/api-reference/company-enrichment/company-enrichment
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -371,7 +551,18 @@ endpoints:
       body:
         domain: {type: string, required: true, example: "blitz-api.ai"}
     test_request: {body: {domain: "blitz-api.ai"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
     docs_url: https://docs.blitz-api.ai/api-reference/company-enrichment/domain-to-linkedin-url
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -389,7 +580,18 @@ endpoints:
     summary: Resolve a LinkedIn company URL to the domain used for work email.
     input: *company_input
     test_request: {body: {company_linkedin_url: "https://www.linkedin.com/company/blitz-api"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
     docs_url: https://docs.blitz-api.ai/api-reference/company-enrichment/linkedin-url-to-domain
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -411,7 +613,18 @@ endpoints:
         company_linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/company/blitz-api"}
         is_recent_hire: {type: boolean, required: false, default: false}
     test_request: {body: {company_linkedin_url: "https://www.linkedin.com/company/blitz-api"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
     docs_url: https://docs.blitz-api.ai/api-reference/utilities/company-employment-distribution
     verified: '2026-10-16'
     added: '2026-10-16'
@@ -429,7 +642,18 @@ endpoints:
     summary: Return employee counts and shares by department, optionally for recent hires.
     input: *distribution_input
     test_request: {body: {company_linkedin_url: "https://www.linkedin.com/company/blitz-api"}}
-    cost: *hit_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: One record on a found answer, zero on a miss; fair_usage.records_used matched the live key-info delta.
+    provenance:
+      source: observed
+      source_url: https://docs.blitz-api.ai/guide/reference/fair-use-policy
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.fair_usage.records_used, unit: credit}}
     docs_url: https://docs.blitz-api.ai/api-reference/utilities/company-department-distribution
     verified: '2026-10-16'
     added: '2026-10-16'

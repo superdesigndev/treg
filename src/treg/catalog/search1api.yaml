@@ -62,7 +62,16 @@ endpoints:
         exclude_sites: {type: array, items: {type: string}, required: false}
         language: {type: string, required: false}
         time_range: {type: string, required: false, enum: [day, week, month, year]}
-    cost: {type: per_success, value: 1, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "One search credit plus one credit for each result page crawled successfully; your own key pays Search1API directly."}
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: One search credit plus one credit for each result page crawled successfully; your own key pays Search1API directly.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
     docs_url: https://s1.dev/docs/basic/search
 
   - id: search1api.web.news
@@ -88,7 +97,21 @@ endpoints:
         time_range: {type: string, required: false, enum: [day, week, month, year]}
       note: "Single query without result crawling; a team's raw tool can send batch requests."
     test_request: {body: {query: OpenAI, search_service: hackernews, max_results: 1}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: One credit on HTTP 200, including zero results; errors consume no credit.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.news.json
@@ -114,7 +137,16 @@ endpoints:
         crawl_results: {type: integer, required: true, min: 1, max: 50, note: "Must not exceed max_results."}
         search_service: {type: string, required: false}
         time_range: {type: string, required: false, enum: [day, week, month, year]}
-    cost: {type: per_success, value: 1, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "One news credit plus one per successfully crawled page; your own key pays Search1API directly."}
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: One news credit plus one per successfully crawled page; your own key pays Search1API directly.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
     docs_url: https://s1.dev/docs/basic/news
 
   - id: search1api.web.crawl
@@ -156,7 +188,21 @@ endpoints:
         url: {type: string, required: true, format: url, example: "https://example.com"}
         type: {type: string, required: false, enum: [sitemap, all]}
     test_request: {body: {url: "https://example.com", type: sitemap}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: One credit on HTTP 200, including zero results; errors consume no credit.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.links, op: absent}, {path: response.links, op: empty}]}
+    miss: {when: {any: [{path: response.links, op: absent}, {path: response.links, op: empty}]}}
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.sitemap.json
@@ -178,7 +224,16 @@ endpoints:
         search_service: {type: string, required: true, enum: [github, hackernews], example: hackernews}
         max_results: {type: integer, required: false, min: 1, example: 5}
     test_request: {body: {search_service: hackernews, max_results: 1}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: One credit on HTTP 200, including zero results; errors consume no credit.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.trending.json
@@ -201,7 +256,21 @@ endpoints:
         prompt: {type: string, required: false, example: "Extract the page title."}
         response_format: {type: object, required: true, note: "Use {type: json_schema, json_schema: <JSON Schema>}; the live API rejects omission despite its docs."}
     test_request: {body: {url: "https://example.com", prompt: "Extract the page title.", response_format: {type: json_schema, json_schema: {type: object, properties: {title: {type: string}}, required: [title]}}}}
-    cost: {type: per_success, value: 10, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "Ten credits on success; rejected and failed requests are unbilled."}
+    price:
+      value: '10'
+      currency: credit
+      unit: call
+      note: Ten credits on success; rejected and failed requests are unbilled.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.results, op: absent}
+    miss: {when: {path: response.results, op: absent}}
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.extract.structured.json
@@ -243,7 +312,16 @@ endpoints:
         animations: {type: string, required: false, enum: [disabled, allow]}
       note: "Success returns image bytes; use a binary-capable client. Full-page and selector cannot both be set."
     test_request: {body: {url: "https://example.com", format: png}}
-    cost: {type: per_success, value: 2, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "Two credits on a successful image response; errors are free."}
+    price:
+      value: '2'
+      currency: credit
+      unit: call
+      note: Two credits on a successful image response; errors are free.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
     docs_url: https://s1.dev/docs/basic/screenshot
 
   - id: search1api.web.deepcrawl
@@ -263,7 +341,16 @@ endpoints:
         type: {type: string, required: false, enum: [sitemap, all]}
       note: "The 20-credit charge is incurred when Search1API accepts the task, even if its later workflow fails."
     test_request: {body: {url: "https://example.com", type: sitemap}}
-    cost: {type: per_success, value: 20, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "Twenty credits at accepted submission; status checks are free."}
+    price:
+      value: '20'
+      currency: credit
+      unit: call
+      note: Twenty credits at accepted submission; status checks are free.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.deepcrawl.json
@@ -286,7 +373,6 @@ endpoints:
       interval: 5
 
   - id: search1api.web.deepcrawl.status
-    async: false
     kind: utility
     capability: web.crawl.status
     platform: web
@@ -302,7 +388,7 @@ endpoints:
       pathParams:
         taskId: {type: string, required: true, example: "00000000-0000-4000-8000-000000000001"}
     test_request: {pathParams: {taskId: "00000000-0000-4000-8000-000000000001"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Task status consumes no credits."}
+    price: {value: '0', currency: USD, unit: call, note: Task status consumes no credits.}
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.deepcrawl.status.json

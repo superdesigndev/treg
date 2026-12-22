@@ -22,15 +22,13 @@ source:
 endpoints:
 - id: google-tag-manager.tagmanager-accounts-containers-lookup
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/containers:lookup
   summary: containers.lookup — Looks up a Container by destination ID or tag ID.
   scope: own_account
-  cost: &id001
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; billed against the API's daily quota
@@ -47,13 +45,16 @@ endpoints:
         note: Tag ID for a GTM Container, e.g. GTM-123456789. Only one of destination_id or tag_id should be set.
 - id: google-tag-manager.tagmanager-accounts-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}
   summary: accounts.get — Gets a GTM Account.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -63,13 +64,16 @@ endpoints:
         note: Atomic accountsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}
   summary: accounts.update — Updates a GTM Account.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.accounts'
   input:
@@ -90,13 +94,16 @@ endpoints:
       note: JSON body — the Account resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers
   summary: containers.create — Creates a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -111,13 +118,16 @@ endpoints:
       note: JSON body — the Container resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}
   summary: containers.delete — Deletes a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.delete.containers'
   input:
@@ -132,13 +142,16 @@ endpoints:
         note: Atomic containersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}
   summary: containers.get — Gets a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -152,13 +165,16 @@ endpoints:
         note: Atomic containersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}
   summary: containers.update — Updates a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -182,13 +198,16 @@ endpoints:
       note: JSON body — the Container resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-destinations-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/destinations
   summary: destinations.list — Lists all Destinations linked to a GTM Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -202,13 +221,16 @@ endpoints:
         note: Atomic containersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-destinations-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/destinations/{destinationsId}
   summary: destinations.get — Gets a Destination.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -226,13 +248,16 @@ endpoints:
         note: Atomic destinationsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-destinations-link
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/destinations:link
   summary: destinations.link — Adds a Destination to this Container and removes it from the Container to which it is currently linked.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -255,13 +280,16 @@ endpoints:
         note: Destination ID to be linked to the current container.
 - id: google-tag-manager.tagmanager-accounts-containers-environments-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/environments
   summary: environments.list — Lists all GTM Environments of a GTM Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -280,13 +308,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-environments-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/environments
   summary: environments.create — Creates a GTM Environment.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -305,13 +336,16 @@ endpoints:
       note: JSON body — the Environment resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-environments-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/environments/{environmentsId}
   summary: environments.delete — Deletes a GTM Environment.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -329,13 +363,16 @@ endpoints:
         note: Atomic environmentsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-environments-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/environments/{environmentsId}
   summary: environments.get — Gets a GTM Environment.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -353,13 +390,16 @@ endpoints:
         note: Atomic environmentsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-environments-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/environments/{environmentsId}
   summary: environments.update — Updates a GTM Environment.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -387,13 +427,16 @@ endpoints:
       note: JSON body — the Environment resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-environments-reauthorize
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/environments/{environmentsId}:reauthorize
   summary: environments.reauthorize — Re-generates the authorization code for a GTM Environment.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -416,13 +459,16 @@ endpoints:
       note: JSON body — the Environment resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-version-headers-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/version_headers
   summary: version_headers.list — Lists all Container Versions of a GTM Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -445,13 +491,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-version-headers-latest
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/version_headers:latest
   summary: version_headers.latest — Gets the latest container version header
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -465,13 +514,16 @@ endpoints:
         note: Atomic containersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-versions-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/versions/{versionsId}
   summary: versions.delete — Deletes a Container Version.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -489,13 +541,16 @@ endpoints:
         note: Atomic versionsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-versions-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/versions/{versionsId}
   summary: versions.get — Gets a Container Version.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -518,13 +573,16 @@ endpoints:
         note: The GTM ContainerVersion ID. Specify published to retrieve the currently published version.
 - id: google-tag-manager.tagmanager-accounts-containers-versions-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/versions/{versionsId}
   summary: versions.update — Updates a Container Version.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -552,13 +610,16 @@ endpoints:
       note: JSON body — the ContainerVersion resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-versions-set-latest
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/versions/{versionsId}:set_latest
   summary: versions.set_latest — Sets the latest version used for synchronization of workspaces when detecting conflicts and errors.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -576,13 +637,16 @@ endpoints:
         note: Atomic versionsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-versions-undelete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/versions/{versionsId}:undelete
   summary: versions.undelete — Undeletes a Container Version.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -600,13 +664,16 @@ endpoints:
         note: Atomic versionsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces
   summary: workspaces.create — Creates a Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -625,13 +692,16 @@ endpoints:
       note: JSON body — the Workspace resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}
   summary: workspaces.delete — Deletes a Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.delete.containers'
   input:
@@ -650,13 +720,16 @@ endpoints:
         note: Atomic workspacesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}
   summary: workspaces.get — Gets a Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -674,13 +747,16 @@ endpoints:
         note: Atomic workspacesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}
   summary: workspaces.update — Updates a Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -708,13 +784,16 @@ endpoints:
       note: JSON body — the Workspace resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-built-in-variables-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/built_in_variables
   summary: built_in_variables.delete — Deletes one or more GTM Built-In Variables.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -855,13 +934,16 @@ endpoints:
         - analyticsSessionNumber
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-built-in-variables-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/built_in_variables
   summary: built_in_variables.list — Lists all the enabled Built-In Variables of a GTM Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -884,13 +966,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-built-in-variables-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/built_in_variables
   summary: built_in_variables.create — Creates one or more GTM Built-In Variables.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1031,13 +1116,16 @@ endpoints:
         - analyticsSessionNumber
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-built-in-variables-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/built_in_variables:revert
   summary: built_in_variables.revert — Reverts changes to a GTM Built-In Variables in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1178,13 +1266,16 @@ endpoints:
         - analyticsSessionNumber
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-bulk-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/bulk_update
   summary: 'workspaces.bulk_update — Applies multiple entity changes to a workspace in one call. When creating new entities, their entity IDs must be unique and in correct format. That is, they must start with "new_" and followed by number, e.g. "new_1", "new_2". Example body snippet to create myNewTag under myNewFolder is: ``` "changes": [ { "folder": { "folderId": "new_1", "name": "myNewFolder", ... }, "cha'
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1207,13 +1298,16 @@ endpoints:
       note: JSON body — the ProposedChange resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-clients-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/clients
   summary: clients.list — Lists all GTM Clients of a GTM container workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1236,13 +1330,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-clients-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/clients
   summary: clients.create — Creates a GTM Client.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1265,13 +1362,16 @@ endpoints:
       note: JSON body — the Client resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-clients-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/clients/{clientsId}
   summary: clients.delete — Deletes a GTM Client.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1293,13 +1393,16 @@ endpoints:
         note: Atomic clientsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-clients-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/clients/{clientsId}
   summary: clients.get — Gets a GTM Client.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1321,13 +1424,16 @@ endpoints:
         note: Atomic clientsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-clients-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/clients/{clientsId}
   summary: clients.update — Updates a GTM Client.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1359,13 +1465,16 @@ endpoints:
       note: JSON body — the Client resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-clients-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/clients/{clientsId}:revert
   summary: clients.revert — Reverts changes to a GTM Client in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1392,13 +1501,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of the client in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders
   summary: folders.list — Lists all GTM Folders of a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1421,13 +1533,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders
   summary: folders.create — Creates a GTM Folder.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1450,13 +1565,16 @@ endpoints:
       note: JSON body — the Folder resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders/{foldersId}
   summary: folders.delete — Deletes a GTM Folder.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1478,13 +1596,16 @@ endpoints:
         note: Atomic foldersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders/{foldersId}
   summary: folders.get — Gets a GTM Folder.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1506,13 +1627,16 @@ endpoints:
         note: Atomic foldersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders/{foldersId}
   summary: folders.update — Updates a GTM Folder.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1544,13 +1668,16 @@ endpoints:
       note: JSON body — the Folder resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-entities
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders/{foldersId}:entities
   summary: folders.entities — List all entities in a GTM Folder.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1577,13 +1704,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-move-entities-to-folder
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders/{foldersId}:move_entities_to_folder
   summary: folders.move_entities_to_folder — Moves entities to a GTM Folder. If {folder_id} in the request path equals 0, this will instead move entities out of the folder they currently belong to.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1623,13 +1753,16 @@ endpoints:
       note: JSON body — the Folder resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-folders-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/folders/{foldersId}:revert
   summary: folders.revert — Reverts changes to a GTM Folder in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1656,13 +1789,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of the tag in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-gtag-config-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/gtag_config
   summary: gtag_config.list — Lists all Google tag configs in a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1685,13 +1821,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-gtag-config-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/gtag_config
   summary: gtag_config.create — Creates a Google tag config.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1714,13 +1853,16 @@ endpoints:
       note: JSON body — the GtagConfig resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-gtag-config-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/gtag_config/{gtag_configId}
   summary: gtag_config.delete — Deletes a Google tag config.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1742,13 +1884,16 @@ endpoints:
         note: Atomic gtag_configId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-gtag-config-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/gtag_config/{gtag_configId}
   summary: gtag_config.get — Gets a Google tag config.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1770,13 +1915,16 @@ endpoints:
         note: Atomic gtag_configId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-gtag-config-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/gtag_config/{gtag_configId}
   summary: gtag_config.update — Updates a Google tag config.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1808,13 +1956,16 @@ endpoints:
       note: JSON body — the GtagConfig resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-getstatus
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/status
   summary: workspaces.getStatus — Finds conflicting and modified entities in the workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1832,13 +1983,16 @@ endpoints:
         note: Atomic workspacesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-tags-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/tags
   summary: tags.create — Creates a GTM Tag.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1861,13 +2015,16 @@ endpoints:
       note: JSON body — the Tag resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-tags-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/tags/{tagsId}
   summary: tags.delete — Deletes a GTM Tag.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1889,13 +2046,16 @@ endpoints:
         note: Atomic tagsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-tags-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/tags/{tagsId}
   summary: tags.get — Gets a GTM Tag.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1917,13 +2077,16 @@ endpoints:
         note: Atomic tagsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-tags-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/tags/{tagsId}
   summary: tags.update — Updates a GTM Tag.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1955,13 +2118,16 @@ endpoints:
       note: JSON body — the Tag resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-tags-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/tags/{tagsId}:revert
   summary: tags.revert — Reverts changes to a GTM Tag in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -1988,13 +2154,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of thetag in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-templates-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/templates
   summary: templates.list — Lists all GTM Templates of a GTM container workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2017,13 +2186,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-templates-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/templates
   summary: templates.create — Creates a GTM Custom Template.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2046,13 +2218,16 @@ endpoints:
       note: JSON body — the CustomTemplate resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-templates-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/templates/{templatesId}
   summary: templates.delete — Deletes a GTM Template.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2074,13 +2249,16 @@ endpoints:
         note: Atomic templatesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-templates-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/templates/{templatesId}
   summary: templates.get — Gets a GTM Template.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2102,13 +2280,16 @@ endpoints:
         note: Atomic templatesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-templates-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/templates/{templatesId}
   summary: templates.update — Updates a GTM Template.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2140,13 +2321,16 @@ endpoints:
       note: JSON body — the CustomTemplate resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-templates-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/templates/{templatesId}:revert
   summary: templates.revert — Reverts changes to a GTM Template in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2173,13 +2357,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of the template in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-templates-import-from-gallery
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/templates:import_from_gallery
   summary: templates.import_from_gallery — Imports a GTM Custom Template from Gallery.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2214,13 +2401,16 @@ endpoints:
         note: SHA version of the Gallery template to import. Defaulted to the latest SHA version if not provided.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-transformations-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/transformations
   summary: transformations.list — Lists all GTM Transformations of a GTM container workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2243,13 +2433,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-transformations-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/transformations
   summary: transformations.create — Creates a GTM Transformation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2272,13 +2465,16 @@ endpoints:
       note: JSON body — the Transformation resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-transformations-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/transformations/{transformationsId}
   summary: transformations.delete — Deletes a GTM Transformation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2300,13 +2496,16 @@ endpoints:
         note: Atomic transformationsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-transformations-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/transformations/{transformationsId}
   summary: transformations.get — Gets a GTM Transformation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2328,13 +2527,16 @@ endpoints:
         note: Atomic transformationsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-transformations-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/transformations/{transformationsId}
   summary: transformations.update — Updates a GTM Transformation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2366,13 +2568,16 @@ endpoints:
       note: JSON body — the Transformation resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-transformations-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/transformations/{transformationsId}:revert
   summary: transformations.revert — Reverts changes to a GTM Transformation in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2399,13 +2604,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of the transformation in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-triggers-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/triggers
   summary: triggers.list — Lists all GTM Triggers of a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2428,13 +2636,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-triggers-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/triggers
   summary: triggers.create — Creates a GTM Trigger.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2457,13 +2668,16 @@ endpoints:
       note: JSON body — the Trigger resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-triggers-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/triggers/{triggersId}
   summary: triggers.delete — Deletes a GTM Trigger.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2485,13 +2699,16 @@ endpoints:
         note: Atomic triggersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-triggers-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/triggers/{triggersId}
   summary: triggers.get — Gets a GTM Trigger.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2513,13 +2730,16 @@ endpoints:
         note: Atomic triggersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-triggers-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/triggers/{triggersId}
   summary: triggers.update — Updates a GTM Trigger.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2551,13 +2771,16 @@ endpoints:
       note: JSON body — the Trigger resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-triggers-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/triggers/{triggersId}:revert
   summary: triggers.revert — Reverts changes to a GTM Trigger in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2584,13 +2807,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of the trigger in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-variables-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/variables
   summary: variables.list — Lists all GTM Variables of a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2613,13 +2839,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-variables-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/variables
   summary: variables.create — Creates a GTM Variable.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2642,13 +2871,16 @@ endpoints:
       note: JSON body — the Variable resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-variables-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/variables/{variablesId}
   summary: variables.delete — Deletes a GTM Variable.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2670,13 +2902,16 @@ endpoints:
         note: Atomic variablesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-variables-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/variables/{variablesId}
   summary: variables.get — Gets a GTM Variable.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2698,13 +2933,16 @@ endpoints:
         note: Atomic variablesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-variables-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/variables/{variablesId}
   summary: variables.update — Updates a GTM Variable.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2736,13 +2974,16 @@ endpoints:
       note: JSON body — the Variable resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-variables-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/variables/{variablesId}:revert
   summary: variables.revert — Reverts changes to a GTM Variable in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2769,13 +3010,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of the variable in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-zones-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/zones
   summary: zones.list — Lists all GTM Zones of a GTM container workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2798,13 +3042,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-zones-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/zones
   summary: zones.create — Creates a GTM Zone.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2827,13 +3074,16 @@ endpoints:
       note: JSON body — the Zone resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-zones-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/zones/{zonesId}
   summary: zones.delete — Deletes a GTM Zone.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2855,13 +3105,16 @@ endpoints:
         note: Atomic zonesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-zones-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/zones/{zonesId}
   summary: zones.get — Gets a GTM Zone.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2883,13 +3136,16 @@ endpoints:
         note: Atomic zonesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-zones-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/zones/{zonesId}
   summary: zones.update — Updates a GTM Zone.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2921,13 +3177,16 @@ endpoints:
       note: JSON body — the Zone resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-zones-revert
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}/zones/{zonesId}:revert
   summary: zones.revert — Reverts changes to a GTM Zone in a GTM Workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2954,13 +3213,16 @@ endpoints:
         note: When provided, this fingerprint must match the fingerprint of the zone in storage.
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-quick-preview
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}:quick_preview
   summary: workspaces.quick_preview — Quick previews a workspace by creating a fake container version from all entities in the provided workspace.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -2978,13 +3240,16 @@ endpoints:
         note: Atomic workspacesId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-containers-workspaces-resolve-conflict
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}/workspaces/{workspacesId}:resolve_conflict
   summary: workspaces.resolve_conflict — Resolves a merge conflict for a workspace entity by updating it to the resolved entity passed in the request.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -3012,13 +3277,16 @@ endpoints:
       note: JSON body — the Entity resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-containers-combine
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}:combine
   summary: containers.combine — Combines Containers.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -3049,13 +3317,16 @@ endpoints:
         - other
 - id: google-tag-manager.tagmanager-accounts-containers-move-tag-id
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}:move_tag_id
   summary: containers.move_tag_id — Move Tag ID out of a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -3094,13 +3365,16 @@ endpoints:
         note: The name for the newly created tag.
 - id: google-tag-manager.tagmanager-accounts-containers-snippet
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/containers/{containersId}:snippet
   summary: containers.snippet — Gets the tagging snippet for a Container.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   input:
     pathParams:
@@ -3114,13 +3388,16 @@ endpoints:
         note: Atomic containersId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-user-permissions-list
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/user_permissions
   summary: user_permissions.list — List all users that have access to the account along with Account and Container user access granted to each of them.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
@@ -3136,13 +3413,16 @@ endpoints:
         note: Continuation token for fetching the next page of results.
 - id: google-tag-manager.tagmanager-accounts-user-permissions-create
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: POST
   path: /tagmanager/v2/accounts/{accountsId}/user_permissions
   summary: user_permissions.create — Creates a user's Account & Container access.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
@@ -3158,13 +3438,16 @@ endpoints:
       note: JSON body — the UserPermission resource; see the method's API reference for its fields
 - id: google-tag-manager.tagmanager-accounts-user-permissions-delete
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: DELETE
   path: /tagmanager/v2/accounts/{accountsId}/user_permissions/{user_permissionsId}
   summary: user_permissions.delete — Removes a user from the account, revoking access to it and all of its containers.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
@@ -3179,13 +3462,16 @@ endpoints:
         note: Atomic user_permissionsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-user-permissions-get
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: GET
   path: /tagmanager/v2/accounts/{accountsId}/user_permissions/{user_permissionsId}
   summary: user_permissions.get — Gets a user's Account & Container access.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
@@ -3200,13 +3486,16 @@ endpoints:
         note: Atomic user_permissionsId path segment from Google's expanded resource name; do not pass a slash-delimited parent/path value
 - id: google-tag-manager.tagmanager-accounts-user-permissions-update
   added: '2026-08-28'
-  tier: extended
   platform: google-tag-manager
   method: PUT
   path: /tagmanager/v2/accounts/{accountsId}/user_permissions/{user_permissionsId}
   summary: user_permissions.update — Updates a user's Account & Container access.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0.0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
   scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:

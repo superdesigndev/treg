@@ -70,7 +70,6 @@ endpoints:
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: contacts
-    tier: extended
     platform: people
     method: GET
     path: /person/identify
@@ -103,7 +102,23 @@ endpoints:
         include_if_matched: {type: boolean, required: false}
     test_request:
       queryParams: {email: "sean@peopledatalabs.com"}
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: flat 1 credit per call regardless of profiles returned; PDL does not publish a flat $/credit}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: flat 1 credit per call regardless of profiles returned; PDL does not publish a flat $/credit
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.matches, op: absent}
+    miss: {when: [{path: response.matches, op: present}, {path: response.matches, op: empty}]}
     docs_url: https://docs.peopledatalabs.com/docs/reference-identify-api
     verified: 2026-07-28
     added: '2026-07-28'
@@ -115,7 +130,6 @@ endpoints:
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     domain: contacts
-    tier: extended
     platform: people
     method: GET
     path: /person/retrieve/{person_id}
@@ -129,7 +143,12 @@ endpoints:
         filter_updated: {type: string, required: false, note: "comma-delimited key(s); skip returning if not updated since the most recent request"}
         request_version: {type: string, required: false, note: "bypass last_requested_version for filter_updated"}
     untestable: "requires a real PDL person_id from a prior enrich/search result; no public well-known id is documented"
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: billed like enrich — 1 credit on a hit}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: billed like enrich — 1 credit on a hit}
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-retrieve-api
     capability: people.enrich
 
@@ -138,7 +157,6 @@ endpoints:
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     domain: contacts
-    tier: extended
     platform: people
     method: POST
     path: /person/retrieve/bulk
@@ -153,7 +171,12 @@ endpoints:
         requests: {type: array, items: {type: object}, required: true, note: "list of {person_id, metadata?} objects, up to 100"}
       bodyType: json
     untestable: "requires real PDL person_ids from a prior enrich/search result; no public well-known ids are documented"
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit per record returned}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 1 credit per record returned}
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-retrieve-api
     capability: people.enrich
 
@@ -220,7 +243,6 @@ endpoints:
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
     platform: people
     method: GET
     path: /job_title/enrich
@@ -232,7 +254,17 @@ endpoints:
         pretty: {type: boolean, required: false}
     test_request:
       queryParams: {job_title: "software engineer"}
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: billed like other enrich routes — 1 credit per matched title; NOT free despite looking like a lookup utility}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: billed like other enrich routes — 1 credit per matched title; NOT free despite looking like a lookup utility
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-job-title-enrichment-api
     verified: 2026-07-28
     added: '2026-07-28'
@@ -242,7 +274,6 @@ endpoints:
   - id: pdl.ip-enrich
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
-    tier: extended
     platform: web
     method: GET
     path: /ip/enrich
@@ -260,7 +291,17 @@ endpoints:
         titlecase: {type: boolean, required: false}
     test_request:
       queryParams: {ip: "72.212.42.169", return_ip_location: true}
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: charged per match on HTTP 200; a 404 is free — 1 credit per successful lookup}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: charged per match on HTTP 200; a 404 is free — 1 credit per successful lookup
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-ip-enrichment-api
     verified: 2026-07-28
     added: '2026-07-28'
@@ -270,7 +311,6 @@ endpoints:
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
     platform: companies
     method: GET
     path: /company/clean
@@ -285,7 +325,7 @@ endpoints:
       note: "at least one of name | website | profile required"
     test_request:
       queryParams: {website: "peopledatalabs.com"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
+    price: {value: '0', currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
@@ -296,7 +336,6 @@ endpoints:
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
     platform: people
     method: GET
     path: /location/clean
@@ -308,7 +347,7 @@ endpoints:
         pretty: {type: boolean, required: false}
     test_request:
       queryParams: {location: "san francisco"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
+    price: {value: '0', currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
@@ -318,7 +357,6 @@ endpoints:
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
     platform: people
     method: GET
     path: /school/clean
@@ -333,7 +371,7 @@ endpoints:
       note: "at least one of name | website | profile required"
     test_request:
       queryParams: {name: "stanford university"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
+    price: {value: '0', currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'

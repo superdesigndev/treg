@@ -77,7 +77,6 @@ source:
     - https://www.diffbot.com/pricing/
 endpoints:
   - id: diffbot.extract-analyze
-    tier: extended
     capability: web.scrape.structured
     platform: web
     host: api.diffbot.com
@@ -102,24 +101,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.diffbot.com/products/extract/"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-analyze.json
     docs_url: https://docs.diffbot.com/reference/extract-analyze
 
   - id: diffbot.extract-article
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -147,24 +146,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.technologyreview.com/2020/09/04/1008156/knowledge-graph-ai-reads-web-machine-learning-natural-language-processing/"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-article.json
     docs_url: https://docs.diffbot.com/reference/article
 
   - id: diffbot.extract-product
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -186,24 +185,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com. The docs' own example URL (a Micro Center SKU) is dead (403, then 404) — retargeted to books.toscrape.com, a stable public scraping sandbox"
     test_request:
       queryParams: {url: "http://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-product.json
     docs_url: https://docs.diffbot.com/reference/product
 
   - id: diffbot.extract-image
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -224,24 +223,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.diffbot.com/products/extract/"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-image.json
     docs_url: https://docs.diffbot.com/reference/image
 
   - id: diffbot.extract-video
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -262,17 +261,18 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.youtube.com/watch?v=hFZFjoX2cGg"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-video.json
@@ -280,7 +280,6 @@ endpoints:
 
   - id: diffbot.extract-discussion
     people_data: true
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -303,24 +302,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://forum.gl-inet.com/t/ssh-connection-protocol-does-not-work-well-between-vpn-clients/22779"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-discussion.json
     docs_url: https://docs.diffbot.com/reference/discussion
 
   - id: diffbot.extract-job
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -341,24 +340,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.pathai.com/careers/DirectorClinicalOperations-6715804002"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-job.json
     docs_url: https://docs.diffbot.com/reference/job
 
   - id: diffbot.extract-list
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -379,24 +378,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://slashdot.org/"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-list.json
     docs_url: https://docs.diffbot.com/reference/list
 
   - id: diffbot.extract-event
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -417,17 +416,18 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.eventbrite.com/e/graphql-summit-2018-tickets-46601841362"}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-12-02'
       confidence: documented
-      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.extract-event.json
@@ -623,7 +623,6 @@ endpoints:
     status_note: "The answer lists the account's child tokens (sub-keys), which credential masking cannot cover: it masks only the injected key. Retired so a sub-key never reaches the caller; connecting a Diffbot key does not use this row."
     echoes_credential: true  # the answer's token member is the account token
     kind: account
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -637,12 +636,7 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com/v4, not kg.diffbot.com/kg/v3. This is the same URL OAuthProvider DIFFBOT uses as probe_url"
     test_request:
       queryParams: {days: 3}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
-      note: account/usage lookups are not metered
+    price: {value: '0', currency: USD, unit: call, note: account/usage lookups are not metered}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.account.json

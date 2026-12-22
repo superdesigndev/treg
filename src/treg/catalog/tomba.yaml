@@ -63,17 +63,22 @@ endpoints:
       note: "either full_name, or first_name + last_name. A miss is free (`score: 0`, null email)."
     test_request:
       queryParams: {domain: "stripe.com", full_name: "Patrick Collison"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: rate card says 1 credit per VALID email found; /v1/logs reported cost=1 for the live call and cost=0 for the identical replay (duplicates are free within the month)
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "rate card says 1 credit per VALID email found; /v1/logs reported cost=1 for the live call and cost=0 for the identical replay (duplicates are free within the month)"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.email, op: absent}
+    miss: {when: {path: response.data.email, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.email.find.json
@@ -126,17 +131,17 @@ endpoints:
       note: "rps 1 / rpm 2 / daily 5 on the Growth plan — the tightest limit of any route here"
     test_request:
       queryParams: {url: "https://www.anthropic.com/news/claude-3-family"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: 1 credit per valid author email found. Both live test URLs returned an empty record (no author resolved) and billed nothing, so the charged case was not observed'
+    provenance:
       source: docs
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "rate card: 1 credit per valid author email found. Both live test URLs returned an empty record (no author resolved) and billed nothing, so the charged case was not observed"
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.email.find.author.json
@@ -156,17 +161,20 @@ endpoints:
         email: {type: string, required: true, note: "the address to verify, sent as the email query parameter", example: "m@wordpress.org"}
     test_request:
       queryParams: {email: "m@wordpress.org"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 1 credit per verification; the Growth plan grants 5,000 verification credits on top of the 5,000 finder credits, so verification is effectively bundled. /v1/logs reported cost=1
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "1 credit per verification; the Growth plan grants 5,000 verification credits on top of the 5,000 finder credits, so verification is effectively bundled. /v1/logs reported cost=1"
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.email.status, op: absent}}
     verified: '2026-09-08'
     added: '2026-08-20'
     example_response: examples/tomba.people.email.verify.json
@@ -186,17 +194,22 @@ endpoints:
         email: {type: string, required: true, note: "the work email to enrich", example: "patrick@stripe.com"}
     test_request:
       queryParams: {email: "patrick@stripe.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: 1 credit per email enriched; /v1/logs reported cost=1 (route enrich-finder)'
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "rate card: 1 credit per email enriched; /v1/logs reported cost=1 (route enrich-finder)"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.full_name, op: absent}
+    miss: {when: {path: response.data.full_name, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.enrich.json
@@ -217,17 +230,22 @@ endpoints:
       note: "same data as /v1/enrich, reshaped as a drop-in replacement for the retired Clearbit Person API"
     test_request:
       queryParams: {email: "patrick@stripe.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: /v1/logs reported cost=1 (route enrich-email, type 'Person Enrichment')
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "/v1/logs reported cost=1 (route enrich-email, type 'Person Enrichment')"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.name.fullName, op: absent}
+    miss: {when: {path: response.data.name.fullName, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.enrich.profile.json
@@ -248,17 +266,22 @@ endpoints:
         domain: {type: string, required: true, note: "company domain, no protocol or www", example: "stripe.com"}
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: 1 credit per company enriched (and ''free included with domain search''); /v1/logs reported cost=1 (route enrich-company)'
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "rate card: 1 credit per company enriched (and 'free included with domain search'); /v1/logs reported cost=1 (route enrich-company)"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.name, op: absent}
+    miss: {when: {path: response.data.name, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.enrich.json
@@ -278,17 +301,22 @@ endpoints:
         email: {type: string, required: true, note: "the work email to enrich", example: "patrick@stripe.com"}
     test_request:
       queryParams: {email: "patrick@stripe.com"}
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: priced as the person (1) + company (1) enrichments it performs. The live call logged cost=0 under route 'enrich-combined', but only because the same person and company had been enriched minutes earlier and duplicates are free within the month — so the observed 0 is NOT the first-call price
+    provenance:
       source: docs
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "priced as the person (1) + company (1) enrichments it performs. The live call logged cost=0 under route 'enrich-combined', but only because the same person and company had been enriched minutes earlier and duplicates are free within the month — so the observed 0 is NOT the first-call price"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.person.name.fullName, op: absent}
+    miss: {when: {path: response.data.person.name.fullName, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.enrich.combined.json
@@ -366,17 +394,20 @@ endpoints:
         country_code: {type: string, required: false, note: "ISO-2 country to interpret a national-format number against, e.g. US"}
     test_request:
       queryParams: {phone: "+14155550100"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: 1 credit per phone validated; /v1/logs reported cost=1'
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "rate card: 1 credit per phone validated; /v1/logs reported cost=1"
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.valid, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.people.phone.verify.json
@@ -433,16 +464,16 @@ endpoints:
       note: "one of the three routes that answer the API KEY ALONE, with no X-Tomba-Secret header"
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
+      note: the published rate card does not list this route, and no /v1/logs row was raised for it. Treated as free on that evidence — re-check if a bill disagrees
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: inferred
-      note: "the published rate card does not list this route, and no /v1/logs row was raised for it. Treated as free on that evidence — re-check if a bill disagrees"
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.emails.count.json
@@ -463,17 +494,18 @@ endpoints:
       note: "one of the three routes that answer the API KEY ALONE, with no X-Tomba-Secret header"
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: not on the published rate card, but /v1/logs recorded cost=1 for the first call of the day and cost=0 for the two replays (duplicates free within the month)
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "not on the published rate card, but /v1/logs recorded cost=1 for the first call of the day and cost=0 for the two replays (duplicates free within the month)"
+    bill: {miss: charged, error: charged}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.email_pattern.json
@@ -494,16 +526,16 @@ endpoints:
       note: "country codes come back mixed-case in the live response ('us' and 'US' are separate rows) — normalise before summing"
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
+      note: /v1/logs recorded the call under route 'location' with cost=0 on its FIRST invocation, so this is free rather than deduplicated
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "/v1/logs recorded the call under route 'location' with cost=0 on its FIRST invocation, so this is free rather than deduplicated"
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.emails.locations.json
@@ -553,17 +585,18 @@ endpoints:
         domain: {type: string, required: true, note: "website domain, no protocol or www", example: "stripe.com"}
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: ''Technology Lookup — 1 credit per technology lookup''. No /v1/logs row was observed for the live call, so the charge was not confirmed'
+    provenance:
       source: docs
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "rate card: 'Technology Lookup — 1 credit per technology lookup'. No /v1/logs row was observed for the live call, so the charge was not confirmed"
+    bill: {miss: charged, error: charged}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.tech_stack.json
@@ -583,17 +616,20 @@ endpoints:
         domain: {type: string, required: true, note: "seed company domain, no protocol or www", example: "stripe.com"}
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: 1 credit per similar-domain lookup; /v1/logs reported cost=1'
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "rate card: 1 credit per similar-domain lookup; /v1/logs reported cost=1"
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.similar.json
@@ -613,17 +649,18 @@ endpoints:
         query: {type: string, required: true, note: "company name or keyword. NOTE: the param is `query`, not `domain` — passing `domain` returns 422 'Error validation on Query:required'", example: "stripe"}
     test_request:
       queryParams: {query: "stripe"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 'rate card: ''Domain Suggestions — 1 credit''. No /v1/logs row was observed for the live call'
+    provenance:
       source: docs
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "rate card: 'Domain Suggestions — 1 credit'. No /v1/logs row was observed for the live call"
+    bill: {miss: charged, error: charged}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.search.suggestions.json
@@ -647,17 +684,23 @@ endpoints:
       note: "POST with Content-Type: application/json. Either filters or query"
     test_request:
       body: {filters: {location_country: {include: ["IE"]}, industry: {include: ["financial services"]}}, page: 1}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 1 credit per page of up to 50 companies; a page with no companies is free
+    provenance:
       source: docs
       source_url: https://docs.tomba.io/usage-and-quotas
       checked: '2026-12-11'
       confidence: documented
-      note: "1 credit per page of up to 50 companies; a page with no companies is free"
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.companies, op: absent}
+    miss: {when: [{path: response.data.companies, op: present}, {path: response.data.companies, op: empty}]}
     verified: '2026-11-06'
     added: '2026-08-20'
     example_response: examples/tomba.companies.search.reveal.json
@@ -677,16 +720,16 @@ endpoints:
         domain: {type: string, required: true, note: "domain to classify", example: "stripe.com"}
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
+      note: not on the published rate card and no /v1/logs row was raised for the live call; treated as free on that evidence
+    provenance:
       source: observed
       source_url: https://tomba.io/pricing
       checked: '2026-08-20'
       confidence: inferred
-      note: "not on the published rate card and no /v1/logs row was raised for the live call; treated as free on that evidence"
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.web.domain.disposable.json
@@ -706,7 +749,16 @@ endpoints:
       note: "no parameters. One of the three routes that answer the API KEY ALONE, with no X-Tomba-Secret header — which is why it is the connect-time probe"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: observed, source_url: "https://tomba.io/pricing", checked: '2026-08-20', confidence: verified, note: "account route; raises no /v1/logs row and consumes no credits"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: account route; raises no /v1/logs row and consumes no credits
+    provenance:
+      source: observed
+      source_url: https://tomba.io/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.account.usage.json
@@ -726,7 +778,16 @@ endpoints:
       note: "no parameters"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: observed, source_url: "https://tomba.io/pricing", checked: '2026-08-20', confidence: verified, note: "account route; raises no /v1/logs row and consumes no credits"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: account route; raises no /v1/logs row and consumes no credits
+    provenance:
+      source: observed
+      source_url: https://tomba.io/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.account.rate_limits.json
@@ -748,7 +809,16 @@ endpoints:
       note: "returns roughly the 15 most recent calls"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: observed, source_url: "https://tomba.io/pricing", checked: '2026-08-20', confidence: verified, note: "account route; raises no /v1/logs row and consumes no credits"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: account route; raises no /v1/logs row and consumes no credits
+    provenance:
+      source: observed
+      source_url: https://tomba.io/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.account.logs.json

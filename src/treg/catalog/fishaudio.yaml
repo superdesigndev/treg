@@ -114,7 +114,11 @@ endpoints:
       body: {type: tts, title: "treg verification voice", train_mode: fast, visibility: private}
       files:
         voices: {filename: voice-reference.wav, content_type: audio/wav, note: "Supply a consenting spoken-voice sample when deliberately re-running this write verification."}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "No separate model-management charge is published; verify against the funded account before enabling Fish in the platform allow-list."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: No separate model-management charge is published; verify against the funded account before enabling Fish in the platform allow-list.
     verified: 2026-09-22
     added: '2026-09-22'
     example_response: examples/fishaudio.voices.create.json
@@ -137,7 +141,7 @@ endpoints:
         page_size: {type: integer, required: false, min: 1, max: 100, default: 10}
         page_number: {type: integer, required: false, min: 1, default: 1}
     test_request: {queryParams: {self: true, page_size: 1, page_number: 1}}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.fish.audio/api-reference/endpoint/model/list-models
 
   - id: fishaudio.voices.discover
@@ -162,7 +166,11 @@ endpoints:
         page_number: {type: integer, required: false, min: 1, default: 1}
     test_request:
       queryParams: {self: "false", licensed: "true", page_size: 3, page_number: 1}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Public-voice discovery is a free account-management read."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Public-voice discovery is a free account-management read.
     verified: 2026-09-22
     added: '2026-09-22'
     example_response: examples/fishaudio.voices.discover.json
@@ -193,7 +201,7 @@ endpoints:
       kind: voice
       id: {in: pathParams, name: id}
       name_from: {in: body, path: title}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.fish.audio/api-reference/endpoint/model/update-model
 
   - id: fishaudio.voices.delete
@@ -211,5 +219,5 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "7f92a4..."}
     managed_resource: {operation: delete, kind: voice, id: {in: pathParams, name: id}}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.fish.audio/api-reference/endpoint/model/delete-model

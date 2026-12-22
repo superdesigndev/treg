@@ -202,21 +202,20 @@ endpoints:
       note: "Webhooks, follow_robots_txt=false and structured parsers are deliberately excluded. Use olostep.web.crawl.results with formats=markdown or html to read completed content."
     test_request:
       body: {start_url: "https://example.com", max_pages: 1, max_depth: 0, follow_robots_txt: true}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.follow_robots_txt: true}, value: 1, times: body.max_pages}
-      fallback: {value: 100, note: "The input schema caps platform crawls at 100 pages, one credit each."}
+        - {when: [{path: body.follow_robots_txt, op: equals, value: true}], value: '1', times: body.max_pages}
+      fallback: {value: '100', note: 'The input schema caps platform crawls at 100 pages, one credit each.'}
       currency: credit
       unit: page
-      display: {unit: page, value: 1}
-      settle: usage
-      usage: {path: credits_consumed, unit: credit}
+      display: {unit: page, value: '1'}
+      note: 'Crawl costs one credit per completed page. treg reserves max_pages, then the terminal status response''s credits_consumed settles the exact charge and releases the rest. A live one-page crawl completed with pages_count: 1 and credits_consumed: 1; the account''s actual purchase cost is $0.002 per credit.'
+    provenance:
       source: observed
       source_url: https://docs.olostep.com/features/crawls
       checked: '2026-09-23'
       confidence: verified
-      note: "Crawl costs one credit per completed page. treg reserves max_pages, then the terminal status response's credits_consumed settles the exact charge and releases the rest. A live one-page crawl completed with pages_count: 1 and credits_consumed: 1; the account's actual purchase cost is $0.002 per credit."
+    settle: {usage: {unit: credit, path: response.credits_consumed}}
     verified: '2026-09-23'
     added: '2026-09-23'
     docs_url: https://docs.olostep.com/api-reference/crawls/create

@@ -44,17 +44,23 @@ endpoints:
       body.size: 1
     test_request:
       body: {filters: {job_title: [{v: Founder, s: i}]}, size: 1}
-    cost: &half_credit_hit
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
+      note: Platform fixes size to one. A non-empty one-row page costs 0.5 credit; an empty page is free.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/prospect/prospect-search
       checked: '2026-09-16'
       confidence: verified
-      note: Platform fixes size to one. A non-empty one-row page costs 0.5 credit; an empty page is free.
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.profiles, op: absent}
+    miss: {when: [{path: response.data.profiles, op: present}, {path: response.data.profiles, op: empty}]}
     docs_url: https://docs.wiza.co/api-reference/prospect/prospect-search
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -88,9 +94,23 @@ endpoints:
       body.size: 1
     test_request:
       body: {filters: {company_industry: [{v: Computer Software, s: i}]}, size: 1}
-    cost:
-      <<: *half_credit_hit
+    price:
+      value: '0.5'
+      currency: credit
+      per: 1
+      unit: call
+      note: Platform fixes size to one. A non-empty one-row page costs 0.5 credit; an empty page is free.
+    provenance:
+      source: observed
       source_url: https://docs.wiza.co/api-reference/prospect/company-search
+      checked: '2026-09-16'
+      confidence: verified
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.companies, op: absent}
+    miss: {when: [{path: response.data.companies, op: present}, {path: response.data.companies, op: empty}]}
     docs_url: https://docs.wiza.co/api-reference/prospect/company-search
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -148,17 +168,17 @@ endpoints:
       note: The prefix must contain at least three characters.
     test_request:
       queryParams: {query: tor}
-    cost: &free_lookup
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       per: 1
       unit: call
+      note: The authenticated helper did not reduce the API credit balance.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/prospects/search-locations
       checked: '2026-09-16'
       confidence: verified
-      note: The authenticated helper did not reduce the API credit balance.
     docs_url: https://docs.wiza.co/api-reference/prospects/search-locations
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -180,9 +200,17 @@ endpoints:
       note: The prefix must contain at least three non-blank characters.
     test_request:
       queryParams: {query: aws}
-    cost:
-      <<: *free_lookup
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: The authenticated helper did not reduce the API credit balance.
+    provenance:
+      source: observed
       source_url: https://docs.wiza.co/api-reference/prospects/search-technologies
+      checked: '2026-09-16'
+      confidence: verified
     docs_url: https://docs.wiza.co/api-reference/prospects/search-technologies
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -398,17 +426,17 @@ endpoints:
         reveal_options: {type: object, required: false}
       note: Poll wiza.people.reveal.get with the returned id. Final charges are 1 credit for a matched profile, 2 for a valid email and 5 for a phone; full results can cost 8.
     async: *individual_reveal_async
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
+      note: BYOK only. The final result reports the exact charge; the kickoff response does not. Eight credits is the verified full-result maximum.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: BYOK only. The final result reports the exact charge; the kickoff response does not. Eight credits is the verified full-result maximum.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     platform_blocked: Generic reveal options remain BYOK-only; use the bounded email or phone find tool for shared-key access.
     untestable: The kickoff response is not the paid result. Live billing was verified by polling with BYOK evidence only.
@@ -425,24 +453,23 @@ endpoints:
     path: /api/individual_reveals/{id}
     name: Get an individual reveal
     summary: Read the status, result and exact credit deduction for an individual reveal.
-    async: false
     resource_ownership:
       requires: {kind: "poll:wiza.people.reveal.get", param: id}
     input:
       pathParams:
         id: {type: integer, required: true, min: 1}
       note: Poll until data.is_complete is true. A failed match uses zero credits.
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       per: 1
       unit: call
+      note: Polling itself did not reduce the balance. The related kickoff job carries the reveal charge.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/individual-reveals/get-individual-reveal
       checked: '2026-09-16'
       confidence: verified
-      note: Polling itself did not reduce the balance. The related kickoff job carries the reveal charge.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/get-individual-reveal
     untestable: Requires an id created by the caller's own Wiza account.
     cache: forbidden
@@ -494,17 +521,18 @@ endpoints:
     input:
       pathParams:
         id: {type: integer, required: true, min: 1}
-    cost:
-      type: per_call
+    price:
       value: null
       currency: credit
       per: 1
       unit: call
+      note: A missing-list status check did not reduce the API credit balance. Wiza does not publish a separate charge, and a completed-list check was not run.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/lists/get-list
       checked: '2026-09-16'
       confidence: unknown
-      note: A missing-list status check did not reduce the API credit balance. Wiza does not publish a separate charge, and a completed-list check was not run.
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.wiza.co/api-reference/lists/get-list
     platform_blocked: List ids belong to the connected Wiza account and lack a caller ownership token. Use your own Wiza key.
     untestable: Requires a list id created by the caller's own Wiza account.
@@ -526,17 +554,18 @@ endpoints:
       queryParams:
         segment: {type: string, required: true, enum: [people, valid, risky], example: people}
       note: JSON is returned. Wiza also supports a CSV path variant, which is not a separate catalog tool.
-    cost:
-      type: per_call
+    price:
       value: null
       currency: credit
       per: 1
       unit: call
+      note: Wiza does not publish a separate charge for downloading completed-list contacts. This BYOK-only route was not called because it requires a paid asynchronous list.
+    provenance:
       source: docs
       source_url: https://docs.wiza.co/api-reference/lists/get-list-contacts
       checked: '2026-09-16'
       confidence: unknown
-      note: Wiza does not publish a separate charge for downloading completed-list contacts. This BYOK-only route was not called because it requires a paid asynchronous list.
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.wiza.co/api-reference/lists/get-list-contacts
     platform_blocked: List ids and contacts belong to the connected Wiza account and lack a caller ownership token. Use your own Wiza key.
     untestable: Requires a completed list id created by the caller's own Wiza account.
