@@ -336,6 +336,8 @@ PEOPLE_SEARCH_RULES = [
     ({"q": "head of tax in phoenix"}, ["exa", "parallel"], "q-open"),
     ({"q": "executives", "company_domain": "openai.com"}, ["exa", "parallel"], "q"),
     ({"title": "Head of Tax", "location": "Phoenix"}, ["exa"], "title"),
+    ({"title": ["Head of Tax"], "location": "Phoenix"}, ["exa"], "title"),
+    ({"title": ["Head of Tax", "Tax Director"]}, ["exa"], "title"),
     # company scoped: prefer_when named no provider, so cost order, and no rule matches
     ({"q": "in phoenix", "title": "Head of Tax", "company_domain": "openai.com"}, None, None),
 ])
