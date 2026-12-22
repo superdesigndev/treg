@@ -978,7 +978,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                         IdempotentCall.id == row_id, IdempotentCall.status == "done",
                         IdempotentCall.response_status >= 200, IdempotentCall.response_status < 300,
                         IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
-                        archive.answer_on_file(key_hash, body_hash),
+                        archive.answer_on_file(on_file[key_hash, body_hash], key_hash, body_hash),
                     ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
                     .execution_options(synchronize_session=False))).rowcount
                     trimmed, freed = trimmed + done, freed + (size if done else 0)
