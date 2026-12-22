@@ -521,7 +521,7 @@ async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clien
     async def erase():
         async with session_maker() as db:
             erasing_pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
-            erased = await erase_archive_keys(db, [key_id])
+            erased = await erase_archive_keys(db, [key_id], objects_deleted=None)
             await db.commit()
             return erased
     real, erasures = infra_db.background_session_maker, []
