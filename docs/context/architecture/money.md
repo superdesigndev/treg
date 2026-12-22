@@ -1400,6 +1400,12 @@ stay in catalog YAML. `table_amount_micro` bounds a `times` multiplier by the fi
   `settle: terminal_presence` (catalog.md). An optional `presence.request_field` marks a supplied
   billable input at submission. A missing or malformed terminal result settles the reserve; a
   confirmed terminal failure releases.
+- `reported_charge_list_share` (`TREG_REPORTED_CHARGE_LIST_SHARE`, empty by default) is for an
+  account whose provider reports less than its list price: a reported settle on treg's key bills the
+  charge divided by the share. `price()` folds it into the frozen `reported_micro`, so a later edit
+  never re-prices a call or task in flight. An endpoint id wins over its provider; give 1 to a row
+  whose charge is already at list. A misspelled id is not refused and leaves that row on the
+  provider's share.
 - `terminal_on_submission` with a success word already present is not deferred.
 - `settle: usage` reserves what the rate-card table says THIS request costs and settles the reported
   figure, which may exceed the reserve: the ledger takes the difference, the next reserve is the
@@ -1931,7 +1937,8 @@ Read-only, query-time, no scheduler:
 - **`price_drift`**: estimate RESERVED against cost REPORTED on the same `CallRecord`, per endpoint. A
   silent provider re-price turns margin negative with nothing on fire; this is what notices.
   A row declaring `provider_cost` is billed at its own price, so only a cost above that price counts
-  as drift.
+  as drift. Where `reported_charge_list_share` is set, `provider_spend` shows what the reported
+  charge billed, not the invoice amount.
 - **`provider_spend`** reads the **ledger**, not audit rows, because it is the number held next to an
   invoice and audit rows may be missing.
 - **`repeat_rate`**: how much of the bill was the same query twice.
