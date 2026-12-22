@@ -903,6 +903,7 @@ async def test_dev_smoke_refuses_production_bucket(monkeypatch):
 async def test_a_db_mode_result_read_uses_the_object_of_a_stripped_both_row(clients, r2, monkeypatch):
     """The prune leaves a "both" row its object only, and the trim counts that as on file: a
     replay under `archive_body_read_result=db` still gets the answer."""
+    from treg import analytics
     monkeypatch.setattr(get_settings(), 'archive_body_write', 'both')
     monkeypatch.setattr(get_settings(), 'archive_body_read_result', 'db')
     await clients.get(URL)
@@ -914,7 +915,12 @@ async def test_a_db_mode_result_read_uses_the_object_of_a_stripped_both_row(clie
         row.body, row.enc, row.body_storage = None, None, 'r2'
         s.add(row)
         await s.commit()
+    # A fallback is reported whatever the sample rate for routine reads.
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 0.0)
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda who, name, props: events.append((name, props)))
     assert await archive.answer_bytes(key.key_hash, row.content_hash) == RAW
+    assert [(e, p['source'], p['read_mode']) for e, p in events] == [('archive_body_read', 'r2', 'db')]
 
 
 async def test_pruner_keeps_legacy_carrier_referenced_by_both_row(clients, r2, monkeypatch):

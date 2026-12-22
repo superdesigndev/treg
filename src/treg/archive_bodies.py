@@ -426,7 +426,8 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
                                cache_r2_retry_recovered=report["r2_retry_recovered"])
         # Best-effort completion event; snapshot identity is limited to unresolved reads.
         # A completed fallback records whether DB rescued the read, unlike a fallback log.
-        routine = report["outcome"] in ("r2", "db") and report["r2_attempts"] <= 1
+        fell_back = report["read_mode"] == "db" and report["source"] == "r2"
+        routine = report["outcome"] in ("r2", "db") and report["r2_attempts"] <= 1 and not fell_back
         weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
         if weight is not None:
             analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_body_read", report | {"sample_weight": weight})

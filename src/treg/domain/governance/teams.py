@@ -564,10 +564,6 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
     running totals by what the statements returned -> keys deleted. Marks are untouched."""
     if not key_ids:
         return 0
-    # The keys' locks before any snapshot's, in id order: a recorder and the body prune
-    # (`archive.prune_once`) lock the key first too, so none of them can deadlock with this.
-    await db.execute(select(ArchiveKey.id).where(ArchiveKey.id.in_(key_ids))
-                     .order_by(ArchiveKey.id).with_for_update())
     # Snapshots first (they reference the key and, through `body_of`, each other within a key).
     gone = (await db.execute(
         delete(ArchiveSnapshot).where(ArchiveSnapshot.key_id.in_(key_ids))
