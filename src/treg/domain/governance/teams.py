@@ -5,6 +5,7 @@ import re
 import secrets
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, exists, func, tuple_, update
@@ -508,8 +509,19 @@ async def archive_bodies_only_under(db: AsyncSession, key_ids: list[int]) -> set
     return set(rows.scalars().all())
 
 
+@dataclass
+class ErasedArchive:
+    """What a transaction's archive deletes still owe, for `finish_archive_erasure`."""
+    # Every object-stored body the deleted snapshots named. One left because another key had it may
+    # lose that key at the same moment, its deleter still seeing these rows; one already deleted
+    # may have been uploaded again for a snapshot that went here.
+    objects: set[str] = field(default_factory=set)
+    # endpoint -> snapshots, kept bodies, kept bytes, keys to subtract
+    totals: dict[str, list[int]] = field(default_factory=dict)
+
+
 async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] | None = None, *,
-                             objects: set[str] | None = None) -> int:
+                             erased: ErasedArchive | None = None) -> int:
     """Delete the team's archive rows in `db` (no commit) -> keys deleted.
 
     The `ArchiveKeyOrg` marks tying the team to questions it paid for go in one idempotent
@@ -520,12 +532,12 @@ async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] |
     rolling deploy) would otherwise both subtract, and only one of them deleted. The bytes an
     object store holds for those snapshots are the application's to remove BEFORE this
     (application/archive_erasure.py): a row that outlives a failed object delete is what lets the
-    next pass retry, a deleted row would leave the object behind for good. `objects`: as in
+    next pass retry, a deleted row would leave the object behind for good. `erased`: as in
     `erase_archive_keys`."""
     await db.execute(delete(ArchiveKeyOrg).where(ArchiveKeyOrg.org_id == org_id))
     if key_ids is None:
         key_ids = await private_archive_key_ids(db, org_id)
-    return await erase_archive_keys(db, key_ids, objects=objects)
+    return await erase_archive_keys(db, key_ids, erased=erased)
 
 
 # Marks per locking read and delete in `erase_archive_marks`.
@@ -563,14 +575,10 @@ async def erase_archive_marks(db: AsyncSession, key_hashes: list[str], *,
 
 
 async def erase_archive_keys(db: AsyncSession, key_ids: list[int], *,
-                             objects: set[str] | None = None) -> int:
-    """Delete the given keys with their snapshots in `db` (no commit), moving the endpoint
-    running totals by what the statements returned -> keys deleted. Marks are untouched.
-
-    `objects` collects every object-stored body these snapshots named. The caller records those it
-    did not delete itself (`archive_objects.record`), once, after its last delete: such a body was
-    left because another key had it, and that key may be going at the same moment, its own deleter
-    still seeing these rows."""
+                             erased: ErasedArchive | None = None) -> int:
+    """Delete the given keys with their snapshots in `db` (no commit) -> keys deleted. Marks are
+    untouched. The endpoint running totals move by what the statements returned: here, or, given
+    `erased`, when the caller finishes it (`finish_archive_erasure`)."""
     if not key_ids:
         return 0
     # Snapshots first (they reference the key and, through `body_of`, each other within a key).
@@ -596,17 +604,33 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int], *,
         if storage is not None or bool(has_body):
             acc[1] += 1
             acc[2] += int(size or 0)
+    if erased is None:
+        await _subtract_archive_totals(db, per_endpoint)
+    else:
+        erased.objects |= {r.content_hash for r in gone if r.body_storage in ("r2", "both")}
+        for endpoint_id, moved in per_endpoint.items():
+            before = erased.totals.get(endpoint_id, (0, 0, 0, 0))
+            erased.totals[endpoint_id] = [a + b for a, b in zip(before, moved, strict=True)]
+    return len(keys_gone)
+
+
+async def _subtract_archive_totals(db: AsyncSession, totals: dict[str, list[int]]) -> None:
     # In endpoint order, as `archive.flush_stats` takes the same rows, so the two cannot deadlock.
-    for endpoint_id, (n_snaps, n_bodies, n_bytes, n_keys) in sorted(per_endpoint.items()):
+    for endpoint_id, (n_snaps, n_bodies, n_bytes, n_keys) in sorted(totals.items()):
         await db.execute(
             update(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == endpoint_id)
             .values(snapshots=ArchiveEndpointStat.snapshots - n_snaps,
                     bodies_kept=ArchiveEndpointStat.bodies_kept - n_bodies,
                     kept_bytes=ArchiveEndpointStat.kept_bytes - n_bytes,
                     keys=ArchiveEndpointStat.keys - n_keys))
-    if objects is not None:
-        objects |= {r.content_hash for r in gone if r.body_storage in ("r2", "both")}
-    return len(keys_gone)
+
+
+async def finish_archive_erasure(db: AsyncSession, erased: ErasedArchive) -> None:
+    """Move the running totals and record the objects, in `db` (no commit). Call it once, after
+    the transaction's last archive row is deleted: both take rows that other writers hold or wait
+    for while they hold archive rows, so a transaction that still needs one could deadlock."""
+    await _subtract_archive_totals(db, erased.totals)
+    await archive_objects.record(db, erased.objects)
 
 
 async def lock_allowance_holds(db: AsyncSession, org_ids: Sequence[int]) -> dict:
@@ -642,12 +666,12 @@ async def _retire_allowance_counter(org_id: int, hold_created_at) -> None:
             "allowance counter of deleted org %s was not retired: the store did not answer", org_id)
 
 
-async def cascade_delete_org(org: Org, db: AsyncSession, *, objects: set[str] | None = None) -> None:
+async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchive | None = None) -> None:
     """Delete every org-scoped row, then the org. Does not commit.
 
-    The stored bodies its archive rows named are recorded for a later check at the end. A caller
-    that deletes several teams in one transaction passes one `objects` set for all of them and
-    records it itself, after the last (`archive_objects.record`).
+    What its archive rows still owe is settled at the end. A caller that deletes several teams in
+    one transaction passes one `erased` for all of them and finishes it itself, after the last
+    (`finish_archive_erasure`).
 
     THE one way a team leaves the database - owner delete, admin force-delete and the onboarding
     demo reset all come through here. Do not grow a private copy of this
@@ -708,8 +732,8 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, objects: set[str] | 
     # The archive keys no foreign key at the team (an own answer's reach is its KEY's scope), so
     # the FK walk in the guard test never sees these rows; they are the team's all the same. A
     # deletion that should also clear the object store runs `archive_erasure.erase_org` first.
-    left: set[str] = set() if objects is None else objects
-    await erase_archive_rows(db, org.id, objects=left)
+    owed = ErasedArchive() if erased is None else erased
+    await erase_archive_rows(db, org.id, erased=owed)
     # Waits for every fold past its team check and keeps new ones out, so the last pass below
     # takes what they wrote.
     await team_guard.exclusive(db, org.id)
@@ -722,8 +746,8 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, objects: set[str] | 
     # it, so one more pass leaves nothing of the team behind.
     for model in ORG_ROWS_WITHOUT_FOREIGN_KEY:
         await db.execute(delete(model).where(model.org_id == org.id))
-    if objects is None:
-        await archive_objects.record(db, left)
+    if erased is None:
+        await finish_archive_erasure(db, owed)
 
 
 async def drop_member_deny_rules(db: AsyncSession, user_id: int, org_id: int | None = None) -> int:

@@ -263,12 +263,13 @@ Order matters:
    deleted and dropped from the in-process upload cache (`archive_bodies.forget`).
 3. Only then the rows. A failed object delete stops the pass before the rows, so a retry starts
    from them; deleting a row first would orphan its object for good.
-4. In the rows' transaction, after its last delete, `archive_objects.record` puts on
-   `archiveobjectpending` every object-stored hash the deleted snapshots named and step 2 did not
-   delete. After the last, also when a user's several teams go in one transaction: a recorder locks
-   its key and then reads this table, so the other order can deadlock. Such an object was left
-   because another key held the same answer, but that key may be going at the same moment, its own
-   deleter still seeing these rows, or may keep its bytes in the database and never need the object.
+4. In the rows' transaction, after its last delete, `teams.finish_archive_erasure` puts on
+   `archiveobjectpending` every object-stored hash the deleted snapshots named. After the last,
+   also when a user's several teams go in one transaction: a recorder locks its key and then reads
+   this table, so the other order can deadlock. An object step 2 left may lose its other key at the
+   same moment, that key's deleter still seeing these rows, or that key may keep its bytes in the
+   database. An object step 2 deleted may have been uploaded again before the rows went. With no
+   object store configured, step 2 deletes nothing and every object is left to this record.
    Row retention checks it after the grace period and deletes it if no object-stored snapshot
    references it. With row retention off, the row waits until it is turned on.
 
@@ -286,7 +287,9 @@ included in the dry-run summary.
 Endpoint running totals subtract what each DELETE returned, so two erasers subtract once, and
 move in endpoint order, the order `archive.flush_stats` visits the same rows in (it holds at most
 one of them at a time, and gives up on a held one after a short lock timeout), so the two cannot
-deadlock. The worker prints the running totals to stderr after every committed batch. Because
+deadlock. An erasure moves them after its last archive row, with the record of step 4
+(`teams.finish_archive_erasure`): deleting several teams in one transaction would otherwise hold a
+totals row while it needs the next team's rows. The worker prints the running totals to stderr after every committed batch. Because
 another process's upload cache cannot be told, `archive_bodies.prepare` trusts a remembered
 upload only after one `head` confirms the object still exists. Accepted race (documented in the
 module): another team records identical bytes between the orphan judgment and the delete; its
@@ -727,15 +730,22 @@ At its start, each real run deletes the pending objects recorded more than
 none is due or the time budget is spent, `OBJECT_CONCURRENCY` object-store calls at a time, with no
 session open while object storage is called. Each object goes in three steps:
 
-1. Mark the row `deleting` and commit. The recorder reads the pending row of the hash it is about
-   to point at `FOR SHARE` in its own transaction (`archive._object_may_be_gone`): a recorder that
+1. Mark the row `deleting` and commit. The recorder locks the pending row of the hash it is about
+   to point at `FOR UPDATE` in its own transaction (`archive._object_may_be_gone`): a recorder that
    read it first makes the mark wait for its commit, and one that reads it after sees the mark and
-   keeps the bytes in its own row (`body_storage = db`).
+   keeps the bytes in its own row (`body_storage = db`). It also looks before it uploads
+   (`archive._object_being_deleted`, skipped when no write slot is free or after a second) and
+   uploads nothing while the mark stands, so the mark of a body recorded often normally expires.
+   Skipped looks can keep it alive, and the bytes in the database, until parallel recordings pause.
+   An upload already under way
+   may land after the delete, and no snapshot will name it, so the recorder also has the object
+   deleted once more (`archive_objects.reopen_if_deleting`): a tombstone becomes pending again, and
+   a delete still running leaves its row pending. A row already pending keeps its due time.
 2. Re-check that no committed snapshot references the hash; one does: the row goes, the object
    stays. A row recorded again since step 1 stays too: an erasure was deleting the reference seen.
 3. Delete the object, then keep the row as a tombstone (`deleted_at`) for `TOMBSTONE_KEEP_S` (or
    the grace period, if longer), so a recorder that confirmed the object just before the delete
-   still sees the mark.
+   still sees the mark. A row that changed since step 1 stays pending instead.
 
 A failed delete moves the row to the back of the queue (`recorded_at` now, `attempts` + 1), so it
 never blocks the rows after it; a row held by another session (its mark and its move-back both

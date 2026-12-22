@@ -26,9 +26,10 @@ from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 from ..domain.identity.access import require_superadmin, staff_actor
-from ..domain.governance import archive_objects
 from ..domain.governance.teams import (
+    ErasedArchive,
     cascade_delete_org,
+    finish_archive_erasure,
     delete_membership,
     drop_member_deny_rules,
     lock_allowance_holds,
@@ -880,7 +881,7 @@ async def admin_delete_user(
     for m in mem:
         await delete_membership(db, m, actor_email=principal)
     await db.flush()
-    emptied, objects = [], set()
+    emptied, erased = [], ErasedArchive()
     for oid in affected:
         survivors = (
             await db.execute(select(Membership).where(Membership.org_id == oid).order_by(Membership.id))
@@ -888,7 +889,7 @@ async def admin_delete_user(
         if not survivors:  # an org left with zero members is dead — cascade it away
             org = await db.get(Org, oid)
             if org is not None:
-                await cascade_delete_org(org, db, objects=objects)
+                await cascade_delete_org(org, db, erased=erased)
                 emptied.append(oid)
         elif not any(m.role == "owner" for m in survivors):
             # Deleting the sole owner would leave an ungovernable org (no one can pass _require_owner_of).
@@ -900,7 +901,7 @@ async def admin_delete_user(
     await enterprise_sso.erase_user_links(db, user_id)
     await db.delete(user)
     await db.flush()
-    await archive_objects.record(db, objects)     # last: the teams above still needed archive locks
+    await finish_archive_erasure(db, erased)      # last: the teams above still needed archive locks
     await db.commit()
     return {"deleted_user": user_id, "deleted_empty_orgs": emptied}
 

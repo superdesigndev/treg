@@ -27,8 +27,8 @@ from sqlalchemy import func, or_, select, text
 
 from .. import archive, archive_bodies, audit
 from ..domain.feedback import comparisons, marks, reviews
-from ..domain.governance import archive_objects
 from ..domain.governance.teams import (
+    ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
     erase_archive_keys, erase_org_archive_marks_on, still_unshared,
 )
@@ -363,13 +363,13 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         key_ids = await still_unshared(db, org_id, plan.archive_key_ids)
         result.archive_keys_shared_kept = plan.archive_keys_shared + len(plan.archive_key_ids) - len(key_ids)
         result.archive_marks_deleted = await erase_org_archive_marks_on(db, org_id, plan.archive_marks)
-        going, objects = await _key_hashes(db, key_ids), set()
+        going, erased = await _key_hashes(db, key_ids), ErasedArchive()
         # Deleting an object that was never there succeeds too, so the count alone proves nothing.
         names_deleted = bool(plan.archive_objects) and not set(plan.archive_objects).isdisjoint(
             (await db.execute(select(ArchiveSnapshot.content_hash).distinct().where(
                 ArchiveSnapshot.key_id.in_(plan.archive_key_ids),
                 ArchiveSnapshot.body_storage.in_(("r2", "both"))))).scalars())
-        result.archive_keys_deleted = await erase_archive_keys(db, key_ids, objects=objects)
+        result.archive_keys_deleted = await erase_archive_keys(db, key_ids, erased=erased)
         # The trim holds a key while it points a retry at it, so with the keys deleted here none can
         # be added: this sees every one the plan was too early for. If snapshots here name an object
         # that is already deleted, a rollback would bring them back, and the trim would trust those and drop more
@@ -391,7 +391,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, full)
         result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
         result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)
-        await archive_objects.record(db, objects - set(plan.archive_objects))
+        await finish_archive_erasure(db, erased)
         await db.commit()
     _log.info("call data erasure for org %s: %s", org_id, json.dumps(result.to_json(), sort_keys=True))
     return result
