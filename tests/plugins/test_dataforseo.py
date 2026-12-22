@@ -16,7 +16,75 @@ def _req(body: object) -> Request:
     ([{"limit": 10}, {"limit": 900}], 10), ({"limit": 40}, 40), ([], 100), (None, 100), ("x", 100),
 ])
 def test_limit_held_reads_the_limit_of_the_first_task(body, items):
-    assert dataforseo.limit_held(_req(body)) == items
+    assert dataforseo.limit_held(_req(body)) == {"units": items, "base": 1}
+
+
+@pytest.mark.parametrize(("clickstream", "times"), [(True, 2), ("true", 2), (False, 1), ("false", 1), (None, 1)])
+def test_clickstream_data_doubles_the_items_and_the_base(clickstream, times):
+    task = {"limit": 40, "include_clickstream_data": clickstream}
+    assert dataforseo.limit_held(_req([task])) == {"units": 40 * times, "base": times}
+
+
+@pytest.mark.parametrize(("task", "items"), [({}, 700), ({"limit": 10}, 10), ({"limit": 5000}, 1000)])
+def test_ideas_held_defaults_to_700(task, items):
+    assert dataforseo.ideas_held(_req([task])) == {"units": items, "base": 1}
+
+
+@pytest.mark.parametrize(("task", "items"), [
+    ({}, 9), ({"depth": 0}, 1), ({"depth": 2}, 73), ({"depth": "2"}, 73), ({"depth": 3}, 100),
+    ({"depth": 4, "limit": 1000}, 1000), ({"depth": 3, "limit": 1000}, 585), ({"limit": 5}, 5),
+    ({"depth": 9, "limit": 1000}, 1000), ({"depth": [1], "limit": 1000}, 1000),
+])
+def test_related_held_is_the_smaller_of_depth_and_limit(task, items):
+    assert dataforseo.related_held(_req([task])) == {"units": items, "base": 1}
+
+
+@pytest.mark.parametrize(("task", "domains"), [
+    ({}, 100), ({"limit": 4446}, 4446), ({"limit": 10_000}, 10_000), ({"limit": 10_001}, 10_000),
+])
+def test_domains_held_takes_up_to_10000(task, domains):
+    assert dataforseo.domains_held(_req([task])) == domains
+
+
+@pytest.mark.parametrize(("task", "held"), [
+    ({"keywords": ["a", "b", "c"]}, {"units": 3, "base": 1}), ({"keywords": []}, {"units": 1, "base": 1}),
+    ({}, {"units": 1, "base": 1}), ({"keywords": "a"}, {"units": 1, "base": 1}),
+    ({"keywords": ["a", "b"], "include_clickstream_data": True}, {"units": 4, "base": 2}),
+])
+def test_keywords_held_counts_the_keywords_sent(task, held):
+    assert dataforseo.keywords_held(_req([task])) == held
+
+
+@pytest.mark.parametrize(("body", "pages"), [
+    ([{"keyword": "tea"}], 1), ([{"depth": 10}], 1), ([{"depth": 11}], 2), ([{"depth": 100}], 10),
+    ([{"depth": 999}], 20), ([{"depth": 100, "max_crawl_pages": 3}], 3),
+    ([{"depth": 20, "max_crawl_pages": 7}], 2), ([{"max_crawl_pages": 4}], 4),
+    ([{"keyword": "site:example.com tea"}], 5), ([{"keyword": "tea SITE:example.com", "depth": 100}], 50),
+    ([{"keyword": "site:a.com intitle:tea"}], 5), ([{"keyword": "website: tea"}], 1),
+    ([{"keyword": "offsite:tea"}], 1), ([{"keyword": 7}], 1),
+    ([{"calculate_rectangles": True, "load_async_ai_overview": True, "people_also_ask_click_depth": 2}], 4),
+    ([{"calculate_rectangles": False, "load_async_ai_overview": "false"}], 1),
+    ([{"keyword": "site:a.com", "load_async_ai_overview": True}], 6),
+    ([{"depth": 20, "priority": 2}, {"depth": 30}], 7), ([{"depth": 10}] * 100, 100),
+    ({"depth": 30}, 3), ([], 1), (None, 1),
+])
+def test_serp_held_prices_every_task_in_pages(body, pages):
+    assert dataforseo.serp_held(_req(body)) == pages
+
+
+@pytest.mark.parametrize(("body", "pages"), [
+    ([{}], 1), ([{"depth": 41}], 2), ([{"depth": 700, "priority": 2}], 36), ([{}] * 100, 100), (None, 1),
+])
+def test_ads_held_counts_pages_of_forty(body, pages):
+    assert dataforseo.ads_held(_req(body)) == pages
+
+
+@pytest.mark.parametrize(("body", "reviews"), [
+    ([{}], 10), ([{"depth": 11}], 20), ([{"depth": 4490}], 4490), ([{"depth": 5000}], 4490),
+    ([{"depth": 50, "priority": 2}, {"depth": 10}], 110), (None, 10),
+])
+def test_google_reviews_held_rounds_each_task_up_to_blocks_of_ten(body, reviews):
+    assert dataforseo.google_reviews_held(_req(body)) == reviews
 
 
 @pytest.mark.parametrize(("body", "reviews"), [
