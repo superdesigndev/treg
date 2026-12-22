@@ -9,6 +9,7 @@ import re
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import parse_qsl
 
+from ...config import get_settings
 from ...domain import plugins
 from ...domain.catalog import outcome as outcomes
 from ...domain.catalog import params
@@ -368,7 +369,9 @@ def price(ep: dict, cat, request_data: dict) -> tuple[int, int, int, dict]:
     reported = (ep.get("settle") or {}).get("reported")
     if reported is not None:
         unit_rate = currency_micro(cat, provider, *_meter(reported["unit"]))
-        terms["reported_micro"] = None if unit_rate is None else str(unit_rate)
+        shares = get_settings().reported_charge_list_share
+        share = shares.get(ep["id"], shares.get(provider, Decimal(1)))
+        terms["reported_micro"] = None if unit_rate is None else str(unit_rate / share)
     if tiers := (ep.get("settle") or {}).get("tiers"):
         terms["tiers_micro"] = [_micro_up(Decimal(tier["value"]) * rate) for tier in tiers]
     if _reads_request(ep):
@@ -457,7 +460,8 @@ def _last_line(raw: bytes) -> object:
 
 
 def reported(terms: dict, doc: object, headers=None, *, archived: bool = False) -> int | None:
-    """The provider's own charge for this answer after `scale`, or None when it is unreadable.
+    """What the provider's own charge for this answer bills, after `scale` and at the frozen
+    `reported_micro`, or None when it is unreadable.
     An `archived` answer is stored bytes without the provider's headers, so a header figure is
     unknown on it: None, whatever `missing` says."""
     rule = (terms.get("settle") or {}).get("reported")

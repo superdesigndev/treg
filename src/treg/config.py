@@ -9,8 +9,9 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_validator
 from urllib.parse import urlsplit
@@ -630,6 +631,10 @@ class Settings(BaseSettings):
     # provider's own charge from (domain/catalog/reported_charge.py), after settlement and outcome;
     # a call sending X-Treg-Keep-Reported-Charge keeps it. The archive keeps the answer whole.
     strip_reported_charge: bool = False
+    # The share of its list price a provider's reported charge is, in (0, 1], by provider or by
+    # endpoint id (the id wins): a reported settle on treg's key bills the charge divided by it.
+    # A name not listed bills the charge as reported.
+    reported_charge_list_share: dict[str, Annotated[Decimal, Field(gt=0, le=1)]] = Field(default_factory=dict)
     # On, new ledger entry ids, credit block ids and call ids are RFC 9562 version 7 (time-ordered)
     # instead of version 4 (random), still 32 hex characters (ids.py). Rows written before keep
     # their ids; both kinds live in the same columns.
