@@ -4978,6 +4978,35 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+WATERBERRY = OAuthProvider(
+    service="waterberry",
+    display_name="Waterberry",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="wb_live_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://waterberry.prowisebr.com/dashboard",
+    setup_action_label="Get your Waterberry API key",
+    setup_steps=(
+        "Open Waterberry Dashboard and sign in with your email (6-digit OTP code).",
+        "Copy the wb_live_... API key minted on signup and add prepaid USD credits.",
+    ),
+    setup_note=(
+        "Self-serve: sign up via email OTP at waterberry.prowisebr.com/dashboard to mint an API key immediately. "
+        "Prepaid USD pay-as-you-go from $0.0023 per matched call; misses (found: false) and errors bill $0.00. "
+        "The key check on GET /v1/me is free ($0.00) and returns 401 on invalid keys."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="LinkedIn profiles and companies ($0.0023/match, miss=$0), Google Maps, Instagram, TikTok, Reddit, Amazon, YouTube transcripts, and web extraction.",
+    base_url="https://waterberry.prowisebr.com",
+    docs_url="https://waterberry.prowisebr.com/docs",
+    probe_path="/v1/me",  # free ($0.00); valid key -> 200, invalid key -> 401
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5000,7 +5029,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
-        INFLUENCERSCLUB, LEEWOU, VILLAGE,
+        INFLUENCERSCLUB, LEEWOU, VILLAGE, WATERBERRY,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
