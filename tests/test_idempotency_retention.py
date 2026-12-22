@@ -482,8 +482,11 @@ async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clien
                                    body=b"x", body_storage="db"))
         await db.commit()
 
+    erasing_pid = asyncio.get_running_loop().create_future()
+
     async def erase():
         async with session_maker() as db:
+            erasing_pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
             erased = await erase_archive_keys(db, [key_id])
             await db.commit()
             return erased
@@ -500,9 +503,9 @@ async def test_a_body_prune_and_an_erasure_of_the_same_key_do_not_deadlock(clien
                     pid = (await execute(text("SELECT pg_backend_pid()"))).scalar_one()
                     erasures.append(asyncio.create_task(erase()))
                     async with asyncio.timeout(5):        # until it waits for the key held here
-                        while not (await execute(text(
-                                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                                "AND :pid = ANY(pg_blocking_pids(pid))"), {"pid": pid})).scalar_one():
+                        waiting = {"pid": await erasing_pid}
+                        while pid not in (await execute(
+                                text("SELECT pg_blocking_pids(:pid)"), waiting)).scalar_one():
                             await asyncio.sleep(0.02)
                 return result
             db.execute = watched
