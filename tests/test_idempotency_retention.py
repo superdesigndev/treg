@@ -390,6 +390,22 @@ async def test_bytes_on_file_binds_each_chunk_of_keys_and_only_those(clients, mo
     assert key_id_batches == [{ids["c0"], ids["c1"]}, {ids["c2"], ids["c3"]}, {ids["c4"]}]
 
 
+async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_again(clients, platform_on):
+    from treg.models import ArchiveSnapshot
+
+    body = b'{"gone":"soon"}'
+    row_id = await _seed_answer(clients, "lost-later", body=body)
+    await _link(row_id, call_ref="call-lost", archived=body)
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
+    async with session_maker() as db:
+        await db.execute(delete(ArchiveSnapshot))
+        await db.commit()
+    before = await _balance(clients)
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "lost-later"})
+    assert replay.status_code == 410 and replay.json()["detail"]["error"] == "idempotency_response_lost"
+    assert replay.json()["detail"]["call_id"] == "call-lost" and await _balance(clients) == before
+
+
 @pytest.mark.parametrize("trim_before, trimmed", [("FROM archivesnapshot", 1), ("UPDATE archivesnapshot", 0)])
 async def test_a_body_prune_racing_the_trim_never_loses_the_only_copy(
         clients, platform_on, monkeypatch, trim_before, trimmed):
@@ -454,22 +470,6 @@ async def test_a_replay_reads_the_version_that_kept_the_bytes(clients, platform_
     assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
     replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "older-bytes"})
     assert (replay.status_code, replay.content) == (200, body)
-
-
-async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_again(clients, platform_on):
-    from treg.models import ArchiveSnapshot
-
-    body = b'{"gone":"soon"}'
-    row_id = await _seed_answer(clients, "lost-later", body=body)
-    await _link(row_id, call_ref="call-lost", archived=body)
-    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
-    async with session_maker() as db:
-        await db.execute(delete(ArchiveSnapshot))
-        await db.commit()
-    before = await _balance(clients)
-    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "lost-later"})
-    assert replay.status_code == 410 and replay.json()["detail"]["error"] == "idempotency_response_lost"
-    assert replay.json()["detail"]["call_id"] == "call-lost" and await _balance(clients) == before
 
 
 async def test_a_trimmed_replay_reads_the_archive_with_no_db_connection_held(
