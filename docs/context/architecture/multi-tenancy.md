@@ -243,6 +243,8 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   `test_org_delete_clears_EVERY_org_scoped_table` refuses any table with `org_id` missing from the list
   or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
+  It leaves one row behind on purpose, in `callrecordremoval` ([data-model](data-model.md), "Removals
+  of call records").
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
   It takes the team's audit guard exclusive before the walk, the hold guard just before it
   locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
