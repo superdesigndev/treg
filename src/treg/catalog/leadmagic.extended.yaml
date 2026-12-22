@@ -188,7 +188,7 @@ endpoints:
       body:
         company_domain: {type: string, required: false, example: "leadmagic.io"}
         company_name: {type: string, required: false}
-        limit: {type: integer, required: false, note: "employees to return, default 10", example: 1}
+        limit: {type: integer, required: false, note: "employees to return, default 10; the 10,000 maximum is treg's, LeadMagic documents none", example: 1}
       note: "at least one of company_domain | company_name is required"
     test_request:
       bodyType: json

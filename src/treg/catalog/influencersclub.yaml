@@ -72,7 +72,7 @@ endpoints:
       checked: '2026-10-28'
       confidence: verified
     reserve: {rows: {param: body.paging.limit, max: 200}}
-    settle: {count: {path: response.accounts}}
+    settle: {plugin: influencersclub.creators_returned}
     error:
       when:
         - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
@@ -114,7 +114,7 @@ endpoints:
       checked: '2026-10-28'
       confidence: verified
     reserve: {rows: {param: body.paging.limit, max: 200}}
-    settle: {count: {path: response.accounts}}
+    settle: {plugin: influencersclub.creators_returned}
     error:
       when:
         - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}

@@ -197,7 +197,7 @@ endpoints:
     miss:
       status: [400]
       when: {path: response.error_code, op: equals, value: NO_MATCH}
-      ok_when: {any: [{path: response.company, op: absent}, {path: response.company, op: empty}]}
+      ok_plugin: prospeo.no_company
       means: 'no company matched: a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)'
     docs_url: https://prospeo.io/api-docs/enrich-company
     verified: '2026-09-16'

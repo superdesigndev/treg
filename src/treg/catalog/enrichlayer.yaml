@@ -1148,7 +1148,7 @@ endpoints:
         note: Platform calls require a whole number from 1 to 10; BYOK calls retain the upstream default.
     note: Shared-key calls require page_size 1–10 and can omit numbers beyond that limit; this endpoint provides
       no cursor to fetch them. Results are not ranked by mobile likelihood. A team key may use the upstream
-      unbounded default.
+      unbounded default. The 9,999 page_size maximum is treg's; Enrichlayer documents none.
   test_request: {queryParams: {"profile_url": "https://www.linkedin.com/in/satyanadella", "page_size": "1"}}
   price: {value: '1', currency: credit, per: 1, unit: record}
   provenance:
@@ -1197,7 +1197,8 @@ endpoints:
         required: false
         note: Platform calls require a whole number from 1 to 10; BYOK calls retain the upstream default.
     note: Shared-key calls require page_size 1–10 and can omit emails beyond that limit; this endpoint provides
-      no cursor to fetch them. A team key may use the upstream unbounded default.
+      no cursor to fetch them. A team key may use the upstream unbounded default. The 9,999 page_size maximum
+      is treg's; Enrichlayer documents none.
   test_request: {queryParams: {"profile_url": "https://www.linkedin.com/in/satyanadella", "page_size": "1", "email_validation": "precise"}}
   price:
     table:
