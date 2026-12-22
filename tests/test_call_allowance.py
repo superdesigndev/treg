@@ -3709,6 +3709,8 @@ async def test_every_team_a_fold_gives_up_is_logged_with_how_long_its_queue_wait
             created_at=utcnow_naive() - timedelta(seconds=90)))
         await db.commit()
     lock = runtime.money_lock(org_id)
+    if reason in ("lease_held", "busy_lock"):
+        monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     if reason == "lease_held":
         store.leases[runtime.money_key(org_id)] = "another process"
     elif reason == "busy_lock":
@@ -4585,6 +4587,7 @@ async def test_teams_another_process_holds_do_not_use_up_a_pass(org_id, store, m
     """A pass works on a bounded number of teams. The teams at the front, longest waiting, may
     all be held by other processes; they must not take the places of the team behind them, pass
     after pass."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(allowance_sweep, "_TEAMS_PER_PASS", 2)
     teams = [org_id + offset for offset in range(3)]
     async with session_maker() as db:
@@ -4647,6 +4650,7 @@ async def test_teams_whose_rows_stay_locked_do_not_use_up_a_pass(org_id, store, 
 async def test_a_pass_pages_past_a_full_list_of_teams_it_cannot_have(org_id, store, monkeypatch):
     """The list a pass reads is bounded too. When every team on it is held elsewhere, the pass
     reads on past the last one instead of ending with nothing folded."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(allowance_sweep, "_TEAMS_LISTED", 1)
     teams = await _three_waiting_teams(org_id)
     for team in teams[:2]:
@@ -4861,6 +4865,7 @@ async def test_no_allowance_money_session_starts_while_another_process_holds_the
         org_id, store, monkeypatch):
     """Refill, fold, close: each reads the hold and then writes it. Without row locks (SQLite)
     two processes doing that at once lose a write, so they all take one lease."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 0.02)
     epoch = await runtime.take(org_id, 600)
     await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=450)
