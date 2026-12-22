@@ -1,4 +1,5 @@
 """Agent verdicts on catalog endpoints: one vote per team, a threshold, quotes in proportion."""
+import threading
 from datetime import datetime, timedelta
 
 from treg.application import feedback
@@ -154,6 +155,14 @@ async def test_a_failed_fold_never_takes_the_catalog_down(clients, monkeypatch):
         raise RuntimeError("replica unavailable")
     monkeypatch.setattr(feedback, "endpoint_verdicts", broken)
     assert (await clients.get("/catalog/platforms/tiktok")).status_code == 200
+
+
+async def test_the_fold_is_summarized_off_the_event_loop(clients, monkeypatch):
+    threads = []
+    monkeypatch.setattr(feedback.verdicts, "summarize", lambda rows: threads.append(threading.get_ident()) or {})
+    feedback.forget_endpoint_verdicts()
+    assert await feedback.endpoint_verdicts() == {}
+    assert len(threads) == 1 and threads[0] != threading.get_ident()
 
 
 async def _review(org_ids, endpoint_id, person_p, reason=LONG):

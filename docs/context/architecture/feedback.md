@@ -467,6 +467,7 @@ Without `typesafe_api_key`, or with the cron suspended, nothing new is judged: n
 quoted, but reasons already judged clean keep being quoted. To stop quoting those too, revert the
 gate in `verdicts.cleared`.
 
-`application.feedback.endpoint_verdicts` caches the fold per process; only the first fold is awaited,
+`application.feedback.endpoint_verdicts` caches the fold per process, summarized off the event loop
+(it covers every review in the window); only the first fold is awaited,
 later refreshes run in the background and a failed refresh keeps the previous fold. With no fold the
 router attaches nothing: an enrichment must never take the catalog down.

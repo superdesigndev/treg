@@ -364,7 +364,7 @@ _verdicts_refresh: asyncio.Task | None = None
 async def _fold_verdicts() -> dict[str, dict]:
     async with session_maker() as db:
         rows = await verdicts.since(db, utcnow_naive() - timedelta(days=verdicts.WINDOW_DAYS))
-    return verdicts.summarize(rows)
+    return await asyncio.to_thread(verdicts.summarize, rows)
 
 
 async def _refresh_verdicts() -> None:
