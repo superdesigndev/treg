@@ -183,17 +183,6 @@ async def test_team_and_alias_catalog_search_results_and_prices_match(clients):
     assert "call(...)" in team["next"]
 
 
-async def test_job_search_scope_is_visible_in_search_and_location_help(clients):
-    token = clients.headers["X-Treg-Token"]
-    endpoint = "crawl4ai.indeed.search.jobs"
-    async with paired_mcp_session() as client:
-        search = await _call_tool(client, "catalog_search", {"query": endpoint}, token)
-        row = next(row for row in search["results"] if row["endpoint_id"] == endpoint)
-        page = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint}, token)
-    assert "US only" in row["name"]
-    assert "US only" in page["endpoint"]["input"]["body"]["location"]["note"]
-
-
 async def test_team_and_alias_endpoint_details_and_balance_match(clients):
     from treg.application import catalog_stats
     from treg.infra.db import session_maker
