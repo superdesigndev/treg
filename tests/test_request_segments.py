@@ -399,8 +399,10 @@ def test_a_title_list_asks_the_same_question_as_the_title():
     seg = lambda **given: ev.segment(_contract(), given)  # noqa: E731
     assert seg(title=["VP Sales"]) == seg(title="VP Sales") and seg(title=["VP Sales"])[0] == "title"
     assert seg(title=["VP Sales", "CTO"])[2] == seg(title=["cto", "VP Sales"])[2] != seg(title=["CTO"])[2]
-    assert seg(title=["CTO"], company_domain="acme.com")[0] == "company_domain"
-    assert seg(title=["CTO"], q="founders")[0] == "q"
+    for other in ({"company_domain": "acme.com"}, {"q": "founders"}, {"full_name": "Ann Lee"}):
+        # Beside another field the call is recorded as it always was, the list left out.
+        name, value = next(iter(other.items()))
+        assert seg(title=["CTO"], **other)[0] == name and seg(title=["CTO"], **other)[2] == {name: value.lower()}
     assert seg(title=[" "])[0] is None and seg(title=[])[0] is None
     # Another contract's list keeps the segment its published rules were written against.
     assert ev.segment(catalog_store.load().contracts["companies.search"], {"industry": ["Software"]})[0] is None

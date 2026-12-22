@@ -405,15 +405,14 @@ def vendor_identity(adapter: Adapter, contract: Contract, query_items: Iterable[
 def _listed(contract: Contract, field: str) -> bool:
     """A `list` identity field of an admission-only contract (a count over several companies). A
     routed contract's list fields stay unrecorded: its published route rules match the segments
-    its calls were recorded in."""
+    its calls were recorded in. The one exception is a `split` field (`segment`)."""
     return not contract.routed and (contract.identity_specs.get(field) or {}).get("type") == "array"
 
 
 def _normalize_field(contract: Contract, field: str, value: Any) -> str | None:
     """`normalize`, except that a listed field is its values' set: each normalized, sorted and
     joined, so `[b.com, a.com]` and `[A.com, b.com]` are one question and `[a.com]` another. So is a
-    list in a `split` field, where a string is the same question: `["CTO"]` asks what `"CTO"` does,
-    and unread it matched no route rule for a title."""
+    list in a `split` field, which `segment` reads only when nothing else names the question."""
     if not _listed(contract, field) and not (field in contract.split and isinstance(value, list)):
         return normalize(field, value)
     items = value if isinstance(value, list) else [value]
@@ -431,7 +430,15 @@ def segment(contract: Contract, given: dict) -> tuple[str | None, dict[str, str]
     identity, supplied = canonical_identity(contract, given or {})
     norm = {k: n for k in contract.identity_specs
             if (n := _normalize_field(contract, k, identity.get(k))) is not None}
-    variant = next((v for v in contract.identity if all(k in norm for k in v)), None)
+    # A list in a `split` field (`title: ["CTO"]`) names the question only when no other field
+    # does: beside a name, a company or a `q`, the call keeps the segment it is recorded in.
+    listed = {k for k in contract.split if isinstance(identity.get(k), list)}
+    plain = {k: n for k, n in norm.items() if k not in listed}
+    variant = next((v for v in contract.identity if all(k in plain for k in v)), None)
+    if variant is not None:
+        norm = plain
+    else:
+        variant = next((v for v in contract.identity if all(k in norm for k in v)), None)
     meta: dict[str, str] = {}
     domain = next((norm[k] for k in _DOMAIN_KEYS if k in norm and not _listed(contract, k)), None)
     if domain is None and "@" in norm.get("email", ""):

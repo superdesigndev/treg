@@ -147,7 +147,7 @@ def test_several_titles_in_one_string_are_read_as_a_list(title, sent):
 
 
 def test_a_joined_title_keeps_its_route_segment():
-    """A list has no `input_type`, so no published `input_type: title` rule would match it."""
+    """Route rules and call events read the string the caller wrote, not the split titles."""
     contract = catalog_store.load().contracts["people.search"]
     input_type, meta, norm = segment(contract, {"title": "CEO,Founder,Owner"})
     assert input_type == "title" and meta["title_class"] == "multi" and "title" in norm

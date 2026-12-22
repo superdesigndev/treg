@@ -131,8 +131,9 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   On an admission-only contract, an identity field typed `array` (a count over several companies)
   is its values' set, each normalized, sorted and joined, so the same companies in another order
   hash the same and other companies do not.
-- A list in a field the contract may `split` (people.search `title`) is its values' set: `["CTO"]` is
-  recorded, and matched by route rules, as `"CTO"` is. Any other routed list field stays unrecorded.
+- A list in a field the contract may `split` (people.search `title`) gives a call its `input_type`
+  only when no other field does, and its `input_id` is over the set of values: `["CTO"]` is recorded,
+  and matched by route rules, as `"CTO"` is. Any other routed list field stays unrecorded.
 - `input_keys`: `{field: hmac}` for every identity field present after derivation.
 - `input_meta`: non-sensitive segments: `domain_class` (`company`, `webmail`, `edu`, `gov`) and
   `tld` of the input domain (or the email's), `calling_code` of an international input phone
