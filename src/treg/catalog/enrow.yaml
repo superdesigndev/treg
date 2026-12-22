@@ -70,12 +70,8 @@ endpoints:
       queryParams:
         id: {type: string, required: true}
       note: "Returns HTTP 202 with qualification ongoing while the search runs. Result reads are free."
-    cost: &free_result
-      type: free
-      value: 0
-      currency: USD
-      per: 1
-      unit: call
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    provenance:
       source: observed
       source_url: https://docs.enrow.io/api-reference/email-finder/get-single-result
       checked: '2026-10-28'
@@ -107,17 +103,20 @@ endpoints:
         email: {type: string, required: true, example: api@enrow.io}
       note: "An invalid verdict is a completed, billable check."
     test_request: {body: {email: api@enrow.io}}
-    cost:
-      type: per_call
-      value: 0.25
+    price:
+      value: '0.25'
       currency: credit
       per: 1
       unit: call
+      note: Both valid and invalid terminal verdicts used 0.25 credit. The submission reports credits_used; the result GET does not.
+    provenance:
       source: observed
       source_url: https://docs.enrow.io/credits-billing
       checked: '2026-10-28'
       confidence: verified
-      note: "Both valid and invalid terminal verdicts used 0.25 credit. The submission reports credits_used; the result GET does not."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.qualification, op: absent}}
     docs_url: https://docs.enrow.io/api-reference/email-verifier/verify-single
     verified: '2026-10-28'
     example_response: examples/enrow.people.email.verify.submit.json
@@ -140,7 +139,12 @@ endpoints:
       queryParams:
         id: {type: string, required: true}
       note: "Returns HTTP 202 with qualification ongoing while verification runs. Result reads are free."
-    cost: *free_result
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    provenance:
+      source: observed
+      source_url: https://docs.enrow.io/api-reference/email-finder/get-single-result
+      checked: '2026-10-28'
+      confidence: verified
     docs_url: https://docs.enrow.io/api-reference/email-verifier/get-single-verification
     untestable: Requires a verification ID created by the connected account.
 
@@ -207,6 +211,11 @@ endpoints:
       queryParams:
         id: {type: string, required: true}
       note: "Returns HTTP 202 with qualification ongoing while the search runs. Result reads are free."
-    cost: *free_result
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    provenance:
+      source: observed
+      source_url: https://docs.enrow.io/api-reference/email-finder/get-single-result
+      checked: '2026-10-28'
+      confidence: verified
     docs_url: https://docs.enrow.io/api-reference/phone/get-single-result
     untestable: Requires a search ID created by the connected account.

@@ -992,22 +992,34 @@ def _require_ranges(ep: dict, filters: dict, given: dict) -> None:
             raise call_cost._invalid(ep, f"body.{name}", "range", f"{ep['id']} needs {name}: a whole number {bound}")
 
 
+def _caps_count(expr: str, top: int) -> bool:
+    found = re.fullmatch(r"at_most\(\s*[A-Za-z_]\w*\s*,\s*(\d+)\s*\)", expr.strip())
+    return found is not None and int(found[1]) <= top
+
+
 def _require_counts(ep: dict, candidates: list, filters: dict, given: dict) -> None:
     """A routed call's own filter that a v2 candidate maps into its `reserve.rows` count is a whole
     number from 1 to that row's max when the caller sends it, or the routed call is refused before
-    any candidate is held. Neither the child nor the value is named."""
+    any candidate is held. A mapping that caps the count itself (`at_most(limit, 50)`) takes any whole
+    number of at least 1. Neither the child nor the value is named."""
+    tops: dict[str, int | None] = {}
     for e, ad, _v in candidates:
         rule = (e.get("reserve") or {}).get("rows") or {}
         if not is_v2(e) or not rule.get("param"):
             continue
-        param = rule["param"]
+        param, top = rule["param"], int(rule["max"])
         target = "queryParams." + param.removeprefix("query.") if param.startswith("query.") else param
-        names = {k for k, t in ad.in_map.items() if t == target} | {
-            n for t, expr in (ad.in_expr or {}).items() if t == target for n in re.findall(r"[A-Za-z_]\w*", expr)}
-        for name in sorted(names & set(filters or {})):
-            value = (given or {}).get(name)
-            if value not in (None, "") and not call_cost._whole(value, int(rule["max"])):
-                raise call_cost._invalid(ep, name, "range", f"{ep['id']} needs {name}: a whole number from 1 to {rule['max']}")
+        expr = (ad.in_expr or {}).get(target)
+        names = {k for k, t in ad.in_map.items() if t == target} | set(re.findall(r"[A-Za-z_]\w*", expr or ""))
+        for name in names & set(filters or {}):
+            tops.setdefault(name, None)
+            if not (expr and _caps_count(expr, top)):
+                tops[name] = top if tops[name] is None else min(top, tops[name])
+    for name, top in sorted(tops.items()):
+        value = (given or {}).get(name)
+        if value not in (None, "") and not call_cost._whole(value, top):
+            allowed = "of at least 1" if top is None else f"from 1 to {top}"
+            raise call_cost._invalid(ep, name, "range", f"{ep['id']} needs {name}: a whole number {allowed}")
 
 
 def _rows_left_out(contract, adapter, doc) -> bool:

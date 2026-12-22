@@ -118,9 +118,18 @@ def test_a_counted_row_rewrites_its_hold_rounding_and_report():
         "price": {"value": "1", "currency": "credit", "per": 10, "round": "up", "unit": "result"},
         "provenance": PROVENANCE,
         "reserve": {"rows": {"param": "body.limit", "default": {"value": 100, "source": "docs"}, "max": 10000}},
-        "settle": {"reported": {"path": "response.credits_used", "unit": "credit"}},
+        "settle": {"reported": {"path": "response.credits_used", "unit": "credit", "ok_only": True}},
         "bill": {"miss": "charged", "error": "charged"}}
     assert change.replaced == ("cost",) and _v2(change)
+
+
+@pytest.mark.parametrize("kind,ok_only", [("per_call", {}), ("per_success", {"ok_only": True})])
+def test_only_a_per_call_row_keeps_billing_the_charge_a_4xx_reports(kind, ok_only):
+    change = codemod.rewrite({"id": "demo.x", "cost": {
+        "type": kind, "value": 1, "currency": "credit", "per": 1, "unit": "call",
+        "reported_charge": {"path": "credits_used", "unit": "credit"}, **PROVENANCE}}, provider="demo",
+        check_branches=False)
+    assert change.keys["settle"] == {"reported": {"path": "response.credits_used", "unit": "credit", **ok_only}}
 
 
 def _table_row(**keys) -> dict:
@@ -137,8 +146,38 @@ def test_a_table_row_with_an_adapter_miss_freezes_its_outcome():
         {"path": "body.model", "op": "equals", "value": "m1"},
         {"path": "query.size", "op": "equals", "value": 2}], "value": "0.28"}]
     assert change.keys["miss"] == {"when": {"path": "response.items", "op": "absent"}}
-    assert change.keys["error"] == {"when": codemod.ENVELOPE} and change.keys["bill"] == {"error": "charged"}
+    assert change.keys["error"] == {"when": [codemod.ENVELOPE, {"path": "response.items", "op": "absent"}]}
+    assert "bill" not in change.keys
     assert change.adapter_miss and change.replaced == ("cost",) and _v2(change)
+
+
+@pytest.mark.parametrize("miss", ["found == false", "items == []"])
+def test_a_bare_envelope_the_adapter_calls_no_miss_is_a_charged_error(miss):
+    change = codemod.rewrite({"id": "demo.x", "cost": {"type": "per_success", "value": 0.5, **PROVENANCE}},
+                             provider="demo", adapter={"miss": miss, "verified": True}, check_branches=False)
+    absent = {"path": f"response.{miss.split()[0]}", "op": "absent"}
+    assert change.keys["error"] == {"when": [codemod.ENVELOPE, absent]}
+    assert change.keys["bill"] == {"error": "charged"}
+
+
+def _usage_row(**usage) -> dict:
+    return {"id": "demo.x", "cost": {
+        "type": "per_success", "value": 0.5, "currency": "USD", "settle": "usage",
+        "usage": {"path": "cost", "unit": "usd", **usage}, "fallback": {"value": 0.5, "note": "max"},
+        **PROVENANCE}}
+
+
+def test_an_async_usage_row_with_an_adapter_miss_is_refused():
+    adapter = {"miss": "email == null", "verified": True}
+    codemod.rewrite(_usage_row(), provider="demo", check_branches=False, adapter=adapter)
+    with pytest.raises(codemod.Refused, match="even on a miss"):
+        codemod.rewrite(_usage_row(), provider="demo", header_async={"poll": "demo.poll"}, check_branches=False,
+                        adapter=adapter)
+
+
+def test_a_usage_row_that_prices_a_missing_figure_is_refused():
+    with pytest.raises(codemod.Refused, match="usage.missing"):
+        codemod.rewrite(_usage_row(missing=0), provider="demo", check_branches=False)
 
 
 @pytest.mark.parametrize("miss", ["items == null", "coalesce(items, []) == []"])
@@ -196,7 +235,7 @@ def test_a_row_is_written_against_its_providers_defaults():
     priced = codemod.rewrite({"id": "demo.x", "cost": {"type": "per_success", "value": 0.001, **PROVENANCE}},
                              provider="demo", adapter=adapter, check_branches=False, defaults=DEFAULTS)
     assert priced.keys == {"price": {"value": "0.001"},
-                           "error": {"when": codemod.ENVELOPE},
+                           "error": {"when": [codemod.ENVELOPE, {"path": "response.data", "op": "absent"}]},
                            "miss": {"when": {"path": "response.data", "op": "absent"}}}
     free = codemod.rewrite({"id": "demo.y", "cost": {"type": "free"}}, provider="demo",
                            check_branches=False, defaults=DEFAULTS)

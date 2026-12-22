@@ -181,7 +181,9 @@ behavior, not a wished one: a per_result or per_call row bills misses and errors
 row gets today's error envelope as an `error` rule, an adapter's `miss` moves to the row. Two
 adapter spellings are read as today's evaluator reads them: `x == []` is `x` present and empty (a
 null list stays a hit), and `coalesce(a, b, []) == []`, whose coalesce skips null, `''` and `[]`,
-is one absent-or-empty rule per path. A per_success row with an `expect` keeps its error envelope
+is one absent-or-empty rule per path. On a per_success row the `error` rule is the envelope beside
+no result: free when the adapter's `miss` reads a bare envelope as a miss, else `bill.error: charged`.
+A per_success row with an `expect` keeps its error envelope
 out of the `error` rule: today its failed `expect` is free while an envelope is charged unless it
 misses, which one `bill.error` cannot say, so billing and routing read the envelope by the miss rule
 and stats and archive admission stop calling it an error. Dry-run (the default) prints each rewrite, warns where it reads

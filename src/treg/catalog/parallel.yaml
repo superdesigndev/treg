@@ -29,23 +29,25 @@ endpoints:
         advanced_settings: {type: object, required: false, note: "{max_results (default 10, capped at 20), source_policy {include_domains, exclude_domains, after_date}, fetch_policy {max_age_seconds >= 600, timeout_seconds}, excerpt_settings {max_chars_per_result}, location (ISO country code)}. Each result past 10 adds $0.001."}
       note: "Omitting mode upstream selects advanced, so this tool requires turbo or fast. Results carry url, title, publish_date and markdown excerpts; usage lists the billed SKUs."
     test_request: {body: {search_queries: ["python requests library"], mode: fast, advanced_settings: {max_results: 2}}}
-    cost:
-      type: per_call
-      value: 0.001
-      fallback: {value: 0.001, note: "The search with its ten included results; usage settles any result past ten."}
+    price:
+      value: '0.001'
       currency: USD
       unit: call
-      settle: usage
-      usage:
-        unit: usd
-        terms:
-          - {path: "usage[name=sku_search].count", rate: 0.001}
-          - {path: "usage[name=sku_extract_excerpts].count", rate: 0.001}
+      note: '$0.001 per turbo or fast search with ten results included; each result past ten adds $0.001. Live: a two-result turbo search reported usage sku_search 1; a 15-result turbo search reported sku_search 1 and sku_extract_excerpts 5. The hold is the base price and usage settles the rest. The search with its ten included results; usage settles any result past ten.'
+    provenance:
       source: observed
       source_url: https://docs.parallel.ai/getting-started/pricing
       checked: '2026-10-09'
       confidence: verified
-      note: "$0.001 per turbo or fast search with ten results included; each result past ten adds $0.001. Live: a two-result turbo search reported usage sku_search 1; a 15-result turbo search reported sku_search 1 and sku_extract_excerpts 5. The hold is the base price and usage settles the rest."
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: 'response.usage[name=sku_search].count', rate: '0.001'}
+          - {path: 'response.usage[name=sku_extract_excerpts].count', rate: '0.001'}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     verified: '2026-10-09'
     added: '2026-10-09'
     example_response: examples/parallel.web.search.json
@@ -73,23 +75,25 @@ endpoints:
         advanced_settings: {type: object, required: false, note: "{max_results (default 10, capped at 20), source_policy {include_domains, exclude_domains, after_date}, fetch_policy {max_age_seconds >= 600, timeout_seconds}, excerpt_settings {max_chars_per_result}, location (ISO country code)}. Each result past 10 adds $0.001."}
       note: "Results carry url, title, publish_date and markdown excerpts; usage lists the billed SKUs. Use the fast search tool for turbo or fast mode at $0.001."
     test_request: {body: {search_queries: ["python requests library"], objective: "What is the Python requests library?", mode: basic, advanced_settings: {max_results: 2}}}
-    cost:
-      type: per_call
-      value: 0.005
-      fallback: {value: 0.005, note: "The search with its ten included results; usage settles any result past ten."}
+    price:
+      value: '0.005'
       currency: USD
       unit: call
-      settle: usage
-      usage:
-        unit: usd
-        terms:
-          - {path: "usage[name=sku_search].count", rate: 0.005}
-          - {path: "usage[name=sku_extract_excerpts].count", rate: 0.001}
+      note: '$0.005 per basic or advanced search with ten results included; each result past ten adds $0.001. Live: a two-result basic search reported usage sku_search 1, the same SKU name as turbo, so the mode price comes from this row and not from the response. The hold is the base price and usage settles the rest. The search with its ten included results; usage settles any result past ten.'
+    provenance:
       source: docs
       source_url: https://docs.parallel.ai/getting-started/pricing
       checked: '2026-10-09'
       confidence: documented
-      note: "$0.005 per basic or advanced search with ten results included; each result past ten adds $0.001. Live: a two-result basic search reported usage sku_search 1, the same SKU name as turbo, so the mode price comes from this row and not from the response. The hold is the base price and usage settles the rest."
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: 'response.usage[name=sku_search].count', rate: '0.005'}
+          - {path: 'response.usage[name=sku_extract_excerpts].count', rate: '0.001'}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     verified: '2026-10-09'
     added: '2026-10-09'
     example_response: examples/parallel.web.search.advanced.json
@@ -156,16 +160,19 @@ endpoints:
         match_limit: {type: integer, required: false, default: 100, min: 5, max: 100, example: 5, note: "Most entities to return; may return fewer. Parallel allows up to 1,000 at $0.00005 per entity past 100; a team's own raw tool can ask for more."}
       note: "Each entity is {name, url, description}; url is usually a LinkedIn profile. No contact data: pair with a people.enrich or people.email.find tool. An objective that matches nobody answers 200 with an empty entities list. Public beta."
     test_request: {body: {entity_type: people, objective: "Founders of open source vector database companies", match_limit: 5}}
-    cost:
-      type: per_call
-      value: 0.005
+    price:
+      value: '0.005'
       currency: USD
       unit: call
+      note: '$0.005 per request with 100 results included, including an empty answer. The response reports no usage, so this price settles. Live: ten empty company searches lowered the account balance by $0.05.'
+    provenance:
       source: docs
       source_url: https://docs.parallel.ai/getting-started/pricing
       checked: '2026-10-09'
       confidence: documented
-      note: "$0.005 per request with 100 results included, including an empty answer. The response reports no usage, so this price settles. Live: ten empty company searches lowered the account balance by $0.05."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.entities, op: absent}, {path: response.entities, op: empty}]}}
     verified: '2026-10-09'
     added: '2026-10-09'
     example_response: examples/parallel.people.search.json
@@ -189,16 +196,19 @@ endpoints:
         match_limit: {type: integer, required: false, default: 100, min: 5, max: 100, example: 5, note: "Most entities to return; may return fewer. Parallel allows up to 1,000 at $0.00005 per entity past 100; a team's own raw tool can ask for more."}
       note: "Each entity is {name, url, description}; url is usually a LinkedIn company page and can repeat one company under regional hosts. An objective that matches nothing answers 200 with an empty entities list. Public beta."
     test_request: {body: {entity_type: companies, objective: "Open source vector database companies", match_limit: 5}}
-    cost:
-      type: per_call
-      value: 0.005
+    price:
+      value: '0.005'
       currency: USD
       unit: call
+      note: '$0.005 per request with 100 results included, including an empty answer. The response reports no usage, so this price settles. Live: ten empty company searches lowered the account balance by $0.05.'
+    provenance:
       source: docs
       source_url: https://docs.parallel.ai/getting-started/pricing
       checked: '2026-10-09'
       confidence: documented
-      note: "$0.005 per request with 100 results included, including an empty answer. The response reports no usage, so this price settles. Live: ten empty company searches lowered the account balance by $0.05."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.entities, op: absent}, {path: response.entities, op: empty}]}}
     verified: '2026-10-09'
     added: '2026-10-09'
     example_response: examples/parallel.companies.search.json
