@@ -26,6 +26,7 @@ sources:
   - src/treg/domain/__init__.py
   - src/treg/domain/governance/__init__.py
   - src/treg/domain/governance/access.py
+  - src/treg/domain/governance/archive_objects.py
   - src/treg/domain/governance/budgets.py
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py

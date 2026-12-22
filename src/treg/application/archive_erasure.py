@@ -32,6 +32,7 @@ from sqlalchemy import select, text
 
 from .. import archive_bodies
 from ..domain.feedback import comparisons
+from ..domain.governance import archive_objects
 from ..domain.governance.teams import (
     archive_bodies_only_under, archive_mark_count, archive_mark_hashes, archive_snapshots_under,
     erase_archive_keys, erase_archive_rows, private_archive_key_ids, sole_public_archive_key_ids,
@@ -109,7 +110,8 @@ async def erase_org(org_id: int, *, include_sole_public: bool = False,
         result["public_keys"], public_objects = await _erase_sole_public(
             org_id, session_factory, progress)
     result["keys"], result["objects"] = await _erase_passes(
-        org_id, private_archive_key_ids, lambda db, ids: erase_archive_rows(db, org_id, ids),
+        org_id, private_archive_key_ids,
+        lambda db, ids, objects: erase_archive_rows(db, org_id, ids, objects=objects),
         session_factory, progress)
     async with session_factory() as db:
         await _bounded(db)
@@ -140,7 +142,9 @@ async def _erase_passes(org_id: int, find, erase, session_factory,
         objects += len(orphans)
         async with session_factory() as db:
             await _bounded(db)
-            keys += await erase(db, key_ids)
+            left: set[str] = set()
+            keys += await erase(db, key_ids, left)
+            await archive_objects.record(db, left - orphans)
             await db.commit()
         after = key_ids[-1]
         if progress:
@@ -190,7 +194,9 @@ async def _erase_sole_public(org_id: int, session_factory,
         objects += len(orphans)
         async with session_factory() as db:
             await _bounded(db)
-            keys += await erase_archive_keys(db, key_ids)
+            left: set[str] = set()
+            keys += await erase_archive_keys(db, key_ids, objects=left)
+            await archive_objects.record(db, left - orphans)
             await db.commit()
         if progress:
             progress({"phase": "public", "keys": keys, "objects": objects,

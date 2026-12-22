@@ -2841,9 +2841,10 @@ class ArchiveRetentionCursor(SQLModel, table=True):
 
 
 class ArchiveObjectPending(SQLModel, table=True):
-    """An object-stored archive body whose last snapshot row retention deleted, waiting to be
-    deleted from object storage once `recorded_at` is older than the grace period and no snapshot
-    references `content_hash` again. Written only by `application.archive_retention`; the
+    """An object-stored archive body that may have lost its last snapshot (row retention deleted it,
+    or an erasure left it to another key), deleted from object storage by row retention once
+    `recorded_at` is older than the grace period, unless a snapshot references `content_hash`.
+    Written only by `domain.governance.archive_objects`; the
     recorder reads it `FOR SHARE` (`archive._store_locked`)."""
 
     __table_args__ = (Index("ix_archiveobjectpending_recorded_at", "recorded_at"),)

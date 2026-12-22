@@ -23,6 +23,7 @@ from treg import archive, archive_bodies, bootstrap, worker
 from treg.application import archive_retention
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
+from treg.domain.governance import archive_objects, teams
 from treg.infra.db import session_maker
 from treg.models import (
     ArchiveEndpointStat, ArchiveKey, ArchiveKeyOrg, ArchiveObjectPending, ArchiveRetentionCursor,
@@ -663,6 +664,56 @@ async def test_an_object_shared_with_a_key_being_erased_is_not_orphaned(
     assert first["keys"] == 1 and _h("x") in store.objects
     await archive_retention.run(object_grace_s=0)
     assert (_h("x") in store.objects) == in_use and await _pending_hashes() == set()
+
+
+@pytest.mark.parametrize("in_use", [False, True])
+@pytest.mark.parametrize("other_storage", ["r2", "db"])
+async def test_an_erasure_records_the_object_it_left_to_another_key(
+        clients: AsyncClient, retention_on, store, other_storage, in_use):
+    """The erasure kept X because another key had the same answer; retention deletes that key before
+    the erasure's rows go. `db`: the other key never needed the object, so its delete tells nothing."""
+    store.objects[_h("x")] = b"x"
+    erased_id = await _key("being-erased", age_days=1, bodies=(("x", "both"),))
+    await _key("dormant", age_days=40, bodies=(("x", other_storage),))
+    if in_use:
+        await _key("young", age_days=1, bodies=(("x", "r2"),))
+    async with session_maker() as s:
+        assert (left := await teams.archive_bodies_only_under(s, [erased_id])) == set()
+    assert (await archive_retention.run())["keys"] == 1
+    async with session_maker() as s:
+        named: set[str] = set()
+        await teams.erase_archive_keys(s, [erased_id], objects=named)
+        await archive_objects.record(s, named - left)
+        await s.commit()
+    assert await _pending_hashes() == {_h("x")}
+    await archive_retention.run(object_grace_s=0)
+    assert (_h("x") in store.objects) == in_use and await _pending_hashes() == set()
+
+
+async def test_an_object_recorded_again_during_its_check_stays_recorded(
+        clients: AsyncClient, retention_on, store, monkeypatch):
+    """The check still sees a snapshot an erasure is deleting. The erasure records the object again
+    and commits before the check drops its row: the row must stay, or nothing deletes the object."""
+    store.objects[_h("x")] = b"x"
+    erased_id = await _key("being-erased", age_days=1, bodies=(("x", "both"),))
+    async with session_maker() as s:
+        s.add(ArchiveObjectPending(content_hash=_h("x"), recorded_at=utcnow_naive() - timedelta(days=1)))
+        await s.commit()
+    real = archive_objects.drop
+
+    async def erased_meanwhile(db, content_hash, **kw):
+        await db.rollback()              # SQLite: end the read so the erasure can write
+        async with session_maker() as s:
+            named: set[str] = set()
+            await teams.erase_archive_keys(s, [erased_id], objects=named)
+            await archive_objects.record(s, named)
+            await s.commit()
+        return await real(db, content_hash, **kw)
+    monkeypatch.setattr(archive_objects, "drop", erased_meanwhile)
+    assert (await archive_retention.run())["objects_kept"] == 0
+    assert await _pending_hashes() == {_h("x")} and _h("x") in store.objects
+    await archive_retention.run(object_grace_s=0)
+    assert _h("x") not in store.objects
 
 
 async def _pending_hashes() -> set[str]:

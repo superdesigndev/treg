@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from conftest import verified_signup, accept_with_code
 from treg import archive, archive_bodies, audit, bootstrap
 from treg.application import archive_erasure
 from treg.application.call import service as call_service
-from treg.domain.governance import teams
+from treg.config import get_settings
+from treg.domain.governance import archive_objects, teams
 from treg.infra.db import session_maker
-from treg.models import ArchiveEndpointStat, ArchiveKeyOrg, ArchiveSnapshot, CallComparison, Org
+from treg.models import (
+    ArchiveEndpointStat, ArchiveKeyOrg, ArchiveObjectPending, ArchiveSnapshot, CallComparison, Membership, Org,
+)
 from tests.fake_object_store import MemoryObjectStore
 from tests.test_archive import (  # noqa: F401 - fixtures
     EP, OWN, PLAT, _own_key, _rows, _spend_entries, _vendor_says, own_key_serve, platform_on, serve,
@@ -51,6 +54,31 @@ async def _record_own_answer(org_id: int, body: bytes, question: str = "aweme_id
         url=f"https://api.tikhub.io/x?{question}", caller_body=b"", headers={},
         status_code=200, media_type="application/json", body=body,
         origin_org_id=org_id, scope=f"org:{org_id}")
+
+
+async def test_deleting_several_teams_records_their_objects_after_the_last_archive_row(clients, monkeypatch):
+    """A recorder locks its key, then reads the pending rows. A transaction that held one of those
+    while it still needed the next team's keys could deadlock with it."""
+    first = await _org_id(clients)
+    second = (await clients.post("/orgs", json={"name": "Second team"})).json()["org_id"]
+    for org_id in (first, second):
+        await _record_own_answer(org_id, b"same answer")
+    async with session_maker() as db:
+        await db.execute(update(ArchiveSnapshot).values(body_storage="r2"))
+        user_id = (await db.execute(select(Membership.user_id).where(Membership.org_id == first))).scalar_one()
+        await db.commit()
+    real, rows_left = archive_objects.record, []
+
+    async def record(db, hashes):
+        rows_left.append(len((await db.execute(select(ArchiveSnapshot.id))).all()))
+        await real(db, hashes)
+    monkeypatch.setattr(archive_objects, "record", record)
+    monkeypatch.setattr(get_settings(), "admin_token", "sa-token")
+    r = await clients.delete(f"/admin/users/{user_id}", headers={"X-Treg-Token": "sa-token"})
+    assert r.status_code == 200 and sorted(r.json()["deleted_empty_orgs"]) == sorted([first, second])
+    assert rows_left == [0]
+    async with session_maker() as db:
+        assert len((await db.execute(select(ArchiveObjectPending))).scalars().all()) == 1
 
 
 @pytest.mark.parametrize("delete_team", [False, True], ids=["archive", "team"])

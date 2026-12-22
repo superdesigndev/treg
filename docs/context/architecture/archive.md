@@ -39,6 +39,7 @@ sources:
   - tests/test_archive_opt_out.py
   - tests/test_call_data_erasure.py
   - src/treg/application/archive_retention.py
+  - src/treg/domain/governance/archive_objects.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0123_idempotentcall_archive_key_hash.py
   - tests/test_archive_retention.py
@@ -249,7 +250,7 @@ finishes before the public phase starts still leaves nothing for it to find, so 
 matters. Candidates are held in memory. It deletes keys and snapshots through
 `teams.erase_archive_keys`, which leaves marks alone. Unlike a private key, a public key can gain
 a snapshot from another team's call between the orphan judgment and the delete. That snapshot
-goes with the key, and its object, if new, is left unreferenced in the store. The cost of the
+goes with the key, and its object, if new, is recorded for a later check (below). The cost of the
 phase is that other teams lose future hits on those questions; their next call goes live and
 re-records.
 
@@ -262,6 +263,14 @@ Order matters:
    deleted and dropped from the in-process upload cache (`archive_bodies.forget`).
 3. Only then the rows. A failed object delete stops the pass before the rows, so a retry starts
    from them; deleting a row first would orphan its object for good.
+4. In the rows' transaction, after its last delete, `archive_objects.record` puts on
+   `archiveobjectpending` every object-stored hash the deleted snapshots named and step 2 did not
+   delete. After the last, also when a user's several teams go in one transaction: a recorder locks
+   its key and then reads this table, so the other order can deadlock. Such an object was left
+   because another key held the same answer, but that key may be going at the same moment, its own
+   deleter still seeing these rows, or may keep its bytes in the database and never need the object.
+   Row retention checks it after the grace period and deletes it if no object-stored snapshot
+   references it. With row retention off, the row waits until it is turned on.
 
 Passes walk the team's keys by id from a cursor, and every statement in them runs under a
 Postgres `statement_timeout`. One long transaction holds back the cleanup of old row versions in
@@ -708,8 +717,8 @@ keeps the position between runs (a pass reaching the end starts from 0).
 `statement_timeout` and `lock_timeout` locks the keys `FOR UPDATE SKIP LOCKED`, repeating the
 candidate predicate, leaves out a key with a snapshot someone else holds (an erasure takes the
 snapshots before the key, so waiting for one would deadlock), and deletes snapshots and keys,
-moving the running totals. In the same transaction it records in `archiveobjectpending` each object-stored body hash (`r2`, `both`) that
-no snapshot references any more, with the time; a reference under a candidate key the batch skipped
+moving the running totals. In the same transaction it records in `archiveobjectpending` each
+object-stored body hash (`r2`, `both`) that no snapshot references any more, with the time; a reference under a candidate key the batch skipped
 does not count, since an erasure may be deleting it. Nothing in object storage is touched before that
 commit, so a batch that rolls back deletes no object.
 
@@ -723,7 +732,7 @@ session open while object storage is called. Each object goes in three steps:
    read it first makes the mark wait for its commit, and one that reads it after sees the mark and
    keeps the bytes in its own row (`body_storage = db`).
 2. Re-check that no committed snapshot references the hash; one does: the row goes, the object
-   stays.
+   stays. A row recorded again since step 1 stays too: an erasure was deleting the reference seen.
 3. Delete the object, then keep the row as a tombstone (`deleted_at`) for `TOMBSTONE_KEEP_S` (or
    the grace period, if longer), so a recorder that confirmed the object just before the delete
    still sees the mark.
