@@ -67,7 +67,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/shadow.py": {API},
     "application/arena_verification_insights.py": {API},  # explicit aggregate publication, no worker
 
-    # Synchronous intake, and the catalog's five-minute verdict fold; admin reads use get_admin_session.
+    # Synchronous intake, and the catalog's cached verdict fold; admin reads use get_admin_session.
     "application/feedback.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
