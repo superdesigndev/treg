@@ -23,7 +23,7 @@ from ... import archive
 from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...infra import kv
-from ...infra.db import is_db_busy, read_session_maker, session_maker
+from ...infra.db import is_db_busy, is_recovery_conflict, read_session_maker, session_maker
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
 from .types import IdempotencyFailed, IdempotentReplay
@@ -855,7 +855,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     The two reads that find a row's archive answer (its `CallRecord` link and `archive.bytes_on_file`)
     go to `make_read_session`, the replica when one is configured: both are random reads over large
     tables, and both are checked again by the update itself (`archive.answer_on_file`, the row's
-    own state), so a replica behind the primary only leaves a row for a later pass.
+    own state), so a replica behind the primary only leaves a row for a later pass. A replica that
+    cancels one of them to keep replaying ends the walk before that page (`stopped="conflict"`).
     """
     if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
         raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
@@ -928,16 +929,25 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             examined += len(rows)
             wanted = {}
             if rows:
-                async with reading(db) as rdb:
-                    links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
-                             for c in (await rdb.execute(select(
-                                 CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
-                                 CallRecord.archive_content_hash,
-                             ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
-                                     CallRecord.archive_content_hash.is_not(None)))).all()}
-                    wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
-                              if (r.org_id, r.call_ref) in links}
-                    on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
+                try:
+                    async with reading(db) as rdb:
+                        links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
+                                 for c in (await rdb.execute(select(
+                                     CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
+                                     CallRecord.archive_content_hash,
+                                 ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
+                                         CallRecord.archive_content_hash.is_not(None)))).all()}
+                        wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
+                                  if (r.org_id, r.call_ref) in links}
+                        on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
+                except Exception as exc:
+                    if not is_recovery_conflict(exc):
+                        raise
+                    # Nothing on this page was written. The next pass starts again from it; reading
+                    # it on the primary instead is the load the replica is there to take.
+                    log.warning("idempotency trim: the replica cancelled a read, stopping: cursor=%d", cursor)
+                    stopped = "conflict"
+                    break
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
                 same, unread = await _rows_matching_archive(
