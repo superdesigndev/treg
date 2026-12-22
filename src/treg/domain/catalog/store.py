@@ -143,6 +143,7 @@ class Catalog:
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
     _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
     _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
+    _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -206,6 +207,21 @@ class Catalog:
                     named.setdefault(e["provider"], set()).add(e["platform_account"])
             object.__setattr__(self, "_platform_accounts", {k: frozenset(v) for k, v in named.items()})
         return self._platform_accounts
+
+    def async_references(self, provider: str | None, endpoint_id: str | None) -> list[tuple[str, dict]]:
+        """How the provider's async descriptors name this tool: ("poll" | "fetch", the parameter that
+        carries the job's id) for each, in catalog order. Empty when no job is read through it."""
+        if self._async_references is None:
+            found: dict[tuple, list[tuple[str, dict]]] = {}
+            for e in self.endpoints:
+                descriptor = e.get("async") or {}
+                poll, result = descriptor.get("poll") or {}, descriptor.get("result") or {}
+                for kind, target, param in (("poll", poll.get("endpoint"), poll.get("param")),
+                                            ("fetch", result.get("fetch"), result.get("fetch_param"))):
+                    if target and isinstance(param, dict):
+                        found.setdefault((e.get("provider"), target), []).append((kind, param))
+            object.__setattr__(self, "_async_references", found)
+        return list(self._async_references.get((provider, endpoint_id), ()))
 
     def compared(self) -> dict[tuple[str, str], frozenset[str]]:
         """The capabilities worth a comparison, (platform, capability) -> its providers: at least two

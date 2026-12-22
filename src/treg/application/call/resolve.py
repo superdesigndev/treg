@@ -2365,18 +2365,7 @@ async def _enforce_platform_managed_ownership(
 
 def _async_resource_refs(ep: dict) -> list[tuple[str, dict]]:
     """How this utility is referenced by effective async descriptors in the live catalog."""
-    refs: list[tuple[str, dict]] = []
-    for candidate in catalog_store.load().endpoints:
-        if candidate.get("provider") != ep.get("provider"):
-            continue
-        descriptor = candidate.get("async") or {}
-        poll = descriptor.get("poll") or {}
-        if poll.get("endpoint") == ep.get("id") and isinstance(poll.get("param"), dict):
-            refs.append(("poll", poll["param"]))
-        result = descriptor.get("result") or {}
-        if result.get("fetch") == ep.get("id") and isinstance(result.get("fetch_param"), dict):
-            refs.append(("fetch", result["fetch_param"]))
-    return refs
+    return catalog_store.load().async_references(ep.get("provider"), ep.get("id"))
 
 
 def _one_resource_value(ep: dict, query: QueryValues, refs: list[tuple[str, dict]],
