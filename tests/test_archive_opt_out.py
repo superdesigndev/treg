@@ -81,6 +81,27 @@ async def test_deleting_several_teams_records_their_objects_after_the_last_archi
         assert len((await db.execute(select(ArchiveObjectPending))).scalars().all()) == 1
 
 
+async def test_an_erasure_without_an_object_store_records_the_objects_it_could_not_delete(
+        clients, monkeypatch):
+    """The team's answers were stored while a store was configured; none is now."""
+    org_id = await _org_id(clients)
+    await _record_own_answer(org_id, b"stored long ago")
+    async with session_maker() as db:
+        await db.execute(update(ArchiveSnapshot).values(body_storage="both"))
+        stored = (await db.execute(select(ArchiveSnapshot.content_hash))).scalar_one()
+        await db.commit()
+    await _opt_out(clients, org_id)
+    monkeypatch.setattr(archive_bodies, "_store", None)
+    result = await archive_erasure.erase_org(org_id)
+    assert (result["keys"], result["objects"]) == (1, 0)
+    assert await _pending_objects() == [stored]
+
+
+async def _pending_objects() -> list[str]:
+    async with session_maker() as db:
+        return list((await db.execute(select(ArchiveObjectPending.content_hash))).scalars().all())
+
+
 @pytest.mark.parametrize("delete_team", [False, True], ids=["archive", "team"])
 async def test_erasure_removes_only_the_teams_historical_comparisons(clients, delete_team):
     org_id = await _org_id(clients)
