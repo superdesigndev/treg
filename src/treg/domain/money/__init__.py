@@ -987,6 +987,21 @@ def record_free_tag_calls_in_transaction(db: AsyncSession, org_id: int, call_id:
                         settled=True, created_at=now))
 
 
+async def holdless_calls(db: AsyncSession, org_id: int, call_ids: list[str],
+                         tags: dict[str, str] | None) -> set[str]:
+    """Which of these are free calls served without a hold, carrying every one of `tags`: known
+    by their tag rows alone. A call with a ledger entry is judged by that entry's own tags."""
+    rows = (await db.execute(select(TagSpend.hold_id, TagSpend.dim, TagSpend.val).where(
+        TagSpend.org_id == org_id, TagSpend.hold_id.in_(call_ids),
+        ~select(LedgerEntry.id).where(LedgerEntry.org_id == org_id,
+                                      LedgerEntry.call_id == TagSpend.hold_id).exists()))).all()
+    found: dict[str, dict[str, str]] = {}
+    for call_id, dim, val in rows:
+        found.setdefault(call_id, {})[dim] = val
+    wanted = (tags or {}).items()
+    return {call_id for call_id, own in found.items() if wanted <= own.items()}
+
+
 async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:
     """How many billable calls one tag has made since `since`.
 

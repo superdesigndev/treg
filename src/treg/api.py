@@ -36,6 +36,7 @@ from .application.call import suppression as call_suppression
 from .application.call.resolve import END_USER_HEADER
 from .caller_metadata import _client_of
 from .config import get_settings
+from .domain import money
 from .domain.catalog import store as catalog_store
 from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
@@ -736,7 +737,9 @@ async def get_call(
         CallCharge.org_id == caller.org_id, CallCharge.call_id == call_ref,
         *pinned_tag_predicates(CallCharge.meta["tags"], caller.membership.pinned_tags),
     ))).scalar_one_or_none()
-    if row is None and queued is None and caller.membership.pinned_tags:
+    holdless = row is None and queued is None and bool(await money.holdless_calls(
+        db, caller.org_id, [call_ref], caller.membership.pinned_tags))
+    if row is None and queued is None and not holdless and caller.membership.pinned_tags:
         owned = (await db.execute(select(LedgerEntry.id).where(
             LedgerEntry.org_id == caller.org_id, LedgerEntry.call_id == call_ref,
             LedgerEntry.kind.in_(("reserve", "settle")),
@@ -747,7 +750,7 @@ async def get_call(
     entries = (await db.execute(select(LedgerEntry).where(
         LedgerEntry.org_id == caller.org_id, LedgerEntry.call_id == call_ref)
         .order_by(LedgerEntry.created_at))).scalars().all()
-    if row is None and queued is None and not entries:
+    if row is None and queued is None and not holdless and not entries:
         raise HTTPException(status_code=404, detail="no call with that id")
     await db.close()
     task = (await async_task_app.views_for(

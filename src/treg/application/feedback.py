@@ -11,7 +11,7 @@ from sqlmodel import select
 
 from .. import audit, ratestore
 from . import end_users, review_targets
-from ..domain import feedback
+from ..domain import feedback, money
 from ..domain.feedback import marks, reviews, verdicts
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.identity.access import Caller
@@ -137,6 +137,8 @@ async def submit(
                 *([LedgerEntry.kind.in_(("reserve", "settle")),
                    *pinned_tag_predicates(LedgerEntry.meta["tags"], pinned_tags)] if pinned_tags else []),
             ))).scalars())
+            if unknown := [ref for ref in lookup if ref not in verified]:
+                verified |= await money.holdless_calls(db, org_id, unknown, pinned_tags)
         row = feedback.add(
             db, org_id=org_id, user_email=user_email, category=category, message=message,
             call_ids=call_ids, verified_call_ids=[ref for ref in call_ids if ref in verified],
