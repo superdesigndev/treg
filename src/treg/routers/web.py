@@ -188,7 +188,8 @@ def _og_cards() -> dict[str, str]:
 
 
 def _page(title: str, description: str, path: str, body: str, ld: list[dict],
-          *, nav_current: str = "", head_extra: str = "", css: str = "catalog.css") -> HTMLResponse:
+          *, nav_current: str = "", head_extra: str = "", css: str = "catalog.css",
+          cta_label: str = "Start free") -> HTMLResponse:
     """The shared shell for every server-rendered page. One place that owns <title>, the meta
     description, the canonical, the og/twitter card and the JSON-LD, so a new page cannot ship
     without them — that omission is exactly what left the landing page bare for a year.
@@ -270,7 +271,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     {navlink("/tutorial", "Tutorial")}
     {navlink("/docs", "API")}
     <a class="hidem" href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a>
-    <a class="candy" href="/app?ref={ref}">Start free</a>
+    <a class="candy" href="/app?ref={ref}">{_esc_html(cta_label)}</a>
   </div>
 </nav></div>
 {body}
@@ -4342,6 +4343,7 @@ async def last30days_page():
         "Search Amazon products, read reviews and research people and posts on LinkedIn "
         "through the last30days skill with a free Treg API key.",
         "/last30days", _fill_headline(body), [],
+        cta_label="Get free API key",
         head_extra=f'<link rel="stylesheet" href="/media/last30days.css?v={stamp}">',
     )
 
