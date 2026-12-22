@@ -1,0 +1,174 @@
+provider: enviosdigitales
+source:
+  docs: https://enviosdigitalesnube.com/docs/products/api
+  openapi: https://enviosdigitalesnube.com/openapi.json
+  curated: 2026-12-05
+limits: "60 requests a minute per key (API and MCP together); 429 with Retry-After when exceeded"
+pricing_url: https://enviosdigitalesnube.com/pricing
+
+# Envíos Digitales delivers digital products (files, links, license keys) for Tiendanube / Nuvemshop
+# stores. Its API is a merchant's own-store API: every key belongs to one store and only reads or
+# writes that store's data, so every row is own_account and runs on the store's own key.
+# The API is included in every paid Envíos plan and is not metered per call, hence price 0.
+defaults:
+  provenance: {source: docs, source_url: 'https://enviosdigitalesnube.com/docs/products/api', checked: '2026-12-05', confidence: documented}
+
+endpoints:
+  - id: enviosdigitales.account.get
+    added: '2026-12-05'
+    capability: envios.account.get
+    platform: envios
+    scope: own_account
+    kind: account
+    method: GET
+    path: /account
+    name: "Store plan and deliveries left"
+    summary: "Get the store's Envíos plan (name, interval, status, renewal date) and how many deliveries are included, used and remaining in the current period"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: false
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+  - id: enviosdigitales.products.list
+    added: '2026-12-05'
+    capability: envios.products.list
+    platform: envios
+    scope: own_account
+    method: GET
+    path: /products
+    name: "List products with their delivery links"
+    summary: "List the store's Tiendanube products and variants with the download links attached to each, 50 per page by default"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+    test_request: {queryParams: {page: 1, per_page: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: false
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+  - id: enviosdigitales.products.get
+    added: '2026-12-05'
+    capability: envios.products.get
+    platform: envios
+    scope: own_account
+    method: GET
+    path: /products/{productId}
+    name: "One product with its delivery links"
+    summary: "Get one of the store's products by Tiendanube product id, with its variants and the download links attached to each"
+    input:
+      pathParams:
+        productId: {type: string, required: true, note: "numeric Tiendanube product id of the store", example: "123456789"}
+    test_request: {pathParams: {productId: "123456789"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "The product does not exist in this store (an id from another store also answers 404)."}
+    people_data: false
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+  - id: enviosdigitales.links.upsert
+    added: '2026-12-05'
+    capability: envios.links.upsert
+    platform: envios
+    scope: own_account
+    method: POST
+    path: /links
+    name: "Create or update a delivery link"
+    summary: "Attach a download link (for example a Google Drive course link) to a product variant of the store, or update the one already there"
+    input:
+      body:
+        product_id: {type: string, required: true, note: "numeric Tiendanube product id", example: "123456789"}
+        variant_id: {type: string, required: true, note: "numeric Tiendanube variant id", example: "987654321"}
+        link: {type: string, required: true, note: "http(s) URL delivered to buyers of the variant", example: "https://example.com/download"}
+        title: {type: string, required: false, note: "label shown to the buyer", example: "Module 1"}
+    test_request: {body: {product_id: "TEST_PRODUCT_ID", variant_id: "TEST_VARIANT_ID", link: "https://example.com/treg-test", title: "treg test"}}
+    price: {value: '0', currency: USD, unit: call}
+    note: "Needs a key with the write permission. Changes what buyers of that variant receive."
+    people_data: false
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+  - id: enviosdigitales.orders.list
+    added: '2026-12-05'
+    capability: envios.orders.list
+    platform: envios
+    scope: own_account
+    method: GET
+    path: /orders
+    name: "List delivery orders"
+    summary: "List the store's orders handled by Envíos with delivery status and hold reason; buyer names and emails appear only on keys with the buyers permission"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [sent, held, held_missing_files, held_no_credits, held_idle_plan], example: held}
+        since: {type: string, required: false, note: "ISO 8601 date-time", example: "2026-12-01T00:00:00Z"}
+        until: {type: string, required: false, note: "ISO 8601 date-time", example: "2026-12-05T00:00:00Z"}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+    test_request: {queryParams: {page: 1, per_page: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: true
+    note: "Buyer emails and names are returned only when the key was created with the buyers permission."
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+  - id: enviosdigitales.orders.get
+    added: '2026-12-05'
+    capability: envios.orders.get
+    platform: envios
+    scope: own_account
+    method: GET
+    path: /orders/{id}
+    name: "One delivery order"
+    summary: "Get one of the store's orders by id, with delivery status, hold reason and the files or keys delivered"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "order id from the orders list", example: "1001"}
+    test_request: {pathParams: {id: "1001"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "No such order in this store."}
+    people_data: true
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+  - id: enviosdigitales.files.list
+    added: '2026-12-05'
+    capability: envios.files.list
+    platform: envios
+    scope: own_account
+    method: GET
+    path: /files
+    name: "List products with their files"
+    summary: "List the store's products and variants with the files uploaded for delivery (name, size), 20 per page at most"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 20, example: 1}
+        product_id: {type: string, required: false, note: "numeric product id to filter by", example: "123456789"}
+    test_request: {queryParams: {page: 1, per_page: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: false
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+  - id: enviosdigitales.license_keys.summary
+    added: '2026-12-05'
+    capability: envios.license_keys.summary
+    platform: envios
+    scope: own_account
+    method: GET
+    path: /license-keys/summary
+    name: "License key stock per variant"
+    summary: "Count the license keys loaded per product variant: unused, used and total (key values are not returned)"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    note: "Rate-limited per minute per key, a lower limit than the other rows."
+    people_data: false
+    docs_url: https://enviosdigitalesnube.com/docs/products/api
+
+proposed_capabilities:
+  envios.account.get: "Get the store's Envíos plan and deliveries left"
+  envios.products.list: "List the store's products with their delivery links"
+  envios.products.get: "Get one product with its delivery links"
+  envios.links.upsert: "Attach or update a delivery link on a product variant"
+  envios.orders.list: "List delivery orders and their status"
+  envios.orders.get: "Get one delivery order"
+  envios.files.list: "List the files uploaded for delivery"
+  envios.license_keys.summary: "Count license keys left per variant"
+proposed_people_data:
+  envios.orders.list: true
+  envios.orders.get: true
