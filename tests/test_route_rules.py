@@ -514,13 +514,13 @@ async def test_a_rule_pick_refused_by_the_teams_policy_did_not_order_the_call(
     from treg.application.call import authorize
     from treg.domain.governance import access
 
-    real = access.enforce_deny
+    real = access.check_deny
 
-    async def deny_leadmagic(caller, url, *args, **kwargs):
+    def deny_leadmagic(rules, url, *args, **kwargs):
         if "leadmagic" in url:
             raise access.AccessPolicyError("blocked by this team's policy")
-        return await real(caller, url, *args, **kwargs)
-    monkeypatch.setattr(authorize.access_policy, "enforce_deny", deny_leadmagic)
+        return real(rules, url, *args, **kwargs)
+    monkeypatch.setattr(authorize.access_policy, "check_deny", deny_leadmagic)
     await published(envelope(version=2, rules=[_rule(order=["leadmagic"])]))
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(copy.deepcopy(TOMBA_HIT), seen))

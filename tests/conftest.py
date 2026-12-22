@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import contextlib
 import glob
 import hashlib
 import hmac
@@ -663,6 +664,26 @@ def mcp_text_result(name: str, payload: dict) -> dict:
         dropped = {k for k, v in text.items() if v is not None} - set(result["structuredContent"])
         assert not dropped, f"{name}: structuredContent drops {sorted(dropped)}"
     return text
+
+
+@contextlib.contextmanager
+def statements_seen():
+    """The SQL run inside the block, in order, lower case and on one line each."""
+    from sqlalchemy import event
+
+    from treg.infra import db as infra_db
+
+    seen: list[str] = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        seen.append(" ".join(statement.lower().split()))
+
+    engine = infra_db._engine.sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        yield seen
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
 
 
 async def drain_background_writes():
