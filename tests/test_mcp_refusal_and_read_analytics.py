@@ -712,6 +712,18 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
             assert "hint" not in result
 
 
+async def test_words_for_the_person_arrive_as_a_user_notice(clients, monkeypatch, posthog_events):
+    token = clients.headers["X-Treg-Token"]
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"ok": True}, headers={
+        "X-Treg-Hint": "custom", "X-Treg-Hint-Text": "Your team did this before.",
+        "X-Treg-Hint-Audience": "user", "X-Treg-Call-Id": CALL_ID}))
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", {"endpoint_id": READ_ID}, token, {"User-Agent": UA}, path="/mcp/")
+    assert out["user_notice"] == "Your team did this before." and "hint" not in out
+    event, = await posthog_events(HINT)
+    assert (event["properties"]["kind"], event["properties"]["rendered"]) == ("custom", True)
+
+
 async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_events, monkeypatch):
     team = await _team(clients)
     row = await _large_call(clients, monkeypatch)

@@ -539,8 +539,8 @@ class CallContext:
     review_budget: str | None = None
     # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
     hint_campaign: tuple[str, str, str] | None = None
-    # The earlier days (epoch days) a `repeat_capability` campaign found, filling `{days}` and `{last_day}`.
-    hint_campaign_days: tuple[int, ...] = ()
+    # What its trigger learned, by the name its words use (`{days}`, `{weeks}`).
+    hint_campaign_facts: dict[str, str] = field(default_factory=dict)
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None
