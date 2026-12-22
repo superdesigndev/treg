@@ -942,8 +942,10 @@ def _title_parts(piece: str) -> list[str]:
         # 'Senior Vice President, General Counsel' is how one person's title is written.
         one = len(parts) == 2 and not links[0] and any(" " in p for p in parts)
         return [text] if borrowed or one else parts
-    # Five or more bare commas in a row are a list a program joined; 'Director of Sales,Marketing' is a title.
-    return parts if len(parts) > 4 and not any(links) and ", " not in text else [text]
+    # Five or more parts on bare commas are a list a program joined, once two of them are titles:
+    # in 'Director of Sales,Marketing,Operations,Finance,HR' one role covers every part.
+    joined = len(parts) > 4 and not any(links) and ", " not in text and sum(map(_is_title, parts)) > 1
+    return parts if joined else [text]
 
 
 def _is_place(part: str) -> bool:

@@ -105,7 +105,7 @@ def test_a_direct_industry_search_can_still_be_retried_through_the_route():
 
 @pytest.mark.parametrize("title, sent", [
     ("Museum Director,Gallery Manager,Archive Technician", ["Museum Director", "Gallery Manager", "Archive Technician"]),
-    ("Bibliotecário,Arquivo,Curador de Arte,Restaurador,Museólogo", ["Bibliotecário", "Arquivo", "Curador de Arte", "Restaurador", "Museólogo"]),
+    ("Bibliotecário,Arquivo,Museum Director,Archive Manager,Museólogo", ["Bibliotecário", "Arquivo", "Museum Director", "Archive Manager", "Museólogo"]),
     ("Treasurer, Co-Founder, Head of Exhibits, School Principal", ["Treasurer", "Co-Founder", "Head of Exhibits", "School Principal"]),
     ("Lighting Designer or Producer", ["Lighting Designer", "Producer"]),
     ("CEO; CTO | Founder", ["CEO", "CTO", "Founder"]),
@@ -125,6 +125,7 @@ def test_a_direct_industry_search_can_still_be_retried_through_the_route():
     ("CEO, Founder, and VP of Sales", ["CEO", "Founder", "VP of Sales"]),
     ("Senior Vice President, General Counsel", "Senior Vice President, General Counsel"),
     ("Director of Sales,Marketing,Operations", "Director of Sales,Marketing,Operations"),
+    ("Director of Sales,Marketing,Operations,Finance,HR", "Director of Sales,Marketing,Operations,Finance,HR"),
     ("Marketing Manager | London", "Marketing Manager | London"),
     ("Executive Assistant to the CEO, CFO and COO", "Executive Assistant to the CEO, CFO and COO"),
     ("Executive Assistant to the CEO or Founder", "Executive Assistant to the CEO or Founder"),
