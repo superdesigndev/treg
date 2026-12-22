@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 from urllib.parse import quote, quote_plus
 
-from sqlalchemy import exists, func, or_, select, text
+from sqlalchemy import func, or_, select, text
 
 from .. import archive, archive_bodies, audit
 from ..domain.feedback import comparisons, marks, reviews
@@ -364,9 +364,10 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.archive_marks_deleted = await erase_org_archive_marks_on(db, org_id, plan.archive_marks)
         going = await _key_hashes(db, key_ids)
         # Deleting an object that was never there succeeds too, so the count alone proves nothing.
-        names_deleted = bool(result.archive_objects_deleted) and (await db.execute(select(exists().where(
-            ArchiveSnapshot.key_id.in_(plan.archive_key_ids),
-            ArchiveSnapshot.body_storage.in_(("r2", "both")))))).scalar()
+        names_deleted = bool(plan.archive_objects) and not set(plan.archive_objects).isdisjoint(
+            (await db.execute(select(ArchiveSnapshot.content_hash).distinct().where(
+                ArchiveSnapshot.key_id.in_(plan.archive_key_ids),
+                ArchiveSnapshot.body_storage.in_(("r2", "both"))))).scalars())
         result.archive_keys_deleted = await erase_archive_keys(db, key_ids)
         # The trim holds a key while it points a retry at it, so with the keys deleted here none can
         # be added: this sees every one the plan was too early for. If snapshots here name an object

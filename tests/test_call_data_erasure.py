@@ -358,15 +358,25 @@ async def test_a_key_already_gone_does_not_ask_for_the_other_call(clients, serve
     assert (await _erase(org_id, [named])).archive_keys_deleted == 0
 
 
-@pytest.mark.parametrize("storage", ["both", None])
+@pytest.mark.parametrize("storage", ["both", None, "mixed"])
 async def test_a_late_retry_with_an_object_store_on(clients, serve, monkeypatch, storage):
     """An object-stored body is already deleted: rolling back would leave a snapshot naming it, for
     the trim to trust, so the erasure finishes and reports the retry. With every body in the
-    database nothing is lost yet, so it rolls back as without an object store."""
+    database nothing is lost yet, so it rolls back as without an object store; so too when the only
+    object-stored version (`mixed`) shares its object with another key, which keeps the object."""
     org_id = await _org_id(clients)
     kept, named = await _same_question_twice(clients, monkeypatch, trimmed=False)
     async with session_maker() as s:
-        await s.execute(update(ArchiveSnapshot).values(body_storage=storage))
+        if storage == "mixed":
+            mine = (await s.execute(select(ArchiveKey.id))).scalar_one()
+            other = ArchiveKey(key_hash="other", endpoint_id=EP, provider="tikhub", policy="transient")
+            s.add(other)
+            await s.flush()
+            for key_id in (mine, other.id):
+                s.add(ArchiveSnapshot(key_id=key_id, version=90, content_hash="shared", size_bytes=1,
+                                      body_storage="r2"))
+        else:
+            await s.execute(update(ArchiveSnapshot).values(body_storage=storage))
         await s.commit()
     await _bodies_in_r2(monkeypatch, _Store())
     plan = await call_data_erasure.dry_run(org_id, [named])
@@ -378,7 +388,7 @@ async def test_a_late_retry_with_an_object_store_on(clients, serve, monkeypatch,
         return await real(db, *args)
     monkeypatch.setattr(call_data_erasure, "still_unshared", trimmed_meanwhile)
     result = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
-    if storage is None:
+    if storage != "both":
         assert len(result.errors) == 1 and kept in result.errors[0] and result.archive_keys_deleted == 0
         assert (await _retry(clients)).status_code == 200
         return

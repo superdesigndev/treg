@@ -319,9 +319,9 @@ naming them too erases the key. An unrelated call of the team that asked the sam
 same person's data: while a retry of it replays from the key (the trim dropped its own copy), the
 plan refuses and lists it in `calls_to_name_too`, so its answer is neither lost unseen nor left
 behind. The execute plans again, then checks once more after it deletes the keys, in case the trim
-added one in between. If none of the snapshots was kept in object storage it rolls back and asks for that call.
-Otherwise their objects are already gone and it finishes, since a rollback would leave snapshots that
-name them for the trim to trust, and lists the calls in `replays_lost`: their retries answer 410, and naming them in another
+added one in between. If no snapshot names an object it deleted, it rolls back and asks for that call. Otherwise it
+finishes, since a rollback would leave snapshots that name deleted objects for the trim to trust, and
+lists the calls in `replays_lost`: their retries answer 410, and naming them in another
 run erases the rest of what they hold. A call that still has its own copy, or whose retry window has
 ended, does not block, and is not listed: it keeps that copy unless it is named. For the named calls and their descendants:
 
