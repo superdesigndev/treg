@@ -355,7 +355,8 @@ async def submit_mark(
         await db.commit()
         return mark_id, True
 
-VERDICTS_TTL_S = 300
+VERDICTS_TTL_S = 30 * 60
+VERDICTS_RETRY_S = 5 * 60   # after a failed refresh
 _verdicts: tuple[float, dict[str, dict]] | None = None
 _verdicts_lock = asyncio.Lock()
 _verdicts_refresh: asyncio.Task | None = None
@@ -364,7 +365,7 @@ _verdicts_refresh: asyncio.Task | None = None
 async def _fold_verdicts() -> dict[str, dict]:
     async with session_maker() as db:
         rows = await verdicts.since(db, utcnow_naive() - timedelta(days=verdicts.WINDOW_DAYS))
-    return verdicts.summarize(rows)
+    return await asyncio.to_thread(verdicts.summarize, rows)
 
 
 async def _refresh_verdicts() -> None:
@@ -373,7 +374,8 @@ async def _refresh_verdicts() -> None:
     try:
         fold = await _fold_verdicts()
     except Exception:  # noqa: BLE001 - keep serving the previous fold on any refresh failure
-        fold = _verdicts[1]   # keep serving the previous fold; retry after a full TTL, not per request
+        _verdicts = (time.monotonic() - VERDICTS_TTL_S + VERDICTS_RETRY_S, _verdicts[1])
+        return
     _verdicts = (time.monotonic(), fold)
 
 
