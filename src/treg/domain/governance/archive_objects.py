@@ -3,7 +3,8 @@
 
 Whoever deletes archive rows records the objects that may have lost their last snapshot;
 `application.archive_retention` deletes them after a grace period, if nothing references them. The
-recorder reads the table `FOR SHARE` (`archive._object_may_be_gone`) and never writes it."""
+recorder reads the table `FOR SHARE` (`archive._object_may_be_gone`), and records a body again when
+it uploaded one whose delete had started."""
 
 from __future__ import annotations
 
@@ -58,10 +59,22 @@ async def drop(db: AsyncSession, content_hash: str, *, recorded_at: datetime) ->
         ArchiveObjectPending.recorded_at == recorded_at))).rowcount)
 
 
-async def mark_deleted(db: AsyncSession, content_hash: str) -> None:
-    """The object is gone; the row stays as a tombstone until `forget_deleted`."""
+async def reopen_if_deleting(db: AsyncSession, content_hash: str) -> bool:
+    """For a recorder that uploaded this body -> whether a delete had started, so the recorder must
+    keep its own copy. Its upload may have come after that delete and no snapshot will name it, so
+    the body is recorded again, to be deleted once more."""
+    return bool((await db.execute(
+        update(ArchiveObjectPending)
+        .where(ArchiveObjectPending.content_hash == content_hash, ArchiveObjectPending.deleting.is_(True))
+        .values(recorded_at=utcnow_naive(), deleted_at=None, attempts=0))).rowcount)
+
+
+async def mark_deleted(db: AsyncSession, content_hash: str, *, recorded_at: datetime) -> None:
+    """The object is gone; the row stays as a tombstone until `forget_deleted`. One recorded again
+    since `recorded_at` stays pending: the body may have been uploaded after the delete."""
     await db.execute(update(ArchiveObjectPending)
-                     .where(ArchiveObjectPending.content_hash == content_hash)
+                     .where(ArchiveObjectPending.content_hash == content_hash,
+                            ArchiveObjectPending.recorded_at == recorded_at)
                      .values(deleted_at=utcnow_naive()))
 
 

@@ -752,6 +752,44 @@ async def test_a_recorder_that_confirmed_the_object_before_the_delete_keeps_the_
     assert await archive.answer_bytes(late.key_hash, ch) == body
 
 
+@pytest.mark.parametrize("uploaded", ["after the tombstone", "before the tombstone"])
+async def test_an_object_uploaded_after_its_delete_is_deleted_again(
+        clients: AsyncClient, serve, retention_on, store, monkeypatch, uploaded):
+    """A recorder uploads X again and then sees the `deleting` mark: its snapshot keeps the bytes and
+    does not name the object, so nothing but a new record of X can get the upload deleted."""
+    body = b'{"n":1}'
+    ch = archive.content_hash(body)
+    monkeypatch.setattr(get_settings(), "archive_body_write", "r2")
+    store.objects[ch] = body
+    async with session_maker() as s:
+        s.add(ArchiveObjectPending(content_hash=ch, recorded_at=utcnow_naive() - timedelta(hours=1)))
+        await s.commit()
+
+    async def recorded_again():
+        await store.put(body)
+        await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                             url="https://api.tikhub.io/x?aweme_id=again", caller_body=b"", headers={},
+                             status_code=200, media_type="application/json", body=body,
+                             plan=archive_bodies.WritePlan("r2"))
+    real_delete = store.delete
+
+    async def delete_then_recorded(content_hash):
+        await real_delete(content_hash)
+        await recorded_again()
+    if uploaded == "before the tombstone":
+        monkeypatch.setattr(store, "delete", delete_then_recorded)
+    await archive_retention.run(object_grace_s=0)
+    monkeypatch.setattr(store, "delete", real_delete)
+    if uploaded == "after the tombstone":
+        assert ch not in store.objects
+        await recorded_again()
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveSnapshot.body_storage))).scalars().all() == ["db"]
+    assert ch in store.objects and await _pending_hashes() == {ch}
+    await archive_retention.run(object_grace_s=0)
+    assert ch not in store.objects and await _pending_hashes() == set()
+
+
 async def test_more_than_a_page_of_due_objects_all_go_in_one_run(clients: AsyncClient, retention_on, store):
     now = utcnow_naive()
     for i in range(1200):

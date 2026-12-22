@@ -2012,16 +2012,23 @@ async def _object_may_be_gone(s, content_hash: str) -> bool:
     """In the recording transaction: whether row retention has started deleting this body's
     object (application/archive_retention.py). The pending row is read `FOR SHARE`, so a delete
     that has not marked it yet waits for this transaction and then finds the new snapshot; one
-    that marked it already may have taken the object, so the snapshot keeps the bytes itself."""
+    that marked it already may have taken the object, so the snapshot keeps the bytes itself, and
+    the object this recording uploaded is recorded for another delete."""
     from sqlalchemy import select
 
+    from .domain.governance import archive_objects
     from .models import ArchiveObjectPending
+
+    # First, before the shared lock: two recorders that both held it could not both write.
+    if await archive_objects.reopen_if_deleting(s, content_hash):
+        return True
 
     deleting = (await s.execute(
         select(ArchiveObjectPending.deleting)
         .where(ArchiveObjectPending.content_hash == content_hash)
         .with_for_update(read=True))).scalar()
-    return bool(deleting)
+    # Marked between the two statements.
+    return bool(deleting) and await archive_objects.reopen_if_deleting(s, content_hash)
 
 
 _TOUCH_EVERY_S = 60.0

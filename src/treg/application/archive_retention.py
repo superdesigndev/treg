@@ -243,7 +243,7 @@ async def _delete_one_object(result: RetentionResult, content_hash: str, *, cuto
         archive_bodies.forget(content_hash)
         async with session_factory() as db:
             await _bounded(db)
-            await archive_objects.mark_deleted(db, content_hash)
+            await archive_objects.mark_deleted(db, content_hash, recorded_at=recorded_at)
             await db.commit()
         result.objects += 1
     except Exception as exc:  # noqa: BLE001 - one object failing must not stop the rest
