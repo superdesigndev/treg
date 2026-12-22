@@ -3197,6 +3197,35 @@ LOCALFALCON = OAuthProvider(
     probe_path="/v1/grid/?lat=40.7484&lng=-73.9857&grid_size=3&radius=1&measurement=mi",
 )
 
+INDEXBOLT = OAuthProvider(
+    service="indexbolt",
+    display_name="IndexBolt",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ib_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.indexbolt.com/settings?tab=api",
+    setup_action_label="Get your IndexBolt API key",
+    setup_steps=(
+        "Sign in to IndexBolt, open Settings, then the API Keys tab.",
+        "Click Generate New Key, name it, and copy the key: it is shown once.",
+        "For Bing only: open Bing Indexing in the dashboard and accept its notes once.",
+    ),
+    setup_note=(
+        "Submitting URLs spends IndexBolt credits; checking a submission is free. treg checks the "
+        "key with the free balance endpoint."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Submit web pages to Google or Bing for indexing and follow each submission.",
+    base_url="https://www.indexbolt.com/api/v1",
+    docs_url="https://www.indexbolt.com/url-indexing-api",
+    probe_path="/balance",  # free; an invalid key gets a 401 here
+)
+
 LITESCRAPE = OAuthProvider(
     service="litescrape",
     display_name="Litescrape",
@@ -4996,7 +5025,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, INDEXBOLT,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,

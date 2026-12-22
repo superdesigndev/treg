@@ -1,0 +1,105 @@
+provider: indexbolt
+source:
+  docs: https://www.indexbolt.com/url-indexing-api
+  openapi: null
+  curated: 2026-12-22
+limits: "per key: 10 submissions and 60 status checks a minute"
+pricing_url: https://www.indexbolt.com/pricing
+defaults:
+  provenance: {source: observed, source_url: 'https://www.indexbolt.com/pricing', checked: '2026-12-22', confidence: verified}
+  people_data: false
+
+proposed_capabilities:
+  web.indexing.submit: "Submit web pages to a search engine for indexing"
+  web.indexing.status: "Check the progress of an indexing submission"
+
+endpoints:
+  # One path, one row per `indexingType`: the credits a URL costs depend on it.
+  - id: indexbolt.web.indexing.submit
+    added: '2026-12-22'
+    capability: web.indexing.submit
+    platform: web
+    scope: any_account
+    method: POST
+    path: /submit
+    name: "Submit URLs to Google for indexing"
+    summary: "Submit up to 1,000 URLs for Google indexing and get a submission id, the credits charged and the URLs refused as invalid"
+    note: "Answers before the URLs are sent: follow the submission with indexbolt.web.indexing.status."
+    input:
+      body:
+        urls: {type: array, items: {type: string}, required: true, note: "1 to 1,000 public http or https URLs, each under 2,048 characters", example: ["https://example.com/"]}
+        indexingType: {type: string, required: true, enum: [normal], note: "`normal` is standard Google indexing", example: "normal"}
+        submissionName: {type: string, required: false, note: "unique in the account; left out, the submission is numbered", example: "Product pages, December"}
+        projectId: {type: string, required: false, note: "a project of the connected account: the id in its dashboard URL", example: "cm4x7k2p90001l808d3f5h7j9"}
+    test_request:
+      body: {urls: ["https://example.com/"], indexingType: "normal"}
+    price: {value: '1', currency: credit, per: 1, unit: page, note: "per valid URL; duplicate and invalid URLs are free, and a submission that fails is refunded in full"}
+    reserve: {entities: {from: body.urls, max: 1000}}
+    settle: {reported: {path: response.data.creditsUsed, unit: credit}}
+    docs_url: https://www.indexbolt.com/url-indexing-api#submit
+
+  - id: indexbolt.web.indexing.submit.instant
+    added: '2026-12-22'
+    capability: web.indexing.submit
+    platform: web
+    scope: any_account
+    method: POST
+    path: /submit
+    name: "Submit URLs to Google for priority indexing"
+    summary: "Submit up to 1,000 URLs for priority Google indexing and get a submission id, the credits charged and the URLs refused as invalid"
+    note: "Answers before the URLs are sent: follow the submission with indexbolt.web.indexing.status."
+    input:
+      body:
+        urls: {type: array, items: {type: string}, required: true, note: "1 to 1,000 public http or https URLs, each under 2,048 characters", example: ["https://example.com/"]}
+        indexingType: {type: string, required: true, enum: [instant], note: "`instant` is priority Google indexing", example: "instant"}
+        submissionName: {type: string, required: false, note: "unique in the account; left out, the submission is numbered", example: "Product pages, December"}
+        projectId: {type: string, required: false, note: "a project of the connected account: the id in its dashboard URL", example: "cm4x7k2p90001l808d3f5h7j9"}
+    test_request:
+      body: {urls: ["https://example.com/"], indexingType: "instant"}
+    price: {value: '10', currency: credit, per: 1, unit: page, note: "per valid URL; duplicate and invalid URLs are free, and a submission that fails is refunded in full"}
+    reserve: {entities: {from: body.urls, max: 1000}}
+    settle: {reported: {path: response.data.creditsUsed, unit: credit}}
+    docs_url: https://www.indexbolt.com/url-indexing-api#submit
+
+  - id: indexbolt.web.indexing.submit.bing
+    added: '2026-12-22'
+    capability: web.indexing.submit
+    platform: web
+    scope: any_account
+    method: POST
+    path: /submit
+    name: "Submit URLs to Bing for indexing"
+    summary: "Submit up to 1,000 URLs for Bing indexing and get a submission id, the credits charged and the URLs refused as invalid"
+    note: "Answers before the URLs are sent: follow the submission with indexbolt.web.indexing.status."
+    input:
+      body:
+        urls: {type: array, items: {type: string}, required: true, note: "1 to 1,000 public http or https URLs, each under 2,048 characters", example: ["https://example.com/"]}
+        indexingType: {type: string, required: true, enum: [bing], note: "`bing` sends the URLs to Bing's crawler", example: "bing"}
+        submissionName: {type: string, required: false, note: "unique in the account; left out, the submission is numbered", example: "Product pages, December"}
+        projectId: {type: string, required: false, note: "a project of the connected account: the id in its dashboard URL", example: "cm4x7k2p90001l808d3f5h7j9"}
+    test_request:
+      body: {urls: ["https://example.com/"], indexingType: "bing"}
+    price: {value: '5', currency: credit, per: 1, unit: page, note: "per valid URL; duplicate and invalid URLs are free, and a submission that fails is refunded in full"}
+    reserve: {entities: {from: body.urls, max: 1000}}
+    settle: {reported: {path: response.data.creditsUsed, unit: credit}}
+    docs_url: https://www.indexbolt.com/url-indexing-api#submit
+
+  - id: indexbolt.web.indexing.status
+    added: '2026-12-22'
+    kind: utility
+    capability: web.indexing.status
+    platform: web
+    scope: own_account
+    method: GET
+    path: /submissions/{id}
+    name: "Check an indexing submission by id"
+    summary: "Get an indexing submission's status, credits charged, completion time and per-URL status"
+    note: "`completed` says the URLs were sent, not that they are indexed: check the search engine for that. `pending_approval` means IndexBolt is reviewing it, as it does for accounts on the free trial."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the `submissionId` a submit call returned", example: "cmxyhfdex008t1qyvszs5phss"}
+    test_request:
+      pathParams: {id: "cmxyhfdex008t1qyvszs5phss"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "the connected account has no submission with this id"}
+    docs_url: https://www.indexbolt.com/url-indexing-api#get-submission
