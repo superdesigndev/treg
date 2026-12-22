@@ -77,7 +77,7 @@ def test_serp_held_prices_every_task_in_pages(body, pages):
     ({"resolve_poisoned_results": True}, (1, 1)), ({"resolve_poisoned_results": None}, (1, 1)),
     ({"resolve_poisoned_results": False}, (1, 0)), ({"resolve_poisoned_results": "false", "depth": 20}, (2, 0)),
     ({"search_param": "&udm=14"}, (1, 0)), ({"url": "https://www.google.com/search?q=tea&udm=web"}, (1, 0)),
-    ({"search_param": "&udm=2"}, (1, 1)), ({"load_async_ai_overview": True}, (2, 1)),
+    ({"search_param": "&udm=2"}, (1, 1)), ({"load_async_ai_overview": True}, (2, 1)), ({"priority": 2}, (2, 2)),
 ])
 def test_organic_held_adds_the_restored_page_unless_the_task_opts_out(task, held):
     assert dataforseo.organic_held(_req([task])) == dict(zip(("units", "base"), held, strict=True))

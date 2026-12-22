@@ -116,7 +116,7 @@ def organic_held(request: Request) -> dict[str, int]:
     """`serp_held` for Google organic, with the page that restores poisoned results as the base."""
     tasks = _tasks(request) or [{}]
     plain = [{k: v for k, v in task.items() if k != "resolve_poisoned_results"} for task in tasks]
-    return {"units": serp_held(replace(request, body=plain)), "base": sum(map(_restores, tasks))}
+    return {"units": serp_held(replace(request, body=plain)), "base": sum(_restores(task) * _priority_times(task) for task in tasks)}
 
 
 def ads_held(request: Request) -> int:
