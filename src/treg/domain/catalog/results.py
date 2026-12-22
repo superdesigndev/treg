@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 import json
 import logging
-import math
 import re
 from typing import Literal
 
@@ -16,7 +15,6 @@ STRICT_ENDPOINTS = frozenset({
     "leadsforge.people.email.find",
     "findymail.search.name",
     "leadmagic.employee-finder",
-    "seranking.google.keywords.volume",
 })
 
 
@@ -257,20 +255,6 @@ def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = Fal
         if _email(person["email"]):
             return Result("found", "email")
         return Result("unknown", "invalid_shape")
-    if endpoint_id == "seranking.google.keywords.volume":
-        if not isinstance(doc, list):
-            return Result("unknown", "invalid_shape")
-        found = False
-        for row in doc:
-            if not isinstance(row, dict) or type(row.get("is_data_found")) is not bool:
-                return Result("unknown", "invalid_shape")
-            if row["is_data_found"]:
-                volume = row.get("volume")
-                if (not _text(row.get("keyword")) or type(volume) not in (int, float)
-                        or (isinstance(volume, float) and not math.isfinite(volume)) or volume < 0):
-                    return Result("unknown", "invalid_shape")
-                found = True
-        return Result("found", "keyword_data") if found else Result("empty", "no_keyword_data")
     if not isinstance(doc, dict):
         return Result("unknown", "invalid_shape")
     rows = doc.get("data")

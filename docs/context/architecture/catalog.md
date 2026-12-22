@@ -27,7 +27,6 @@ sources:
   - src/treg/application/call/route.py
   - src/treg/application/call/route_health.py
   - src/treg/application/call/async_bridge.py
-  - src/treg/application/call/octen.py
   - src/treg/application/call/enrichlayer.py
   - src/treg/infra/catalog_observations.py
   - src/treg/infra/catalog_stat_dirty.py
@@ -516,10 +515,6 @@ cost:
   sizes (pages, rows, seconds) when the provider documents no default size inside the row's range.
 - A scalar `unit: character` is request-priced: `_body_text_characters` counts the top-level JSON
   `text` string; invalid or empty input reserves one character, never zero.
-- A provider-specific rate table (`octen_rates`) has an exact mode-key contract: validation rejects
-  incomplete, extra, non-finite or non-positive rates, and the runtime repeats the check before
-  reserve so catalog drift cannot turn a platform call free. Its platform request bounds never
-  rewrite the caller's body and do not apply to a team's own key.
 - Where a provider bills one usage SKU at different prices per mode, each price is its own row with
   a `mode` enum.
 
@@ -1246,9 +1241,10 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   so the walk asks the next provider and stats and the archive read a miss; `Adapter.is_billed_miss`
   keeps settlement's per-success miss rule from freeing it, so the caller pays the row's price
   ([money](money.md)). It is not a `not_found`: a site that blocks crawlers answers them 404, and
-  another provider may still read the page. The validator accepts it only on a row in today's
-  spelling whose `per_success` cost declares `bills_miss: true`, which lists the child in the
-  routed row's `miss_billed_by`. Ranking prices the row's miss as before: only some of its misses
+  another provider may still read the page. The validator accepts it only on a row that declares
+  `bills_miss: true` (a `per_success` cost in today's spelling), which lists the child in the routed
+  row's `miss_billed_by`. A v2 row bills it through its own rules: Firecrawl's `settle` plugin counts
+  the page and `bill.miss` charges it. Ranking prices the row's miss as before: only some of its misses
   are billed. In the walk a billed miss is kept like an answer the row filters emptied and bounded
   like a wall: at most `MAX_WEAK_FALLBACKS` more providers are asked, and when none answers the
   call returns that body as a miss the caller paid for, never a `route_failed` without one. A later

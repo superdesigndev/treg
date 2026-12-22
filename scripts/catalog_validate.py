@@ -595,9 +595,6 @@ def check_caller_email(rule: object, input_schema: object, where: str, errors: l
 RESERVE_DEFAULT_SOURCES = {"docs", "observed"}
 UNDECLARED_RESERVE = frozenset({
     "findymail.intellimatch.search",
-    "seranking.google.keywords.volume",
-    "seranking.web.backlinks.summary",
-    "seranking.web.url.metrics",
 })
 
 
@@ -638,36 +635,6 @@ def check_cost_settle_count(cost: dict, example: object, where: str, errors: lis
         fail(errors, where, "cost.settle.count requires per: 1")
     if example is not None and not isinstance(json_path(example, count["path"]), list):
         fail(errors, where, f"cost.settle.count.path '{count['path']}' is not a list in the example_response")
-
-
-OCTEN_RATE_KEYS = {
-    "octen.web.search": {"call", "full_content_extra"},
-    "octen.web.search.broad": {"subquery", "full_content_extra"},
-    "octen.web.search.news": {"call", "full_content_extra"},
-    "octen.web.extract": {"standard", "advanced"},
-}
-
-
-def check_octen_rates(endpoint_id: str, cost: dict, where: str,
-                      errors: list[str]) -> None:
-    """A platform call needs every Octen component rate before it can reserve."""
-    expected = OCTEN_RATE_KEYS.get(endpoint_id)
-    if expected is None:
-        return
-    rates = cost.get("octen_rates")
-    if not isinstance(rates, dict) or set(rates) != expected:
-        fail(errors, where, "cost.octen_rates must contain exactly " + ", ".join(sorted(expected)))
-        return
-    if any(not _finite_number(value) or value <= 0 or value * 1_000_000 != round(value * 1_000_000)
-           for value in rates.values()):
-        fail(errors, where, "cost.octen_rates values must be positive whole-micro USD rates")
-        return
-    base_key = ("advanced" if endpoint_id == "octen.web.extract" else
-                "subquery" if endpoint_id == "octen.web.search.broad" else "call")
-    if (cost.get("currency") != "USD" or not _finite_number(cost.get("value"))
-            or not _finite_number(cost.get("per")) or cost["per"] <= 0
-            or abs(cost["value"] / cost["per"] - rates[base_key]) > 1e-12):
-        fail(errors, where, "cost.value/per must match the Octen base rate")
 
 
 def check_enrichlayer_rule(cost: dict, input_schema: dict, where: str,
@@ -2240,13 +2207,12 @@ def main(argv: list[str]) -> int:
                 errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
-            # Settlement reads `billed_miss` in the per-success miss rule only, and ranking and the
-            # routed row's disclosure read the charge from `cost.bills_miss`.
-            if (adapter_rows.get(eid) or {}).get("billed_miss") and (
-                    not legacy or (ep.get("cost") or {}).get("type") != "per_success"
-                    or (ep.get("cost") or {}).get("bills_miss") is not True):
-                fail(errors, where, "an adapter's billed_miss needs a row in today's spelling whose "
-                                    "per_success cost declares bills_miss: true")
+            # Ranking and the routed row's disclosure read the charge from the row's `bills_miss`.
+            declared = ep.get("bills_miss") if not legacy else (
+                (ep.get("cost") or {}).get("type") == "per_success" and (ep.get("cost") or {}).get("bills_miss"))
+            if (adapter_rows.get(eid) or {}).get("billed_miss") and declared is not True:
+                fail(errors, where, "an adapter's billed_miss needs a row that declares bills_miss: true "
+                                    "(in today's spelling, a per_success cost)")
             if not legacy:
                 check_v2_row(ep, service, tier, adapter_rows, where, errors)
                 check_v2_cost(row, ep, service, where, errors, async_default=data.get("async"))
@@ -2360,8 +2326,6 @@ def main(argv: list[str]) -> int:
                     elif ("reserve" not in cost and eid not in UNDECLARED_RESERVE
                           and cost.get("type") == "per_result" and cost.get("unit") in _ENTITY_UNITS):
                         fail(errors, where, "a per_result price in an entity unit needs cost.reserve")
-                    if service == "octen":
-                        check_octen_rates(eid, cost, where, errors)
                     if service == "enrichlayer":
                         check_enrichlayer_rule(cost, inp, where, errors)
             effective_async = effective_async_descriptor(data.get("async"), ep.get("async"))

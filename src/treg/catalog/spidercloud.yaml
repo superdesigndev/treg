@@ -30,16 +30,21 @@ endpoints:
         max_size: {type: integer, required: false, min: 1, max: 1000000}
         cache: {type: boolean, required: false}
     test_request: {body: {url: "https://example.com", return_format: markdown, request: http}}
-    cost: &variable_cost
-      type: per_success
+    price:
       value: null
       currency: USD
       unit: call
+      note: Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg.
+    provenance:
       source: observed
       source_url: https://spider.cloud/pricing/
       checked: '2026-09-29'
       confidence: unknown
-      note: "Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.0.content, op: absent}, {path: response.0.content, op: empty}]}
+    miss: {when: {any: [{path: response.0.content, op: absent}, {path: response.0.content, op: empty}]}}
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://spider.cloud/docs/api/scrape/

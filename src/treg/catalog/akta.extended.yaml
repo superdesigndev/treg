@@ -9,7 +9,6 @@ endpoints:
 - id: akta.product-reviews
   added: '2026-07-28'
   domain: other
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/product-reviews/
@@ -40,18 +39,20 @@ endpoints:
   test_request:
     queryParams:
       company: canva.com
-  cost:
-    type: per_result
-    value: 1.5
+  price:
+    value: '1.5'
     currency: credit
     per: 50
+    round: up
     unit: review
+    note: the product-list-only call (no `products` param) costs 0.5 credits; 1.5 credits per 50 reviews returned once `products` is passed — value here is the per-50-reviews rate
+  provenance:
     source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-    reserve: {rows: {param: queryParams.limit, default: {value: 1, source: docs}, max: 50}}
-    note: the product-list-only call (no `products` param) costs 0.5 credits; 1.5 credits per 50 reviews returned once `products` is passed — value here is the per-50-reviews rate
+  reserve: {rows: {param: query.limit, default: {value: 1, source: docs}, max: 50}}
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/product-reviews
   verified: '2026-12-22'
   example_response: examples/akta.product-reviews.json
@@ -59,7 +60,6 @@ endpoints:
 - id: akta.jobs
   added: '2026-07-28'
   domain: companies
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/jobs/
@@ -86,18 +86,20 @@ endpoints:
     queryParams:
       company: canva.com
       limit: 1
-  cost:
-    type: per_result
-    value: 4
+  price:
+    value: '4'
     currency: credit
     per: 10
+    round: up
     unit: item
+    note: 4 Akta credits per started block of 10 job listings; limit=1 costs the full 4
+  provenance:
     source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-    reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}
-    note: 4 Akta credits per started block of 10 job listings; limit=1 costs the full 4
+  reserve: {rows: {param: query.limit, default: {value: 10, source: docs}, max: 100}}
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/job-posts
   verified: '2026-12-22'
   example_response: examples/akta.jobs.json
@@ -105,7 +107,6 @@ endpoints:
 - id: akta.social-posts
   added: '2026-07-28'
   domain: other
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/posts/
@@ -132,18 +133,20 @@ endpoints:
     queryParams:
       company: canva.com
       limit: 1
-  cost:
-    type: per_result
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 10
+    round: up
     unit: item
+    note: 1 Akta credit per started block of 10 posts
+  provenance:
     source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-    reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}
-    note: 1 Akta credit per started block of 10 posts
+  reserve: {rows: {param: query.limit, default: {value: 10, source: docs}, max: 100}}
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/social-posts
   verified: '2026-12-22'
   example_response: examples/akta.social-posts.json
@@ -151,7 +154,6 @@ endpoints:
 - id: akta.website-traffic
   added: '2026-07-28'
   domain: other
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/website-traffic/
@@ -168,17 +170,17 @@ endpoints:
   test_request:
     queryParams:
       company: canva.com
-  cost:
-    type: per_success
-    value: 1.5
+  price:
+    value: '1.5'
     currency: credit
     per: 1
     unit: call
+    note: 1.5 Akta credits per request (llms-full.txt sample response)
+  provenance:
     source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-    note: 1.5 Akta credits per request (llms-full.txt sample response)
   docs_url: https://docs.akta.pro/api-reference/alternative-data/website-traffic
   verified: '2026-12-22'
   example_response: examples/akta.website-traffic.json
@@ -186,7 +188,6 @@ endpoints:
 - id: akta.company-addition
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: companies
   method: POST
   path: /v1/company/addition-requests/
@@ -207,19 +208,14 @@ endpoints:
     bodyType: json
     note: if the company already exists, no request is created and the existing company's details are returned directly instead of a request_id
   untestable: writes a real addition request against Akta's database with no safe/no-op input — a live call would create persistent state on their side, not just spend credits
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    unit: call
-    note: documented free — does not consume credits
+  price: {value: '0', currency: USD, unit: call, note: documented free — does not consume credits}
+  settle: null
   docs_url: https://docs.akta.pro/api-reference/supporting-apis/company-addition-api
 - id: akta.request-status
   added: '2026-07-28'
   platform_blocked: "Shared-key request ownership is unavailable; connect your own Akta key."
   scope: own_account
   kind: utility
-  tier: extended
   platform: companies
   method: GET
   path: /v1/status/{request_id}/
@@ -233,11 +229,6 @@ endpoints:
         note: the request id returned when the original (e.g. company-addition) request was submitted
         example: 2db01b38-5c81-4b3f-b76d-8b36aeed603b
   untestable: requires a real request_id minted by a prior company-addition call, which no example value can substitute for
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    unit: call
-    confidence: documented
-    note: documented free — does not consume credits
+  price: {value: '0', currency: USD, unit: call, note: documented free — does not consume credits}
+  settle: null
   docs_url: https://docs.akta.pro/api-reference/supporting-apis/request-status

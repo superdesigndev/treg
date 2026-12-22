@@ -17,7 +17,6 @@ endpoint_keys:
   token_type: {provider: instagram}
 cost_keys:
   enrichlayer: {provider: enrichlayer}
-  octen_rates: {provider: octen}
 
 # Rows (or a file header's queryParams) whose parameter specs use JSON Schema words nothing
 # reads, until the provider's batch rewrites them.

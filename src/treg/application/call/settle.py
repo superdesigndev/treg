@@ -206,11 +206,10 @@ def _prospeo_cost_micro(mk: MarketplaceCall, doc: dict) -> int | None:
 
 
 # Providers whose exact charge rides a response header, in provider credits (fx.yaml rate).
-# The multiplier makes the provider's sign convention explicit: most report a positive charge,
-# while AI Ark reports debits as negative `X-Credit` values.
+# The multiplier makes the provider's sign convention explicit: Crustdata reports a positive charge,
+# AI Ark reports debits as negative `X-Credit` values.
 _CREDIT_HEADERS = {
     "crustdata": ("x-credits-used", 1),
-    "cloro": ("x-credits-charged", 1),
     "aiark": ("x-credit", -1),
 }
 
@@ -232,35 +231,6 @@ def _usage_document(body: bytes):
 # A provider reader's answer when it has nothing to say about this answer: the settle's next rule
 # decides.
 _NEXT = object()
-
-
-def _valyu_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    if (mk.endpoint_id.endswith(".search")
-            and isinstance(doc, dict)
-            and ("results" not in doc or doc["results"] == [])
-            and doc.get("total_deduction_dollars") is None):
-        # Search can answer 206 with no results and a null deduction (observed live).
-        # An omitted results key is also no evidence of a billable retrieval.
-        # A usage basis would otherwise settle at the reserved result count.
-        return 0
-    return _NEXT
-
-
-def _you_contents_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    if mk.cost_type == "per_result":
-        # Contents returns one object per fetched page as a bare array. The request's URL count
-        # bounds the hold; count only pages the provider actually returned.
-        return _rows_billed_micro(mk, ep, len(doc) if isinstance(doc, list) else None)
-    return _NEXT
-
-
-def _octen_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    from . import octen
-    rates = mk.settlement_basis.get("octen_rates_micro")
-    if not isinstance(rates, dict):
-        return None
-    return octen.observed_micro(
-        mk.endpoint_id, rates, mk.request_data, doc, mk.estimate_micro)
 
 
 def _enrichlayer_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
@@ -423,9 +393,6 @@ def _tomba_emails_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None
 # rule. `_READ_FIRST` is asked before the row's own `reported_charge` or `settle` rule, on any JSON
 # answer; `_READ_LATER` after them, on a JSON object only.
 _READ_FIRST = {
-    "valyu": _valyu_charge,
-    "you.web.contents": _you_contents_charge,
-    "octen": _octen_charge,
     "enrichlayer": _enrichlayer_charge,
     "spyfu": _spyfu_charge,
     "thecompaniesapi": _thecompaniesapi_charge,
@@ -439,7 +406,6 @@ _READ_LATER = {
     "dropleads": _dropleads_charge,
     "influencersclub": _influencersclub_charge,
     "millionverifier.people.email.verify": _millionverifier_verify_charge,
-    "akta": _credits_consumed_charge,
     "leadmagic": _credits_consumed_charge,
     "fiber-ai": _fiber_charge,
     "tomba.companies.emails.list": _tomba_emails_charge,
@@ -473,22 +439,17 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
     more, which `ledger.settle` handles as an overrun).
 
     Providers that volunteer the number, in two different denominations:
-      - akta and leadmagic (`credits_consumed`): provider credits, converted through the
-        provider's credit rate (fx.yaml) — the same conversion `cost_view` uses, so a settle can't
-        disagree with the catalog's price. Akta is the one that NEEDS this: its enrich route is
-        priced per SECTION requested and its news route adds a per-article rider, so the catalog's
-        single estimate can only be an upper bound — the actual charge lives here. LeadMagic
-        answers a miss with 2xx and `credits_consumed: 0` (observed at verify time), so honouring
+      - leadmagic (`credits_consumed`): provider credits, converted through the provider's credit
+        rate (fx.yaml), the same conversion `cost_view` uses, so a settle can't disagree with the
+        catalog's price. LeadMagic answers a miss with 2xx and `credits_consumed: 0` (observed at verify time), so honouring
         the field is what keeps a free miss from billing the estimate; it also reports fractions
         (email verify is 0.25).
       - Dropleads: REPORTED in provider credits through `credits_charged` for finder/verifier,
         `credits_consumed` for people enrichment, or `credits.creditsDeducted` for company calls.
         Each field uses the same Dropleads credit rate from fx.yaml.
-      - crustdata / cloro / aiark: REPORTED in credits in a response HEADER (`_CREDIT_HEADERS`),
+      - crustdata / aiark: REPORTED in credits in a response HEADER (`_CREDIT_HEADERS`),
         the only place the charge exists. AI Ark reports debits as negative `X-Credit` values; its
-        explicit -1 multiplier converts that convention to a nonnegative charge. cloro's
-        ChatGPT/Google routes price their include flags and US state targeting per request, so the
-        catalog value is an upper bound and the header is the bill.
+        explicit -1 multiplier converts that convention to a nonnegative charge.
       - fiber-ai: REPORTED in credits, `chargeInfo.creditsCharged` on every envelope, honoured
         for `method: charged-now` only (a poll repeats its job's charge). Error bodies carry no
         `chargeInfo`, which is what keeps a 400/404 on a `per_call` profile fetch unbilled.
@@ -507,10 +468,9 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
     header_spec = _CREDIT_HEADERS.get(provider)
     if header_spec and headers is not None:
         header_name, charge_multiplier = header_spec
-        # REPORTED in a response HEADER rather than the body: Crustdata's X-Credits-Used and
-        # cloro's X-Credits-Charged are positive charges; AI Ark's X-Credit is a negative debit.
-        # cloro omits the header on its free routes and on a failed extraction, both of which it
-        # does not bill. An absent header settles as unreported, at the estimate, not at zero.
+        # REPORTED in a response HEADER rather than the body: Crustdata's X-Credits-Used is a
+        # positive charge; AI Ark's X-Credit is a negative debit. An absent header settles as
+        # unreported, at the estimate, not at zero.
         raw = headers.get(header_name)
         rate = catalog_store.load().credit_rates.get(provider)
         try:

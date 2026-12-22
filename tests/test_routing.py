@@ -3170,8 +3170,7 @@ def test_only_the_two_rows_that_name_error_page_read_an_error_document():
     """`error_page` is opt-in per row: every other extract adapter, and the contract's own
     `question_miss`, judges an error-document body by the rules it had."""
     cat = catalog_store.load()
-    named = {eid for eid, a in cat.adapters.items() if "error_page(" in (a.miss or "")}
-    assert named == {"search1api.web.crawl", "serper.web.extract"}
+    assert not [eid for eid, a in cat.adapters.items() if "error_page(" in (a.miss or "")]
     assert "error_page" not in cat.contracts["web.extract"].question_miss
     for text in (_CDN_403, _BROWSER_403):
         for shape in (text, {"markdown": text}, {"text": text, "title": "Error"}, [{"content": text}]):
@@ -5554,6 +5553,7 @@ def test_a_routed_per_result_child_settles_a_miss_at_what_ranking_assumes():
     }
     billed_per_row = {
         "tavily.web.extract": "a returned page without raw_content is a routing miss and a billed result",
+        "tinyfish.web.fetch": "a returned page that is a wall is a routing miss and a billed page",
     }
     cat = catalog_store.load()
     kids = {c for r in cat.by_id.values() if r.get("kind") == "routed" for c in r["routed_children"]}

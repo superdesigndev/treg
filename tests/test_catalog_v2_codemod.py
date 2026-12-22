@@ -211,9 +211,12 @@ def test_a_row_with_no_zero_diff_rewrite_stays_as_it_is(row, reason):
                         check_branches=False)
 
 
-def test_a_provider_decided_in_python_waits_for_its_batch():
+def test_a_provider_decided_in_python_waits_for_its_batch(monkeypatch, tmp_path):
+    source = tmp_path / "settle.py"
+    source.write_text('CHARGES = {\n    "demo": (_demo_charge),\n}\n')
+    monkeypatch.setattr(codemod, "BRANCH_SOURCES", (source,))
     with pytest.raises(codemod.Refused, match="settle.py"):
-        codemod.rewrite({"id": "akta.x", "cost": {"type": "per_success", "value": 1}}, provider="akta")
+        codemod.rewrite({"id": "demo.x", "cost": {"type": "per_success", "value": 1}}, provider="demo")
 
 
 

@@ -65,18 +65,19 @@ endpoints:
     test_request:
       headers: {model: s2.1-pro}
       body: {text: "This is a Fish Audio test.", format: mp3}
-    cost:
-      type: per_success
-      value: 15
+    price:
+      value: '15'
       currency: USD
       per: 1000000
       unit: utf8_byte
+      display: {unit: UTF-8 bytes, grouped: true}
+      note: Fish bills S2.1 Pro by UTF-8 input bytes.
+    provenance:
       source: docs
       source_url: https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits
-      checked: 2026-09-21
+      checked: '2026-09-21'
       confidence: documented
-      note: "Fish bills S2.1 Pro by UTF-8 input bytes."
-      display: {unit: "UTF-8 bytes", grouped: true}
+    reserve: {plugin: fishaudio.text_bytes, max: '15'}
     verified: 2026-09-22
     added: '2026-09-22'
     example_response: examples/fishaudio.tts.s2-1-pro.json

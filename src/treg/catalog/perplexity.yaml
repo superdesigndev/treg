@@ -107,19 +107,23 @@ endpoints:
         max_output_tokens: {type: integer, required: true, min: 1, max: 512, example: 160}
       note: "The $0.01 hold is an estimate; the reported usage.cost.total_cost can exceed it. This tool limits steps and output tokens. Use your own raw tool for other models, tools or streaming."
     test_request: {body: {preset: fast, input: "What is example.com used for? Answer in one sentence with a citation.", max_steps: 1, max_output_tokens: 160}}
-    cost:
-      type: per_call
-      value: 0.01
-      fallback: {value: 0.01, note: "A reservation estimate, not a price cap or fixed price; successful responses settle the reported cost."}
-      settle: usage
-      usage: {path: usage.cost.total_cost, unit: usd}
+    price:
+      value: '0.01'
       currency: USD
       unit: call
+      note: Variable token and tool charge. A bounded live request reported $0.00125, including one $0.001 Fast Search invocation. A reservation estimate, not a price cap or fixed price; successful responses settle the reported cost.
+    provenance:
       source: observed
       source_url: https://docs.perplexity.ai/docs/getting-started/pricing
       checked: '2026-09-29'
       confidence: verified
-      note: "Variable token and tool charge. A bounded live request reported $0.00125, including one $0.001 Fast Search invocation."
+    settle: {usage: {unit: usd, path: response.usage.cost.total_cost}}
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.output, op: absent}, {path: response.output, op: empty}]}
+    miss: {plugin: perplexity.no_answer}
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://docs.perplexity.ai/docs/agent-api/quickstart
@@ -144,19 +148,23 @@ endpoints:
         max_output_tokens: {type: integer, required: true, min: 1, max: 1024, example: 256}
       note: "The $0.02 hold is an estimate; the reported usage.cost.total_cost can exceed it. This tool limits steps and output tokens. Use your own raw tool for other models, tools or streaming."
     test_request: {body: {preset: low, input: "What is example.com used for? Answer in one sentence with a citation.", max_steps: 2, max_output_tokens: 256}}
-    cost:
-      type: per_call
-      value: 0.02
-      fallback: {value: 0.02, note: "A reservation estimate, not a price cap or fixed price; successful responses settle the reported cost."}
-      settle: usage
-      usage: {path: usage.cost.total_cost, unit: usd}
+    price:
+      value: '0.02'
       currency: USD
       unit: call
+      note: Variable token and tool charge. A bounded live request reported $0.00303, including one $0.0025 standard Search invocation. A reservation estimate, not a price cap or fixed price; successful responses settle the reported cost.
+    provenance:
       source: observed
       source_url: https://docs.perplexity.ai/docs/getting-started/pricing
       checked: '2026-09-29'
       confidence: verified
-      note: "Variable token and tool charge. A bounded live request reported $0.00303, including one $0.0025 standard Search invocation."
+    settle: {usage: {unit: usd, path: response.usage.cost.total_cost}}
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.output, op: absent}, {path: response.output, op: empty}]}
+    miss: {plugin: perplexity.no_answer}
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://docs.perplexity.ai/docs/agent-api/quickstart

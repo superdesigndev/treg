@@ -79,7 +79,8 @@ async def test_an_undeclared_entity_unit_row_keeps_its_one_entity_hold(
 ):
     platform("seranking")
     endpoint = "seranking.web.url.metrics"
-    assert "reserve" not in catalog_store.load().by_id[endpoint]["cost"]
+    _declare(monkeypatch, endpoint)
+    monkeypatch.delitem(catalog_store.load().by_id[endpoint]["cost"], "reserve")
 
     def upstream(request):
         return _dropleads_response(200, {"pages": [{"url": f"https://example.com/{i}"} for i in range(250)]})

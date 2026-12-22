@@ -121,22 +121,23 @@ endpoints:
         advanced_settings: {type: object, required: false, example: {full_content: true}, note: "{full_content: true or {max_chars_per_result}, excerpt_settings {max_chars_per_result}, fetch_policy {max_age_seconds >= 600, timeout_seconds, disable_cache_fallback}}. Full content is off by default."}
       note: "A URL that cannot be read returns inside a 200 under errors[] with its error_type and reports no usage. Top-level full_content, excerpts or fetch_policy are rejected; they belong under advanced_settings."
     test_request: {body: {urls: ["https://example.com"], advanced_settings: {full_content: true}}}
-    cost:
-      type: per_success
-      value: 0.001
-      fallback: {value: 0.001, note: "One URL; usage settles each further URL."}
+    price:
+      value: '0.001'
       currency: USD
       unit: page
-      settle: usage
-      usage:
-        unit: usd
-        terms:
-          - {path: "usage[name=sku_extract_excerpts].count", rate: 0.001}
+      note: '$0.001 per extracted URL; full content costs the same. Live: two readable URLs with full content reported usage sku_extract_excerpts 2; one unreachable URL returned errors[] and an empty usage list. The hold is one URL and usage settles the rest. One URL; usage settles each further URL.'
+    provenance:
       source: observed
       source_url: https://docs.parallel.ai/getting-started/pricing
       checked: '2026-10-09'
       confidence: verified
-      note: "$0.001 per extracted URL; full content costs the same. Live: two readable URLs with full content reported usage sku_extract_excerpts 2; one unreachable URL returned errors[] and an empty usage list. The hold is one URL and usage settles the rest."
+    settle:
+      usage: {unit: usd, terms: [{path: 'response.usage[name=sku_extract_excerpts].count', rate: '0.001'}]}
+    error:
+      when:
+        - {path: response.error, op: present}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {plugin: parallel.no_page}
     verified: '2026-10-09'
     added: '2026-10-09'
     example_response: examples/parallel.web.extract.json

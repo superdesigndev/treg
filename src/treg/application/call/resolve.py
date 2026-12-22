@@ -762,18 +762,6 @@ def _body_text_characters(body: bytes) -> int:
     return 1
 
 
-def _body_text_utf8_bytes(body: bytes) -> int:
-    """Count Fish Audio's billed unit: UTF-8 bytes in the JSON ``text`` string."""
-    if body:
-        try:
-            document = json.loads(body)
-        except (ValueError, UnicodeDecodeError):
-            document = None
-        if isinstance(document, dict) and isinstance(document.get("text"), str):
-            return max(1, len(document["text"].encode("utf-8")))
-    return 1
-
-
 def team_label(org_id: int) -> str:
     """The calling team's label on a shared provider account: stable, one per team, the same for
     every provider. A row's `team_label` fields must carry it on treg's key (see
@@ -865,8 +853,6 @@ def _platform_estimate_micro(cost: dict, query, body: bytes = b"") -> int:
     n = 1
     if cost.get("unit") == "character":
         n = _body_text_characters(body)
-    elif cost.get("unit") == "utf8_byte":
-        n = _body_text_utf8_bytes(body)
     elif isinstance(cost.get("reserve"), dict):
         n = (_reserved_rows(cost, body, query) if "rows" in cost["reserve"]
              else _entity_count(query, body))
@@ -919,11 +905,6 @@ def _rate_micro(usd: float | None, *, own_key_only: bool) -> int:
 def _truthy(value) -> bool:
     """Provider query/body booleans arrive as strings or JSON booleans; interpret both."""
     return value is True or (isinstance(value, str) and value.strip().lower() in ("1", "true", "yes"))
-
-
-_OCTEN_ENDPOINTS = frozenset({
-    "octen.web.search", "octen.web.search.broad", "octen.web.search.news", "octen.web.extract",
-})
 
 
 def _json_object(body: bytes) -> dict:
@@ -980,19 +961,6 @@ def _credit_modifiers(cost: dict, query, doc: dict) -> tuple[bool, float, float,
     return free, added, settled_added, per_result
 
 
-def _octen_rates_or_fail(endpoint_id: str, cost: dict | None) -> dict[str, int]:
-    from . import octen
-    try:
-        return octen.rates_micro(endpoint_id, cost or {})
-    except ValueError as exc:
-        raise ResolutionFailed(
-            "catalog_price_invalid", status_code=503, detail={
-                "error": "catalog_price_invalid", "endpoint_id": endpoint_id,
-                "message": "Octen pricing is unavailable because its catalog rates are invalid",
-            },
-        ) from exc
-
-
 def _marketplace_pricing(
     provider: str, endpoint_id: str, cost: dict | None, query, body: bytes
 ) -> tuple[int, int]:
@@ -1010,10 +978,6 @@ def _marketplace_pricing(
         hold, unit, _credit, _terms = call_cost.price(
             ep, cat, settlement_basis.request_evidence([(str(k), str(v)) for k, v in items], body))
         return hold, unit
-    if provider == "octen" and endpoint_id in _OCTEN_ENDPOINTS:
-        from . import octen
-        rates = _octen_rates_or_fail(endpoint_id, cost)
-        return octen.estimate_micro(endpoint_id, rates, body), 0
     if provider == "enrichlayer" and cost and cost.get("enrichlayer"):
         from . import enrichlayer
         credit = _usd_to_micro(catalog_store.load().credit_rates["enrichlayer"])
@@ -1082,7 +1046,7 @@ def _marketplace_pricing(
     if not cost.get("modifiers"):
         return estimate, unit
 
-    # Credit-priced providers with a `cost.modifiers` block (cloro, Adyntel): the request decides
+    # Credit-priced providers with a `cost.modifiers` block: the request decides
     # the price, so the reserve is base + every triggered rider, converted at the provider's rate.
     rate = credit_rate
     if not rate:
@@ -2081,19 +2045,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                 },
             )
 
-    if ep.get("provider") == "octen" and ep.get("id") in _OCTEN_ENDPOINTS:
-        from . import octen
-        invalid = octen.invalid_platform_parameter(ep["id"], body)
-        if invalid:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "parameter": invalid,
-                    "message": "Octen platform calls require a bounded request; connect your own key "
-                               "for the upstream range",
-                },
-            )
-
     if ep.get("provider") == "enrichlayer":
         from . import enrichlayer
         invalid = enrichlayer.invalid_platform_parameter(
@@ -2728,12 +2679,6 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
     # will decide settlement. Do not leave `estimate_micro` at the table's fallback ceiling.
     if raw_cost.get("table") or basis.get("amount", {}).get("kind") == "usage":
         info_est = int(basis["reserve_micro"])
-    if service == "octen" and ep["id"] in _OCTEN_ENDPOINTS:
-        basis = {
-            "when": "response", "amount": {"kind": "observed"},
-            "fallback_micro": info_est, "reserve_micro": info_est,
-            "octen_rates_micro": _octen_rates_or_fail(ep["id"], cv),
-        }
     if service == "enrichlayer" and raw_cost.get("enrichlayer"):
         basis = {
             "when": "response", "amount": {"kind": "observed"},

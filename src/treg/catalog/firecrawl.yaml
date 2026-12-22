@@ -10,11 +10,10 @@ limits: >-
   the strictest 100 submissions/minute; BYOK uses its own team's limits.
 proposed_capabilities:
   web.extract.batch.status: Read a batch scrape's progress and results
-expect: {json_path: success, equals: true}
-
+defaults:
+  expect: {path: response.success, op: equals, value: true}
 endpoints:
   - id: firecrawl.web.scrape
-    async: false
     capability: web.extract
     platform: web
     domain: extract
@@ -34,25 +33,31 @@ endpoints:
         parsers: {type: array, items: {type: string}, required: true, minItems: 0, maxItems: 0, example: []}
       note: "Pass parsers: [] to keep PDF URLs at the flat one-credit rate; PDF content is then returned as base64. JSON, question, highlights, threat scans and other charged options are excluded. A target 403/404 document is billable; an upstream request with no document is free."
     test_request: {body: {url: "https://example.com", formats: [markdown], maxAge: 0, parsers: []}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
-      unit: page
-      bills_miss: true
+      unit: call
+      note: 'One basic page costs one credit with parsers: []; a PDF is returned as base64. A page the target answered with status 400 or above is charged and counts as no result; an answer with no document is free.'
+    provenance:
       source: observed
       source_url: https://docs.firecrawl.dev/billing
       checked: '2026-09-28'
       confidence: verified
-      note: "One basic page costs one credit with parsers: []; a PDF is returned as base64. A page the target answered with status 400 or above is charged and counts as no result; an answer with no document is free."
+    settle: {plugin: firecrawl.pages_billed}
+    bill: {miss: charged}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data, op: absent}
+    miss: {plugin: firecrawl.no_page}
     verified: '2026-09-28'
     added: '2026-09-28'
     docs_url: https://docs.firecrawl.dev/api-reference/endpoint/scrape
     example_response: examples/firecrawl.web.scrape.json
 
   - id: firecrawl.web.search
-    async: false
     capability: web.search
     platform: web
     domain: search
@@ -71,19 +76,25 @@ endpoints:
         excludeDomains: {type: array, items: {type: string}, required: false, maxItems: 20}
       note: "The ten-result cap fixes the base cost at two credits. scrapeOptions and other add-ons are outside this catalog tool; use a raw BYOK tool for them."
     test_request: {body: {query: "Firecrawl API documentation", limit: 3}}
-    cost:
-      type: per_success
-      value: 2
-      fallback: {value: 2, note: "The curated request allows at most ten search results and no scrape add-on."}
+    price:
+      value: '2'
       currency: credit
       unit: call
-      settle: usage
-      usage: {path: creditsUsed, unit: credit}
+      note: 'The live three-result search returned creditsUsed: 2 and the account balance fell by two credits. The curated request allows at most ten search results and no scrape add-on.'
+    provenance:
       source: observed
       source_url: https://docs.firecrawl.dev/billing
       checked: '2026-09-28'
       confidence: verified
-      note: "The live three-result search returned creditsUsed: 2 and the account balance fell by two credits."
+    settle: {usage: {unit: credit, path: response.creditsUsed}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.data.web, op: absent}, {path: response.data.web, op: empty}]}
+    miss:
+      when:
+        - {any: [{path: response.data.web, op: absent}, {path: response.data.web, op: empty}]}
+        - {path: response.creditsUsed, op: equals, value: 0}
     verified: '2026-09-28'
     added: '2026-09-28'
     docs_url: https://docs.firecrawl.dev/api-reference/endpoint/search

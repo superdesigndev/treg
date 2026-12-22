@@ -2674,7 +2674,7 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
         cost.get("type") == "per_result"
         or cost.get("unit") in ("character", "utf8_byte")
         or any(cost.get(key) for key in (
-            "usage", "reserve", "reported_charge", "octen_rates",
+            "usage", "reserve", "reported_charge",
             "modifiers", "enrichlayer",
         ))
         or cost.get("settle") == "modifiers"
