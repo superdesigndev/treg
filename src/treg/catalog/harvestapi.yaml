@@ -24,6 +24,17 @@ proposed_people_data:
   linkedin.search.locations: false
   linkedin.comment.replies: true
   linkedin.comment.reactions: true
+defaults:
+  provider_cost: {path: response.cost}
+  bill:
+    miss: charged
+    error: charged
+    # HarvestAPI answers a full queue (429) or no backend (503) as an HTTP 200 without `cost`.
+    free_when:
+      any:
+        - {path: response.cost, op: equals, value: 0}
+        - - {path: response.cost, op: absent}
+          - {path: response.status, op: in, value: [400, 401, 402, 403, 404, 408, 409, 422, 429, 500, 502, 503, 504]}
 endpoints:
 - id: harvestapi.linkedin.user.profile
   capability: linkedin.user.profile
@@ -57,21 +68,20 @@ endpoints:
   test_request:
     queryParams:
       publicIdentifier: williamhgates
-  cost:
-    type: per_call
-    value: 0.0064
+  price:
+    value: '0.0064'
     currency: USD
     per: 1
     unit: call
+    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed misses and explicit zero. BYOK never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  settle: {reported: {path: response.cost, unit: usd}}
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {path: response.element.id, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -118,21 +128,19 @@ endpoints:
     queryParams:
       publicIdentifier: williamhgates
       main: 'true'
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {path: response.element.id, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -179,21 +187,20 @@ endpoints:
     queryParams:
       publicIdentifier: williamhgates
       findEmail: 'true'
-  cost:
-    type: per_call
-    value: 0.02
+  price:
+    value: '0.02'
     currency: USD
     per: 1
     unit: call
+    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed misses and explicit zero. BYOK never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  settle: {reported: {path: response.cost, unit: usd}}
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {path: response.element.emails.0.email, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -229,21 +236,19 @@ endpoints:
   test_request:
     queryParams:
       universalName: google
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {path: response.element.id, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -295,21 +300,17 @@ endpoints:
     queryParams:
       search: Google
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -394,21 +395,19 @@ endpoints:
     queryParams:
       search: Bill Gates
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: [{path: response.elements, op: present}, {path: response.elements, op: empty}]}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -451,21 +450,17 @@ endpoints:
     queryParams:
       search: Web design
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -621,21 +616,19 @@ endpoints:
     queryParams:
       currentJobTitles: CEO
       page: 1
-  cost:
-    type: per_call
-    value: 0.1
+  price:
+    value: '0.1'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.elements, op: absent}, {path: response.elements, op: empty}]}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -728,21 +721,19 @@ endpoints:
     queryParams:
       search: Software Engineer
       page: 1
-  cost:
-    type: per_call
-    value: 0.001
+  price:
+    value: '0.001'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: [{path: response.elements, op: present}, {path: response.elements, op: empty}]}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -775,21 +766,19 @@ endpoints:
   test_request:
     queryParams:
       jobId: '4465308031'
-  cost:
-    type: per_call
-    value: 0.001
+  price:
+    value: '0.001'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {path: response.element, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -823,21 +812,17 @@ endpoints:
     queryParams:
       search: Marketing
       page: 1
-  cost:
-    type: per_call
-    value: 0.002
+  price:
+    value: '0.002'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -870,21 +855,17 @@ endpoints:
   test_request:
     queryParams:
       groupId: '66325'
-  cost:
-    type: per_call
-    value: 0.002
+  price:
+    value: '0.002'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -912,18 +893,17 @@ endpoints:
   test_request:
     queryParams:
       search: New York
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
+    note: Two live location searches returned useful results at zero cost; observed on this account, not a guarantee for every Harvest plan.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Two live location searches returned useful results at zero cost; observed on this account, not a guarantee
-      for every Harvest plan.
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -977,21 +957,17 @@ endpoints:
   test_request:
     queryParams:
       accountOwner: Microsoft
-  cost:
-    type: per_call
-    value: 0.0016
+  price:
+    value: '0.0016'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1023,21 +999,17 @@ endpoints:
   test_request:
     queryParams:
       adId: '1559276204'
-  cost:
-    type: per_call
-    value: 0.0016
+  price:
+    value: '0.0016'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1096,21 +1068,19 @@ endpoints:
     queryParams:
       companyUniversalName: google
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.elements, op: absent}, {path: response.elements, op: empty}]}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1170,21 +1140,19 @@ endpoints:
     queryParams:
       profilePublicIdentifier: williamhgates
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: [{path: response.elements, op: present}, {path: response.elements, op: empty}]}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1231,21 +1199,17 @@ endpoints:
     queryParams:
       profile: https://www.linkedin.com/in/williamhgates
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1288,21 +1252,17 @@ endpoints:
     queryParams:
       profile: https://www.linkedin.com/in/williamhgates
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1412,21 +1372,19 @@ endpoints:
     queryParams:
       search: Microsoft
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: [{path: response.elements, op: present}, {path: response.elements, op: empty}]}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1454,21 +1412,19 @@ endpoints:
   test_request:
     queryParams:
       url: https://www.linkedin.com/posts/williamhgates_ive-been-thinking-a-lot-about-the-idea-of-activity-7503320303024926720-1t50
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {path: response.element.id, op: absent}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1510,21 +1466,17 @@ endpoints:
     queryParams:
       post: https://www.linkedin.com/posts/williamhgates_ive-been-thinking-a-lot-about-the-idea-of-activity-7503320303024926720-1t50
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1558,21 +1510,17 @@ endpoints:
     queryParams:
       post: https://www.linkedin.com/posts/williamhgates_ive-been-thinking-a-lot-about-the-idea-of-activity-7503320303024926720-1t50
       page: 1
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1604,21 +1552,17 @@ endpoints:
   test_request:
     queryParams:
       url: https://www.linkedin.com/feed/update/urn:li:activity:7503320303024926720?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7503320303024926720%2C7503367222199975936%29&dashCommentUrn=urn%3Ali%3Afsd_comment%3A%287503367222199975936%2Curn%3Ali%3Aactivity%3A7503320303024926720%29
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'
@@ -1650,21 +1594,17 @@ endpoints:
   test_request:
     queryParams:
       url: https://www.linkedin.com/feed/update/urn:li:activity:7503320303024926720?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7503320303024926720%2C7503522619787407360%29&dashCommentUrn=urn%3Ali%3Afsd_comment%3A%287503522619787407360%2Curn%3Ali%3Aactivity%3A7503320303024926720%29
-  cost:
-    type: per_call
-    value: 0.004
+  price:
+    value: '0.004'
     currency: USD
     per: 1
     unit: call
+    note: A flat price per answered request, an empty or not-found answer included; a request the provider does not charge for is free. Your own key never charges the treg balance.
+  provenance:
     source: observed
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
-    note: Observed on treg’s prepaid Harvest account. Final platform cost follows the response cost, including billed
-      misses and explicit zero. BYOK never charges the treg balance.
-    reported_charge:
-      path: cost
-      unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
   verified: '2026-09-10'
   added: '2026-09-14'

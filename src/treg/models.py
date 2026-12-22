@@ -764,7 +764,8 @@ class CallRecord(SQLModel, table=True):
     # `served_call_ref`. The ref says where to look; this says whether what is found there is what
     # the caller got. A reader takes an archived answer only when its `content_hash` equals this:
     # another poller's terminal answer, a body the call path changed before delivery (the provider's
-    # reported charge removed) or a ticket never match, and count as archive unavailable.
+    # reported charge removed) or a ticket never match, and count as archive unavailable. The one
+    # removal `/calls/{id}/result` repeats before comparing is the row's `provider_cost`.
     served_content_hash: str | None = Field(default=None)
     # The end user the call named (`EndUser.id`, X-Treg-End-User). On an account provider it ran on
     # that end user's connection. A logical reference: the row outlives the end user. Appended last.

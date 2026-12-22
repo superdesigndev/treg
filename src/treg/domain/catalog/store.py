@@ -964,6 +964,7 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # The provider writes the credential treg injected into a successful answer (Meta's Graph
         # API puts `access_token` in its paging links): the call path masks this row's answers.
         "echoes_credential": raw.get("echoes_credential") is True,
+        **({"provider_cost": raw["provider_cost"]} if raw.get("provider_cost") else {}),
         "platform_request": raw.get("platform_request") or None,
         **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
         **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),

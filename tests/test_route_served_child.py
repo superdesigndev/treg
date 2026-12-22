@@ -12,6 +12,7 @@ import json
 from datetime import timedelta
 from decimal import Decimal
 
+import pytest
 from sqlmodel import select
 
 from treg import archive, audit
@@ -457,25 +458,40 @@ async def _enrich_by_harvest(clients, monkeypatch, headers: dict | None = None):
     return r, await _row(r.headers["X-Treg-Call-Id"])
 
 
-async def test_a_body_changed_before_delivery_is_not_taken_for_the_archived_one(clients, enrich_on, monkeypatch):
-    """With `strip_reported_charge` on, the caller's `raw` lacks the provider's `cost`, which the
-    archive keeps verbatim: the hashes differ, so the archived answer is not the delivered one."""
-    r, parent = await _enrich_by_harvest(clients, monkeypatch)
-    assert "cost" not in json.dumps(r.json()["raw"])
+@pytest.mark.parametrize("headers", [{}, {"X-Treg-Keep-Reported-Charge": "true"}])
+async def test_a_routed_answer_without_its_provider_cost_reads_back(clients, enrich_on, monkeypatch, headers):
+    """The archive keeps the provider's own bytes, so `raw` and the archived body differ by the
+    declared `provider_cost` alone. That difference still proves the archived answer is the one
+    delivered."""
+    r, parent = await _enrich_by_harvest(clients, monkeypatch, headers)
+    raw = r.json()["raw"]
+    assert "cost" not in raw
     child = await _row(parent.served_call_ref)
-    assert '"cost"' in json.dumps(await _archived(child)), "the archive keeps the provider's bytes"
+    assert "cost" in await _archived(child), "the archive keeps the provider's bytes"
+    result = (await clients.get(f"/calls/{parent.call_ref}/result", headers=headers)).json()
+    assert result["stored"] and json.loads(result["response"]["body_text"]) == raw
+
+
+async def test_another_archived_answer_is_not_taken_for_the_delivered_one(clients, enrich_on, monkeypatch):
+    r, parent = await _enrich_by_harvest(clients, monkeypatch)
+    async with session_maker() as db:
+        row = await db.get(CallRecord, parent.id)
+        row.served_content_hash = archive.content_hash(b'{"element": "another answer"}')
+        await db.commit()
     result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
     assert "unavailable" in result["note"] and result["response"] is None
-    assert await _delivered(parent) is None
 
 
-async def test_a_body_delivered_unchanged_reads_back_from_the_archive(clients, enrich_on, monkeypatch):
-    """The control: the caller keeps the reported charge, so `raw` is the archived body itself."""
-    r, parent = await _enrich_by_harvest(clients, monkeypatch, {"X-Treg-Keep-Reported-Charge": "true"})
-    assert '"cost"' in json.dumps(r.json()["raw"])
+async def test_an_answer_delivered_with_its_provider_cost_reads_back_without_it(clients, enrich_on, monkeypatch):
+    """Calls routed before the row declared `provider_cost` were delivered as archived."""
+    r, parent = await _enrich_by_harvest(clients, monkeypatch)
+    child = await _row(parent.served_call_ref)
+    async with session_maker() as db:
+        row = await db.get(CallRecord, parent.id)
+        row.served_content_hash = child.archive_content_hash
+        await db.commit()
     result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
-    assert result["stored"] and '"cost"' not in result["response"]["body_text"]
-    assert await _delivered(parent) == r.json()["raw"]
+    assert result["stored"] and json.loads(result["response"]["body_text"]) == r.json()["raw"]
 
 
 async def test_an_async_provider_finished_on_submission_reads_its_own_archive(clients, verifiers_on, monkeypatch):

@@ -1930,6 +1930,8 @@ Read-only, query-time, no scheduler:
 
 - **`price_drift`**: estimate RESERVED against cost REPORTED on the same `CallRecord`, per endpoint. A
   silent provider re-price turns margin negative with nothing on fire; this is what notices.
+  A row declaring `provider_cost` is billed at its own price, so only a cost above that price counts
+  as drift.
 - **`provider_spend`** reads the **ledger**, not audit rows, because it is the number held next to an
   invoice and audit rows may be missing.
 - **`repeat_rate`**: how much of the bill was the same query twice.

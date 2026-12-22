@@ -3649,7 +3649,6 @@ adapters:
           linkedin_url: element.linkedinUrl,
           title: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'position'), element.currentPosition[0].position)",
           company: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'companyName'), element.currentPosition[0].companyName)"}
-    miss: "element.id == null"
   harvestapi.linkedin.user.profile.main:
     accepts: [[linkedin_handle]]
     in: {linkedin_handle: queryParams.publicIdentifier}
@@ -3660,7 +3659,6 @@ adapters:
           linkedin_url: element.linkedinUrl,
           title: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'position'), element.currentPosition[0].position)",
           company: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'companyName'), element.currentPosition[0].companyName)"}
-    miss: "element.id == null"
   # Not a router candidate: every lookup is billed, a miss included.
   harvestapi.linkedin.user.profile.email:
     route: false
@@ -3670,7 +3668,6 @@ adapters:
     out: {email: "element.emails[0].email", confidence: "element.emails[0].qualityScore / 100",
           first_name: element.firstName, last_name: element.lastName,
           verified: "element.emails[0].status == 'valid'"}
-    miss: "element.emails[0].email == null"
   harvestapi.linkedin.company.profile:
     additional_capabilities: [companies.enrich]
     accepts: [[linkedin_handle]]
@@ -3681,12 +3678,10 @@ adapters:
           location: "coalesce(join(get(flagged(element.locations, 'headquarter'), 'parsed.city'), get(flagged(element.locations, 'headquarter'), 'parsed.country')), join(element.locations[0].parsed.city, element.locations[0].parsed.country))",
           domain: "host(element.website)",
           country: "coalesce(country_alpha2(get(flagged(element.locations, 'headquarter'), 'parsed.countryCode')), country_alpha2(get(flagged(element.locations, 'headquarter'), 'country')), country_alpha2(element.locations[0].parsed.countryCode), country_alpha2(element.locations[0].country))"}
-    miss: "element.id == null"
   harvestapi.linkedin.post.get:
     accepts: [[url]]
     in: {url: queryParams.url}
     out: {post: element, text: element.content, likes: element.engagement.likes, comments: element.engagement.comments}
-    miss: "element.id == null"
   # Lead search is the only Harvest people search whose rows carry names and profile URLs:
   # profile-search hides out-of-network members (no name, no URL), so it stays unrouted.
   # NOTE: HarvestAPI's currentCompanies expects LinkedIn company URLs or numeric IDs (e.g.
@@ -3698,7 +3693,6 @@ adapters:
     in: {title: queryParams.currentJobTitles}
     in_expr: {queryParams.currentJobTitles: "csv(title)", queryParams.locations: "coalesce(location, country_name(country_code(country)))", queryParams.search: "csv(keywords)"}
     out: {people: elements, count: pagination.totalElements}
-    miss: "coalesce(elements, []) == []"
     row: {name: "join(firstName, lastName)", title: "currentPositions[0].title", company: "currentPositions[0].companyName", location: location.linkedinText, profile_url: linkedinUrl, summary: summary}
 
   # ---- AnyAPI (PR #398) --------------------------------------------------------------------------
@@ -4308,7 +4302,6 @@ adapters:
     const: {queryParams.page: "1"}
     out: {posts: elements, next_cursor: pagination.paginationToken}
     paging: {cursor: queryParams.paginationToken}
-    miss: "elements == []"
   # A /company/ URL's last segment is the universal name the row's live request sends; any other
   # page URL (/showcase/, /school/) goes whole to `company`, which takes a company URL.
   harvestapi.linkedin.company.posts:
@@ -4319,7 +4312,6 @@ adapters:
     test_identity: {linkedin_url: "https://www.linkedin.com/company/google"}
     const: {queryParams.page: "1"}
     out: {posts: elements, count: "len(elements)"}
-    miss: "coalesce(elements, []) == []"
 
   # ---- influencers.club enrich tiers: cache result admission only (`routed: false` contracts) --
   # A hit is a platform block under `result`; an unknown creator is HTTP 400 and never recorded.
@@ -5098,7 +5090,6 @@ adapters:
          company: queryParams.keywordsCompany, location: queryParams.location}
     out: {people: elements}
     position: {page: queryParams.page}
-    miss: "elements == []"
     row: {name: name, headline: position, location: location.linkedinText, profile_url: linkedinUrl}
 
   # ---- linkedin.search.posts ----
@@ -5111,7 +5102,6 @@ adapters:
       queryParams.scrapePostedLimit: "choose(date_posted == 'last-hour', '1h', choose(date_posted == 'last-year', 'year', null))"
     in_read: {date_posted: "choose(queryParams.scrapePostedLimit == '1h', 'last-hour', choose(queryParams.scrapePostedLimit == 'year', 'last-year', choose(queryParams.postedLimit == '24h', 'last-day', choose(queryParams.postedLimit == 'week', 'last-week', choose(queryParams.postedLimit == 'month', 'last-month', null)))))"}
     out: {posts: elements}
-    miss: "elements == []"
     row: {url: linkedinUrl, text: content, author_name: author.name, author_url: author.linkedinUrl,
           posted_at: postedAt.date, reactions: engagement.likes, comments: engagement.comments, shares: engagement.shares}
   anyapi.linkedin.search.posts:
@@ -5147,7 +5137,6 @@ adapters:
     accepts: [[q]]
     in: {q: queryParams.search, location: queryParams.location}
     out: {jobs: elements}
-    miss: "elements == []"
 
   # ---- linkedin.job.detail (call events only) ----
   harvestapi.linkedin.job.get:
@@ -5155,7 +5144,6 @@ adapters:
     accepts: [[job_id], [url]]
     in: {job_id: queryParams.jobId, url: queryParams.url}
     out: {job: element}
-    miss: "element == null"
   # ---- meta-ads.library.search ----
   adyntel.meta-ads.library.search:
     accepts: [[q]]

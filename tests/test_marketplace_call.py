@@ -3406,7 +3406,7 @@ async def test_an_error_or_empty_2xx_is_not_a_billed_success(
         assert await _balance(clients) == before
         telemetry = await _telemetry(clients)
         assert telemetry["cost_estimated_micro"] > 0
-        assert telemetry["cost_observed_micro"] == 0
+        assert telemetry["cost_observed_micro"] == (None if provider == "harvestapi" else 0)
         assert telemetry["cost_charged_micro"] == 0
     finally:
         get_settings.cache_clear()
