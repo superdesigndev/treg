@@ -39,7 +39,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: The terminal credits_used settles found and missed searches. A name-and-domain hit used one credit and a miss zero; a nonexistent LinkedIn profile also used zero on this account, although the docs allow a 0.25-credit LinkedIn miss. One credit is the maximum for a single email find, including a LinkedIn lookup.
+      note: The terminal credits_used settles found and missed searches. A name-and-domain hit used one credit and a miss zero; a nonexistent LinkedIn profile also used zero. The docs charge 0.25 credit for a miss only while an account's success rate stays below 12% over at least 10,000 searches in 7 days. One credit is the maximum for a single email find, including a LinkedIn lookup.
     provenance:
       source: observed
       source_url: https://docs.enrow.io/api-reference/email-finder/get-single-result
