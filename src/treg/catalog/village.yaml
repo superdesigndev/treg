@@ -787,7 +787,7 @@ endpoints:
       bodyType: json
       body:
         linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/in/satyanadella", note: "LinkedIn profile URL of the person."}
-        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/microsoft", note: "Which current company, when the person has more than one."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/microsoft", note: "Which current company. Without it, the current role that started last, which can be a board seat."}
         title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
         department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
         seniority: {type: array, items: {type: string, enum: [Owner, Founder, C-suite, Partner, VP, Head, Director, Manager, Senior, Entry, Intern]}, required: false, example: [VP], note: "Seniority levels of the role, any of them."}
@@ -795,7 +795,7 @@ endpoints:
         city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
         limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
         cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
-    test_request: {body: {"linkedin_url": "https://www.linkedin.com/in/satyanadella", "limit": 1}}
+    test_request: {body: {"linkedin_url": "https://www.linkedin.com/in/satyanadella", "company_linkedin_url": "https://www.linkedin.com/company/microsoft", "limit": 1}}
     price:
       value: '1'
       currency: credit
