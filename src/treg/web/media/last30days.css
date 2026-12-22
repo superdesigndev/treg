@@ -1,0 +1,370 @@
+@font-face {
+  font-family: Pixel;
+  src: url(/media/home-v2/fonts/GeistPixel-400.woff2);
+  font-display: swap;
+}
+main {
+  max-width: 1160px;
+  margin: auto;
+  padding: 0 28px;
+}
+main section[id] {
+  scroll-margin-top: 90px;
+}
+h1 {
+  font-family: var(--sans);
+  margin: 0;
+  font-size: clamp(40px, 6.8vw, 80px);
+  line-height: 1.05;
+  font-weight: 500;
+  letter-spacing: -0.058em;
+}
+h1 span {
+  display: block;
+}
+.intro {
+  color: #858585;
+}
+.partner {
+  display: flex;
+  gap: 0.18em;
+  align-items: center;
+}
+.partner img {
+  width: 0.72em;
+  height: 0.72em;
+}
+.skill {
+  display: block;
+  width: max-content;
+  font-family: Pixel, monospace;
+  font-size: 1.07em;
+  letter-spacing: -0.045em;
+  line-height: 1.25;
+  padding: 0 0.08em 0.06em 0;
+  margin-bottom: -0.16em;
+  color: #245be8;
+  background: linear-gradient(
+    110deg,
+    #ee2653 2%,
+    #fc7120 20%,
+    #e6ad00 34%,
+    #29b74a 48%,
+    #009fb9 62%,
+    #365ceb 77%,
+    #943de0 94%
+  );
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.receipt {
+  background: #ffdf72;
+  padding: 8% 7% 9%;
+  color: #241f13;
+  mask:
+    linear-gradient(#000 0 0) top/100% calc(100% - 7px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0)
+      bottom/14px 8px repeat-x;
+}
+h2 {
+  margin: 0 0 0.65em;
+  font-size: clamp(28px, 3.3vw, 47px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+.receipt ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-block: 1px dashed #8e7532;
+}
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.65em;
+  align-items: center;
+  padding: 0.83em 0;
+  font-size: clamp(13px, 1.52vw, 18px);
+}
+.row + .row {
+  border-top: 1px solid #cbae55;
+}
+del {
+  font: 400 0.81em monospace;
+  color: #574820;
+}
+.tag {
+  font: bold 0.68em monospace;
+  letter-spacing: 0.045em;
+  background: #282416;
+  color: #ffdf72;
+  padding: 0.35em 0.5em;
+  border-radius: 3px;
+}
+.limit {
+  font: clamp(11px, 1vw, 14px) / 1.4 monospace;
+  margin: 1.25em 0 0;
+}
+.hero {
+  padding-block: clamp(45px, 6vw, 88px);
+  display: grid;
+  align-items: center;
+  gap: 5%;
+  grid-template-columns: 1.07fr 1fr;
+}
+.pitch {
+  max-width: 40ch;
+  font-size: clamp(16px, 1.5vw, 21px);
+  color: #555;
+  line-height: 1.5;
+  margin: 24px 0;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.button {
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 22px;
+  border: 1px solid #bbb;
+  border-radius: 8px;
+  text-decoration: none;
+  line-height: 1.3;
+}
+.primary {
+  background: #191919;
+  border-color: #191919;
+  color: white;
+}
+.button:hover {
+  box-shadow: 0 2px 0 #999;
+}
+.content {
+  padding: clamp(38px, 5vw, 74px) 0;
+  border-top: 1px solid #ddd;
+}
+.examples {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+}
+.examples h3 {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  margin: 12px 0;
+}
+dl {
+  margin: 0;
+}
+dt {
+  border-top: 1px solid #dcdcdc;
+  padding-top: 16px;
+  font-size: 18px;
+}
+dd {
+  margin: 6px 0 18px;
+  color: #515151;
+  line-height: 1.5;
+}
+.setup {
+  padding-inline: 5%;
+  background: #191919;
+  color: white;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 6%;
+  align-items: center;
+}
+.setup p {
+  line-height: 1.5;
+  color: #d9d9d9;
+  max-width: 42ch;
+}
+.setup ol {
+  margin: 0;
+  padding-left: 1.5em;
+}
+.setup a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.setup li {
+  padding: 8px 0;
+}
+.setup li::marker {
+  color: #ffdf72;
+}
+@media (max-width: 800px) {
+  main {
+    padding: 0 16px;
+  }
+  .hero,
+  .examples,
+  .setup {
+    grid-template-columns: 1fr;
+  }
+  .hero {
+    gap: 32px;
+    padding: 36px 0;
+  }
+  .receipt {
+    padding: 25px 6% 28px;
+  }
+  .row {
+    font-size: clamp(13px, 3.55vw, 18px);
+  }
+  h1 {
+    font-size: clamp(44px, 10vw, 65px);
+  }
+  .examples,
+  .setup {
+    gap: 20px;
+  }
+  .setup h2 {
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 460px) {
+  .navwrap {
+    padding: 8px;
+  }
+  .nav {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px;
+  }
+  .nav .links {
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .nav .links a {
+    flex: none;
+  }
+  .nav .candy {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  main section[id] {
+    scroll-margin-top: 120px;
+  }
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(26, 26, 26, 0.55);
+  display: none;
+  place-items: center;
+  z-index: 200;
+  padding: 20px;
+  backdrop-filter: blur(6px);
+}
+.scrim.open {
+  display: grid;
+}
+.smodal {
+  width: min(400px, 100%);
+  background: #fff;
+  border-radius: 20px;
+  padding: 30px 28px;
+  text-align: center;
+  position: relative;
+  box-shadow: 0 30px 90px -38px rgba(20, 18, 12, 0.4);
+}
+.smodal .cls {
+  position: absolute;
+  top: 12px;
+  right: 15px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+.smodal .cls:hover {
+  color: var(--ink);
+}
+.smodal h3 {
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 22px;
+  margin: 4px 0 6px;
+  letter-spacing: -0.015em;
+}
+.smodal p {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 18px;
+}
+.smodal .pill {
+  width: 100%;
+  justify-content: center;
+  margin-top: 9px;
+}
+.smodal .div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.smodal .div::before,
+.smodal .div::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.smodal input {
+  width: 100%;
+  margin-top: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 11px 13px;
+  font-family: var(--mono);
+  font-size: 13px;
+  outline: none;
+}
+.smodal input:focus {
+  border-color: var(--ink);
+}
+.smodal .err {
+  color: #c0362f;
+  font-size: 11.5px;
+  margin-top: 10px;
+  min-height: 14px;
+}
+.scrim {
+  overflow-y: auto;
+}
+.smodal .pill {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  padding: 10px;
+}
+.smodal .pill.dark {
+  background: var(--ink);
+  color: white;
+}
+.smodal .pill:hover {
+  box-shadow: var(--shadow-md);
+}
