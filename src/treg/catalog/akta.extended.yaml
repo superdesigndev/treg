@@ -50,6 +50,7 @@ endpoints:
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
+    reserve: {rows: {param: queryParams.limit, default: {value: 1, source: docs}, max: 50}}
     note: the product-list-only call (no `products` param) costs 0.5 credits; 1.5 credits per 50 reviews returned once `products` is passed — value here is the per-50-reviews rate
   docs_url: https://docs.akta.pro/api-reference/alternative-data/product-reviews
   verified: '2026-12-22'
@@ -95,7 +96,8 @@ endpoints:
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-    note: 4 Akta credits per 10 job listings returned (llms-full.txt sample response)
+    reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}
+    note: 4 Akta credits per started block of 10 job listings; limit=1 costs the full 4
   docs_url: https://docs.akta.pro/api-reference/alternative-data/job-posts
   verified: '2026-12-22'
   example_response: examples/akta.jobs.json
@@ -140,7 +142,8 @@ endpoints:
     source_url: https://docs.akta.pro/getting-started/pricing
     checked: '2026-12-22'
     confidence: verified
-    note: 1 Akta credit per 10 posts returned (llms-full.txt sample response)
+    reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}
+    note: 1 Akta credit per started block of 10 posts
   docs_url: https://docs.akta.pro/api-reference/alternative-data/social-posts
   verified: '2026-12-22'
   example_response: examples/akta.social-posts.json

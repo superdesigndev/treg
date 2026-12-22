@@ -186,7 +186,7 @@ endpoints:
       note: "sibling alt-data routes share this shape (company + limit + offset): /v1/company/product-reviews/ 1.5 cr per 50, /v1/company/jobs/ 4 cr per 10, /v1/company/posts/ 1 cr per 10, /v1/company/website-traffic/ 1.5 cr"
     test_request:
       queryParams: {company: "canva.com", limit: 1}
-    cost: {type: per_result, value: 1.5, currency: credit, per: 50, unit: review, source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified, note: 1.5 Akta credits per 50 reviews returned}
+    cost: {type: per_result, value: 1.5, currency: credit, per: 50, unit: review, source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified, reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}, note: 1.5 Akta credits per started block of 50 reviews}
     verified: 2026-12-22
     docs_url: https://docs.akta.pro/api-reference/alternative-data/employee-reviews
     example_response: examples/akta.companies.reviews.json
