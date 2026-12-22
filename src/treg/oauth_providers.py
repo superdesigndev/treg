@@ -1983,6 +1983,31 @@ ORBISEARCH = OAuthProvider(
     probe_path="/v1/credits",
 )
 
+DELIVERYMAN = OAuthProvider(
+    service="deliveryman",
+    display_name="Deliveryman AI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Deliveryman AI API key",
+    token_header="X-Api-Key",
+    token_format="{secret}",
+    setup_url="https://app.deliveryman.ai/integrations",
+    setup_action_label="Get your Deliveryman AI API key",
+    setup_steps=(
+        "Sign in to Deliveryman AI and open Integrations.",
+        "Open Deliveryman API Keys, click Manage, and create or copy an API key.",
+    ),
+    setup_note="Email verification is unlimited on every paid plan and uses no email credits. The key check lists your domains and is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Verify that an email address exists, with catch-all, disposable, full-inbox and webmail flags.",
+    base_url="https://api.deliveryman.ai",
+    docs_url="https://docs.deliveryman.ai/api-reference/email-verification/verify-email",
+    probe_path="/api/v2/domains/?limit=1",  # free; an invalid key gets a 403 here
+)
+
 MILLIONVERIFIER = OAuthProvider(
     service="millionverifier",
     display_name="MillionVerifier",
@@ -5103,7 +5128,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, DELIVERYMAN, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
