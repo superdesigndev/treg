@@ -371,6 +371,9 @@ ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, Led
 # the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
 # would take the two locks in the opposite order and could deadlock with them.
 ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
+# Tables with copies of `callrecord` rows while its partitioned replacement is prepared and just
+# after it took the name (`application/call_record_partitions.py`). They have no model.
+CALL_RECORD_COPIES = ("callrecord_partitioned", "callrecord_legacy")
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")
@@ -746,13 +749,14 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     # it, so one more pass leaves nothing of the team behind.
     for model in ORG_ROWS_WITHOUT_FOREIGN_KEY:
         await db.execute(delete(model).where(model.org_id == org.id))
-    # While it exists, the partitioned table the backfill fills (alembic 0165) holds copies of the
-    # team's calls, and nothing else removes them. Here, after the guard, with the call records
-    # they copy; a copy a backfill batch commits later goes on the next backfill run.
-    if db.get_bind().dialect.name == "postgresql" and (await db.execute(
-            text("SELECT to_regclass('callrecord_partitioned')"))).scalar() is not None:
-        await db.execute(text("DELETE FROM callrecord_partitioned WHERE org_id = :org_id"),
-                         {"org_id": org.id})
+    # While they exist, the partitioned table the backfill fills (alembic 0165) and the plain table
+    # it replaces hold copies of the team's calls, and nothing else removes them. Here, after the
+    # guard, with the call records they copy; a copy a backfill batch commits later goes on the
+    # next backfill run.
+    if db.get_bind().dialect.name == "postgresql":
+        for name in CALL_RECORD_COPIES:
+            if (await db.execute(text("SELECT to_regclass(:name)"), {"name": name})).scalar() is not None:
+                await db.execute(text(f"DELETE FROM {name} WHERE org_id = :org_id"), {"org_id": org.id})
     if erased is None:
         await finish_archive_erasure(db, owed)
 

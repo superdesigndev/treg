@@ -37,6 +37,7 @@ from ..timeutil import utcnow_naive
 
 TABLE = "callrecord"
 STAGED = "callrecord_partitioned"   # the partitioned table alembic 0165 builds, filled by `backfill`
+LEGACY = "callrecord_legacy"        # the name the plain table takes once the partitioned one replaces it
 WEEKS_AHEAD = 4
 LOCK_TIMEOUT = "3s"
 DETACH_TIMEOUT = "60s"
@@ -188,7 +189,7 @@ async def copies(db) -> list[str]:
     `callrecord` that is rewritten long after it was written. None on SQLite."""
     if db.get_bind().dialect.name != "postgresql":
         return []
-    return [name for name in (STAGED,) if await _relkind(db, name) is not None]
+    return [name for name in (STAGED, LEGACY) if await _relkind(db, name) is not None]
 
 
 async def wait_for_copy_batches(db) -> None:

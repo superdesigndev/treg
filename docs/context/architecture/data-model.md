@@ -540,7 +540,9 @@ that changes `callrecord` alone fails them; they skip once `callrecord` is parti
 
 While `callrecord_partitioned` exists, team deletion also deletes the team's rows from it
 (`cascade_delete_org`, in its last pass, after the team guard and with the call records they
-copy); with no foreign key, nothing else would.
+copy); with no foreign key, nothing else would. Team deletion and erasure do the same on
+`callrecord_legacy`, the name the plain table takes when the partitioned one replaces it: this
+build may still run beside the one that swaps the two.
 
 **A row rewritten long after it was written must be rewritten in the copy.** The resync carries
 only the three late values above. An erasure of call data

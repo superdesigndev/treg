@@ -103,6 +103,26 @@ async def test_team_deletion_clears_the_team_rows_the_backfill_copied(before_swa
     assert await _scalar("SELECT count(*) FROM callrecord") == 0
 
 
+async def _trade_names() -> None:
+    """The two tables as the swap leaves them: the partitioned one is `callrecord`."""
+    async with db.session_maker() as session:
+        await session.execute(text("ALTER TABLE callrecord RENAME TO callrecord_legacy"))
+        await session.execute(text("ALTER TABLE callrecord_partitioned RENAME TO callrecord"))
+        await session.commit()
+    await db._engine.dispose()   # as after a deploy: no prepared statement outlives the swap
+
+
+async def test_team_deletion_clears_the_replaced_table_too(before_swap):
+    """A process of this build can still run just after the partitioned table took the name."""
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    await _trade_names()
+    async with db.session_maker() as session:
+        await cascade_delete_org(await session.get(Org, before_swap), session)
+        await session.commit()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 0
+    assert await _scalar("SELECT count(*) FROM callrecord_legacy") == 0
+
+
 _STORED = text("UPDATE callrecord SET path = 'https://api.example.test/people?name=someone', "
                "params_hash = 'p', error_request = 'GET /people?name=someone', "
                "archive_key_hash = 'k', archive_content_hash = 'c', served_content_hash = 's' "
@@ -138,6 +158,20 @@ async def test_an_erasure_of_call_data_reaches_the_copied_rows(before_swap):
     # A later run copies nothing back over it.
     await partitions.backfill(31, batch_rows=10, pause=0)
     assert await _parts("callrecord_partitioned", "ref-40") == _GONE
+
+
+async def test_an_erasure_of_call_data_reaches_the_replaced_table(before_swap):
+    async with db.session_maker() as session:
+        await session.execute(_STORED)
+        await session.commit()
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    await _trade_names()
+    async with db.session_maker() as session:
+        assert await evidence_retention.erase_for_calls(
+            session, before_swap, evidence=["ref-40"], unlink=["ref-40"], trim=["ref-40"]) == (1, 1, 1)
+        await session.commit()
+    assert await _parts("callrecord", "ref-40") == _GONE
+    assert await _parts("callrecord_legacy", "ref-40") == _GONE
 
 
 async def test_a_copy_batch_waits_for_an_erasure_in_progress(before_swap):
