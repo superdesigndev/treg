@@ -145,8 +145,7 @@ find people or contacts, the bare id runs Pro: keep it for anyone you will conta
 people or domain search included, unless the row's `email_status` says the provider verified it.
 
 - Read `_treg.verification.verdict`; it wins over the provider's own `output.verified`. Pro checks most
-  finds itself. On an email find, `X-Treg-Route-Verify: true` replaces that with a looser check: send
-  it only with `:flash`. No verdict? Call `treg.people.email.verify`.
+  finds itself. An email find needs `X-Treg-Route-Verify: true` only with `:flash`. No verdict? Call `treg.people.email.verify`.
 - Only `valid` confirms an email. `invalid` is dead; `catch_all` (some providers say `accept_all`),
   `risky` and `unknown` are unconfirmed, and `checked: false` means no check ran. An address no
   provider returned (a guessed `info@`) is not a result.

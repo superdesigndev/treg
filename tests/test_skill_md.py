@@ -49,7 +49,7 @@ async def test_the_documents_say_which_route_a_bare_id_runs_and_how_to_pick_the_
 
 
 def test_no_guide_shows_the_verify_header_on_a_bare_email_find():
-    """The bare id runs Pro, whose strict check any `X-Treg-Route-Verify` the caller sends replaces."""
+    """The bare id runs Pro, which checks an email find itself: the header adds nothing there."""
     repo = Path(__file__).resolve().parent.parent
     guides = [repo / "USAGE.md", *(repo / "src/treg/web").rglob("*.md"), *(repo / "plugins").rglob("*.md")]
     shown = [(str(g.relative_to(repo)), m[0]) for g in guides for m in re.finditer(

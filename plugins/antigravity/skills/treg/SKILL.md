@@ -47,8 +47,8 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
    price and recency. For your own tools, use `my_tools` and follow the provider's documentation.
 4. Use the call template to put URL parameters in `query` and the payload in `body` when both are
    needed. For a routed list, send `output.next_cursor` as `cursor` with the same body. A null cursor
-   ends pagination. The routed email find with no suffix checks most addresses itself; do not add
-   `X-Treg-Route-Verify`, which loosens that. When an answer has no `valid` verdict in
+   ends pagination. The routed email find with no suffix checks most addresses itself and needs no
+   `X-Treg-Route-Verify`. When an answer has no `valid` verdict in
    `_treg.verification`, call `treg.people.email.verify` on the address. Count verification in the budget.
 5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed.
    Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
