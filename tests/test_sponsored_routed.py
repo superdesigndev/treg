@@ -74,8 +74,9 @@ async def test_it_stops_at_the_first_child_dearer_than_a_free_call_and_offers_th
     assert meta["outcome"] == "miss" and r.headers["X-Treg-Route-Stopped"] == "free_call_max"
     assert meta["stopped_before"] == {"provider": "hunter", "estimated_cost_usd": 0.01225, "free_call_max_usd": 0.01}
     assert meta["paid_retry"] == {"endpoint_id": VERIFY, "headers": {"X-Treg-Route-Exclude": "tomba"}}
-    assert meta["message"] == ("Free providers found nothing. A paid retry costs about $0.01225 "
-                               "and skips the providers already tried.")
+    assert meta["message"] == ("No free provider had an answer. The next one costs about $0.01225; a free call "
+                               f"covers up to $0.01. Paid call: `{VERIFY}` without `:free`, with the headers in "
+                               "`paid_retry` to skip providers already asked.")
     assert [ctx.endpoint_id for ctx in sponsor["asked"]] == [TOMBA]
     assert len(sponsor["finished"]) == 1
     assert r.headers["X-Treg-Cost-Micro"] == "0"
@@ -93,7 +94,8 @@ async def test_a_first_child_dearer_than_a_free_call_answers_the_paid_route(
     assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
     assert detail["stopped_before"]["provider"] == "tomba"
     assert detail["paid_retry"] == {"endpoint_id": VERIFY}
-    assert detail["message"] == "No free provider can take this request. A paid retry costs about $0.0089."
+    assert detail["message"] == ("This request can cost $0.0089; a free call covers up to $0.005. "
+                                 f"Paid call: `{VERIFY}` without `:free`.")
     assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
     await _nothing_recorded(await _org_id(clients))
 

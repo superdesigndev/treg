@@ -213,9 +213,10 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
   that would reserve more (402 `route_max_cost`, not charged). It caps one request, not a loop, and a
   direct call has no default.
 - **Daily free.** Choose tools independently of `daily_free`. When available, append `:free` to the id
-  (`treg call <id>:free` or MCP `endpoint_id`). If paused or used up, wait for reset across endpoints.
-  Only drop `:free` if the user allows paid calls. `:free` also works on $0 tools without a daily count.
-  On a routed tool it asks only $0 or sponsored providers. Either way the call is never charged.
+  (`treg call <id>:free` or MCP `endpoint_id`). If paused or used up, wait for the
+  reset time shown; other tools may still have free calls. Only drop `:free` if the user allows paid
+  calls. `:free` also works on $0 tools without a daily count. On a routed tool it asks only $0 or
+  sponsored providers. Either way the call is never charged.
 - **Repeat questions are cheaper.** An answer from treg's archive (`X-Treg-Cache: hit`) costs 10% after
   the team's first call on that question. `Cache-Control: no-cache` forces a live call.
 - **`X-Treg-Served-Via: own-key-fallback`** means the team's own key failed and treg's key served the

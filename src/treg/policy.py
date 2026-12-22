@@ -230,9 +230,9 @@ class SponsorOutcome(StrEnum):
 
 
 SPONSOR_NOT_OFFERED = SponsorRefusal(
-    400, "This deployment does not offer sponsored calls. Call the endpoint without :free to pay its normal price.")
+    400, "Free calls are not offered here. Paid call: the same id without `:free`.")
 SPONSOR_UNAVAILABLE = SponsorRefusal(
-    503, "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price.")
+    503, "Free calls are unavailable right now. Try again in 5 seconds.", retry_after_s=5)
 
 
 def _valid_refusal(refusal: SponsorRefusal) -> bool:

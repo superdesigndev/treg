@@ -634,13 +634,13 @@ async def test_catalog_get_explains_an_unoffered_variant(clients, sponsor, posth
     r = await clients.get(f"/catalog/endpoints/{asked}")
     assert r.status_code == 200 and r.json()["call_template"].startswith(f"treg call {endpoint_id} ")
     text = (await clients.get(f"/catalog/endpoints/{asked}", headers=VIEW)).json()["text"]
-    assert f"{endpoint_id} is not offered with :free" in text and f"call: treg call {endpoint_id} " in text
+    assert f"`{endpoint_id}` has no free calls" in text and f"call: treg call {endpoint_id} " in text
     async with paired_mcp_session() as client:
         out = await _call_tool(client, "catalog_get", {"endpoint_id": asked},
                                clients.headers["X-Treg-Token"], path="/mcp/")
     for result in (r.json(), out):
         assert result["endpoint"]["id"] == endpoint_id and "daily_free" not in result["endpoint"]
-        assert any(f"{endpoint_id} is not offered with :free" in h and "listed price" in h for h in result["hints"])
+        assert any(f"`{endpoint_id}` has no free calls" in h and "Paid call:" in h for h in result["hints"])
     assert json.loads(out["call_template"])["endpoint_id"] == endpoint_id
     [event] = await posthog_events("catalog_get_called")
     assert not event["properties"]["daily_free_offered"] and event["properties"]["variant"] == "free"
