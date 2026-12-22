@@ -1,0 +1,146 @@
+# Draft treg catalog file for TikTok Signing Server.
+# Target path in superdesigndev/treg: src/treg/catalog/tiktoksign.yaml
+# Draft only: run scripts/catalog_added.py and live verification (scripts/catalog_verify.py)
+# before opening the PR. No keys or secrets belong in this file.
+provider: tiktoksign
+source:
+  docs: https://sign.54-38-243-162.nip.io/openapi.json
+  openapi: https://sign.54-38-243-162.nip.io/openapi.json
+  curated: '2026-12-22'
+limits: "Per-key token buckets: free 2 req/s (burst 20), starter 10 req/s (burst 100), pro 30 req/s (burst 300), scale 100 req/s (burst 1000), PAYG 15 req/s (burst 150). Monthly quotas: free 2,500 units, starter 100,000, pro 500,000, scale 2,500,000; PAYG $10 buys 25,000 credits. All three /v1/data/* managed read endpoints are available to free and paid plans."
+pricing_url: https://sign.54-38-243-162.nip.io/pricing
+
+proposed_capabilities:
+  tiktok.request.sign: "Sign a TikTok API request with the headers TikTok's private API expects"
+
+proposed_people_data:
+  tiktok.request.sign: false
+
+defaults:
+  people_data: false
+  bill: {miss: free, error: free}
+  docs_url: https://sign.54-38-243-162.nip.io/openapi.json
+  provenance: {source: docs, source_url: 'https://sign.54-38-243-162.nip.io/pricing', checked: '2026-12-22', confidence: documented}
+
+endpoints:
+  - id: tiktoksign.tiktok.request.sign
+    capability: tiktok.request.sign
+    platform: tiktok
+    scope: any_account
+    kind: utility
+    method: POST
+    path: /v1/sign
+    name: "Sign a TikTok API request"
+    summary: "Generate the request headers TikTok's private API expects (X-Argus, X-Gorgon, X-Ladon, X-Bogus and more) for a TikTok request."
+    input:
+      body:
+        type: object
+        note: "All fields are optional; omitted fields use the server defaults. Supply device/session fields to receive the matching device-guard and ticket-guard headers."
+        properties:
+          query_string: {type: string, required: false, example: "aid=1233&count=10", note: "raw query string of the request being signed"}
+          body_b64: {type: string, required: false, note: "base64-encoded request body included in the signature"}
+          cookie_string: {type: string, required: false, note: "cookie header value used in signing"}
+          path: {type: string, required: false, example: "/aweme/v1/feed/", note: "request path to sign (default /)"}
+          method: {type: string, required: false, example: "GET", note: "HTTP method of the request being signed (default GET)"}
+          full_sign: {type: boolean, required: false, note: "false generates only lightweight signature headers (default true)"}
+          skip_app_id: {type: boolean, required: false, note: "omit the TikTok app id from signed parameters (default false)"}
+          device_id: {type: string, required: false, note: "TikTok device ID"}
+          install_id: {type: string, required: false, note: "TikTok install ID (iid)"}
+          device_type: {type: string, required: false, example: "Pixel 8 Pro", note: "device model string"}
+          device_brand: {type: string, required: false, example: "Google", note: "device brand"}
+          device_platform: {type: string, required: false, example: "android", note: "platform hint: android, ios or iphone"}
+          os_version: {type: string, required: false, example: "14", note: "OS version string"}
+          channel: {type: string, required: false, note: "distribution channel; signing defaults to googleplay on Android or App Store on iOS"}
+          app_version: {type: string, required: false, note: "TikTok app version; resolved to a platform default when omitted"}
+          version_code: {type: string, required: false, note: "TikTok version code; resolved to a platform default when omitted"}
+          manifest_version_code: {type: string, required: false, note: "TikTok manifest version code; resolved to a platform default when omitted"}
+          device_token: {type: string, required: false, note: "device registration token for device-guard headers"}
+          dtoken_sign: {type: string, required: false, note: "signature of device_token for device-guard headers"}
+          token: {type: string, required: false, note: "session token for ticket-guard headers"}
+          ts_sign: {type: string, required: false, note: "session token signature for ticket-guard headers"}
+          guard_priv_d: {type: string, required: false, note: "per-session guard private data for ticket-guard headers"}
+          mssdk: {type: object, required: false, note: "MSSDK state object from the app session"}
+          record: {type: object, required: false, note: "device record object from the app session"}
+          hw_model: {type: string, required: false, note: "hardware model hint"}
+          sign_count: {type: integer, required: false, example: 0, note: "signature counter passed to the signer (default 0)"}
+          mode: {type: string, required: false, example: "default", note: "Argus proto set selector: default, or a passport flow such as register, login, sms or account_reset"}
+          argus_proto: {type: object, required: false, note: "explicit Argus proto set; overrides mode when provided"}
+          platform: {type: string, required: false, example: "tiktok", note: "target platform: tiktok (default), instagram or threads; instagram/threads return static Instagram headers and a signed_body string"}
+          endpoint: {type: string, required: false, note: "target endpoint path for Instagram or Threads signing"}
+          body: {type: object, required: false, note: "JSON body for Instagram or Threads signing"}
+          device_preset: {type: string, required: false, example: "pixel_8_pro", note: "device preset for Instagram or Threads signing"}
+          session_token: {type: string, required: false, note: "optional session token for Instagram or Threads signing"}
+    test_request:
+      body: {query_string: "aid=1233&count=10", path: "/aweme/v1/feed/", method: "GET", device_platform: "android"}
+    price: {value: '0.0004', currency: USD, per: 1, unit: call, note: "1 quota unit per authenticated call; PAYG $0.40 per 1,000 units. 402/403/422/429 rejections are not charged."}
+    added: '2026-12-22'
+
+  - id: tiktoksign.account.usage
+    capability: account.usage
+    platform: account
+    scope: own_account
+    kind: account
+    method: GET
+    path: /v1/auth/check
+    name: "Check API key and quota"
+    summary: "Validate the API key and return its plan, monthly quota limit, remaining quota and reset time without consuming quota."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    added: '2026-12-22'
+
+  - id: tiktoksign.tiktok.user.videos
+    capability: tiktok.user.videos
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/data/creator_posts
+    name: "TikTok creator posts by sec_user_id"
+    summary: "List a TikTok creator's posts in normalized pages (aweme_list, has_more, max_cursor) by sec_user_id."
+    input:
+      queryParams:
+        sec_user_id: {type: string, required: true, minLength: 1, maxLength: 256, example: "MS4wLjABAAAAU9BRVzC8oCaegVnia8IbqWhPb_-dbU7s00Y3wS1_Nx8g5RUaYvyXrpejgjdxTwd6", note: "TikTok sec_user_id (MS4wLjABAAAA...); usernames/handles are not accepted"}
+        max_cursor: {type: integer, required: false, min: 0, default: 0, example: 0, note: "cursor from the previous response's max_cursor; 0 or omitted for the first page"}
+        count: {type: integer, required: false, min: 1, max: 50, default: 20, example: 1, note: "posts per page (default 20, max 50)"}
+    test_request:
+      queryParams: {sec_user_id: "MS4wLjABAAAAU9BRVzC8oCaegVnia8IbqWhPb_-dbU7s00Y3wS1_Nx8g5RUaYvyXrpejgjdxTwd6", max_cursor: 0, count: 1}
+    price: {value: '0.0008', currency: USD, per: 1, unit: call, note: "2 quota units per successful call on free and paid plans (free monthly cap 2,500 units); PAYG $0.40 per 1,000 units. Charged after a successful read; 402/403/422/429/503 reads are not charged."}
+    miss: {when: {path: response.aweme_list, op: empty}}
+    bill: {miss: charged, error: free}
+    added: '2026-12-22'
+  - id: tiktoksign.tiktok.user.profile
+    capability: tiktok.user.profile
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/data/user_profile
+    name: "TikTok user profile"
+    summary: "Get a TikTok user's public profile (uid, handle, bio, follower and post counts, verification) by sec_user_id or username."
+    input:
+      queryParams:
+        username: {type: string, required: false, maxLength: 64, example: "tiktok", note: "TikTok username/handle; surrounding whitespace and leading @ are stripped. Used when sec_user_id is absent."}
+        sec_user_id: {type: string, required: false, maxLength: 256, example: "MS4wLjABAAAAU9BRVzC8oCaegVnia8IbqWhPb_-dbU7s00Y3wS1_Nx8g5RUaYvyXrpejgjdxTwd6", note: "TikTok sec_user_id (MS4wLjABAAAA...); preferred when both identifiers are supplied."}
+    test_request:
+      queryParams: {sec_user_id: "MS4wLjABAAAAU9BRVzC8oCaegVnia8IbqWhPb_-dbU7s00Y3wS1_Nx8g5RUaYvyXrpejgjdxTwd6"}
+    price: {value: '0.0004', currency: USD, per: 1, unit: call, note: "1 quota unit per successful call on free and paid plans (free monthly cap 2,500 units); PAYG $0.40 per 1,000 units. Charged only after a successful read; 402/403/422/429/503 reads and validation errors are not charged."}
+    bill: {miss: free, error: free}
+    added: '2026-12-22'
+
+  - id: tiktoksign.tiktok.video.comments
+    capability: tiktok.video.comments
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/data/comments
+    name: "TikTok video comments"
+    summary: "List a TikTok video's comments (text, author, likes, reply count) in cursor-paginated pages by aweme_id."
+    input:
+      queryParams:
+        aweme_id: {type: string, required: true, minLength: 1, maxLength: 64, example: "7665075736742530317", note: "numeric TikTok aweme (video) id"}
+        cursor: {type: integer, required: false, min: 0, default: 0, example: 0, note: "cursor from the previous response's cursor; 0 or omitted for the first page"}
+        count: {type: integer, required: false, min: 1, max: 50, default: 20, example: 20, note: "comments per page (default 20, max 50)"}
+    test_request:
+      queryParams: {aweme_id: "7665075736742530317", cursor: 0, count: 5}
+    price: {value: '0.0008', currency: USD, per: 1, unit: call, note: "2 quota units per successful call on free and paid plans (free monthly cap 2,500 units); PAYG $0.40 per 1,000 units. An empty comments page is a successful read and is charged; 402/403/422/429/503 reads and validation errors are not charged."}
+    miss: {when: {path: response.comments, op: empty}}
+    bill: {miss: charged, error: free}
+    added: '2026-12-22'

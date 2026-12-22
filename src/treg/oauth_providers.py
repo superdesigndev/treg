@@ -5007,6 +5007,36 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+TIKTOKSIGN = OAuthProvider(
+    service="tiktoksign",
+    display_name="TikTok Sign",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_live_...",
+    # token_header / token_format default to Authorization: Bearer {secret}.
+    # The API also accepts the legacy x-api-key header, but treg uses Bearer.
+    setup_url="https://t.me/tiktok_private_api_bot?start=upgrade",
+    setup_action_label="Get a TikTok Sign API key",
+    setup_steps=(
+        "Open the Telegram bot and request a TikTok Sign API key.",
+        "Copy the key that starts with sk_live_ and paste it here.",
+    ),
+    setup_note=(
+        "Calls spend quota units: POST /v1/sign costs 1 unit and GET /v1/data/creator_posts "
+        "costs 2 units on a paid plan. GET /v1/auth/check is free and consumes no quota."
+    ),
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Social media",
+    summary="Sign TikTok API requests and read a creator's TikTok posts through a hosted signing server.",
+    base_url="https://sign.54-38-243-162.nip.io",
+    docs_url="https://sign.54-38-243-162.nip.io/openapi.json",
+    probe_path="/v1/auth/check",  # free; valid key 200, invalid/missing key 401
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5021,7 +5051,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, TIKTOKSIGN, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
