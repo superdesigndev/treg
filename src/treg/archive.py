@@ -2010,11 +2010,17 @@ async def note_org_use_in_transaction(db, org_id: int, key_hash: str) -> None:
     await note_org_uses_in_transaction(db, [(org_id, key_hash)])
 
 
+# The look for a delete mark before an upload: it holds a write slot, outside the write's own budget.
+_DELETING_CHECK_S = 1.0
+
+
 async def _object_being_deleted(content_hash: str) -> archive_bodies.WritePlan | None:
     """Before an upload: the plan that keeps the bytes in the row, if row retention is deleting
     this body's object. An upload now would only have to be deleted again, and a body recorded
     often would keep its own delete mark alive. Best effort, `_object_may_be_gone` decides: it takes
-    a write slot only if one is free, since an upload never waits for the database."""
+    a write slot only if one is free, and only briefly, since an upload never waits for the
+    database. Skipped checks can keep the mark of a body recorded often and in parallel alive;
+    its bytes then stay in the database until that traffic pauses."""
     from .domain.governance import archive_objects
     from .infra.db import background_session_maker
 
@@ -2022,7 +2028,7 @@ async def _object_being_deleted(content_hash: str) -> archive_bodies.WritePlan |
     if sem.locked():
         return None
     try:
-        async with sem, background_session_maker() as s:
+        async with asyncio.timeout(_DELETING_CHECK_S), sem, background_session_maker() as s:
             deleting = await archive_objects.is_deleting(s, content_hash)
     except Exception as exc:  # noqa: BLE001 - the recording transaction checks again
         _log.warning("archive: pending object not checked before the upload: %s", type(exc).__name__)

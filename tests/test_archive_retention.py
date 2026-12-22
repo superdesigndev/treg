@@ -838,6 +838,15 @@ async def test_a_body_recorded_often_goes_back_to_object_storage(clients: AsyncC
     assert await recorded(3) == "r2" and ch in store.objects
 
 
+async def test_a_slow_look_for_the_mark_gives_its_slot_back(clients: AsyncClient, monkeypatch):
+    async def stuck(_db, _hash):
+        await asyncio.Event().wait()
+    monkeypatch.setattr(archive_objects, "is_deleting", stuck)
+    monkeypatch.setattr(archive, "_DELETING_CHECK_S", 0.05)
+    assert await asyncio.wait_for(archive._object_being_deleted(_h("x")), 5) is None
+    assert archive._get_sem()._value == archive._MAX_CONCURRENT_WRITES
+
+
 async def test_two_recorders_that_waited_for_the_mark_do_not_deadlock(clients: AsyncClient):
     if session_maker.kw["bind"].dialect.name != "postgresql":
         pytest.skip("row locks are PostgreSQL's")
