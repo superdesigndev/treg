@@ -2023,6 +2023,7 @@ def test_a_catch_all_row_prices_by_a_number_or_a_list_length_inside_its_bounds()
 
     assert price(by_limit, {"limit": 2}) == 2_000 and price(by_limit, {"limit": 300}) == 300_000
     assert price(by_limit, {"limit": 301}) == price(by_limit, {}) == 300_000
+    assert price(by_limit, {"limit": [2]}) == 300_000  # a list where one number belongs is no count
     assert price(by_rows, {"rows": ["a", "b"]}) == 2_000
     assert price(by_rows, {"rows": []}) == price(by_rows, {"rows": ["a"] * 4}) == 3_000
 
