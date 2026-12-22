@@ -157,6 +157,7 @@ platforms:
   packages: {label: "Package registries", category: "Developer", summary: "Package facts from npm, PyPI and crates.io."}
   ai-models: {label: "AI model pricing and metadata", category: "Developer", summary: "Compare AI model prices across providers and look up model and provider metadata."}
   medium: {label: "Medium", category: "Research & public data", summary: "Posts of a Medium tag, author or publication."}
+  podcasts: {label: "Podcasts", category: "Research & public data", summary: "Search what was said on podcasts, and look up shows, episodes, hosts, guests, topics and trends."}
   substack: {label: "Substack", category: "Research & public data", summary: "Latest posts of a Substack publication."}
   wikipedia: {label: "Wikipedia", category: "Research & public data", summary: "Article summaries, sections and search from Wikipedia."}
   weather: {label: "Weather", category: "Research & public data", summary: "Daily weather forecasts for a place."}

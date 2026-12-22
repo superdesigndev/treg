@@ -1,0 +1,142 @@
+{
+  "success": true,
+  "data": {
+    "version": 1,
+    "users": [],
+    "shows": [
+      {
+        "id": "science-friday",
+        "slug": "science-friday",
+        "link": "https://bringnoise.com/s/science-friday",
+        "name": "Science Friday",
+        "hosts": [
+          {
+            "name": "Science Friday",
+            "personSlug": "science-friday"
+          },
+          {
+            "name": "WNYC Studios",
+            "personSlug": "wnyc-studios"
+          }
+        ],
+        "tagline": "Covering the outer reaches of space to the tiniest microbes in our bodies, Science Friday is the source for entertaining and educational stories about science, technology, and other cool stuff.",
+        "about": "Covering the outer reaches of space to the tiniest microbes in our bodies, Science Friday is the source for entertaining and educational stories about science, technology, and other cool stuff.",
+        "aboutClean": {
+          "about": "Covering the outer reaches of space to the tiniest microbes in our bodies, Science Friday is the source for entertaining and educational stories about science, technology, and other cool stuff.",
+          "chapters": [],
+          "sponsors": [],
+          "links": [],
+          "follow": []
+        },
+        "category": "Science",
+        "topics": [
+          "science",
+          "life sciences",
+          "… 4 more item(s) truncated"
+        ],
+        "cover": {
+          "bg": "#1c1917",
+          "fg": "#fafaf9",
+          "accent": "#ff5a4e",
+          "pattern": "rings"
+        },
+        "artwork": "https://api.bringnoise.com/v1/img/629f7938734337a2b271aeca/512.webp",
+        "appleUrl": "https://podcasts.apple.com/podcast/id73329284",
+        "appleId": "73329284",
+        "websiteUrl": "https://www.wnycstudios.org/podcasts/science-friday",
+        "youtubeUrl": "https://www.youtube.com/@scifri",
+        "rssUrl": "https://feeds.simplecast.com/h18ZIZD_",
+        "layout": {
+          "order": [
+            "next",
+            "campaigns",
+            "… 4 more item(s) truncated"
+          ],
+          "hidden": []
+        },
+        "featured": [],
+        "tiers": [],
+        "automations": {
+          "welcomeDm": false,
+          "thankTopFans": false,
+          "questionUsed": false,
+          "autoHideOffTopic": false,
+          "weeklyDigest": false,
+          "botShield": false
+        },
+        "agentFindings": [],
+        "baseListeners": 0,
+        "series": [],
+        "claimed": false,
+        "fans": 0,
+        "topFans": []
+      }
+    ],
+    "episodes": [
+      {
+        "id": "science-friday-1465",
+        "showId": "science-friday",
+        "link": "https://bringnoise.com/s/science-friday/e/science-friday-1465",
+        "cite": "Science Friday, What lives in your home? + The medieval history of dog breeds",
+        "number": 1465,
+        "title": "What lives in your home? + The medieval history of dog breeds",
+        "image": "https://api.bringnoise.com/v1/img/94d30e47ddd41ec39ac84784/512.webp",
+        "status": "released",
+        "releasedAt": "2026-12-21T11:00:00.000Z",
+        "guests": [],
+        "summary": "Do you know what’s living in your home? The largest-ever study of organisms living indoors was just published. The researchers drew on thousands of participant observations and identified over 2,000 species living among us. Does that make our homes thriving ecosystems? Host Flora Lichtman speaks to ecologist Rob Dunn about the life teeming inside our homes. Plus, a new study used DNA extracted from ancient dog bones to sniff out the deep history of dog breeds. Population geneticist Laura Botigué… [603 chars total]",
+        "audio": "https://pscrb.fm/rss/p/mgln.ai/e/14/pdst.fm/e/dts.podtrac.com/pts/redirect.mp3/waaa.wnyc.org/ac8e2039-dfef-4938-b66a-c2f58f4b7599/episodes/b0f9c986-c771-44dd-9436-ed0860947da6/audio/128/default.mp3?aid=rss_feed&awCollectionId=ac8e2039-dfef-4938-b66a-c2f58f4b7599&awEpisodeId=b0f9c986-c771-44dd-9436-ed0860947da6&feed=h18ZIZD_",
+        "duration": 1157,
+        "chapters": [],
+        "featured": false,
+        "plays": 0,
+        "ratings": {},
+        "ratingCount": 0,
+        "listens": 0,
+        "favoriteIds": [],
+        "shoutoutIds": [],
+        "used": []
+      },
+      {
+        "id": "science-friday-1464",
+        "showId": "science-friday",
+        "link": "https://bringnoise.com/s/science-friday/e/science-friday-1464",
+        "cite": "Science Friday, What 'Galileo' on Broadway says about our political moment",
+        "number": 1464,
+        "title": "What 'Galileo' on Broadway says about our political moment",
+        "image": "https://api.bringnoise.com/v1/img/e10632648f03ad3f0f98d430/512.webp",
+        "status": "released",
+        "releasedAt": "2026-12-18T11:00:00.000Z",
+        "guests": [],
+        "summary": "Galileo is getting star treatment on Broadway. An original musical dramatizing his scientific discoveries about our solar system and his fight with the Catholic Church is running until January 7. It’s part science history, part rock opera. You might remember Galileo as the person who championed the heliocentric model of the solar system, where the planets orbit around the sun. He wasn't the first to make this observation—that was Copernicus, and we're still waiting for his musical. But Galileo i… [603 chars total]",
+        "audio": "https://pscrb.fm/rss/p/mgln.ai/e/14/pdst.fm/e/dts.podtrac.com/pts/redirect.mp3/waaa.wnyc.org/ac8e2039-dfef-4938-b66a-c2f58f4b7599/episodes/32502a6a-91ae-401a-bcf3-9b2379e05bb1/audio/128/default.mp3?aid=rss_feed&awCollectionId=ac8e2039-dfef-4938-b66a-c2f58f4b7599&awEpisodeId=32502a6a-91ae-401a-bcf3-9b2379e05bb1&feed=h18ZIZD_",
+        "duration": 990,
+        "chapters": [],
+        "featured": false,
+        "plays": 0,
+        "ratings": {},
+        "ratingCount": 0,
+        "listens": 0,
+        "favoriteIds": [],
+        "shoutoutIds": [],
+        "used": []
+      },
+      "… 71 more item(s) truncated"
+    ],
+    "items": [],
+    "campaigns": [],
+    "shares": [],
+    "memberships": [],
+    "notifications": [],
+    "seenAt": {},
+    "moments": [],
+    "clips": [],
+    "threads": [],
+    "progress": {},
+    "watched": {},
+    "history": {},
+    "queue": []
+  },
+  "message": null,
+  "error": null
+}

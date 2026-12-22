@@ -1,0 +1,262 @@
+provider: noise
+source:
+  docs: https://bringnoise.com/docs
+  openapi: https://bringnoise.com/openapi.json
+  curated: '2026-12-21'
+limits: "Per IP address: 20 transcript searches a minute. Every answer states its limit in the RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset headers."
+pricing_url: https://bringnoise.com/docs/concepts/rate-limits
+proposed_capabilities:
+  podcasts.transcript.search: "Search what was said in podcast episodes, with speaker and timestamp"
+  podcasts.show.search: "Find podcast shows by name"
+  podcasts.show.detail: "Get one podcast show with its hosts, links and episodes"
+  podcasts.show.similar: "List podcast shows similar to one show"
+  podcasts.episode.search: "Find podcast shows and episodes about a topic"
+  podcasts.episode.detail: "Get one podcast episode with its show notes, chapters and guests"
+  podcasts.person.search: "Find podcast hosts and guests by name, show or role"
+  podcasts.person.detail: "Get one podcast host or guest with their bio and appearances"
+  podcasts.topic.list: "List podcast topics with recent episode counts"
+  podcasts.topic.detail: "Get one podcast topic with its recent moments and activity over time"
+  podcasts.trend.list: "List subjects rising across podcasts"
+  podcasts.trend.detail: "Get one podcast trend with its history and quotes"
+proposed_people_data:
+  podcasts.person.search: true
+  podcasts.person.detail: true
+defaults:
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://bringnoise.com/docs/concepts/rate-limits', checked: '2026-12-21', confidence: documented}
+
+endpoints:
+  - id: noise.podcasts.transcript.search
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.transcript.search.json
+    capability: podcasts.transcript.search
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/transcripts/search
+    name: "Search podcast transcripts"
+    summary: "Search what was said on podcasts by words and meaning, with the speaker, show, episode, second, quote and a link that plays from that moment."
+    note: "Transcripts are machine-written and speaker names are matched by AI: check the linked moment before publishing a quote. Without a word match the closest lines by meaning come back: read `how` on each hit."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, maxLength: 200, example: sleep and caffeine, note: "Plain words or a question."}
+        show: {type: string, required: false, example: huberman-lab, note: "A show id or slug."}
+        episode: {type: string, required: false, example: the-peter-attia-drive-419, note: "An episode id. Returns every good moment of that episode."}
+        speaker: {type: string, required: false, example: Andrew Huberman, note: "The full name of a host or guest."}
+        role: {type: string, required: false, enum: [host, guest], example: guest}
+        days: {type: integer, required: false, min: 1, example: 30, note: "Only episodes released in the last N days."}
+        limit: {type: integer, required: false, min: 1, max: 20, default: 20, example: 5}
+    test_request: {queryParams: {q: how to build a habit, limit: 1}}
+    miss: {when: {path: response.data.hits, op: empty}}
+    docs_url: https://bringnoise.com/docs/api/searchTranscripts
+
+  - id: noise.podcasts.show.search
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.show.search.json
+    capability: podcasts.show.search
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/shows/lookup
+    name: "Find a podcast show by name"
+    summary: "Find podcast shows by name, with author, artwork, feed URL and the show id when the show is on Noise."
+    note: "A result without `showId` is not on Noise yet, so the other Noise tools have no data for it."
+    input:
+      queryParams:
+        q: {type: string, required: true, example: science friday, note: "The show name or part of it."}
+    test_request: {queryParams: {q: science friday}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://bringnoise.com/docs/api/lookupShows
+
+  - id: noise.podcasts.show.detail
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.show.detail.json
+    capability: podcasts.show.detail
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/shows/{slug}
+    name: "Get a podcast show"
+    summary: "Get a podcast show with its hosts, description, topics, links and episodes, newest first."
+    note: "The answer lists every stored episode and can pass 80 KB."
+    input:
+      pathParams:
+        slug: {type: string, required: true, example: science-friday, note: "A show id or slug."}
+    test_request: {pathParams: {slug: science-friday}}
+    miss: {status: [404], means: "no show with this id"}
+    docs_url: https://bringnoise.com/docs/api/getShow
+
+  - id: noise.podcasts.show.similar
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.show.similar.json
+    capability: podcasts.show.similar
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/discover/shows/{id}/similar
+    name: "Find similar podcast shows"
+    summary: "List podcast shows that cover the same subjects as one show, closest first, with a similarity score."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: science-friday, note: "A show id or slug."}
+    test_request: {pathParams: {id: science-friday}}
+    miss: {status: [404], means: "no show with this id"}
+    docs_url: https://bringnoise.com/docs/api/findSimilarShows
+
+  - id: noise.podcasts.episode.search
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.episode.search.json
+    capability: podcasts.episode.search
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/discover/search
+    name: "Find podcast episodes by topic"
+    summary: "Find podcast shows and episodes about a topic by the meaning of their titles and show notes, with match scores."
+    note: "A query nothing matches still returns the nearest episodes, with `strong: false`: treat those as no result."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, maxLength: 200, example: startups}
+    test_request: {queryParams: {q: startups}}
+    miss: {when: [{path: response.data.shows, op: empty}, {path: response.data.episodes, op: empty}]}
+    docs_url: https://bringnoise.com/docs/api/searchShowsByTopic
+
+  - id: noise.podcasts.episode.detail
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.episode.detail.json
+    capability: podcasts.episode.detail
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/episodes/{id}
+    name: "Get a podcast episode"
+    summary: "Get a podcast episode with its show, release date, duration, guests, show notes, chapters, audio URL and page link."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: modern-wisdom-1188, note: "An episode id from a search or a show."}
+    test_request: {pathParams: {id: modern-wisdom-1188}}
+    miss: {status: [404], means: "no episode with this id"}
+    docs_url: https://bringnoise.com/docs/api/getEpisode
+
+  - id: noise.podcasts.person.search
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.person.search.json
+    capability: podcasts.person.search
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/people
+    name: "Find podcast hosts and guests"
+    summary: "Find podcast hosts and guests by name, show or role, with their headline, shows and appearance count."
+    input:
+      queryParams:
+        q: {type: string, required: false, example: jared diamond, note: "Part of a name."}
+        show: {type: string, required: false, example: huberman-lab, note: "A show id or slug."}
+        role: {type: string, required: false, enum: [host, guest], example: guest}
+        sort: {type: string, required: false, enum: [recent, shows, az], default: recent, example: shows}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 48, example: 10}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 10}
+    test_request: {queryParams: {q: jared diamond, limit: 1}}
+    miss: {when: {path: response.data.people, op: empty}}
+    docs_url: https://bringnoise.com/docs/api/listPeople
+
+  - id: noise.podcasts.person.detail
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.person.detail.json
+    capability: podcasts.person.detail
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/people/p/{slug}
+    name: "Get a podcast host or guest"
+    summary: "Get a podcast host or guest with their bio and its sources, public links, shows and episode appearances."
+    input:
+      pathParams:
+        slug: {type: string, required: true, example: jared-diamond, note: "The person's slug from the people search."}
+    test_request: {pathParams: {slug: jared-diamond}}
+    miss: {status: [404], means: "no person with this slug"}
+    docs_url: https://bringnoise.com/docs/api/getPerson
+
+  - id: noise.podcasts.topic.list
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.topic.list.json
+    capability: podcasts.topic.list
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/topics
+    name: "List podcast topics"
+    summary: "List podcast topics by subject area with episode and show counts for the last 180 days."
+    test_request: {queryParams: {}}
+    docs_url: https://bringnoise.com/docs/api/listTopics
+
+  - id: noise.podcasts.topic.detail
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.topic.detail.json
+    capability: podcasts.topic.detail
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/topics/{slug}
+    name: "Get a podcast topic"
+    summary: "Get a podcast topic with recent quoted moments, activity by week and month, and counts of shows and episodes."
+    input:
+      pathParams:
+        slug: {type: string, required: true, example: agi-and-the-singularity, note: "A topic slug from the topic list."}
+    test_request: {pathParams: {slug: agi-and-the-singularity}}
+    miss: {status: [404], means: "no topic with this slug"}
+    docs_url: https://bringnoise.com/docs/api/getTopic
+
+  - id: noise.podcasts.trend.list
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.trend.list.json
+    capability: podcasts.trend.list
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/trends
+    name: "List rising podcast trends"
+    summary: "List subjects rising across podcasts now and earlier ones, with lift, activity and who said it first."
+    test_request: {queryParams: {}}
+    docs_url: https://bringnoise.com/docs/api/listTrends
+
+  - id: noise.podcasts.trend.detail
+    verified: '2026-12-21'
+    added: '2026-12-21'
+    example_response: examples/noise.podcasts.trend.detail.json
+    capability: podcasts.trend.detail
+    platform: podcasts
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/trends/{slug}
+    name: "Get a podcast trend"
+    summary: "Get a podcast trend with its activity over time, first mention and quoted moments."
+    input:
+      pathParams:
+        slug: {type: string, required: true, example: gta, note: "A trend slug from the trend list."}
+    test_request: {pathParams: {slug: gta}}
+    miss: {status: [404], means: "no trend with this slug"}
+    docs_url: https://bringnoise.com/docs/api/getTrend

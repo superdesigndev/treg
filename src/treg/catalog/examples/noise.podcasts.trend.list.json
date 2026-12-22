@@ -1,0 +1,127 @@
+{
+  "success": true,
+  "data": {
+    "rising": [
+      {
+        "slug": "gta",
+        "name": "GTA",
+        "label": "Rising",
+        "state": "live",
+        "lift": 3.13,
+        "showWeeks": 89,
+        "spark": [
+          3,
+          5,
+          "… 10 more item(s) truncated"
+        ],
+        "firstSaid": {
+          "episodeId": "acquired-3-2",
+          "showId": "acquired",
+          "showName": "Acquired",
+          "episodeTitle": "Nintendo's Origins",
+          "releasedAt": "2023-03-16",
+          "at": 11159,
+          "speaker": "Ben Gilbert",
+          "role": "host",
+          "quote": "… Tetris, Pokemon, Call of Duty, and GTA in terms of like total franchise copies sold ever. Mm. Mario, if you sort of pop up a level and include Mario Kart and Mario Party.",
+          "link": "https://bringnoise.com/s/acquired/e/acquired-3-2#t=11159",
+          "cite": "Ben Gilbert on Acquired, Nintendo's Origins, at 3:05:59"
+        },
+        "link": "https://bringnoise.com/trends/gta",
+        "updatedAt": "2026-12-18"
+      },
+      {
+        "slug": "senate-banking-committee",
+        "name": "Senate Banking Committee",
+        "label": "Rising",
+        "state": "live",
+        "lift": 11.63,
+        "showWeeks": 38,
+        "spark": [
+          0,
+          0,
+          "… 10 more item(s) truncated"
+        ],
+        "firstSaid": {
+          "episodeId": "the-daily-2",
+          "showId": "the-daily",
+          "showName": "The Daily",
+          "episodeTitle": "Secrets, Chips and Spycraft: The Nvidia C.E.O. Scandal",
+          "releasedAt": "2026-11-10",
+          "at": 1564,
+          "speaker": "Tripp Mickle",
+          "role": "guest",
+          "quote": "… And that means that the Democratic Senator from Massachusetts, Senator Elizabeth Warren, is going to be taking over the Senate Banking Committee. They have responsibility for. …",
+          "link": "https://bringnoise.com/s/the-daily/e/the-daily-2#t=1564",
+          "cite": "Tripp Mickle on The Daily, Secrets, Chips and Spycraft: The Nvidia C.E.O. Scandal, at 26:04"
+        },
+        "link": "https://bringnoise.com/trends/senate-banking-committee",
+        "updatedAt": "2026-12-19"
+      },
+      "… 26 more item(s) truncated"
+    ],
+    "earlier": [
+      {
+        "slug": "alice-wong",
+        "name": "Alice Wong",
+        "label": "Earlier",
+        "state": "past",
+        "lift": 5.5,
+        "showWeeks": 46,
+        "spark": [
+          0,
+          0,
+          "… 10 more item(s) truncated"
+        ],
+        "firstSaid": {
+          "episodeId": "tbpn-724",
+          "showId": "tbpn",
+          "showName": "TBPN",
+          "episodeTitle": "Google Earnings, Jensen Targeted in Chinese Spy Plot, Ice Cube Joins | Luke Igel, David Rader & Jared Allen, Jake Stauch, Jay Madheswaran, Arthur Querou",
+          "releasedAt": "2026-10-29",
+          "at": 1006,
+          "speaker": "Jordi Hays",
+          "role": "host",
+          "quote": "… Surveillance of the executive, Alice Wong, a Chinese citizen, revealed that she had developed a close relationship with Jensen. For years, Washington had worked to deny China the technology needed to match or surpass the United States in the intense global competition for superiority in AI. …",
+          "link": "https://bringnoise.com/s/tbpn/e/tbpn-724#t=1006",
+          "cite": "Jordi Hays on TBPN, Google Earnings, Jensen Targeted in Chinese Spy Plot, Ice Cube Joins | Luke Igel, David Rader & Jared Allen, Jake Stauch, Jay Madheswaran, Arthur Querou, at 16:46"
+        },
+        "link": "https://bringnoise.com/trends/alice-wong",
+        "updatedAt": "2026-12-20"
+      },
+      {
+        "slug": "cyber-attack",
+        "name": "Cyber attack",
+        "label": "Earlier",
+        "state": "past",
+        "lift": 3.44,
+        "showWeeks": 55,
+        "spark": [
+          0,
+          2,
+          "… 10 more item(s) truncated"
+        ],
+        "firstSaid": {
+          "episodeId": "darknet-diaries-141",
+          "showId": "darknet-diaries",
+          "showName": "Darknet Diaries",
+          "episodeTitle": "141: The Pig Butcher",
+          "releasedAt": "2024-01-02",
+          "at": 3594,
+          "speaker": "Jack Rhysider",
+          "role": "host",
+          "quote": "… I would be understanding if the government fell victim to some sophisticated cyber attack like a ruthless, unstoppable bull. But you got taken by the least sophisticated scammers on the planet. you need to do better. …",
+          "link": "https://bringnoise.com/s/darknet-diaries/e/darknet-diaries-141#t=3594",
+          "cite": "Jack Rhysider on Darknet Diaries, 141: The Pig Butcher, at 59:54"
+        },
+        "link": "https://bringnoise.com/trends/cyber-attack",
+        "updatedAt": "2026-12-20"
+      },
+      "… 28 more item(s) truncated"
+    ],
+    "updatedAt": "2026-12-21T14:02:37.2640523Z",
+    "method": "Share of podcasts with a transcribed episode that week that said it, last 4 complete weeks against the 8 before. A show counts once a week."
+  },
+  "message": null,
+  "error": null
+}

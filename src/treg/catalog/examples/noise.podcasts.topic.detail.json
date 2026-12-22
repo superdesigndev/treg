@@ -1,0 +1,176 @@
+{
+  "success": true,
+  "data": {
+    "slug": "agi-and-the-singularity",
+    "name": "AGI and the singularity",
+    "pillar": "ai-and-the-future",
+    "pillarName": "AI and the future",
+    "listed": true,
+    "episodes180": 101,
+    "shows180": 34,
+    "episodesAll": 127,
+    "showsAll": 43,
+    "since": "2025-07-03",
+    "weeks": [
+      {
+        "week": "2026-06-29",
+        "shows": 1,
+        "episodes": 1,
+        "active": 63
+      },
+      {
+        "week": "2026-07-06",
+        "shows": 1,
+        "episodes": 1,
+        "active": 72
+      },
+      "… 24 more item(s) truncated"
+    ],
+    "byMonth": [
+      {
+        "month": "2025-07",
+        "episodes": 1,
+        "shows": 1
+      },
+      {
+        "month": "2025-08",
+        "episodes": 3,
+        "shows": 2
+      },
+      "… 15 more item(s) truncated"
+    ],
+    "thisWeek": [
+      {
+        "episodeId": "lennys-podcast-product-career-growth-55",
+        "showId": "lennys-podcast-product-career-growth",
+        "showName": "Lenny's Podcast: Product | Career | Growth",
+        "episodeTitle": "Google is cooking: Inside DeepMind’s non-stop push to win the frontier",
+        "releasedAt": "2026-12-15",
+        "at": 3113,
+        "speaker": "Lenny Rachitsky",
+        "role": "host",
+        "quote": "Uh AGI timelines, where Okay. What does it mean to you, AGI? I don't know. How do you think about when we reach some milestone of AGI, whatever that means to you.",
+        "link": "https://bringnoise.com/s/lennys-podcast-product-career-growth/e/lennys-podcast-product-career-growth-55#t=3113",
+        "cite": "Lenny Rachitsky on Lenny's Podcast: Product | Career | Growth, Google is cooking: Inside DeepMind’s non-stop push to win the frontier, at 51:53"
+      }
+    ],
+    "thisMonth": [
+      {
+        "episodeId": "pod-save-america-1253",
+        "showId": "pod-save-america",
+        "showName": "Pod Save America",
+        "episodeTitle": "The Super Unintelligence of Trump’s AI Policy",
+        "releasedAt": "2026-12-13",
+        "at": 3868,
+        "speaker": "Alex Wagner",
+        "role": "host",
+        "quote": "… The AGI Chronicles: the inside story of the race to create an artificial super intelligence. And of course, your podcast is machine gods, which is indispensable in navigating this particularly Crazy and complicated moment.",
+        "link": "https://bringnoise.com/s/pod-save-america/e/pod-save-america-1253#t=3868",
+        "cite": "Alex Wagner on Pod Save America, The Super Unintelligence of Trump’s AI Policy, at 1:04:28"
+      },
+      {
+        "episodeId": "breaking-points-with-krystal-and-saagar-64",
+        "showId": "breaking-points-with-krystal-and-saagar",
+        "showName": "Breaking Points with Krystal and Saagar",
+        "episodeTitle": "12/7/26: Secret NSA Plan On AI Encryption, Sam Altman Says Singularity Is Here",
+        "releasedAt": "2026-12-07",
+        "at": 1301,
+        "speaker": "Krystal Ball",
+        "role": "host",
+        "quote": "… The one that is getting a lot of attention is around his comments on the singularity. E1, let's take a listen. I want to get your reaction. I think the SF crowd is right that we are on the eve of the singularity. Yeah. And Is that There's a whole bunch of things one can say about that. …",
+        "link": "https://bringnoise.com/s/breaking-points-with-krystal-and-saagar/e/breaking-points-with-krystal-and-saagar-64#t=1301",
+        "cite": "Krystal Ball on Breaking Points with Krystal and Saagar, 12/7/26: Secret NSA Plan On AI Encryption, Sam Altman Says Singularity Is Here, at 21:41"
+      },
+      "… 5 more item(s) truncated"
+    ],
+    "earlier": [
+      {
+        "episodeId": "training-data-46",
+        "showId": "training-data",
+        "showName": "Training Data",
+        "episodeTitle": "David Silver and Lasse Espeholt of Ineffable Intelligence: A Superlearner for the Age of Experience",
+        "releasedAt": "2026-10-13",
+        "at": 3993,
+        "speaker": "David Silver",
+        "role": "guest",
+        "quote": "… A true superintelligence. Like the according to the definition I gave earlier of something which know, discovers things which are far beyond what humans can achieve in Across You know, everything from Science, mathematics. Technology. languages, et cetera, et cetera. …",
+        "link": "https://bringnoise.com/s/training-data/e/training-data-46#t=3993",
+        "cite": "David Silver on Training Data, David Silver and Lasse Espeholt of Ineffable Intelligence: A Superlearner for the Age of Experience, at 1:06:33"
+      },
+      {
+        "episodeId": "moonshots-with-peter-diamandis-12",
+        "showId": "moonshots-with-peter-diamandis",
+        "showName": "Moonshots with Peter Diamandis",
+        "episodeTitle": "Humanity's First Star Probe, Architect Labs Beats NVIDIA 3.4x, Musk Wants Satellites to Cool Earth | EP #285",
+        "releasedAt": "2026-09-02",
+        "at": 2878,
+        "speaker": "Alexander Wissner-Gross",
+        "role": "host",
+        "quote": "… Sam And AGI timelines. I just can't help but be reminded approximately three years ago, Sam was doing, I think, an AMA on Reddit when he made his now infamous AGI achieved internally remark and then promptly deleted it, but a bunch of people took screenshots.",
+        "link": "https://bringnoise.com/s/moonshots-with-peter-diamandis/e/moonshots-with-peter-diamandis-12#t=2878",
+        "cite": "Alexander Wissner-Gross on Moonshots with Peter Diamandis, Humanity's First Star Probe, Architect Labs Beats NVIDIA 3.4x, Musk Wants Satellites to Cool Earth | EP #285, at 47:58"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "landmarks": [
+      {
+        "episodeId": "the-beyond-tomorrow-podcast-with-julian-86",
+        "showId": "the-beyond-tomorrow-podcast-with-julian",
+        "showName": "The Beyond Tomorrow Podcast with Julian Issa",
+        "title": "AGI Experts: We're About To Lose Control of AI Forever.. And We Aren’t Ready",
+        "releasedAt": "2026-07-02",
+        "link": "https://bringnoise.com/s/the-beyond-tomorrow-podcast/e/the-beyond-tomorrow-podcast-86"
+      },
+      {
+        "episodeId": "the-beyond-tomorrow-podcast-with-julian-96",
+        "showId": "the-beyond-tomorrow-podcast-with-julian",
+        "showName": "The Beyond Tomorrow Podcast with Julian Issa",
+        "title": "BT Clip: AGI Pioneers: ChatGPT Won’t Get Us to AGI.. Here’s What Will (Ben Goertzel)",
+        "releasedAt": "2026-09-01",
+        "link": "https://bringnoise.com/s/the-beyond-tomorrow-podcast/e/the-beyond-tomorrow-podcast-96"
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "voices": [
+      {
+        "name": "Peter Diamandis",
+        "role": "host",
+        "episodes": 20,
+        "shows": 2
+      },
+      {
+        "name": "Alexander Wissner-Gross",
+        "role": "host",
+        "episodes": 20,
+        "shows": 1
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "shows": [
+      {
+        "showId": "moonshots-with-peter-diamandis",
+        "showName": "Moonshots with Peter Diamandis",
+        "episodes": 20,
+        "link": "https://bringnoise.com/s/moonshots-with-peter-diamandis"
+      },
+      {
+        "showId": "the-beyond-tomorrow-podcast-with-julian",
+        "showName": "The Beyond Tomorrow Podcast with Julian Issa",
+        "episodes": 16,
+        "link": "https://bringnoise.com/s/the-beyond-tomorrow-podcast"
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "related": [
+      {
+        "kind": "topic",
+        "slug": "ai-safety",
+        "name": "AI safety and risk"
+      }
+    ],
+    "link": "https://bringnoise.com/topics/agi-and-the-singularity",
+    "updatedAt": "2026-12-20"
+  },
+  "message": null,
+  "error": null
+}
