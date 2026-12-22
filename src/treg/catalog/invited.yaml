@@ -1,0 +1,91 @@
+# unverified: every endpoint reads the connected member's Invited profile, so it needs a treg
+# connection to an Invited account before it can be called.
+#
+# Invited is an AI profile: a member writes facts about themselves once (fragments, such as a skill,
+# a diet or a clothing size) and connects assistants and agents to them. Its API is its MCP server:
+# each call is one JSON-RPC POST to /mcp answered with one JSON object (stateless: no session and no
+# initialize first). The tool's answer is in result.structuredContent: {expiresAt, fragments,
+# howToShareMore}, each fragment {id, type, label, section, answer}. Every tool only reads, and
+# returns only the fragments the member chose to share on Invited's consent screen, for the time
+# they chose. A fragment that isn't shared is absent, and howToShareMore says how to share it.
+provider: invited
+source:
+  docs: https://invited.you/mcp-and-cli
+  openapi: null
+  curated: 2026-12-04
+
+limits: "60 calls a minute per connection and per account, and 1,200 a day per account; over a limit Invited answers 429 with Retry-After"
+pricing_url: https://invited.you/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://invited.you/pricing', checked: '2026-12-04', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected member's Invited plan"}
+
+proposed_capabilities:
+  invited.profile.read: "Read your AI profile"
+  invited.profile.search: "Search your AI profile by keywords"
+  invited.profile.types: "Get facts of given types from your AI profile"
+
+endpoints:
+  - id: invited.invited.profile.read
+    added: '2026-12-04'
+    capability: invited.profile.read
+    platform: invited
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Read your Invited AI profile"
+    summary: "Read every fragment of your Invited AI profile shared with this connection, each with its type, label, section and answer, and when the sharing ends"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "always {name: get_identity, arguments: {}}", example: {name: get_identity, arguments: {}}}
+      note: "a JSON-RPC call to Invited's get_identity tool. Call it first to learn who the member is"
+    test_request:
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: get_identity, arguments: {}}}
+    docs_url: https://invited.you/mcp-and-cli
+
+  - id: invited.invited.profile.search
+    added: '2026-12-04'
+    capability: invited.profile.search
+    platform: invited
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Search your Invited AI profile by keywords"
+    summary: "Search the fragments of your Invited AI profile shared with this connection and get up to 20, best match first, each with its type, label, section and answer"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "{name: search_fragments, arguments: {query: <a few keywords>}}", example: {name: search_fragments, arguments: {query: "diet"}}}
+      note: "a JSON-RPC call to Invited's search_fragments tool. Use a few keywords, such as diet, sizes or python"
+    test_request:
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: search_fragments, arguments: {query: "work"}}}
+    miss:
+      when: {path: response.result.structuredContent.fragments, op: empty}
+    docs_url: https://invited.you/mcp-and-cli
+
+  - id: invited.invited.profile.types
+    added: '2026-12-04'
+    capability: invited.profile.types
+    platform: invited
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Get facts of given types from your Invited AI profile"
+    summary: "Get the fragments of the given types, such as skill, language or dietaryPreferences, from your Invited AI profile, each with its type, label, section and answer"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
+        params: {type: object, required: true, note: "{name: get_fragments, arguments: {types: [<fragment type keys>]}}; profile.read and profile.search show each fragment's type", example: {name: get_fragments, arguments: {types: [skill, language]}}}
+      note: "a JSON-RPC call to Invited's get_fragments tool"
+    test_request:
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: get_fragments, arguments: {types: [skill]}}}
+    miss:
+      when: {path: response.result.structuredContent.fragments, op: empty}
+    docs_url: https://invited.you/mcp-and-cli
