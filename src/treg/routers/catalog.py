@@ -19,9 +19,11 @@ from ..application import daily_free
 from ..application import discovery_events
 from ..application import output_experiments
 from ..application import feedback as feedback_app
+from ..application import legacy_cli
 from ..application import view_context
 from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
+from ..client_identity import _norm_client
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
@@ -517,6 +519,20 @@ def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str,
         logging.getLogger("treg.catalog").warning("get event not captured", exc_info=True)
 
 
+async def _refuse_legacy_cli_search(request: Request, who_reads: CatalogReader) -> None:
+    from .sponsored import callers_of, remembered   # sponsored imports call, which imports this module
+
+    if not (get_settings().cli_legacy_search_refusal_percent and client_notice.legacy_cli(request.headers)):
+        return
+    if (known := await remembered(who_reads, callers_of(request.app))) is None:
+        return
+    if await legacy_cli.refuses_search(
+            known[0].user.email, known[0].org.slug, client=_norm_client(request.headers.get("x-treg-client", "")),
+            version=request.headers.get("x-treg-client-version", "")[:64]):
+        raise HTTPException(status_code=426, detail=client_notice.LEGACY_SEARCH_REFUSAL,
+                            headers={"Cache-Control": "no-store", "X-Treg-Error": "1"})
+
+
 @app.get("/catalog/search")
 async def catalog_search(request: Request, response: Response, q: str = "", limit: int = 25,
                          added_within_days: int | None = None, sort: str = "", engine: str = "",
@@ -545,6 +561,7 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
     started, who_reads, meta = time.monotonic(), _reader(request), {}
+    await _refuse_legacy_cli_search(request, who_reads)
     try:
         out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
                                            engine, free, observations, db, callers_of(request.app), meta=meta)
