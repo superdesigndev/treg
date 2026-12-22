@@ -72,6 +72,7 @@ sources:
   - src/treg/alembic/versions/0073_org_flow_control_version.py
   - src/treg/alembic/versions/0164_call_record_id_references_bigint.py
   - src/treg/alembic/versions/0165_call_record_partitioned_table.py
+  - src/treg/alembic/versions/0167_call_record_removal.py
   - src/treg/application/call_record_partitions.py
   - tests/test_call_record_partitions.py
   - tests/test_org_flow_control_schema.py
