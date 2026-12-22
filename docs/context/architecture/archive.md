@@ -315,7 +315,15 @@ and archive key. A parent's request, its async task and its other children stay:
 its own question, and find-call-data names it when it carries the value. An archive key that a
 call left in place (a sibling, or a parent that did not serve the answer) also points at stays,
 with this team's mark on it; the plan lists those calls in `other_calls_on_archive_keys`, and
-naming them too erases the key. For the named calls and their descendants:
+naming them too erases the key. An unrelated call of the team that asked the same question holds the
+same person's data: while a retry of it replays from the key (the trim dropped its own copy), the
+plan refuses and lists it in `calls_to_name_too`, so its answer is neither lost unseen nor left
+behind. The execute plans again, then checks once more after it deletes the keys, in case the trim
+added one in between. If no snapshot names an object it deleted, it rolls back and asks for that call. Otherwise it
+finishes, since a rollback would leave snapshots that name deleted objects for the trim to trust, and
+lists the calls in `replays_lost`: their retries answer 410, and naming them in another
+run erases the rest of what they hold. A call that still has its own copy, or whose retry window has
+ended, does not block, and is not listed: it keeps that copy unless it is named. For the named calls and their descendants:
 
 - the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
   column that held none stays NULL, so a successful call does not read as a failure;
@@ -515,8 +523,9 @@ processes on Postgres, and version conflicts go to the bounded retry for SQLite 
 races. A caller's recording, a touch and a running-total flush commit without waiting for the
 WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
 terminal answer, a private
-recording whose body went to object storage (erasure finds the object only through its row) and
-the pruner commit durably.
+recording whose body went to object storage (erasure finds the object only through its row), row
+retention and erasure commit durably. The body prune does not wait: a strip a crash takes back is
+found again by the next pass.
 
 **Counted vs kept.** Statistics and the raw `content_hash` are recorded for every observed answer.
 Bytes are kept only under a `transient`/`archive` policy and within `archive_max_body_bytes`
@@ -662,8 +671,12 @@ one body; then versions older than `archive_prune_min_age_days` beyond the newes
 `archive_prune_keep_versions` on keys undemanded for 14 days. `archive`-policy endpoints are
 exempt. Batch 0 disables. Stripped `both` rows become `r2` and keep their logical counts; only
 erasure deletes objects.
-Versions whose `content_hash` an unexpired trimmed `IdempotentCall` row names are protected too
-(read once per pass over Alembic 0100's partial index): that row replays from them.
+Versions an unexpired trimmed `IdempotentCall` row names are protected too: that row replays from
+them. Each key is decided again under its row lock (`FOR UPDATE SKIP LOCKED`) and committed before
+the next: the trim holds the key `FOR SHARE` until it commits, so neither can miss the other and
+strip or drop the last copy. An erasure takes the snapshots before the key, so the prune skips a
+locked snapshot instead of waiting for it, which would deadlock. A result read in `db` mode falls back to the object of a stripped
+`both` row.
 It skips `r2` rows on purpose: they hold no Postgres bytes to strip, and their objects go only with
 their rows (erasure, row retention).
 
@@ -693,9 +706,11 @@ keeps the position between runs (a pass reaching the end starts from 0).
 
 **Rows before objects.** A batch reads its candidates, then in a fresh transaction under
 `statement_timeout` and `lock_timeout` locks the keys `FOR UPDATE SKIP LOCKED`, repeating the
-candidate predicate, and deletes snapshots and keys, moving the running totals. In the same
-transaction it records in `archiveobjectpending` each object-stored body hash (`r2`, `both`) that
-no snapshot references any more, with the time. Nothing in object storage is touched before that
+candidate predicate, leaves out a key with a snapshot someone else holds (an erasure takes the
+snapshots before the key, so waiting for one would deadlock), and deletes snapshots and keys,
+moving the running totals. In the same transaction it records in `archiveobjectpending` each object-stored body hash (`r2`, `both`) that
+no snapshot references any more, with the time; a reference under a candidate key the batch skipped
+does not count, since an erasure may be deleting it. Nothing in object storage is touched before that
 commit, so a batch that rolls back deletes no object.
 
 At its start, each real run deletes the pending objects recorded more than
