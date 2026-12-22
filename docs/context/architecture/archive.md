@@ -340,7 +340,9 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
 - the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
   column that held none stays NULL, so a successful call does not read as a failure. The three
   call row changes here are also made on every copy of `callrecord` that exists
-  ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id");
+  ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id"), and
+  the calls that lose their archive pointers or stored URL are listed for copies kept outside this
+  database ([data-model](data-model.md), "Removals of call records");
 - the archive pointers on the rows go (`archive_*`, `served_content_hash`), so
   `GET /calls/{id}/result` reports nothing on file;
 - the stored upstream URL keeps only its origin and `params_hash` goes, as on a call recorded with
