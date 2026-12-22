@@ -38,6 +38,7 @@ proposed_capabilities:
 
 endpoints:
   - id: viewsmax.viewsmax.outliers.list
+    added: '2026-12-22'
     capability: viewsmax.outliers.list
     platform: viewsmax
     scope: any_account
@@ -54,7 +55,7 @@ endpoints:
         max_views: {type: number, required: false, min: 0}
         min_subs: {type: number, required: false, min: 0}
         max_subs: {type: number, required: false, min: 0}
-        published_after: {type: string, required: false, note: "a date, e.g. 2026-11-01", example: "2026-11-01"}
+        published_after: {type: string, required: false, note: "a date, YYYY-MM-DD", example: "2026-11-01"}
         published_before: {type: string, required: false, note: "a date"}
         sort_by: {type: string, required: false, enum: [score, date, views, recent], note: "default recent, or score when `query` is set", example: "score"}
         duration_type: {type: string, required: false, enum: [long, shorts]}
@@ -69,6 +70,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.outliers.search
+    added: '2026-12-22'
     kind: action
     capability: viewsmax.outliers.search
     platform: viewsmax
@@ -88,6 +90,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.outlier.fetch
+    added: '2026-12-22'
     kind: action
     capability: viewsmax.outlier.fetch
     platform: viewsmax
@@ -106,6 +109,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.outlier.detail
+    added: '2026-12-22'
     capability: viewsmax.outlier.detail
     platform: viewsmax
     scope: any_account
@@ -117,12 +121,14 @@ endpoints:
       pathParams:
         platform: {type: string, required: true, enum: [youtube, tiktok, instagram], example: "youtube"}
         videoId: {type: string, required: true, note: "the platform's own video id", example: "dQw4w9WgXcQ"}
+    platform_request: {pathParams.platform: [youtube, tiktok, instagram]}
     test_request:
       pathParams: {platform: "youtube", videoId: "dQw4w9WgXcQ"}
     miss: {status: [404], means: "ViewsMax has not stored that video; add it with viewsmax.outlier.fetch"}
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.outlier.breakdown
+    added: '2026-12-22'
     capability: viewsmax.outlier.breakdown
     platform: viewsmax
     scope: any_account
@@ -135,12 +141,14 @@ endpoints:
         platform: {type: string, required: true, enum: [youtube, tiktok, instagram], example: "youtube"}
         videoId: {type: string, required: true, example: "dQw4w9WgXcQ"}
       note: "`data.status` is none (never started: call viewsmax.outlier.breakdown.create), pending, processing, completed (the analysis is in `data.payload`) or failed (`data.error`)"
+    platform_request: {pathParams.platform: [youtube, tiktok, instagram]}
     test_request:
       pathParams: {platform: "youtube", videoId: "dQw4w9WgXcQ"}
     miss: {when: {path: response.data.status, op: equals, value: none}}
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.outlier.breakdown.create
+    added: '2026-12-22'
     kind: action
     capability: viewsmax.outlier.breakdown.create
     platform: viewsmax
@@ -154,6 +162,7 @@ endpoints:
         platform: {type: string, required: true, enum: [youtube, tiktok, instagram], example: "youtube"}
         videoId: {type: string, required: true, example: "dQw4w9WgXcQ"}
       note: "an existing or running breakdown is returned without using the daily cap; past the cap the answer is a 429 with code quota_paused, and past the hourly AI cap a 429 with code ai_rate_limited and Retry-After"
+    platform_request: {pathParams.platform: [youtube, tiktok, instagram]}
     test_request:
       pathParams: {platform: "youtube", videoId: "dQw4w9WgXcQ"}
     price: {value: '0', currency: USD, unit: call, note: "included with the plan; a new breakdown uses one of the account's daily breakdowns"}
@@ -161,6 +170,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.accounts.list
+    added: '2026-12-22'
     capability: viewsmax.accounts.list
     platform: viewsmax
     scope: own_account
@@ -176,6 +186,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.posts.list
+    added: '2026-12-22'
     capability: viewsmax.posts.list
     platform: viewsmax
     scope: own_account
@@ -194,6 +205,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.post.detail
+    added: '2026-12-22'
     capability: viewsmax.post.detail
     platform: viewsmax
     scope: own_account
@@ -209,6 +221,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.post.create
+    added: '2026-12-22'
     kind: action
     capability: viewsmax.post.create
     platform: viewsmax
@@ -244,6 +257,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.post.update
+    added: '2026-12-22'
     kind: action
     capability: viewsmax.post.update
     platform: viewsmax
@@ -265,6 +279,7 @@ endpoints:
     docs_url: https://api.viewsmax.com/docs
 
   - id: viewsmax.viewsmax.post.delete
+    added: '2026-12-22'
     kind: action
     capability: viewsmax.post.delete
     platform: viewsmax
