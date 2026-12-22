@@ -1206,6 +1206,10 @@ class Settings(BaseSettings):
     # check-that-the-object-exists to commit window and its upload budget.
     archive_retention_object_grace_s: int = 900
 
+    # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week.
+    callrecord_retention_days: int = 0
+
     # The tool hub (docs/context/architecture/hub.md): tools a maker publishes, made of other tools.
     hub_enabled: bool = False
     # Web Arena is shown only after reviewed tests exist for all live tasks.
