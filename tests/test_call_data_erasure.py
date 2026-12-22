@@ -10,7 +10,7 @@ from datetime import timedelta
 import pytest
 
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 
 from conftest import verified_signup
 from treg import archive, archive_bodies, audit, worker
@@ -347,6 +347,30 @@ async def test_the_retry_window_does_not_depend_on_the_sessions_time_zone(client
         for zone in ("Asia/Shanghai", "UTC", "America/New_York"):
             await s.execute(text(f"SET LOCAL TIME ZONE '{zone}'"))
             assert await idempotency.replaying_from(s, org_id, [await _key_hash(kept)], []) == [kept]
+
+
+async def test_with_the_object_gone_a_late_retry_is_reported_and_the_erasure_finishes(
+        clients, serve, monkeypatch):
+    """Rolling back would leave a snapshot naming the deleted object, for the trim to trust."""
+    org_id = await _org_id(clients)
+    kept, named = await _same_question_twice(clients, monkeypatch, trimmed=False)
+    async with session_maker() as s:
+        await s.execute(update(ArchiveSnapshot).values(body_storage="both"))
+        await s.commit()
+    await _bodies_in_r2(monkeypatch, _Store())
+    plan = await call_data_erasure.dry_run(org_id, [named])
+    assert plan.errors == [] and plan.archive_objects
+    real = call_data_erasure.still_unshared
+
+    async def trimmed_meanwhile(db, *args):
+        await _trim(kept)
+        return await real(db, *args)
+    monkeypatch.setattr(call_data_erasure, "still_unshared", trimmed_meanwhile)
+    result = await call_data_erasure.execute(org_id, [named], plan.fingerprint)
+    assert result.errors == [] and result.replays_lost == [kept] and result.archive_keys_deleted == 1
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveSnapshot.id))).all() == []
+    assert (await _retry(clients)).status_code == 410
 
 
 async def test_a_retry_trimmed_after_the_plan_rolls_the_erasure_back(clients, serve, monkeypatch):

@@ -318,10 +318,12 @@ with this team's mark on it; the plan lists those calls in `other_calls_on_archi
 naming them too erases the key. An unrelated call of the team that asked the same question holds the
 same person's data: while a retry of it replays from the key (the trim dropped its own copy), the
 plan refuses and lists it in `calls_to_name_too`, so its answer is neither lost unseen nor left
-behind. The execute checks again once it has deleted the keys and rolls back if the trim added one
-since the plan; the objects are gone by then, so run it again with that call named. A call that
-still has its own copy, or whose retry window has ended, does not block. For the named calls and
-their descendants:
+behind. The execute plans again, then checks once more after it deletes the keys, in case the trim
+added one in between. If no object was deleted it rolls back and asks for that call. If objects are
+already gone it finishes, since a rollback would leave snapshots that name them for the trim to
+trust, and lists the calls in `replays_lost`: their retries answer 410, and naming them in another
+run erases the rest of what they hold. A call that still has its own copy, or whose retry window has
+ended, does not block. For the named calls and their descendants:
 
 - the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
   column that held none stays NULL, so a successful call does not read as a failure;

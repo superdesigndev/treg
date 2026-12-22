@@ -97,6 +97,7 @@ class ExecuteResult:
     marks_deleted: int = 0
     comparisons_deleted: int = 0
     replays_erased: int = 0
+    replays_lost: list[str] = field(default_factory=list)
     archive_keys_deleted: int = 0
     archive_keys_shared_kept: int = 0
     archive_marks_deleted: int = 0
@@ -360,12 +361,14 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
             select(ArchiveKey.key_hash).where(ArchiveKey.id.in_(key_ids)))).scalars().all())
         result.archive_keys_deleted = await erase_archive_keys(db, key_ids)
         # The trim holds a key while it points a retry at it, so with the keys deleted here none can
-        # be added: this sees every one the plan was too early for.
+        # be added: this sees every one the plan was too early for. With objects already deleted a
+        # rollback would leave snapshots naming them, and the trim would trust those and drop more
+        # retries' own copies: the erasure is finished instead, and says which retries it cost.
         late = await idempotency.replaying_from(db, org_id, going, touched)
-        if late:
+        if late and not result.archive_objects_deleted:
             await db.rollback()
-            return ExecuteResult(org_id=org_id, archive_objects_deleted=result.archive_objects_deleted,
-                                 errors=[_name_too(ref) for ref in late])
+            return ExecuteResult(org_id=org_id, errors=[_name_too(ref) for ref in late])
+        result.replays_lost = late
         # A parent's replay and error answer wrap or quote the named call's answer; its archive
         # link goes only when its answer is a named call's answer.
         result.replays_erased = await idempotency.erase_replays(db, org_id, touched)
