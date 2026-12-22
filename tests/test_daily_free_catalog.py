@@ -679,7 +679,7 @@ async def test_search_keeps_paused_rows_and_only_offers_paid_templates_outside_f
     row = _rows(viewed["data"])[JOB]
     assert row["daily_free"]["unavailable_until"] == "2030-01-01T15:00:00Z"
     assert "221/300 daily free left (paused until 15:00 UTC), then " in viewed["text"]
-    assert viewed["text"].count("with user approval, call it without :free") == 1
+    assert viewed["text"].count("wait until the UTC time shown or call it without :free") == 1
     async with paired_mcp_session() as client:
         page = await _call_tool(client, "catalog_search", {"query": QUERY, "free": free},
                                 clients.headers["X-Treg-Token"], path="/mcp/")
@@ -711,7 +711,7 @@ async def test_paused_get_shows_the_balance_and_reset_without_switching_a_free_r
         "left": 221, "limit": 300, "sponsored_by": None, "unavailable_until": "2030-01-01T15:00:00Z"}
     for line in (text, out["daily_free"]):
         assert "221/300 daily free left (paused until 15:00 UTC), then " in line
-        assert "With user approval, call it now without :free" in line
+        assert "to call it now, leave out :free" in line
     if explicit:
         for answer in (data, out):
             assert "call_template" not in answer and "call_template" not in answer["endpoint"]

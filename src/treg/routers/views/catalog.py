@@ -27,7 +27,7 @@ EXAMPLE_FIELDS = 40
 DAILY_FREE_NOTE = ("when the tool you chose is marked, add :free to its id to call it at no cost. "
                    "Used up: call it without :free.")
 DAILY_FREE_PAUSED_NOTE = ("Add :free to a marked id to call it at no cost while calls are left. For a paused row, "
-                          "wait until the UTC time shown or, with user approval, call it without :free.")
+                          "wait until the UTC time shown or call it without :free.")
 ROUTES_NOTE = "the bare id runs Pro, the default; add :flash to the id for the route tuned for price"
 ROUTES_FLASH_NOTE = "add :flash to the id for the route tuned for price"
 
@@ -115,7 +115,7 @@ def cost_usd(cost: dict | None) -> str:
 
 def pause_hint(offer: dict) -> str:
     return (f":free is paused until {offer['unavailable_until'][11:16]} UTC. "
-            "With user approval, call without :free at the listed price.")
+            "To call it now, leave out :free: it costs the listed price.")
 
 
 def daily_free(offer: dict, price: str) -> str:
@@ -139,7 +139,7 @@ def daily_free_terms(offer: dict, price: str) -> str:
         return (f"0/{limit} daily free left{by}, none available right now: try :free again later, "
                 f"or call it without :free at {price}")
     if offer.get("unavailable_until"):
-        return f"{daily_free(offer, price)}. With user approval, call it now without :free"
+        return f"{daily_free(offer, price)}: to call it now, leave out :free"
     head = f"{left}/{limit} daily free left" if left is not None and limit is not None else "a few calls a day at no cost"
     cap = offer.get("call_max_usd")
     over = (f". A request that would cost more than ${cap:g} stops there and offers the paid call"
