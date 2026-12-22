@@ -524,8 +524,11 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   rows were all claimed less than `min_age_s` ago (the claim time is `expires_at` less the window:
   a lease renewal rewrites `created_at`, never `expires_at`), and at the budget, checked before
   every group of bodies and every update. A replica that cancels one of the trim's reads (a recovery
-  conflict) ends the walk before that page, and the next run continues from the saved `resume_after`,
-  which an undecided row can hold on an earlier page; the read is never moved to the primary. A row passed over before its archive link existed keeps its own copy until it
+  conflict) gets the page again after a pause (`_CONFLICT_WAITS_S`, no session open): one long query
+  can use up the replica's standby delay, and then every query is cancelled until replay catches up.
+  Cancelled after the last pause, or with too little budget to wait, the walk ends before that page and
+  the next run continues from the saved `resume_after`, which an undecided row can hold on an earlier
+  page; the read is never moved to the primary. A row passed over before its archive link existed keeps its own copy until it
   expires.
 
 ## Caller tags (`X-Treg-Meta`)

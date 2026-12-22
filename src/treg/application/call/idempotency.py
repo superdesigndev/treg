@@ -822,6 +822,11 @@ async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str], left,
     return same, set()
 
 
+# Seconds between tries of a page whose replica read was cancelled. Once one long query has used up
+# the replica's standby delay, every other query is cancelled at once until replay catches up.
+_CONFLICT_WAITS_S = (10, 30, 60)
+
+
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
@@ -856,7 +861,9 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     go to `make_read_session`, the replica when one is configured: both are random reads over large
     tables, and both are checked again by the update itself (`archive.answer_on_file`, the row's
     own state), so a replica behind the primary only leaves a row for a later pass. A replica that
-    cancels one of them to keep replaying ends the walk before that page (`stopped="conflict"`).
+    cancels one of them to keep replaying gets the page again, still there and never on the primary,
+    after each of `_CONFLICT_WAITS_S`, with no session open meanwhile; cancelled once more, or with
+    too little budget left to wait, the walk ends before that page (`stopped="conflict"`).
     """
     if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
         raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
@@ -901,7 +908,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     examined = trimmed = freed = batches = 0
     complete = False
     stopped = "max_batches"
+    conflicts = wait_s = 0
     while batches < max_batches:
+        if wait_s:
+            await asyncio.sleep(wait_s)   # here, so the page's own session is closed
+            wait_s = 0
         if batches and left() <= 0:
             stopped = "budget"
             break
@@ -926,7 +937,6 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             rows = [r for r in page if r.status == "done" and r.has_body and r.call_ref
                     and r.archive_content_hash is None and 200 <= (r.response_status or 0) < 300
                     and r.created_at < settled_before and r.expires_at >= cutoff]
-            examined += len(rows)
             wanted = {}
             if rows:
                 try:
@@ -945,10 +955,18 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                         raise
                     # Nothing on this page was written. Leave the saved place as it is, and never retry
                     # the read on the primary: that is the load the replica is there to take.
+                    if conflicts < len(_CONFLICT_WAITS_S) and left() > _CONFLICT_WAITS_S[conflicts]:
+                        wait_s = _CONFLICT_WAITS_S[conflicts]
+                        conflicts += 1
+                        log.info("idempotency trim: the replica cancelled a read, trying again in %ds: "
+                                 "cursor=%d", wait_s, cursor)
+                        continue
                     log.warning("idempotency trim: the replica cancelled a read, stopping: cursor=%d", cursor)
                     stopped = "conflict"
                     break
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
+            conflicts = 0
+            examined += len(rows)
             if wanted:
                 same, unread = await _rows_matching_archive(
                     db, {i: pair[1] for i, pair in wanted.items()}, left)
