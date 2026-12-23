@@ -544,7 +544,11 @@ child's adapter-built request through these checks (`_query_refusal`, `_body_ref
 - **`refuse`**: a 400 `catalog_parameter_invalid` naming the parameter and the declared rule, never
   the value, and nothing is charged; the routed plan drops the child as `needs <parameter>: <rule>`.
 
-Rules that refused before the parameter check refuse in either mode. `strict_query` GET and query-only POST rows
+Rules that refused before the parameter check refuse in either mode. A query parameter marked
+`fixed` (`_enforce_fixed_query`) is refused with any value but its one enum value, when sent twice
+or as `name[]`, and beside any request body: another value would run another row's tool under this
+row's price, outcome rules and people opt-out check. One left out is `required`'s to judge.
+`strict_query` GET and query-only POST rows
 (`_enforce_catalog_query`) reject bodies, undeclared or duplicate query parameters, missing required
 inputs and values outside a declared enum; declared path placeholders pass and are consumed.
 Their 400 detail carries the first failed parameter and rule in `constraint`, with the declared

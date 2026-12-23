@@ -66,6 +66,11 @@ filter, output and row fields alike, uses one vocabulary (`catalog/params.py`):
   whose platform is not `linkedin` needs it on such a parameter even under a generic name
   (`username`, `profile`), which the check reads as LinkedIn only on a LinkedIn tool. Agents
   never see it: `endpoint_view` drops it from every parameter spec (`store.public_input`).
+- **`fixed: true`** marks a top-level query parameter whose `enum` holds one value: it picks this
+  row's tool on a path several rows share (SerpApi's `engine`). Every key is held to that value in
+  either mode of the check ([proxy model](proxy-model.md#catalog-request-checks)), while undeclared
+  parameters still pass, so a row that lists only some of the provider's options can use it where
+  `strict_query` would refuse the rest. The row takes no body.
 - **Range keys match the type**: `min`/`max` bound a number or an integer, `minLength`/`maxLength` a
   string, `minItems`/`maxItems` an array.
 - **`enum`** names whole values: on an array it lists whole arrays; an enum of each item goes in
