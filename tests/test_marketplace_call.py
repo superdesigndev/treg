@@ -2577,11 +2577,11 @@ async def test_tomba_domain_search_settles_returned_emails(
     response = await clients.get(f'/call/tomba.companies.emails.list?domain=company.example{query}')
     assert response.status_code == 200
     assert response.content == body
-    assert await _balance(clients) == before - credits * 9_800
+    assert await _balance(clients) == before - credits * 8_900
     telemetry = await _telemetry(clients)
-    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 9_800
-    assert telemetry['cost_observed_micro'] == credits * 9_800
-    assert telemetry['cost_charged_micro'] == credits * 9_800
+    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 8_900
+    assert telemetry['cost_observed_micro'] == credits * 8_900
+    assert telemetry['cost_charged_micro'] == credits * 8_900
 
 
 _TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_result'}
@@ -2594,7 +2594,7 @@ _TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_r
     ({'endpoint_id': 'tomba.people.email.verify', 'cost_type': 'per_call'},
      b'{"data": {"emails": []}}'),
     # an unknown page size is never guessed from the email count
-    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 9_800},
+    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 8_900},
        json.dumps({'data': {'emails': [{'email': 'person@company.example'}]},
                    'meta': {'pageSize': page_size}}).encode())
       for page_size in [None, "20"]],
