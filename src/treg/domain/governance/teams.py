@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlmodel import select
 
+from ... import ratestore
 from ...infra import kv, team_guard
 from ...models import (
     AgentPayer,
@@ -115,6 +116,19 @@ async def require_owned_team_slot(db: AsyncSession, user_id: int) -> None:
 
 def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "org"
+
+
+INVITE_NS = "invite_send"
+MAX_INVITES_PER_DAY = 20
+
+
+async def take_invite_slot(db: AsyncSession, org_id: int, user_id: int) -> bool:
+    """Count one invite against the team's and the inviting account's daily limit, or return False
+    with nothing counted. The slot is taken when the caller commits."""
+    await ratestore.sweep(db, INVITE_NS)
+    return await ratestore.rate_check(
+        db, INVITE_NS, [(f"org:{org_id}", MAX_INVITES_PER_DAY), (f"u:{user_id}", MAX_INVITES_PER_DAY)],
+        86400, atomic=True)
 
 
 async def _slug_taken(slug: str, db: AsyncSession) -> bool:
