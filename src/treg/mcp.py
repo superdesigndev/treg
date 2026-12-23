@@ -620,22 +620,12 @@ class _CallSchemaGate:
     ) -> HandlerResult:
         result = await call_next(ctx)
         if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call":
-            headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
             hide_projection = not _shows_projection(ctx)
-            omit_nulls = output_experiments.arms(_experiment_bearer(headers)).get("mcp_call_nulls") == "omit"
             content = (result.get("structuredContent") if isinstance(result, dict)
                        else getattr(result, "structured_content", None))
-            if not isinstance(content, dict) or not (hide_projection or omit_nulls):
+            if not hide_projection or not isinstance(content, dict) or "projection" not in content:
                 return result
-            # The SDK pads optional fields with null. A null body can be the upstream answer.
-            required = TeamCallOut.__required_keys__
-            stripped = {
-                k: v for k, v in content.items()
-                if not (hide_projection and k == "projection")
-                and (not omit_nulls or v is not None or k == "body" or k in required)
-            }
-            if len(stripped) == len(content):
-                return result
+            stripped = {k: v for k, v in content.items() if k != "projection"}
             if isinstance(result, dict):
                 return {**result, "structuredContent": stripped}
             return result.model_copy(update={"structured_content": stripped})
@@ -763,20 +753,15 @@ class _LeanSchemaGate:
         headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
         token = _experiment_bearer(headers)
         arms = output_experiments.arms(token)
-        lean = arms.get("mcp_call_desc") == "lean"
-        strip = arms.get("mcp_schema_titles") == "strip"
 
         def shape(tool: Any) -> Any:
             wire = isinstance(tool, dict)
             updates = {}
-            if lean and (tool.get("name") if wire else tool.name) == "call":
-                updates["description"] = _lean_call_description()
-            if strip:
-                fields = ("inputSchema", "outputSchema") if wire else ("input_schema", "output_schema")
-                for field in fields:
-                    schema = tool.get(field) if wire else getattr(tool, field, None)
-                    if isinstance(schema, dict):
-                        updates[field] = _strip_schema_titles(schema)
+            fields = ("inputSchema", "outputSchema") if wire else ("input_schema", "output_schema")
+            for field in fields:
+                schema = tool.get(field) if wire else getattr(tool, field, None)
+                if isinstance(schema, dict):
+                    updates[field] = _strip_schema_titles(schema)
             if not updates:
                 return tool
             return {**tool, **updates} if wire else tool.model_copy(update=updates)
@@ -784,7 +769,7 @@ class _LeanSchemaGate:
         tools = result.get("tools") if isinstance(result, dict) else getattr(result, "tools", None)
         if not isinstance(tools, list):
             return result
-        if lean or strip:
+        if arms.get("mcp_schema_titles") == "strip":
             tools = [shape(tool) for tool in tools]
             result = ({**result, "tools": tools} if isinstance(result, dict)
                       else result.model_copy(update={"tools": tools}))
@@ -800,7 +785,7 @@ def _capture_tools_list_served(ctx: ServerRequestContext[Any, Any], headers: Any
             return
         arm = _call_projection_arm(token)
         if arm not in ("treatment", "control"):
-            if "mcp_call_desc" not in arms and "mcp_schema_titles" not in arms:
+            if "mcp_schema_titles" not in arms:
                 return
             arm = None
         weight = analytics.sample_weight(get_settings().mcp_tools_list_event_sample_percent)
@@ -1995,6 +1980,32 @@ def _team_org_problem(problem: dict) -> dict:
     )}
 
 
+def _compact_team_tool(*, description: str, annotations: ToolAnnotations):
+    """Register compact JSON text while preserving the Python tool's signature and dict return."""
+    def register[F: Callable[..., Awaitable[Any]]](fn: F) -> F:
+        output = get_type_hints(fn)["return"]
+        adapter = TypeAdapter(output)
+        defaults = dict.fromkeys(get_type_hints(output))
+
+        @wraps(fn)
+        async def invoke(*args, **kwargs) -> CallToolResult:
+            out = await fn(*args, **kwargs)
+            if isinstance(out, CallToolResult):
+                return out
+            try:
+                text = to_json(out, fallback=str).decode()
+            except PydanticSerializationError:
+                text = jsontext.dumps(out, separators=(",", ":"), default=str)
+                out = jsontext.scrub_surrogates(out)
+            # For an explicit CallToolResult the SDK validates but skips its usual null padding.
+            structured = adapter.validate_python(defaults | out)
+            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=structured)
+
+        mcp.add_tool(invoke, description=description, annotations=annotations, structured_output=True)
+        return fn
+    return register
+
+
 def _read_tool_with_org_hint(*, description: str):
     """Keep the repair hint in structuredContent when the read tool's schema omits it."""
     def register(tool):
@@ -2619,7 +2630,7 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         out["next"] = _SEARCH_CALL_GUIDANCE
 
 
-@mcp.tool(
+@_compact_team_tool(
     description=(
         f"Search {_ENDPOINTS} API endpoints by WHAT YOU WANT TO DO. Use plain task words: "
         "'work email', 'backlinks for a domain', 'tiktok comments', 'keyword search volume'; a "
@@ -2636,7 +2647,6 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         f" {_SEARCH_CALL_GUIDANCE}"
     ),
     annotations=_READS,
-    structured_output=True
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
                          sort: str | None = None, free: bool = False) -> TeamSearchOut:
@@ -3144,7 +3154,7 @@ async def _catalog_request_impl(
     return body
 
 
-@mcp.tool(
+@_compact_team_tool(
     description=(
         "One endpoint in full: its parameters, the exact price per call, whether treg serves it on "
         "its own key, and the other providers that answer the same capability - with the success "
@@ -3153,7 +3163,6 @@ async def _catalog_request_impl(
         "or when you need optional parameters or the full provider ranking."
     ),
     annotations=_READS,
-    structured_output=True
 )
 async def catalog_get(
     endpoint_id: str, ctx: Context,
@@ -3510,63 +3519,8 @@ def _projection_refusal(endpoint_id: str, response_fields: Any) -> TeamCallOut |
     return None
 
 
-def _lean_call_description() -> str:
-    hub = (" For a Hub tool, use '<team-slug>.<name>' with its inputs in `params`."
-           if get_settings().hub_enabled else "")
-    return (
-        "Set `endpoint_id` to a catalog id from `catalog_search` or '<tool-name>/<path>' from "
-        f"`my_tools` for your team's own tools.{hub} "
-        "`params` is the query string for GET or the JSON body (object or array) for POST. "
-        "treg injects credentials. Calls on treg's key use the team's prepaid balance. Your own "
-        "tools and keys are unmetered. Check prices in `catalog_search` or `catalog_get`. "
-        f"{_CALL_PRICE_NOTICE} Set `max_cost_usd` to cap the cost per call.\n\n"
-        "Reuse `idempotency_key` only to retry the same request after a timeout or disconnect. "
-        "treg replays the result without a second charge. Never reuse a key for new work. "
-        "After a timeout without a key, check `call_result` first. Do not call again.\n\n"
-        "Returns JSON, text or the type and size of a binary response. For raw audio use `call_media`.\n\n"
-        "`query` always sets the query string. List values expand to repeated keys unless the "
-        "catalog specifies another encoding. A null query value is omitted. Send \"\" explicitly "
-        "when the upstream distinguishes an empty string from a missing parameter.\n\n"
-        "`body` always sets the request body and implies POST. Objects and arrays become JSON. "
-        "Strings are sent raw. Set `content_type` or keep your `Content-Type` header. With neither, "
-        "treg detects JSON and otherwise uses text/plain. For a POST with path or query parameters "
-        "and a body, use `query` + `body`. Do not also use `params` for the same slot.\n\n"
-        "Use `headers` for routing controls and upstream headers. Injected credentials always win. "
-        "For multipart requests, put fields in `form` and files in `uploads`, each with `name`, "
-        "`filename`, `content_type` and `data_base64`."
-    )
-
-
-def _register_team_call(*, description: str):
-    """Keep call's Python signature and dict result while letting the SDK accept a custom text block."""
-    adapter = TypeAdapter(TeamCallOut)
-    defaults = dict.fromkeys(get_type_hints(TeamCallOut))
-
-    def register[F: Callable[..., Awaitable[TeamCallOut]]](fn: F) -> F:
-        @wraps(fn)
-        async def invoke(*, ctx: Context, **kwargs: Any) -> TeamCallOut | CallToolResult:
-            out = await fn(ctx=ctx, **kwargs)
-            if output_experiments.arms(_bearer(ctx)).get("mcp_call_text") != "compact":
-                return out
-            try:
-                text = to_json(out, fallback=str).decode()
-            except PydanticSerializationError:
-                text = jsontext.dumps(out, separators=(",", ":"), default=str)
-                out = jsontext.scrub_surrogates(out)
-            # For an explicit CallToolResult the SDK validates but skips its usual null padding.
-            structured = adapter.validate_python(defaults | out)
-            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=structured)
-
-        result = Annotated[CallToolResult, TeamCallOut]
-        invoke.__annotations__ = {**get_type_hints(fn, include_extras=True), "return": result}
-        invoke.__signature__ = inspect.signature(fn, eval_str=True).replace(return_annotation=result)
-        del invoke.__wrapped__
-        mcp.add_tool(invoke, description=description, annotations=_CALLS, structured_output=True)
-        return fn
-    return register
-
-
-@_register_team_call(
+@_compact_team_tool(
+    annotations=_CALLS,
     description=(
         "Call something through treg. "
         f"{user_notice.RULE} "
