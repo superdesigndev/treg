@@ -22,10 +22,15 @@ from ..models import AsyncTaskRecord, CallRecord, CallTask
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
+from . import old_calls
 from .call import service as call_service
 from .call import suppression_answer
 
 RESULT_PAGE_MAX_CHARS = 2_097_152
+
+# A call's id is given when its row is written, which can be this long after its `created_at`: only
+# within this of the line can an old call have a higher id than a recent one.
+_WRITTEN_LATE = timedelta(hours=1)
 
 
 class CallNotFound(Exception):
@@ -108,10 +113,14 @@ async def recent(caller: Caller, *, limit: int = 50, days: int | None = None,
          .where(CallRecord.org_id == caller.org_id, CallRecord.kind != "async_poll",
                 *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
                 *end_user_app.call_predicates(caller.org_id, end_user)))
+    since = None
     if end_user is not None:
-        q = q.where(CallRecord.created_at >= utcnow_naive() - timedelta(days=end_user_app.CALL_LIST_DAYS))
+        since = utcnow_naive() - timedelta(days=end_user_app.CALL_LIST_DAYS)
+        q = q.where(CallRecord.created_at >= since)
     if days is not None:
-        q = q.where(CallRecord.created_at >= day_start_utc() - timedelta(days=max(1, min(days, 365)) - 1))
+        first_day = day_start_utc() - timedelta(days=max(1, min(days, 365)) - 1)
+        q = q.where(CallRecord.created_at >= first_day)
+        since = max(since or first_day, first_day)
     if before_id is not None:
         q = q.where(CallRecord.id < before_id)
     if api_key_id is not None:
@@ -119,7 +128,18 @@ async def recent(caller: Caller, *, limit: int = 50, days: int | None = None,
     async with asynccontextmanager(get_report_session)() as db:
         rows = list((await db.execute(q.order_by(CallRecord.id.desc()).limit(limit))).scalars())
         await db.close()  # release the request session before terminal archive object I/O
-        return await _call_rows(caller, rows)
+        line = old_calls.line()
+        # Rows that come before every old call in this order, whatever ClickHouse holds.
+        ahead = 0 if line is None else sum(c.created_at >= line + _WRITTEN_LATE for c in rows)
+        if line is None or ahead == limit or (since is not None and since >= line):
+            return await _call_rows(caller, rows)
+    # Outside the report session: waiting for ClickHouse must not take a slot from other reports. The
+    # query above has no line, which would keep it from stopping at its limit on the id index.
+    rows = [c for c in rows if c.created_at >= line] + await old_calls.newest_by_id(
+        old_calls.Scope.of(caller, end_user), line,
+        limit=limit - ahead, since=since, before_id=before_id, api_key_id=api_key_id)
+    rows.sort(key=lambda c: c.id, reverse=True)
+    return await _call_rows(caller, rows[:limit])
 
 
 async def _call_rows(caller: Caller, rows: list[CallRecord]) -> list[dict]:

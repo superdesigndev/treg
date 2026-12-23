@@ -81,7 +81,7 @@ from .application import catalog_find as find_app
 from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import discovery_events, output_experiments
+from .application import discovery_events, old_calls, output_experiments
 from .application.caller_keys import caller_key
 from . import user_notice
 from .application import call_events as call_events_app
@@ -1784,18 +1784,22 @@ def _refusal(exc: HTTPException) -> dict:
 
 
 def _db_tool(tool, *, status_key="status"):
-    """Answer a refused DB connection before the SDK turns the exception into tool error text.
+    """Answer a refused DB connection, or unreadable old calls, before the SDK turns the exception into tool error text.
     A CallToolResult preserves the error fields outside the tool's success schema."""
     @wraps(tool)
     async def run(*args, **kwargs):
         try:
             return await tool(*args, **kwargs)
         except Exception as exc:
-            if not answers_db_busy(exc):
+            if isinstance(exc, old_calls.OldCallsUnavailable):
+                out = {"detail": old_calls.UNAVAILABLE, "error": "old_calls_unavailable", status_key: 503,
+                       "whose_error": "treg", "retry_after": str(old_calls.RETRY_AFTER_S)}
+            elif answers_db_busy(exc):
+                analytics.capture_fault(exc, component="db_pool")
+                out = {**SATURATED, "error": "treg_saturated", status_key: 503, "whose_error": "treg",
+                       "retry_after": SATURATED_HEADERS["Retry-After"]}
+            else:
                 raise
-            analytics.capture_fault(exc, component="db_pool")
-            out = {**SATURATED, "error": "treg_saturated", status_key: 503, "whose_error": "treg",
-                   "retry_after": SATURATED_HEADERS["Retry-After"]}
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(out))],
                                   structured_content=out, is_error=True)
     return run

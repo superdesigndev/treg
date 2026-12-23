@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, func, select, update
 
 from conftest import seed_teams
-from treg.application import old_calls
+from treg.application import call_history, old_calls
 from treg.application.old_calls import OldCallsUnavailable, Scope
 from treg.application.onboard import demo
 from treg.config import Settings, get_settings
@@ -27,6 +27,7 @@ from treg.infra import clickhouse
 from treg.infra import db as infra_db
 from treg.infra.db import reset_db, session_maker
 from treg.models import CallRecord, CallRecordRemoval, EndUser, LedgerEntry, Org, RunRecord, User
+from test_mcp_directory import _rpc, paired_mcp_session
 from test_tag_billing import _mint_agent
 
 ADMIN = os.environ.get("TREG_TEST_CLICKHOUSE_URL", "")
@@ -647,7 +648,83 @@ async def test_the_feed_goes_on_where_an_outage_stopped_it(clients, team, ch, mo
     assert before is None and rows == whole
 
 
-LISTS = {"/activity": lambda r: r["rows"]}
+async def listed(client, **params) -> list[list]:
+    """Every page of `/calls`."""
+    pages, before = [], None
+    while True:
+        r = await client.get("/calls", params={**params, **({"before_id": before} if before else {})})
+        assert r.status_code == 200, r.text
+        pages.append(r.json())
+        if len(pages[-1]) < params.get("limit", 50):
+            return pages
+        before = pages[-1][-1]["id"]
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("limit", [1, 2, 3, 100])
+@pytest.mark.parametrize("params", [{}, {"api_key_id": 7}])
+async def test_the_call_list_is_the_same_across_the_line(clients, team, ch, monkeypatch, limit, params):
+    await seed_teams(team + 1)
+    await store(*around_the_line(team, team + 1), call(team, 7200, **params), call(team, 7300, **params))
+    pages = await the_same_on_both_sides(monkeypatch, ch, lambda: listed(clients, limit=limit, **params))
+    ids = [r["id"] for page in pages for r in page]
+    assert ids == sorted(set(ids), reverse=True) and len(ids) == (9 if params else 17)
+
+
+@needs_clickhouse
+async def test_a_pinned_reader_lists_only_its_pin(clients, team, ch, monkeypatch):
+    await store(*around_the_line(team, team))
+    clients.headers["X-Treg-Token"] = await _mint_agent(clients, team, "a", role="viewer", pinned_tags={"customer": "a"})
+    pages = await the_same_on_both_sides(monkeypatch, ch, lambda: listed(clients, limit=1))
+    assert [r["tags"] for page in pages for r in page] == [{"customer": "a"}] * 2
+
+
+@needs_clickhouse
+async def test_a_window_of_days_crosses_the_line(clients, team, ch, monkeypatch):
+    monkeypatch.setattr(call_history, "day_start_utc", lambda: TODAY)
+    await store(*(call(team, -86400 * day + 1) for day in (3, 2, 1)), call(team, 1))
+
+    async def windows() -> list[int]:
+        return [len((await clients.get("/calls", params={"days": days})).json())
+                for days in (DAYS + 1, DAYS + 2, DAYS + 3, 365)]
+
+    assert await the_same_on_both_sides(monkeypatch, ch, windows) == [1, 2, 3, 4]
+
+
+async def test_a_call_list_without_old_calls_never_asks_clickhouse(clients, team, monkeypatch):
+    monkeypatch.setattr(call_history, "day_start_utc", lambda: TODAY)
+    monkeypatch.setattr(call_history, "utcnow_naive", lambda: TODAY)
+    await store(EndUser(org_id=team, external_id="ann"), *(call(team, 7200 + i) for i in range(3)))
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        assert len((await clients.get("/calls", params={"limit": 3})).json()) == 3
+        assert len((await clients.get("/calls", params={"days": DAYS + 1})).json()) == 3
+        assert (await clients.get("/calls", headers={"X-Treg-End-User": "ann"})).json() == []
+    assert asked == []
+
+
+def _unavailable(r) -> None:
+    assert (r.status_code, r.json()) == (503, {"detail": old_calls.UNAVAILABLE}), r.text
+    assert int(r.headers["Retry-After"]) > 0
+
+
+async def test_a_call_list_that_lacks_its_old_calls_is_not_given(clients, team, failing):
+    await store(call(team, 1))
+    _unavailable(await clients.get("/calls"))
+
+
+async def test_waiting_for_clickhouse_takes_no_report_slot(clients, team, monkeypatch):
+    async with server(monkeypatch, None) as asked:
+        monkeypatch.setattr(clickhouse, "TIMEOUT_S", 1)
+        monkeypatch.setattr(old_calls, "_PER_TEAM", infra_db._REPORT_SLOTS)
+        waiting = [asyncio.create_task(clients.get("/calls")) for _ in range(infra_db._REPORT_SLOTS)]
+        while len(asked) < len(waiting):
+            await asyncio.sleep(0.01)
+        assert infra_db._report_slots()._value == infra_db._REPORT_SLOTS
+        for r in await asyncio.gather(*waiting):
+            _unavailable(r)
+
+
+LISTS = {"/activity": lambda r: r["rows"], "/calls": lambda r: r}
 
 
 @needs_clickhouse
@@ -667,3 +744,22 @@ async def test_a_team_made_after_the_line_does_not_depend_on_clickhouse(clients,
         r = await clients.get(path)
     assert (r.status_code, len(LISTS[path](r.json())), asked) == (200, 1, [])
     assert path != "/activity" or (r.json()["next"], "old_records" in r.json()) == (None, False)
+
+
+# A tool that needs an old call, and its field for the HTTP status.
+MCP_READS = [("call_result", {}, "status")]
+
+
+@pytest.mark.parametrize("tool, arguments, status", MCP_READS)
+async def test_an_mcp_tool_says_when_to_ask_again(clients, team, monkeypatch, tool, arguments, status):
+    async with server(monkeypatch, FAILURES["error"]), paired_mcp_session() as session:
+        await _rpc(session, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                           "clientInfo": {"name": "test", "version": "1"}},
+                   clients.headers["X-Treg-Token"], path="/mcp/")
+        r = await _rpc(session, "tools/call", {"name": tool, "arguments": arguments},
+                       clients.headers["X-Treg-Token"], path="/mcp/")
+    result = r.json()["result"]
+    assert result["isError"] is True
+    said = result["structuredContent"]
+    assert (said["detail"], said[status], said["retry_after"]) == (
+        old_calls.UNAVAILABLE, 503, str(old_calls.RETRY_AFTER_S))

@@ -5,6 +5,7 @@ sources:
   - src/treg/application/old_calls.py
   - src/treg/infra/clickhouse.py
   - src/treg/config.py
+  - src/treg/application/call_history.py
   - src/treg/routers/activity.py
   - tests/test_old_calls.py
 related:
@@ -88,3 +89,8 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   starts at the line (or repeats the cursor already past it), so the history never looks finished.
   Server runs older than the line wait with the calls: shown first, the cursor would skip the calls
   between them.
+- **`GET /calls`** is ordered by id, and a row is written some time after its `created_at`, so near the
+  line an old call can have a higher id than a recent one. A write held up for more than an hour could
+  leave an old call out of a page. A bad parameter is a 422 even while the reports are full. ClickHouse is asked unless the page is full
+  of calls made an hour or more after the line, or `days` or the end user's window starts at or after
+  it. It is asked after the report session ended.
