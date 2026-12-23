@@ -3130,6 +3130,30 @@ VALYU = OAuthProvider(
     probe_path="/v1/datasources",
 )
 
+APIFORAGENTS = OAuthProvider(
+    service="apiforagents",
+    display_name="API for Agents",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your API for Agents key (afa_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://apiforagents.dev/dashboard/keys",
+    setup_action_label="Get your API for Agents key",
+    setup_steps=(
+        "Sign in at apiforagents.dev and open Keys.",
+        "Create a key and copy it. Paid calls need a balance: add funds from $5 on Billing.",
+    ),
+    setup_note="Billed per business or review returned, at the price the free quote shows; a business that is not found is free. The account check is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Yelp businesses: search by keyword and place, full profiles, and reviews with owner replies.",
+    base_url="https://apiforagents.dev",
+    docs_url="https://apiforagents.dev/docs",
+    probe_path="/v1/me",  # free; an invalid key gets 401 {"error": "unauthorized"}
+)
+
 SERPER = OAuthProvider(
     service="serper",
     display_name="Serper",
@@ -4995,7 +5019,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, APIFORAGENTS, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
